@@ -4,7 +4,7 @@ import path from 'node:path';
 import { createServer } from 'node:net';
 import { spawn, spawnSync } from 'node:child_process';
 
-export async function isolatedApp(options: { seeded?: boolean; demoFlag?: 'unset' | 'false' } = {}) {
+export async function isolatedApp(options: { seeded?: boolean; demoFlag?: 'unset' | 'false'; databaseUrl?: string } = {}) {
   const root = mkdtempSync(path.join(tmpdir(), 'le3eb-card7-'));
   const source = process.cwd();
   for (const name of ['backend', 'shared', 'client', 'admin', 'scripts']) {
@@ -23,6 +23,7 @@ export async function isolatedApp(options: { seeded?: boolean; demoFlag?: 'unset
     'S3_SECRET_ACCESS_KEY', 'MONEY_POLICY_JSON', 'ALLOW_DEMO_SEED', 'GOOGLE_AUTH_CLIENT_ID',
     'RESEND_API_KEY', 'AUTH_EMAIL_FROM', 'LOG_LEVEL']) delete env[key];
   if (options.demoFlag !== 'unset') env.ALLOW_DEMO_SEED = 'false';
+  if (options.databaseUrl) env.DATABASE_URL = options.databaseUrl;
   if (options.seeded !== false) {
     const result = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/seed-local.ts', '--confirm-local'], {
       cwd: root, env: { ...env, LE3EB_LOCAL_SEED: '1' }, encoding: 'utf8', timeout: 20_000,

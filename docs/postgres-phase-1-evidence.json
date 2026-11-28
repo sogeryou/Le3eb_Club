@@ -1,0 +1,628 @@
+{
+  "originalSnapshotAvailable": false,
+  "dockerAvailable": false,
+  "postgresVersion": "17.7",
+  "migration": "20261128101326_initial_v11",
+  "runs": [
+    {
+      "source": "local-seed",
+      "run": 1,
+      "schemaVersion": 11,
+      "counts": {
+        "users": {
+          "source": 6,
+          "before": 0,
+          "inserted": 6,
+          "matched": 6,
+          "after": 6
+        },
+        "wallets": {
+          "source": 6,
+          "before": 0,
+          "inserted": 6,
+          "matched": 6,
+          "after": 6
+        },
+        "diamondWallets": {
+          "source": 6,
+          "before": 0,
+          "inserted": 6,
+          "matched": 6,
+          "after": 6
+        },
+        "sessions": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "dailyRechargeLimits": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "companions": {
+          "source": 3,
+          "before": 0,
+          "inserted": 3,
+          "matched": 3,
+          "after": 3
+        },
+        "conversations": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "orders": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "reviews": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "rechargeOrders": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "walletTransactions": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "withdrawalRequests": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "riskEvents": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "auditLogs": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "moderationReports": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "couponTemplates": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "couponGrants": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "deviceBans": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "exposureLogs": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "tickets": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        }
+      }
+    },
+    {
+      "source": "local-seed",
+      "run": 2,
+      "schemaVersion": 11,
+      "counts": {
+        "users": {
+          "source": 6,
+          "before": 6,
+          "inserted": 0,
+          "matched": 6,
+          "after": 6
+        },
+        "wallets": {
+          "source": 6,
+          "before": 6,
+          "inserted": 0,
+          "matched": 6,
+          "after": 6
+        },
+        "diamondWallets": {
+          "source": 6,
+          "before": 6,
+          "inserted": 0,
+          "matched": 6,
+          "after": 6
+        },
+        "sessions": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "dailyRechargeLimits": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "companions": {
+          "source": 3,
+          "before": 3,
+          "inserted": 0,
+          "matched": 3,
+          "after": 3
+        },
+        "conversations": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "orders": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "reviews": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "rechargeOrders": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "walletTransactions": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "withdrawalRequests": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "riskEvents": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "auditLogs": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "moderationReports": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "couponTemplates": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "couponGrants": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "deviceBans": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "exposureLogs": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "tickets": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        }
+      }
+    },
+    {
+      "source": "all-collections",
+      "run": 1,
+      "schemaVersion": 11,
+      "counts": {
+        "users": {
+          "source": 2,
+          "before": 0,
+          "inserted": 2,
+          "matched": 2,
+          "after": 2
+        },
+        "wallets": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        },
+        "diamondWallets": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        },
+        "sessions": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        },
+        "dailyRechargeLimits": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        },
+        "companions": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        },
+        "conversations": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        },
+        "orders": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        },
+        "reviews": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        },
+        "rechargeOrders": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        },
+        "walletTransactions": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        },
+        "withdrawalRequests": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        },
+        "riskEvents": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        },
+        "auditLogs": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        },
+        "moderationReports": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        },
+        "couponTemplates": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        },
+        "couponGrants": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        },
+        "deviceBans": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        },
+        "exposureLogs": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        },
+        "tickets": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        }
+      }
+    },
+    {
+      "source": "all-collections",
+      "run": 2,
+      "schemaVersion": 11,
+      "counts": {
+        "users": {
+          "source": 2,
+          "before": 2,
+          "inserted": 0,
+          "matched": 2,
+          "after": 2
+        },
+        "wallets": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        },
+        "diamondWallets": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        },
+        "sessions": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        },
+        "dailyRechargeLimits": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        },
+        "companions": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        },
+        "conversations": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        },
+        "orders": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        },
+        "reviews": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        },
+        "rechargeOrders": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        },
+        "walletTransactions": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        },
+        "withdrawalRequests": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        },
+        "riskEvents": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        },
+        "auditLogs": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        },
+        "moderationReports": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        },
+        "couponTemplates": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        },
+        "couponGrants": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        },
+        "deviceBans": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        },
+        "exposureLogs": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        },
+        "tickets": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        }
+      }
+    }
+  ],
+  "readiness": [
+    {
+      "phase": "connected",
+      "status": 200,
+      "ok": true,
+      "redis": true,
+      "s3": true,
+      "pg": true
+    },
+    {
+      "phase": "database-stopped",
+      "status": 503,
+      "elapsedMs": 3,
+      "ok": false,
+      "redis": true,
+      "s3": true,
+      "pg": false
+    }
+  ],
+  "checks": {
+    "lint": "passed",
+    "build": "passed; existing Vite chunk >500kB warning",
+    "testFiles": 25,
+    "testsPassed": 64,
+    "testsSkipped": 0,
+    "migrationDrift": "none",
+    "cliFailureExitCodes": {
+      "invalidSchema": 1,
+      "missingSource": 1,
+      "missingDatabase": 1
+    }
+  }
+}

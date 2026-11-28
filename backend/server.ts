@@ -55,11 +55,13 @@ import { buildRechargePackages, moneyConfig, validatePackages } from './policy/m
 import { findCatalogGame, resolveStoredGame } from '../shared/games.js';
 import { registerFinanceRoutes } from './routes/finance.js';
 import { registerUploadRoutes } from './routes/uploads.js';
+import { createPgProbe } from './storage/postgres.js';
 
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
 async function startServer() {
   const env = loadEnv();
+  const pgProbe = createPgProbe(env.DATABASE_URL);
   const RECHARGE_PACKAGES = buildRechargePackages(moneyConfig);
   validatePackages(RECHARGE_PACKAGES, moneyConfig);
   await initSentry();
@@ -97,7 +99,9 @@ async function startServer() {
       await getCache().ping();
       const store = resolveObjectStore();
       const s3ok = await store.ping();
-      res.json({ ok: true, redis: true, s3: s3ok, pg: Boolean(env.DATABASE_URL) });
+      const pg = await pgProbe.ping();
+      const ok = !env.DATABASE_URL || pg;
+      res.status(ok ? 200 : 503).json({ ok, redis: true, s3: s3ok, pg });
     } catch {
       res.status(503).json({ ok: false });
     }
@@ -1261,7 +1265,8 @@ async function startServer() {
   const gracefulShutdown = (signal: string) => {
     logger.info({ signal }, 'shutdown_started');
     shuttingDown = true;
-    server.close(() => {
+    server.close(async () => {
+      await pgProbe.close();
       logger.info('shutdown_complete');
       process.exit(0);
     });
