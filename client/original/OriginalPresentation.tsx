@@ -1707,20 +1707,15 @@ return (
       {['HOME', 'COMMUNITY', 'IM', 'ME', 'COMMUNITY_SELECTOR'].includes(currentView) && (
         <header className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md px-6 py-4 flex items-center justify-between">
           {currentView === 'HOME' ? (
-            <>
-              <div className="flex-1 max-w-xs">
-                <button
-                  onClick={() => setShowFullSearch(true)}
-                  className="w-full flex items-center bg-white/5 rounded-full px-4 py-2 border border-white/10 hover:border-purple-500/50 transition-all text-start"
-                >
-                  <Search className="w-4 h-4 text-gray-400" />
-                  <span className="ms-2 text-sm text-gray-500">{t('search')}</span>
-                </button>
-              </div>
-              <button className="ms-4 p-2 text-purple-400 hover:bg-purple-500/10 rounded-full transition-colors">
-                <Gift className="w-6 h-6" />
+            <div className="flex-1 max-w-xs">
+              <button
+                onClick={() => setShowFullSearch(true)}
+                className="w-full flex items-center bg-white/5 rounded-full px-4 py-2 border border-white/10 hover:border-purple-500/50 transition-all text-start"
+              >
+                <Search className="w-4 h-4 text-gray-400" />
+                <span className="ms-2 text-sm text-gray-500">{t('search')}</span>
               </button>
-            </>
+            </div>
           ) : (
             <div className="flex items-center gap-4 w-full">
               {viewHistory.length > 1 && (
