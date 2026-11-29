@@ -30,12 +30,12 @@ export async function isolatedApp(options: { seeded?: boolean; demoFlag?: 'unset
     if (result.status !== 0) throw new Error('Local seed failed: ' + result.stderr);
   }
   if (process.env.CARD7_MUTATE_CHARGE === '1') {
-    const target = path.join(root, 'backend/routes/business.ts');
+    const target = path.join(root, 'backend/domain/orderFunding.ts');
     const original = readFileSync(target, 'utf8');
-    const needle = 'wallet.balance -= order.totalPrice;';
+    const needle = '-order.totalPrice, { type: \'ORDER_HOLD\', amount: -order.totalPrice }';
     if (!original.includes(needle)) throw new Error('Mutation anchor changed');
     // Intentional fault in this disposable copy only, never in the checkout.
-    writeFileSync(target, original.replace(needle, 'wallet.balance -= order.totalPrice + 1;'));
+    writeFileSync(target, original.replace(needle, '-(order.totalPrice + 1), { type: \'ORDER_HOLD\', amount: -order.totalPrice }'));
   }
   const port = await new Promise<number>((resolve, reject) => {
     const probe = createServer();

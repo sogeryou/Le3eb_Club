@@ -66,10 +66,11 @@ test('empty directory, approved real record and server-backed booking', async ({
   await expect(page.getByRole('heading', { name: player })).toBeVisible();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   const created = page.waitForResponse(r => r.url().endsWith('/api/orders') && r.request().method() === 'POST');
-  await page.getByRole('button', { name: 'Place order' }).click();
+  await page.getByRole('button', { name: 'Confirm order', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Confirm this order' }).getByRole('button', { name: 'Place order' }).click();
   const order = await created;
   expect(order.status()).toBe(201);
   expect(await order.json()).toMatchObject({ companionId: id, unitPrice: 7, totalPrice: 7 });
-  await expect(page.getByText('Order created:', { exact: false })).toBeVisible();
+  await expect(page.getByText('Waiting for acceptance', { exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('order-created.png'), fullPage: true });
 });

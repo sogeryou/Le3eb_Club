@@ -413,7 +413,7 @@ const WalletView = ({
   onResetDates: () => void
 }) => {
   const [showHistory, setShowHistory] = useState(false);
-  const { locale, navigateTo } = useApp();
+  const { locale, navigateTo, fetchTransactions } = useApp();
   const policy = useMoneyPolicy();
   const [walletTab, setWalletTab] = useState<'COINS' | 'DIAMONDS'>('COINS');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'EXPENSE' | 'INCOME'>('ALL');
@@ -452,7 +452,11 @@ const WalletView = ({
         </div>
         {!showHistory ? (
           <button
-            onClick={() => setShowHistory(true)}
+            aria-label={locale === 'ar' ? 'سجل المعاملات' : 'History'}
+            onClick={() => {
+              setShowHistory(true);
+              void fetchTransactions();
+            }}
             className="p-2 text-gray-400 hover:text-white transition-colors"
           >
             <History className="w-6 h-6" />
@@ -593,7 +597,7 @@ const WalletView = ({
                     <Wallet className="w-8 h-8 text-yellow-500" />
                   </div>
                   <div className="text-center">
-                    <div className="text-gray-400 text-sm font-bold uppercase tracking-widest mb-1"><SourceLabel text="Coin Balance" /></div>
+                    <div className="text-gray-400 text-sm font-bold uppercase tracking-widest mb-1">{locale === 'ar' ? 'العملات المتاحة' : 'Available coins'}</div>
                     <div className="flex items-center justify-center gap-2">
                       <span className="text-5xl font-black text-white tracking-tighter">{wallet?.balance || 0}</span>
                       <CoinIcon className="w-6 h-6" />
@@ -725,7 +729,11 @@ const WalletView = ({
                         )}
                       </div>
                       <div>
-                        <div className="text-white font-bold text-sm">{tx.description}</div>
+                        <div className="text-white font-bold text-sm">{
+                          tx.type === 'ORDER_PAY' ? (locale === 'ar' ? 'دفع الطلب' : 'Order payment')
+                            : tx.type === 'ORDER_RELEASE' ? (locale === 'ar' ? 'استرداد بعد النزاع' : 'Dispute refund')
+                            : tx.description
+                        }</div>
                         <div className="text-gray-500 text-[10px] font-medium">
                           {new Date(tx.timestamp).toLocaleString()}
                         </div>

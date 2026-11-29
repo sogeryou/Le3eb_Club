@@ -94,8 +94,8 @@ test('configured sandbox credit and immutable historical quotes', async ({ reque
   expect(ordered.status()).toBe(201);
   const order = await ordered.json();
   expect(order).toMatchObject({ totalPrice: 100, settlementDiamonds: 100, moneyPolicy: { orderDiamondsPerCoin: 1 } });
-  for (const action of ['accept', 'start', 'complete']) {
-    const res = await request.post(`/api/orders/${order.id}/${action}`, { headers: auth(seller.token) });
+  for (const [action, token] of [['accept', seller.token], ['start', seller.token], ['start', buyer.token], ['complete', buyer.token]]) {
+    const res = await request.post(`/api/orders/${order.id}/${action}`, { headers: auth(token) });
     expect(res.ok()).toBeTruthy();
   }
   expect(await wallet()).toBe(0);

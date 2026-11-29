@@ -196,8 +196,9 @@ export interface RechargeOrder {
 export interface WalletTransaction {
   id: string;
   userId?: string;
-  type: 'RECHARGE' | 'ORDER_PAY' | 'REFUND' | 'ADMIN_ADJUST' | 'EXCHANGE' | 'WITHDRAW' | 'INCOME' | 'GIFT_PAY';
+  type: 'RECHARGE' | 'ORDER_HOLD' | 'ORDER_RELEASE' | 'ORDER_PAY' | 'REFUND' | 'ADMIN_ADJUST' | 'EXCHANGE' | 'WITHDRAW' | 'INCOME' | 'GIFT_PAY';
   amount: number; // Coins or Diamonds
+  balanceSource?: 'frozen';
   balanceAfter?: number;
   referenceId?: string; // Order ID or Recharge ID
   timestamp: number;
@@ -207,6 +208,7 @@ export interface WalletTransaction {
 export interface Wallet {
   userId: string;
   balance: number;
+  frozenCoins?: number;
   lastUpdated: number;
 }
 

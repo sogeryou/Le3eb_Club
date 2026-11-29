@@ -269,16 +269,15 @@ export const loadState = (): PersistedState => {
 
 export const saveState = (state: PersistedState) => {
   sanitizePersistedState(state);
-  fs.writeFileSync(
-    DATA_FILE,
-    JSON.stringify(
-      {
-        ...state,
-        schemaVersion: STORAGE_SCHEMA_VERSION,
-      } satisfies PersistedState,
-      null,
-      2
-    ),
-    'utf-8'
-  );
+  // A crash during a write must leave the previous complete financial state readable.
+  const temporary = DATA_FILE + '.' + crypto.randomUUID() + '.tmp';
+  try {
+    fs.writeFileSync(temporary, JSON.stringify({ ...state, schemaVersion: STORAGE_SCHEMA_VERSION }, null, 2), {
+      encoding: 'utf-8', mode: 0o600,
+    });
+    fs.renameSync(temporary, DATA_FILE);
+  } catch (error) {
+    try { fs.rmSync(temporary, { force: true }); } catch { /* keep the original write error */ }
+    throw error;
+  }
 };
