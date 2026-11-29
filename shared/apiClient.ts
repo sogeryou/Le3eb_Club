@@ -13,6 +13,12 @@ export function apiUrl(path: string): string {
   return base ? `${base}${p}` : p;
 }
 
+export class ApiResponseError extends Error {
+  constructor(message: string, readonly details?: Record<string, unknown>) {
+    super(message);
+  }
+}
+
 export async function readJsonResponse<T>(response: Response): Promise<T> {
   const contentType = response.headers.get('content-type') || '';
   const text = await response.text();
@@ -22,7 +28,7 @@ export async function readJsonResponse<T>(response: Response): Promise<T> {
     if (contentType.includes('application/json')) {
       try {
         const payload = JSON.parse(text) as {
-          error?: string | { code?: string; message?: string };
+          error?: string | { code?: string; message?: string; details?: Record<string, unknown> };
           legacyError?: string;
           errorCode?: string;
           errorMessage?: string;
@@ -37,7 +43,7 @@ export async function readJsonResponse<T>(response: Response): Promise<T> {
           payload.legacyError ||
           text ||
           `HTTP ${response.status}`;
-        throw new Error(message);
+        throw new ApiResponseError(message, nestedError?.details);
       } catch (e) {
         if (e instanceof Error && e.message !== 'Unexpected end of JSON input') throw e;
       }

@@ -41,6 +41,12 @@ function createEmptyApplicationDraft() {
   };
 }
 
+export type OrderListSelection = {
+  userId: string;
+  owner?: 'buyer' | 'customer';
+  status?: 'ALL' | 'CREATED' | 'IN_SERVICE' | 'DISPUTED' | 'COMPLETED';
+};
+
 export function useAppState() {
   const [GAMES, setGames] = useState<Game[]>(BASE_GAMES);
   const deviceId = useDeviceId();
@@ -646,6 +652,7 @@ export function useAppState() {
   }, [activeServiceId]);
 
   const [orderTab, setOrderTab] = useState<'ALL' | 'PENDING' | 'ONGOING' | 'COMPLETED'>('ALL');
+  const [orderListSelection, setOrderListSelection] = useState<OrderListSelection>();
   const [userStatus, setUserStatus] = useState<'ONLINE' | 'OFFLINE' | 'PLAYING' | 'RESTING'>('ONLINE');
   const [showStatusModal, setShowStatusModal] = useState(false);
   const [viewHistory, setViewHistory] = useState<View[]>(['HOME']);
@@ -804,6 +811,16 @@ export function useAppState() {
       setShowReviewFilterModal(false);
     }
 
+    // A placed order opens its conversation from the inbox.
+    if (view === 'IM_DETAIL' && data?.orderId && currentView === 'ORDER_CONFIRM') {
+      setChatTarget({ orderId: data.orderId });
+      setImTab('MESSAGE');
+      setViewHistory(['IM', 'IM_DETAIL']);
+      setCurrentView('IM_DETAIL');
+      window.scrollTo(0, 0);
+      return;
+    }
+
     if (view === 'IM_DETAIL') {
       if (!data) return;
       setChatTarget(data.conversationId ? { conversationId: data.conversationId }
@@ -814,6 +831,10 @@ export function useAppState() {
       setViewHistory([view]);
     } else {
       setViewHistory(prev => {
+        if (view === 'IM_DETAIL' && data?.orderId && prev.at(-1) === 'ORDER_DETAIL') {
+          const parent = prev.slice(0, -1);
+          return parent.at(-1) === 'IM_DETAIL' ? parent : [...parent, view];
+        }
         // Don't push if it's the same as the current view
         if (prev[prev.length - 1] === view) return prev;
         return [...prev, view];
@@ -953,6 +974,7 @@ export function useAppState() {
     currentMessages, setCurrentMessages, messageInput, setMessageInput, selectedOrder, setSelectedOrder,
     showOrderDetailModal, setShowOrderDetailModal, showImServiceCards, setShowImServiceCards,
     showReviewModal, setShowReviewModal, reviewRating, setReviewRating, reviewTags, setReviewTags, reviewFeedback, setReviewFeedback,
+    orderListSelection, setOrderListSelection,
     orderTab, setOrderTab, userStatus, setUserStatus, showStatusModal, setShowStatusModal, viewHistory, setViewHistory,
     contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch,
     fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults,

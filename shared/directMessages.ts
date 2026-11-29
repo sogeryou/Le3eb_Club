@@ -5,11 +5,15 @@ export type DirectMessage = {
   createdAt: number;
 };
 
+export type ConversationOrderStatus = 'CREATED' | 'ACCEPTED' | 'IN_SERVICE' | 'AWAITING_COMPLETION';
+
 export type ConversationSummary = {
   id: string;
   peer: { id: string; displayName: string; avatarUrl: string | null };
   lastMessage: DirectMessage | null;
   unreadCount: number;
+  orderStatus?: ConversationOrderStatus;
+  hasNewOrder?: boolean;
   updatedAt: number;
 };
 

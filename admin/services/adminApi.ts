@@ -81,8 +81,14 @@ export const adminApi = {
   listOrders(token: string, params?: ListQuery) {
     return request<PagedResult<any>>(`/api/admin/orders${toQuery(params)}`, 'GET', token);
   },
-  operateOrder(token: string, orderId: string, action: 'FORCE_CANCEL' | 'RESOLVE_DISPUTE') {
+  operateOrder(token: string, orderId: string, action: 'FORCE_CANCEL' | 'RESOLVE_DISPUTE' | 'SETTLE_DISPUTE') {
     return request(`/api/admin/orders/${orderId}/action`, 'POST', token, { action });
+  },
+  async getOrderCompletionProof(token: string, orderId: string, attachmentId?: string) {
+    const path = attachmentId ? `dispute-attachments/${encodeURIComponent(attachmentId)}` : 'completion-proof';
+    const response = await fetch(apiUrl(`/api/admin/orders/${encodeURIComponent(orderId)}/${path}`), { headers: { Authorization: `Bearer ${token}` } });
+    if (!response.ok) await readJsonResponse<never>(response);
+    return response.blob();
   },
   listReviews(token: string, params?: ListQuery) {
     return request<PagedResult<any>>(`/api/admin/reviews${toQuery(params)}`, 'GET', token);

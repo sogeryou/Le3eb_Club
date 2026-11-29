@@ -50,6 +50,9 @@ importers:
       express-rate-limit:
         specifier: ^7.4.1
         version: 7.5.1(express@4.22.1)
+      formidable:
+        specifier: 3.5.4
+        version: 3.5.4
       helmet:
         specifier: ^8.0.0
         version: 8.1.0

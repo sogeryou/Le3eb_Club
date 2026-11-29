@@ -2,8 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { ConversationSummary, DirectMessage } from '@shared/directMessages';
 import { useApp } from '../app/AppContext';
 import { ResilientImage } from '../components/ResilientImage';
-import { businessApi } from '../services/businessApi';
+import { businessApi, type BusinessOrder } from '../services/businessApi';
 import { ArrowLeft, Send } from 'lucide-react';
+import { ChatOrderPanel, type ChatOrderAction } from './ChatOrderPanel';
 
 function mergeMessages(existing: DirectMessage[], incoming: DirectMessage[]) {
   return [...new Map([...existing, ...incoming].map(row => [row.sequence, row])).values()]
@@ -11,7 +12,7 @@ function mergeMessages(existing: DirectMessage[], incoming: DirectMessage[]) {
 }
 
 export function ImDetailView() {
-  const { authToken, authUser, chatTarget, handleBack, locale } = useApp();
+  const { authToken, authUser, chatTarget, handleBack, locale, navigateTo, setSelectedOrder, fetchWallet, fetchTransactions } = useApp();
   const ar = locale === 'ar';
   const [conversation, setConversation] = useState<ConversationSummary | null>(null);
   const [messages, setMessages] = useState<DirectMessage[]>([]);
@@ -23,6 +24,12 @@ export function ImDetailView() {
   const [sendError, setSendError] = useState(false);
   const [historyError, setHistoryError] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [orders, setOrders] = useState<BusinessOrder[]>([]);
+  const [orderBusy, setOrderBusy] = useState(false);
+  const [orderError, setOrderError] = useState('');
+  const [serverOffset, setServerOffset] = useState(0);
+  const orderRequest = useRef(0);
+  const orderLock = useRef(false);
   const sendLock = useRef(false);
   const retry = useRef<{ content: string; id: string } | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
@@ -37,6 +44,9 @@ export function ImDetailView() {
     let id = 'conversationId' in target ? target.conversationId : '';
     let after: number | undefined;
     setConversation(null);
+    setOrders([]);
+    setOrderError('');
+    orderRequest.current += 1;
     setMessages([]);
     setDraft('');
     retry.current = null;
@@ -50,9 +60,14 @@ export function ImDetailView() {
           id = (await businessApi.openConversation(token, target)).id;
         }
         if (!active) return;
+        const orderVersion = orderRequest.current;
         const page = await businessApi.conversationMessages(token, id, after === undefined ? undefined : { after });
         if (!active) return;
         setConversation(page.conversation);
+        if (!orderLock.current && orderVersion === orderRequest.current) {
+          setOrders(page.orders);
+          setServerOffset(page.serverTime - Date.now());
+        }
         if (after === undefined) setHasOlder(page.hasOlder);
         setMessages(prev => mergeMessages(prev, page.messages));
         after = page.messages.at(-1)?.sequence ?? after ?? 0;
@@ -71,6 +86,26 @@ export function ImDetailView() {
   useEffect(() => {
     if (viewport.current && stickToBottom.current) viewport.current.scrollTop = viewport.current.scrollHeight;
   }, [messages]);
+
+  async function updateChatOrder(order: BusinessOrder, action: ChatOrderAction) {
+    if (!authToken || orderLock.current) return;
+    orderLock.current = true;
+    const version = ++orderRequest.current;
+    setOrderBusy(true);
+    setOrderError('');
+    try {
+      const updated = await businessApi.updateOrder(authToken, order.id, action);
+      if (version !== orderRequest.current) return;
+      setOrders(previous => previous.map(row => row.id === updated.id ? updated : row));
+      void fetchWallet();
+      void fetchTransactions();
+    } catch {
+      if (version === orderRequest.current) setOrderError(ar ? 'تعذر تحديث الطلب. تحقق من حالته وحاول مجدداً.' : 'Could not update the order. Check its status and try again.');
+    } finally {
+      orderLock.current = false;
+      setOrderBusy(false);
+    }
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -105,6 +140,12 @@ export function ImDetailView() {
     {loadError && <p role="alert">{ar ? 'تعذر فتح المحادثة أو تحديثها.' : 'Could not open or refresh the conversation.'} <button className="underline" onClick={() => setRevision(n => n + 1)}>{ar ? 'إعادة المحاولة' : 'Retry'}</button></p>}
     {!conversation && !loadError && <p role="status">{ar ? 'جارٍ التحميل…' : 'Loading conversation…'}</p>}
     {conversation && <>
+      {authUser && <ChatOrderPanel orders={orders} userId={authUser.id} serverOffset={serverOffset}
+        ar={ar} busy={orderBusy} error={orderError}
+        onAction={updateChatOrder} onDetails={order => {
+          setSelectedOrder({ id: order.id, epalId: order.companionId, serviceName: order.serviceName, status: 'PENDING', price: order.totalPrice, timestamp: order.createdAt ?? 0 });
+          navigateTo('ORDER_DETAIL');
+        }} />}
       <div className="flex-1 overflow-auto p-6 space-y-4" ref={viewport} onScroll={event => {
         const el = event.currentTarget;
         stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64;

@@ -1,3 +1,4 @@
+import { frozenCoinsFor } from '../domain/orderFunding.js';
 import type express from 'express';
 import type { RechargeOrder } from '../../shared/types.js';
 import type { AppContext } from '../app/context.js';
@@ -162,12 +163,24 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
 
   app.get('/api/wallet/balance', authMiddleware, (req, res) => {
     const userId = (req as any).authUserId as string;
-    res.json(getWallet(userId));
+    res.json({ ...getWallet(userId), frozenCoins: frozenCoinsFor(ctx.orders, userId) });
   });
 
   app.get('/api/wallet/transactions', authMiddleware, (req, res) => {
     const userId = (req as any).authUserId as string;
-    const txs = walletTransactions.filter(t => t.userId === userId);
+    const disputeRefunds = new Set(ctx.orders.filter(order =>
+      order.userId === userId &&
+      order.status === 'CANCELLED' &&
+      order.cancellationReason === 'ADMIN_CANCELLED' &&
+      (order.serviceDisputedAt !== undefined || order.startException || order.disputeReason),
+    ).map(order => order.id));
+    const txs = walletTransactions.filter(entry => {
+      if (entry.userId !== userId || entry.type === 'ORDER_HOLD') return false;
+      if (entry.type === 'ORDER_RELEASE') {
+        return entry.amount > 0 && !!entry.referenceId && disputeRefunds.has(entry.referenceId);
+      }
+      return entry.type !== 'ORDER_PAY' || entry.amount < 0;
+    });
     res.json(txs);
   });
 

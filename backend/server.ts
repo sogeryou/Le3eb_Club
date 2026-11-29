@@ -50,6 +50,7 @@ import type { AppContext } from './app/context.js';
 import { legacyHashPassword as hashPassword, loadState, normalizeUserPassword, saveState } from './state/jsonState.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerBusinessRoutes } from './routes/business.js';
+import { createOrderFunding } from './domain/orderFunding.js';
 import { registerConversationRoutes } from './routes/conversations.js';
 import { buildRechargePackages, moneyConfig, validatePackages } from './policy/moneyConfig.js';
 import { findCatalogGame, resolveStoredGame } from '../shared/games.js';
@@ -73,6 +74,7 @@ async function startServer() {
   app.use(helmet({
     contentSecurityPolicy: env.NODE_ENV !== 'production' ? false : {
       directives: {
+        mediaSrc: ["'self'", 'blob:'],
         imgSrc: ["'self'", 'data:', 'blob:', ...(avatarOrigin?.protocol === 'https:' ? [avatarOrigin.origin] : [])],
         ...(googleEnabled ? {
           scriptSrc: ["'self'", 'https://accounts.google.com/gsi/client'],
@@ -129,24 +131,7 @@ async function startServer() {
   const deviceBans: DeviceBan[] = state.deviceBans;
   const exposureLogs: ExposureLog[] = state.exposureLogs;
   const tickets: SupportTicket[] = state.tickets;
-  const orders: Array<{
-    id: string;
-    userId: string;
-    companionId: string;
-    serviceName: string;
-    quantity: number;
-    unitPrice: number;
-    totalPrice: number;
-    status: 'CREATED' | 'ACCEPTED' | 'IN_SERVICE' | 'COMPLETED' | 'CANCELLED' | 'DISPUTED';
-    createdAt: number;
-    acceptedAt?: number;
-    startedAt?: number;
-    completedAt?: number;
-    cancelledAt?: number;
-    disputeReason?: string;
-    settlementDone?: boolean;
-    updatedAt?: number;
-  }> = state.orders;
+  const orders = state.orders;
   const reviews: Array<{
     id: string;
     orderId: string;
@@ -305,24 +290,6 @@ async function startServer() {
     walletTransactions.unshift(transaction);
     persistState();
     return transaction;
-  };
-  const addDiamonds = (userId: string, amount: number, referenceId: string, description: string) => {
-    if (!diamondWallets[userId]) {
-      diamondWallets[userId] = { userId, balance: 0, lastUpdated: Date.now() };
-    }
-    diamondWallets[userId].balance += amount;
-    diamondWallets[userId].lastUpdated = Date.now();
-    walletTransactions.unshift({
-      id: `tx_d_${Math.random().toString(36).slice(2, 9)}`,
-      userId,
-      type: 'INCOME',
-      amount,
-      balanceAfter: diamondWallets[userId].balance,
-      referenceId,
-      timestamp: Date.now(),
-      description
-    });
-    persistState();
   };
   const createToken = () => `sess_${crypto.randomBytes(32).toString('hex')}`;
   const getUserById = (userId: string) => users.find(user => user.id === userId);
@@ -526,6 +493,7 @@ async function startServer() {
   };
 
   const appContext: AppContext = {
+    conversations: state.conversations,
     rechargePackages: RECHARGE_PACKAGES,
     rechargeOrders,
     wallets,
@@ -558,7 +526,6 @@ async function startServer() {
     toPublicUser,
     getWallet,
     addCoins,
-    addDiamonds,
     getBanError,
     lifetimeRechargeUsdForUser,
     adjustCoinsDelta,
@@ -568,8 +535,9 @@ async function startServer() {
   };
 
   registerAuthRoutes(app, appContext);
-  registerBusinessRoutes(app, appContext);
-  registerConversationRoutes(app, appContext, state.conversations);
+  const orderFunding = createOrderFunding(appContext);
+  registerBusinessRoutes(app, appContext, orderFunding);
+  registerConversationRoutes(app, appContext, orderFunding.expireDue);
 
   const enrichOrder = (o: (typeof orders)[number]) => {
     const buyer = users.find(u => u.id === o.userId);
@@ -744,13 +712,29 @@ async function startServer() {
   app.post('/api/admin/orders/:id/action', authMiddleware, requireAdmin('ORDER_OPERATE'), (req, res) => {
     const order = orders.find(item => item.id === req.params.id);
     if (!order) return sendError(res, 404, 'ORDER_NOT_FOUND', 'Order not found');
-    const action = req.body?.action as 'FORCE_CANCEL' | 'RESOLVE_DISPUTE';
-    if (!action) return sendError(res, 400, 'ADMIN_ACTION_REQUIRED', 'action required');
+    const action = req.body?.action;
+    if (action !== 'FORCE_CANCEL' && action !== 'RESOLVE_DISPUTE' && action !== 'SETTLE_DISPUTE') {
+      return sendError(res, 400, 'ADMIN_ACTION_REQUIRED', 'Use FORCE_CANCEL, RESOLVE_DISPUTE or SETTLE_DISPUTE');
+    }
+    if (action === 'SETTLE_DISPUTE') {
+      if (order.status !== 'DISPUTED' || order.serviceDisputedAt === undefined || !order.completionProof ||
+        order.fundingStatus !== 'HELD' || order.settlementDone) {
+        return sendError(res, 409, 'ORDER_DISPUTE_NOT_SETTLEABLE', 'Only held service disputes with completion proof can be settled');
+      }
+      const companion = companions.find(item => item.id === order.companionId);
+      if (!companion) return sendError(res, 409, 'ORDER_RECIPIENT_UNAVAILABLE', 'The order recipient is unavailable');
+      return res.json(orderFunding.complete(order, companion.userId, Date.now(), (req as any).authUserId));
+    }
     if (action === 'FORCE_CANCEL') {
-      order.status = 'CANCELLED';
-      order.cancelledAt = Date.now();
-      order.updatedAt = Date.now();
+      if (order.fundingStatus === 'SPENT' || order.settlementDone) {
+        return sendError(res, 409, 'ORDER_ALREADY_SETTLED', 'Settled orders require a reviewed refund');
+      }
+      if (order.status === 'CANCELLED') return res.json(order);
+      return res.json(orderFunding.cancel(order, 'ADMIN_CANCELLED', Date.now(), (req as any).authUserId));
     } else {
+      if (order.status !== 'DISPUTED' || order.startException || order.serviceDisputedAt || order.fundingStatus === 'HELD' || order.fundingStatus === 'RELEASED') {
+        return sendError(res, 409, 'ORDER_FUNDING_REQUIRES_RESOLUTION', 'This order requires an explicit financial resolution');
+      }
       order.status = 'COMPLETED';
       order.updatedAt = Date.now();
       const relatedOpenRisk = riskEvents.find(event => event.relatedEntityId === order.id && event.status === 'OPEN');
@@ -1092,7 +1076,9 @@ async function startServer() {
       orders.filter(o => o.createdAt >= start && o.createdAt <= end).map(o => o.userId)
     );
     const completed = orders.filter(o => o.status === 'COMPLETED' && reportTime(o) >= start && reportTime(o) <= end);
-    const platformCoins = Object.values(wallets).reduce((s, w) => s + w.balance, 0);
+    const platformFrozenCoins = orders.reduce((sum, order) => sum +
+      (order.fundingStatus === 'HELD' ? order.totalPrice : 0), 0);
+    const platformCoins = Object.values(wallets).reduce((sum, wallet) => sum + wallet.balance, platformFrozenCoins);
     const platformDiamonds = Object.values(diamondWallets).reduce((s, w) => s + w.balance, 0);
     const diamondIncome = walletTransactions
       .filter(t => t.timestamp >= start && t.timestamp <= end && t.type === 'INCOME' && typeof t.amount === 'number' && t.amount > 0)
@@ -1258,7 +1244,16 @@ async function startServer() {
     }
   });
 
+  const expireWaitingOrders = () => {
+    try { orderFunding.expireDue(); }
+    catch (error) { logger.error({ err: error }, 'order_hold_expiry_failed'); }
+  };
+  expireWaitingOrders();
+  const orderExpiryTimer = setInterval(expireWaitingOrders, 10_000);
+  orderExpiryTimer.unref();
+
   const gracefulShutdown = (signal: string) => {
+    clearInterval(orderExpiryTimer);
     logger.info({ signal }, 'shutdown_started');
     shuttingDown = true;
     server.close(() => {

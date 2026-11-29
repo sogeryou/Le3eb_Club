@@ -36,10 +36,14 @@ export const CompanionApplySchema = z.object({
 
 export const CreateOrderSchema = z.object({
   companionId: z.string().min(1),
+  serviceId: z.string().min(1).max(128).optional(),
   serviceName: z.string().max(120).optional(),
   quantity: z.coerce.number().int().positive().max(100).default(1),
   couponGrantId: z.string().optional(),
+  requestId: z.string().min(8).max(80).regex(/^[A-Za-z0-9_-]+$/).optional(),
 });
+
+export const ReportStartIssueSchema = z.object({ reason: z.string().trim().min(1).max(500) });
 
 export const WithdrawRequestSchema = z.object({
   diamondAmount: z.number().int().positive(),

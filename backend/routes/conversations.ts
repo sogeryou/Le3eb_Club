@@ -3,7 +3,8 @@ import type { Application, Request } from 'express';
 import { z } from 'zod';
 import type { AppContext } from '../app/context.js';
 import type { PersistedState } from '../domain/types.js';
-import type { DirectMessage } from '../../shared/directMessages.js';
+import type { ConversationOrderStatus, DirectMessage } from '../../shared/directMessages.js';
+import { startConfirmationDeadline } from '../domain/orderFunding.js';
 
 const Create = z.union([
   z.object({ companionId: z.string().min(1).max(128) }).strict(),
@@ -19,18 +20,40 @@ const Query = z.object({
 const actor = (req: Request) => (req as Request & { authUserId: string }).authUserId;
 const publicMessage = ({ sequence, senderId, content, createdAt }: DirectMessage): DirectMessage => ({ sequence, senderId, content, createdAt });
 
-export function registerConversationRoutes(app: Application, ctx: AppContext, conversations: PersistedState['conversations']) {
+export function ensureDirectConversation(conversations: PersistedState['conversations'], userId: string, peerId: string, now = Date.now()) {
+  const existing = conversations.find(c => c.participants.includes(userId) && c.participants.includes(peerId));
+  if (existing) return { conversation: existing, created: false };
+  const conversation: PersistedState['conversations'][number] = {
+    id: randomUUID(), participants: [userId, peerId], messages: [], readThrough: {}, createdAt: now,
+  };
+  conversations.push(conversation);
+  return { conversation, created: true };
+}
+
+export function registerConversationRoutes(app: Application, ctx: AppContext, expireOrders: (now: number) => void) {
+  const { conversations } = ctx;
   const { authMiddleware, sendError, getUserById, getBanError, persistState } = ctx;
   type Conversation = (typeof conversations)[number];
-  const summary = (c: Conversation, userId: string) => {
+  const ordersBetween = (userId: string, peerId: string) => ctx.orders.filter(order => {
+    if (order.userId !== userId && order.userId !== peerId) return false;
+    const sellerId = ctx.companions.find(companion => companion.id === order.companionId)?.userId;
+    return sellerId === (order.userId === userId ? peerId : userId);
+  });
+  const activeStatus = (status: string): status is ConversationOrderStatus =>
+    status === 'CREATED' || status === 'ACCEPTED' || status === 'IN_SERVICE' || status === 'AWAITING_COMPLETION';
+
+  const summary = (c: Conversation, userId: string, includeOrders = false) => {
     const peerId = c.participants.find(id => id !== userId)!;
     const peer = getUserById(peerId);
     const last = c.messages[c.messages.length - 1];
+    const order = includeOrders ? ordersBetween(userId, peerId).filter(order => activeStatus(order.status))
+      .sort((a, b) => (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt))[0] : undefined;
     return {
       id: c.id,
+      ...(order && activeStatus(order.status) ? { orderStatus: order.status, hasNewOrder: order.status === 'CREATED' && order.userId !== userId } : {}),
       peer: { id: peerId, displayName: peer?.username ?? '—', avatarUrl: peer?.avatarUrl ?? null },
       lastMessage: last ? publicMessage(last) : null,
-      updatedAt: last?.createdAt ?? c.createdAt,
+      updatedAt: Math.max(last?.createdAt ?? c.createdAt, order?.updatedAt ?? order?.createdAt ?? 0),
       unreadCount: c.messages.slice(c.readThrough[userId] ?? 0).filter(m => m.senderId !== userId).length,
     };
   };
@@ -63,20 +86,19 @@ export function registerConversationRoutes(app: Application, ctx: AppContext, co
     if (peerId === userId) return sendError(res, 400, 'CHAT_SELF_NOT_ALLOWED', 'Cannot message yourself');
     if (!getUserById(peerId)) return sendError(res, 404, 'CHAT_PEER_NOT_FOUND', 'Participant not found');
     if (companion.status !== 'APPROVED') return sendError(res, 409, 'CHAT_COMPANION_NOT_APPROVED', 'Companion is not approved');
-    const existing = conversations.find(c => c.participants.includes(userId) && c.participants.includes(peerId));
-    if (existing) return res.json(summary(existing, userId));
-    const created: Conversation = { id: randomUUID(), participants: [userId, peerId], messages: [], readThrough: {}, createdAt: Date.now() };
-    conversations.push(created);
+    const { conversation, created } = ensureDirectConversation(conversations, userId, peerId);
+    if (!created) return res.json(summary(conversation, userId));
     try { persistState(); } catch {
       conversations.pop();
       return sendError(res, 503, 'CHAT_SAVE_FAILED', 'Could not create conversation');
     }
-    return res.status(201).json(summary(created, userId));
+    return res.status(201).json(summary(conversation, userId));
   });
 
   app.get('/api/conversations', authMiddleware, (req, res) => {
     const userId = actor(req);
-    res.json(conversations.filter(c => c.participants.includes(userId)).map(c => summary(c, userId))
+    expireOrders(Date.now());
+    res.json(conversations.filter(c => c.participants.includes(userId)).map(c => summary(c, userId, true))
       .sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id)));
   });
 
@@ -91,7 +113,18 @@ export function registerConversationRoutes(app: Application, ctx: AppContext, co
     const end = Math.min(c.messages.length, before === undefined ? c.messages.length : before - 1);
     const start = after === undefined ? Math.max(0, end - limit) : Math.min(after, c.messages.length);
     const messages = c.messages.slice(start, after === undefined ? end : start + limit);
-    res.json({ conversation: summary(c, userId), messages: messages.map(publicMessage), hasOlder: start > 0 });
+    const serverTime = Date.now();
+    expireOrders(serverTime);
+    const peerId = c.participants.find(id => id !== userId)!;
+    const orders = ordersBetween(userId, peerId).map(order => ({
+        id: order.id, userId: order.userId, companionId: order.companionId, serviceName: order.serviceName,
+        quantity: order.quantity, unitPrice: order.unitPrice, totalPrice: order.totalPrice,
+        status: order.status, createdAt: order.createdAt, fundingStatus: order.fundingStatus, acceptBy: order.acceptBy,
+        startBy: order.status === 'ACCEPTED' ? startConfirmationDeadline(order) : order.startBy,
+        buyerStartConfirmedAt: order.buyerStartConfirmedAt, companionStartConfirmedAt: order.companionStartConfirmedAt,
+        startedAt: order.startedAt, cancellationReason: order.cancellationReason,
+      }));
+    res.json({ conversation: summary(c, userId), messages: messages.map(publicMessage), hasOlder: start > 0, orders, serverTime });
   });
 
   app.post('/api/conversations/:id/messages', authMiddleware, (req, res) => {
