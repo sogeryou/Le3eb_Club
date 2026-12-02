@@ -4,6 +4,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import {
   ROLE_TEMPLATES,
+  type AdminPermission,
   type PersistedState,
   type UserEntity,
 } from '../domain/types.js';
@@ -12,7 +13,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const DATA_FILE = path.join(DATA_DIR, 'storage.json');
-export const STORAGE_SCHEMA_VERSION = 11;
+export const STORAGE_SCHEMA_VERSION = 12;
 
 export const legacyHashPassword = (password: string, salt = crypto.randomBytes(16).toString('hex')) => {
   const digest = crypto.scryptSync(password, salt, 64).toString('hex');
@@ -36,6 +37,7 @@ export const normalizeUserPassword = (user: UserEntity) => {
 
 export const defaultState = (): PersistedState => ({
   schemaVersion: STORAGE_SCHEMA_VERSION,
+  homeBanners: [],
   rechargeOrders: [],
   wallets: {},
   walletTransactions: [],
@@ -59,6 +61,7 @@ export const defaultState = (): PersistedState => ({
 });
 
 export const sanitizePersistedState = (s: PersistedState) => {
+  if (!Array.isArray(s.homeBanners)) s.homeBanners = [];
   if (!Array.isArray(s.rechargeOrders)) (s as any).rechargeOrders = [];
   if (!Array.isArray(s.walletTransactions)) (s as any).walletTransactions = [];
   if (!s.wallets || typeof s.wallets !== 'object' || Array.isArray(s.wallets)) (s as any).wallets = {};
@@ -234,6 +237,15 @@ export const migrateState = (raw: unknown, isProduction = process.env.NODE_ENV =
     if (!Array.isArray((merged as PersistedState).exposureLogs)) (merged as PersistedState).exposureLogs = [];
     if (!Array.isArray((merged as PersistedState).tickets)) (merged as PersistedState).tickets = [];
     merged.schemaVersion = 11;
+  }
+
+  if (merged.schemaVersion < 12) {
+    for (const user of merged.users) {
+      if (user.role === 'ADMIN' && (user.adminRoleTemplate === 'SUPER_ADMIN' || user.adminRoleTemplate === 'CONTENT_ADMIN')) {
+        user.permissions = [...new Set<AdminPermission>([...(user.permissions ?? []), 'BANNER_MANAGE'])];
+      }
+    }
+    merged.schemaVersion = 12;
   }
 
   if (!isProduction && (!Array.isArray(merged.users) || merged.users.length === 0)) {

@@ -1,3 +1,4 @@
+import type { AdminBanner, bannerImageTypes } from '../../shared/homeBanners.js';
 import type { DisputeAttachmentMime } from '../../shared/disputeAttachments.js';
 import type { RechargeOrder, Wallet, WalletTransaction } from '../../shared/types.js';
 import type { DirectMessage } from '../../shared/directMessages.js';
@@ -8,6 +9,7 @@ export type UserRole = 'USER' | 'PLAYER' | 'ADMIN';
 export type AccountStatus = 'ACTIVE' | 'FROZEN' | 'RISK_HOLD';
 export type BanModuleKey = 'ORDER' | 'ACCEPT_ORDER' | 'RECHARGE' | 'WITHDRAW' | 'PRIVATE_CHAT' | 'GROUP_CHAT' | 'POST';
 export type AdminPermission =
+  | 'BANNER_MANAGE'
   | 'COMPANION_REVIEW'
   | 'ORDER_OPERATE'
   | 'REVIEW_MODERATE'
@@ -17,10 +19,10 @@ export type AdminPermission =
 export type AdminRoleTemplate = 'SUPER_ADMIN' | 'FINANCE_ADMIN' | 'RISK_ADMIN' | 'CONTENT_ADMIN';
 
 export const ROLE_TEMPLATES: Record<AdminRoleTemplate, AdminPermission[]> = {
-  SUPER_ADMIN: ['COMPANION_REVIEW', 'ORDER_OPERATE', 'REVIEW_MODERATE', 'RISK_REVIEW', 'FINANCE_RECON', 'RECHARGE_MANUAL'],
+  SUPER_ADMIN: ['BANNER_MANAGE', 'COMPANION_REVIEW', 'ORDER_OPERATE', 'REVIEW_MODERATE', 'RISK_REVIEW', 'FINANCE_RECON', 'RECHARGE_MANUAL'],
   FINANCE_ADMIN: ['FINANCE_RECON', 'RECHARGE_MANUAL'],
   RISK_ADMIN: ['RISK_REVIEW', 'ORDER_OPERATE'],
-  CONTENT_ADMIN: ['COMPANION_REVIEW', 'REVIEW_MODERATE']
+  CONTENT_ADMIN: ['BANNER_MANAGE', 'COMPANION_REVIEW', 'REVIEW_MODERATE']
 };
 
 export type WithdrawalRequest = {
@@ -49,6 +51,11 @@ export type ModerationReport = {
   resolutionNote?: string;
 };
 
+export type StoredBanner = AdminBanner & {
+  imageKey: string;
+  mime: typeof bannerImageTypes[number];
+};
+
 export type PersistedState = {
   conversations: {
     id: string;
@@ -58,6 +65,7 @@ export type PersistedState = {
     createdAt: number;
   }[];
   schemaVersion: number;
+  homeBanners: StoredBanner[];
   rechargeOrders: RechargeOrder[];
   wallets: Record<string, Wallet>;
   walletTransactions: WalletTransaction[];
@@ -172,7 +180,8 @@ export type PersistedState = {
       | 'recharge'
       | 'user'
       | 'withdrawal'
-      | 'report';
+      | 'report'
+      | 'banner';
     targetId: string;
     metadata?: Record<string, unknown>;
     timestamp: number;

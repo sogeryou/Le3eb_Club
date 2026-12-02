@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import formidable, { multipart } from 'formidable';
+import type { z } from 'zod';
 import { CompanionApplySchema, CreateOrderSchema, ExposureBatchSchema, ReportStartIssueSchema } from '../../shared/schemas.js';
 import { rankCompanions } from '../algo/m6Exposure.js';
 import type { AppContext } from '../app/context.js';
@@ -219,28 +220,39 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     });
   });
 
-  app.post('/api/exposure/batch', (req, res) => {
+  app.post('/api/exposure/batch', (req, res, next) => {
     const parsed = ExposureBatchSchema.safeParse(req.body);
-    if (!parsed.success) {
-      return sendError(res, 400, 'INPUT_INVALID', 'Invalid exposure batch');
-    }
-    const viewerId = (req.headers['x-viewer-id'] as string) || undefined;
-    for (const ev of parsed.data.events) {
-      if (ev.type === 'impression') {
-        exposureImpressions24h.set(ev.companionId, (exposureImpressions24h.get(ev.companionId) || 0) + 1);
-      } else if (ev.type === 'click') {
-        exposureClicks24h.set(ev.companionId, (exposureClicks24h.get(ev.companionId) || 0) + 1);
+    if (!parsed.success) return sendError(res, 400, 'INPUT_INVALID', 'Invalid exposure batch');
+    res.locals.exposureEvents = parsed.data.events;
+    if (parsed.data.events.some(event => event.surface === 'home')) return authMiddleware(req, res, next);
+    next();
+  }, (req, res) => {
+    const events = res.locals.exposureEvents as z.infer<typeof ExposureBatchSchema>['events'];
+    const authenticatedViewer = (req as express.Request & { authUserId?: string }).authUserId;
+    const viewerId = authenticatedViewer ?? (req.get('x-viewer-id') || undefined);
+    const now = Date.now();
+    const accepted = events.filter(event => {
+      if (event.surface !== 'home') return true;
+      const companion = companions.find(row => row.id === event.companionId);
+      return !!companion && companion.userId !== authenticatedViewer && companion.status === 'APPROVED' &&
+        !!resolveStoredGame(companion.gameName) && !!getUserById(companion.userId);
+    });
+    if (accepted.length) {
+      const before = exposureLogs.length;
+      exposureLogs.push(...accepted.map(event => ({
+        id: `exp_${randomUUID()}`, companionId: event.companionId, viewerId, eventType: event.type,
+        ...(event.surface === 'home' ? { surface: event.surface, position: event.position, action: event.action } : {}),
+        createdAt: event.surface === 'home' ? now : event.ts ?? now,
+      })));
+      try { persistState(); }
+      catch (error) { exposureLogs.splice(before); throw error; }
+      for (const event of accepted) {
+        if (event.surface === 'home') continue;
+        const totals = event.type === 'impression' ? exposureImpressions24h : event.type === 'click' ? exposureClicks24h : undefined;
+        if (totals) totals.set(event.companionId, (totals.get(event.companionId) ?? 0) + 1);
       }
-      exposureLogs.push({
-        id: `exp_${Math.random().toString(36).slice(2, 9)}`,
-        companionId: ev.companionId,
-        viewerId,
-        eventType: ev.type,
-        createdAt: ev.ts || Date.now(),
-      });
     }
-    if (parsed.data.events.length > 0) persistState();
-    res.json({ ok: true, accepted: parsed.data.events.length });
+    res.json({ ok: true, accepted: accepted.length });
   });
 
   app.post('/api/orders', authMiddleware, zValidate(CreateOrderSchema), (req, res) => {

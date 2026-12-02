@@ -14,11 +14,14 @@ import { OriginalAuthModal as AuthModal, OriginalPlayerCenter, OriginalWithdraw,
 import { ResilientImage } from '../components/ResilientImage';
 import { OrderConfirmView } from '../views/OrderConfirmView';
 
+import { HomeBanners } from '../views/HomeBanners';
+import { useExposureBatch } from '../hooks/useExposure';
+import { orderHomeCompanions } from '../app/companionDiscovery';
 import { ImView } from '../views/ImView';
 import { ImDetailView } from '../views/ImDetailView';
 import { CompanionLevelDashboard, TaskCenter, LevelBenefits, DecayExplainerModal, IncomeReview, CustomerReview, IcebreakerPoolView } from './SupportingPages';
 import React, { useState, useRef, useEffect } from 'react';
-import { Search, Gift, UserPlus, Gamepad2, Coffee, Star, Home, MessageSquare, User, ChevronRight, Play, ArrowLeft, CheckCircle2, AlertCircle, Mic2, MapPin, Heart, Venus, Mars, Copy, Check, Plus, Edit2, Image, Layout, Monitor, Smartphone, Share2, ChevronDown, ChevronUp, Filter, SlidersHorizontal, ThumbsUp, MoreHorizontal, Flag, Users, Zap, Send, Bell, Smile, AlertTriangle, CheckCheck, Wallet, History, Languages, Calendar, Settings, X, Phone, Mail, RefreshCw, Camera, LogOut, HelpCircle, Gem, ArrowUpRight, ArrowDownLeft, FileText, Lock, Globe, Link, BarChart3, TrendingUp, ArrowDownToLine, Ban, Trash2 } from 'lucide-react';
+import { Search, Gift, UserPlus, Gamepad2, Star, Home, MessageSquare, User, ChevronRight, Play, ArrowLeft, CheckCircle2, AlertCircle, Mic2, MapPin, Heart, Venus, Mars, Copy, Check, Plus, Edit2, Image, Layout, Monitor, Smartphone, Share2, ChevronDown, ChevronUp, Filter, SlidersHorizontal, ThumbsUp, MoreHorizontal, Flag, Users, Zap, Send, Bell, Smile, AlertTriangle, CheckCheck, Wallet, History, Languages, Calendar, Settings, X, Phone, Mail, RefreshCw, Camera, LogOut, HelpCircle, Gem, ArrowUpRight, ArrowDownLeft, FileText, Lock, Globe, Link, BarChart3, TrendingUp, ArrowDownToLine, Ban, Trash2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Category, Game, EPal, Coupon, Playlink, Post, Message, Wallet as WalletType, RechargePackage, WalletTransaction, Notification } from '@shared/types';
 import { GAMES } from '../constants';
@@ -56,24 +59,6 @@ const RuleItem = ({ label, desc }: { label: string, desc: string }) => (
   </div>
 );
 
-const IconButton = ({ icon: Icon, label, active, onClick }: { icon: any, label: string, active?: boolean, onClick?: () => void }) => (
-  <button
-    onClick={onClick}
-    className="flex flex-col items-center gap-2 group"
-  >
-    <div className={`w-20 h-20 rounded-2xl flex items-center justify-center transition-all duration-300 ${
-      active
-        ? 'bg-purple-600/40 border-2 border-purple-400 shadow-[0_0_20px_rgba(168,85,247,0.4)]'
-        : 'bg-white/5 border border-white/10 group-hover:bg-white/10'
-    }`}>
-      <Icon className={`w-10 h-10 ${active ? 'text-purple-300' : 'text-purple-400'}`} />
-    </div>
-    <span className={`text-[10px] font-bold tracking-widest uppercase ${active ? 'text-white' : 'text-gray-400'}`}>
-      {label}
-    </span>
-  </button>
-);
-
 const WaveAnimation = ({ color = "bg-black" }: { color?: string }) => (
   <div className="flex items-center gap-[1px] h-2.5">
     {[1, 2, 3, 4, 5].map((i) => (
@@ -101,7 +86,8 @@ const EPalCard: React.FC<{
   isPlaying?: boolean;
   onPlayToggle?: (e: React.MouseEvent) => void;
   badgeText?: string;
-}> = ({ epal, onProfileClick, onOrderClick, isPlaying, onPlayToggle, badgeText }) => (
+  orderLabel?: string;
+}> = ({ epal, onProfileClick, onOrderClick, isPlaying, onPlayToggle, badgeText, orderLabel }) => (
   <GlassCard className="relative p-4 flex items-center gap-4 hover:bg-white/[0.05] transition-all group border-white/5">
     {/* Column 1: Avatar */}
     <div className="relative shrink-0">
@@ -170,6 +156,7 @@ const EPalCard: React.FC<{
 
       <button
         onClick={onOrderClick}
+        aria-label={orderLabel}
         className="w-8 h-8 bg-purple-600 hover:bg-purple-500 text-white rounded-lg flex items-center justify-center transition-all active:scale-95 shadow-[0_2px_8px_rgba(168,85,247,0.2)]"
       >
         <Gamepad2 className="w-4 h-4" />
@@ -177,6 +164,17 @@ const EPalCard: React.FC<{
     </div>
   </GlassCard>
 );
+
+const HomeExposureCard: React.FC<{
+  companionId: string;
+  position: number;
+  observe: ReturnType<typeof useExposureBatch>['observeImpression'];
+  children: React.ReactNode;
+}> = ({ companionId, position, observe, children }) => {
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => observe(companionId, position, card.current), [companionId, position, observe]);
+  return <div ref={card}>{children}</div>;
+};
 
 const LegendEPalCard: React.FC<{
   epal: EPal;
@@ -1530,7 +1528,25 @@ const LANGUAGES_DATA = {
 } as const;
 
 export default function OriginalPresentation() {
- const { authUser, isAuthenticated, openAuthModal, handleLogout, myCompanion, toastMessage, currentView, wallet, transactions, rechargePackages, isRecharging, isRecording, setIsRecording, recordingTime, setRecordingTime, cacheSize, setCacheSize, handleRecharge, selectedCategory, setSelectedCategory, searchQuery, selectedGame, setSelectedGame, selectedServiceCategory, setSelectedServiceCategory, applicationDetails, setApplicationDetails, selectedEPal, selectedPost, showGiftPanel, setShowGiftPanel, selectedGiftId, setSelectedGiftId, giftQuantity, setGiftQuantity, showQuantitySelector, setShowQuantitySelector, userDiamonds, withdrawAmount, setWithdrawAmount, userRole, playerApplicationStatus, setPlayerApplicationStatus, playerApplicationStep, setPlayerApplicationStep, playerApplicationData, setPlayerApplicationData, applyGameSearchQuery, setApplyGameSearchQuery, showApplySelectionModal, setShowApplySelectionModal, showGameSelectorModal, setShowGameSelectorModal, commentInputRef, moreEPals, loadingMore, favorites, playingEPalId, activeServiceId, setActiveServiceId, selectedVariant, setSelectedVariant, orderQuantity, setOrderQuantity, availableCoupons, selectedCoupon, setSelectedCoupon, showCouponModal, setShowCouponModal, showServiceTypeModal, setShowServiceTypeModal, profileTab, setProfileTab, selectedPlaylinkId, setSelectedPlaylinkId, showPlaylinkModal, setShowPlaylinkModal, showUnfollowModal, setShowUnfollowModal, epalToUnfollow, showServiceDetails, setShowServiceDetails, reviewSortOrder, setReviewSortOrder, selectedReviewTag, setSelectedReviewTag, selectedRatingFilter, setSelectedRatingFilter, showReviewFilterModal, setShowReviewFilterModal, imTab, setImTab, imSearchQuery, selectedApplyGameCategory, setSelectedApplyGameCategory, epalSortBy, setEpalSortBy, epalFilters, setEpalFilters, showEpalFilterModal, setShowEpalFilterModal, showRankSelectorModal, setShowRankSelectorModal, showServerSelectorModal, setShowServerSelectorModal, showPlatformSelectorModal, setShowPlatformSelectorModal, chatSessions, imOrders, setImOrders, showOngoingOrderWarning, setShowOngoingOrderWarning, currentMessages, setCurrentMessages, messageInput, setMessageInput, selectedOrder, setSelectedOrder, showOrderDetailModal, setShowOrderDetailModal, showImServiceCards, setShowImServiceCards, showReviewModal, setShowReviewModal, reviewRating, setReviewRating, reviewTags, setReviewTags, reviewFeedback, setReviewFeedback, orderTab, setOrderTab, userStatus, setUserStatus, showStatusModal, setShowStatusModal, viewHistory, contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch, fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults, isScrolling, copied, followedEPals, followersOfMe, mutualFollowers, filteredPosts, toggleFollow, confirmUnfollow, copyToClipboard, lastElementRef, legendEPals, navigateTo, handleBack, toggleFavorite, handlePlayToggle, scrollToLetter, groupedGames, EPALS, GAMES, POSTS, selectedLanguage, setSelectedLanguage, userProfile, setUserProfile, diamondTransactions, playerServices, setPlayerServices, myPlaylinks, setMyPlaylinks, notifications, setNotifications, playerRanking, getLevelBenefits, handleExchangeDiamonds, handleWithdrawDiamonds, handleStartBind, handleSendCode, handleVerifyBind, handleUnbind, handleUpdatePassword, handleCreatePost, handleBlockUser, handleReportSubmit, processWeeklyUpdate, isInteractionBlocked, unavailable, blockedUsers, newEPals, submitApplication } = useOriginalBridge();
+ const { authUser, authToken, isAuthenticated, openAuthModal, handleLogout, myCompanion, toastMessage, currentView, wallet, transactions, rechargePackages, isRecharging, isRecording, setIsRecording, recordingTime, setRecordingTime, cacheSize, setCacheSize, handleRecharge, selectedCategory, setSelectedCategory, searchQuery, selectedGame, setSelectedGame, selectedServiceCategory, setSelectedServiceCategory, applicationDetails, setApplicationDetails, selectedEPal, selectedPost, showGiftPanel, setShowGiftPanel, selectedGiftId, setSelectedGiftId, giftQuantity, setGiftQuantity, showQuantitySelector, setShowQuantitySelector, userDiamonds, withdrawAmount, setWithdrawAmount, userRole, playerApplicationStatus, setPlayerApplicationStatus, playerApplicationStep, setPlayerApplicationStep, playerApplicationData, setPlayerApplicationData, applyGameSearchQuery, setApplyGameSearchQuery, showApplySelectionModal, setShowApplySelectionModal, showGameSelectorModal, setShowGameSelectorModal, commentInputRef, favorites, playingEPalId, activeServiceId, setActiveServiceId, selectedVariant, setSelectedVariant, orderQuantity, setOrderQuantity, availableCoupons, selectedCoupon, setSelectedCoupon, showCouponModal, setShowCouponModal, showServiceTypeModal, setShowServiceTypeModal, profileTab, setProfileTab, selectedPlaylinkId, setSelectedPlaylinkId, showPlaylinkModal, setShowPlaylinkModal, showUnfollowModal, setShowUnfollowModal, epalToUnfollow, showServiceDetails, setShowServiceDetails, reviewSortOrder, setReviewSortOrder, selectedReviewTag, setSelectedReviewTag, selectedRatingFilter, setSelectedRatingFilter, showReviewFilterModal, setShowReviewFilterModal, imTab, setImTab, imSearchQuery, selectedApplyGameCategory, setSelectedApplyGameCategory, epalSortBy, setEpalSortBy, epalFilters, setEpalFilters, showEpalFilterModal, setShowEpalFilterModal, showRankSelectorModal, setShowRankSelectorModal, showServerSelectorModal, setShowServerSelectorModal, showPlatformSelectorModal, setShowPlatformSelectorModal, chatSessions, imOrders, setImOrders, showOngoingOrderWarning, setShowOngoingOrderWarning, currentMessages, setCurrentMessages, messageInput, setMessageInput, selectedOrder, setSelectedOrder, showOrderDetailModal, setShowOrderDetailModal, showImServiceCards, setShowImServiceCards, showReviewModal, setShowReviewModal, reviewRating, setReviewRating, reviewTags, setReviewTags, reviewFeedback, setReviewFeedback, orderTab, setOrderTab, userStatus, setUserStatus, showStatusModal, setShowStatusModal, viewHistory, contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch, fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults, isScrolling, copied, followedEPals, followersOfMe, mutualFollowers, filteredPosts, toggleFollow, confirmUnfollow, copyToClipboard, legendEPals, navigateTo, handleBack, toggleFavorite, handlePlayToggle, scrollToLetter, groupedGames, EPALS, GAMES, POSTS, selectedLanguage, setSelectedLanguage, userProfile, setUserProfile, diamondTransactions, playerServices, setPlayerServices, myPlaylinks, setMyPlaylinks, notifications, setNotifications, playerRanking, getLevelBenefits, handleExchangeDiamonds, handleWithdrawDiamonds, handleStartBind, handleSendCode, handleVerifyBind, handleUnbind, handleUpdatePassword, handleCreatePost, handleBlockUser, handleReportSubmit, processWeeklyUpdate, isInteractionBlocked, unavailable, blockedUsers, newEPals, submitApplication } = useOriginalBridge();
+ const homeExposure = useExposureBatch(authToken, authUser?.id);
+ const [homeOrderSeed, setHomeOrderSeed] = useState(() => Math.floor(Math.random() * 0x1_0000_0000));
+ const homePullStart = useRef<{ x: number; y: number; id: number } | null>(null);
+ const refreshHome = () => {
+   setHomeOrderSeed(() => Math.floor(Math.random() * 0x1_0000_0000));
+   navigateTo('HOME');
+ };
+ useEffect(() => {
+   if (currentView !== 'HOME') return;
+   const rootStyle = document.documentElement.style;
+   const previous = rootStyle.overscrollBehaviorY;
+   rootStyle.overscrollBehaviorY = 'none';
+   return () => {
+     rootStyle.overscrollBehaviorY = previous;
+     homePullStart.current = null;
+   };
+ }, [currentView]);
+ const bookableHomeCompanions = currentView === 'HOME' ? orderHomeCompanions(EPALS, homeOrderSeed, myCompanion?.id) : [];
  const t = (key: keyof typeof LANGUAGES_DATA['English']) => LANGUAGES_DATA[selectedLanguage][key] || LANGUAGES_DATA.English[key];
  const [pendingLanguage, setPendingLanguage] = useState<'English' | 'Arabic' | null>(null);
 const [showLanguageConfirm, setShowLanguageConfirm] = useState(false);
@@ -1699,6 +1715,21 @@ const handleDateChange = (newDate: string) => {
 return (
     <div
       data-view={currentView} dir={LANGUAGES_DATA[selectedLanguage].dir}
+      onTouchStart={event => {
+        const touch = event.touches[0];
+        homePullStart.current = currentView === 'HOME' && window.scrollY <= 1 && event.touches.length === 1
+          ? { x: touch.clientX, y: touch.clientY, id: touch.identifier } : null;
+      }}
+      onTouchEnd={event => {
+        const start = homePullStart.current;
+        homePullStart.current = null;
+        const end = event.changedTouches[0];
+        if (!start || !end || start.id !== end.identifier || event.touches.length > 0 ||
+          currentView !== 'HOME' || window.scrollY > 1) return;
+        const distance = end.clientY - start.y;
+        if (distance >= 72 && distance > Math.abs(end.clientX - start.x) * 1.3) refreshHome();
+      }}
+      onTouchCancel={() => { homePullStart.current = null; }}
       className={`min-h-screen bg-[#0f071a] text-white font-sans selection:bg-purple-500/30 ${selectedLanguage === 'Arabic' ? 'text-start' : 'text-start'}`}
     >
       <AuthModal />
@@ -1904,35 +1935,7 @@ return (
               className="px-6 space-y-8"
             >
               <DiscoveryState />
-              {/* Category Buttons */}
-              <section className="pt-4">
-                <div className="grid grid-cols-3 gap-4">
-                  <IconButton
-                    icon={Star}
-                    label={t('favorite')}
-                    onClick={() => {
-                      setSelectedCategory('FAVOURITE');
-                      navigateTo('CATEGORY_SERVICES');
-                    }}
-                  />
-                  <IconButton
-                    icon={Gamepad2}
-                    label={t('games')}
-                    onClick={() => {
-                      setSelectedCategory('GAMES');
-                      navigateTo('CATEGORY_SERVICES');
-                    }}
-                  />
-                  <IconButton
-                    icon={Coffee}
-                    label={t('chilling')}
-                    onClick={() => {
-                      setSelectedCategory('CHILLING');
-                      navigateTo('CATEGORY_SERVICES');
-                    }}
-                  />
-                </div>
-              </section>
+              <HomeBanners refreshKey={homeOrderSeed} />
 
               {/* Trending Realms */}
               <section className="space-y-4">
@@ -1981,102 +1984,35 @@ return (
                 </div>
               </section>
 
-              {/* Legend ePals */}
-              <section className="space-y-6">
-                <div className="flex justify-between items-center">
-                  <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 bg-yellow-500/20 rounded-full flex items-center justify-center">
-                      <Star className="w-4 h-4 text-yellow-500 fill-current" />
-                    </div>
-                    <h3 className="text-xl font-bold tracking-tight">{t('legendEPals')}</h3>
-                  </div>
-                  <button onClick={() => navigateTo('LEGEND_LIST')} className="text-sm font-bold text-purple-400 flex items-center gap-1">
-                    {t('viewAll')} <ChevronRight className="w-4 h-4 rtl:rotate-180" />
-                  </button>
-                </div>
-
-                <div
-                  className="flex gap-4 overflow-x-auto no-scrollbar pb-4 snap-x"
-                  onScroll={(e) => {
-                    const target = e.currentTarget;
-                    if (target.scrollLeft + target.offsetWidth >= target.scrollWidth - 10) {
-                      setTimeout(() => navigateTo('LEGEND_LIST'), 100);
-                    }
-                  }}
-                >
-                    <div className="grid grid-rows-2 grid-flow-col gap-4">
-                      {!legendEPals.length && <p className="text-sm text-gray-500 py-4">{selectedLanguage === 'Arabic' ? 'لا يوجد لاعبون في هذه المجموعة بعد.' : 'No companions in this pool yet.'}</p>}
-                      {legendEPals.map(epal => (
-                        <div key={`legend-epal-home-${epal.id}`} className="w-[280px] snap-start">
-                          <LegendEPalCard
+              {bookableHomeCompanions.length > 0 && (
+                <section className="space-y-4">
+                  <h3 className="text-xl font-bold tracking-tight">{selectedLanguage === 'Arabic' ? 'رفقاء متاحون' : 'Available Companions'}</h3>
+                  <div className="space-y-4">
+                    {bookableHomeCompanions.map((epal, index) => {
+                      const placement = { companionId: epal.id, position: index + 1, surface: 'home' as const };
+                      return (
+                        <HomeExposureCard key={epal.id} companionId={epal.id} position={placement.position} observe={homeExposure.observeImpression}>
+                          <EPalCard
                             epal={epal}
-                            onProfileClick={() => navigateTo('PROFILE', epal)}
+                            onProfileClick={() => {
+                              homeExposure.enqueue({ ...placement, type: 'click', action: 'profile' });
+                              navigateTo('PROFILE', epal);
+                            }}
+                            onOrderClick={() => {
+                              homeExposure.enqueue({ ...placement, type: 'click', action: 'book' });
+                              navigateTo('ORDER_CONFIRM', { epal });
+                            }}
+                            orderLabel={selectedLanguage === 'Arabic' ? `احجز مع ${epal.name}` : `Book ${epal.name}`}
                             isPlaying={playingEPalId === epal.id}
-                            onPlayToggle={(e) => handlePlayToggle(epal.id, e)}
-                            className="w-[280px]"
+                            onPlayToggle={(event) => handlePlayToggle(epal.id, event)}
+                            badgeText={epal.game}
                           />
-                        </div>
-                      ))}
-                    </div>
-                </div>
-              </section>
-
-              {/* New EPals Entrance */}
-              <section className="mb-8">
-                <div
-                  onClick={() => navigateTo('NEW_EPALS_LIST')}
-                  className="relative h-[180px] rounded-[32px] overflow-hidden group cursor-pointer border border-white/10 shadow-2xl transition-all active:scale-95 mx-6"
-                >
-                  <ResilientImage
-                    src={EPALS.find(e => !e.isLegend)?.avatarUrl || '/default-cover.svg'}
-                    alt="New EPals"
-                    className="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-700 opacity-60"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#0f071a] via-[#0f071a]/20 to-transparent" />
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <div className="text-center space-y-1">
-                      <h3 className="text-3xl font-black text-white italic tracking-tighter shadow-2xl group-hover:scale-110 transition-transform">{t('newEPals')}</h3>
-                      <div className="flex items-center justify-center gap-2">
-                        <div className="w-1.5 h-1.5 rounded-full bg-purple-500 animate-pulse" />
-                        <span className="text-[10px] font-black text-purple-400 uppercase tracking-[0.2em]">Recently Joined</span>
-                      </div>
-                    </div>
+                        </HomeExposureCard>
+                      );
+                    })}
                   </div>
-                </div>
-              </section>
-
-              {/* More ePals */}
-              <section className="space-y-6">
-                <h3 className="text-xl font-bold tracking-tight">{t('moreEPals')}</h3>
-                <div className="space-y-4">
-                  {moreEPals.map(epal => {
-                    const badgeText = epal.game;
-
-                    return (
-                      <EPalCard
-                        key={`more-epal-view-card-${epal.id}`}
-                        epal={epal}
-                        onProfileClick={() => navigateTo('PROFILE', epal)}
-                        onOrderClick={() => navigateTo('ORDER_CONFIRM', { epal })}
-                        isPlaying={playingEPalId === epal.id}
-                        onPlayToggle={(e) => handlePlayToggle(epal.id, e)}
-                        badgeText={badgeText}
-
-                      />
-                    );
-                  })}
-                </div>
-
-                {/* Sentinel for infinite scroll */}
-                <div ref={lastElementRef} className="h-20 flex items-center justify-center">
-                  {loadingMore && (
-                    <div className="flex items-center gap-2 text-gray-500 font-bold">
-                      <div className="w-5 h-5 border-2 border-purple-500 border-t-transparent rounded-full animate-spin" />
-                      <span>Loading more...</span>
-                    </div>
-                  )}
-                </div>
-              </section>
+                </section>
+              )}
             </motion.div>
           )}
 
@@ -4778,9 +4714,9 @@ return (
             </motion.div>
           )}
 
-          {currentView === 'RANKING_CENTER' && <CompanionLevelDashboard />}
+          {currentView === 'RANKING_CENTER' && <CompanionLevelDashboard ranking={playerRanking} onBack={handleBack} onNavigate={navigateTo} />}
 
-          {currentView === 'PLAYER_CENTER' && <OriginalPlayerCenter />}
+          {currentView === 'PLAYER_CENTER' && <OriginalPlayerCenter ranking={playerRanking} />}
 
           {currentView === 'COMPANION_LEVEL_DASHBOARD' && (
             <CompanionLevelDashboard
@@ -4794,6 +4730,7 @@ return (
             <TaskCenter
               ranking={playerRanking}
               onBack={handleBack}
+              onNavigate={navigateTo}
             />
           )}
 
@@ -4805,10 +4742,7 @@ return (
           )}
 
           {currentView === 'INCOME_REVIEW' && (
-            <IncomeReview
-              ranking={playerRanking}
-              onBack={handleBack}
-            />
+            <IncomeReview onBack={handleBack} />
           )}
 
           {currentView === 'CUSTOMER_REVIEW' && (
@@ -5857,11 +5791,7 @@ return (
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -20 }}
             >
-              <IcebreakerPoolView
-                onBack={handleBack}
-                onNavigateToProfile={(payload) => navigateTo('PROFILE', payload)}
-                t={t as any}
-              />
+              <IcebreakerPoolView onBack={handleBack} />
             </motion.div>
           )}
 
@@ -6883,7 +6813,7 @@ return (
       {(currentView === 'HOME' || currentView === 'COMMUNITY' || currentView === 'CATEGORY_SERVICES' || currentView === 'IM' || currentView === 'ME') && (
         <nav className="fixed bottom-0 left-0 right-0 z-[100] pointer-events-none">
           <div className="bg-[#1a0b2e] border-t border-white/5 px-4 py-2 flex justify-around items-center shadow-2xl pointer-events-auto">
-            <NavButton icon={Home} active={currentView === 'HOME' || currentView === 'CATEGORY_SERVICES'} onClick={() => navigateTo('HOME')} label={t('home')} />
+            <NavButton icon={Home} active={currentView === 'HOME' || currentView === 'CATEGORY_SERVICES'} onClick={refreshHome} label={t('home')} />
             <NavButton icon={Globe} active={currentView === 'COMMUNITY'} onClick={() => navigateTo('COMMUNITY')} label={t('community')} />
             <NavButton icon={MessageSquare} active={currentView === 'IM'} onClick={() => navigateTo('IM')} label={t('messages')} />
             <NavButton icon={User} active={currentView === 'ME'} onClick={() => navigateTo('ME')} label={t('me')} />

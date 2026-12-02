@@ -85,6 +85,7 @@ export type MessageKey =
   | 'admin.nav.data'
   | 'admin.nav.companions'
   | 'admin.nav.orders'
+  | 'admin.nav.banners'
   | 'admin.nav.reviews'
   | 'admin.nav.risks'
   | 'admin.nav.finance'
@@ -373,6 +374,7 @@ const en: MessageDict = {
   'admin.nav.data': 'Data Reports',
   'admin.nav.companions': 'Companion Review',
   'admin.nav.orders': 'Order Management',
+  'admin.nav.banners': 'Home Banners',
   'admin.nav.reviews': 'Review Moderation',
   'admin.nav.risks': 'Risk Events',
   'admin.nav.finance': 'Finance Reconciliation',
@@ -661,6 +663,7 @@ const zhCN: MessageDict = {
   'admin.nav.data': '数据报表',
   'admin.nav.companions': '陪玩审核',
   'admin.nav.orders': '订单管理',
+  'admin.nav.banners': '首页 Banner',
   'admin.nav.reviews': '评价审核',
   'admin.nav.risks': '风控事件',
   'admin.nav.finance': '财务对账',
@@ -949,6 +952,7 @@ const ar: MessageDict = {
   'admin.nav.data': 'تقارير البيانات',
   'admin.nav.companions': 'مراجعة المرافقين',
   'admin.nav.orders': 'إدارة الطلبات',
+  'admin.nav.banners': 'بانرات الصفحة الرئيسية',
   'admin.nav.reviews': 'مراجعة التقييمات',
   'admin.nav.risks': 'أحداث المخاطر',
   'admin.nav.finance': 'التسوية المالية',
