@@ -70,7 +70,6 @@ export function ImView() {
       <div className="mt-4 space-y-1">
         {loading && <p role="status">{ar ? 'جارٍ التحميل…' : 'Loading conversations…'}</p>}
         {failed && <p role="alert">{ar ? 'تعذر تحميل المحادثات.' : 'Could not load conversations.'} <button className="underline" onClick={() => setRevision(n => n + 1)}>{ar ? 'إعادة المحاولة' : 'Retry'}</button></p>}
-        {!loading && !failed && rows.length === 0 && <p>{ar ? 'لا توجد محادثات بعد.' : 'No conversations yet.'}</p>}
         {rows.map(row => {
           const badge = row.orderStatus ? orderBadges[row.orderStatus] : undefined;
           const lastMessageAt = row.lastMessage ? new Date(row.lastMessage.createdAt) : null;

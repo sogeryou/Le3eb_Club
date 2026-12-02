@@ -48,9 +48,8 @@ export function OriginalAvatarUpload({onUploaded}: {onUploaded: (url: string)=>v
   }}/></label>;
 }
 export function DiscoveryState() {
- const {discoveryStatus,reloadDiscovery,locale,EPALS}=useApp(); const ar=locale==='ar';
+ const {discoveryStatus,reloadDiscovery,locale}=useApp(); const ar=locale==='ar';
  if(discoveryStatus==='error')return <p role="alert" className="text-gray-300 pt-4">{ar?'تعذر تحميل الدليل.':'Could not load the directory.'} <button onClick={reloadDiscovery} className="text-purple-300 underline">{ar?'إعادة المحاولة':'Retry'}</button></p>;
  if(discoveryStatus==='loading')return <p role="status" className="text-gray-400 pt-4">{ar?'جارٍ التحميل…':'Loading companions…'}</p>;
- if(!EPALS.length)return <p className="text-gray-400 pt-4">{ar?'لا يوجد رفقاء معتمدون بعد.':'No approved companions yet.'}</p>;
  return null;
 }
