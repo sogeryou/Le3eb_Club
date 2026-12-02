@@ -738,7 +738,7 @@ export function useAppState() {
 
   const legendEPals = EPALS;
 
-  const navigateTo = (view: View, data?: any) => {
+  const navigateTo = (view: View, data?: any, options?: { companionDetailLoaded?: boolean }) => {
     if (view === 'HOME') void reloadDiscovery();
     const requiresAuth = viewRequiresAuth(view, data);
     if (requiresAuth && !isAuthenticatedRef.current) {
@@ -763,9 +763,14 @@ export function useAppState() {
     }
     if (view === 'GAME_DETAIL') setSelectedGame(data);
     if (view === 'PROFILE') {
-      if (!data || !EPALS.some(item => item.id === data.id)) return;
+      if (!data || (!options?.companionDetailLoaded && !EPALS.some(item => item.id === data.id))) return;
       setSelectedEPal(data);
-      void reloadDetail(data.id);
+      if (options?.companionDetailLoaded) {
+        detailRequest.current += 1;
+        setDetailStatus('ready');
+      } else {
+        void reloadDetail(data.id);
+      }
       if (data.services && data.services.length > 0) {
         setActiveServiceId(data.services[0].id);
       } else {

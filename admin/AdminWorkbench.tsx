@@ -16,8 +16,10 @@ import {
   Users,
   Banknote,
   Flag,
-  BarChart3
+  BarChart3,
+  Images
 } from 'lucide-react';
+import { HomeBannerManager } from './HomeBannerManager';
 import { adminApi } from './services/adminApi';
 import { useI18n } from '../client/i18n/I18nProvider';
 import type { MessageKey } from '../client/i18n/messages';
@@ -48,6 +50,7 @@ type NavId =
   | 'data'
   | 'companions'
   | 'orders'
+  | 'banners'
   | 'reviews'
   | 'risks'
   | 'finance'
@@ -110,6 +113,7 @@ const NAV_ITEMS: Array<{ id: NavId; labelKey: MessageKey; icon: typeof LayoutDas
   { id: 'data', labelKey: 'admin.nav.data', icon: BarChart3 },
   { id: 'companions', labelKey: 'admin.nav.companions', icon: Gamepad2 },
   { id: 'orders', labelKey: 'admin.nav.orders', icon: ShoppingBag },
+  { id: 'banners', labelKey: 'admin.nav.banners', icon: Images },
   { id: 'reviews', labelKey: 'admin.nav.reviews', icon: Star },
   { id: 'risks', labelKey: 'admin.nav.risks', icon: ShieldAlert },
   { id: 'finance', labelKey: 'admin.nav.finance', icon: Wallet },
@@ -124,6 +128,7 @@ const NAV_TITLE_KEY: Record<NavId, MessageKey> = {
   data: 'admin.nav.data',
   companions: 'admin.nav.companions',
   orders: 'admin.nav.orders',
+  banners: 'admin.nav.banners',
   reviews: 'admin.nav.reviews',
   risks: 'admin.nav.risks',
   finance: 'admin.nav.finance',
@@ -526,6 +531,8 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
   const recordsMap = useMemo(() => ({ companions, orders, reviews, risks }), [companions, orders, reviews, risks]);
 
   const activeModule = MODULES.find(m => m.key === activeNav);
+  const canManageBanners = permissions.includes('BANNER_MANAGE');
+  const navItems = NAV_ITEMS.filter(item => item.id !== 'banners' || canManageBanners);
 
   const renderOrderActions = (record: any) => {
     const canRefund = !['CANCELLED', 'COMPLETED'].includes(record.status) && record.fundingStatus !== 'SPENT' && !record.settlementDone;
@@ -783,7 +790,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
           </div>
         </div>
         <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-0.5">
-          {NAV_ITEMS.map(item => {
+          {navItems.map(item => {
             const Icon = item.icon;
             const active = activeNav === item.id;
             return (
@@ -815,7 +822,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                 value={activeNav}
                 onChange={e => setActiveNav(e.target.value as NavId)}
               >
-                {NAV_ITEMS.map(n => (
+                {navItems.map(n => (
                   <option className={optionClass} key={n.id} value={n.id}>
                     {t(n.labelKey)}
                   </option>
@@ -1321,6 +1328,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
           )}
 
           {activeModule && renderModuleSection(activeModule)}
+          {activeNav === 'banners' && canManageBanners && <HomeBannerManager token={token} />}
 
           {activeNav === 'companions' && (
             <section className={cardClass}>

@@ -55,7 +55,13 @@ export const ExposureBatchSchema = z.object({
     companionId: z.string().min(1),
     type: z.enum(['impression', 'click', 'detail']),
     ts: z.number().int().positive().optional(),
-  })).min(1).max(200),
+    surface: z.literal('home').optional(),
+    position: z.number().int().positive().optional(),
+    action: z.enum(['profile', 'book']).optional(),
+  }).refine(event => event.surface === 'home'
+    ? event.position !== undefined && (event.type === 'click' ? !!event.action : event.type === 'impression' && !event.action)
+    : event.position === undefined && event.action === undefined,
+    { message: 'Home exposure events require a placement and click action' })).min(1).max(200),
 });
 
 export const AdminOperatorPatchSchema = z.object({
