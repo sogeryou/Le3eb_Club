@@ -27,7 +27,6 @@ import { resolveObjectStore } from './storage/objectStore.js';
 import { startSettlementCron } from './jobs/settlementCron.js';
 import {
   registerOpsRoutes,
-  aggregateDashboardMetrics,
   type CouponTemplate,
   type CouponGrant,
   type DeviceBan,
@@ -58,6 +57,8 @@ import { buildRechargePackages, moneyConfig, validatePackages } from './policy/m
 import { findCatalogGame, resolveStoredGame } from '../shared/games.js';
 import { registerFinanceRoutes } from './routes/finance.js';
 import { registerUploadRoutes } from './routes/uploads.js';
+import { createOrderEnricher, registerAdminReportRoutes } from './routes/adminReports.js';
+import { cursorPaginate, paginate, parseSortDir, sortByKey } from './routes/listQuery.js';
 
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
@@ -363,54 +364,6 @@ async function startServer() {
     return { ok: true as const };
   };
 
-  const parsePage = (value: unknown, fallback: number) => {
-    const parsed = Number(value);
-    if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
-    return Math.floor(parsed);
-  };
-  const parseSortDir = (value: unknown) => (String(value || 'desc').toLowerCase() === 'asc' ? 'asc' : 'desc');
-  const sortByKey = <T extends Record<string, unknown>>(items: T[], key: keyof T, dir: 'asc' | 'desc') => {
-    const sign = dir === 'asc' ? 1 : -1;
-    return [...items].sort((a, b) => {
-      const av = a[key];
-      const bv = b[key];
-      if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * sign;
-      return String(av ?? '').localeCompare(String(bv ?? '')) * sign;
-    });
-  };
-  const paginate = <T,>(source: T[], pageRaw: unknown, pageSizeRaw: unknown) => {
-    const page = parsePage(pageRaw, 1);
-    const pageSize = Math.min(parsePage(pageSizeRaw, 20), 100);
-    const start = (page - 1) * pageSize;
-    const items = source.slice(start, start + pageSize);
-    return {
-      page,
-      pageSize,
-      total: source.length,
-      items
-    };
-  };
-  const cursorPaginate = <T extends { id: string },>(
-    source: T[],
-    pageRaw: unknown,
-    pageSizeRaw: unknown,
-    cursorRaw: unknown
-  ) => {
-    const page = parsePage(pageRaw, 1);
-    const pageSize = Math.min(parsePage(pageSizeRaw, 20), 100);
-    const cursor = String(cursorRaw || '');
-    if (!cursor) {
-      const start = (page - 1) * pageSize;
-      const items = source.slice(start, start + pageSize);
-      const nextCursor = items.length > 0 ? items[items.length - 1].id : null;
-      return { page, pageSize, total: source.length, items, nextCursor, mode: 'page' as const };
-    }
-    const cursorIndex = source.findIndex(item => item.id === cursor);
-    const start = cursorIndex >= 0 ? cursorIndex + 1 : 0;
-    const items = source.slice(start, start + pageSize);
-    const nextCursor = items.length > 0 ? items[items.length - 1].id : null;
-    return { page: 1, pageSize, total: source.length, items, nextCursor, mode: 'cursor' as const };
-  };
   const appendAuditLog = (
     actorUserId: string,
     action: string,
@@ -543,17 +496,7 @@ async function startServer() {
   registerCommunityRoutes(app, appContext, state.communityPosts);
   registerConversationRoutes(app, appContext, orderFunding.expireDue);
 
-  const enrichOrder = (o: (typeof orders)[number]) => {
-    const buyer = users.find(u => u.id === o.userId);
-    const cp = companions.find(c => c.id === o.companionId);
-    const cpUser = cp ? users.find(u => u.id === cp.userId) : undefined;
-    return {
-      ...o,
-      buyerUsername: buyer?.username,
-      companionGameName: cp?.gameName,
-      companionUsername: cpUser?.username
-    };
-  };
+  const enrichOrder = createOrderEnricher(users, companions);
 
   const publicUserFields = (u: (typeof users)[number]) => ({
     id: u.id,
@@ -882,7 +825,6 @@ async function startServer() {
     res.send(rows.join('\n'));
   });
 
-  const reportTime = (o: (typeof orders)[number]) => o.completedAt || o.updatedAt || o.createdAt;
 
   app.get('/api/admin/operations/users', authMiddleware, requireAdmin(), (req, res) => {
     try {
@@ -1071,131 +1013,7 @@ async function startServer() {
     res.json(r);
   });
 
-  app.get('/api/admin/reports/overview', authMiddleware, requireAdmin(), (req, res) => {
-    const start = Number(req.query.start || Date.now() - 30 * 86400000);
-    const end = Number(req.query.end || Date.now());
-    const rechargesOk = rechargeOrders.filter(o => o.status === 'SUCCESS' && o.timestamp >= start && o.timestamp <= end);
-    const rechargeUserIds = new Set(rechargesOk.map(o => o.userId));
-    const orderPlacers = new Set(
-      orders.filter(o => o.createdAt >= start && o.createdAt <= end).map(o => o.userId)
-    );
-    const completed = orders.filter(o => o.status === 'COMPLETED' && reportTime(o) >= start && reportTime(o) <= end);
-    const platformFrozenCoins = orders.reduce((sum, order) => sum +
-      (order.fundingStatus === 'HELD' ? order.totalPrice : 0), 0);
-    const platformCoins = Object.values(wallets).reduce((sum, wallet) => sum + wallet.balance, platformFrozenCoins);
-    const platformDiamonds = Object.values(diamondWallets).reduce((s, w) => s + w.balance, 0);
-    const diamondIncome = walletTransactions
-      .filter(t => t.timestamp >= start && t.timestamp <= end && t.type === 'INCOME' && typeof t.amount === 'number' && t.amount > 0)
-      .reduce((s, t) => s + t.amount, 0);
-    const metrics = aggregateDashboardMetrics(exposureLogs, walletTransactions, users, start, end);
-    res.json({
-      range: { start, end },
-      totalRechargeUsd: rechargesOk.reduce((s, o) => s + o.amount, 0),
-      rechargeUserCount: rechargeUserIds.size,
-      orderPlacerCount: orderPlacers.size,
-      completedOrderCount: completed.length,
-      completedOrderCoins: completed.reduce((s, o) => s + o.totalPrice, 0),
-      giftCoins: metrics.giftCoins,
-      visitors: metrics.visitors,
-      ctr: metrics.ctr,
-      cvr: metrics.cvr,
-      day1Retention: metrics.day1Retention,
-      day7Retention: metrics.day7Retention,
-      diamondIncomeApprox: diamondIncome,
-      platformCoins,
-      platformDiamonds
-    });
-  });
-
-  app.get('/api/admin/reports/recharges', authMiddleware, requireAdmin(), (req, res) => {
-    const start = Number(req.query.start || 0);
-    const end = Number(req.query.end || Date.now());
-    const userId = String(req.query.userId || '');
-    const filtered = rechargeOrders.filter(
-      o => o.timestamp >= start && o.timestamp <= end && (!userId || o.userId === userId)
-    );
-    const enriched = filtered.map(o => ({
-      ...o,
-      username: users.find(u => u.id === o.userId)?.username
-    }));
-    const sorted = sortByKey(enriched, 'timestamp', 'desc');
-    res.json(cursorPaginate(sorted, req.query.page, req.query.pageSize, req.query.cursor));
-  });
-
-  app.get('/api/admin/reports/orders', authMiddleware, requireAdmin(), (req, res) => {
-    const start = Number(req.query.start || 0);
-    const end = Number(req.query.end || Date.now());
-    const filtered = orders.filter(o => {
-      const ts = reportTime(o);
-      return ts >= start && ts <= end;
-    });
-    const enriched = filtered.map(enrichOrder);
-    const sorted = sortByKey(enriched, 'updatedAt', 'desc');
-    res.json(cursorPaginate(sorted, req.query.page, req.query.pageSize, req.query.cursor));
-  });
-
-  app.get('/api/admin/reports/withdrawals', authMiddleware, requireAdmin(), (req, res) => {
-    const start = Number(req.query.start || 0);
-    const end = Number(req.query.end || Date.now());
-    const filtered = withdrawalRequests.filter(w => w.createdAt >= start && w.createdAt <= end);
-    const enriched = filtered.map(w => ({
-      ...w,
-      username: users.find(u => u.id === w.userId)?.username
-    }));
-    const sorted = sortByKey(enriched, 'createdAt', 'desc');
-    res.json(cursorPaginate(sorted, req.query.page, req.query.pageSize, req.query.cursor));
-  });
-
-  app.get('/api/admin/reports/companions', authMiddleware, requireAdmin(), (req, res) => {
-    const start = Number(req.query.start || 0);
-    const end = Number(req.query.end || Date.now());
-    const rows = companions
-      .filter(c => c.status === 'APPROVED')
-      .map(c => {
-        const related = orders.filter(o => o.companionId === c.id);
-        const completed = related.filter(o => o.status === 'COMPLETED' && reportTime(o) >= start && reportTime(o) <= end);
-        const disputed = related.filter(o => o.status === 'DISPUTED' && reportTime(o) >= start && reportTime(o) <= end);
-        const revs = reviews.filter(r => r.companionId === c.id && r.status === 'APPROVED');
-        const avg = revs.length ? revs.reduce((s, r) => s + r.rating, 0) / revs.length : 0;
-        const u = users.find(x => x.id === c.userId);
-        return {
-          companionId: c.id,
-          userId: c.userId,
-          username: u?.username,
-          gameName: c.gameName,
-          serviceCount: (c.services && c.services.length) || 1,
-          completedOrders: completed.length,
-          disputedOrders: disputed.length,
-          ratingAvg: Math.round(avg * 100) / 100,
-          ratingCount: revs.length,
-          orderIncomeCoins: completed.reduce((s, o) => s + o.totalPrice, 0),
-          giftIncomeCoins: 0,
-          visitors: u?.followCount ?? 0
-        };
-      });
-    res.json({ range: { start, end }, items: rows });
-  });
-
-  app.get('/api/admin/reports/recharge-risk', authMiddleware, requireAdmin('RISK_REVIEW'), (req, res) => {
-    const start = Number(req.query.start || 0);
-    const end = Number(req.query.end || Date.now());
-    const scoped = riskEvents.filter(
-      e => e.type === 'HIGH_FREQUENCY_RECHARGE' && e.createdAt >= start && e.createdAt <= end
-    );
-    const items = scoped.map(e => {
-      const ro = rechargeOrders.find(o => o.id === e.relatedEntityId);
-      const u = ro ? users.find(x => x.id === ro.userId) : undefined;
-      const lifetime = ro ? lifetimeRechargeUsdForUser(ro.userId) : 0;
-      return {
-        riskEvent: e,
-        recharge: ro || null,
-        username: u?.username,
-        lifetimeRechargeUsd: lifetime,
-        triggerReason: ro?.riskReason || e.description
-      };
-    });
-    res.json({ range: { start, end }, items });
-  });
+  registerAdminReportRoutes(app, appContext, enrichOrder);
 
   registerFinanceRoutes(app, appContext);
 

@@ -264,21 +264,32 @@ export const loadState = (): PersistedState => {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
-  if (!fs.existsSync(DATA_FILE)) {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(DATA_FILE, 'utf-8');
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== 'ENOENT') {
+      throw new Error(`Cannot read storage.json (${code ?? 'unknown error'}).`);
+    }
     const base = defaultState();
     saveState(base);
     return base;
   }
+
+  let parsed: unknown;
   try {
-    const raw = fs.readFileSync(DATA_FILE, 'utf-8');
-    const parsed = JSON.parse(raw) as unknown;
-    const migrated = migrateState(parsed);
-    saveState(migrated);
-    return migrated;
-  } catch (error) {
-    console.error('Failed to load storage.json, fallback to default state:', error);
-    return defaultState();
+    parsed = JSON.parse(raw);
+  } catch {
+    // JSON parser errors can quote content from the database.
+    throw new Error('Invalid JSON in storage.json. Startup stopped before writing data.');
   }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Invalid storage.json: expected a JSON object.');
+  }
+  const migrated = migrateState(parsed);
+  saveState(migrated);
+  return migrated;
 };
 
 export const saveState = (state: PersistedState) => {

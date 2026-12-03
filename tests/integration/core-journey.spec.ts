@@ -38,6 +38,26 @@ describe.sequential('card 7: isolated core journey', () => {
     expect(listed.every((row: { displayName: string }) => row.displayName.startsWith('[LOCAL]'))).toBe(true);
   });
 
+  it('keeps admin reports behind the admin and risk permissions', async () => {
+    const base = '/api/admin/reports';
+    expect((await call('GET', base + '/overview')).status).toBe(401);
+    expect((await call('GET', base + '/overview', buyer)).status).toBe(403);
+    const overview = await call('GET', base + '/overview', admin);
+    expect(overview.status).toBe(200);
+    expect(overview.body).toMatchObject({ completedOrderCount: 0, totalRechargeUsd: 0 });
+
+    for (const report of ['orders', 'recharges', 'withdrawals']) {
+      const result = await call('GET', base + '/' + report + '?pageSize=1', admin);
+      expect(result.status).toBe(200);
+      expect(result.body).toMatchObject({ pageSize: 1, mode: 'page', items: [] });
+    }
+    const companions = await call('GET', base + '/companions', admin);
+    expect(companions.status).toBe(200);
+    expect(companions.body.items).toHaveLength(3);
+    expect((await call('GET', base + '/recharge-risk', admin)).status).toBe(200);
+    expect((await call('GET', base + '/recharge-risk', buyer)).status).toBe(403);
+  });
+
   it('registers and authenticates a real user; wrong password is rejected', async () => {
     const data = { email: 'registered@local.le3eb.invalid', username: 'Regression account', password: 'Local-Registration-Only!' };
     expect((await call('POST', '/api/auth/register', undefined, data)).status).toBe(201);
