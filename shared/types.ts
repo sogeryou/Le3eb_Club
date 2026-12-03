@@ -117,6 +117,8 @@ export interface PostComment {
   content: string;
   likes: number;
   timestamp: number;
+  replyToUserName?: string;
+  isLiked?: boolean;
   replies?: PostComment[];
 }
 

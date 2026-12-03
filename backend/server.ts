@@ -50,6 +50,7 @@ import type { AppContext } from './app/context.js';
 import { legacyHashPassword as hashPassword, loadState, normalizeUserPassword, saveState } from './state/jsonState.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerBusinessRoutes } from './routes/business.js';
+import { registerCommunityRoutes } from './routes/community.js';
 import { registerHomeBannerRoutes } from './routes/homeBanners.js';
 import { createOrderFunding } from './domain/orderFunding.js';
 import { registerConversationRoutes } from './routes/conversations.js';
@@ -539,6 +540,7 @@ async function startServer() {
   const orderFunding = createOrderFunding(appContext);
   registerBusinessRoutes(app, appContext, orderFunding);
   registerHomeBannerRoutes(app, appContext, state.homeBanners);
+  registerCommunityRoutes(app, appContext, state.communityPosts);
   registerConversationRoutes(app, appContext, orderFunding.expireDue);
 
   const enrichOrder = (o: (typeof orders)[number]) => {

@@ -131,7 +131,7 @@ export function ImDetailView() {
 
   return <section className="fixed inset-0 z-[110] bg-[#0f071a] flex flex-col">
     <header className="sticky top-0 z-30 bg-[#0f071a]/80 backdrop-blur-md px-6 py-4 border-b border-white/5 flex items-center gap-4">
-      <button aria-label={ar ? 'رجوع' : 'Back'} className="p-2 hover:bg-white/5 rounded-full" onClick={handleBack}><ArrowLeft className="w-6 h-6 rtl:rotate-180"/></button>
+      <button aria-label={ar ? 'رجوع' : 'Back'} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/5" onClick={handleBack}><ArrowLeft className="w-6 h-6 rtl:rotate-180"/></button>
       {conversation && <>
         <ResilientImage kind="avatar" src={conversation.peer.avatarUrl} className="size-10 rounded-full object-cover" />
         <h1 className="laeeb-nickname min-w-0 truncate font-bold flex-1"><bdi>{conversation.peer.displayName}</bdi></h1>
@@ -150,7 +150,7 @@ export function ImDetailView() {
         const el = event.currentTarget;
         stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64;
       }}>
-        {hasOlder && <button disabled={olderBusy} className="underline" onClick={async () => {
+        {hasOlder && <button disabled={olderBusy} className="min-h-11 min-w-11 underline" onClick={async () => {
           if (!authToken || olderBusy || !messages[0]) return;
           setOlderBusy(true);
           setHistoryError(false);
@@ -172,8 +172,8 @@ export function ImDetailView() {
         </div>)}
       </div>
       <form onSubmit={submit} className="p-4 bg-[#1a0b2e] border-t border-white/10 flex items-center gap-3">
-        <textarea rows={1} className="flex-1 rounded-2xl bg-white/5 border border-white/10 p-3 resize-none" placeholder={ar?'اكتب رسالة…':'Type a message…'} aria-label={ar ? 'رسالة' : 'Message'} maxLength={2000} value={draft} disabled={busy} onChange={event => setDraft(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();void submit(event as unknown as React.FormEvent);}}} />
-        <button aria-label={ar ? 'إرسال' : 'Send'} className="w-11 h-11 rounded-full bg-purple-600 text-white flex items-center justify-center disabled:opacity-50" disabled={busy || !draft.trim()}><Send className="w-5 h-5"/></button>
+        <textarea rows={1} className="min-w-0 flex-1 rounded-2xl bg-white/5 border border-white/10 p-3 resize-none" placeholder={ar?'اكتب رسالة…':'Type a message…'} aria-label={ar ? 'رسالة' : 'Message'} maxLength={2000} value={draft} disabled={busy} onChange={event => setDraft(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();void submit(event as unknown as React.FormEvent);}}} />
+        <button aria-label={ar ? 'إرسال' : 'Send'} className="size-11 shrink-0 rounded-full bg-purple-600 text-white flex items-center justify-center disabled:opacity-50" disabled={busy || !draft.trim()}><Send className="w-5 h-5"/></button>
       </form>
       {sendError && <p role="alert">{ar ? 'تعذر الإرسال. يمكنك المحاولة مجدداً.' : 'Could not send. Your draft is kept; try again.'}</p>}
     </>}

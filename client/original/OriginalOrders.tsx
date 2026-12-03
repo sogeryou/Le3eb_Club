@@ -148,7 +148,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
   const dismiss = () => { setReviewOrder(null); window.scrollTo(0, 0); };
   return <section className="min-h-dvh bg-[#0f071a]">
    <header className="grid grid-cols-[1fr_auto_1fr] items-center border-b border-white/10 px-4 py-4 sm:px-6">
-    <button type="button" aria-label={ar ? 'رجوع' : 'Back'} disabled={busy} onClick={dismiss} className="grid size-10 place-items-center justify-self-start rounded-xl border border-white/10 bg-white/5"><ArrowLeft className="size-5 rtl:rotate-180" aria-hidden="true" /></button>
+    <button type="button" aria-label={ar ? 'رجوع' : 'Back'} disabled={busy} onClick={dismiss} className="grid size-11 place-items-center justify-self-start rounded-xl border border-white/10 bg-white/5"><ArrowLeft className="size-5 rtl:rotate-180" aria-hidden="true" /></button>
     <h1 className="text-center text-lg font-bold">{ar ? 'تقييم الخدمة' : 'Rate this service'}</h1>
    </header>
    <form className="mx-auto flex max-w-md flex-col gap-5 px-5 py-6" onSubmit={async event => {
@@ -195,7 +195,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
  }
  return <motion.section key={detail?'order_detail':player?'player_orders':'purchase_history'} initial={{opacity:0,x:20}} animate={{opacity:1,x:0}} exit={{opacity:0,x:-20}} className={embedded ? "pt-2" : `min-h-screen bg-[#0f071a] p-6 pb-20 ${detail ? 'space-y-6' : 'space-y-3'}`}>
   {!embedded&&<header className={`sticky top-0 z-40 backdrop-blur-md bg-[#0f071a]/80 -mx-6 px-6 py-4 border-b border-white/5 items-center ${expanded&&!detail?'flex gap-2':'grid grid-cols-[1fr_auto_1fr]'}`}>
-   <button aria-label={ar?'رجوع':'Back'} onClick={app.handleBack} className="shrink-0 justify-self-start p-2 bg-white/5 rounded-xl border border-white/10"><ArrowLeft className="w-5 h-5 rtl:rotate-180"/></button>
+   <button aria-label={ar?'رجوع':'Back'} onClick={app.handleBack} className="grid size-11 shrink-0 place-items-center justify-self-start rounded-xl border border-white/10 bg-white/5"><ArrowLeft className="w-5 h-5 rtl:rotate-180"/></button>
    {expanded&&!detail?<input autoFocus aria-label={ar?'بحث الطلبات':'Search orders'} value={search} onChange={event=>setSearch(event.target.value)} placeholder={ar?'بحث الطلبات…':'Search orders…'} className="flex-1 min-w-0 bg-white/5 rounded-xl p-3"/>:<h1 className="text-center text-lg font-bold sm:text-xl">{detail?(ar?'تفاصيل الطلب':'Order Details'):player?(ar?'طلبات اللاعب':'My Order'):(ar?'سجل المشتريات':'Purchase History')}</h1>}
    {!detail&&<div className="flex shrink-0 justify-self-end"><button aria-label={ar?'بحث الطلبات':'Search orders'} onClick={()=>setExpanded(value=>!value)} className="p-1.5 text-gray-400 sm:p-2"><Search className="w-5 h-5"/></button><button aria-label={ar?'تصفية التاريخ':'Filter dates'} onClick={()=>setShowDates(value=>!value)} className="p-1.5 text-gray-400 sm:p-2"><Calendar className="w-5 h-5"/></button></div>}
   </header>}
@@ -218,7 +218,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
       {selected.peer?.username && <p className="laeeb-nickname truncate text-sm font-bold"><bdi>{selected.peer.username}</bdi></p>}
       <p className="break-all text-[10px] text-gray-400">ID <bdi>{selected.peer?.id ?? (buyerView ? selected.companionId : selected.userId)}</bdi></p>
      </div>
-     <button type="button" aria-label={ar?'محادثة':'Chat'} onClick={()=>chat(selected)} className="grid size-10 shrink-0 place-items-center rounded-xl border border-purple-400/20 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 focus-visible:outline-2 focus-visible:outline-purple-400"><MessageCircle className="size-5" aria-hidden="true" /></button>
+     <button type="button" aria-label={ar?'محادثة':'Chat'} onClick={()=>chat(selected)} className="grid size-11 shrink-0 place-items-center rounded-xl border border-purple-400/20 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 focus-visible:outline-2 focus-visible:outline-purple-400"><MessageCircle className="size-5" aria-hidden="true" /></button>
     </div>
     <div className="pt-6 border-t border-white/5 space-y-3">{[
      [ar?'اسم الخدمة':'Service Name',selected.serviceName],
@@ -272,14 +272,14 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
     <div role="group" aria-label={ar ? 'جهة الطلب' : 'Order ownership'} className="flex min-w-0 items-center gap-2">
      {(isCompanion ? orderOwners : orderOwners.slice(0, 1)).map(value => <button key={value} type="button"
        aria-pressed={ownerView === value} onClick={() => updateSelection({ owner: value })}
-       className={`min-h-10 rounded-lg px-2.5 py-2 text-start text-xs font-bold sm:text-sm ${ownerView === value ? 'bg-purple-500/20 text-purple-100' : 'text-gray-400 hover:text-white'}`}>
+       className={`min-h-11 rounded-lg px-2.5 py-2 text-start text-xs font-bold sm:text-sm ${ownerView === value ? 'bg-purple-500/20 text-purple-100' : 'text-gray-400 hover:text-white'}`}>
        {value === 'buyer' ? (ar ? 'طلباتي' : 'My Orders') : (ar ? 'طلبات العملاء' : 'Customer Orders')}
      </button>)}
     </div>
     <div className="relative max-w-full">
      <SlidersHorizontal aria-hidden="true" className="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-purple-300"/>
      <select aria-label={ar ? 'حالة الطلب' : 'Order status'} value={orderFilter} onChange={event=>updateSelection({ status: event.target.value as OrderFilter })}
-       className="min-h-10 max-w-full rounded-lg border border-white/10 bg-[#1a1025] pe-2 ps-7 text-xs font-semibold text-white">
+       className="min-h-11 max-w-full rounded-lg border border-white/10 bg-[#1a1025] pe-2 ps-7 text-xs font-semibold text-white">
       {(Object.keys(orderFilters) as OrderFilter[]).map(value => <option key={value} value={value}>
        {value === 'ALL' ? (ar ? 'الكل' : 'All') : label(value)}
       </option>)}

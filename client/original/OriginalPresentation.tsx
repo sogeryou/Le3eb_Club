@@ -14,6 +14,12 @@ import { OriginalAuthModal as AuthModal, OriginalPlayerCenter, OriginalWithdraw,
 import { ResilientImage } from '../components/ResilientImage';
 import { OrderConfirmView } from '../views/OrderConfirmView';
 
+import { GameAlphabetIndex } from '../components/GameAlphabetIndex';
+import { CommunityComposer } from './CommunityComposer';
+import { CommunityLike } from './CommunityLike';
+import { CommunityComments } from './CommunityComments';
+import { CommunityGamePicker } from './CommunityGamePicker';
+import { communityCopy } from './communityCopy';
 import { HomeBanners } from '../views/HomeBanners';
 import { useExposureBatch } from '../hooks/useExposure';
 import { orderHomeCompanions } from '../app/companionDiscovery';
@@ -157,7 +163,7 @@ const EPalCard: React.FC<{
       <button
         onClick={onOrderClick}
         aria-label={orderLabel}
-        className="w-8 h-8 bg-purple-600 hover:bg-purple-500 text-white rounded-lg flex items-center justify-center transition-all active:scale-95 shadow-[0_2px_8px_rgba(168,85,247,0.2)]"
+        className="size-11 shrink-0 bg-purple-600 hover:bg-purple-500 text-white rounded-lg flex items-center justify-center transition-all active:scale-95 shadow-[0_2px_8px_rgba(168,85,247,0.2)]"
       >
         <Gamepad2 className="w-4 h-4" />
       </button>
@@ -371,7 +377,7 @@ const formatChatMessageTime = (timestamp: number, previousTimestamp?: number) =>
 
 // --- Views ---
 
-type View = 'HOME' | 'COMMUNITY' | 'POST_DETAIL' | 'GAME_DETAIL' | 'PROFILE' | 'ORDER_CONFIRM' | 'LEGEND_LIST' | 'ALL_REVIEWS' | 'CATEGORY_SERVICES' | 'IM' | 'IM_DETAIL' | 'NOTIFICATIONS' | 'CONTACTS' | 'COMMUNITY_SELECTOR' | 'ME' | 'WALLET' | 'RECHARGE' | 'WITHDRAW' | 'EXCHANGE_DIAMONDS' | 'APPLY_PLAYER' | 'APPLY_PLAYER_CATEGORY' | 'APPLY_PLAYER_DETAILS' | 'APPLY_PLAYER_SERVICE_FORM' | 'SETTINGS' | 'PURCHASE_HISTORY' | 'PLAYER_ORDERS' | 'ORDER_DETAIL' | 'SETTINGS_EDIT_PROFILE' | 'SETTINGS_CHANGE_PASSWORD' | 'SETTINGS_LINKED_ACCOUNTS' | 'SETTINGS_LANGUAGE' | 'SETTINGS_PRIVACY' | 'SETTINGS_TERMS' | 'PLAYER_CENTER' | 'RANKING_CENTER' | 'PLAYER_SERVICES' | 'COMPANION_LEVEL_DASHBOARD' | 'TASK_CENTER' | 'LEVEL_BENEFITS' | 'INCOME_REVIEW' | 'CUSTOMER_REVIEW' | 'SETTINGS_NOTIFICATIONS' | 'SETTINGS_BLACKLIST' | 'FEEDBACK' | 'MANAGE_PLAYLINKS' | 'ADD_PLAYLINK' | 'NEW_USERS' | 'NEW_EPALS_LIST';
+type View = 'HOME' | 'COMMUNITY' | 'POST_DETAIL' | 'GAME_DETAIL' | 'PROFILE' | 'ORDER_CONFIRM' | 'LEGEND_LIST' | 'ALL_REVIEWS' | 'CATEGORY_SERVICES' | 'IM' | 'IM_DETAIL' | 'NOTIFICATIONS' | 'CONTACTS' | 'ME' | 'WALLET' | 'RECHARGE' | 'WITHDRAW' | 'EXCHANGE_DIAMONDS' | 'APPLY_PLAYER' | 'APPLY_PLAYER_CATEGORY' | 'APPLY_PLAYER_DETAILS' | 'APPLY_PLAYER_SERVICE_FORM' | 'SETTINGS' | 'PURCHASE_HISTORY' | 'PLAYER_ORDERS' | 'ORDER_DETAIL' | 'SETTINGS_EDIT_PROFILE' | 'SETTINGS_CHANGE_PASSWORD' | 'SETTINGS_LINKED_ACCOUNTS' | 'SETTINGS_LANGUAGE' | 'SETTINGS_PRIVACY' | 'SETTINGS_TERMS' | 'PLAYER_CENTER' | 'RANKING_CENTER' | 'PLAYER_SERVICES' | 'COMPANION_LEVEL_DASHBOARD' | 'TASK_CENTER' | 'LEVEL_BENEFITS' | 'INCOME_REVIEW' | 'CUSTOMER_REVIEW' | 'SETTINGS_NOTIFICATIONS' | 'SETTINGS_BLACKLIST' | 'FEEDBACK' | 'MANAGE_PLAYLINKS' | 'ADD_PLAYLINK' | 'NEW_USERS' | 'NEW_EPALS_LIST';
 
 const CoinIcon = ({ className = "w-3 h-3", textClassName = "text-[8px]" }: { className?: string, textClassName?: string }) => (
   <span className={`${className} rounded-full bg-yellow-500 inline-flex items-center justify-center shrink-0`}>
@@ -443,7 +449,7 @@ const WalletView = ({
     <div className="flex flex-col h-full bg-[#0a0514]">
       <div className="p-4 flex items-center justify-between border-b border-white/5">
         <div className="flex items-center gap-4">
-          <button onClick={showHistory ? () => setShowHistory(false) : onBack} className="p-2 hover:bg-white/5 rounded-full transition-colors">
+          <button onClick={showHistory ? () => setShowHistory(false) : onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
             <ArrowLeft className="w-6 h-6 text-white rtl:rotate-180" />
           </button>
           <h2 className="text-xl font-bold text-white">{showHistory ? 'History' : (userRole === 'PLAYER' ? 'My Assets' : 'Wallet')}</h2>
@@ -455,7 +461,7 @@ const WalletView = ({
               setShowHistory(true);
               void fetchTransactions();
             }}
-            className="p-2 text-gray-400 hover:text-white transition-colors"
+            className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 text-gray-400 hover:text-white transition-colors"
           >
             <History className="w-6 h-6" />
           </button>
@@ -467,7 +473,7 @@ const WalletView = ({
                   setShowTypeMenu(!showTypeMenu);
                   setShowDatePicker(false);
                 }}
-                className={`p-2 rounded-full transition-all ${showTypeMenu ? 'bg-purple-600 text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'}`}
+                className={`inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 rounded-full transition-all ${showTypeMenu ? 'bg-purple-600 text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'}`}
               >
                 <Filter className="w-6 h-6" />
               </button>
@@ -491,7 +497,7 @@ const WalletView = ({
                           setTypeFilter(type.id as any);
                           setShowTypeMenu(false);
                         }}
-                        className={`w-full px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest text-start transition-all ${
+                        className={`min-h-11 w-full px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest text-start transition-all ${
                           typeFilter === type.id ? 'bg-purple-600 text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'
                         }`}
                       >
@@ -509,7 +515,7 @@ const WalletView = ({
                   setShowDatePicker(!showDatePicker);
                   setShowTypeMenu(false);
                 }}
-                className={`p-2 rounded-full transition-all ${showDatePicker ? 'bg-purple-600 text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'}`}
+                className={`inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 rounded-full transition-all ${showDatePicker ? 'bg-purple-600 text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'}`}
               >
                 <Calendar className="w-6 h-6" />
               </button>
@@ -530,7 +536,7 @@ const WalletView = ({
                       <label className="text-[8px] font-black text-gray-500 uppercase tracking-widest">Start Date</label>
                       <button
                         onClick={() => onOpenDatePicker('WALLET_START', startDate, 'Start Date')}
-                        className="w-full bg-[#0f071a] border border-white/10 rounded-lg px-3 py-2 text-[10px] text-white text-start font-bold"
+                        className="min-h-11 w-full bg-[#0f071a] border border-white/10 rounded-lg px-3 py-2 text-[10px] text-white text-start font-bold"
                       >
                         {startDate || 'Select Date'}
                       </button>
@@ -539,7 +545,7 @@ const WalletView = ({
                       <label className="text-[8px] font-black text-gray-500 uppercase tracking-widest">End Date</label>
                       <button
                         onClick={() => onOpenDatePicker('WALLET_END', endDate, 'End Date')}
-                        className="w-full bg-[#0f071a] border border-white/10 rounded-lg px-3 py-2 text-[10px] text-white text-start font-bold"
+                        className="min-h-11 w-full bg-[#0f071a] border border-white/10 rounded-lg px-3 py-2 text-[10px] text-white text-start font-bold"
                       >
                         {endDate || 'Select Date'}
                       </button>
@@ -547,13 +553,13 @@ const WalletView = ({
                     <div className="flex gap-2">
                       <button
                         onClick={onResetDates}
-                        className="flex-1 py-2 bg-white/5 border border-white/10 rounded-xl text-[10px] font-black text-purple-400 uppercase tracking-widest hover:bg-white/10 transition-all"
+                        className="min-h-11 flex-1 py-2 bg-white/5 border border-white/10 rounded-xl text-[10px] font-black text-purple-400 uppercase tracking-widest hover:bg-white/10 transition-all"
                       >
                         Reset
                       </button>
                       <button
                         onClick={() => setShowDatePicker(false)}
-                        className="flex-1 py-2 bg-purple-600 rounded-xl text-[10px] font-black text-white uppercase tracking-widest shadow-lg active:scale-95 transition-all"
+                        className="min-h-11 flex-1 py-2 bg-purple-600 rounded-xl text-[10px] font-black text-white uppercase tracking-widest shadow-lg active:scale-95 transition-all"
                       >
                         Apply
                       </button>
@@ -606,7 +612,7 @@ const WalletView = ({
                 {/* Recharge Packages */}
                 <div className="space-y-4">
                   <MoneyPolicyNotice />
-                  <button className="text-purple-400 text-sm font-bold" onClick={() => navigateTo('RECHARGE')}>{locale === 'ar' ? 'شحن العملات' : 'Recharge Coins'}</button>
+                  <button className="min-h-11 px-2 text-sm font-bold text-purple-400" onClick={() => navigateTo('RECHARGE')}>{locale === 'ar' ? 'شحن العملات' : 'Recharge Coins'}</button>
                   <p className="text-gray-400 text-xs font-black uppercase tracking-widest px-2"><SourceLabel text="Recharge Packages" /></p>
                   <div className="grid grid-cols-2 gap-4">
                     {packages.map(pkg => (
@@ -955,7 +961,7 @@ const FeedbackView = ({
     <div className="flex flex-col min-h-screen bg-[#0a0514] pb-24">
       <div className="p-4 flex items-center justify-between border-b border-white/5 sticky top-0 bg-[#0a0514]/80 backdrop-blur-md z-30">
         <div className="flex items-center gap-4">
-          <button onClick={onBack} className="p-2 hover:bg-white/5 rounded-full transition-colors">
+          <button onClick={onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
             <ArrowLeft className="w-6 h-6 text-white rtl:rotate-180" />
           </button>
           <h2 className="text-xl font-bold text-white">Submit Feedback</h2>
@@ -1087,7 +1093,7 @@ const ManagePlaylinksView = ({
     <div className="flex flex-col min-h-screen bg-[#0a0514]">
       <div className="p-4 flex items-center justify-between border-b border-white/5 sticky top-0 bg-[#0a0514]/80 backdrop-blur-md z-30">
         <div className="flex items-center gap-4">
-          <button onClick={onBack} className="p-2 hover:bg-white/5 rounded-full transition-colors">
+          <button onClick={onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
             <ArrowLeft className="w-6 h-6 text-white rtl:rotate-180" />
           </button>
           <h2 className="text-xl font-bold text-white">Playlinks</h2>
@@ -1210,7 +1216,7 @@ const AddPlaylinkView = ({
     <div className="flex flex-col min-h-screen bg-[#0a0514] pb-24">
       <div className="p-4 flex items-center justify-between border-b border-white/5 sticky top-0 bg-[#0a0514]/80 backdrop-blur-md z-30">
         <div className="flex items-center gap-4">
-          <button onClick={(step === 'DETAILS' && !initialData) ? () => setStep('GAME') : onBack} className="p-2 hover:bg-white/5 rounded-full transition-colors">
+          <button onClick={(step === 'DETAILS' && !initialData) ? () => setStep('GAME') : onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
             <ArrowLeft className="w-6 h-6 text-white rtl:rotate-180" />
           </button>
           <h2 className="text-xl font-bold text-white">{step === 'GAME' ? 'Select Game' : 'Playlink Details'}</h2>
@@ -1375,7 +1381,7 @@ const SettingsSubPage: React.FC<{
   <div className="min-h-screen pb-20 bg-[#0f071a]">
     <div className={`${stickyHeader ? 'sticky top-0 z-[60] bg-[#0f071a]/80 backdrop-blur-md border-b border-white/5' : ''} p-6 pb-4`}>
       <div className="flex items-center justify-between relative">
-        <button onClick={onBack} className="p-2 bg-white/5 rounded-xl border border-white/10 relative z-10 transition-all active:scale-95">
+        <button onClick={onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10 relative z-10 transition-all active:scale-95">
           <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
         </button>
         <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2 whitespace-nowrap">{title}</h1>
@@ -1528,7 +1534,7 @@ const LANGUAGES_DATA = {
 } as const;
 
 export default function OriginalPresentation() {
- const { authUser, authToken, isAuthenticated, openAuthModal, handleLogout, myCompanion, toastMessage, currentView, wallet, transactions, rechargePackages, isRecharging, isRecording, setIsRecording, recordingTime, setRecordingTime, cacheSize, setCacheSize, handleRecharge, selectedCategory, setSelectedCategory, searchQuery, selectedGame, setSelectedGame, selectedServiceCategory, setSelectedServiceCategory, applicationDetails, setApplicationDetails, selectedEPal, selectedPost, showGiftPanel, setShowGiftPanel, selectedGiftId, setSelectedGiftId, giftQuantity, setGiftQuantity, showQuantitySelector, setShowQuantitySelector, userDiamonds, withdrawAmount, setWithdrawAmount, userRole, playerApplicationStatus, setPlayerApplicationStatus, playerApplicationStep, setPlayerApplicationStep, playerApplicationData, setPlayerApplicationData, applyGameSearchQuery, setApplyGameSearchQuery, showApplySelectionModal, setShowApplySelectionModal, showGameSelectorModal, setShowGameSelectorModal, commentInputRef, favorites, playingEPalId, activeServiceId, setActiveServiceId, selectedVariant, setSelectedVariant, orderQuantity, setOrderQuantity, availableCoupons, selectedCoupon, setSelectedCoupon, showCouponModal, setShowCouponModal, showServiceTypeModal, setShowServiceTypeModal, profileTab, setProfileTab, selectedPlaylinkId, setSelectedPlaylinkId, showPlaylinkModal, setShowPlaylinkModal, showUnfollowModal, setShowUnfollowModal, epalToUnfollow, showServiceDetails, setShowServiceDetails, reviewSortOrder, setReviewSortOrder, selectedReviewTag, setSelectedReviewTag, selectedRatingFilter, setSelectedRatingFilter, showReviewFilterModal, setShowReviewFilterModal, imTab, setImTab, imSearchQuery, selectedApplyGameCategory, setSelectedApplyGameCategory, epalSortBy, setEpalSortBy, epalFilters, setEpalFilters, showEpalFilterModal, setShowEpalFilterModal, showRankSelectorModal, setShowRankSelectorModal, showServerSelectorModal, setShowServerSelectorModal, showPlatformSelectorModal, setShowPlatformSelectorModal, chatSessions, imOrders, setImOrders, showOngoingOrderWarning, setShowOngoingOrderWarning, currentMessages, setCurrentMessages, messageInput, setMessageInput, selectedOrder, setSelectedOrder, showOrderDetailModal, setShowOrderDetailModal, showImServiceCards, setShowImServiceCards, showReviewModal, setShowReviewModal, reviewRating, setReviewRating, reviewTags, setReviewTags, reviewFeedback, setReviewFeedback, orderTab, setOrderTab, userStatus, setUserStatus, showStatusModal, setShowStatusModal, viewHistory, contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch, fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults, isScrolling, copied, followedEPals, followersOfMe, mutualFollowers, filteredPosts, toggleFollow, confirmUnfollow, copyToClipboard, legendEPals, navigateTo, handleBack, toggleFavorite, handlePlayToggle, scrollToLetter, groupedGames, EPALS, GAMES, POSTS, selectedLanguage, setSelectedLanguage, userProfile, setUserProfile, diamondTransactions, playerServices, setPlayerServices, myPlaylinks, setMyPlaylinks, notifications, setNotifications, playerRanking, getLevelBenefits, handleExchangeDiamonds, handleWithdrawDiamonds, handleStartBind, handleSendCode, handleVerifyBind, handleUnbind, handleUpdatePassword, handleCreatePost, handleBlockUser, handleReportSubmit, processWeeklyUpdate, isInteractionBlocked, unavailable, blockedUsers, newEPals, submitApplication } = useOriginalBridge();
+ const { authUser, authToken, isAuthenticated, openAuthModal, handleLogout, myCompanion, toastMessage, currentView, wallet, transactions, rechargePackages, isRecharging, isRecording, setIsRecording, recordingTime, setRecordingTime, cacheSize, setCacheSize, handleRecharge, selectedCategory, setSelectedCategory, searchQuery, selectedGame, setSelectedGame, selectedServiceCategory, setSelectedServiceCategory, applicationDetails, setApplicationDetails, selectedEPal, selectedPost, showGiftPanel, setShowGiftPanel, selectedGiftId, setSelectedGiftId, giftQuantity, setGiftQuantity, showQuantitySelector, setShowQuantitySelector, userDiamonds, withdrawAmount, setWithdrawAmount, userRole, playerApplicationStatus, setPlayerApplicationStatus, playerApplicationStep, setPlayerApplicationStep, playerApplicationData, setPlayerApplicationData, applyGameSearchQuery, setApplyGameSearchQuery, showApplySelectionModal, setShowApplySelectionModal, showGameSelectorModal, setShowGameSelectorModal, favorites, playingEPalId, activeServiceId, setActiveServiceId, selectedVariant, setSelectedVariant, orderQuantity, setOrderQuantity, availableCoupons, selectedCoupon, setSelectedCoupon, showCouponModal, setShowCouponModal, showServiceTypeModal, setShowServiceTypeModal, profileTab, setProfileTab, selectedPlaylinkId, setSelectedPlaylinkId, showPlaylinkModal, setShowPlaylinkModal, showUnfollowModal, setShowUnfollowModal, epalToUnfollow, showServiceDetails, setShowServiceDetails, reviewSortOrder, setReviewSortOrder, selectedReviewTag, setSelectedReviewTag, selectedRatingFilter, setSelectedRatingFilter, showReviewFilterModal, setShowReviewFilterModal, imTab, setImTab, imSearchQuery, selectedApplyGameCategory, setSelectedApplyGameCategory, epalSortBy, setEpalSortBy, epalFilters, setEpalFilters, showEpalFilterModal, setShowEpalFilterModal, showRankSelectorModal, setShowRankSelectorModal, showServerSelectorModal, setShowServerSelectorModal, showPlatformSelectorModal, setShowPlatformSelectorModal, chatSessions, imOrders, setImOrders, showOngoingOrderWarning, setShowOngoingOrderWarning, currentMessages, setCurrentMessages, messageInput, setMessageInput, selectedOrder, setSelectedOrder, showOrderDetailModal, setShowOrderDetailModal, showImServiceCards, setShowImServiceCards, showReviewModal, setShowReviewModal, reviewRating, setReviewRating, reviewTags, setReviewTags, reviewFeedback, setReviewFeedback, orderTab, setOrderTab, userStatus, setUserStatus, showStatusModal, setShowStatusModal, viewHistory, contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch, fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults, copied, followedEPals, followersOfMe, mutualFollowers, filteredPosts, communityStatus, postStatus, setCommunityRefresh, setPostRefresh, publishCommunityPost, likeCommunityPost, likeCommunityComment, commentOnCommunityPost, toggleFollow, confirmUnfollow, copyToClipboard, legendEPals, navigateTo, handleBack, toggleFavorite, handlePlayToggle, groupedGames, EPALS, GAMES, POSTS, selectedLanguage, setSelectedLanguage, userProfile, setUserProfile, diamondTransactions, playerServices, setPlayerServices, myPlaylinks, setMyPlaylinks, notifications, setNotifications, playerRanking, getLevelBenefits, handleExchangeDiamonds, handleWithdrawDiamonds, handleStartBind, handleSendCode, handleVerifyBind, handleUnbind, handleUpdatePassword, handleBlockUser, handleReportSubmit, processWeeklyUpdate, isInteractionBlocked, unavailable, blockedUsers, newEPals, submitApplication } = useOriginalBridge();
  const homeExposure = useExposureBatch(authToken, authUser?.id);
  const [homeOrderSeed, setHomeOrderSeed] = useState(() => Math.floor(Math.random() * 0x1_0000_0000));
  const homePullStart = useRef<{ x: number; y: number; id: number } | null>(null);
@@ -1633,10 +1639,8 @@ const [showBirthdayPicker, setShowBirthdayPicker] = useState(false);
 const [showCountryPicker, setShowCountryPicker] = useState(false);
 const [showExitConfirm, setShowExitConfirm] = useState(false);
 const [showCreatePost, setShowCreatePost] = useState(false);
-const [showPostCategorySelector, setShowPostCategorySelector] = useState(false);
-const [newPostContent, setNewPostContent] = useState('');
-const [postImages, setPostImages] = useState<string[]>([]);
-const [newPostGame, setNewPostGame] = useState<Game | null>(null);
+const [showCommunityGames, setShowCommunityGames] = useState(false);
+const community = communityCopy[selectedLanguage];
 const onOpenDatePicker = (id: string, value: string, title: string) => {
     let defaultValue = value;
     if (!defaultValue) {
@@ -1735,13 +1739,13 @@ return (
       <AuthModal />
       {toastMessage && <div role="status" className="fixed bottom-24 inset-x-4 z-[300] rounded-2xl border border-purple-400/30 bg-[#211034] px-5 py-4 text-center">{toastMessage}</div>}
       {/* Header */}
-      {['HOME', 'COMMUNITY', 'IM', 'ME', 'COMMUNITY_SELECTOR'].includes(currentView) && (
+      {['HOME', 'IM', 'ME'].includes(currentView) && (
         <header className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md px-6 py-4 flex items-center justify-between">
           {currentView === 'HOME' ? (
             <div className="flex-1 max-w-xs">
               <button
                 onClick={() => setShowFullSearch(true)}
-                className="w-full flex items-center bg-white/5 rounded-full px-4 py-2 border border-white/10 hover:border-purple-500/50 transition-all text-start"
+                className="flex min-h-11 w-full items-center bg-white/5 rounded-full px-4 py-2 border border-white/10 hover:border-purple-500/50 transition-all text-start"
               >
                 <Search className="w-4 h-4 text-gray-400" />
                 <span className="ms-2 text-sm text-gray-500">{t('search')}</span>
@@ -1750,61 +1754,28 @@ return (
           ) : (
             <div className="flex items-center gap-4 w-full">
               {viewHistory.length > 1 && (
-                <button onClick={handleBack} className="p-2 hover:bg-white/10 rounded-full">
+                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full">
                   <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                 </button>
               )}
               <h2 className={`text-lg font-bold flex-1 min-w-0 ${viewHistory.length === 1 ? 'text-center' : ''}`}>
-                 {currentView === 'COMMUNITY' ? (
-                  <div className="flex items-center justify-between w-full">
-                    <div className="flex items-center gap-2 overflow-x-auto no-scrollbar flex-1">
-                      <button
-                        onClick={() => setSelectedGame(null)}
-                        className={`px-4 py-1.5 rounded-full text-sm font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
-                          selectedGame === null ? 'bg-purple-600 text-white' : 'text-gray-400'
-                        }`}
-                      >
-                        <Globe className="w-3.5 h-3.5" />
-                        All
-                      </button>
-                      {GAMES.slice(0, 4).map(game => (
-                        <button
-                          key={`apply-game-btn-${game.id}`}
-                          onClick={() => setSelectedGame(game)}
-                          className={`px-4 py-1.5 rounded-full text-sm font-bold whitespace-nowrap transition-all ${
-                            selectedGame?.id === game.id ? 'bg-purple-600 text-white' : 'text-gray-400'
-                          }`}
-                        >
-                          {game.name}
-                        </button>
-                      ))}
-                    </div>
-                    <button
-                      onClick={() => navigateTo('COMMUNITY_SELECTOR')}
-                      className="p-1.5 bg-white/5 rounded-full text-gray-400 shrink-0 ml-2"
-                    >
-                      <MoreHorizontal className="w-4 h-4" />
-                    </button>
-                  </div>
-                ) : currentView === 'IM' ? (
+                {currentView === 'IM' ? (
                   <div className="flex items-center justify-between w-full">
                     <span>Messages</span>
                     <div className="flex items-center gap-2">
-                      <button onClick={() => setShowFullSearch(true)} className="p-2 hover:bg-white/10 rounded-full">
+                      <button onClick={() => setShowFullSearch(true)} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full">
                         <Search className="w-5 h-5" />
                       </button>
-                      <button onClick={() => navigateTo('CONTACTS')} className="p-2 hover:bg-white/10 rounded-full">
+                      <button onClick={() => navigateTo('CONTACTS')} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full">
                         <Users className="w-5 h-5" />
                       </button>
-                      <button onClick={() => navigateTo('NOTIFICATIONS')} className="p-2 hover:bg-white/10 rounded-full">
+                      <button onClick={() => navigateTo('NOTIFICATIONS')} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full">
                         <Bell className="w-5 h-5" />
                       </button>
                     </div>
                   </div>
                 ) : currentView === 'ME' ? (
                   t('me')
-                ) : currentView === 'COMMUNITY_SELECTOR' ? (
-                  t('selectCommunity')
                 ) : null}
               </h2>
             </div>
@@ -1831,7 +1802,7 @@ return (
                   setFullSearchQuery('');
                   setFullSearchResults([]);
                 }}
-                className="p-2 hover:bg-white/10 rounded-full transition-colors"
+                className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors"
               >
                 <ArrowLeft className="w-6 h-6" />
               </button>
@@ -1946,7 +1917,7 @@ return (
                       setSelectedCategory('GAMES');
                       navigateTo('CATEGORY_SERVICES');
                     }}
-                    className="text-xs text-purple-400 font-bold"
+                    className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center px-2 text-xs text-purple-400 font-bold"
                   >
                     {t('viewAll')}
                   </button>
@@ -2016,228 +1987,108 @@ return (
             </motion.div>
           )}
 
-          {currentView === 'COMMUNITY_SELECTOR' && (
-            <motion.div
-              key="community_selector"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 20 }}
-              className="px-6 pt-6 pb-24"
-            >
-              <div className="space-y-8">
-                {Object.entries(
-                  GAMES.reduce((acc, game) => {
-                    const letter = game.name[0].toUpperCase();
-                    if (!acc[letter]) acc[letter] = [];
-                    acc[letter].push(game);
-                    return acc;
-                  }, {} as { [key: string]: Game[] })
-                ).sort(([a], [b]) => a.localeCompare(b)).map(([letter, games]) => (
-                  <div key={`community-selector-letter-${letter}`} className="space-y-4">
-                    <div className="text-purple-400 font-bold text-lg border-b border-white/10 pb-2">{letter}</div>
-                    <div className="grid grid-cols-3 gap-x-4 gap-y-6">
-                      {(games as Game[]).sort((a, b) => a.name.localeCompare(b.name)).map(game => (
-                        <button
-                          key={`community-selector-game-${game.id}`}
-                          onClick={() => {
-                            setSelectedGame(game);
-                            navigateTo('COMMUNITY');
-                          }}
-                          className="flex flex-col gap-2 transition-all text-center group"
-                        >
-                          <div className="relative aspect-square rounded-2xl overflow-hidden shadow-lg border border-white/5">
-                            <ResilientImage
-                              src={game.imageUrl}
-                              alt={game.name}
-                              className="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
-                              referrerPolicy="no-referrer"
-                            />
-                          </div>
-                          <div className="font-bold text-white text-[11px] truncate px-1">{game.name}</div>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </motion.div>
-          )}
-
           {currentView === 'COMMUNITY' && (
-            <motion.div
-              key="community"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              className="space-y-0"
-            >
-              {/* Community Tabs */}
-              <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md border-b border-white/5">
-                <div className="flex px-6">
-                  {[
+            <section key="community" className="mx-auto max-w-2xl">
+              <header className="sticky top-0 z-50 border-b border-white/10 bg-[#0f071a]/95 backdrop-blur-md">
+                <div className="flex min-h-[68px] flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2 sm:px-6">
+                  <h1 className="text-2xl font-bold tracking-tight">{t('community')}</h1>
+                  <button type="button" onClick={() => setShowCreatePost(true)} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-purple-700 px-3 text-sm font-bold hover:bg-purple-600 focus-visible:outline-2 focus-visible:outline-purple-300">
+                    <Plus aria-hidden="true" className="size-4" />
+                    {community.newPost}
+                  </button>
+                </div>
+                <div className="px-4 sm:px-6">
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-expanded={showCommunityGames}
+                    onClick={() => setShowCommunityGames(true)}
+                    className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-xl border border-purple-400/40 bg-purple-400/10 px-3 text-sm font-semibold text-purple-100 hover:bg-purple-400/15 focus-visible:outline-2 focus-visible:outline-purple-400"
+                  >
+                    {selectedGame ? <Gamepad2 aria-hidden="true" className="size-4 shrink-0" /> : <Globe aria-hidden="true" className="size-4 shrink-0" />}
+                    <bdi className="truncate">{selectedGame?.name ?? community.allGames}</bdi>
+                    <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
+                  </button>
+                </div>
+                <div role="group" aria-label={community.feed} className="mt-1 grid grid-cols-3 gap-2 px-4 sm:px-6">
+                  {([
                     { id: 'TRENDING', label: t('trending') },
                     { id: 'LATEST', label: t('latest') },
-                    { id: 'FOLLOWING', label: t('following') }
-                  ].map(tab => (
+                    { id: 'FOLLOWING', label: t('following') },
+                  ] as const).map(tab => (
                     <button
                       key={tab.id}
-                      onClick={() => setCommunityTab(tab.id as any)}
-                      className={`flex-1 py-4 text-sm font-bold transition-all relative ${
-                        communityTab === tab.id ? 'text-purple-400' : 'text-gray-500 hover:text-gray-300'
-                      }`}
+                      type="button"
+                      aria-pressed={communityTab === tab.id}
+                      onClick={() => setCommunityTab(tab.id)}
+                      className={`min-h-12 border-b-2 px-1 text-sm font-semibold ${communityTab === tab.id ? 'border-purple-400 text-purple-200' : 'border-transparent text-gray-300 hover:text-white'}`}
                     >
                       {tab.label}
-                      {communityTab === tab.id && (
-                        <motion.div
-                          layoutId="communityTab"
-                          className="absolute bottom-0 left-0 right-0 h-0.5 bg-purple-500"
-                        />
-                      )}
                     </button>
                   ))}
                 </div>
-              </div>
+              </header>
 
-              {/* Posts List - Seamless Style */}
-              <div className="divide-y divide-white/5 pb-24">
-                {filteredPosts.length > 0 ? (
-                  filteredPosts.map(post => (
-                    <div
-                      key={`community-post-${post.id}`}
-                      onClick={() => navigateTo('POST_DETAIL', { post })}
-                      className="bg-transparent hover:bg-white/[0.02] transition-colors"
+              {communityStatus === 'loading' && !filteredPosts.length ? (
+                <p role="status" className="px-4 py-8 text-center text-sm text-gray-300">{community.loading}</p>
+              ) : communityStatus === 'error' ? (
+                <div role="status" className="space-y-2 px-4 py-8 text-center text-sm">
+                  <p>{community.loadError}</p>
+                  <button type="button" onClick={() => setCommunityRefresh((previous: number) => previous + 1)} className="min-h-11 rounded-xl px-3 font-semibold text-purple-300">{community.retry}</button>
+                </div>
+              ) : filteredPosts.length > 0 ? (
+                <div className="divide-y divide-white/10">
+                  {filteredPosts.map(post => (
+                    <article
+                      key={post.id}
+                      onClick={event => {
+                        const target = event.target;
+                        if (target instanceof Element && target.closest('button, a')) return;
+                        if (window.getSelection()?.isCollapsed === false) return;
+                        navigateTo('POST_DETAIL', { post });
+                      }}
+                      className="cursor-pointer space-y-3 px-4 py-5 hover:bg-white/[0.025] sm:px-6"
                     >
-                      {/* Post Header */}
-                      <div className="p-6 flex items-center justify-between">
-                        <div
-                          className="flex items-center gap-4 cursor-pointer group"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            const epal = EPALS.find(ep => ep.id === post.userId);
-                            if (epal) navigateTo('PROFILE', epal);
-                          }}
-                        >
-                          <ResilientImage
-                            src={post.userAvatar}
-                            alt={post.userName}
-                            className="w-12 h-12 rounded-full object-cover border-2 border-white/10 group-hover:border-purple-500/50 transition-all"
-                            referrerPolicy="no-referrer"
-                          />
-                          <div className="space-y-0.5">
-                            <div className="font-bold text-base text-white group-hover:text-purple-400 transition-colors">{post.userName}</div>
-                            <div className="flex items-center gap-2 text-[10px] font-bold text-gray-500 uppercase tracking-widest">
-                              <span>{new Date(post.timestamp).toLocaleDateString()}</span>
-                              {post.gameName && (
-                                <>
-                                  <span className="w-1 h-1 rounded-full bg-gray-700" />
-                                  <span className="text-purple-400/80">{post.gameName}</span>
-                                </>
-                              )}
-                            </div>
-                          </div>
+                      <div className="flex items-center gap-3">
+                        <ResilientImage src={post.userAvatar} kind="avatar" alt="" className="size-10 shrink-0 rounded-full object-cover" />
+                        <div className="min-w-0 flex-1">
+                          <button type="button" aria-label={community.viewPost(post.userName)} onClick={() => navigateTo('POST_DETAIL', { post })} className="flex min-h-11 max-w-full flex-col items-start justify-center rounded-lg text-start hover:text-purple-200">
+                            <bdi className="max-w-full truncate font-bold">{post.userName}</bdi>
+                            <time className="text-xs text-gray-400" dateTime={new Date(post.timestamp).toISOString()}>
+                              {new Date(post.timestamp).toLocaleDateString(selectedLanguage === 'Arabic' ? 'ar' : 'en')}
+                            </time>
+                          </button>
                         </div>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleFollow(post.userId);
-                          }}
-                          className={`px-4 py-1.5 rounded-full text-[10px] font-bold transition-all ${
-                            followedEPals.has(post.userId)
-                              ? 'bg-white/10 text-gray-400'
-                              : 'bg-purple-600 text-white shadow-[0_0_15px_rgba(168,85,247,0.4)]'
-                          }`}
-                        >
-                          {followedEPals.has(post.userId) ? t('following') : t('follow')}
+                        {post.gameName && <span dir="auto" className="max-w-[40%] truncate rounded-full bg-purple-500/10 px-2.5 py-1 text-xs font-semibold text-purple-200">{post.gameName}</span>}
+                      </div>
+                      {post.content && <p dir="auto" className="whitespace-pre-wrap break-words text-base leading-relaxed text-gray-200">{post.content}</p>}
+                      <PostImageGrid images={post.images || []} postId={post.id} />
+                      <div className="flex items-center gap-4 text-sm text-gray-300">
+                        <CommunityLike item={post} language={selectedLanguage} onChange={liked => likeCommunityPost(post, liked)} />
+                        <button type="button" onClick={() => navigateTo('POST_DETAIL', { post })} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1.5 hover:text-purple-200">
+                          <MessageSquare aria-hidden="true" className="size-4" />{community.comments} {post.comments}
                         </button>
                       </div>
-
-                      {/* Post Content */}
-                      <div className="px-6 pb-4 space-y-4">
-                        <p className="text-base text-gray-200 leading-relaxed">{post.content}</p>
-                        <PostImageGrid images={post.images || []} postId={post.id} />
-                      </div>
-
-                      {/* Post Actions */}
-                      <div className="px-6 py-4 flex items-center justify-between">
-                        <div className="flex items-center gap-8">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (isInteractionBlocked(post.userId)) return;
-                              // Handle like logic
-                            }}
-                            className={`flex items-center gap-2 transition-colors ${post.isLiked ? 'text-purple-400' : 'text-gray-400 hover:text-white'}`}
-                          >
-                            <ThumbsUp className={`w-6 h-6 ${post.isLiked ? 'fill-current' : ''}`} />
-                            <span className="text-sm font-bold">{post.likes}</span>
-                          </button>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (isInteractionBlocked(post.userId)) return;
-                              navigateTo('POST_DETAIL', { post, focusInput: true });
-                            }}
-                            className="flex items-center gap-2 text-gray-400 hover:text-white transition-colors"
-                          >
-                            <MessageSquare className="w-6 h-6" />
-                            <span className="text-sm font-bold">{post.comments}</span>
-                          </button>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (isInteractionBlocked(post.userId)) return;
-                              setShowGiftPanel(true);
-                            }}
-                            className="flex items-center gap-2 text-gray-400 hover:text-white transition-colors"
-                          >
-                            <Gift className="w-6 h-6" />
-                            <span className="text-sm font-bold">Gift</span>
-                          </button>
-                        </div>
-                        <div className="flex items-center gap-4">
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setReportContext('POST');
-                              setIsReportModalOpen(true);
-                            }}
-                            className="p-2 text-gray-400 hover:text-red-400 transition-colors"
-                          >
-                            <Flag className="w-6 h-6" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <div className="flex flex-col items-center justify-center py-20 px-6 text-center space-y-4">
-                    <div className="w-20 h-20 rounded-full bg-white/5 flex items-center justify-center">
-                      <Globe className="w-10 h-10 text-gray-600" />
-                    </div>
-                    <div className="space-y-1">
-                      <h3 className="text-white font-bold">No posts found</h3>
-                      <p className="text-gray-500 text-sm">
-                        {communityTab === 'FOLLOWING'
-                          ? "You haven't followed anyone yet or they haven't posted."
-                          : "Try exploring other tabs or categories."}
-                      </p>
-                    </div>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <div className="mx-auto max-w-lg px-5 py-11 text-center sm:py-16">
+                  <div className="mx-auto mb-4 grid size-14 place-items-center rounded-2xl border border-purple-400/20 bg-purple-500/10 text-purple-300">
+                    <MessageSquare aria-hidden="true" className="size-6" />
                   </div>
-                )}
-              </div>
-
-              {/* Floating Action Button */}
-              <div className="fixed bottom-24 right-6 z-[60]">
-                <button
-                  onClick={() => {
-                    setShowPostCategorySelector(true);
-                  }}
-                  className="w-14 h-14 bg-purple-600 rounded-full flex items-center justify-center text-white shadow-[0_0_20px_rgba(168,85,247,0.4)] active:scale-90 transition-all border-2 border-white/10"
-                >
-                  <Plus className="w-8 h-8" />
-                </button>
-              </div>
-            </motion.div>
+                  <h2 className="text-lg font-bold">
+                    {communityTab === 'FOLLOWING' ? community.followingEmpty : selectedGame ? community.gameEmpty(selectedGame.name) : community.empty}
+                  </h2>
+                  <p className="mx-auto mt-2 max-w-xs text-sm leading-relaxed text-gray-300">
+                    {communityTab === 'FOLLOWING' ? community.followingHint : community.emptyHint}
+                  </p>
+                  <button type="button" onClick={() => communityTab === 'FOLLOWING' ? setCommunityTab('LATEST') : setShowCreatePost(true)} className="mt-4 min-h-11 rounded-xl border border-purple-400/35 bg-purple-500/10 px-4 text-sm font-semibold text-purple-200 hover:bg-purple-500/20">
+                    {communityTab === 'FOLLOWING' ? community.explore : community.startPost}
+                  </button>
+                </div>
+              )}
+            </section>
           )}
 
           {currentView === 'CATEGORY_SERVICES' && (
@@ -2251,7 +2102,7 @@ return (
               {/* Header */}
               <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md border-b border-white/5">
                 <div className="px-6 py-4 flex items-center gap-4">
-                  <button onClick={handleBack} className="p-2 hover:bg-white/10 rounded-full transition-colors">
+                  <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
                     <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                   </button>
                   <h2 className="text-lg font-bold">{t('service')}s</h2>
@@ -2284,10 +2135,10 @@ return (
 
               <div className="px-6 space-y-6">
                 {selectedCategory === 'GAMES' && groupedGames ? (
-                <div className="space-y-8 pt-4">
+                <div className="space-y-8 pe-7 pt-4">
                   {Object.keys(groupedGames).length > 0 ? (
                     Object.entries(groupedGames as { [key: string]: Game[] }).map(([letter, games]) => (
-                      <div key={`category-letter-section-${letter}`} id={`letter-${letter}`} className="space-y-4">
+                      <div key={`category-letter-section-${letter}`} id={`letter-${letter}`} className="scroll-mt-36 space-y-4">
                         <h3 className="text-xl font-bold text-purple-400 border-b border-white/5 pb-2">{letter}</h3>
                         <div className="grid grid-cols-3 gap-4">
                           {games.map(game => (
@@ -2309,24 +2160,11 @@ return (
                     </div>
                   )}
 
-                  {/* Alphabet Sidebar */}
-                  {Object.keys(groupedGames).length > 0 && (
-                    <motion.div
-                      animate={{ opacity: isScrolling ? 1 : 0 }}
-                      transition={{ duration: 0.3 }}
-                      className="fixed right-2 top-1/2 -translate-y-1/2 flex flex-col gap-1 z-50 py-4 bg-black/20 backdrop-blur-sm rounded-full border border-white/5"
-                    >
-                      {Object.keys(groupedGames).map(letter => (
-                        <button
-                          key={`category-alphabet-${letter}`}
-                          onClick={() => scrollToLetter(letter)}
-                          className="text-[10px] font-bold text-gray-500 hover:text-purple-400 transition-colors px-2 py-0.5"
-                        >
-                          {letter}
-                        </button>
-                      ))}
-                    </motion.div>
-                  )}
+                  <GameAlphabetIndex
+                    letters={Object.keys(groupedGames)}
+                    label={selectedLanguage === 'Arabic' ? 'فهرس الألعاب حسب الحرف' : 'Game alphabet index'}
+                    onSelect={letter => document.getElementById(`letter-${letter}`)?.scrollIntoView({ block: 'start', behavior: 'instant' })}
+                  />
                 </div>
               ) : (
                 <div className="space-y-6 pt-4">
@@ -2377,182 +2215,52 @@ return (
           )}
 
           {currentView === 'POST_DETAIL' && selectedPost && (
-            <motion.div
-              key={`post_detail_${selectedPost.id}`}
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              className="min-h-screen pb-20"
-            >
-              {/* Header */}
-              <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md px-6 py-4 flex items-center gap-4 border-b border-white/5">
-                <button onClick={handleBack} className="p-2 hover:bg-white/10 rounded-full transition-colors">
-                  <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
+            <section key={`post-detail-${selectedPost.id}`} className="mx-auto min-h-dvh max-w-2xl">
+              <header className="sticky top-0 z-50 flex min-h-16 items-center gap-2 border-b border-white/10 bg-[#0f071a]/95 px-4 backdrop-blur-md sm:px-6">
+                <button type="button" onClick={handleBack} aria-label={community.back} className="grid size-11 place-items-center rounded-xl hover:bg-white/5">
+                  <ArrowLeft aria-hidden="true" className="size-5 rtl:rotate-180" />
                 </button>
-                <h2 className="text-lg font-bold">Post Detail</h2>
-              </div>
-
-              {/* Original Post */}
-              <div className="p-6 space-y-4">
-                <div
-                  className="flex items-center gap-3 cursor-pointer group"
-                  onClick={() => {
-                    const epal = EPALS.find(ep => ep.id === selectedPost.userId);
-                    if (epal) navigateTo('PROFILE', epal);
-                  }}
-                >
-                  <ResilientImage
-                    src={selectedPost.userAvatar}
-                    alt={selectedPost.userName}
-                    className="w-12 h-12 rounded-full object-cover border border-white/10 group-hover:border-purple-500/50 transition-all"
-                    referrerPolicy="no-referrer"
-                  />
-                  <div>
-                    <div className="font-bold text-base text-white group-hover:text-purple-400 transition-colors">{selectedPost.userName}</div>
-                    <div className="text-xs text-gray-500 font-bold uppercase tracking-wider">
-                      {new Date(selectedPost.timestamp).toLocaleDateString()}
-                      {selectedPost.gameName && ` • ${selectedPost.gameName}`}
-                    </div>
+                <h1 className="text-xl font-bold">{community.post}</h1>
+              </header>
+              <article className="space-y-4 px-4 py-5 sm:px-6">
+                <div className="flex flex-wrap items-center gap-3">
+                  <ResilientImage src={selectedPost.userAvatar} kind="avatar" alt="" className="size-11 shrink-0 rounded-full object-cover" />
+                  <div className="min-w-0 flex-1">
+                    <div className="break-words font-bold"><bdi>{selectedPost.userName}</bdi></div>
+                    <time className="text-xs text-gray-400" dateTime={new Date(selectedPost.timestamp).toISOString()}>
+                      {new Date(selectedPost.timestamp).toLocaleDateString(selectedLanguage === 'Arabic' ? 'ar' : 'en')}
+                    </time>
                   </div>
+                  {selectedPost.gameName && <span dir="auto" className="max-w-[45%] truncate rounded-full bg-purple-500/15 px-3 py-1 text-xs font-semibold text-purple-200">{selectedPost.gameName}</span>}
                 </div>
-                <p className="text-base text-gray-200 leading-relaxed">{selectedPost.content}</p>
+                {selectedPost.content && <p dir="auto" className="whitespace-pre-wrap break-words leading-relaxed text-gray-100">{selectedPost.content}</p>}
                 <PostImageGrid images={selectedPost.images || []} postId={selectedPost.id} />
-
-                    <div className="flex items-center justify-between pt-4 border-t border-white/5">
-                      <div className="flex items-center gap-8">
-                        <button className={`flex items-center gap-2 transition-colors ${selectedPost.isLiked ? 'text-purple-400' : 'text-gray-400 hover:text-white'}`}>
-                          <ThumbsUp className={`w-6 h-6 ${selectedPost.isLiked ? 'fill-current' : ''}`} />
-                          <span className="text-sm font-bold">{selectedPost.likes}</span>
-                        </button>
-                        <button className="flex items-center gap-2 text-gray-400 hover:text-white transition-colors">
-                          <MessageSquare className="w-6 h-6" />
-                          <span className="text-sm font-bold">{selectedPost.comments}</span>
-                        </button>
-                        <button onClick={() => setShowGiftPanel(true)} className="flex items-center gap-2 text-gray-400 hover:text-white transition-colors">
-                          <Gift className="w-6 h-6" />
-                          <span className="text-sm font-bold">Gift</span>
-                        </button>
-                      </div>
-                      <button
-                        onClick={() => {
-                          setReportContext('POST');
-                          setIsReportModalOpen(true);
-                        }}
-                        className="p-2 text-gray-400 hover:text-red-400 transition-colors"
-                      >
-                        <Flag className="w-6 h-6" />
-                      </button>
-                    </div>
-              </div>
-
-              {/* Author's Services - Horizontal Scroll */}
-              {(() => {
-                const author = EPALS.find(e => e.id === selectedPost.userId);
-                if (!author || !author.services || author.services.length === 0) return null;
-
-                return (
-                  <div className="py-6 space-y-4">
-                    <div className="flex gap-4 overflow-x-auto no-scrollbar px-6 pb-2">
-                      {author.services
-                        .sort((a, b) => {
-                          const aOrders = parseInt(a.orderCount.replace(/[^0-9.]/g, '') || '0') * (a.orderCount.includes('k') ? 1000 : 1);
-                          const bOrders = parseInt(b.orderCount.replace(/[^0-9.]/g, '') || '0') * (b.orderCount.includes('k') ? 1000 : 1);
-                          return bOrders - aOrders;
-                        })
-                        .map(service => (
-                          <div key={`post-author-service-${service.id}`} className="min-w-[200px]">
-                            <GlassCard className="p-2 flex flex-col gap-2">
-                              <div className="relative aspect-video rounded-lg overflow-hidden">
-                                <ResilientImage src={service.posterUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-                                <div className="absolute top-1.5 right-1.5 px-1.5 py-0.5 bg-black/40 backdrop-blur-md rounded-md border border-white/10 flex items-center gap-1">
-                                  <Star className="w-2.5 h-2.5 text-yellow-500 fill-current" />
-                                  <span className="text-[9px] font-bold text-white">{service.rating.toFixed(1)}</span>
-                                </div>
-                              </div>
-                              <div className="space-y-1">
-                                <h4 className="font-bold text-white text-xs line-clamp-1">{service.name}</h4>
-                                <div className="flex items-center justify-between">
-                                  <span className="text-[9px] text-gray-400 font-bold uppercase tracking-wider">{service.orderCount}</span>
-                                  <button
-                                    onClick={() => navigateTo('ORDER_CONFIRM', { epal: author, variant: service.variants[0] })}
-                                    className="px-2 py-1 bg-purple-500 hover:bg-purple-400 text-white rounded-lg font-bold text-[10px] transition-colors active:scale-95"
-                                  >
-                                    <span className="flex items-center gap-1">
-                                      {service.variants[0].price} <CoinIcon />
-                                    </span>
-                                  </button>
-                                </div>
-                              </div>
-                            </GlassCard>
-                          </div>
-                        ))}
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {/* Comments Section */}
-              <div className="px-6 space-y-6 pt-6 border-t border-white/5">
-                <h3 className="text-lg font-bold">Comments ({selectedPost.comments})</h3>
-                <div className="space-y-8">
-                  {selectedPost.commentsList?.map(comment => (
-                    <div key={`post-comment-${comment.id}`} className="space-y-3">
-                      <div className="flex items-start justify-between">
-                        <div
-                          className="flex items-start gap-3 cursor-pointer group"
-                          onClick={() => {
-                            const epal = EPALS.find(ep => ep.id === comment.userId);
-                            if (epal) navigateTo('PROFILE', epal);
-                          }}
-                        >
-                          <ResilientImage
-                            src={comment.userAvatar}
-                            className="w-10 h-10 rounded-full object-cover border border-white/10 group-hover:border-purple-500/50 transition-all"
-                            referrerPolicy="no-referrer"
-                          />
-                          <div className="space-y-1">
-                            <div className="flex items-center gap-2">
-                              <span className="font-bold text-sm text-white group-hover:text-purple-400 transition-colors">{comment.userName}</span>
-                              <span className="text-[10px] text-gray-500">{new Date(comment.timestamp).toLocaleDateString()}</span>
-                            </div>
-                            <p className="text-sm text-gray-300 leading-relaxed">{comment.content}</p>
-                          </div>
-                        </div>
-                        <button className="p-1 text-gray-500 hover:text-purple-400 transition-colors">
-                          <ThumbsUp className="w-4 h-4" />
-                        </button>
-                      </div>
-                      <div className="pl-13 flex items-center gap-6">
-                        <button className="text-[10px] font-bold text-gray-500 hover:text-white uppercase tracking-wider">Reply</button>
-                        <button className="text-[10px] font-bold text-gray-500 hover:text-red-400 uppercase tracking-wider">Report</button>
-                      </div>
-                    </div>
-                  ))}
+                <div className="flex flex-wrap items-center gap-4 text-sm text-gray-300">
+                  <CommunityLike item={selectedPost} language={selectedLanguage} onChange={liked => likeCommunityPost(selectedPost, liked)} />
+                  <a href="#community-comments" className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1.5 hover:text-purple-200">
+                    <MessageSquare aria-hidden="true" className="size-4" />{community.comments} {selectedPost.comments}
+                  </a>
                 </div>
-              </div>
-
-              {/* Comment Input Bar */}
-              <div className="fixed bottom-0 left-0 right-0 z-50 bg-[#1a0b2e]/95 backdrop-blur-xl border-t border-white/10 p-4 pb-8">
-                <div className="max-w-md mx-auto flex items-center gap-3">
-                  <div className="flex-1 bg-white/5 rounded-2xl border border-white/10 px-4 py-3 flex items-center gap-2">
-                    <input
-                      ref={commentInputRef}
-                      type="text"
-                      placeholder="Say something nice..."
-                      className="flex-1 bg-transparent border-none outline-none text-sm text-white placeholder:text-gray-500"
-                    />
-                  </div>
-                  <button
-                    onClick={() => {
-                      if (isInteractionBlocked(selectedPost.userId)) return;
-                    }}
-                    className="w-12 h-12 rounded-2xl bg-purple-600 flex items-center justify-center shadow-lg active:scale-95 transition-all"
-                  >
-                    <Send className="w-5 h-5 text-white" />
-                  </button>
-                </div>
-              </div>
-            </motion.div>
+                {(() => {
+                  const author = EPALS.find(epal => epal.id === selectedPost.userId);
+                  if (!author?.services?.some(service => service.variants.length > 0)) return null;
+                  return (
+                    <button type="button" onClick={() => navigateTo('PROFILE', author)} className="flex min-h-11 items-center gap-2 rounded-xl border border-purple-400/30 px-3 text-sm font-semibold text-purple-200 hover:bg-purple-500/10">
+                      <Gamepad2 aria-hidden="true" className="size-4" />{community.viewServices}
+                      <ChevronRight aria-hidden="true" className="size-4 rtl:rotate-180" />
+                    </button>
+                  );
+                })()}
+              </article>
+              <CommunityComments
+                post={selectedPost}
+                language={selectedLanguage}
+                status={postStatus}
+                onRetry={() => setPostRefresh((previous: number) => previous + 1)}
+                onLike={(commentId, liked) => likeCommunityComment(selectedPost.id, commentId, liked)}
+                onComment={(clientId, content, replyToId) => commentOnCommunityPost(selectedPost.id, clientId, content, replyToId)}
+              />
+            </section>
           )}
 
           {currentView === 'LEGEND_LIST' && (
@@ -2565,7 +2273,7 @@ return (
             >
               {/* Header */}
               <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md px-6 py-4 flex items-center gap-4 border-b border-white/5 mb-6">
-                <button onClick={handleBack} className="p-2 hover:bg-white/10 rounded-full transition-colors">
+                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
                   <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                 </button>
                 <h2 className="text-lg font-bold">{t('legendEPals')}</h2>
@@ -2606,7 +2314,7 @@ return (
                 {/* Back Button */}
                 <button
                   onClick={handleBack}
-                  className="absolute top-6 left-6 p-2 bg-black/20 backdrop-blur-md border border-white/10 rounded-full text-white hover:bg-black/40 transition-all z-50"
+                  className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center absolute top-6 left-6 p-2 bg-black/20 backdrop-blur-md border border-white/10 rounded-full text-white hover:bg-black/40 transition-all z-50"
                 >
                   <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                 </button>
@@ -2759,7 +2467,7 @@ return (
                 <div className="absolute top-6 left-6 right-6 flex justify-between items-center z-50">
                   <button
                     onClick={handleBack}
-                    className="p-2 bg-black/20 backdrop-blur-md border border-white/10 rounded-full text-white hover:bg-black/40 transition-all"
+                    className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-black/20 backdrop-blur-md border border-white/10 rounded-full text-white hover:bg-black/40 transition-all"
                   >
                     <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                   </button>
@@ -2768,7 +2476,7 @@ return (
                       <div className="relative">
                         <button
                           onClick={() => setIsProfileMoreOpen(!isProfileMoreOpen)}
-                          className="p-2 bg-black/20 backdrop-blur-md border border-white/10 rounded-full text-white hover:bg-black/40 transition-all"
+                          className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-black/20 backdrop-blur-md border border-white/10 rounded-full text-white hover:bg-black/40 transition-all"
                         >
                           <MoreHorizontal className="w-6 h-6" />
                         </button>
@@ -3313,7 +3021,7 @@ return (
             >
               {/* Header */}
               <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md px-6 py-4 flex items-center gap-4 border-b border-white/5 mb-6">
-                <button onClick={handleBack} className="p-2 hover:bg-white/10 rounded-full transition-colors">
+                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
                   <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                 </button>
                 <h2 className="text-lg font-bold">All Reviews</h2>
@@ -3522,7 +3230,7 @@ return (
               className="min-h-screen pb-20 pt-6 px-6 space-y-6"
             >
               <div className="flex items-center gap-4">
-                <button onClick={handleBack} className="p-2 bg-white/5 rounded-xl border border-white/10">
+                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10">
                   <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
                 <h1 className="text-xl font-bold">Contacts</h1>
@@ -3622,7 +3330,7 @@ return (
                       </div>
                       <button
                         onClick={() => setShowStatusModal(true)}
-                        className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-widest flex items-center gap-1 border ${
+                        className={`relative min-h-11 rounded-md px-2 py-0.5 text-[9px] font-black uppercase tracking-widest flex items-center gap-1 border ${
                           userStatus === 'ONLINE' ? 'bg-purple-500/10 border-purple-500/20 text-purple-400' :
                           userStatus === 'PLAYING' ? 'bg-blue-500/10 border-blue-500/20 text-blue-400' :
                           userStatus === 'RESTING' ? 'bg-yellow-500/10 border-yellow-500/20 text-yellow-400' :
@@ -4474,7 +4182,7 @@ return (
               className="min-h-screen pb-20 bg-[#0f071a] p-6 space-y-8"
             >
               <div className="flex items-center gap-4">
-                <button onClick={handleBack} className="p-2 bg-white/5 rounded-xl border border-white/10">
+                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10">
                   <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
                 <h1 className="text-xl font-bold">Select Category</h1>
@@ -4518,7 +4226,7 @@ return (
               className="min-h-screen pb-20 bg-[#0f071a] p-6 space-y-8"
             >
               <div className="flex items-center gap-4">
-                <button onClick={handleBack} className="p-2 bg-white/5 rounded-xl border border-white/10">
+                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10">
                   <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
                 <h1 className="text-xl font-bold">Service Details</h1>
@@ -4611,7 +4319,7 @@ return (
               className="min-h-screen pb-20 bg-[#0f071a] p-6 space-y-8"
             >
               <div className="flex items-center justify-between relative">
-                <button onClick={handleBack} className="p-2 bg-white/5 rounded-xl border border-white/10 relative z-10">
+                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10 relative z-10">
                   <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
                 <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2">{t('settings')}</h1>
@@ -4761,7 +4469,7 @@ return (
               className="min-h-screen pb-24 bg-[#0f071a] flex flex-col"
             >
               <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-xl border-b border-white/10 p-6 flex items-center justify-between relative shrink-0">
-                <button onClick={handleBack} className="p-2 bg-white/5 rounded-xl border border-white/10 relative z-10">
+                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10 relative z-10">
                   <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
                 <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2">Game Services</h1>
@@ -5062,7 +4770,7 @@ return (
               className="min-h-screen pb-20 bg-[#0f071a] p-6 space-y-8"
             >
               <div className="flex items-center justify-between relative">
-                <button onClick={handleBack} className="p-2 bg-white/5 rounded-xl border border-white/10 relative z-10">
+                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10 relative z-10">
                   <ArrowLeft className="w-5 h-5" />
                 </button>
                 <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2">
@@ -5805,7 +5513,7 @@ return (
             >
               {/* Sticky Header */}
               <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md border-b border-white/5 px-6 pt-12 pb-6 flex items-center gap-4">
-                <button onClick={handleBack} className="p-2 bg-white/5 rounded-xl border border-white/10">
+                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10">
                   <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
                 <h1 className="text-xl font-black text-white italic tracking-tighter uppercase">{t('newEPals')}</h1>
@@ -5925,7 +5633,7 @@ return (
               {/* Header */}
               <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md px-6 py-4 flex items-center justify-between border-b border-white/5">
                 <div className="flex items-center gap-4">
-                  <button onClick={handleBack} className="p-2 hover:bg-white/10 rounded-full transition-colors">
+                  <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
                     <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                   </button>
                   <h1 className="text-xl font-bold"><SourceLabel text="Notifications" /></h1>
@@ -6812,7 +6520,7 @@ return (
       {/* Bottom Navigation */}
       {(currentView === 'HOME' || currentView === 'COMMUNITY' || currentView === 'CATEGORY_SERVICES' || currentView === 'IM' || currentView === 'ME') && (
         <nav className="fixed bottom-0 left-0 right-0 z-[100] pointer-events-none">
-          <div className="bg-[#1a0b2e] border-t border-white/5 px-4 py-2 flex justify-around items-center shadow-2xl pointer-events-auto">
+          <div className="grid grid-cols-4 items-center border-t border-white/5 bg-[#1a0b2e] px-4 py-0.5 shadow-2xl pointer-events-auto">
             <NavButton icon={Home} active={currentView === 'HOME' || currentView === 'CATEGORY_SERVICES'} onClick={refreshHome} label={t('home')} />
             <NavButton icon={Globe} active={currentView === 'COMMUNITY'} onClick={() => navigateTo('COMMUNITY')} label={t('community')} />
             <NavButton icon={MessageSquare} active={currentView === 'IM'} onClick={() => navigateTo('IM')} label={t('messages')} />
@@ -7209,38 +6917,24 @@ return (
           </motion.div>
         )}
       </AnimatePresence>
-        <AnimatePresence mode="wait">
-        <motion.div key={currentView}>
-          {showPostCategorySelector && (
-            <PostCategorySelectorModal
-              isOpen={showPostCategorySelector}
-              onClose={() => setShowPostCategorySelector(false)}
-              onSelect={(game) => {
-                setNewPostGame(game);
-                setShowPostCategorySelector(false);
-                setTimeout(() => setShowCreatePost(true), 300);
-              }}
-              games={GAMES}
-            />
-          )}
-          {showCreatePost && (
-            <CreatePostModal
-              isOpen={showCreatePost}
-              onClose={() => {
-                setShowCreatePost(false);
-                setPostImages([]);
-                setNewPostGame(null);
-              }}
-              onPost={handleCreatePost}
-              content={newPostContent}
-              setContent={setNewPostContent}
-              images={postImages}
-              setImages={setPostImages}
-              selectedGame={newPostGame}
-            />
-          )}
-        </motion.div>
-      </AnimatePresence>
+      {showCommunityGames && (
+        <CommunityGamePicker
+          games={GAMES}
+          selected={selectedGame}
+          defaultLabel={community.allGames}
+          language={selectedLanguage}
+          onSelect={setSelectedGame}
+          onClose={() => setShowCommunityGames(false)}
+        />
+      )}
+      <CommunityComposer
+        open={showCreatePost}
+        onClose={() => setShowCreatePost(false)}
+        games={GAMES}
+        initialGame={selectedGame}
+        language={selectedLanguage}
+        onPublish={publishCommunityPost}
+      />
 
         <AccountBindModal
           isOpen={showBindModal}
@@ -7479,184 +7173,6 @@ const AccountBindModal = ({
   );
 };
 
-const PostCategorySelectorModal = ({ isOpen, onClose, onSelect, games }: {
-  isOpen: boolean,
-  onClose: () => void,
-  onSelect: (game: Game) => void,
-  games: Game[]
-}) => {
-  if (!isOpen) return null;
-
-  const groupedGames = games.reduce((acc, game) => {
-    const letter = game.name[0].toUpperCase();
-    if (!acc[letter]) acc[letter] = [];
-    acc[letter].push(game);
-    return acc;
-  }, {} as { [key: string]: Game[] });
-
-  return (
-    <div className="fixed inset-0 z-[120] bg-[#0f071a] flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
-      {/* Header */}
-      <div className="sticky top-0 z-10 bg-[#0f071a]/80 backdrop-blur-md px-6 py-4 flex items-center justify-between border-b border-white/5">
-        <button onClick={onClose} className="p-2 hover:bg-white/5 rounded-full transition-colors text-white">
-          <X className="w-6 h-6" />
-        </button>
-        <h2 className="text-lg font-black text-white uppercase tracking-widest">Select Category</h2>
-        <div className="w-10" /> {/* Spacer */}
-      </div>
-
-      <div className="flex-1 overflow-y-auto no-scrollbar p-6">
-        <div className="space-y-8">
-          {Object.entries(groupedGames)
-            .sort(([a], [b]) => a.localeCompare(b))
-            .map(([letter, letterGames]) => (
-              <div key={`post-category-letter-${letter}`} className="space-y-4">
-                <div className="text-purple-400 font-bold text-lg border-b border-white/10 pb-2">{letter}</div>
-                <div className="grid grid-cols-3 gap-x-4 gap-y-6">
-                  {letterGames
-                    .sort((a, b) => a.name.localeCompare(b.name))
-                    .map(game => (
-                      <button
-                        key={`post-category-option-${game.id}`}
-                        onClick={() => onSelect(game)}
-                        className="flex flex-col gap-2 transition-all text-center group active:scale-95"
-                      >
-                        <div className="relative aspect-square rounded-2xl overflow-hidden shadow-lg border border-white/5 group-hover:border-purple-500/50 group-hover:shadow-[0_0_20px_rgba(168,85,247,0.3)] transition-all duration-300">
-                          <ResilientImage
-                            src={game.imageUrl}
-                            alt={game.name}
-                            className="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
-                            referrerPolicy="no-referrer"
-                          />
-                        </div>
-                        <div className="font-bold text-white text-[11px] truncate px-1 group-hover:text-purple-400 transition-colors">
-                          {game.name}
-                        </div>
-                      </button>
-                    ))}
-                </div>
-              </div>
-            ))}
-        </div>
-      </div>
-    </div>
-  );
-};
-
-const CreatePostModal = ({
-  isOpen,
-  onClose,
-  onPost,
-  content,
-  setContent,
-  images,
-  setImages,
-  selectedGame,
-}: {
-  isOpen: boolean,
-  onClose: () => void,
-  onPost: () => void,
-  content: string,
-  setContent: (v: string) => void,
-  images: string[],
-  setImages: React.Dispatch<React.SetStateAction<string[]>>,
-  selectedGame: Game | null,
-}) => {
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  if (!isOpen) return null;
-
-  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files) return;
-
-    const remainingSlots = 9 - images.length;
-    const newFiles: File[] = Array.from(files).slice(0, remainingSlots) as File[];
-
-    newFiles.forEach(file => {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setImages(prev => [...prev, reader.result as string]);
-      };
-      reader.readAsDataURL(file);
-    });
-    // Reset input value so same file can be selected again
-    e.target.value = '';
-  };
-
-  const removeImage = (index: number) => {
-    setImages(prev => prev.filter((_, i) => i !== index));
-  };
-
-  return (
-    <div className="fixed inset-0 z-[110] bg-[#0f071a] flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
-      {/* Header */}
-      <div className="sticky top-0 z-10 bg-[#0f071a]/80 backdrop-blur-md px-6 py-4 flex items-center justify-between border-b border-white/5">
-        <button onClick={onClose} className="p-2 hover:bg-white/5 rounded-full transition-colors text-white">
-          <X className="w-6 h-6" />
-        </button>
-        <div className="flex flex-col items-center">
-          <h2 className="text-sm font-black text-white uppercase tracking-widest leading-none">Create Post</h2>
-          {selectedGame && (
-            <span className="text-[10px] text-purple-400 font-bold mt-1 uppercase tracking-wider">{selectedGame.name}</span>
-          )}
-        </div>
-        <button
-          onClick={onPost}
-          disabled={(!content.trim() && images.length === 0) || !selectedGame}
-          className="px-6 py-2 bg-purple-600 disabled:opacity-50 disabled:grayscale text-white rounded-xl font-bold active:scale-95 transition-all shadow-lg shadow-purple-900/20"
-        >
-          Post
-        </button>
-      </div>
-
-      <div className="flex-1 overflow-y-auto no-scrollbar">
-        <div className="p-6 space-y-6">
-          <textarea
-            autoFocus
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            placeholder="What's on your mind?..."
-            className="w-full bg-transparent text-white text-lg placeholder:text-gray-600 outline-none transition-all resize-none min-h-[120px]"
-          />
-
-          {/* Image Grid */}
-          <div className="grid grid-cols-3 gap-2 pb-10">
-            {images.map((img, idx) => (
-              <div key={`post-creation-img-${idx}-${img.substring(0, 20)}`} className="relative aspect-square rounded-xl overflow-hidden group">
-                <ResilientImage src={img} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-                <button
-                  onClick={() => removeImage(idx)}
-                  className="absolute top-1.5 right-1.5 p-1 bg-black/60 text-white rounded-lg opacity-100 sm:opacity-0 group-hover:opacity-100 transition-opacity"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ))}
-            {images.length < 9 && (
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                className="aspect-square bg-white/5 border border-dashed border-white/10 rounded-xl flex flex-col items-center justify-center gap-2 text-gray-500 hover:bg-white/10 transition-all"
-              >
-                <Plus className="w-6 h-6" />
-                <span className="text-[10px] uppercase font-black tracking-widest">{images.length}/9</span>
-              </button>
-            )}
-            <input
-              type="file"
-              ref={fileInputRef}
-              onChange={handleImageSelect}
-              multiple
-              accept="image/*"
-              className="hidden"
-            />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
-
 const PostImageGrid = ({ images, postId }: { images: string[], postId?: string }) => {
   if (!images || images.length === 0) return null;
 
@@ -7695,13 +7211,13 @@ const NavButton = ({ icon: Icon, active, onClick, label }: { icon: any, active?:
     aria-label={label}
     title={label}
     onClick={onClick}
-    className={`flex flex-col items-center transition-all duration-300 ${
+    className={`grid min-h-12 w-full place-items-center transition-colors ${
       active
-        ? 'text-purple-400 scale-105'
+        ? 'text-purple-400'
         : 'text-gray-500 hover:text-purple-400'
     }`}
   >
-    <div className={`p-2 rounded-full ${active ? 'bg-purple-600/10' : ''}`}>
+    <div className={`p-2 rounded-full ${active ? 'scale-105 bg-purple-600/10' : ''}`}>
       <Icon className="w-5 h-5" fill={active ? "currentColor" : "none"} />
     </div>
   </button>

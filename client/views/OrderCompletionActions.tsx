@@ -221,7 +221,7 @@ export function OrderCompletionActions({ order, buyer, companion, token, ar, onC
             {!!attachments.length && <ul className="mt-2 divide-y divide-white/10">
               {attachments.map((attachment, index) => <li key={`${attachment.name}-${attachment.size}-${attachment.lastModified}`} className="flex items-center gap-2 text-sm">
                 <bdi className="min-w-0 flex-1 break-all">{attachment.name}</bdi>
-                <button type="button" disabled={busy} className="grid min-h-10 min-w-10 shrink-0 place-items-center rounded-lg text-gray-300 hover:bg-white/10"
+                <button type="button" disabled={busy} className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg text-gray-300 hover:bg-white/10"
                   aria-label={ar ? `حذف ${attachment.name}` : `Remove ${attachment.name}`}
                   onClick={() => { setAttachments(files => files.filter((_, i) => i !== index)); setError(''); }}>
                   <X className="size-4" aria-hidden="true" />

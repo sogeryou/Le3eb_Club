@@ -67,7 +67,7 @@ export function ChatOrderPanel({ orders, userId, serverOffset, ar, busy, error, 
             {time !== undefined && <span role="timer" dir="ltr" className="shrink-0 tabular-nums text-[#e3baff]">{formatTime(time)}</span>}
           </div>
           <button type="button" aria-label={ar ? 'تفاصيل الطلب' : 'Order details'} onClick={() => onDetails(order)}
-            className="flex min-h-10 w-full items-center gap-2 border-t border-[#49305d] pt-2 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c98af8]">
+            className="flex min-h-11 w-full items-center gap-2 border-t border-[#49305d] pt-2 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c98af8]">
             <Gamepad2 className="size-4 shrink-0 text-[#c98af8]" aria-hidden="true" />
             <span className="min-w-0 flex-1">
               <span className="block break-words text-sm font-semibold"><bdi>{order.serviceName}</bdi></span>

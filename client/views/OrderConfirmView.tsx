@@ -67,9 +67,9 @@ const {
     orderTab, setOrderTab, userStatus, setUserStatus, showStatusModal, setShowStatusModal, viewHistory, setViewHistory,
     contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch,
     fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults,
-    isScrolling, setIsScrolling, copied, setCopied, followedEPals, setFollowedEPals, followersOfMe, mutualFollowers,
+    copied, setCopied, followedEPals, setFollowedEPals, followersOfMe, mutualFollowers,
     filteredPosts, toggleFollow, confirmUnfollow, copyToClipboard, observer, lastElementRef, legendEPals,
-    navigateTo, handleBack, loadMore, toggleFavorite, handlePlayToggle, allSortedGames, favoritedGames, alphabet, scrollToLetter, groupedGames,
+    navigateTo, handleBack, loadMore, toggleFavorite, handlePlayToggle, allSortedGames, favoritedGames, alphabet, groupedGames,
     EPALS, GAMES, POSTS,
   } = useApp();
   const submitting = React.useRef(false);
@@ -152,7 +152,7 @@ const {
             >
               {/* Header */}
               <div className="flex items-center gap-4">
-                <button onClick={handleBack} className="p-2 bg-white/5 rounded-xl border border-white/10">
+                <button onClick={handleBack} className="grid size-11 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/5">
                   <ArrowLeft className="w-5 h-5" />
                 </button>
                 <h1 className="text-xl font-bold">{t('order.confirmTitle')}</h1>
@@ -218,17 +218,17 @@ const {
                 </div>
                 <div className="flex items-center justify-between p-4 bg-white/5 rounded-2xl border border-white/10">
                   <span className="text-sm font-bold text-gray-300">{t('order.selectUnits')}</span>
-                  <div className="flex items-center gap-6">
+                  <div className="flex shrink-0 items-center gap-3">
                     <button 
                       onClick={() => setOrderQuantity(Math.max(1, orderQuantity - 1))}
-                      className="w-8 h-8 rounded-full bg-white/5 border border-white/10 flex items-center justify-center active:scale-90 transition-all"
+                      className="size-11 shrink-0 rounded-full bg-white/5 border border-white/10 flex items-center justify-center active:scale-90 transition-all"
                     >
                       <Minus className="w-4 h-4" />
                     </button>
                     <span className="text-lg font-bold w-4 text-center">{orderQuantity}</span>
                     <button 
                       onClick={() => setOrderQuantity(orderQuantity + 1)}
-                      className="w-8 h-8 rounded-full bg-purple-600 flex items-center justify-center active:scale-90 transition-all"
+                      className="size-11 shrink-0 rounded-full bg-purple-600 flex items-center justify-center active:scale-90 transition-all"
                     >
                       <Plus className="w-4 h-4" />
                     </button>

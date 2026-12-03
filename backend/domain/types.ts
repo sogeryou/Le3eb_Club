@@ -56,7 +56,31 @@ export type StoredBanner = AdminBanner & {
   mime: typeof bannerImageTypes[number];
 };
 
+export type StoredCommunityComment = {
+  id: string;
+  clientId: string;
+  userId: string;
+  content: string;
+  timestamp: number;
+  threadId?: string;
+  replyToUserId?: string;
+  likedBy?: string[];
+};
+
+export type StoredCommunityPost = {
+  id: string;
+  clientId: string;
+  userId: string;
+  content: string;
+  gameId: string | null;
+  timestamp: number;
+  imageMimes: (typeof import('../../shared/community.js').communityImageTypes)[number][];
+  likedBy: string[];
+  comments: StoredCommunityComment[];
+};
+
 export type PersistedState = {
+  communityPosts: StoredCommunityPost[];
   conversations: {
     id: string;
     participants: [string, string];
