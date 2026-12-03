@@ -1640,6 +1640,7 @@ const [showCountryPicker, setShowCountryPicker] = useState(false);
 const [showExitConfirm, setShowExitConfirm] = useState(false);
 const [showCreatePost, setShowCreatePost] = useState(false);
 const [showCommunityGames, setShowCommunityGames] = useState(false);
+const { restoreCommunityFeedScroll } = useApp();
 const community = communityCopy[selectedLanguage];
 const onOpenDatePicker = (id: string, value: string, title: string) => {
     let defaultValue = value;
@@ -2037,7 +2038,7 @@ return (
                   <button type="button" onClick={() => setCommunityRefresh((previous: number) => previous + 1)} className="min-h-11 rounded-xl px-3 font-semibold text-purple-300">{community.retry}</button>
                 </div>
               ) : filteredPosts.length > 0 ? (
-                <div className="divide-y divide-white/10">
+                <div ref={restoreCommunityFeedScroll} className="divide-y divide-white/10">
                   {filteredPosts.map(post => (
                     <article
                       key={post.id}
