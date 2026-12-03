@@ -24,6 +24,7 @@ import { metricsMiddleware, register as metricsRegister, withdrawPendingCount } 
 import { zValidate } from './middleware/validate.js';
 import { AdminOperatorPatchSchema } from '../shared/schemas.js';
 import { resolveObjectStore } from './storage/objectStore.js';
+import { createReadinessHandler } from './observability/readiness.js';
 import { startSettlementCron } from './jobs/settlementCron.js';
 import {
   registerOpsRoutes,
@@ -96,17 +97,15 @@ async function startServer() {
   app.use(metricsMiddleware());
   app.use(express.json({ limit: '1mb' }));
   app.get('/healthz', (_req, res) => res.json({ ok: true, t: Date.now() }));
-  app.get('/ready', async (_req, res) => {
-    if (shuttingDown) return res.status(503).json({ ok: false, shuttingDown: true });
-    try {
-      await getCache().ping();
-      const store = resolveObjectStore();
-      const s3ok = await store.ping();
-      res.json({ ok: true, redis: true, s3: s3ok, pg: Boolean(env.DATABASE_URL) });
-    } catch {
-      res.status(503).json({ ok: false });
-    }
-  });
+  const hasObjectStoreSettings = Boolean(env.S3_BUCKET || env.S3_ACCESS_KEY_ID || env.S3_SECRET_ACCESS_KEY);
+  app.get('/ready', createReadinessHandler({
+    isShuttingDown: () => shuttingDown,
+    checkCache: async () => (await getCache().ping()) === 'PONG',
+    checkObjectStore: hasObjectStoreSettings
+      ? async () => Boolean(env.S3_BUCKET && env.S3_ACCESS_KEY_ID && env.S3_SECRET_ACCESS_KEY)
+        && await resolveObjectStore().ping()
+      : undefined,
+  }));
   app.get('/metrics', async (_req, res) => {
     res.setHeader('Content-Type', metricsRegister.contentType);
     res.end(await metricsRegister.metrics());

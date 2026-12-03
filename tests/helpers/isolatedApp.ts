@@ -1,10 +1,19 @@
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { once } from 'node:events';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createServer } from 'node:net';
 import { spawn, spawnSync } from 'node:child_process';
 
-export async function isolatedApp(options: { seeded?: boolean; demoFlag?: 'unset' | 'false' } = {}) {
+export async function isolatedApp(options: {
+  seeded?: boolean;
+  demoFlag?: 'unset' | 'false';
+  restoreFrom?: string;
+  objectStoreEndpoint?: string;
+} = {}) {
+  if (options.restoreFrom && options.seeded !== false) {
+    throw new Error('A restored fixture must start without seed data.');
+  }
   const root = mkdtempSync(path.join(tmpdir(), 'le3eb-card7-'));
   const source = process.cwd();
   for (const name of ['backend', 'shared', 'client', 'admin', 'scripts']) {
@@ -22,6 +31,20 @@ export async function isolatedApp(options: { seeded?: boolean; demoFlag?: 'unset
   for (const key of ['DATABASE_URL', 'REDIS_URL', 'ADMIN_EMAIL', 'ADMIN_PASSWORD', 'S3_BUCKET', 'S3_ACCESS_KEY_ID',
     'S3_SECRET_ACCESS_KEY', 'MONEY_POLICY_JSON', 'ALLOW_DEMO_SEED', 'GOOGLE_AUTH_CLIENT_ID',
     'RESEND_API_KEY', 'AUTH_EMAIL_FROM', 'LOG_LEVEL']) delete env[key];
+  if (options.objectStoreEndpoint) {
+    Object.assign(env, {
+      S3_ENDPOINT: options.objectStoreEndpoint,
+      S3_BUCKET: 'readiness-fixture',
+      S3_ACCESS_KEY_ID: 'fixture-key',
+      S3_SECRET_ACCESS_KEY: 'fixture-secret',
+      S3_FORCE_PATH_STYLE: 'true',
+    });
+  }
+  if (options.restoreFrom) {
+    const data = path.join(root, 'backend/data');
+    mkdirSync(data, { recursive: true });
+    cpSync(options.restoreFrom, path.join(data, 'storage.json'), { errorOnExist: true, force: false });
+  }
   if (options.demoFlag !== 'unset') env.ALLOW_DEMO_SEED = 'false';
   if (options.seeded !== false) {
     const result = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/seed-local.ts', '--confirm-local'], {
@@ -54,19 +77,29 @@ export async function isolatedApp(options: { seeded?: boolean; demoFlag?: 'unset
   child.stdout.on('data', chunk => { log = (log + chunk).slice(-20_000); });
   child.stderr.on('data', chunk => { log = (log + chunk).slice(-20_000); });
   const origin = `http://127.0.0.1:${port}`;
+  const isRunning = () => child.exitCode === null && child.signalCode === null;
   let ready = false;
   for (let tries = 0; tries < 150; tries++) {
-    if (child.exitCode !== null) break;
+    if (!isRunning()) break;
     try { if ((await fetch(origin + '/healthz')).ok) { ready = true; break; } } catch { /* start pending */ }
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   const stop = async () => {
-    if (child.exitCode === null) {
+    if (isRunning()) {
+      const exited = once(child, 'exit', { signal: AbortSignal.timeout(3000) });
       child.kill('SIGTERM');
-      await Promise.race([new Promise(resolve => child.once('exit', resolve)), new Promise(resolve => setTimeout(resolve, 3000))]);
-      if (child.exitCode === null) child.kill('SIGKILL');
+      try {
+        await exited;
+      } catch (error) {
+        if (!(error instanceof Error) || error.name !== 'AbortError') throw error;
+        if (isRunning()) {
+          const killed = once(child, 'exit', { signal: AbortSignal.timeout(3000) });
+          child.kill('SIGKILL');
+          await killed;
+        }
+      }
     }
-    if (root.startsWith(path.join(tmpdir(), 'le3eb-card7-'))) rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
   };
   if (!ready) { await stop(); throw new Error('Disposable app did not start: ' + log); }
   return {
