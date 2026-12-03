@@ -27,7 +27,7 @@ export function RechargeView({
   return (
     <div className="flex flex-col h-full bg-[#0a0514]">
       <div className="p-4 flex items-center gap-4 border-b border-white/5">
-        <button onClick={onBack} className="p-2 hover:bg-white/5 rounded-full transition-colors">
+        <button onClick={onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
           <ArrowLeft className="w-6 h-6 text-white" />
         </button>
         <h2 className="text-xl font-bold text-white"><SourceLabel text="Recharge Coins" /></h2>

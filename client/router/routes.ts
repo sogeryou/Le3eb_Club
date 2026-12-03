@@ -12,7 +12,6 @@ export type View =
   | 'IM_DETAIL'
   | 'NOTIFICATIONS'
   | 'CONTACTS'
-  | 'COMMUNITY_SELECTOR'
   | 'ME'
   | 'WALLET'
   | 'RECHARGE'

@@ -38,6 +38,7 @@ export const normalizeUserPassword = (user: UserEntity) => {
 export const defaultState = (): PersistedState => ({
   schemaVersion: STORAGE_SCHEMA_VERSION,
   homeBanners: [],
+  communityPosts: [],
   rechargeOrders: [],
   wallets: {},
   walletTransactions: [],
@@ -61,6 +62,7 @@ export const defaultState = (): PersistedState => ({
 });
 
 export const sanitizePersistedState = (s: PersistedState) => {
+  if (!Array.isArray(s.communityPosts)) s.communityPosts = [];
   if (!Array.isArray(s.homeBanners)) s.homeBanners = [];
   if (!Array.isArray(s.rechargeOrders)) (s as any).rechargeOrders = [];
   if (!Array.isArray(s.walletTransactions)) (s as any).walletTransactions = [];

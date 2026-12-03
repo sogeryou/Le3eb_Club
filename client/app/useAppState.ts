@@ -5,7 +5,7 @@ import {
 } from '@shared/types';
 import { GAMES as BASE_GAMES } from '../constants';
 import { toEPal } from './companionDiscovery';
-const POSTS: import('@shared/types').Post[] = [];
+import { communityApi } from '../services/communityApi';
 import { businessApi, type AuthUser, type CompanionProfile, type CompanionRanking } from '../services/businessApi';
 import { useI18n } from '../i18n/I18nProvider';
 import { useDeviceId } from '../hooks/useDeviceId';
@@ -457,6 +457,89 @@ export function useAppState() {
   });
   const [selectedEPal, setSelectedEPal] = useState<EPal | null>(null);
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
+  const [POSTS, setPosts] = useState<Post[]>([]);
+  const [communityStatus, setCommunityStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [postStatus, setPostStatus] = useState<'loading' | 'ready' | 'error'>('ready');
+  const [communityRefresh, setCommunityRefresh] = useState(0);
+  const [postRefresh, setPostRefresh] = useState(0);
+  const communityRevision = useRef(0);
+  const communityWrites = useRef(new Map<string, Promise<Post>>());
+
+  useEffect(() => {
+    setPosts([]);
+    setSelectedPost(null);
+  }, [authToken]);
+
+  useEffect(() => {
+    if (currentView !== 'COMMUNITY' || !authToken) return;
+    let active = true;
+    const revision = communityRevision.current;
+    setCommunityStatus('loading');
+    void communityApi.list(authToken).then(posts => {
+      if (!active || authTokenRef.current !== authToken) return;
+      if (revision === communityRevision.current) setPosts(posts);
+      setCommunityStatus('ready');
+    }).catch(() => { if (active) setCommunityStatus('error'); });
+    return () => { active = false; };
+  }, [currentView, authToken, communityRefresh]);
+
+  const selectedPostId = selectedPost?.id;
+  useEffect(() => {
+    if (currentView !== 'POST_DETAIL' || !authToken || !selectedPostId) return;
+    let active = true;
+    const revision = communityRevision.current;
+    setPostStatus('loading');
+    void communityApi.detail(authToken, selectedPostId).then(post => {
+      if (!active || authTokenRef.current !== authToken) return;
+      if (revision === communityRevision.current) {
+        setSelectedPost(current => current?.id === post.id ? post : current);
+        setPosts(posts => posts.map(row => row.id === post.id ? post : row));
+      }
+      setPostStatus('ready');
+    }).catch(() => { if (active) setPostStatus('error'); });
+    return () => { active = false; };
+  }, [currentView, authToken, selectedPostId, postRefresh]);
+
+  async function applyCommunityWrite(key: string, write: (token: string) => Promise<Post>) {
+    const token = authTokenRef.current;
+    if (!token) throw new Error('Missing session');
+    const previous = communityWrites.current.get(key);
+    const pending = (async () => {
+      await previous?.catch(() => undefined);
+      if (authTokenRef.current !== token) throw new Error('Session changed');
+      const post = await write(token);
+      if (authTokenRef.current !== token) throw new Error('Session changed');
+      communityRevision.current++;
+      setPosts(posts => posts.some(row => row.id === post.id)
+        ? posts.map(row => row.id === post.id ? { ...row, ...post } : row)
+        : [post, ...posts]);
+      setSelectedPost(current => current?.id === post.id ? { ...current, ...post } : current);
+      return post;
+    })();
+    communityWrites.current.set(key, pending);
+    try { return await pending; }
+    finally {
+      if (communityWrites.current.get(key) === pending) communityWrites.current.delete(key);
+    }
+  }
+
+  async function publishCommunityPost(clientId: string, content: string, gameId: string | null, images: File[]) {
+    const post = await applyCommunityWrite(clientId, token => communityApi.publish(token, clientId, content, gameId, images));
+    navigateTo('POST_DETAIL', { post });
+  }
+
+  async function likeCommunityPost(post: Post, liked: boolean) {
+    await applyCommunityWrite(post.id, token => communityApi.like(token, post.id, liked));
+  }
+
+  async function likeCommunityComment(postId: string, commentId: string, liked: boolean) {
+    await applyCommunityWrite(postId, token => communityApi.likeComment(token, postId, commentId, liked));
+  }
+
+  async function commentOnCommunityPost(postId: string, clientId: string, content: string, replyToId?: string) {
+    await applyCommunityWrite(postId, token => communityApi.comment(token, postId, clientId, content, replyToId));
+  }
+
   const [showGiftPanel, setShowGiftPanel] = useState(false);
   const [selectedGiftId, setSelectedGiftId] = useState<number | null>(0);
   const [giftQuantity, setGiftQuantity] = useState(1);
@@ -662,7 +745,6 @@ export function useAppState() {
   const [fullSearchQuery, setFullSearchQuery] = useState('');
   const [fullSearchResults, setFullSearchResults] = useState<EPal[]>([]);
 
-  const [isScrolling, setIsScrolling] = useState(false);
   const [copied, setCopied] = useState(false);
   const [followedEPals, setFollowedEPals] = useState<Set<string>>(new Set());
   const followersOfMe = useMemo(() => new Set<string>(), []);
@@ -686,7 +768,7 @@ export function useAppState() {
       default:
         return posts;
     }
-  }, [communityTab, selectedGame, followedEPals]);
+  }, [POSTS, communityTab, selectedGame, followedEPals]);
 
   const toggleFollow = (_id: string) => {
     if (!requireAuthAction(t('auth.loginRequiredFeature'))) {
@@ -706,23 +788,6 @@ export function useAppState() {
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
-
-  useEffect(() => {
-    let scrollTimeout: NodeJS.Timeout;
-    const handleScroll = () => {
-      setIsScrolling(true);
-      clearTimeout(scrollTimeout);
-      scrollTimeout = setTimeout(() => {
-        setIsScrolling(false);
-      }, 1500); // Hide after 1.5 seconds of no scrolling
-    };
-
-    window.addEventListener('scroll', handleScroll);
-    return () => {
-      window.removeEventListener('scroll', handleScroll);
-      clearTimeout(scrollTimeout);
-    };
-  }, []);
 
   const observer = useRef<IntersectionObserver | null>(null);
   const lastElementRef = useCallback((node: HTMLDivElement | null) => {
@@ -903,19 +968,6 @@ export function useAppState() {
   }, [allSortedGames, favorites]);
 
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
-  const scrollToLetter = (letter: string) => {
-    const element = document.getElementById(`letter-${letter}`);
-    if (element) {
-      const headerOffset = 180;
-      const elementPosition = element.getBoundingClientRect().top;
-      const offsetPosition = elementPosition + window.pageYOffset - headerOffset;
-      window.scrollTo({
-        top: offsetPosition,
-        behavior: 'smooth'
-      });
-    }
-  };
-
   const groupedGames = useMemo<{ [key: string]: Game[] } | null>(() => {
     if (selectedCategory !== 'GAMES') return null;
     const groups: { [key: string]: Game[] } = {};
@@ -983,9 +1035,11 @@ export function useAppState() {
     orderTab, setOrderTab, userStatus, setUserStatus, showStatusModal, setShowStatusModal, viewHistory, setViewHistory,
     contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch,
     fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults,
-    isScrolling, setIsScrolling, copied, setCopied, followedEPals, setFollowedEPals, followersOfMe, mutualFollowers,
+    copied, setCopied, followedEPals, setFollowedEPals, followersOfMe, mutualFollowers,
+    communityStatus, postStatus, setCommunityRefresh, setPostRefresh,
+    publishCommunityPost, likeCommunityPost, likeCommunityComment, commentOnCommunityPost,
     filteredPosts, toggleFollow, confirmUnfollow, copyToClipboard, observer, lastElementRef, legendEPals,
-    navigateTo, handleBack, loadMore, toggleFavorite, handlePlayToggle, allSortedGames, favoritedGames, alphabet, scrollToLetter, groupedGames,
+    navigateTo, handleBack, loadMore, toggleFavorite, handlePlayToggle, allSortedGames, favoritedGames, alphabet, groupedGames,
     EPALS, GAMES, POSTS, discoveryStatus, reloadDiscovery, detailStatus, reloadDetail,
   };
 }
