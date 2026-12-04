@@ -1060,7 +1060,7 @@ async function startServer() {
     logger.info({ port: PORT }, 'server_started');
     if (env.STAGING_MODE === 'true') {
       void verifyStagingAccess(`http://127.0.0.1:${PORT}`, env.STAGING_ACCESS_PASSWORD!)
-        .then(() => logger.info('staging_access_verified: private homepage and readiness protected; authenticated session and Redis operational'))
+        .then(() => logger.info('staging_access_verified: private homepage and readiness protected; authenticated session works'))
         .catch(() => { logger.error('staging_access_verification_failed'); process.exit(1); });
     }
   });

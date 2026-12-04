@@ -49,7 +49,9 @@ export async function verifyStagingAccess(origin: string, secret: string, reques
   const cookie = setCookie.split(';')[0];
   requireCheck(cookie.startsWith('laeeb_stage='));
   const ready = await get('/ready', { Cookie: cookie });
-  requireCheck(ready.status === 200);
-  const status = await ready.json() as { ok?: boolean; redis?: boolean };
-  requireCheck(status.ok === true && status.redis === true);
+  // A protected readiness response proves the session works even during a
+  // dependency outage. Do not turn an unavailable dependency into a restart.
+  requireCheck(ready.status === 200 || ready.status === 503);
+  const status = await ready.json() as { ok?: boolean; storage?: string };
+  requireCheck(status?.storage === 'json' && status.ok === (ready.status === 200));
 }
