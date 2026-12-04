@@ -260,25 +260,66 @@ export const migrateState = (raw: unknown, isProduction = process.env.NODE_ENV =
   return merged;
 };
 
+// These collections already existed before the latest schema. Newer optional
+// collections may be absent in older snapshots that share the same version.
+const REQUIRED_CURRENT_COLLECTIONS = [
+  'wallets', 'orders', 'walletTransactions', 'users', 'rechargeOrders', 'diamondWallets',
+] as const;
+
+function validateStoredCollections(snapshot: Record<string, unknown>) {
+  const version = Object.hasOwn(snapshot, 'schemaVersion') ? snapshot.schemaVersion : 1;
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1 || version > STORAGE_SCHEMA_VERSION) {
+    throw new Error('Invalid storage.json: unsupported schemaVersion.');
+  }
+  if (version === STORAGE_SCHEMA_VERSION) {
+    for (const key of REQUIRED_CURRENT_COLLECTIONS) {
+      if (!Object.hasOwn(snapshot, key)) throw new Error(`Invalid storage.json: missing ${key}.`);
+    }
+  } else if (!REQUIRED_CURRENT_COLLECTIONS.some(key => Object.hasOwn(snapshot, key))) {
+    throw new Error('Invalid storage.json: no business collections.');
+  }
+
+  for (const [key, fallback] of Object.entries(defaultState())) {
+    if (key === 'schemaVersion' || !Object.hasOwn(snapshot, key)) continue;
+    const value = snapshot[key];
+    const valid = Array.isArray(fallback)
+      ? Array.isArray(value)
+      : value !== null && typeof value === 'object' && !Array.isArray(value);
+    if (!valid) throw new Error(`Invalid storage.json: invalid ${key} collection.`);
+  }
+}
+
 export const loadState = (): PersistedState => {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
-  if (!fs.existsSync(DATA_FILE)) {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(DATA_FILE, 'utf-8');
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== 'ENOENT') {
+      throw new Error(`Cannot read storage.json (${code ?? 'unknown error'}).`);
+    }
     const base = defaultState();
     saveState(base);
     return base;
   }
+
+  let parsed: unknown;
   try {
-    const raw = fs.readFileSync(DATA_FILE, 'utf-8');
-    const parsed = JSON.parse(raw) as unknown;
-    const migrated = migrateState(parsed);
-    saveState(migrated);
-    return migrated;
-  } catch (error) {
-    console.error('Failed to load storage.json, fallback to default state:', error);
-    return defaultState();
+    parsed = JSON.parse(raw);
+  } catch {
+    // JSON parser errors can quote content from the database.
+    throw new Error('Invalid JSON in storage.json. Startup stopped before writing data.');
   }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Invalid storage.json: expected a JSON object.');
+  }
+  validateStoredCollections(parsed as Record<string, unknown>);
+  const migrated = migrateState(parsed);
+  saveState(migrated);
+  return migrated;
 };
 
 export const saveState = (state: PersistedState) => {

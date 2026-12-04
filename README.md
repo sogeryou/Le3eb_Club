@@ -1,5 +1,7 @@
 # le3eb_club
 
+后端接手与故障定位见[后端接手指南](docs/backend-maintenance.md)。
+
 ## 愿景与定位
 
 le3eb_club 致力于打造一个稳定、健康、可持续的游戏陪伴社区，围绕玩家真实的社交与组队需求，提供可信赖的匹配、履约与治理体验。
@@ -94,7 +96,7 @@ le3eb_club/
 │   └── services/adminApi.ts   # 管理端 API 封装
 ├── backend/                   # 服务端
 │   ├── server.ts              # Express 入口与路由（主持久化读写）
-│   ├── data/storage.json      # 当前运行时主存储（schema v11）
+│   ├── data/storage.json      # 当前运行时主存储（schema v12）
 │   ├── auth/                  # argon2 密码、JWT / Refresh Token
 │   ├── policy/                # 货币、等级定价、结算策略
 │   ├── algo/                  # M5 等级引擎、M6 曝光池算法
@@ -162,7 +164,7 @@ le3eb_club/
 
 1. 启动时 `loadState()` 将整个 JSON 读入内存
 2. 业务变更（注册、下单、改钱包等）更新内存对象
-3. `persistState()` 同步写回文件（全量快照，schema v11，含版本迁移逻辑）
+3. `persistState()` 同步写回文件（全量快照，schema v12，含版本迁移逻辑）
 
 适用：本地开发、Demo、单机验收。  
 局限：不支持多实例、无行级事务、高并发下全量写入有瓶颈。

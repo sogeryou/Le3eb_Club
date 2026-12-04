@@ -24,14 +24,18 @@ it('fails startup validation if the private homepage is not protected', async ()
   const unprotected = async () => new Response('page', { status: 200 });
   await expect(verifyStagingAccess('http://127.0.0.1:3000', secret, unprotected)).rejects.toThrow('Staging access verification failed');
 });
-it('accepts a protected homepage and valid session, including authenticated readiness', async () => {
+it.each([
+  [200, { ok: true, redis: true, s3: null, storage: 'json' }],
+  [503, { ok: false, redis: true, s3: false, storage: 'json' }],
+  [503, { ok: false, redis: false, s3: null, storage: 'json' }],
+])('accepts the gated readiness response even while dependencies are unavailable (%s)', async (status, ready) => {
   const cookie = 'laeeb_stage=' + createStagingSession(secret);
   const request = async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(String(input)).pathname;
     const headers = new Headers(init?.headers);
     if (path === '/healthz') return new Response('ok');
     if (headers.has('authorization')) return new Response('page', { headers: { 'Set-Cookie': cookie + '; Path=/; Secure; HttpOnly; SameSite=Lax' } });
-    if (headers.get('Cookie') === cookie) return new Response(JSON.stringify({ok:true,redis:true}), { status: 200 });
+    if (headers.get('Cookie') === cookie) return new Response(JSON.stringify(ready), { status });
     return new Response('private', { status: 401, headers: { 'WWW-Authenticate': 'Basic realm="Laeeb Private Staging"' } });
   };
   await expect(verifyStagingAccess('http://127.0.0.1:3000', secret, request)).resolves.toBeUndefined();
