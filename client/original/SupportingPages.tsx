@@ -1,5 +1,4 @@
 import { ArrowLeft, ChevronRight, UserPlus, BarChart3, FileText, Gamepad2, Gem, Users } from 'lucide-react';
-import { motion } from 'motion/react';
 import { useApp } from '../app/AppContext';
 import { AuthModal } from '../components/auth/AuthModal';
 import { useState, type ReactNode } from 'react';
@@ -11,11 +10,11 @@ import { useActiveSessionGuard } from './useActiveSessionGuard';
 
 export function EmptyFeature({ title, tabs = [], children }: { title: string; tabs?: string[]; children?: ReactNode }) {
  const app = useApp(); const arabic = app.locale === 'ar';
- return <motion.section initial={{opacity:0,x:20}} animate={{opacity:1,x:0}} exit={{opacity:0,x:-20}} className="min-h-screen bg-[#0f071a] pb-24">
+ return <section className="min-h-screen bg-[#0f071a] pb-24">
   <header className="sticky top-0 z-30 bg-[#0f071a]/80 backdrop-blur-xl border-b border-white/10 p-6 flex items-center gap-4"><button aria-label={arabic ? 'رجوع' : 'Back'} onClick={app.handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 rounded-xl bg-white/5 border border-white/10"><ArrowLeft className="w-5 h-5 rtl:rotate-180"/></button><h1 className="text-xl font-bold">{title}</h1></header>
   <div className="p-6 space-y-6">{tabs.length > 0 && <div className="flex gap-3 rounded-2xl bg-white/5 border border-white/10 p-2">{tabs.map(tab => <span key={tab} className="flex-1 p-3 text-center text-xs font-bold text-purple-300">{tab}</span>)}</div>}
    <div className="rounded-[32px] bg-white/5 border border-white/10 p-10 text-center space-y-4"><BarChart3 className="w-12 h-12 mx-auto text-purple-400"/><p className="font-bold">{arabic ? 'لا توجد بيانات متاحة' : 'No data available'}</p><p className="text-sm text-gray-400">{arabic ? 'هذه الميزة غير متاحة بعد. لا توجد إحصاءات أو مكافآت تقديرية.' : 'This feature is not available yet. No estimated statistics or rewards are shown.'}</p></div>{children}
-  </div></motion.section>;
+  </div></section>;
 }
 export { CompanionLevelDashboard, TaskCenter, LevelBenefits, DecayExplainerModal } from './PlayerLevelPages';
 export { IncomeReview, CustomerReview } from './PlayerReviewPages';
@@ -61,7 +60,7 @@ export function OriginalPlayerCenter({ ranking }: { ranking?: PlayerRanking | nu
   { route: 'INCOME_REVIEW', label: ar ? 'مراجعة الدخل' : 'Income Review', Icon: BarChart3, tone: 'bg-emerald-500/10 text-emerald-300' },
   { route: 'CUSTOMER_REVIEW', label: ar ? 'تقييمات العملاء' : 'Customer Review', Icon: Users, tone: 'bg-sky-500/10 text-sky-300' },
  ] as const;
- return <motion.section initial={{opacity:0,x:20}} animate={{opacity:1,x:0}} exit={{opacity:0,x:-20}} className="min-h-screen bg-[#0f071a] px-6 pb-20">
+ return <section className="min-h-screen bg-[#0f071a] px-6 pb-20">
   <header className="grid grid-cols-[1fr_auto_1fr] items-center py-5">
    <button type="button" aria-label={ar ? 'رجوع' : 'Back'} onClick={handleBack} className="grid size-10 place-items-center justify-self-start rounded-xl border border-white/10 bg-white/5">
     <ArrowLeft className="size-5 rtl:rotate-180" aria-hidden="true"/>
@@ -99,7 +98,7 @@ export function OriginalPlayerCenter({ ranking }: { ranking?: PlayerRanking | nu
     </button>)}
    </div>
   </div>
- </motion.section>;
+ </section>;
 }
 export function OriginalWithdraw() { const {locale}=useApp(); return <EmptyFeature title={locale==='ar'?'سحب الماس':'Withdraw Diamonds'}/>; }
 export function OriginalExchange() { const {locale}=useApp(); return <EmptyFeature title={locale==='ar'?'تحويل الماس':'Exchange Diamonds'}/>; }

@@ -122,9 +122,6 @@ export const IncomeReview = ({ onBack }: { onBack: () => void }) => {
 
   return (
     <motion.div
-      initial={{ opacity: 0, x: 20 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: -20 }}
       className="min-h-screen pb-20 bg-[#0f071a]"
     >
       <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-xl border-b border-white/[0.07] p-4">
@@ -355,9 +352,6 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
 
   return (
     <motion.div
-      initial={{ opacity: 0, x: 20 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: -20 }}
       className="min-h-screen pb-20 bg-[#0f071a]"
     >
       {/* Header - Fixed */}
@@ -755,9 +749,6 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
           <div className="space-y-8 relative">
             <motion.div
               key={selectedServiceRating.name}
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
               drag="x"
               dragConstraints={{ left: 0, right: 0 }}
               dragElastic={0.2}

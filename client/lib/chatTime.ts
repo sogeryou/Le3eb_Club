@@ -1,29 +1,28 @@
-export function formatChatMessageTime(timestamp: number, previousTimestamp?: number) {
-  const now = new Date();
+const CHAT_TIME_GAP = 5 * 60_000;
+
+function isSameLocalDay(a: Date, b: Date) {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
+
+export function formatChatMessageTime(timestamp: number, previousTimestamp?: number, locale = 'en', now = new Date()) {
   const date = new Date(timestamp);
-  if (previousTimestamp && timestamp - previousTimestamp < 5 * 60 * 1000) {
-    return null;
-  }
-  const isSameDay = (d1: Date, d2: Date) =>
-    d1.getFullYear() === d2.getFullYear() &&
-    d1.getMonth() === d2.getMonth() &&
-    d1.getDate() === d2.getDate();
-  const timeStr = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-  if (isSameDay(now, date)) return timeStr;
+  if (!Number.isFinite(date.getTime())) return null;
+  const previousSameDay = previousTimestamp !== undefined && isSameLocalDay(date, new Date(previousTimestamp));
+  if (previousSameDay && timestamp - previousTimestamp < CHAT_TIME_GAP) return null;
+
+  const time = date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  if (previousSameDay || isSameLocalDay(date, now)) return time;
+
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
-  if (isSameDay(yesterday, date)) return `Yesterday ${timeStr}`;
-  const beforeYesterday = new Date(now);
-  beforeYesterday.setDate(now.getDate() - 2);
-  if (isSameDay(beforeYesterday, date)) return `2 days ago ${timeStr}`;
-  const oneWeekAgo = new Date(now);
-  oneWeekAgo.setDate(now.getDate() - 7);
-  if (date > oneWeekAgo) {
-    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-    return `${days[date.getDay()]} ${timeStr}`;
+  if (isSameLocalDay(date, yesterday)) {
+    const day = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-1, 'day');
+    return `${day.charAt(0).toLocaleUpperCase(locale)}${day.slice(1)} · ${time}`;
   }
-  if (now.getFullYear() === date.getFullYear()) {
-    return `${date.getMonth() + 1}-${date.getDate()}`;
-  }
-  return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
+
+  const shortDate = date.toLocaleDateString(locale === 'en' ? 'en-GB' : locale, {
+    month: 'short', day: 'numeric', calendar: 'gregory',
+    ...(date.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}),
+  });
+  return `${shortDate} · ${time}`;
 }

@@ -1,3 +1,9 @@
+import { CommunityContentMenu } from './CommunityPostMenu';
+import { CommunityImage } from './CommunityImage';
+import { CommunityNotifications } from './CommunityNotifications';
+import { AppPageTransition } from '../components/AppPageTransition';
+import { RelativeEventTime } from '../components/RelativeEventTime';
+import { SectionTabs, SectionTitleBar } from '../components/SectionNavigation';
 import { SourceLabel } from './SourceLabel';
 import { RechargeView } from '../views/RechargeView';
 import { MoneyPolicyNotice } from '../components/MoneyPolicyNotice';
@@ -1533,8 +1539,28 @@ const LANGUAGES_DATA = {
   }
 } as const;
 
+function CommunityPostMeta({ timestamp, gameName, editedAt, language }: {
+  timestamp: number;
+  gameName?: string;
+  editedAt?: number;
+  language: 'Arabic' | 'English';
+}) {
+  return (
+    <span className="flex max-w-full flex-wrap items-baseline gap-x-1.5 text-xs text-gray-400">
+      <RelativeEventTime timestamp={timestamp} language={language === 'Arabic' ? 'ar' : 'en'} className="whitespace-nowrap" />
+      {editedAt && <span>· {language === 'Arabic' ? 'تم التعديل' : 'Edited'}</span>}
+      {gameName && (
+        <span className="inline-flex min-w-0 max-w-full items-baseline gap-1.5">
+          <span aria-hidden="true">·</span>
+          <bdi className="[overflow-wrap:anywhere]">{gameName}</bdi>
+        </span>
+      )}
+    </span>
+  );
+}
+
 export default function OriginalPresentation() {
- const { authUser, authToken, isAuthenticated, openAuthModal, handleLogout, myCompanion, toastMessage, currentView, wallet, transactions, rechargePackages, isRecharging, isRecording, setIsRecording, recordingTime, setRecordingTime, cacheSize, setCacheSize, handleRecharge, selectedCategory, setSelectedCategory, searchQuery, selectedGame, setSelectedGame, selectedServiceCategory, setSelectedServiceCategory, applicationDetails, setApplicationDetails, selectedEPal, selectedPost, showGiftPanel, setShowGiftPanel, selectedGiftId, setSelectedGiftId, giftQuantity, setGiftQuantity, showQuantitySelector, setShowQuantitySelector, userDiamonds, withdrawAmount, setWithdrawAmount, userRole, playerApplicationStatus, setPlayerApplicationStatus, playerApplicationStep, setPlayerApplicationStep, playerApplicationData, setPlayerApplicationData, applyGameSearchQuery, setApplyGameSearchQuery, showApplySelectionModal, setShowApplySelectionModal, showGameSelectorModal, setShowGameSelectorModal, favorites, playingEPalId, activeServiceId, setActiveServiceId, selectedVariant, setSelectedVariant, orderQuantity, setOrderQuantity, availableCoupons, selectedCoupon, setSelectedCoupon, showCouponModal, setShowCouponModal, showServiceTypeModal, setShowServiceTypeModal, profileTab, setProfileTab, selectedPlaylinkId, setSelectedPlaylinkId, showPlaylinkModal, setShowPlaylinkModal, showUnfollowModal, setShowUnfollowModal, epalToUnfollow, showServiceDetails, setShowServiceDetails, reviewSortOrder, setReviewSortOrder, selectedReviewTag, setSelectedReviewTag, selectedRatingFilter, setSelectedRatingFilter, showReviewFilterModal, setShowReviewFilterModal, imTab, setImTab, imSearchQuery, selectedApplyGameCategory, setSelectedApplyGameCategory, epalSortBy, setEpalSortBy, epalFilters, setEpalFilters, showEpalFilterModal, setShowEpalFilterModal, showRankSelectorModal, setShowRankSelectorModal, showServerSelectorModal, setShowServerSelectorModal, showPlatformSelectorModal, setShowPlatformSelectorModal, chatSessions, imOrders, setImOrders, showOngoingOrderWarning, setShowOngoingOrderWarning, currentMessages, setCurrentMessages, messageInput, setMessageInput, selectedOrder, setSelectedOrder, showOrderDetailModal, setShowOrderDetailModal, showImServiceCards, setShowImServiceCards, showReviewModal, setShowReviewModal, reviewRating, setReviewRating, reviewTags, setReviewTags, reviewFeedback, setReviewFeedback, orderTab, setOrderTab, userStatus, setUserStatus, showStatusModal, setShowStatusModal, viewHistory, contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch, fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults, copied, followedEPals, followersOfMe, mutualFollowers, filteredPosts, communityStatus, postStatus, setCommunityRefresh, setPostRefresh, publishCommunityPost, likeCommunityPost, likeCommunityComment, commentOnCommunityPost, toggleFollow, confirmUnfollow, copyToClipboard, legendEPals, navigateTo, handleBack, toggleFavorite, handlePlayToggle, groupedGames, EPALS, GAMES, POSTS, selectedLanguage, setSelectedLanguage, userProfile, setUserProfile, diamondTransactions, playerServices, setPlayerServices, myPlaylinks, setMyPlaylinks, notifications, setNotifications, playerRanking, getLevelBenefits, handleExchangeDiamonds, handleWithdrawDiamonds, handleStartBind, handleSendCode, handleVerifyBind, handleUnbind, handleUpdatePassword, handleBlockUser, handleReportSubmit, processWeeklyUpdate, isInteractionBlocked, unavailable, blockedUsers, newEPals, submitApplication } = useOriginalBridge();
+ const { pageDirection, authUser, authToken, isAuthenticated, openAuthModal, handleLogout, myCompanion, toastMessage, currentView, wallet, transactions, rechargePackages, isRecharging, isRecording, setIsRecording, recordingTime, setRecordingTime, cacheSize, setCacheSize, handleRecharge, selectedCategory, setSelectedCategory, searchQuery, selectedGame, setSelectedGame, selectedServiceCategory, setSelectedServiceCategory, applicationDetails, setApplicationDetails, selectedEPal, selectedPost, showGiftPanel, setShowGiftPanel, selectedGiftId, setSelectedGiftId, giftQuantity, setGiftQuantity, showQuantitySelector, setShowQuantitySelector, userDiamonds, withdrawAmount, setWithdrawAmount, userRole, playerApplicationStatus, setPlayerApplicationStatus, playerApplicationStep, setPlayerApplicationStep, playerApplicationData, setPlayerApplicationData, applyGameSearchQuery, setApplyGameSearchQuery, showApplySelectionModal, setShowApplySelectionModal, showGameSelectorModal, setShowGameSelectorModal, favorites, playingEPalId, activeServiceId, setActiveServiceId, selectedVariant, setSelectedVariant, orderQuantity, setOrderQuantity, availableCoupons, selectedCoupon, setSelectedCoupon, showCouponModal, setShowCouponModal, showServiceTypeModal, setShowServiceTypeModal, profileTab, setProfileTab, selectedPlaylinkId, setSelectedPlaylinkId, showPlaylinkModal, setShowPlaylinkModal, showUnfollowModal, setShowUnfollowModal, epalToUnfollow, showServiceDetails, setShowServiceDetails, reviewSortOrder, setReviewSortOrder, selectedReviewTag, setSelectedReviewTag, selectedRatingFilter, setSelectedRatingFilter, showReviewFilterModal, setShowReviewFilterModal, imTab, setImTab, imSearchQuery, selectedApplyGameCategory, setSelectedApplyGameCategory, epalSortBy, setEpalSortBy, epalFilters, setEpalFilters, showEpalFilterModal, setShowEpalFilterModal, showRankSelectorModal, setShowRankSelectorModal, showServerSelectorModal, setShowServerSelectorModal, showPlatformSelectorModal, setShowPlatformSelectorModal, chatSessions, imOrders, setImOrders, showOngoingOrderWarning, setShowOngoingOrderWarning, currentMessages, setCurrentMessages, messageInput, setMessageInput, selectedOrder, setSelectedOrder, showOrderDetailModal, setShowOrderDetailModal, showImServiceCards, setShowImServiceCards, showReviewModal, setShowReviewModal, reviewRating, setReviewRating, reviewTags, setReviewTags, reviewFeedback, setReviewFeedback, orderTab, setOrderTab, userStatus, setUserStatus, showStatusModal, setShowStatusModal, viewHistory, contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch, fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults, copied, followedEPals, followersOfMe, mutualFollowers, filteredPosts, communityStatus, postStatus, setCommunityRefresh, setPostRefresh, publishCommunityPost, likeCommunityPost, likeCommunityComment, commentOnCommunityPost, toggleFollow, confirmUnfollow, copyToClipboard, legendEPals, navigateTo, handleBack, toggleFavorite, handlePlayToggle, groupedGames, EPALS, GAMES, POSTS, selectedLanguage, setSelectedLanguage, userProfile, setUserProfile, diamondTransactions, playerServices, setPlayerServices, myPlaylinks, setMyPlaylinks, notifications, setNotifications, playerRanking, getLevelBenefits, handleExchangeDiamonds, handleWithdrawDiamonds, handleStartBind, handleSendCode, handleVerifyBind, handleUnbind, handleUpdatePassword, handleBlockUser, handleReportSubmit, processWeeklyUpdate, isInteractionBlocked, unavailable, blockedUsers, newEPals, submitApplication, relationProfile, openCommunityProfile, profilesForContacts, changeRelationship, pendingRelations, profilePosts, communityCommentFocus } = useOriginalBridge();
  const homeExposure = useExposureBatch(authToken, authUser?.id);
  const [homeOrderSeed, setHomeOrderSeed] = useState(() => Math.floor(Math.random() * 0x1_0000_0000));
  const homePullStart = useRef<{ x: number; y: number; id: number } | null>(null);
@@ -1627,7 +1653,7 @@ const [userToUnblock, setUserToUnblock] = useState<string | null>(null);
 const [isProfileMoreOpen, setIsProfileMoreOpen] = useState(false);
 const [showSubmissionToast, setShowSubmissionToast] = useState<{ show: boolean; message: string; subtext?: string }>({ show: false, message: '' });
 const [showPlaylinkSelection, setShowPlaylinkSelection] = useState(false);
-const [notificationTab, setNotificationTab] = useState<'ORDER' | 'SOCIAL' | 'SYSTEM'>('ORDER');
+const [notificationTab, setNotificationTab] = useState<'ORDER' | 'SOCIAL' | 'SYSTEM'>('SOCIAL');
 const [isMarkReadConfirmOpen, setIsMarkReadConfirmOpen] = useState(false);
 const [feedbackTime, setFeedbackTime] = useState('');
 const [datePickerTarget, setDatePickerTarget] = useState<{
@@ -1740,7 +1766,7 @@ return (
       {toastMessage && <div role="status" className="fixed bottom-24 inset-x-4 z-[300] rounded-2xl border border-purple-400/30 bg-[#211034] px-5 py-4 text-center">{toastMessage}</div>}
       {/* Header */}
       {['HOME', 'IM', 'ME'].includes(currentView) && (
-        <header className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md px-6 py-4 flex items-center justify-between">
+        <header className={`sticky top-0 z-50 flex items-center justify-between backdrop-blur-md ${currentView === 'IM' ? 'bg-[#0f071a]/95 px-4 sm:px-6' : 'bg-[#0f071a]/80 px-6 py-4'}`}>
           {currentView === 'HOME' ? (
             <div className="flex-1 max-w-xs">
               <button
@@ -1758,26 +1784,21 @@ return (
                   <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                 </button>
               )}
-              <h2 className={`text-lg font-bold flex-1 min-w-0 ${viewHistory.length === 1 ? 'text-center' : ''}`}>
-                {currentView === 'IM' ? (
-                  <div className="flex items-center justify-between w-full">
-                    <span>Messages</span>
-                    <div className="flex items-center gap-2">
-                      <button onClick={() => setShowFullSearch(true)} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full">
-                        <Search className="w-5 h-5" />
-                      </button>
-                      <button onClick={() => navigateTo('CONTACTS')} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full">
-                        <Users className="w-5 h-5" />
-                      </button>
-                      <button onClick={() => navigateTo('NOTIFICATIONS')} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full">
-                        <Bell className="w-5 h-5" />
-                      </button>
-                    </div>
-                  </div>
-                ) : currentView === 'ME' ? (
-                  t('me')
-                ) : null}
-              </h2>
+              {currentView === 'IM' ? (
+                <SectionTitleBar title={t('messages')}>
+                  <button type="button" aria-label={t('search')} onClick={() => setShowFullSearch(true)} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400">
+                    <Search aria-hidden="true" className="size-5" />
+                  </button>
+                  <button type="button" aria-label={selectedLanguage === 'Arabic' ? 'جهات الاتصال' : 'Contacts'} onClick={() => navigateTo('CONTACTS')} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400">
+                    <Users aria-hidden="true" className="size-5" />
+                  </button>
+                  <button type="button" aria-label={selectedLanguage === 'Arabic' ? 'الإشعارات' : 'Notifications'} onClick={() => navigateTo('NOTIFICATIONS')} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400">
+                    <Bell aria-hidden="true" className="size-5" />
+                  </button>
+                </SectionTitleBar>
+              ) : (
+                <h2 className={`text-lg font-bold flex-1 min-w-0 ${viewHistory.length === 1 ? 'text-center' : ''}`}>{t('me')}</h2>
+              )}
             </div>
           )}
         </header>
@@ -1895,14 +1916,10 @@ return (
         )}
       </AnimatePresence>
 
-      <AnimatePresence mode="wait">
-        <motion.div key={currentView}>
+      <AppPageTransition view={currentView} direction={pageDirection}>
           {currentView === 'HOME' && (
             <motion.div
               key="home"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
               className="px-6 space-y-8"
             >
               <DiscoveryState />
@@ -1989,13 +2006,14 @@ return (
 
           {currentView === 'COMMUNITY' && (
             <section key="community" className="mx-auto max-w-2xl">
-              <header className="sticky top-0 z-50 border-b border-white/10 bg-[#0f071a]/95 backdrop-blur-md">
-                <div className="flex min-h-[68px] flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2 sm:px-6">
-                  <h1 className="text-2xl font-bold tracking-tight">{t('community')}</h1>
+              <header className="sticky top-0 z-50 bg-[#0f071a]/95 backdrop-blur-md">
+                <div className="px-4 sm:px-6">
+                  <SectionTitleBar title={t('community')}>
                   <button type="button" onClick={() => setShowCreatePost(true)} className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-purple-700 px-3 text-sm font-bold hover:bg-purple-600 focus-visible:outline-2 focus-visible:outline-purple-300">
                     <Plus aria-hidden="true" className="size-4" />
                     {community.newPost}
                   </button>
+                  </SectionTitleBar>
                 </div>
                 <div className="px-4 sm:px-6">
                   <button
@@ -2010,22 +2028,12 @@ return (
                     <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
                   </button>
                 </div>
-                <div role="group" aria-label={community.feed} className="mt-1 grid grid-cols-3 gap-2 px-4 sm:px-6">
-                  {([
+                <div className="mt-1 px-4 sm:px-6">
+                  <SectionTabs label={community.feed} selected={communityTab} onSelect={setCommunityTab} options={[
                     { id: 'TRENDING', label: t('trending') },
                     { id: 'LATEST', label: t('latest') },
                     { id: 'FOLLOWING', label: t('following') },
-                  ] as const).map(tab => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      aria-pressed={communityTab === tab.id}
-                      onClick={() => setCommunityTab(tab.id)}
-                      className={`min-h-12 border-b-2 px-1 text-sm font-semibold ${communityTab === tab.id ? 'border-purple-400 text-purple-200' : 'border-transparent text-gray-300 hover:text-white'}`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
+                  ]} />
                 </div>
               </header>
 
@@ -2037,7 +2045,7 @@ return (
                   <button type="button" onClick={() => setCommunityRefresh((previous: number) => previous + 1)} className="min-h-11 rounded-xl px-3 font-semibold text-purple-300">{community.retry}</button>
                 </div>
               ) : filteredPosts.length > 0 ? (
-                <div className="divide-y divide-white/10">
+                <div>
                   {filteredPosts.map(post => (
                     <article
                       key={post.id}
@@ -2050,16 +2058,27 @@ return (
                       className="cursor-pointer space-y-3 px-4 py-5 hover:bg-white/[0.025] sm:px-6"
                     >
                       <div className="flex items-center gap-3">
-                        <ResilientImage src={post.userAvatar} kind="avatar" alt="" className="size-10 shrink-0 rounded-full object-cover" />
+                        <div className="relative grid size-11 shrink-0 place-items-center">
+                          <ResilientImage src={post.userAvatar} kind="avatar" alt="" className="size-10 rounded-full object-cover" />
+                          {authUser && authUser.id !== post.userId && !followedEPals.has(relationProfile(post.userId)) && (
+                            <button type="button"
+                              aria-label={(selectedLanguage === 'Arabic' ? 'متابعة ' : 'Follow ') + post.userName}
+                              disabled={pendingRelations.size > 0}
+                              onClick={() => changeRelationship(post.userId, 'follow')}
+                              className="group absolute inset-0 size-11 rounded-full focus-visible:outline-2 focus-visible:outline-purple-400 disabled:opacity-60">
+                              <span aria-hidden="true" className="absolute -bottom-0.5 -right-0.5 grid size-5 place-items-center rounded-full border-2 border-[#0f071a] bg-purple-600 text-white transition-colors group-hover:bg-purple-500">
+                                <Plus className="size-3" strokeWidth={3} />
+                              </span>
+                            </button>
+                          )}
+                        </div>
                         <div className="min-w-0 flex-1">
-                          <button type="button" aria-label={community.viewPost(post.userName)} onClick={() => navigateTo('POST_DETAIL', { post })} className="flex min-h-11 max-w-full flex-col items-start justify-center rounded-lg text-start hover:text-purple-200">
+                          <button type="button" aria-label={authUser?.id !== post.userId ? 'Profile: ' + post.userName : community.viewPost(post.userName)}
+                            onClick={() => authUser?.id !== post.userId ? openCommunityProfile(post.userId) : navigateTo('POST_DETAIL', { post })} className="flex min-h-11 max-w-full flex-col items-start justify-center rounded-lg text-start hover:text-purple-200">
                             <bdi className="max-w-full truncate font-bold">{post.userName}</bdi>
-                            <time className="text-xs text-gray-400" dateTime={new Date(post.timestamp).toISOString()}>
-                              {new Date(post.timestamp).toLocaleDateString(selectedLanguage === 'Arabic' ? 'ar' : 'en')}
-                            </time>
+                            <CommunityPostMeta timestamp={post.timestamp} editedAt={post.editedAt} gameName={post.gameName} language={selectedLanguage} />
                           </button>
                         </div>
-                        {post.gameName && <span dir="auto" className="max-w-[40%] truncate rounded-full bg-purple-500/10 px-2.5 py-1 text-xs font-semibold text-purple-200">{post.gameName}</span>}
                       </div>
                       {post.content && <p dir="auto" className="whitespace-pre-wrap break-words text-base leading-relaxed text-gray-200">{post.content}</p>}
                       <PostImageGrid images={post.images || []} postId={post.id} />
@@ -2094,9 +2113,6 @@ return (
           {currentView === 'CATEGORY_SERVICES' && (
             <motion.div
               key="category_services"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
               className="min-h-screen pb-20"
             >
               {/* Header */}
@@ -2214,24 +2230,30 @@ return (
             </motion.div>
           )}
 
+          {currentView === 'POST_DETAIL' && !selectedPost && (
+            <section className="mx-auto max-w-2xl px-4 py-3">
+              <button type="button" onClick={handleBack} aria-label={community.back} className="grid size-11 place-items-center rounded-xl hover:bg-white/5">
+                <ArrowLeft aria-hidden="true" className="size-5 rtl:rotate-180" />
+              </button>
+              <p role="status" className="py-12 text-center text-sm text-gray-400">{selectedLanguage === 'Arabic' ? 'هذا المنشور غير متاح.' : 'This post is unavailable.'}</p>
+            </section>
+          )}
           {currentView === 'POST_DETAIL' && selectedPost && (
             <section key={`post-detail-${selectedPost.id}`} className="mx-auto min-h-dvh max-w-2xl">
-              <header className="sticky top-0 z-50 flex min-h-16 items-center gap-2 border-b border-white/10 bg-[#0f071a]/95 px-4 backdrop-blur-md sm:px-6">
+              <header className="sticky top-0 z-50 flex min-h-16 items-center gap-2 bg-[#0f071a]/95 px-4 backdrop-blur-md sm:px-6">
                 <button type="button" onClick={handleBack} aria-label={community.back} className="grid size-11 place-items-center rounded-xl hover:bg-white/5">
                   <ArrowLeft aria-hidden="true" className="size-5 rtl:rotate-180" />
                 </button>
                 <h1 className="text-xl font-bold">{community.post}</h1>
+                <CommunityContentMenu post={selectedPost} />
               </header>
               <article className="space-y-4 px-4 py-5 sm:px-6">
                 <div className="flex flex-wrap items-center gap-3">
                   <ResilientImage src={selectedPost.userAvatar} kind="avatar" alt="" className="size-11 shrink-0 rounded-full object-cover" />
                   <div className="min-w-0 flex-1">
                     <div className="break-words font-bold"><bdi>{selectedPost.userName}</bdi></div>
-                    <time className="text-xs text-gray-400" dateTime={new Date(selectedPost.timestamp).toISOString()}>
-                      {new Date(selectedPost.timestamp).toLocaleDateString(selectedLanguage === 'Arabic' ? 'ar' : 'en')}
-                    </time>
+                    <CommunityPostMeta timestamp={selectedPost.timestamp} editedAt={selectedPost.editedAt} gameName={selectedPost.gameName} language={selectedLanguage} />
                   </div>
-                  {selectedPost.gameName && <span dir="auto" className="max-w-[45%] truncate rounded-full bg-purple-500/15 px-3 py-1 text-xs font-semibold text-purple-200">{selectedPost.gameName}</span>}
                 </div>
                 {selectedPost.content && <p dir="auto" className="whitespace-pre-wrap break-words leading-relaxed text-gray-100">{selectedPost.content}</p>}
                 <PostImageGrid images={selectedPost.images || []} postId={selectedPost.id} />
@@ -2242,7 +2264,7 @@ return (
                   </a>
                 </div>
                 {(() => {
-                  const author = EPALS.find(epal => epal.id === selectedPost.userId);
+                  const author = EPALS.find(epal => epal.userId === selectedPost.userId);
                   if (!author?.services?.some(service => service.variants.length > 0)) return null;
                   return (
                     <button type="button" onClick={() => navigateTo('PROFILE', author)} className="flex min-h-11 items-center gap-2 rounded-xl border border-purple-400/30 px-3 text-sm font-semibold text-purple-200 hover:bg-purple-500/10">
@@ -2255,6 +2277,8 @@ return (
               <CommunityComments
                 post={selectedPost}
                 language={selectedLanguage}
+                authUserId={authUser?.id}
+                focusCommentId={communityCommentFocus}
                 status={postStatus}
                 onRetry={() => setPostRefresh((previous: number) => previous + 1)}
                 onLike={(commentId, liked) => likeCommunityComment(selectedPost.id, commentId, liked)}
@@ -2266,9 +2290,6 @@ return (
           {currentView === 'LEGEND_LIST' && (
             <motion.div
               key="legend_list"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
               className="min-h-screen pb-20"
             >
               {/* Header */}
@@ -2297,9 +2318,6 @@ return (
           {currentView === 'GAME_DETAIL' && (
             <motion.div
               key="game_detail"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 20 }}
               className="min-h-screen pb-20"
             >
               <div className="relative h-[35vh] w-full">
@@ -2449,9 +2467,6 @@ return (
           {currentView === 'PROFILE' && selectedEPal && (
             <motion.div
               key="profile"
-              initial={{ opacity: 0, y: 50 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 50 }}
               className="space-y-0"
             >
               <div className="relative h-[35vh]">
@@ -2472,10 +2487,10 @@ return (
                     <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                   </button>
                   <div className="flex items-center gap-2">
-                    {selectedEPal.id !== myCompanion?.id && (
+                    {selectedEPal.userId !== authUser?.id && selectedEPal.id !== myCompanion?.id && (
                       <div className="relative">
                         <button
-                          onClick={() => setIsProfileMoreOpen(!isProfileMoreOpen)}
+                          aria-label="Profile options" onClick={() => setIsProfileMoreOpen(!isProfileMoreOpen)}
                           className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-black/20 backdrop-blur-md border border-white/10 rounded-full text-white hover:bg-black/40 transition-all"
                         >
                           <MoreHorizontal className="w-6 h-6" />
@@ -2546,10 +2561,11 @@ return (
 
                 <GlassCard className="p-5 pt-16 space-y-3 relative z-20 shadow-2xl">
                   {/* Follow Button - Top Right */}
-                  {selectedEPal && selectedEPal.id !== myCompanion?.id && (
+                  {selectedEPal && selectedEPal.userId !== authUser?.id && selectedEPal.id !== myCompanion?.id && (
                     <button
-                      onClick={() => selectedEPal && toggleFollow(selectedEPal.id)}
-                      className={`absolute top-5 right-5 flex items-center gap-1.5 px-3 py-1.5 rounded-xl active:scale-95 transition-all group ${
+                      disabled={pendingRelations.size > 0}
+                      onClick={() => toggleFollow(selectedEPal.id)}
+                      className={`absolute end-5 top-5 flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-xl active:scale-95 transition-all group ${
                         selectedEPal && followedEPals.has(selectedEPal.id)
                           ? 'bg-white/10 border border-white/20'
                           : 'bg-purple-600 shadow-[0_0_20px_rgba(168,85,247,0.4)]'
@@ -2561,7 +2577,7 @@ return (
                         }`}
                       />
                       <span className="text-[10px] font-bold text-white uppercase tracking-widest">
-                        {selectedEPal && followedEPals.has(selectedEPal.id) ? 'Following' : 'Follow'}
+                        {selectedEPal && followedEPals.has(selectedEPal.id) ? (followersOfMe.has(selectedEPal.id) ? 'Mutual' : 'Following') : (followersOfMe.has(selectedEPal.id) ? 'Follow back' : 'Follow')}
                       </span>
                     </button>
                   )}
@@ -2938,7 +2954,7 @@ return (
                 {profileTab === 'Post' && (
                   <div className="space-y-4 pt-4">
                     {(() => {
-                      const userPosts = POSTS.filter(p => p.userId === selectedEPal.id);
+                      const userPosts = profilePosts;
                       if (userPosts.length === 0) {
                         return (
                           <div className="py-20 text-center space-y-4">
@@ -2960,7 +2976,8 @@ return (
                               <ResilientImage src={post.userAvatar} className="w-8 h-8 rounded-full object-cover" />
                               <div>
                                 <p className="text-xs font-bold">{post.userName}</p>
-                                <p className="text-[10px] text-gray-500">{new Date(post.timestamp).toLocaleDateString()}</p>
+                                <RelativeEventTime timestamp={post.timestamp} language={selectedLanguage === 'Arabic' ? 'ar' : 'en'}
+                                  className="block text-xs text-gray-400" />
                               </div>
                             </div>
                             <p className="text-sm text-gray-200 line-clamp-3">{post.content}</p>
@@ -2968,7 +2985,7 @@ return (
                               <div className={`grid ${post.images.length > 1 ? 'grid-cols-2' : 'grid-cols-1'} gap-2`}>
                                 {post.images.slice(0, 2).map((img, idx) => (
                                   <div key={`${img}-${idx}`} className="aspect-video rounded-xl bg-white/5 overflow-hidden">
-                                    <ResilientImage src={img} className="w-full h-full object-cover opacity-80" referrerPolicy="no-referrer" />
+                                    <CommunityImage src={img} className="w-full h-full object-cover opacity-80" referrerPolicy="no-referrer" />
                                   </div>
                                 ))}
                               </div>
@@ -2988,12 +3005,12 @@ return (
                     onClick={() => {
                       if (!selectedEPal) return;
                       if (isInteractionBlocked(selectedEPal.id)) return;
-                      navigateTo('IM_DETAIL', selectedEPal);
+                      navigateTo('IM_DETAIL', selectedEPal.services?.length ? {companionId: selectedEPal.id} : {userId: selectedEPal.userId});
                     }}
                     className="flex-1 py-4 rounded-2xl bg-[#1a0b2e]/90 backdrop-blur-xl border border-white/10 font-bold flex items-center justify-center gap-3 text-white shadow-2xl active:scale-95 transition-all"
                   >
                     <MessageSquare className="w-5 h-5 text-purple-400" /><SourceLabel text="Chat" /></button>
-                  <button
+                  {selectedEPal.services?.some(service => service.variants.length > 0) && <button
                     onClick={() => {
                       if (selectedEPal && activeServiceId) {
                         if (isInteractionBlocked(selectedEPal.id)) return;
@@ -3005,7 +3022,7 @@ return (
                     }}
                     className="flex-1 py-4 rounded-2xl bg-purple-600 font-bold shadow-[0_0_30px_rgba(168,85,247,0.4)] active:scale-95 transition-all flex items-center justify-center gap-3 text-white"
                   >
-                    <Play className="w-5 h-5 fill-current" /><SourceLabel text="Play" /></button>
+                    <Play className="w-5 h-5 fill-current" /><SourceLabel text="Play" /></button>}
                 </div>
               </div>
             </motion.div>
@@ -3014,9 +3031,6 @@ return (
           {currentView === 'ALL_REVIEWS' && selectedEPal && (
             <motion.div
               key="all_reviews"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
               className="min-h-screen pb-20"
             >
               {/* Header */}
@@ -3224,9 +3238,6 @@ return (
           {currentView === 'CONTACTS' && (
             <motion.div
               key="contacts"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
               className="min-h-screen pb-20 pt-6 px-6 space-y-6"
             >
               <div className="flex items-center gap-4">
@@ -3266,8 +3277,8 @@ return (
                       const filteredList = contactsTab === 'FRIENDS'
                         ? mutualFollowers
                         : contactsTab === 'FOLLOWING'
-                        ? EPALS.filter(e => followedEPals.has(e.id))
-                        : EPALS.filter(e => followersOfMe.has(e.id));
+                        ? profilesForContacts.filter(e => followedEPals.has(e.id))
+                        : profilesForContacts.filter(e => followersOfMe.has(e.id));
 
                       if (filteredList.length === 0) {
                         return (
@@ -3283,7 +3294,7 @@ return (
                       return filteredList.map(epal => (
                         <div
                           key={`contact-${contactsTab}-${epal.id}`}
-                          onClick={() => navigateTo('PROFILE', epal)}
+                          onClick={() => openCommunityProfile(epal.userId ?? epal.id)}
                           className="flex items-center gap-3 hover:bg-white/5 transition-all cursor-pointer p-2 rounded-xl group"
                         >
                           <div className="relative shrink-0">
@@ -3306,16 +3317,13 @@ return (
           {currentView === 'ME' && (
             <motion.div
               key="me"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
               className="min-h-screen pb-20 bg-[#0f071a]"
             >
               <div className="px-6 pt-8 space-y-4 relative z-10">
                 {/* User Info Card */}
-                <div className="flex items-center gap-4 px-2">
-                  <div className="relative cursor-pointer" onClick={() => isAuthenticated ? navigateTo('SETTINGS_EDIT_PROFILE') : openAuthModal()}>
-                    <div className="w-20 h-20 rounded-[28px] border-4 border-[#0f071a] overflow-hidden shadow-2xl hover:border-purple-500/50 transition-all">
+                <div className="flex items-center gap-3 px-2 sm:gap-4">
+                  <div className="relative shrink-0 cursor-pointer" onClick={() => isAuthenticated ? navigateTo('SETTINGS_EDIT_PROFILE') : openAuthModal()}>
+                    <div className="size-16 min-[400px]:size-20 rounded-[28px] border-4 border-[#0f071a] overflow-hidden shadow-2xl hover:border-purple-500/50 transition-all">
                       <ResilientImage src={userProfile.avatarUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                     </div>
                   </div>
@@ -3324,31 +3332,39 @@ return (
                       <h1 className="laeeb-nickname min-w-0 text-xl font-black text-white truncate"><bdi>{userProfile.name}</bdi></h1>
                       {!isAuthenticated && <button className="text-sm font-bold text-purple-400" onClick={() => openAuthModal()}>{selectedLanguage === 'Arabic' ? 'تسجيل الدخول / إنشاء حساب' : 'Login / Sign up'}</button>}
                     </div>
-                    <div className="flex items-center gap-2 mt-1">
-                      <div className="flex items-center gap-1.5 text-gray-500 text-[10px] font-bold">
-                        <span className="bg-white/5 px-2 py-0.5 rounded border border-white/10">ID: {authUser?.id ?? '—'}</span>
-                      </div>
-                      <button
-                        onClick={() => setShowStatusModal(true)}
-                        className={`relative min-h-11 rounded-md px-2 py-0.5 text-[9px] font-black uppercase tracking-widest flex items-center gap-1 border ${
-                          userStatus === 'ONLINE' ? 'bg-purple-500/10 border-purple-500/20 text-purple-400' :
-                          userStatus === 'PLAYING' ? 'bg-blue-500/10 border-blue-500/20 text-blue-400' :
-                          userStatus === 'RESTING' ? 'bg-yellow-500/10 border-yellow-500/20 text-yellow-400' :
-                          'bg-gray-500/10 border-gray-500/20 text-gray-400'
-                        }`}
-                      >
-                        <div className={`w-1 h-1 rounded-full ${
-                          userStatus === 'ONLINE' ? 'bg-purple-400' :
-                          userStatus === 'PLAYING' ? 'bg-blue-400' :
-                          userStatus === 'RESTING' ? 'bg-yellow-400' :
-                          'bg-gray-400'
-                        }`} />
-                        {userStatus}
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2">
+                      <span className="max-w-full min-w-0 truncate rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-gray-300"
+                        title={authUser?.id}>
+                        ID: <bdi>{authUser?.id ?? '—'}</bdi>
+                      </span>
+                      <button type="button" onClick={() => setShowStatusModal(true)} aria-expanded={showStatusModal}
+                        className="inline-flex min-h-11 min-w-11 shrink-0 items-center rounded-lg focus-visible:outline-2 focus-visible:outline-purple-400">
+                        <span className={`inline-flex min-h-6 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 text-[11px] font-semibold ${
+                          userStatus === 'ONLINE' ? 'border-purple-500/30 bg-purple-500/10 text-purple-300' :
+                          userStatus === 'PLAYING' ? 'border-blue-500/30 bg-blue-500/10 text-blue-300' :
+                          userStatus === 'RESTING' ? 'border-yellow-500/30 bg-yellow-500/10 text-yellow-300' :
+                          'border-white/10 bg-white/5 text-gray-300'
+                        }`}>
+                          <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
+                          {userStatus === 'ONLINE' ? (selectedLanguage === 'Arabic' ? 'متصل' : 'Online') :
+                            userStatus === 'PLAYING' ? (selectedLanguage === 'Arabic' ? 'يلعب الآن' : 'Playing') :
+                            userStatus === 'RESTING' ? (selectedLanguage === 'Arabic' ? 'في استراحة' : 'Resting') :
+                            (selectedLanguage === 'Arabic' ? 'غير متصل' : 'Offline')}
+                          <ChevronDown aria-hidden="true" className="size-3 shrink-0" />
+                        </span>
                       </button>
                     </div>
                   </div>
                 </div>
 
+                {isAuthenticated && <div className="flex flex-wrap gap-x-5 text-sm text-gray-300">
+                  <button type="button" className="min-h-11" onClick={() => { setContactsTab('FOLLOWERS'); navigateTo('CONTACTS'); }}>
+                    <strong>{followersOfMe.size}</strong> {selectedLanguage === 'Arabic' ? 'متابعون' : 'Followers'}
+                  </button>
+                  <button type="button" className="min-h-11" onClick={() => { setContactsTab('FOLLOWING'); navigateTo('CONTACTS'); }}>
+                    <strong>{followedEPals.size}</strong> {selectedLanguage === 'Arabic' ? 'يتابع' : 'Following'}
+                  </button>
+                </div>}
                 {/* Wallet Card */}
                 <GlassCard
                   className="p-6 bg-gradient-to-br from-purple-600/20 to-blue-600/20 border-purple-500/30 overflow-hidden relative group cursor-pointer"
@@ -3525,9 +3541,6 @@ return (
           {currentView === 'RECHARGE' && (
             <motion.div
               key="recharge"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
               className="min-h-screen pb-20"
             >
               <RechargeView
@@ -3541,9 +3554,6 @@ return (
           {currentView === 'APPLY_PLAYER' && (
             <motion.div
               key="apply_player"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
               className="min-h-screen bg-[#0f071a] flex flex-col"
             >
               <div className="sticky top-0 z-50 backdrop-blur-md bg-[#0f071a]/80 p-6 flex items-center gap-4 border-b border-white/5">
@@ -4176,9 +4186,6 @@ return (
           {currentView === 'APPLY_PLAYER_CATEGORY' && (
             <motion.div
               key="apply_player_category"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
               className="min-h-screen pb-20 bg-[#0f071a] p-6 space-y-8"
             >
               <div className="flex items-center gap-4">
@@ -4220,9 +4227,6 @@ return (
           {currentView === 'APPLY_PLAYER_DETAILS' && (
             <motion.div
               key="apply_player_details"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
               className="min-h-screen pb-20 bg-[#0f071a] p-6 space-y-8"
             >
               <div className="flex items-center gap-4">
@@ -4313,9 +4317,6 @@ return (
           {currentView === 'SETTINGS' && (
             <motion.div
               key="settings"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
               className="min-h-screen pb-20 bg-[#0f071a] p-6 space-y-8"
             >
               <div className="flex items-center justify-between relative">
@@ -4463,9 +4464,6 @@ return (
           {currentView === 'PLAYER_SERVICES' && (
             <motion.div
               key="player_services"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
               className="min-h-screen pb-24 bg-[#0f071a] flex flex-col"
             >
               <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-xl border-b border-white/10 p-6 flex items-center justify-between relative shrink-0">
@@ -4764,9 +4762,6 @@ return (
           {currentView === 'APPLY_PLAYER_SERVICE_FORM' && (
             <motion.div
               key="apply_player_service_form"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
               className="min-h-screen pb-20 bg-[#0f071a] p-6 space-y-8"
             >
               <div className="flex items-center justify-between relative">
@@ -5059,9 +5054,6 @@ return (
           {currentView === 'SETTINGS_EDIT_PROFILE' && (
             <motion.div
               key="settings_edit_profile"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
             >
               <SettingsSubPage
                 title="Edit Profile"
@@ -5213,9 +5205,6 @@ return (
           {currentView === 'SETTINGS_CHANGE_PASSWORD' && (
             <motion.div
               key="settings_change_password"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
             >
               <SettingsSubPage title="Change Password" onBack={handleBack}>
                 <div className="space-y-4 pt-4">
@@ -5272,9 +5261,6 @@ return (
           {currentView === 'SETTINGS_LINKED_ACCOUNTS' && (
             <motion.div
               key="settings_linked_accounts"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
             >
               <SettingsSubPage title="Linked Accounts" onBack={handleBack}>
                 <div className="space-y-2 pt-4">
@@ -5352,9 +5338,6 @@ return (
           {currentView === 'SETTINGS_LANGUAGE' && (
             <motion.div
               key="settings_language"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
             >
               <SettingsSubPage title={t('language')} onBack={handleBack}>
                 <div className="space-y-2 pt-4">
@@ -5387,9 +5370,6 @@ return (
           {currentView === 'SETTINGS_PRIVACY' && (
             <motion.div
               key="settings_privacy"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
             >
               <SettingsSubPage title="Privacy Policy" onBack={handleBack}>
                 <div className="p-6 bg-white/5 border border-white/10 rounded-3xl text-gray-400">{selectedLanguage === 'Arabic' ? 'لم يتم نشر نص معتمد لهذه السياسة بعد.' : 'Approved policy content has not been published yet.'}</div>
@@ -5400,9 +5380,6 @@ return (
           {currentView === 'SETTINGS_TERMS' && (
             <motion.div
               key="settings_terms"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
             >
               <SettingsSubPage title="Terms of Service" onBack={handleBack}>
                 <div className="p-6 bg-white/5 border border-white/10 rounded-3xl text-gray-400">{selectedLanguage === 'Arabic' ? 'لم يتم نشر نص معتمد لهذه السياسة بعد.' : 'Approved policy content has not been published yet.'}</div>
@@ -5413,9 +5390,6 @@ return (
           {currentView === 'SETTINGS_NOTIFICATIONS' && (
             <motion.div
               key="settings_notifications"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
             >
               <SettingsSubPage title="Notifications" onBack={handleBack}>
                 <div className="px-6 space-y-4">
@@ -5446,9 +5420,6 @@ return (
           {currentView === 'SETTINGS_BLACKLIST' && (
             <motion.div
               key="settings_blacklist"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
             >
               <SettingsSubPage title="Blacklist" onBack={() => handleBack()}>
                 <div className="px-6 space-y-4">
@@ -5462,7 +5433,7 @@ return (
                   ) : (
                     <div className="space-y-0">
                        {Array.from(blockedUsers).map(userId => {
-                         const epal = EPALS.find(e => e.id === userId);
+                         const epal = profilesForContacts.find(e => e.id === userId);
                          if (!epal) return null;
                          return (
                            <div key={`blacklist-item-${epal.id}`} className="flex items-center justify-between py-4 border-b border-white/5">
@@ -5495,9 +5466,6 @@ return (
           {currentView === 'NEW_USERS' && (
             <motion.div
               key="new_users-view"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
             >
               <IcebreakerPoolView onBack={handleBack} />
             </motion.div>
@@ -5506,9 +5474,6 @@ return (
           {currentView === 'NEW_EPALS_LIST' && (
             <motion.div
               key="new_epals-page"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
               className="min-h-screen pb-20"
             >
               {/* Sticky Header */}
@@ -5539,9 +5504,6 @@ return (
           {currentView === 'WALLET' && (
             <motion.div
               key="wallet"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
               className="min-h-screen pb-20"
             >
               <WalletView
@@ -5569,9 +5531,6 @@ return (
           {currentView === 'FEEDBACK' && (
             <motion.div
               key="feedback"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
             >
               <FeedbackView
                 onBack={handleBack}
@@ -5584,9 +5543,6 @@ return (
           {currentView === 'MANAGE_PLAYLINKS' && (
             <motion.div
               key="manage_playlinks"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
             >
               <ManagePlaylinksView
                 playlinks={myPlaylinks}
@@ -5609,9 +5565,6 @@ return (
           {currentView === 'ADD_PLAYLINK' && (
             <motion.div
               key="add_playlink"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
             >
               <AddPlaylinkView
                 games={GAMES}
@@ -5625,9 +5578,6 @@ return (
           {currentView === 'NOTIFICATIONS' && (
             <motion.div
               key="notifications"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
               className="min-h-screen pb-20 bg-[#0f071a]"
             >
               {/* Header */}
@@ -5638,13 +5588,13 @@ return (
                   </button>
                   <h1 className="text-xl font-bold"><SourceLabel text="Notifications" /></h1>
                 </div>
-                <button
+                {notificationTab !== 'SOCIAL' && <button
                   onClick={() => setIsMarkReadConfirmOpen(true)}
                   className="p-2 text-gray-500 hover:text-purple-400 transition-colors"
                   title="Mark all as read"
                 >
                   <CheckCheck className="w-6 h-6" />
-                </button>
+                </button>}
               </div>
 
               {/* Tabs */}
@@ -5672,7 +5622,7 @@ return (
               </div>
 
               {/* List */}
-              <div className="space-y-1">
+              {notificationTab === 'SOCIAL' ? <CommunityNotifications key={authToken ?? 'guest'} /> : <div className="space-y-1">
                 {notifications
                   .filter(n => n.type === notificationTab)
                   .map((notif) => (
@@ -5684,7 +5634,10 @@ return (
                       <div className="flex-1 space-y-1">
                         <div className="flex items-center justify-between">
                           <h3 className={`font-bold transition-colors ${notif.unread ? 'text-white' : 'text-gray-400'}`}>{notif.title}</h3>
-                          <span className="text-[10px] font-bold text-gray-600">{notif.time}</span>
+                          {notif.type === 'SOCIAL'
+                            ? <RelativeEventTime timestamp={notif.timestamp} language={selectedLanguage === 'Arabic' ? 'ar' : 'en'}
+                                className="text-xs text-gray-400" />
+                            : <span className="text-[10px] font-bold text-gray-600">{notif.time}</span>}
                         </div>
                         <p className="text-xs leading-relaxed text-gray-500">{notif.content}</p>
                       </div>
@@ -5703,7 +5656,7 @@ return (
                     <p className="text-gray-500 font-bold uppercase tracking-widest text-xs">No notifications yet</p>
                   </div>
                 )}
-              </div>
+              </div>}
             </motion.div>
           )}
 
@@ -5747,8 +5700,7 @@ return (
           </AnimatePresence>
 
           {currentView === 'ORDER_CONFIRM' && <OrderConfirmView />}
-        </motion.div>
-      </AnimatePresence>
+      </AppPageTransition>
 
         {/* Unfollow Confirmation Modal */}
         <AnimatePresence>
@@ -6567,7 +6519,7 @@ return (
                   <p className="text-xs text-gray-500 leading-relaxed font-medium px-2">
                     {blockedUsers.has(selectedEPal.id)
                       ? `Are you sure you want to unblock ${selectedEPal.name}? They will be able to interact with you again.`
-                      : `Are you sure you want to block ${selectedEPal.name}? They will not be able to interact with you.`}
+                      : `Block ${selectedEPal.name}? You won’t see each other’s posts or services, send messages, or place new orders. Existing orders can still be managed.`}
                   </p>
                 </div>
               </div>
@@ -6578,7 +6530,12 @@ return (
                     className="flex-1 py-4 rounded-2xl bg-white/5 border border-white/10 text-xs font-black text-gray-400 uppercase tracking-widest active:scale-95 transition-all"
                   ><SourceLabel text="Cancel" /></button>
                   <button
-                    onClick={() => handleBlockUser(selectedEPal.id)}
+                    onClick={async () => {
+                      const changed = await handleBlockUser(selectedEPal.id);
+                      if (!changed) return;
+                      setIsBlockConfirmOpen(false);
+                      if (!blockedUsers.has(selectedEPal.id)) handleBack();
+                    }}
                     className={`flex-1 py-4 rounded-2xl text-xs font-black text-white uppercase tracking-widest transition-all active:scale-95 shadow-lg ${
                       blockedUsers.has(selectedEPal.id) ? 'bg-purple-600 shadow-purple-900/40' : 'bg-red-600 shadow-red-900/40'
                     }`}
@@ -7179,7 +7136,7 @@ const PostImageGrid = ({ images, postId }: { images: string[], postId?: string }
   if (images.length === 1) {
     return (
       <div className="rounded-2xl sm:rounded-3xl overflow-hidden border border-white/5 bg-white/5">
-        <ResilientImage
+        <CommunityImage
           src={images[0]}
           alt="Post content"
           className="w-full max-h-[70vh] object-contain bg-black/20"
@@ -7195,7 +7152,7 @@ const PostImageGrid = ({ images, postId }: { images: string[], postId?: string }
     <div className={`grid ${gridCols} gap-1 rounded-2xl overflow-hidden border border-white/5 bg-[#0f071a]`}>
       {images.map((img, i) => (
         <div key={`post-grid-img-${postId || 'single'}-${i}`} className="aspect-square relative group overflow-hidden">
-          <ResilientImage
+          <CommunityImage
             src={img}
             className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
             referrerPolicy="no-referrer"

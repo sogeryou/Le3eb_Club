@@ -9,6 +9,7 @@ export type ConversationOrderStatus = 'CREATED' | 'ACCEPTED' | 'IN_SERVICE' | 'A
 
 export type ConversationSummary = {
   id: string;
+  readOnly?: boolean;
   peer: { id: string; displayName: string; avatarUrl: string | null };
   lastMessage: DirectMessage | null;
   unreadCount: number;
@@ -17,4 +18,11 @@ export type ConversationSummary = {
   updatedAt: number;
 };
 
-export type MessagePage = { conversation: ConversationSummary; messages: DirectMessage[]; hasOlder: boolean };
+export type ConversationOrderEvent = {
+  orderId: string;
+  serviceName: string;
+  kind: 'PLACED' | 'ACCEPTED' | 'STARTED' | 'PROOF_SUBMITTED' | 'DISPUTED' | 'COMPLETED' | 'CANCELLED' | 'DECLINED' | 'STOPPED';
+  createdAt: number;
+};
+
+export type MessagePage = { conversation: ConversationSummary; messages: DirectMessage[]; orderEvents: ConversationOrderEvent[]; hasOlder: boolean };

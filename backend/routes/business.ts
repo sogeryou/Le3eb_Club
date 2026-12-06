@@ -54,6 +54,13 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     getBanError,
   } = ctx;
 
+  const viewer = (req: express.Request) => (req as express.Request & {authUserId?: string}).authUserId ?? '';
+  const optionalAuth: express.RequestHandler = (req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    return req.headers.authorization?.startsWith('Bearer ') ? authMiddleware(req, res, next) : next();
+  };
+  const visibleCompanions = (req: express.Request) => companions.filter(row => !ctx.social.blocked(viewer(req), row.userId));
+
   app.post('/api/companions/apply', authMiddleware, zValidate(CompanionApplySchema), (req, res) => {
     const userId = (req as any).authUserId as string;
     const { gameName: requestedGame, intro, hourlyRate } = (req as express.Request & { validatedBody: { gameName: string; intro: string; hourlyRate: number } }).validatedBody;
@@ -113,18 +120,18 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     res.json(companion);
   });
 
-  app.get('/api/companions', (req, res) => {
+  app.get('/api/companions', optionalAuth, (req, res) => {
     const onlyAvailable = req.query.available === 'true';
-    const list = companions.filter(c => c.status === 'APPROVED' && (!onlyAvailable || c.availability === 'ONLINE'));
+    const list = visibleCompanions(req).filter(c => c.status === 'APPROVED' && (!onlyAvailable || c.availability === 'ONLINE'));
     res.json(list.flatMap(c => {
       const card = publicCompanion(c, getUserById(c.userId), orders, reviews);
       return card ? [{ ...c, ...card }] : [];
     }));
   });
 
-  app.get('/api/games', (_req, res) => res.json(gameDirectory(companions, users)));
+  app.get('/api/games', optionalAuth, (req, res) => res.json(gameDirectory(visibleCompanions(req), users)));
 
-  app.get('/api/companions/rankings', (req, res) => {
+  app.get('/api/companions/rankings', optionalAuth, (req, res) => {
     const limitRaw = Number(req.query.limit || 20);
     const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(100, Math.floor(limitRaw))) : 20;
     const rankContext = {
@@ -132,7 +139,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       weights: { wOrder: 0.4, wRating: 0.35, wActive: 0.25, wBizGlobal: 0.15 },
       nowSeed: Math.floor(Date.now() / 3_600_000),
     };
-    const candidates = companions
+    const candidates = visibleCompanions(req)
       .filter(c => c.status === 'APPROVED' && Boolean(resolveStoredGame(c.gameName)) && Boolean(getUserById(c.userId)))
       .map(companion => {
         const companionOrders = orders.filter(o => o.companionId === companion.id);
@@ -205,8 +212,8 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     res.json(ranked);
   });
 
-  app.get('/api/companions/:id', (req, res) => {
-    const companion = companions.find(c => c.id === req.params.id);
+  app.get('/api/companions/:id', optionalAuth, (req, res) => {
+    const companion = visibleCompanions(req).find(c => c.id === req.params.id);
     const card = companion && publicCompanion(companion, getUserById(companion.userId), orders, reviews);
     if (!companion || !card) return sendError(res, 404, 'COMPANION_NOT_FOUND', 'Companion not found');
     res.json({
@@ -277,6 +284,9 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     }
     const companion = companions.find(c => c.id === body.companionId);
     if (!companion) return sendError(res, 404, 'ORDER_COMPANION_NOT_FOUND', 'Companion not found');
+    if (ctx.social.blocked(userId, companion.userId)) {
+      return sendError(res, 409, 'ORDER_RELATION_UNAVAILABLE', 'This service is unavailable to book');
+    }
     if (companion.userId === userId) return sendError(res, 409, 'ORDER_SELF_BOOKING', 'You cannot order your own service');
     if (companion.status !== 'APPROVED') return sendError(res, 409, 'ORDER_COMPANION_NOT_APPROVED', 'Companion is not approved');
     const game = resolveStoredGame(companion.gameName);

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
 import { ArrowLeft, Calendar, ChevronRight, Search, FileText, Gamepad2, MessageCircle, SlidersHorizontal, Star } from 'lucide-react';
 import { useApp } from '../app/AppContext';
 import type { OrderListSelection } from '../app/useAppState';
@@ -89,14 +88,14 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
   };
  },[authToken,authUser?.id,fetchWallet,fetchTransactions,revision,detail]);
 
- async function cancelOrder(order: BusinessOrder) {
+ async function changeOrder(order: BusinessOrder, action: 'accept' | 'start' | 'reject' | 'cancel' = 'cancel') {
   if (!authToken || lock.current) return;
   lock.current = true;
   orderRevision.current += 1;
   setBusy(true);
   setError('');
   try {
-   const updated = await businessApi.updateOrder(authToken, order.id, 'cancel');
+   const updated = await businessApi.updateOrder(authToken, order.id, action);
    setOrders(rows => rows.map(row => row.id === updated.id ? { ...row, ...updated } : row));
    await fetchWallet();
    await fetchTransactions();
@@ -193,7 +192,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
    </form>
   </section>;
  }
- return <motion.section key={detail?'order_detail':player?'player_orders':'purchase_history'} initial={{opacity:0,x:20}} animate={{opacity:1,x:0}} exit={{opacity:0,x:-20}} className={embedded ? "pt-2" : `min-h-screen bg-[#0f071a] p-6 pb-20 ${detail ? 'space-y-6' : 'space-y-3'}`}>
+ return <section key={detail?'order_detail':player?'player_orders':'purchase_history'} className={embedded ? "pt-2" : `min-h-screen bg-[#0f071a] p-6 pb-20 ${detail ? 'space-y-6' : 'space-y-3'}`}>
   {!embedded&&<header className={`sticky top-0 z-40 backdrop-blur-md bg-[#0f071a]/80 -mx-6 px-6 py-4 border-b border-white/5 items-center ${expanded&&!detail?'flex gap-2':'grid grid-cols-[1fr_auto_1fr]'}`}>
    <button aria-label={ar?'رجوع':'Back'} onClick={app.handleBack} className="grid size-11 shrink-0 place-items-center justify-self-start rounded-xl border border-white/10 bg-white/5"><ArrowLeft className="w-5 h-5 rtl:rotate-180"/></button>
    {expanded&&!detail?<input autoFocus aria-label={ar?'بحث الطلبات':'Search orders'} value={search} onChange={event=>setSearch(event.target.value)} placeholder={ar?'بحث الطلبات…':'Search orders…'} className="flex-1 min-w-0 bg-white/5 rounded-xl p-3"/>:<h1 className="text-center text-lg font-bold sm:text-xl">{detail?(ar?'تفاصيل الطلب':'Order Details'):player?(ar?'طلبات اللاعب':'My Order'):(ar?'سجل المشتريات':'Purchase History')}</h1>}
@@ -229,6 +228,18 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
     ].map(([key,value])=><div key={String(key)} className="flex justify-between gap-3"><span className="shrink-0 text-xs font-medium text-gray-400">{key}</span><span className="min-w-0 text-end text-sm font-bold [overflow-wrap:anywhere]">{typeof value === 'string' ? <bdi>{value}</bdi> : value}</span></div>)}</div>
    </div>
    <div className="space-y-3">
+    {selected.status === 'CREATED' && !buyerView && selected.companionId === app.myCompanion?.id && <>
+      <button disabled={busy} type="button" className="w-full rounded-2xl bg-purple-600 py-4 font-bold" onClick={() => void changeOrder(selected, 'accept')}>{ar ? 'قبول' : 'Accept'}</button>
+      <button disabled={busy} type="button" className="w-full rounded-2xl border border-white/10 bg-white/5 py-4 font-bold" onClick={() => void changeOrder(selected, 'reject')}>{ar ? 'رفض' : 'Decline'}</button>
+    </>}
+    {selected.status === 'ACCEPTED' && <>
+      {(buyerView ? selected.buyerStartConfirmedAt : selected.companionStartConfirmedAt)
+        ? <p role="status" className="text-center text-sm text-gray-300">{ar ? 'بانتظار تأكيد الطرف الآخر.' : 'Waiting for the other participant to confirm.'}</p>
+        : <button disabled={busy} type="button" className="w-full rounded-2xl bg-purple-600 py-4 font-bold" onClick={() => void changeOrder(selected, 'start')}>{ar ? 'تأكيد البدء' : 'Confirm start'}</button>}
+      <button disabled={busy} type="button" className="w-full rounded-2xl border border-white/10 bg-white/5 py-4 font-bold" onClick={() => setCancelId(selected.id)}>{ar ? 'إلغاء الطلب' : 'Cancel Order'}</button>
+      <CancelOrderDialog ar={ar} busy={busy} open={cancelId === selected.id} onDismiss={() => setCancelId(undefined)}
+        onConfirm={() => {setCancelId(undefined); void changeOrder(selected);}}/>
+    </>}
     {authToken && <OrderCompletionActions key={selected.id} order={selected} buyer={buyerView}
       companion={selected.companionId === app.myCompanion?.id} token={authToken} ar={ar} onChange={updated => {
        orderRevision.current += 1;
@@ -247,7 +258,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
       onDismiss={() => setCancelId(undefined)}
       onConfirm={() => {
        setCancelId(undefined);
-       void cancelOrder(selected);
+       void changeOrder(selected);
       }} />
     </>}
     {selectedReview && (buyerView || selectedReview.status === 'APPROVED') && <GlassCard className="space-y-3 p-4">
@@ -303,5 +314,5 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
    ))}</div>
    {!loading&&!error&&!filtered.length&&<div className="flex flex-col items-center py-20 space-y-4 text-gray-500"><FileText className="w-16 h-16"/><p className="font-bold">{ar?'لا توجد طلبات':'No orders found'}</p></div>}
   </>}
- </motion.section>;
+ </section>;
 }

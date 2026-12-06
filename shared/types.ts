@@ -118,6 +118,7 @@ export interface PostComment {
   likes: number;
   timestamp: number;
   replyToUserName?: string;
+  deleted?: boolean;
   isLiked?: boolean;
   replies?: PostComment[];
 }
@@ -135,11 +136,13 @@ export interface Post {
   comments: number;
   commentsList?: PostComment[];
   timestamp: number;
+  editedAt?: number;
   isLiked?: boolean;
 }
 
 export interface EPal {
   id: string;
+  userId?: string;
   name: string;
   avatarUrl: string;
   rating: number;

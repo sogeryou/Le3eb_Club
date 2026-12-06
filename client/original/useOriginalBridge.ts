@@ -15,11 +15,11 @@ export function useOriginalBridge() {
   useEffect(() => {
     let active = true;
     setPublicProfile(null);
-    if (app.myCompanion?.status === 'APPROVED') businessApi.getCompanion(app.myCompanion.id)
+    if (app.myCompanion?.status === 'APPROVED') businessApi.getCompanion(app.myCompanion.id, app.authToken ?? undefined)
       .then(value => { if (active) setPublicProfile(value); }).catch(() => {});
     return () => { active = false; };
-  }, [app.myCompanion?.id, app.myCompanion?.status, app.currentView]);
-  useEffect(() => { let active = true; businessApi.listCompanionRankings('', 100).then(rows => { if (active) setRankings(rows); }).catch(() => { if (active) setRankings([]); }); return () => { active = false; }; }, [app.EPALS]);
+  }, [app.myCompanion?.id, app.myCompanion?.status, app.currentView, app.authToken]);
+  useEffect(() => { let active = true; businessApi.listCompanionRankings(app.authToken ?? '', 100).then(rows => { if (active) setRankings(rows); }).catch(() => { if (active) setRankings([]); }); return () => { active = false; }; }, [app.EPALS, app.authToken]);
   const [playerApplicationData, setPlayerApplicationData] = useState({
     ...app.playerApplicationData,
     services: [] as Array<{ id: string; serviceName: string; price: number; unit: string; promotion: typeof app.playerApplicationData.promotion }>,
@@ -74,7 +74,8 @@ export function useOriginalBridge() {
     if (report.images.length) { app.notify('Report attachments are not supported yet. Remove attachments to send your report.'); return false; }
     const stillCurrent = captureSession();
     try {
-      await businessApi.submitReport(app.authToken, 'COMPANION', app.selectedEPal.id, `${report.type}: ${report.description}`);
+      const target = app.selectedEPal;
+      await businessApi.submitReport(app.authToken, target.userId ? 'USER' : 'COMPANION', target.userId ?? target.id, `${report.type}: ${report.description}`);
       if (!stillCurrent()) return false;
       app.notify(app.locale === 'ar' ? 'تم إرسال البلاغ للمراجعة.' : 'Report submitted for review.');
       return true;
@@ -102,10 +103,10 @@ export function useOriginalBridge() {
     playerRanking: null, getLevelBenefits: (..._args: unknown[]) => ({ priceRange: [0, Number.MAX_SAFE_INTEGER], exposure: 'Unavailable' }), getLevelConfig: () => null,
     setPlayerRanking: unavailable, processWeeklyUpdate: unavailable, handleExchangeDiamonds: unavailable, handleWithdrawDiamonds: unavailable,
     handleStartBind: unavailable, handleSendCode: unavailable, handleVerifyBind: unavailable, handleUnbind: unavailable,
-    handleUpdatePassword: unavailable, handleCreatePost: unavailable, handleBlockUser: unavailable, handleReportSubmit,
-    isInteractionBlocked: (..._args: unknown[]) => false, allPosts: [] as Post[], setAllPosts: unavailable,
-    blockedUsers: new Set<string>(), setBlockedUsers: unavailable, blockedMeUsers: new Set<string>(),
-    toggleFollow: unavailable, confirmUnfollow: unavailable,
+    handleUpdatePassword: unavailable, handleCreatePost: unavailable, handleBlockUser: (id: string) => app.changeRelationship(id, app.blockedUsers.has(id) ? "unblock" : "block"), handleReportSubmit,
+    isInteractionBlocked: (id: string) => app.blockedUsers.has(id), allPosts: [] as Post[], setAllPosts: unavailable,
+    blockedUsers: app.blockedUsers, setBlockedUsers: unavailable, blockedMeUsers: new Set<string>(),
+    toggleFollow: app.toggleFollow, confirmUnfollow: app.confirmUnfollow,
     handlePlayToggle: (_id: string, event: MouseEvent) => { event.stopPropagation(); unavailable(); },
     playerApplicationData, setPlayerApplicationData, submitApplication, submitting, unavailable,
     isPlayerOnline: app.myCompanion?.availability === 'ONLINE', setIsPlayerOnline,

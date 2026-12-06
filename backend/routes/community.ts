@@ -1,3 +1,5 @@
+import { communityReportReasons } from '../../shared/social.js';
+import type { StoredSocialNotification } from '../domain/social.js';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -19,6 +21,10 @@ const metadata = z.object({
 }).strict();
 const commentBody = z.object({
   clientId: z.string().uuid(), content: z.string().trim().min(1).max(communityCommentLimit), replyToId: z.string().uuid().optional(),
+}).strict();
+const reportBody = z.object({
+  reason: z.enum(communityReportReasons),
+  details: z.string().trim().max(500).optional(),
 }).strict();
 const likeBody = z.object({ liked: z.boolean() }).strict();
 
@@ -42,60 +48,92 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
     next();
   };
   const find = (id: string) => posts.find(post => post.id === id);
+  const visiblePost = (id: string, viewer: string) => {
+    const post = find(id);
+    return post && !post.deletedAt && ctx.social.visible(viewer, post.userId) ? post : undefined;
+  };
+  const visibleComment = (post: StoredCommunityPost, id: string, viewer: string) =>
+    post.comments.find(row => row.id === id && !row.deletedAt && ctx.social.visible(viewer, row.userId));
   const author = (id: string) => {
     const user = getUserById(id);
     return { userId: id, userName: user?.username ?? 'Deleted user', userAvatar: user?.avatarUrl ?? '' };
   };
-  const describeComment = (row: StoredCommunityComment, viewer: string): PostComment => ({
+  const describeComment = (row: StoredCommunityComment, viewer: string, visibleIds: Set<string>): PostComment => ({
     ...author(row.userId), id: row.id, content: row.content, timestamp: row.timestamp,
-    likes: row.likedBy?.length ?? 0, isLiked: row.likedBy?.includes(viewer) ?? false,
-    ...(row.replyToUserId ? { replyToUserName: author(row.replyToUserId).userName } : {}),
+    likes: row.likedBy?.filter(id => ctx.social.visible(viewer, id)).length ?? 0, isLiked: row.likedBy?.includes(viewer) ?? false,
+    ...(row.replyToUserId && (!row.replyToId || visibleIds.has(row.replyToId)) && ctx.social.visible(viewer, row.replyToUserId) ? { replyToUserName: author(row.replyToUserId).userName } : {}),
   });
 
   function describe(row: StoredCommunityPost, viewer: string, detail = false): Post {
+    const comments = row.comments.filter(comment => !comment.deletedAt && ctx.social.visible(viewer, comment.userId));
+    const visibleIds = new Set(comments.map(comment => comment.id));
+    const byThread = new Map<string, PostComment[]>();
+    for (const comment of comments) {
+      if (!comment.threadId) continue;
+      const current = byThread.get(comment.threadId) ?? [];
+      current.push(describeComment(comment, viewer, visibleIds));
+      byThread.set(comment.threadId, current);
+    }
+    const canShowTombstone = (comment: StoredCommunityComment) =>
+      Boolean(comment.deletedAt && !comment.threadId && byThread.has(comment.id) && ctx.social.visible(viewer, comment.userId));
+    const tombstones = detail ? row.comments.filter(canShowTombstone) : [];
+    const parentIds = new Set([...visibleIds, ...tombstones.map(comment => comment.id)]);
     return {
       ...author(row.userId), id: row.id, content: row.content, timestamp: row.timestamp,
+      editedAt: row.editedAt,
       gameId: row.gameId ?? undefined,
       gameName: GAME_CATALOG.find(game => game.id === row.gameId)?.name,
       images: row.imageMimes.map((_, index) => `${path}/${row.id}/images/${index}`),
-      likes: row.likedBy.length, isLiked: row.likedBy.includes(viewer), comments: row.comments.length,
-      ...(detail ? { commentsList: row.comments.filter(comment => !comment.threadId).map(comment => ({
-        ...describeComment(comment, viewer),
-        replies: row.comments.filter(reply => reply.threadId === comment.id).map(reply => describeComment(reply, viewer)),
-      })) } : {}),
+      likes: row.likedBy.filter(id => ctx.social.visible(viewer, id)).length, isLiked: row.likedBy.includes(viewer), comments: comments.length,
+      ...(detail ? { commentsList: [
+        ...comments.filter(comment => !comment.threadId || !parentIds.has(comment.threadId)).map(comment => ({
+          ...describeComment(comment, viewer, visibleIds),
+          replies: byThread.get(comment.id) ?? [],
+        })),
+        ...tombstones.map(comment => ({
+          id: comment.id, deleted: true, timestamp: comment.timestamp, userId: '', userName: '', userAvatar: '',
+          content: '', likes: 0, replies: byThread.get(comment.id) ?? [],
+        })),
+      ] } : {}),
     };
   }
 
-  function save(row: StoredCommunityPost, previous?: StoredCommunityPost) {
+  function save(row: StoredCommunityPost, previous?: StoredCommunityPost, event?: Omit<StoredSocialNotification, 'id' | 'timestamp' | 'readAt'>) {
     const index = previous ? posts.indexOf(previous) : posts.length;
     posts[index] = row;
+    const undoEvent = event ? ctx.social.addEvent(event) : () => {};
     try { persistState(); }
     catch (error) {
       if (previous) posts[index] = previous;
       else posts.pop();
+      undoEvent();
       throw error;
     }
   }
 
   app.get(path, authMiddleware, (req, res) => {
-    res.set('Cache-Control', 'private, no-store').json([...posts]
+    const actor = userId(req);
+    res.set('Cache-Control', 'private, no-store').json(posts
+      .filter(post => !post.deletedAt && ctx.social.visible(actor, post.userId) &&
+        (req.query.feed !== 'following' || ctx.social.follows(actor, post.userId)) &&
+        (typeof req.query.author !== 'string' || req.query.author === post.userId))
       .sort((a, b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id))
       .map(post => describe(post, userId(req))));
   });
 
   app.get(path + '/:id', authMiddleware, (req, res) => {
-    const post = find(req.params.id);
+    const post = visiblePost(req.params.id, userId(req));
     if (!post) return sendError(res, 404, 'COMMUNITY_NOT_FOUND', 'Post not found');
     res.set('Cache-Control', 'private, no-store').json(describe(post, userId(req), true));
   });
 
-  app.get(path + '/:id/images/:index', (req, res, next) => {
-    const post = find(req.params.id);
+  app.get(path + '/:id/images/:index', authMiddleware, (req, res, next) => {
+    const post = visiblePost(req.params.id, userId(req));
     const index = Number(req.params.index);
     const mime = /^(0|[1-9]\d*)$/.test(req.params.index) ? post?.imageMimes[index] : undefined;
     if (!post || !mime) return sendError(res, 404, 'COMMUNITY_IMAGE_NOT_FOUND', 'Image not found');
-    res.set('X-Content-Type-Options', 'nosniff').type(mime)
-      .sendFile(join(root, post.id, String(index)), { maxAge: '1h' }, error => { if (error) next(error); });
+    res.set('Cache-Control', 'private, no-store').set('X-Content-Type-Options', 'nosniff').type(mime)
+      .sendFile(join(root, post.id, String(index)), { cacheControl: false }, error => { if (error) next(error); });
   });
 
   app.post(path, authMiddleware, writeAccess, async (req, res, next) => {
@@ -125,6 +163,7 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
         return sendError(res, 400, 'COMMUNITY_POST_INVALID', 'Enter valid post content and game category');
       }
       const existing = posts.find(post => post.userId === userId(req) && post.clientId === data.data.clientId);
+      if (existing?.deletedAt) return sendError(res, 410, 'COMMUNITY_DELETED', 'This post was deleted');
       if (existing) return res.json(describe(existing, userId(req), true));
       if (Object.keys(files).some(key => key !== 'images')) {
         return sendError(res, 400, 'COMMUNITY_IMAGE_INVALID', 'Invalid image attachment');
@@ -157,7 +196,7 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
   });
 
   app.put(path + '/:id/like', authMiddleware, writeAccess, (req, res) => {
-    const post = find(req.params.id);
+    const post = visiblePost(req.params.id, userId(req));
     if (!post) return sendError(res, 404, 'COMMUNITY_NOT_FOUND', 'Post not found');
     const result = likeBody.safeParse(req.body);
     if (!result.success) return sendError(res, 400, 'COMMUNITY_LIKE_INVALID', 'Choose whether to like this post');
@@ -165,14 +204,14 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
     if (post.likedBy.includes(viewer) === result.data.liked) return res.json(describe(post, viewer, true));
     const likedBy = result.data.liked ? [...post.likedBy, viewer] : post.likedBy.filter(id => id !== viewer);
     const updated = { ...post, likedBy };
-    save(updated, post);
+    save(updated, post, result.data.liked ? { actorId: viewer, recipientId: post.userId, kind: 'POST_LIKE', postId: post.id } : undefined);
     res.json(describe(updated, viewer, true));
   });
 
   app.put(path + '/:id/comments/:commentId/like', authMiddleware, writeAccess, (req, res) => {
-    const post = find(req.params.id);
+    const post = visiblePost(req.params.id, userId(req));
     if (!post) return sendError(res, 404, 'COMMUNITY_NOT_FOUND', 'Post not found');
-    const comment = post.comments.find(row => row.id === req.params.commentId);
+    const comment = visibleComment(post, req.params.commentId, userId(req));
     if (!comment) return sendError(res, 404, 'COMMUNITY_COMMENT_NOT_FOUND', 'Comment not found');
     const result = likeBody.safeParse(req.body);
     if (!result.success) return sendError(res, 400, 'COMMUNITY_LIKE_INVALID', 'Choose whether to like this comment');
@@ -182,12 +221,14 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
     if (previous.includes(viewer) === result.data.liked) return res.json(describe(post, viewer, true));
     const likedBy = result.data.liked ? [...previous, viewer] : previous.filter(id => id !== viewer);
     const updated = { ...post, comments: post.comments.map(row => row.id === comment.id ? { ...row, likedBy } : row) };
-    save(updated, post);
+    save(updated, post, result.data.liked ? {
+      actorId: viewer, recipientId: comment.userId, kind: 'COMMENT_LIKE', postId: post.id, commentId: comment.id,
+    } : undefined);
     res.json(describe(updated, viewer, true));
   });
 
   app.post(path + '/:id/comments', authMiddleware, writeAccess, (req, res) => {
-    const post = find(req.params.id);
+    const post = visiblePost(req.params.id, userId(req));
     if (!post) return sendError(res, 404, 'COMMUNITY_NOT_FOUND', 'Post not found');
     const result = commentBody.safeParse(req.body);
     if (!result.success) return sendError(res, 400, 'COMMUNITY_COMMENT_INVALID', 'Enter a comment of up to 500 characters');
@@ -196,14 +237,109 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
     if (post.comments.some(comment => comment.clientId === clientId && comment.userId === viewer)) {
       return res.json(describe(post, viewer, true));
     }
-    const target = replyToId ? post.comments.find(comment => comment.id === replyToId) : undefined;
+    const target = replyToId ? visibleComment(post, replyToId, viewer) : undefined;
     if (replyToId && !target) return sendError(res, 404, 'COMMUNITY_COMMENT_NOT_FOUND', 'Comment not found');
     const comment: StoredCommunityComment = {
       id: randomUUID(), clientId, content, userId: viewer, timestamp: Date.now(),
-      ...(target ? { threadId: target.threadId ?? target.id, replyToUserId: target.userId } : {}),
+      ...(target ? { threadId: target.threadId ?? target.id, replyToId: target.id, replyToUserId: target.userId } : {}),
     };
     const updated = { ...post, comments: [...post.comments, comment] };
-    save(updated, post);
+    save(updated, post, {
+      actorId: viewer, recipientId: target?.userId ?? post.userId, kind: target ? 'REPLY' : 'COMMENT',
+      postId: post.id, commentId: comment.id,
+    });
     res.status(201).json(describe(updated, viewer, true));
   });
+  app.delete(path + '/:id/comments/:commentId', authMiddleware, (req, res) => {
+    const viewer = userId(req);
+    const post = visiblePost(req.params.id, viewer);
+    if (!post) return sendError(res, 404, 'COMMUNITY_NOT_FOUND', 'Post not found');
+    const comment = post.comments.find(row => row.id === req.params.commentId && ctx.social.visible(viewer, row.userId));
+    if (!comment) return sendError(res, 404, 'COMMUNITY_COMMENT_NOT_FOUND', 'Comment not found');
+    if (comment.userId !== viewer) return sendError(res, 403, 'COMMUNITY_AUTHOR_ONLY', 'Only the author can delete this comment');
+    const updated = comment.deletedAt ? post : {
+      ...post, comments: post.comments.map(row => row.id === comment.id ? {...row, deletedAt: Date.now()} : row),
+    };
+    if (updated !== post) save(updated, post);
+    res.json(describe(updated, viewer, true));
+  });
+
+  app.get('/api/community/people/:id', authMiddleware, (req, res) => {
+    const id = req.params.id;
+    const viewer = userId(req);
+    const person = ctx.social.visible(viewer, id) && ctx.social.person(id);
+    if (!person) return sendError(res, 404, 'RELATIONSHIP_UNAVAILABLE', 'This account is unavailable');
+    const relationships = ctx.social.snapshot(id);
+    res.set('Cache-Control', 'private, no-store').json({
+      ...person, followers: relationships.followers.length, following: relationships.following.length,
+    });
+  });
+
+  app.patch(path + '/:id', (_req, res) => {
+    res.set('Allow', 'GET, HEAD, DELETE');
+    sendError(res, 405, 'COMMUNITY_POST_IMMUTABLE', 'Published posts cannot be edited');
+  });
+
+  app.delete(path + '/:id', authMiddleware, (req, res) => {
+    const viewer = userId(req);
+    const post = find(req.params.id);
+    if (!post || !ctx.social.visible(viewer, post.userId)) return sendError(res, 404, 'COMMUNITY_NOT_FOUND', 'Post not found');
+    if (post.userId !== viewer) return sendError(res, 403, 'COMMUNITY_AUTHOR_ONLY', 'Only the author can delete this post');
+    if (!post.deletedAt) save({...post, deletedAt: Date.now()}, post);
+    res.sendStatus(204);
+  });
+
+  function report(req: express.Request, res: express.Response) {
+    const reporterUserId = userId(req);
+    const post = visiblePost(req.params.id, reporterUserId);
+    if (!post) return sendError(res, 404, 'COMMUNITY_NOT_FOUND', 'Post not found');
+    const comment = req.params.commentId ? visibleComment(post, req.params.commentId, reporterUserId) : undefined;
+    if (req.params.commentId && !comment) return sendError(res, 404, 'COMMUNITY_COMMENT_NOT_FOUND', 'Comment not found');
+    const result = reportBody.safeParse(req.body);
+    if (!result.success || (comment?.userId ?? post.userId) === reporterUserId) {
+      return sendError(res, 400, 'COMMUNITY_REPORT_INVALID', 'Choose a valid report reason');
+    }
+    const targetType = comment ? 'COMMUNITY_COMMENT' as const : 'COMMUNITY_POST' as const;
+    const targetId = comment?.id ?? post.id;
+    const reports = ctx.moderationReports;
+    const prior = reports.find(item => item.reporterUserId === reporterUserId && item.targetType === targetType && item.targetId === targetId);
+    if (prior) return res.json(prior);
+    const {reason, details} = result.data;
+    const row = {
+      id: randomUUID(), reporterUserId, targetType, targetId, reason: details ? reason + ': ' + details : reason,
+      status: 'PENDING' as const, createdAt: Date.now(),
+    };
+    reports.push(row);
+    try { persistState(); }
+    catch (error) { reports.pop(); throw error; }
+    res.status(201).json(row);
+  }
+  app.post(path + '/:id/report', authMiddleware, report);
+  app.post(path + '/:id/comments/:commentId/report', authMiddleware, report);
+  app.get('/api/community/reports', authMiddleware, (req, res) => {
+    res.set('Cache-Control', 'private, no-store').json(ctx.moderationReports
+      .filter(report => report.reporterUserId === userId(req) &&
+        ['COMMUNITY_POST', 'COMMUNITY_COMMENT', 'USER'].includes(report.targetType))
+      .sort((a, b) => b.createdAt - a.createdAt));
+  });
+
+  app.get('/api/community/notifications', authMiddleware, (req, res) => {
+    const viewer = userId(req);
+    const events = ctx.social.listEvents(viewer).map(event => {
+      const actor = ctx.social.visible(viewer, event.actorId) ? ctx.social.person(event.actorId) : undefined;
+      const post = actor && event.postId ? visiblePost(event.postId, viewer) : undefined;
+      return { id: event.id, kind: event.kind, actor, read: !!event.readAt, timestamp: event.timestamp,
+        ...(post ? { postId: post.id } : {}),
+        ...(post && event.commentId && visibleComment(post, event.commentId, viewer) ? { commentId: event.commentId } : {}),
+      };
+    });
+    res.set('Cache-Control', 'private, no-store').json(events);
+  });
+  app.put('/api/community/notifications/read', authMiddleware, (req, res) => {
+    const id = req.body?.id;
+    if (id !== undefined && (typeof id !== 'string' || !id)) return sendError(res, 400, 'NOTIFICATION_INVALID', 'Invalid notification');
+    if (!ctx.social.markRead(userId(req), id)) return sendError(res, 404, 'NOTIFICATION_NOT_FOUND', 'Notification not found');
+    res.sendStatus(204);
+  });
+
 }

@@ -1,10 +1,15 @@
+import { getPageDirection, type PageDirection } from '../router/pageTransition';
+import { useRelationships } from '../hooks/useRelationships';
+import { socialApi } from '../services/socialApi';
+import type { RelationshipAction, SocialPerson } from '@shared/social';
 import { useState, useEffect, useMemo, useRef, useCallback, type MouseEvent } from 'react';
 import {
   Category, Game, EPal, EPalServiceVariant, Coupon, Playlink, Post, Message, ChatSession, IMOrder,
   Wallet as WalletType, RechargePackage, WalletTransaction,
 } from '@shared/types';
 import { GAMES as BASE_GAMES } from '../constants';
-import { toEPal } from './companionDiscovery';
+import { safeAvatar, toEPal } from './companionDiscovery';
+import { ApiResponseError } from '@shared/apiClient';
 import { communityApi } from '../services/communityApi';
 import { businessApi, type AuthUser, type CompanionProfile, type CompanionRanking } from '../services/businessApi';
 import { useI18n } from '../i18n/I18nProvider';
@@ -52,6 +57,7 @@ export function useAppState() {
   const deviceId = useDeviceId();
   const { locale, setLocale, t, supportedLocales, getLocaleLabel } = useI18n();
   const [currentView, setCurrentView] = useState<View>('HOME');
+  const [pageDirection, setPageDirection] = useState<PageDirection>('instant');
   const [wallet, setWallet] = useState<WalletType | null>(null);
   const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
   const [rechargePackages, setRechargePackages] = useState<RechargePackage[]>([]);
@@ -458,6 +464,11 @@ export function useAppState() {
   const [selectedEPal, setSelectedEPal] = useState<EPal | null>(null);
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
   const [POSTS, setPosts] = useState<Post[]>([]);
+  const [profilePosts, setProfilePosts] = useState<Post[]>([]);
+  const { relationships, change: writeRelationship, busy: pendingRelations } = useRelationships(authToken);
+  const [communityCommentFocus, setCommunityCommentFocus] = useState<string>();
+  const [communityTab, setCommunityTab] = useState<'TRENDING' | 'LATEST' | 'FOLLOWING'>('TRENDING');
+  const followingFeedKey = communityTab === 'FOLLOWING' ? relationships.following.map(person => person.id).join(',') : '';
   const [communityStatus, setCommunityStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [postStatus, setPostStatus] = useState<'loading' | 'ready' | 'error'>('ready');
   const [communityRefresh, setCommunityRefresh] = useState(0);
@@ -475,13 +486,13 @@ export function useAppState() {
     let active = true;
     const revision = communityRevision.current;
     setCommunityStatus('loading');
-    void communityApi.list(authToken).then(posts => {
+    void communityApi.list(authToken, communityTab === 'FOLLOWING' ? {feed:'following'} : undefined).then(posts => {
       if (!active || authTokenRef.current !== authToken) return;
       if (revision === communityRevision.current) setPosts(posts);
       setCommunityStatus('ready');
     }).catch(() => { if (active) setCommunityStatus('error'); });
     return () => { active = false; };
-  }, [currentView, authToken, communityRefresh]);
+  }, [currentView, authToken, communityRefresh, communityTab, followingFeedKey]);
 
   const selectedPostId = selectedPost?.id;
   useEffect(() => {
@@ -496,7 +507,14 @@ export function useAppState() {
         setPosts(posts => posts.map(row => row.id === post.id ? post : row));
       }
       setPostStatus('ready');
-    }).catch(() => { if (active) setPostStatus('error'); });
+    }).catch(error => {
+      if (!active) return;
+      if (error instanceof ApiResponseError && error.message === 'COMMUNITY_NOT_FOUND') {
+        setSelectedPost(null);
+        setPosts(posts => posts.filter(post => post.id !== selectedPostId));
+      }
+      setPostStatus('error');
+    });
     return () => { active = false; };
   }, [currentView, authToken, selectedPostId, postRefresh]);
 
@@ -513,6 +531,7 @@ export function useAppState() {
       setPosts(posts => posts.some(row => row.id === post.id)
         ? posts.map(row => row.id === post.id ? { ...row, ...post } : row)
         : [post, ...posts]);
+      setProfilePosts(rows => rows.map(row => row.id === post.id ? { ...row, ...post } : row));
       setSelectedPost(current => current?.id === post.id ? { ...current, ...post } : current);
       return post;
     })();
@@ -528,8 +547,25 @@ export function useAppState() {
     navigateTo('POST_DETAIL', { post });
   }
 
+  async function deleteCommunityPost(id: string) {
+    const token = authTokenRef.current;
+    if (!token) throw new Error('Missing session');
+    await communityWrites.current.get(id)?.catch(() => undefined);
+    if (authTokenRef.current !== token) throw new Error('Session changed');
+    await communityApi.remove(token, id);
+    if (authTokenRef.current !== token) return;
+    communityRevision.current++;
+    setPosts(rows => rows.filter(post => post.id !== id));
+    setProfilePosts(rows => rows.filter(post => post.id !== id));
+    if (selectedPost?.id === id) handleBack();
+  }
+
   async function likeCommunityPost(post: Post, liked: boolean) {
     await applyCommunityWrite(post.id, token => communityApi.like(token, post.id, liked));
+  }
+
+  async function deleteCommunityComment(postId: string, commentId: string) {
+    await applyCommunityWrite(postId, token => communityApi.removeComment(token, postId, commentId));
   }
 
   async function likeCommunityComment(postId: string, commentId: string, liked: boolean) {
@@ -640,23 +676,25 @@ export function useAppState() {
     setDiscoveryStatus('loading');
     try {
       const [players, games] = await Promise.all([
-        businessApi.discoverCompanions(),
-        businessApi.listGames().catch(() => null),
+        businessApi.discoverCompanions(authToken ?? undefined),
+        businessApi.listGames(authToken ?? undefined).catch(() => null),
       ]);
+      if (authTokenRef.current !== authToken) return;
       setMoreEPals(players.map(toEPal));
       setGames(games ?? BASE_GAMES);
       setDiscoveryStatus('ready');
     } catch {
+      if (authTokenRef.current !== authToken) return;
       setMoreEPals([]);
       setDiscoveryStatus('error');
     }
-  }, []);
+  }, [authToken]);
   useEffect(() => { void reloadDiscovery(); }, [reloadDiscovery]);
   const reloadDetail = async (id: string) => {
     const request = ++detailRequest.current;
     setDetailStatus('loading');
     try {
-      const detail = toEPal(await businessApi.getCompanion(id));
+      const detail = toEPal(await businessApi.getCompanion(id, authTokenRef.current ?? undefined));
       if (request !== detailRequest.current) return;
       setSelectedEPal(detail);
       setActiveServiceId(detail.services?.[0]?.id ?? null);
@@ -705,7 +743,7 @@ export function useAppState() {
   const [showPlatformSelectorModal, setShowPlatformSelectorModal] = useState(false);
   const [isImSearchExpanded, setIsImSearchExpanded] = useState(false);
   const [chatSessions, setChatSessions] = useState<ChatSession[]>([]);
-  const [chatTarget, setChatTarget] = useState<{ companionId: string } | { orderId: string } | { conversationId: string } | null>(null);
+  const [chatTarget, setChatTarget] = useState<{ companionId: string } | { orderId: string } | { conversationId: string } | { userId: string } | null>(null);
   const [imOrders, setImOrders] = useState<IMOrder[]>([]);
   const [showOngoingOrderWarning, setShowOngoingOrderWarning] = useState(false);
   const [currentMessages, setCurrentMessages] = useState<Message[]>([]);
@@ -740,17 +778,66 @@ export function useAppState() {
   const [showStatusModal, setShowStatusModal] = useState(false);
   const [viewHistory, setViewHistory] = useState<View[]>(['HOME']);
   const [contactsTab, setContactsTab] = useState<'FRIENDS' | 'FOLLOWING' | 'FOLLOWERS'>('FRIENDS');
-  const [communityTab, setCommunityTab] = useState<'TRENDING' | 'LATEST' | 'FOLLOWING'>('TRENDING');
   const [showFullSearch, setShowFullSearch] = useState(false);
   const [fullSearchQuery, setFullSearchQuery] = useState('');
   const [fullSearchResults, setFullSearchResults] = useState<EPal[]>([]);
 
   const [copied, setCopied] = useState(false);
-  const [followedEPals, setFollowedEPals] = useState<Set<string>>(new Set());
-  const followersOfMe = useMemo(() => new Set<string>(), []);
-  const mutualFollowers = useMemo(() => {
-    return EPALS.filter(epal => followedEPals.has(epal.id) && followersOfMe.has(epal.id));
-  }, [EPALS, followedEPals, followersOfMe]);
+  const people = [...relationships.following, ...relationships.followers, ...relationships.blocked];
+  const identifier = (person: SocialPerson) => person.companionId ?? person.id;
+  const relationProfile = (id: string) => EPALS.find(row => row.userId === id)?.id
+    ?? people.find(person => person.id === id)?.companionId ?? id;
+  const relationshipUser = (id: string) => EPALS.find(row => row.id === id)?.userId
+    ?? people.find(person => person.companionId === id)?.id
+    ?? (selectedEPal?.id === id ? selectedEPal.userId : undefined) ?? id;
+  const relationshipProfile = (person: SocialPerson): EPal => EPALS.find(row => row.id === person.companionId) ?? {
+    id: identifier(person), userId: person.id, name: person.name, avatarUrl: safeAvatar(person.avatarUrl),
+    game: '', price: 0, orderCount: '0', rating: 0, tags: [],
+  };
+  const followedEPals = new Set(relationships.following.map(identifier));
+  const followersOfMe = new Set(relationships.followers.map(identifier));
+  const blockedUsers = new Set(relationships.blocked.map(identifier));
+  const mutualFollowers = relationships.friends.map(relationshipProfile);
+  const profilesForContacts = [...new Map(people.map(person => [person.id, relationshipProfile(person)])).values()];
+
+  async function changeRelationship(id: string, action: RelationshipAction) {
+    if (!requireAuthAction(t('auth.loginRequiredFeature'))) return;
+    try {
+      const changed = await writeRelationship(relationshipUser(id), action);
+      if (!changed) return;
+      if (action === 'block' || action === 'unblock') void reloadDiscovery();
+      setCommunityRefresh(value => value + 1);
+      return true;
+    } catch {
+      notify(locale === 'ar' ? 'تعذر تحديث العلاقة. حاول مجددًا.' : 'Could not update this relationship. Try again.');
+    }
+  }
+
+  async function openCommunityProfile(id: string) {
+    const token = authTokenRef.current;
+    if (!token) return;
+    try {
+      const person = await socialApi.person(token, relationshipUser(id));
+      const detail = person.companionId
+        ? toEPal(await businessApi.getCompanion(person.companionId, token))
+        : relationshipProfile(person);
+      if (authTokenRef.current !== token) return;
+      navigateTo('PROFILE', {...detail, userId: person.id, followersCount: String(person.followers), followingCount: String(person.following)}, {companionDetailLoaded: true});
+    } catch {
+      if (authTokenRef.current === token) notify(locale === 'ar' ? 'هذا الحساب غير متاح.' : 'This account is unavailable.');
+    }
+  }
+
+  const profileUserId = selectedEPal?.userId;
+  useEffect(() => {
+    setProfilePosts([]);
+    if (currentView !== 'PROFILE' || !authToken || !profileUserId) return;
+    let active = true;
+    void communityApi.list(authToken, {author: profileUserId}).then(result => {
+      if (active) setProfilePosts(result);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [authToken, currentView, profileUserId]);
 
   const filteredPosts = useMemo(() => {
     let posts = [...POSTS];
@@ -764,23 +851,18 @@ export function useAppState() {
       case 'LATEST':
         return posts.sort((a, b) => b.timestamp - a.timestamp);
       case 'FOLLOWING':
-        return posts.filter(post => followedEPals.has(post.userId));
+        return posts.filter(post => relationships.following.some(person => person.id === post.userId)).sort((a,b) => b.timestamp - a.timestamp);
       default:
         return posts;
     }
-  }, [POSTS, communityTab, selectedGame, followedEPals]);
+  }, [POSTS, communityTab, selectedGame, relationships]);
 
-  const toggleFollow = (_id: string) => {
-    if (!requireAuthAction(t('auth.loginRequiredFeature'))) {
-      return;
-    }
-    notify('Following is not available yet.');
-  };
+  const toggleFollow = (id: string) => changeRelationship(id, followedEPals.has(relationProfile(id)) ? 'unfollow' : 'follow');
 
   const confirmUnfollow = () => {
+    if (epalToUnfollow) void changeRelationship(epalToUnfollow.id, 'unfollow');
     setShowUnfollowModal(false);
     setEpalToUnfollow(null);
-    notify('Following is not available yet.');
   };
 
   const copyToClipboard = (text: string) => {
@@ -821,15 +903,20 @@ export function useAppState() {
       setImSearchQuery('');
     }
 
-    if (view === 'COMMUNITY') setSelectedGame(data || null);
+    if (view === 'COMMUNITY') {
+      setSelectedGame(data || null);
+      if (currentView === 'COMMUNITY') setCommunityRefresh(version => version + 1);
+    }
     if (view === 'POST_DETAIL') {
       setSelectedPost(data.post);
+      setCommunityCommentFocus(data.commentId);
       setFocusCommentInput(data.focusInput || false);
     }
     if (view === 'GAME_DETAIL') setSelectedGame(data);
     if (view === 'PROFILE') {
       if (!data || (!options?.companionDetailLoaded && !EPALS.some(item => item.id === data.id))) return;
       setSelectedEPal(data);
+      setProfileTab(data.services?.length ? 'Service' : 'Post');
       if (options?.companionDetailLoaded) {
         detailRequest.current += 1;
         setDetailStatus('ready');
@@ -886,6 +973,7 @@ export function useAppState() {
       setChatTarget({ orderId: data.orderId });
       setImTab('MESSAGE');
       setViewHistory(['IM', 'IM_DETAIL']);
+      setPageDirection(getPageDirection(currentView, 'IM_DETAIL'));
       setCurrentView('IM_DETAIL');
       window.scrollTo(0, 0);
       return;
@@ -894,7 +982,8 @@ export function useAppState() {
     if (view === 'IM_DETAIL') {
       if (!data) return;
       setChatTarget(data.conversationId ? { conversationId: data.conversationId }
-        : data.orderId ? { orderId: data.orderId } : { companionId: data.companionId || data.id });
+        : data.orderId ? { orderId: data.orderId }
+        : data.companionId || data.id ? { companionId: data.companionId || data.id } : { userId: data.userId });
     }
     
     if (view === 'HOME' || view === 'ME' || view === 'COMMUNITY' || view === 'IM') {
@@ -910,6 +999,7 @@ export function useAppState() {
         return [...prev, view];
       });
     }
+    setPageDirection(getPageDirection(currentView, view));
     setCurrentView(view);
     window.scrollTo(0, 0);
   };
@@ -925,9 +1015,11 @@ export function useAppState() {
       newHistory.pop(); // Remove current view
       const previousView = newHistory[newHistory.length - 1];
       setViewHistory(newHistory);
+      setPageDirection(getPageDirection(currentView, previousView, true));
       setCurrentView(previousView);
       window.scrollTo(0, 0);
     } else {
+      setPageDirection(getPageDirection(currentView, 'HOME', true));
       setCurrentView('HOME');
       setViewHistory(['HOME']);
     }
@@ -987,7 +1079,7 @@ export function useAppState() {
 
   return {
     deviceId, locale, setLocale, t, supportedLocales, getLocaleLabel,
-    currentView, setCurrentView, wallet, setWallet, transactions, setTransactions,
+    currentView, setCurrentView, pageDirection, wallet, setWallet, transactions, setTransactions,
     rechargePackages, setRechargePackages, isRecharging, setIsRecharging,
     isRecording, setIsRecording, recordingTime, setRecordingTime,
     pushNotificationsEnabled, setPushNotificationsEnabled, cacheSize, setCacheSize,
@@ -1035,9 +1127,10 @@ export function useAppState() {
     orderTab, setOrderTab, userStatus, setUserStatus, showStatusModal, setShowStatusModal, viewHistory, setViewHistory,
     contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch,
     fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults,
-    copied, setCopied, followedEPals, setFollowedEPals, followersOfMe, mutualFollowers,
+    copied, setCopied, followedEPals, followersOfMe, mutualFollowers, blockedUsers, profilesForContacts,
+    relationProfile, openCommunityProfile, changeRelationship, pendingRelations, profilePosts, communityCommentFocus,
     communityStatus, postStatus, setCommunityRefresh, setPostRefresh,
-    publishCommunityPost, likeCommunityPost, likeCommunityComment, commentOnCommunityPost,
+    publishCommunityPost, deleteCommunityPost, deleteCommunityComment, likeCommunityPost, likeCommunityComment, commentOnCommunityPost,
     filteredPosts, toggleFollow, confirmUnfollow, copyToClipboard, observer, lastElementRef, legendEPals,
     navigateTo, handleBack, loadMore, toggleFavorite, handlePlayToggle, allSortedGames, favoritedGames, alphabet, groupedGames,
     EPALS, GAMES, POSTS, discoveryStatus, reloadDiscovery, detailStatus, reloadDetail,
