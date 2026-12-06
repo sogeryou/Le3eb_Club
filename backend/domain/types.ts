@@ -1,3 +1,4 @@
+import type { RelationshipEdge, StoredSocialNotification } from './social.js';
 import type { AdminBanner, bannerImageTypes } from '../../shared/homeBanners.js';
 import type { DisputeAttachmentMime } from '../../shared/disputeAttachments.js';
 import type { RechargeOrder, Wallet, WalletTransaction } from '../../shared/types.js';
@@ -43,7 +44,7 @@ export type WithdrawalRequest = {
 export type ModerationReport = {
   id: string;
   reporterUserId: string;
-  targetType: 'USER' | 'ORDER' | 'COMPANION';
+  targetType: 'USER' | 'ORDER' | 'COMPANION' | 'COMMUNITY_POST' | 'COMMUNITY_COMMENT';
   targetId: string;
   reason: string;
   status: 'PENDING' | 'RESOLVED' | 'DISMISSED';
@@ -63,6 +64,8 @@ export type StoredCommunityComment = {
   content: string;
   timestamp: number;
   threadId?: string;
+  replyToId?: string;
+  deletedAt?: number;
   replyToUserId?: string;
   likedBy?: string[];
 };
@@ -74,6 +77,8 @@ export type StoredCommunityPost = {
   content: string;
   gameId: string | null;
   timestamp: number;
+  editedAt?: number;
+  deletedAt?: number;
   imageMimes: (typeof import('../../shared/community.js').communityImageTypes)[number][];
   likedBy: string[];
   comments: StoredCommunityComment[];
@@ -81,6 +86,8 @@ export type StoredCommunityPost = {
 
 export type PersistedState = {
   communityPosts: StoredCommunityPost[];
+  relationships: RelationshipEdge[];
+  socialNotifications: StoredSocialNotification[];
   conversations: {
     id: string;
     participants: [string, string];

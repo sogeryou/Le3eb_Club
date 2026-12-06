@@ -50,7 +50,8 @@ it('publishes to a shared feed, validates images, and saves idempotent reactions
   expect(published).toMatchObject({ content: draft.content, gameId: 'pubg', userId: 'local_buyer_1' });
   expect((await (await api(path, reader)).json())[0].id).toBe(published.id);
   expect((await (await api(path, author, 'POST', post(draft, photo))).json()).id).toBe(published.id);
-  const image = await api(published.images[0]);
+  expect((await api(published.images[0])).status).toBe(401);
+  const image = await api(published.images[0], reader);
   expect(image.headers.get('content-type')).toMatch('image/jpeg');
   expect(new Uint8Array(await image.arrayBuffer())).toEqual(photo);
 

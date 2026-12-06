@@ -1,3 +1,5 @@
+import { createSocialState } from './domain/social.js';
+import { registerRelationshipRoutes } from './routes/relationships.js';
 import express from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -447,6 +449,7 @@ async function startServer() {
   };
 
   const appContext: AppContext = {
+    social: createSocialState(state, persistState),
     conversations: state.conversations,
     rechargePackages: RECHARGE_PACKAGES,
     rechargeOrders,
@@ -493,6 +496,7 @@ async function startServer() {
   registerBusinessRoutes(app, appContext, orderFunding);
   registerHomeBannerRoutes(app, appContext, state.homeBanners);
   registerCommunityRoutes(app, appContext, state.communityPosts);
+  registerRelationshipRoutes(app, appContext);
   registerConversationRoutes(app, appContext, orderFunding.expireDue);
 
   const enrichOrder = createOrderEnricher(users, companions);

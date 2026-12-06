@@ -35,7 +35,7 @@ export function orderHomeCompanions(rows: readonly EPal[], seed: number, ownComp
 
 export function toEPal(row: PublicCompanion): EPal {
   return {
-    id: row.id, name: row.displayName, game: row.gameName, bio: row.intro,
+    id: row.id, userId: row.userId, name: row.displayName, game: row.gameName, bio: row.intro,
     avatarUrl: safeAvatar(row.avatarUrl), price: row.hourlyRate,
     rating: row.rating ?? 0, orderCount: String(row.completedOrderCount), tags: [],
     onlineStatus: ({ ONLINE: 'Online', OFFLINE: 'Offline', BUSY: 'Busy' } as const)[row.availability],

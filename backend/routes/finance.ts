@@ -197,6 +197,17 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
     if (!['USER', 'ORDER', 'COMPANION'].includes(targetType)) {
       return sendError(res, 400, 'REPORT_TARGET_TYPE_INVALID', 'Invalid targetType');
     }
+    if (targetType === 'USER') {
+      if (typeof targetId !== 'string' || targetId === reporterUserId || !ctx.social.visible(reporterUserId, targetId)) {
+        return sendError(res, 404, 'REPORT_TARGET_UNAVAILABLE', 'This account is unavailable');
+      }
+      if (typeof reason !== 'string' || !reason.trim() || reason.length > 1000) {
+        return sendError(res, 400, 'REPORT_REASON_INVALID', 'Provide a valid report reason');
+      }
+      const prior = moderationReports.find(report => report.reporterUserId === reporterUserId &&
+        report.targetType === 'USER' && report.targetId === targetId && report.status === 'PENDING');
+      if (prior) return res.json(prior);
+    }
     const rep: ModerationReport = {
       id: `rep_${Math.random().toString(36).slice(2, 10)}`,
       reporterUserId,
@@ -207,7 +218,8 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
       createdAt: Date.now()
     };
     moderationReports.unshift(rep);
-    persistState();
+    try { persistState(); }
+    catch (error) { moderationReports.shift(); throw error; }
     res.status(201).json(rep);
   });
 

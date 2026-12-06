@@ -67,7 +67,7 @@ const {
     orderTab, setOrderTab, userStatus, setUserStatus, showStatusModal, setShowStatusModal, viewHistory, setViewHistory,
     contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch,
     fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults,
-    copied, setCopied, followedEPals, setFollowedEPals, followersOfMe, mutualFollowers,
+    copied, setCopied, followedEPals, followersOfMe, mutualFollowers,
     filteredPosts, toggleFollow, confirmUnfollow, copyToClipboard, observer, lastElementRef, legendEPals,
     navigateTo, handleBack, loadMore, toggleFavorite, handlePlayToggle, allSortedGames, favoritedGames, alphabet, groupedGames,
     EPALS, GAMES, POSTS,
@@ -133,6 +133,8 @@ const {
         ? error.details?.shortfallCoins : undefined;
       if (typeof shortfall === 'number') {
         setSubmitError(ar ? `تحتاج إلى ${shortfall} عملة إضافية لتأكيد الطلب.` : `You need ${shortfall} more coins to confirm this order.`);
+      } else if (error instanceof ApiResponseError && error.message === 'ORDER_RELATION_UNAVAILABLE') {
+        setSubmitError(ar ? 'هذا الرفيق غير متاح للطلبات الجديدة.' : 'This companion is unavailable for new orders.');
       } else {
         setSubmitError(ar ? 'تعذر إنشاء الطلب. تحقق من الرصيد وتوفر الرفيق وحاول مجدداً.' : 'Could not create the order. Check your balance and companion availability before retrying.');
       }
@@ -145,9 +147,6 @@ const {
   return (
             <motion.div 
               key="order"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
               className="min-h-screen pb-32 pt-6 px-6 space-y-6"
             >
               {/* Header */}

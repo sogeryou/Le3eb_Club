@@ -4,9 +4,9 @@ import { useApp } from '../app/AppContext';
 import { ResilientImage } from '../components/ResilientImage';
 import { businessApi } from '../services/businessApi';
 
-import { motion } from 'motion/react';
-import { Clock3, Gamepad2, Hourglass, ShoppingBag, Users } from 'lucide-react';
+import { Clock3, Gamepad2, Hourglass, ShoppingBag, Users, MessageCircle } from 'lucide-react';
 import { OriginalOrders } from '../original/OriginalOrders';
+import { SectionTabs } from '../components/SectionNavigation';
 
 function formatConversationTime(timestamp: Date, now: Date, locale: string) {
   if (timestamp.toDateString() === now.toDateString()) {
@@ -20,7 +20,7 @@ function formatConversationTime(timestamp: Date, now: Date, locale: string) {
 }
 
 export function ImView() {
-  const { authToken, navigateTo, locale, imTab, setImTab } = useApp();
+  const { authToken, navigateTo, locale, imTab, setImTab, mutualFollowers, openCommunityProfile, relationProfile } = useApp();
   const ar = locale === 'ar';
   const [rows, setRows] = useState<ConversationSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -53,20 +53,25 @@ export function ImView() {
     IN_SERVICE: { label: ar ? 'الخدمة جارية' : 'In service', Icon: Gamepad2, tone: 'border-emerald-400/25 bg-emerald-500/12 text-emerald-200' },
     AWAITING_COMPLETION: { label: ar ? 'قيد التسوية' : 'Awaiting settlement', Icon: Hourglass, tone: 'border-amber-400/25 bg-amber-500/12 text-amber-200' },
   };
-  return <motion.section key="im" initial={{opacity:0,x:20}} animate={{opacity:1,x:0}} exit={{opacity:0,x:-20}} className="px-4 pb-4 sm:px-6">
-    <div role="group" className="flex items-center gap-[clamp(1.25rem,7vw,2.5rem)]" aria-label={ar ? 'الرسائل والطلبات' : 'Messages and orders'}>
-      {(['MESSAGE', 'FRIENDS', 'ORDER'] as const).map(tab => <button key={tab} type="button"
-        className={`relative inline-flex min-h-12 items-center justify-center gap-1.5 px-1 text-center text-[15px] font-semibold ${imTab === tab ? 'text-white' : 'text-gray-400 hover:text-white'}`}
-        aria-pressed={imTab === tab} onClick={() => setImTab(tab)}>
-        {tab === 'MESSAGE' ? (ar ? 'الرسائل' : 'Message') : tab === 'FRIENDS' ? (ar ? 'الأصدقاء' : 'Friends') : (ar ? 'الطلبات' : 'Order')}
-        {tab === 'MESSAGE' && hasActivity && <>
-          <span aria-hidden="true" className="size-2 rounded-full bg-purple-400" />
-          <span className="sr-only">{ar ? 'نشاط جديد' : 'New activity'}</span>
-        </>}
-        {imTab === tab && <motion.span layoutId="imTab" className="absolute bottom-0.5 left-1/2 h-[3px] w-5 -translate-x-1/2 rounded-full bg-purple-500" />}
-      </button>)}
-    </div>
-    {imTab === 'ORDER' ? <div className="mt-2"><OriginalOrders embedded /></div> : imTab==='FRIENDS'?<div className="py-20 text-center space-y-4"><div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center mx-auto border border-white/5"><Users className="w-8 h-8 text-gray-600"/></div><p className="text-gray-500 font-bold">{ar?'قائمة الأصدقاء غير متاحة بعد.':'Friends are not available yet.'}</p></div>:<>
+  return <section key="im" className="px-4 pb-4 sm:px-6">
+    <SectionTabs label={ar ? 'الرسائل والطلبات' : 'Messages and orders'} selected={imTab} onSelect={setImTab} options={[
+      { id: 'MESSAGE', label: ar ? 'الرسائل' : 'Message', activity: hasActivity ? (ar ? 'نشاط جديد' : 'New activity') : undefined },
+      { id: 'FRIENDS', label: ar ? 'الأصدقاء' : 'Friends' },
+      { id: 'ORDER', label: ar ? 'الطلبات' : 'Order' },
+    ]} />
+    {imTab === 'ORDER' ? <div className="mt-2"><OriginalOrders embedded /></div> : imTab==='FRIENDS' && mutualFollowers.length ? <div className="mt-4 space-y-1">
+      {mutualFollowers.map(person => {
+        const chat = rows.find(row => relationProfile(row.peer.id) === person.id);
+        return <div key={person.id} className="flex min-h-[76px] items-center gap-3 rounded-xl px-1.5 py-3 hover:bg-white/5">
+          <button onClick={() => openCommunityProfile(person.id)} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 text-start">
+            <ResilientImage kind="avatar" src={person.avatarUrl} className="size-12 shrink-0 rounded-full object-cover" />
+            <strong className="laeeb-nickname truncate text-base"><bdi>{person.name}</bdi></strong>
+          </button>
+          {<button aria-label={'Message ' + person.name} onClick={() => navigateTo('IM_DETAIL', chat ? {conversationId: chat.id} : {userId: person.userId ?? person.id})}
+            className="grid size-11 shrink-0 place-items-center rounded-xl text-purple-300"><MessageCircle size={20}/></button>}
+        </div>;
+      })}
+    </div> : imTab==='FRIENDS'?<div className="py-20 text-center space-y-4"><div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center mx-auto border border-white/5"><Users className="w-8 h-8 text-gray-600"/></div><p className="text-gray-500 font-bold">{ar ? 'لا يوجد أصدقاء بعد.' : 'No mutual follows yet.'}</p></div>:<>
       <div className="mt-4 space-y-1">
         {loading && <p role="status">{ar ? 'جارٍ التحميل…' : 'Loading conversations…'}</p>}
         {failed && <p role="alert">{ar ? 'تعذر تحميل المحادثات.' : 'Could not load conversations.'} <button className="underline" onClick={() => setRevision(n => n + 1)}>{ar ? 'إعادة المحاولة' : 'Retry'}</button></p>}
@@ -104,5 +109,5 @@ export function ImView() {
         })}
       </div>
     </>}
-  </motion.section>;
+  </section>;
 }

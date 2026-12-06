@@ -1,3 +1,4 @@
+import { CommunityContentMenu } from './CommunityPostMenu';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ArrowDownUp, X } from 'lucide-react';
@@ -5,11 +6,14 @@ import { communityCommentLimit } from '@shared/community';
 import type { Post, PostComment } from '@shared/types';
 import { CommunityLike } from './CommunityLike';
 import { ResilientImage } from '../components/ResilientImage';
+import { RelativeEventTime } from '../components/RelativeEventTime';
 import { communityCopy, type CommunityLanguage } from './communityCopy';
 
-export function CommunityComments({ post, language, status, onRetry, onLike, onComment }: {
+export function CommunityComments({ post, language, status, authUserId, focusCommentId, onRetry, onLike, onComment }: {
   post: Post;
   language: CommunityLanguage;
+  authUserId?: string;
+  focusCommentId?: string;
   status: 'loading' | 'ready' | 'error';
   onRetry: () => void;
   onLike: (commentId: string, liked: boolean) => Promise<void>;
@@ -46,6 +50,12 @@ export function CommunityComments({ post, language, status, onRetry, onLike, onC
     };
   }, []);
 
+  useEffect(() => {
+    if (status !== 'ready' || !focusCommentId) return;
+    const frame = requestAnimationFrame(() => document.getElementById('community-comment-' + focusCommentId)?.scrollIntoView({ block: 'center' }));
+    return () => cancelAnimationFrame(frame);
+  }, [status, focusCommentId]);
+
   function clearReply() {
     setTarget(null);
     requestId.current = null;
@@ -71,9 +81,10 @@ export function CommunityComments({ post, language, status, onRetry, onLike, onC
   }
 
   function commentRow(comment: PostComment, nested = false) {
+    if (comment.deleted) return <p className="ms-12 py-2 text-sm text-gray-400">{language === 'Arabic' ? 'تم حذف التعليق' : 'Comment deleted'}</p>;
     const expanded = target?.id === comment.id;
     return (
-      <div className="flex items-start gap-2">
+      <div id={'community-comment-' + comment.id} className="flex items-start gap-1">
         <button
           type="button"
           aria-label={copy.replyTo(comment.userName)}
@@ -90,12 +101,20 @@ export function CommunityComments({ post, language, status, onRetry, onLike, onC
         >
           {!nested && <ResilientImage src={comment.userAvatar} kind="avatar" alt="" className="size-9 shrink-0 rounded-full object-cover" />}
           <span className="min-w-0 flex-1">
-            <bdi className="break-words text-sm font-semibold">{comment.userName}</bdi>
-            {comment.replyToUserName && <span className="ms-2 text-xs text-gray-400">{copy.replyTo(comment.replyToUserName)}</span>}
+            <bdi className="block break-words text-sm font-semibold">{comment.userName}</bdi>
+            <span className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-gray-400">
+              <RelativeEventTime timestamp={comment.timestamp} language={language === 'Arabic' ? 'ar' : 'en'}
+                className="whitespace-nowrap" />
+              {comment.replyToUserName && <>
+                <span aria-hidden="true">·</span>
+                <span>{copy.replyTo(comment.replyToUserName)}</span>
+              </>}
+            </span>
             <span dir="auto" className="mt-1 block whitespace-pre-wrap break-words text-sm leading-relaxed text-gray-300">{comment.content}</span>
           </span>
         </button>
         <CommunityLike item={comment} label={copy.commentLikes(comment.userName)} language={language} onChange={liked => onLike(comment.id, liked)} />
+        {authUserId && <CommunityContentMenu post={post} commentId={comment.id} commentUserId={comment.userId} />}
       </div>
     );
   }

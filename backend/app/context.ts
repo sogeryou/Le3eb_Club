@@ -1,3 +1,4 @@
+import type { SocialState } from '../domain/social.js';
 import type express from 'express';
 import type { RechargePackage, Wallet, WalletTransaction } from '../../shared/types.js';
 import type { CouponGrant, CouponTemplate, DeviceBan, ExposureLog, SupportTicket } from '../routes/ops.js';
@@ -18,6 +19,7 @@ export type SendError = (
 ) => unknown;
 
 export type AppContext = {
+  social: SocialState;
   rechargePackages: RechargePackage[];
   rechargeOrders: PersistedState['rechargeOrders'];
   wallets: PersistedState['wallets'];

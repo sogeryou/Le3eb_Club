@@ -364,9 +364,6 @@ export const CompanionLevelDashboard = ({
 
   return (
     <motion.div
-      initial={{ opacity: 0, x: 20 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: -20 }}
       className="min-h-screen pb-12 bg-[#0f071a] space-y-8"
     >
       <AnimatePresence>
@@ -598,9 +595,6 @@ export const TaskCenter = ({
 
   return (
     <motion.div
-      initial={{ opacity: 0, x: 20 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: -20 }}
       className="min-h-screen pb-20 bg-[#0f071a] space-y-6"
     >
       <AnimatePresence>
@@ -735,9 +729,6 @@ export const LevelBenefits = ({
 
   return (
     <motion.div
-      initial={{ opacity: 0, x: 20 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: -20 }}
       className="min-h-screen pb-20 bg-[#0f071a] p-6 space-y-8"
     >
       {/* Header */}

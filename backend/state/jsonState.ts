@@ -39,6 +39,8 @@ export const defaultState = (): PersistedState => ({
   schemaVersion: STORAGE_SCHEMA_VERSION,
   homeBanners: [],
   communityPosts: [],
+  relationships: [],
+  socialNotifications: [],
   rechargeOrders: [],
   wallets: {},
   walletTransactions: [],
@@ -63,6 +65,8 @@ export const defaultState = (): PersistedState => ({
 
 export const sanitizePersistedState = (s: PersistedState) => {
   if (!Array.isArray(s.communityPosts)) s.communityPosts = [];
+  if (!Array.isArray(s.relationships)) s.relationships = [];
+  if (!Array.isArray(s.socialNotifications)) s.socialNotifications = [];
   if (!Array.isArray(s.homeBanners)) s.homeBanners = [];
   if (!Array.isArray(s.rechargeOrders)) (s as any).rechargeOrders = [];
   if (!Array.isArray(s.walletTransactions)) (s as any).walletTransactions = [];

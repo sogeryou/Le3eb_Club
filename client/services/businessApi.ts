@@ -60,6 +60,7 @@ export interface CompanionRanking {
 
 export interface PublicCompanion {
   id: string;
+  userId?: string;
   gameName: string;
   displayName: string;
   avatarUrl: string | null;
@@ -206,11 +207,11 @@ export const businessApi = {
   listCompanions(token: string) {
     return request<CompanionProfile[]>('/api/companions?available=true', 'GET', undefined, token);
   },
-  discoverCompanions() {
-    return request<PublicCompanion[]>('/api/companions', 'GET');
+  discoverCompanions(token?: string) {
+    return request<PublicCompanion[]>('/api/companions', 'GET', undefined, token);
   },
-  listGames() {
-    return request<Game[]>('/api/games', 'GET');
+  listGames(token?: string) {
+    return request<Game[]>('/api/games', 'GET', undefined, token);
   },
   async uploadAvatar(token: string, file: File) {
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || !file.size || file.size > 5 * 1024 * 1024) {
@@ -228,8 +229,8 @@ export const businessApi = {
     if (!upload.ok) throw new Error('Image upload failed.');
     return request<{ avatarUrl: string }>('/api/uploads/commit', 'POST', { purpose: 'avatar', key: signed.key }, token);
   },
-  getCompanion(id: string) {
-    return request<PublicCompanion>(`/api/companions/${encodeURIComponent(id)}`, 'GET');
+  getCompanion(id: string, token?: string) {
+    return request<PublicCompanion>(`/api/companions/${encodeURIComponent(id)}`, 'GET', undefined, token);
   },
   listCompanionRankings(token: string, limit = 20) {
     const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)));
@@ -271,7 +272,7 @@ export const businessApi = {
   getMoneyPolicy() {
     return request<PublicMoneyPolicy>('/api/money/policy', 'GET');
   },
-  openConversation(token: string, target: { companionId: string } | { orderId: string }) {
+  openConversation(token: string, target: { companionId: string } | { orderId: string } | { userId: string }) {
     return request<ConversationSummary>('/api/conversations', 'POST', target, token);
   },
   listConversations(token: string) {

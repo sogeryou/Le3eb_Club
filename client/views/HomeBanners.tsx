@@ -8,7 +8,7 @@ import { toEPal } from '../app/companionDiscovery';
 import { businessApi } from '../services/businessApi';
 
 export function HomeBanners({ refreshKey }: { refreshKey: number }) {
-  const { locale, GAMES, navigateTo, setSelectedCategory, notify } = useApp();
+  const { authToken, locale, GAMES, navigateTo, setSelectedCategory, notify } = useApp();
   const ar = locale === 'ar';
   const [banners, setBanners] = useState<PublicBanner[]>([]);
   const [index, setIndex] = useState(0);
@@ -74,7 +74,7 @@ export function HomeBanners({ refreshKey }: { refreshKey: number }) {
     const controller = new AbortController();
     pending.current = controller;
     try {
-      const companion = toEPal(await businessApi.getCompanion(target.id));
+      const companion = toEPal(await businessApi.getCompanion(target.id, authToken ?? undefined));
       if (!controller.signal.aborted) navigateTo('PROFILE', companion, { companionDetailLoaded: true });
     } catch {
       if (!controller.signal.aborted) notify(ar ? 'هذا الرفيق غير متاح.' : 'This companion is unavailable.');
