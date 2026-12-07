@@ -67,7 +67,7 @@ export function ImView() {
             <ResilientImage kind="avatar" src={person.avatarUrl} className="size-12 shrink-0 rounded-full object-cover" />
             <strong className="laeeb-nickname truncate text-base"><bdi>{person.name}</bdi></strong>
           </button>
-          {<button aria-label={'Message ' + person.name} onClick={() => navigateTo('IM_DETAIL', chat ? {conversationId: chat.id} : {userId: person.userId ?? person.id})}
+          {<button aria-label={(ar ? 'مراسلة ' : 'Message ') + person.name} onClick={() => navigateTo('IM_DETAIL', chat ? {conversationId: chat.id} : {userId: person.userId ?? person.id})}
             className="grid size-11 shrink-0 place-items-center rounded-xl text-purple-300"><MessageCircle size={20}/></button>}
         </div>;
       })}
