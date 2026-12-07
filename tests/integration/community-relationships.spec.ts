@@ -108,11 +108,14 @@ it('persists mutual follows and bilateral blocks, and leaves prior chats readabl
   const mutual = await request(relationships, player, 'PUT', { userId: buyerId, action: 'follow' });
   expect(mutual.ok).toBe(true);
   expect((await mutual.json()).friends).toContainEqual(expect.objectContaining({ id: buyerId }));
+  expect(await (await request('/api/community/people/' + playerId, buyer)).json())
+    .toMatchObject({ followers: 1, following: 1 });
   expect((await (await request(posts + '?feed=following',buyer)).json()).map((post: { id: string }) => post.id)).toEqual([id]);
   const comment = await (await request(posts + '/' + otherPost + '/comments', player, 'POST', {clientId: randomUUID(), content: 'Hidden to buyer'})).json();
   const block = await request(relationships, buyer, 'PUT', { userId: playerId, action: 'block' });
   expect(block.ok).toBe(true);
-  expect((await block.json()).friends).toEqual([]);
+  expect(await block.json()).toMatchObject({ friends: [], blocked: [expect.objectContaining({ id: playerId })] });
+  expect((await (await request(relationships, player)).json()).blocked).toEqual([]);
   expect((await request(posts + '/' + id, buyer)).status).toBe(404);
   expect((await request(posts + '/' + id, other)).status).toBe(200);
   expect((await (await request(posts + '/' + otherPost, buyer)).json()).comments).toBe(0);

@@ -1560,7 +1560,7 @@ function CommunityPostMeta({ timestamp, gameName, editedAt, language }: {
 }
 
 export default function OriginalPresentation() {
- const { pageDirection, authUser, authToken, isAuthenticated, openAuthModal, handleLogout, myCompanion, toastMessage, currentView, wallet, transactions, rechargePackages, isRecharging, isRecording, setIsRecording, recordingTime, setRecordingTime, cacheSize, setCacheSize, handleRecharge, selectedCategory, setSelectedCategory, searchQuery, selectedGame, setSelectedGame, selectedServiceCategory, setSelectedServiceCategory, applicationDetails, setApplicationDetails, selectedEPal, selectedPost, showGiftPanel, setShowGiftPanel, selectedGiftId, setSelectedGiftId, giftQuantity, setGiftQuantity, showQuantitySelector, setShowQuantitySelector, userDiamonds, withdrawAmount, setWithdrawAmount, userRole, playerApplicationStatus, setPlayerApplicationStatus, playerApplicationStep, setPlayerApplicationStep, playerApplicationData, setPlayerApplicationData, applyGameSearchQuery, setApplyGameSearchQuery, showApplySelectionModal, setShowApplySelectionModal, showGameSelectorModal, setShowGameSelectorModal, favorites, playingEPalId, activeServiceId, setActiveServiceId, selectedVariant, setSelectedVariant, orderQuantity, setOrderQuantity, availableCoupons, selectedCoupon, setSelectedCoupon, showCouponModal, setShowCouponModal, showServiceTypeModal, setShowServiceTypeModal, profileTab, setProfileTab, selectedPlaylinkId, setSelectedPlaylinkId, showPlaylinkModal, setShowPlaylinkModal, showUnfollowModal, setShowUnfollowModal, epalToUnfollow, showServiceDetails, setShowServiceDetails, reviewSortOrder, setReviewSortOrder, selectedReviewTag, setSelectedReviewTag, selectedRatingFilter, setSelectedRatingFilter, showReviewFilterModal, setShowReviewFilterModal, imTab, setImTab, imSearchQuery, selectedApplyGameCategory, setSelectedApplyGameCategory, epalSortBy, setEpalSortBy, epalFilters, setEpalFilters, showEpalFilterModal, setShowEpalFilterModal, showRankSelectorModal, setShowRankSelectorModal, showServerSelectorModal, setShowServerSelectorModal, showPlatformSelectorModal, setShowPlatformSelectorModal, chatSessions, imOrders, setImOrders, showOngoingOrderWarning, setShowOngoingOrderWarning, currentMessages, setCurrentMessages, messageInput, setMessageInput, selectedOrder, setSelectedOrder, showOrderDetailModal, setShowOrderDetailModal, showImServiceCards, setShowImServiceCards, showReviewModal, setShowReviewModal, reviewRating, setReviewRating, reviewTags, setReviewTags, reviewFeedback, setReviewFeedback, orderTab, setOrderTab, userStatus, setUserStatus, showStatusModal, setShowStatusModal, viewHistory, contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch, fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults, copied, followedEPals, followersOfMe, mutualFollowers, filteredPosts, communityStatus, postStatus, setCommunityRefresh, setPostRefresh, publishCommunityPost, likeCommunityPost, likeCommunityComment, commentOnCommunityPost, toggleFollow, confirmUnfollow, copyToClipboard, legendEPals, navigateTo, handleBack, toggleFavorite, handlePlayToggle, groupedGames, EPALS, GAMES, POSTS, selectedLanguage, setSelectedLanguage, userProfile, setUserProfile, diamondTransactions, playerServices, setPlayerServices, myPlaylinks, setMyPlaylinks, notifications, setNotifications, playerRanking, getLevelBenefits, handleExchangeDiamonds, handleWithdrawDiamonds, handleStartBind, handleSendCode, handleVerifyBind, handleUnbind, handleUpdatePassword, handleBlockUser, handleReportSubmit, processWeeklyUpdate, isInteractionBlocked, unavailable, blockedUsers, newEPals, submitApplication, relationProfile, openCommunityProfile, profilesForContacts, changeRelationship, pendingRelations, profilePosts, communityCommentFocus } = useOriginalBridge();
+ const { pageDirection, authUser, authToken, isAuthenticated, openAuthModal, handleLogout, myCompanion, toastMessage, currentView, wallet, transactions, rechargePackages, isRecharging, isRecording, setIsRecording, recordingTime, setRecordingTime, cacheSize, setCacheSize, handleRecharge, selectedCategory, setSelectedCategory, searchQuery, selectedGame, setSelectedGame, selectedServiceCategory, setSelectedServiceCategory, applicationDetails, setApplicationDetails, selectedEPal, selectedPost, showGiftPanel, setShowGiftPanel, selectedGiftId, setSelectedGiftId, giftQuantity, setGiftQuantity, showQuantitySelector, setShowQuantitySelector, userDiamonds, withdrawAmount, setWithdrawAmount, userRole, playerApplicationStatus, setPlayerApplicationStatus, playerApplicationStep, setPlayerApplicationStep, playerApplicationData, setPlayerApplicationData, applyGameSearchQuery, setApplyGameSearchQuery, showApplySelectionModal, setShowApplySelectionModal, showGameSelectorModal, setShowGameSelectorModal, favorites, playingEPalId, activeServiceId, setActiveServiceId, selectedVariant, setSelectedVariant, orderQuantity, setOrderQuantity, availableCoupons, selectedCoupon, setSelectedCoupon, showCouponModal, setShowCouponModal, showServiceTypeModal, setShowServiceTypeModal, profileTab, setProfileTab, selectedPlaylinkId, setSelectedPlaylinkId, showPlaylinkModal, setShowPlaylinkModal, showUnfollowModal, setShowUnfollowModal, epalToUnfollow, showServiceDetails, setShowServiceDetails, reviewSortOrder, setReviewSortOrder, selectedReviewTag, setSelectedReviewTag, selectedRatingFilter, setSelectedRatingFilter, showReviewFilterModal, setShowReviewFilterModal, imTab, setImTab, imSearchQuery, selectedApplyGameCategory, setSelectedApplyGameCategory, epalSortBy, setEpalSortBy, epalFilters, setEpalFilters, showEpalFilterModal, setShowEpalFilterModal, showRankSelectorModal, setShowRankSelectorModal, showServerSelectorModal, setShowServerSelectorModal, showPlatformSelectorModal, setShowPlatformSelectorModal, chatSessions, imOrders, setImOrders, showOngoingOrderWarning, setShowOngoingOrderWarning, currentMessages, setCurrentMessages, messageInput, setMessageInput, selectedOrder, setSelectedOrder, showOrderDetailModal, setShowOrderDetailModal, showImServiceCards, setShowImServiceCards, showReviewModal, setShowReviewModal, reviewRating, setReviewRating, reviewTags, setReviewTags, reviewFeedback, setReviewFeedback, orderTab, setOrderTab, userStatus, setUserStatus, showStatusModal, setShowStatusModal, viewHistory, contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch, fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults, copied, followedEPals, followersOfMe, mutualFollowers, filteredPosts, communityStatus, postStatus, setCommunityRefresh, setPostRefresh, publishCommunityPost, likeCommunityPost, likeCommunityComment, commentOnCommunityPost, toggleFollow, confirmUnfollow, copyToClipboard, legendEPals, navigateTo, handleBack, toggleFavorite, handlePlayToggle, groupedGames, EPALS, GAMES, POSTS, selectedLanguage, setSelectedLanguage, userProfile, setUserProfile, diamondTransactions, playerServices, setPlayerServices, myPlaylinks, setMyPlaylinks, notifications, setNotifications, playerRanking, getLevelBenefits, handleExchangeDiamonds, handleWithdrawDiamonds, handleStartBind, handleSendCode, handleVerifyBind, handleUnbind, handleUpdatePassword, handleBlockUser, handleReportSubmit, processWeeklyUpdate, isInteractionBlocked, unavailable, blockedUsers, blockedAccounts, relationshipStatus, retryRelationships, newEPals, submitApplication, relationProfile, openCommunityProfile, profilesForContacts, changeRelationship, pendingRelations, profilePosts, communityCommentFocus } = useOriginalBridge();
  const homeExposure = useExposureBatch(authToken, authUser?.id);
  const [homeOrderSeed, setHomeOrderSeed] = useState(() => Math.floor(Math.random() * 0x1_0000_0000));
  const homePullStart = useRef<{ x: number; y: number; id: number } | null>(null);
@@ -2467,9 +2467,9 @@ return (
           {currentView === 'PROFILE' && selectedEPal && (
             <motion.div
               key="profile"
-              className="space-y-0"
+              className="space-y-0 pb-28"
             >
-              <div className="relative h-[35vh]">
+              <div className="relative h-[clamp(10rem,28vh,17rem)]">
                 <ResilientImage
                   src={selectedEPal.avatarUrl}
                   alt={selectedEPal.name}
@@ -2555,43 +2555,43 @@ return (
 
               <div className="px-6 -mt-12 relative z-10 space-y-6">
                 {/* Avatar Frame */}
-                <div className="absolute -top-12 left-10 w-24 h-24 rounded-3xl border-4 border-[#0f071a] overflow-hidden shadow-2xl z-30">
+                <div className="absolute -top-12 start-10 w-24 h-24 rounded-3xl border-4 border-[#0f071a] overflow-hidden shadow-2xl z-30">
                   <ResilientImage src={selectedEPal.avatarUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                 </div>
 
                 <GlassCard className="p-5 pt-16 space-y-3 relative z-20 shadow-2xl">
-                  {/* Follow Button - Top Right */}
-                  {selectedEPal && selectedEPal.userId !== authUser?.id && selectedEPal.id !== myCompanion?.id && (
-                    <button
-                      disabled={pendingRelations.size > 0}
-                      onClick={() => toggleFollow(selectedEPal.id)}
-                      className={`absolute end-5 top-5 flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-xl active:scale-95 transition-all group ${
-                        selectedEPal && followedEPals.has(selectedEPal.id)
-                          ? 'bg-white/10 border border-white/20'
-                          : 'bg-purple-600 shadow-[0_0_20px_rgba(168,85,247,0.4)]'
-                      }`}
-                    >
-                      <Heart
-                        className={`w-3.5 h-3.5 text-white ${
-                          selectedEPal && followedEPals.has(selectedEPal.id) ? 'fill-current' : ''
-                        }`}
-                      />
-                      <span className="text-[10px] font-bold text-white uppercase tracking-widest">
-                        {selectedEPal && followedEPals.has(selectedEPal.id) ? (followersOfMe.has(selectedEPal.id) ? 'Mutual' : 'Following') : (followersOfMe.has(selectedEPal.id) ? 'Follow back' : 'Follow')}
-                      </span>
-                    </button>
-                  )}
-
-                  <div className="space-y-2.5">
-                    <div className="flex items-center gap-2 pr-24">
-                      <h1 className="text-xl font-bold truncate tracking-tight">{selectedEPal.name}</h1>
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <h1 className="min-w-0 break-words text-xl font-bold tracking-tight"><bdi>{selectedEPal.name}</bdi></h1>
                       {selectedEPal.gender && (
                         <div className={`flex items-center justify-center w-5 h-5 rounded-full shrink-0 ${selectedEPal.gender === 'Female' ? 'bg-pink-500/20 text-pink-400' : 'bg-blue-500/20 text-blue-400'}`}>
                           {selectedEPal.gender === 'Female' ? <Venus className="w-3 h-3" /> : <Mars className="w-3 h-3" />}
                         </div>
                       )}
                     </div>
+                    {selectedEPal && selectedEPal.userId !== authUser?.id && selectedEPal.id !== myCompanion?.id && (
+                      <button
+                        disabled={pendingRelations.size > 0}
+                        onClick={() => toggleFollow(selectedEPal.id)}
+                        className={`flex min-h-11 max-w-full shrink-0 items-center gap-1.5 px-3 py-1.5 rounded-xl active:scale-95 transition-all group ${
+                          selectedEPal && followedEPals.has(selectedEPal.id)
+                            ? 'bg-white/10 border border-white/20'
+                            : 'bg-purple-600 shadow-[0_0_20px_rgba(168,85,247,0.4)]'
+                        }`}
+                      >
+                        <Heart
+                          className={`w-3.5 h-3.5 text-white ${
+                            selectedEPal && followedEPals.has(selectedEPal.id) ? 'fill-current' : ''
+                          }`}
+                        />
+                        <span className="text-[10px] font-bold text-white uppercase tracking-widest">
+                          {selectedEPal && followedEPals.has(selectedEPal.id) ? (followersOfMe.has(selectedEPal.id) ? (selectedLanguage === 'Arabic' ? 'متابعة متبادلة' : 'Mutual') : (selectedLanguage === 'Arabic' ? 'تتابعه' : 'Following')) : (followersOfMe.has(selectedEPal.id) ? (selectedLanguage === 'Arabic' ? 'رد المتابعة' : 'Follow back') : (selectedLanguage === 'Arabic' ? 'متابعة' : 'Follow'))}
+                        </span>
+                      </button>
+                    )}
+                  </div>
 
+                  <div className="space-y-2.5">
                     <div className="flex flex-col gap-1.5 pt-1">
                       <div className="flex items-center gap-1 text-[10px] text-gray-500 font-bold">
                         <span className="bg-white/5 px-1.5 py-0.5 rounded border border-white/10 uppercase tracking-tight">ID: {selectedEPal.id.slice(0, 8)}</span>
@@ -2957,11 +2957,11 @@ return (
                       const userPosts = profilePosts;
                       if (userPosts.length === 0) {
                         return (
-                          <div className="py-20 text-center space-y-4">
+                          <div className="py-8 text-center space-y-4">
                             <div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center mx-auto">
                               <Layout className="w-8 h-8 text-gray-600" />
                             </div>
-                            <p className="text-gray-500 font-bold">No posts yet</p>
+                            <p className="text-gray-500 font-bold">{selectedLanguage === 'Arabic' ? 'لا توجد منشورات بعد' : 'No posts yet'}</p>
                           </div>
                         );
                       }
@@ -5418,49 +5418,37 @@ return (
           )}
 
           {currentView === 'SETTINGS_BLACKLIST' && (
-            <motion.div
-              key="settings_blacklist"
-            >
-              <SettingsSubPage title="Blacklist" onBack={() => handleBack()}>
-                <div className="px-6 space-y-4">
-                  {blockedUsers.size === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-20 text-center space-y-4">
-                      <div className="w-20 h-20 bg-white/5 rounded-full flex items-center justify-center border border-white/5">
-                        <Ban className="w-10 h-10 text-gray-700" />
-                      </div>
-                      <p className="text-gray-500 font-bold">Your blacklist is empty</p>
-                    </div>
-                  ) : (
-                    <div className="space-y-0">
-                       {Array.from(blockedUsers).map(userId => {
-                         const epal = profilesForContacts.find(e => e.id === userId);
-                         if (!epal) return null;
-                         return (
-                           <div key={`blacklist-item-${epal.id}`} className="flex items-center justify-between py-4 border-b border-white/5">
-                             <div className="flex items-center gap-4">
-                               <ResilientImage src={epal.avatarUrl} className="w-12 h-12 rounded-2xl object-cover border border-white/10 shadow-lg" referrerPolicy="no-referrer" />
-                               <div>
-                                 <p className="font-bold text-white text-base">{epal.name}</p>
-                                 <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest mt-0.5">ID: {epal.id.slice(0, 12)}...</p>
-                               </div>
-                             </div>
-                              <button
-                                onClick={() => {
-                                  setUserToUnblock(epal.id);
-                                  setIsUnblockConfirmOpen(true);
-                                }}
-                                className="px-5 py-2 bg-white/5 hover:bg-red-500/10 border border-white/10 hover:border-red-500/30 rounded-xl text-[10px] font-black uppercase text-gray-400 hover:text-red-400 transition-all active:scale-95"
-                              >
-                                Unblock
-                              </button>
-                           </div>
-                         )
-                       })}
-                    </div>
-                  )}
-                </div>
-              </SettingsSubPage>
-            </motion.div>
+            <SettingsSubPage title={selectedLanguage === 'Arabic' ? 'الحسابات المحظورة' : 'Blacklist'} onBack={handleBack}>
+              <div className="mx-auto max-w-lg space-y-4">
+                <p className="text-sm text-gray-300">{selectedLanguage === 'Arabic'
+                  ? 'تظهر هنا الحسابات التي حظرتها أنت.'
+                  : 'Only accounts you’ve blocked appear here.'}</p>
+                {relationshipStatus === 'loading' ? (
+                  <p role="status" className="text-sm text-gray-400">{selectedLanguage === 'Arabic' ? 'جارٍ التحميل…' : 'Loading blocked accounts…'}</p>
+                ) : relationshipStatus === 'error' ? (
+                  <p role="alert" className="text-sm text-gray-300">
+                    {selectedLanguage === 'Arabic' ? 'تعذر تحميل القائمة.' : 'Could not load blocked accounts.'}{' '}
+                    <button type="button" onClick={retryRelationships} className="min-h-11 text-purple-300 underline">{selectedLanguage === 'Arabic' ? 'إعادة المحاولة' : 'Retry'}</button>
+                  </p>
+                ) : blockedAccounts.length === 0 ? (
+                  <div className="flex flex-col items-center gap-3 py-12 text-center text-gray-400">
+                    <Ban aria-hidden="true" className="size-9" />
+                    <p>{selectedLanguage === 'Arabic' ? 'لم تحظر أي حساب.' : 'You haven’t blocked anyone.'}</p>
+                  </div>
+                ) : (
+                  <ul className="divide-y divide-white/10">{blockedAccounts.map(person => (
+                    <li key={person.id} className="flex items-center gap-3 py-3">
+                      <ResilientImage kind="avatar" src={person.avatarUrl} alt="" className="size-11 shrink-0 rounded-xl object-cover" />
+                      <bdi className="min-w-0 flex-1 truncate font-semibold">{person.name}</bdi>
+                      <button type="button" className="min-h-11 shrink-0 rounded-xl border border-white/10 bg-white/5 px-3 text-sm"
+                        onClick={() => { setUserToUnblock(person.id); setIsUnblockConfirmOpen(true); }}>
+                        {selectedLanguage === 'Arabic' ? 'إلغاء الحظر' : 'Unblock'}
+                      </button>
+                    </li>
+                  ))}</ul>
+                )}
+              </div>
+            </SettingsSubPage>
           )}
 
           {currentView === 'NEW_USERS' && (
@@ -6582,8 +6570,9 @@ return (
                   className="py-4 rounded-2xl bg-white/5 border border-white/10 text-xs font-black text-gray-400 uppercase tracking-widest active:scale-95 transition-all"
                 ><SourceLabel text="Cancel" /></button>
                 <button
-                  onClick={() => {
-                    handleBlockUser(userToUnblock);
+                  disabled={pendingRelations.size > 0}
+                  onClick={async () => {
+                    if (!await changeRelationship(userToUnblock, 'unblock')) return;
                     setIsUnblockConfirmOpen(false);
                     setUserToUnblock(null);
                   }}

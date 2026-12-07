@@ -465,7 +465,7 @@ export function useAppState() {
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
   const [POSTS, setPosts] = useState<Post[]>([]);
   const [profilePosts, setProfilePosts] = useState<Post[]>([]);
-  const { relationships, change: writeRelationship, busy: pendingRelations } = useRelationships(authToken);
+  const { relationships, relationshipStatus, retryRelationships, change: writeRelationship, busy: pendingRelations } = useRelationships(authToken);
   const [communityCommentFocus, setCommunityCommentFocus] = useState<string>();
   const [communityTab, setCommunityTab] = useState<'TRENDING' | 'LATEST' | 'FOLLOWING'>('TRENDING');
   const followingFeedKey = communityTab === 'FOLLOWING' ? relationships.following.map(person => person.id).join(',') : '';
@@ -696,7 +696,9 @@ export function useAppState() {
     try {
       const detail = toEPal(await businessApi.getCompanion(id, authTokenRef.current ?? undefined));
       if (request !== detailRequest.current) return;
-      setSelectedEPal(detail);
+      setSelectedEPal(current => current?.id === detail.id ? {
+        ...detail, followersCount: current.followersCount, followingCount: current.followingCount,
+      } : detail);
       setActiveServiceId(detail.services?.[0]?.id ?? null);
       setDetailStatus('ready');
     } catch {
@@ -829,6 +831,20 @@ export function useAppState() {
   }
 
   const profileUserId = selectedEPal?.userId;
+  const profileFollowed = relationships.following.some(person => person.id === profileUserId);
+  const followsMe = relationships.followers.some(person => person.id === profileUserId);
+  useEffect(() => {
+    if (currentView !== 'PROFILE' || !authToken || !profileUserId) return;
+    let active = true;
+    void socialApi.person(authToken, profileUserId).then(person => {
+      if (!active || authTokenRef.current !== authToken) return;
+      setSelectedEPal(current => current?.userId === person.id ? {
+        ...current, followersCount: String(person.followers), followingCount: String(person.following),
+      } : current);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [currentView, authToken, profileUserId, profileFollowed, followsMe]);
+
   useEffect(() => {
     setProfilePosts([]);
     if (currentView !== 'PROFILE' || !authToken || !profileUserId) return;
@@ -1127,7 +1143,7 @@ export function useAppState() {
     orderTab, setOrderTab, userStatus, setUserStatus, showStatusModal, setShowStatusModal, viewHistory, setViewHistory,
     contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch,
     fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults,
-    copied, setCopied, followedEPals, followersOfMe, mutualFollowers, blockedUsers, profilesForContacts,
+    copied, setCopied, followedEPals, followersOfMe, mutualFollowers, blockedUsers, profilesForContacts, blockedAccounts: relationships.blocked, relationshipStatus, retryRelationships,
     relationProfile, openCommunityProfile, changeRelationship, pendingRelations, profilePosts, communityCommentFocus,
     communityStatus, postStatus, setCommunityRefresh, setPostRefresh,
     publishCommunityPost, deleteCommunityPost, deleteCommunityComment, likeCommunityPost, likeCommunityComment, commentOnCommunityPost,
