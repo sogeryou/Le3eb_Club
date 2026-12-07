@@ -1,3 +1,4 @@
+import { relationshipCopy } from '../lib/relationshipCopy';
 import { CommunityContentMenu } from './CommunityPostMenu';
 import { CommunityImage } from './CommunityImage';
 import { CommunityNotifications } from './CommunityNotifications';
@@ -1561,6 +1562,11 @@ function CommunityPostMeta({ timestamp, gameName, editedAt, language }: {
 
 export default function OriginalPresentation() {
  const { pageDirection, authUser, authToken, isAuthenticated, openAuthModal, handleLogout, myCompanion, toastMessage, currentView, wallet, transactions, rechargePackages, isRecharging, isRecording, setIsRecording, recordingTime, setRecordingTime, cacheSize, setCacheSize, handleRecharge, selectedCategory, setSelectedCategory, searchQuery, selectedGame, setSelectedGame, selectedServiceCategory, setSelectedServiceCategory, applicationDetails, setApplicationDetails, selectedEPal, selectedPost, showGiftPanel, setShowGiftPanel, selectedGiftId, setSelectedGiftId, giftQuantity, setGiftQuantity, showQuantitySelector, setShowQuantitySelector, userDiamonds, withdrawAmount, setWithdrawAmount, userRole, playerApplicationStatus, setPlayerApplicationStatus, playerApplicationStep, setPlayerApplicationStep, playerApplicationData, setPlayerApplicationData, applyGameSearchQuery, setApplyGameSearchQuery, showApplySelectionModal, setShowApplySelectionModal, showGameSelectorModal, setShowGameSelectorModal, favorites, playingEPalId, activeServiceId, setActiveServiceId, selectedVariant, setSelectedVariant, orderQuantity, setOrderQuantity, availableCoupons, selectedCoupon, setSelectedCoupon, showCouponModal, setShowCouponModal, showServiceTypeModal, setShowServiceTypeModal, profileTab, setProfileTab, selectedPlaylinkId, setSelectedPlaylinkId, showPlaylinkModal, setShowPlaylinkModal, showUnfollowModal, setShowUnfollowModal, epalToUnfollow, showServiceDetails, setShowServiceDetails, reviewSortOrder, setReviewSortOrder, selectedReviewTag, setSelectedReviewTag, selectedRatingFilter, setSelectedRatingFilter, showReviewFilterModal, setShowReviewFilterModal, imTab, setImTab, imSearchQuery, selectedApplyGameCategory, setSelectedApplyGameCategory, epalSortBy, setEpalSortBy, epalFilters, setEpalFilters, showEpalFilterModal, setShowEpalFilterModal, showRankSelectorModal, setShowRankSelectorModal, showServerSelectorModal, setShowServerSelectorModal, showPlatformSelectorModal, setShowPlatformSelectorModal, chatSessions, imOrders, setImOrders, showOngoingOrderWarning, setShowOngoingOrderWarning, currentMessages, setCurrentMessages, messageInput, setMessageInput, selectedOrder, setSelectedOrder, showOrderDetailModal, setShowOrderDetailModal, showImServiceCards, setShowImServiceCards, showReviewModal, setShowReviewModal, reviewRating, setReviewRating, reviewTags, setReviewTags, reviewFeedback, setReviewFeedback, orderTab, setOrderTab, userStatus, setUserStatus, showStatusModal, setShowStatusModal, viewHistory, contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch, fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults, copied, followedEPals, followersOfMe, mutualFollowers, filteredPosts, communityStatus, postStatus, setCommunityRefresh, setPostRefresh, publishCommunityPost, likeCommunityPost, likeCommunityComment, commentOnCommunityPost, toggleFollow, confirmUnfollow, copyToClipboard, legendEPals, navigateTo, handleBack, toggleFavorite, handlePlayToggle, groupedGames, EPALS, GAMES, POSTS, selectedLanguage, setSelectedLanguage, userProfile, setUserProfile, diamondTransactions, playerServices, setPlayerServices, myPlaylinks, setMyPlaylinks, notifications, setNotifications, playerRanking, getLevelBenefits, handleExchangeDiamonds, handleWithdrawDiamonds, handleStartBind, handleSendCode, handleVerifyBind, handleUnbind, handleUpdatePassword, handleBlockUser, handleReportSubmit, processWeeklyUpdate, isInteractionBlocked, unavailable, blockedUsers, blockedAccounts, relationshipStatus, retryRelationships, newEPals, submitApplication, relationProfile, openCommunityProfile, profilesForContacts, changeRelationship, pendingRelations, profilePosts, communityCommentFocus } = useOriginalBridge();
+ const relationshipLabels = relationshipCopy(selectedLanguage === 'Arabic');
+ const notificationLabels = selectedLanguage === 'Arabic'
+   ? { ORDER: 'الطلبات', SOCIAL: 'التفاعلات', SYSTEM: 'النظام' }
+   : { ORDER: 'Order', SOCIAL: 'Social', SYSTEM: 'System' };
+
  const homeExposure = useExposureBatch(authToken, authUser?.id);
  const [homeOrderSeed, setHomeOrderSeed] = useState(() => Math.floor(Math.random() * 0x1_0000_0000));
  const homePullStart = useRef<{ x: number; y: number; id: number } | null>(null);
@@ -2490,7 +2496,7 @@ return (
                     {selectedEPal.userId !== authUser?.id && selectedEPal.id !== myCompanion?.id && (
                       <div className="relative">
                         <button
-                          aria-label="Profile options" onClick={() => setIsProfileMoreOpen(!isProfileMoreOpen)}
+                          aria-label={relationshipLabels.profileOptions} onClick={() => setIsProfileMoreOpen(!isProfileMoreOpen)}
                           className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-black/20 backdrop-blur-md border border-white/10 rounded-full text-white hover:bg-black/40 transition-all"
                         >
                           <MoreHorizontal className="w-6 h-6" />
@@ -2532,7 +2538,7 @@ return (
                                 >
                                   <Ban className="w-4 h-4" />
                                   <span className="text-xs font-bold">
-                                    {blockedUsers.has(selectedEPal.id) ? t('unblock') : t('block')}
+                                    {blockedUsers.has(selectedEPal.id) ? relationshipLabels.unblock : relationshipLabels.block}
                                   </span>
                                 </button>
                               </motion.div>
@@ -2643,10 +2649,10 @@ return (
                 {/* Profile Tabs */}
                 <div className="flex justify-between items-center px-2 py-4 border-b border-white/5 sticky top-0 bg-[#0f071a]/80 backdrop-blur-xl z-40 -mx-6 px-8">
                   {[
-                    { id: 'Playlink', icon: Play },
-                    { id: 'Service', icon: Gamepad2, hidden: !selectedEPal.services || selectedEPal.services.length === 0 },
-                    { id: 'Album', icon: Image },
-                    { id: 'Post', icon: Layout }
+                    { id: 'Playlink', icon: Play, label: selectedLanguage === 'Arabic' ? 'روابط اللعب' : 'Playlink' },
+                    { id: 'Service', icon: Gamepad2, label: selectedLanguage === 'Arabic' ? 'الخدمات' : 'Service', hidden: !selectedEPal.services || selectedEPal.services.length === 0 },
+                    { id: 'Album', icon: Image, label: selectedLanguage === 'Arabic' ? 'الألبوم' : 'Album' },
+                    { id: 'Post', icon: Layout, label: selectedLanguage === 'Arabic' ? 'المنشورات' : 'Post' }
                   ].filter(tab => !tab.hidden).map((tab) => (
                     <button
                       key={tab.id}
@@ -2654,7 +2660,7 @@ return (
                       className={`flex flex-col items-center gap-1.5 transition-all duration-300 relative ${profileTab === tab.id ? 'text-purple-400' : 'text-gray-500 hover:text-gray-300'}`}
                     >
                       <tab.icon className={`w-5 h-5 ${profileTab === tab.id ? 'fill-current' : ''}`} />
-                      <span className="text-[10px] font-bold uppercase tracking-widest">{tab.id}</span>
+                      <span className="text-[10px] font-bold uppercase tracking-widest">{tab.label}</span>
                       {profileTab === tab.id && (
                         <motion.div
                           layoutId="activeTab"
@@ -5579,7 +5585,7 @@ return (
                 {notificationTab !== 'SOCIAL' && <button
                   onClick={() => setIsMarkReadConfirmOpen(true)}
                   className="p-2 text-gray-500 hover:text-purple-400 transition-colors"
-                  title="Mark all as read"
+                  title={selectedLanguage === 'Arabic' ? 'تحديد الكل كمقروء' : 'Mark all as read'}
                 >
                   <CheckCheck className="w-6 h-6" />
                 </button>}
@@ -5595,7 +5601,7 @@ return (
                       notificationTab === tab ? 'text-white' : 'text-gray-600'
                     }`}
                   >
-                    {tab}
+                    {notificationLabels[tab]}
                     {notifications.some(n => n.type === tab && n.unread) && (
                       <span className="absolute top-0 right-[20%] w-2 h-2 rounded-full bg-red-500 border border-[#0f071a]" />
                     )}
@@ -5641,7 +5647,7 @@ return (
                     <div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center">
                       <Bell className="w-8 h-8 text-gray-600" />
                     </div>
-                    <p className="text-gray-500 font-bold uppercase tracking-widest text-xs">No notifications yet</p>
+                    <p className="text-gray-500 font-bold uppercase tracking-widest text-xs">{selectedLanguage === 'Arabic' ? 'لا توجد إشعارات بعد' : 'No notifications yet'}</p>
                   </div>
                 )}
               </div>}
@@ -5670,9 +5676,9 @@ return (
                       <CheckCheck className="w-8 h-8 text-purple-400" />
                     </div>
                     <div className="space-y-2">
-                      <h3 className="text-xl font-bold text-white text-center">Mark all as read?</h3>
+                      <h3 className="text-xl font-bold text-white text-center">{selectedLanguage === 'Arabic' ? 'تحديد كل الإشعارات كمقروءة؟' : 'Mark all as read?'}</h3>
                       <p className="text-sm text-gray-400 leading-relaxed px-4 text-center">
-                        All {notificationTab.toLowerCase()} notifications will be marked as read.
+                        {selectedLanguage === 'Arabic' ? 'سيتم تحديد كل إشعارات هذه الفئة كمقروءة.' : 'All notifications in this category will be marked as read.'}
                       </p>
                     </div>
                   </div>
@@ -6502,12 +6508,10 @@ return (
                 </div>
                 <div className="space-y-1">
                   <h3 className="text-lg font-black text-white">
-                    {blockedUsers.has(selectedEPal.id) ? 'Confirm Unblock?' : 'Confirm Block?'}
+                    {blockedUsers.has(selectedEPal.id) ? relationshipLabels.confirmUnblock : relationshipLabels.confirmBlock}
                   </h3>
                   <p className="text-xs text-gray-500 leading-relaxed font-medium px-2">
-                    {blockedUsers.has(selectedEPal.id)
-                      ? `Are you sure you want to unblock ${selectedEPal.name}? They will be able to interact with you again.`
-                      : `Block ${selectedEPal.name}? You won’t see each other’s posts or services, send messages, or place new orders. Existing orders can still be managed.`}
+                    {blockedUsers.has(selectedEPal.id) ? relationshipLabels.unblockEffects : relationshipLabels.blockEffects}
                   </p>
                 </div>
               </div>
@@ -6554,9 +6558,9 @@ return (
                   <Ban className="w-8 h-8" />
                 </div>
                 <div className="space-y-1">
-                  <h3 className="text-lg font-black text-white">Confirm Unblock?</h3>
+                  <h3 className="text-lg font-black text-white">{relationshipLabels.confirmUnblock}</h3>
                   <p className="text-xs text-gray-500 leading-relaxed font-medium px-2">
-                    Are you sure you want to unblock this user? They will be able to interact with you again.
+                    {relationshipLabels.unblockEffects}
                   </p>
                 </div>
               </div>

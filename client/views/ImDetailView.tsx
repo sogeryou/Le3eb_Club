@@ -1,3 +1,4 @@
+import { relationshipCopy } from '../lib/relationshipCopy';
 import React, { useEffect, useRef, useState } from 'react';
 import type { ConversationOrderEvent, ConversationSummary, DirectMessage } from '@shared/directMessages';
 import { useApp } from '../app/AppContext';
@@ -27,6 +28,7 @@ const orderEventLabels: Record<ConversationOrderEvent['kind'], [string, string]>
 export function ImDetailView() {
   const { authToken, authUser, chatTarget, handleBack, locale, navigateTo, setSelectedOrder, fetchWallet, fetchTransactions, changeRelationship, blockedUsers, relationProfile } = useApp();
   const ar = locale === 'ar';
+  const relationshipLabels = relationshipCopy(ar);
   const [conversation, setConversation] = useState<ConversationSummary | null>(null);
   const [showPeerMenu, setShowPeerMenu] = useState(false);
   const confirmBlock = useRef<HTMLDialogElement>(null);
@@ -162,15 +164,15 @@ export function ImDetailView() {
         <ResilientImage kind="avatar" src={conversation.peer.avatarUrl} className="size-10 rounded-full object-cover" />
         <h1 className="laeeb-nickname min-w-0 truncate font-bold flex-1"><bdi>{conversation.peer.displayName}</bdi></h1>
         {<div className="relative">
-          <button type="button" aria-label="Chat options" aria-expanded={showPeerMenu} onClick={() => setShowPeerMenu(open => !open)} className="grid size-11 place-items-center rounded-full hover:bg-white/5"><MoreHorizontal /></button>
+          <button type="button" aria-label={relationshipLabels.chatOptions} aria-expanded={showPeerMenu} onClick={() => setShowPeerMenu(open => !open)} className="grid size-11 place-items-center rounded-full hover:bg-white/5"><MoreHorizontal /></button>
           {showPeerMenu && <button type="button" className="absolute end-0 top-full min-h-11 min-w-28 rounded-xl border border-white/10 bg-[#1a0b2e] px-3 text-start"
-            onClick={() => {setShowPeerMenu(false); confirmBlock.current?.showModal();}}>{blockedByMe ? 'Unblock' : 'Block'}</button>}
+            onClick={() => {setShowPeerMenu(false); confirmBlock.current?.showModal();}}>{blockedByMe ? relationshipLabels.unblock : relationshipLabels.block}</button>}
           <dialog ref={confirmBlock} className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-white/10 bg-[#1a0b2e] p-5 text-white backdrop:bg-black/70">
             <form method="dialog" className="space-y-4">
-              <h2 className="text-lg font-bold">{blockedByMe ? 'Confirm Unblock?' : 'Confirm Block?'}</h2>
-              <p className="text-sm text-gray-300">{blockedByMe ? 'Previous follows stay removed.' : 'You won’t see each other’s posts or services, send messages, or place new orders. Existing orders can still be managed.'}</p>
-              <div className="grid grid-cols-2 gap-2"><button className="min-h-11 rounded-xl border border-white/10">Back</button>
-                <button className="min-h-11 rounded-xl bg-purple-600 font-bold" onClick={() => changeRelationship(peerId, blockedByMe ? 'unblock' : 'block')}>Confirm</button></div>
+              <h2 className="text-lg font-bold">{blockedByMe ? relationshipLabels.confirmUnblock : relationshipLabels.confirmBlock}</h2>
+              <p className="text-sm text-gray-300">{blockedByMe ? relationshipLabels.unblockEffects : relationshipLabels.blockEffects}</p>
+              <div className="grid grid-cols-2 gap-2"><button className="min-h-11 rounded-xl border border-white/10">{relationshipLabels.back}</button>
+                <button className="min-h-11 rounded-xl bg-purple-600 font-bold" onClick={() => changeRelationship(peerId, blockedByMe ? 'unblock' : 'block')}>{relationshipLabels.confirm}</button></div>
             </form>
           </dialog>
         </div>}
@@ -223,7 +225,7 @@ export function ImDetailView() {
           </React.Fragment>;
         })}
       </div>
-      {blocked ? <p role="status" className="border-t border-white/10 bg-[#1a0b2e] p-4 text-center text-sm text-gray-300">Messaging is unavailable.</p> : <form onSubmit={submit} className="p-4 bg-[#1a0b2e] border-t border-white/10 flex items-center gap-3">
+      {blocked ? <p role="status" className="border-t border-white/10 bg-[#1a0b2e] p-4 text-center text-sm text-gray-300">{relationshipLabels.messagingUnavailable}</p> : <form onSubmit={submit} className="p-4 bg-[#1a0b2e] border-t border-white/10 flex items-center gap-3">
         <textarea rows={1} className="min-w-0 flex-1 rounded-2xl bg-white/5 border border-white/10 p-3 resize-none" placeholder={ar?'اكتب رسالة…':'Type a message…'} aria-label={ar ? 'رسالة' : 'Message'} maxLength={2000} value={draft} disabled={busy} onChange={event => setDraft(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();void submit(event as unknown as React.FormEvent);}}} />
         <button aria-label={ar ? 'إرسال' : 'Send'} className="size-11 shrink-0 rounded-full bg-purple-600 text-white flex items-center justify-center disabled:opacity-50" disabled={busy || !draft.trim()}><Send className="w-5 h-5"/></button>
       </form>}
