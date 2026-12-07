@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
-import type { Notification, Playlink, Post, WalletTransaction } from '@shared/types';
+import type { Notification, Playlink, Post } from '@shared/types';
 import { useApp } from '../app/AppContext';
 import { useActiveSessionGuard } from './useActiveSessionGuard';
 import { safeAvatar } from '../app/companionDiscovery';
@@ -98,7 +98,7 @@ export function useOriginalBridge() {
     selectedLanguage: (app.locale === 'ar' ? 'Arabic' : 'English') as 'English' | 'Arabic',
     setSelectedLanguage: (language: 'English' | 'Arabic') => app.setLocale(language === 'Arabic' ? 'ar' : 'en'),
     userProfile, setUserProfile: unavailable, userCoins: app.wallet?.balance ?? 0, userDiamonds: dashboard?.diamondWallet.balance ?? 0, cacheSize: '—',
-    diamondTransactions: [] as WalletTransaction[], playerServices, setPlayerServices: unavailable,
+    playerServices, setPlayerServices: unavailable,
     myPlaylinks: [] as Playlink[], setMyPlaylinks: unavailable, notifications: [] as Notification[], setNotifications: unavailable,
     playerRanking: null, getLevelBenefits: (..._args: unknown[]) => ({ priceRange: [0, Number.MAX_SAFE_INTEGER], exposure: 'Unavailable' }), getLevelConfig: () => null,
     setPlayerRanking: unavailable, processWeeklyUpdate: unavailable, handleExchangeDiamonds: unavailable, handleWithdrawDiamonds: unavailable,

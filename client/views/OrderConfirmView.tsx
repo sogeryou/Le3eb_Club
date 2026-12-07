@@ -1,3 +1,4 @@
+import { localizeServiceUnit } from '../i18n/serviceUnit';
 import { ApiResponseError } from '@shared/apiClient';
 import { ResilientImage } from '../components/ResilientImage';
 import React from 'react';
@@ -81,6 +82,7 @@ const {
   const confirmationTitle = React.useId();
   const confirmationDescription = React.useId();
   const ar = locale === 'ar';
+  const displayUnit = localizeServiceUnit(selectedVariant.unit, locale);
   const heldCoins = Math.floor(selectedVariant.price * orderQuantity);
   const matchesVariant = (variant: typeof selectedVariant) =>
     variant.name === selectedVariant.name && variant.price === selectedVariant.price && variant.unit === selectedVariant.unit;
@@ -151,8 +153,8 @@ const {
             >
               {/* Header */}
               <div className="flex items-center gap-4">
-                <button onClick={handleBack} className="grid size-11 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/5">
-                  <ArrowLeft className="w-5 h-5" />
+                <button aria-label={ar ? 'رجوع' : 'Back'} onClick={handleBack} className="grid size-11 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/5">
+                  <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
                 <h1 className="text-xl font-bold">{t('order.confirmTitle')}</h1>
               </div>
@@ -182,15 +184,15 @@ const {
                 <h3 className="text-xs font-bold text-gray-500 uppercase tracking-widest px-1">{t('order.serviceType')}</h3>
                 <button 
                   onClick={() => setShowServiceTypeModal(true)}
-                  className="w-full flex justify-between items-center p-4 bg-white/5 rounded-2xl border border-white/10 hover:bg-white/10 active:scale-[0.98] transition-all text-left"
+                  className="w-full flex justify-between items-center p-4 bg-white/5 rounded-2xl border border-white/10 hover:bg-white/10 active:scale-[0.98] transition-all text-start"
                 >
                   <div className="space-y-0.5">
                     <span className="text-sm font-bold text-white block">{selectedVariant.name}</span>
                     <span className="text-[10px] text-purple-400 font-bold uppercase tracking-tight flex items-center gap-1">
-                      {selectedVariant.price} <CoinIcon /> / {selectedVariant.unit}
+                      {selectedVariant.price} <CoinIcon /> / {displayUnit}
                     </span>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-gray-500" />
+                  <ChevronRight className="w-4 h-4 text-gray-500 rtl:rotate-180" />
                 </button>
               </div>
 
@@ -211,7 +213,7 @@ const {
                       if (unit.includes('time')) {
                         return t('order.totalTimes', { n: orderQuantity });
                       }
-                      return t('order.totalUnits', { n: orderQuantity, unit: selectedVariant.unit });
+                      return t('order.totalUnits', { n: orderQuantity, unit: displayUnit });
                     })()}
                   </div>
                 </div>
@@ -219,6 +221,7 @@ const {
                   <span className="text-sm font-bold text-gray-300">{t('order.selectUnits')}</span>
                   <div className="flex shrink-0 items-center gap-3">
                     <button 
+                      aria-label={ar ? 'تقليل الكمية' : 'Decrease quantity'}
                       onClick={() => setOrderQuantity(Math.max(1, orderQuantity - 1))}
                       className="size-11 shrink-0 rounded-full bg-white/5 border border-white/10 flex items-center justify-center active:scale-90 transition-all"
                     >
@@ -226,6 +229,7 @@ const {
                     </button>
                     <span className="text-lg font-bold w-4 text-center">{orderQuantity}</span>
                     <button 
+                      aria-label={ar ? 'زيادة الكمية' : 'Increase quantity'}
                       onClick={() => setOrderQuantity(orderQuantity + 1)}
                       className="size-11 shrink-0 rounded-full bg-purple-600 flex items-center justify-center active:scale-90 transition-all"
                     >
@@ -263,7 +267,7 @@ const {
                           </>
                         ) : (availableCoupons.length > 0 ? t('order.selectCoupon') : t('order.noCoupons'))}
                       </span>
-                      {availableCoupons.length > 0 && <ChevronRight className="w-3.5 h-3.5 text-gray-500" />}
+                      {availableCoupons.length > 0 && <ChevronRight className="w-3.5 h-3.5 text-gray-500 rtl:rotate-180" />}
                     </div>
                   </button>
                   <div className="flex justify-between text-sm">
@@ -392,7 +396,7 @@ const {
                                 setSelectedCoupon(coupon);
                                 setShowCouponModal(false);
                               }}
-                              className={`w-full p-4 rounded-2xl border flex items-center justify-between transition-all text-left ${
+                              className={`w-full p-4 rounded-2xl border flex items-center justify-between transition-all text-start ${
                                 selectedCoupon?.id === coupon.id 
                                   ? 'bg-purple-600/20 border-purple-500/50' 
                                   : isDisabled ? 'bg-white/5 border-white/5 opacity-40 cursor-not-allowed' : 'bg-white/5 border-white/10'
@@ -401,8 +405,8 @@ const {
                               <div className="space-y-1">
                                 <p className="font-bold">{coupon.name}</p>
                                 <p className="text-xs text-gray-500 flex items-center gap-1">
-                                  {coupon.type === 'FIXED' ? <>{coupon.discount} <CoinIcon /> OFF</> : `${coupon.discount}% OFF`}
-                                  {coupon.minSpend && <> • Min spend {coupon.minSpend} <CoinIcon /></>}
+                                  {coupon.type === 'FIXED' ? <>{coupon.discount} <CoinIcon /> {ar ? 'خصم' : 'OFF'}</> : (ar ? `خصم ${coupon.discount}٪` : `${coupon.discount}% OFF`)}
+                                  {coupon.minSpend && <> · {ar ? 'الحد الأدنى للشراء' : 'Min spend'} {coupon.minSpend} <CoinIcon /></>}
                                 </p>
                               </div>
                               {selectedCoupon?.id === coupon.id && <CheckCircle2 className="w-5 h-5 text-purple-400" />}
@@ -464,7 +468,7 @@ const {
                               <p className="font-bold">{v.name}</p>
                               <p className="text-xs text-purple-400 font-bold uppercase tracking-tight">
                                 <span className="flex items-center gap-1">
-                                  {v.price} <CoinIcon /> / {v.unit}
+                                  {v.price} <CoinIcon /> / {localizeServiceUnit(v.unit, locale)}
                                 </span>
                               </p>
                             </div>
