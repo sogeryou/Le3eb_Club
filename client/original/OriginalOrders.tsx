@@ -1,3 +1,4 @@
+import { localizeServiceUnit } from '../i18n/serviceUnit';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Calendar, ChevronRight, Search, FileText, Gamepad2, MessageCircle, SlidersHorizontal, Star } from 'lucide-react';
 import { useApp } from '../app/AppContext';
@@ -114,9 +115,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
  const reviewAuthor = selectedReview?.userId === authUser?.id ? authUser : selected?.peer;
  const buyerView = selected?.userId === authUser?.id;
  const peerRole = buyerView ? (ar ? 'الرفيق' : 'Companion') : (ar ? 'المشتري' : 'Buyer');
- const unit = selected?.serviceUnit || 'hour';
- const units: Record<string, string> = ar ? {hour:'ساعة', game:'لعبة', match:'مباراة', session:'جلسة'} : {hour:'hour', game:'game', match:'match', session:'session'};
- const displayUnit = units[unit.toLowerCase()] ?? unit;
+ const displayUnit = localizeServiceUnit(selected?.serviceUnit || 'hour', app.locale);
  const visibleStatuses: readonly BusinessOrder['status'][] = orderFilters[orderFilter];
  const filtered=orders.filter(order=>{
   const status = displayStatus(order);

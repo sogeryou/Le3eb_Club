@@ -6,6 +6,7 @@ import { AppPageTransition } from '../components/AppPageTransition';
 import { RelativeEventTime } from '../components/RelativeEventTime';
 import { SectionTabs, SectionTitleBar } from '../components/SectionNavigation';
 import { SourceLabel } from './SourceLabel';
+import { AR_SOURCE_LABELS } from './source-labels';
 import { RechargeView } from '../views/RechargeView';
 import { MoneyPolicyNotice } from '../components/MoneyPolicyNotice';
 import { useMoneyPolicy } from '../hooks/useMoneyPolicy';
@@ -164,7 +165,7 @@ const EPalCard: React.FC<{
           <span className="text-sm">{epal.price}</span>
           <CoinIcon />
         </div>
-        <span className="text-[9px] text-gray-500 font-bold uppercase tracking-tighter mt-0.5">per hour</span>
+        <span className="text-[9px] text-gray-500 font-bold uppercase tracking-tighter mt-0.5"><SourceLabel text="per hour" /></span>
       </div>
 
       <button
@@ -400,7 +401,6 @@ const WalletView = ({
   onBack,
   userRole,
   userDiamonds,
-  diamondTransactions,
   onWithdraw,
   onExchange,
   onOpenDatePicker,
@@ -415,7 +415,6 @@ const WalletView = ({
   onBack: () => void,
   userRole: 'USER' | 'PLAYER',
   userDiamonds: number,
-  diamondTransactions: WalletTransaction[],
   onWithdraw: () => void,
   onExchange: () => void,
   onOpenDatePicker: (id: string, value: string, title: string) => void,
@@ -426,6 +425,10 @@ const WalletView = ({
   const [showHistory, setShowHistory] = useState(false);
   const { locale, navigateTo, fetchTransactions } = useApp();
   const policy = useMoneyPolicy();
+  const label = (text: string) => locale === 'ar' ? (AR_SOURCE_LABELS[text] ?? text) : text;
+  const dateLabel = (date: string) => date
+    ? new Date(`${date}T00:00:00`).toLocaleDateString(locale, { calendar: 'gregory' })
+    : label('Select Date');
   const [walletTab, setWalletTab] = useState<'COINS' | 'DIAMONDS'>('COINS');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'EXPENSE' | 'INCOME'>('ALL');
   const [showDatePicker, setShowDatePicker] = useState(false);
@@ -437,9 +440,9 @@ const WalletView = ({
     return 'GOOGLE_PAY';
   };
 
-  const currentTransactions = walletTab === 'COINS' ? transactions : diamondTransactions;
-
-  const filteredTransactions = currentTransactions.filter(tx => {
+  const filteredTransactions = transactions.filter(tx => {
+    const isDiamond = tx.type === 'INCOME' || tx.type === 'WITHDRAW';
+    if (isDiamond !== (walletTab === 'DIAMONDS')) return false;
     // Type Filter
     if (typeFilter === 'EXPENSE' && tx.amount > 0) return false;
     if (typeFilter === 'INCOME' && tx.amount < 0) return false;
@@ -447,8 +450,8 @@ const WalletView = ({
     // Time Filter
     if (!startDate && !endDate) return true;
     const txTime = tx.timestamp;
-    const start = startDate ? new Date(startDate).getTime() : 0;
-    const end = endDate ? new Date(endDate).getTime() + 86400000 : Infinity;
+    const start = startDate ? new Date(`${startDate}T00:00:00`).getTime() : 0;
+    const end = endDate ? new Date(`${endDate}T23:59:59.999`).getTime() : Infinity;
     return txTime >= start && txTime <= end;
   });
 
@@ -456,14 +459,14 @@ const WalletView = ({
     <div className="flex flex-col h-full bg-[#0a0514]">
       <div className="p-4 flex items-center justify-between border-b border-white/5">
         <div className="flex items-center gap-4">
-          <button onClick={showHistory ? () => setShowHistory(false) : onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
+          <button aria-label={locale === 'ar' ? 'رجوع' : 'Back'} onClick={showHistory ? () => setShowHistory(false) : onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
             <ArrowLeft className="w-6 h-6 text-white rtl:rotate-180" />
           </button>
-          <h2 className="text-xl font-bold text-white">{showHistory ? 'History' : (userRole === 'PLAYER' ? 'My Assets' : 'Wallet')}</h2>
+          <h2 className="text-xl font-bold text-white">{label(showHistory ? 'History' : (userRole === 'PLAYER' ? 'My Assets' : 'Wallet'))}</h2>
         </div>
         {!showHistory ? (
           <button
-            aria-label={locale === 'ar' ? 'سجل المعاملات' : 'History'}
+            aria-label={label('History')}
             onClick={() => {
               setShowHistory(true);
               void fetchTransactions();
@@ -476,6 +479,8 @@ const WalletView = ({
           <div className="flex items-center gap-2">
             <div className="relative">
               <button
+                aria-label={label('Transaction type')}
+                aria-expanded={showTypeMenu}
                 onClick={() => {
                   setShowTypeMenu(!showTypeMenu);
                   setShowDatePicker(false);
@@ -491,24 +496,27 @@ const WalletView = ({
                     initial={{ opacity: 0, y: 10, scale: 0.95 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                    className="absolute right-0 top-full mt-2 w-40 bg-[#1a102a] border border-white/10 rounded-2xl shadow-2xl z-50 p-2 space-y-1"
+                    role="group"
+                    aria-label={label('Transaction type')}
+                    className="absolute end-0 top-full mt-2 w-40 max-w-[calc(100vw-5rem)] bg-[#1a102a] border border-white/10 rounded-2xl shadow-2xl z-50 p-2 space-y-1"
                   >
-                    {[
+                    {([
                       { id: 'ALL', label: 'All Types' },
                       { id: 'INCOME', label: 'Income' },
                       { id: 'EXPENSE', label: 'Expenses' }
-                    ].map(type => (
+                    ] as const).map(type => (
                       <button
                         key={type.id}
+                        aria-pressed={typeFilter === type.id}
                         onClick={() => {
-                          setTypeFilter(type.id as any);
+                          setTypeFilter(type.id);
                           setShowTypeMenu(false);
                         }}
-                        className={`min-h-11 w-full px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest text-start transition-all ${
+                        className={`min-h-11 w-full px-4 py-2.5 rounded-xl text-sm font-semibold text-start transition-all ${
                           typeFilter === type.id ? 'bg-purple-600 text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'
                         }`}
                       >
-                        {type.label}
+                        {label(type.label)}
                       </button>
                     ))}
                   </motion.div>
@@ -518,6 +526,8 @@ const WalletView = ({
 
             <div className="relative">
               <button
+                aria-label={label('Date Range')}
+                aria-expanded={showDatePicker}
                 onClick={() => {
                   setShowDatePicker(!showDatePicker);
                   setShowTypeMenu(false);
@@ -533,42 +543,46 @@ const WalletView = ({
                     initial={{ opacity: 0, y: 10, scale: 0.95 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                    className="absolute right-0 top-full mt-2 w-56 bg-[#1a102a] border border-white/10 rounded-2xl shadow-2xl z-50 p-4 space-y-4"
+                    role="group"
+                    aria-label={label('Date Range')}
+                    className="absolute end-0 top-full mt-2 w-64 max-w-[calc(100vw-2rem)] bg-[#1a102a] border border-white/10 rounded-2xl shadow-2xl z-50 p-4 space-y-4"
                   >
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-[10px] font-black text-white uppercase tracking-widest">Date Range</span>
+                    <span className="text-sm font-semibold text-white">{label('Date Range')}</span>
                   </div>
                   <div className="space-y-3">
                     <div className="space-y-1.5">
-                      <label className="text-[8px] font-black text-gray-500 uppercase tracking-widest">Start Date</label>
+                      <label htmlFor="wallet-start-date" className="text-xs font-medium text-gray-400">{label('Start Date')}</label>
                       <button
-                        onClick={() => onOpenDatePicker('WALLET_START', startDate, 'Start Date')}
-                        className="min-h-11 w-full bg-[#0f071a] border border-white/10 rounded-lg px-3 py-2 text-[10px] text-white text-start font-bold"
+                        id="wallet-start-date"
+                        onClick={() => onOpenDatePicker('WALLET_START', startDate, label('Start Date'))}
+                        className="min-h-11 w-full bg-[#0f071a] border border-white/10 rounded-lg px-3 py-2 text-sm text-white text-start font-medium"
                       >
-                        {startDate || 'Select Date'}
+                        {dateLabel(startDate)}
                       </button>
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-[8px] font-black text-gray-500 uppercase tracking-widest">End Date</label>
+                      <label htmlFor="wallet-end-date" className="text-xs font-medium text-gray-400">{label('End Date')}</label>
                       <button
-                        onClick={() => onOpenDatePicker('WALLET_END', endDate, 'End Date')}
-                        className="min-h-11 w-full bg-[#0f071a] border border-white/10 rounded-lg px-3 py-2 text-[10px] text-white text-start font-bold"
+                        id="wallet-end-date"
+                        onClick={() => onOpenDatePicker('WALLET_END', endDate, label('End Date'))}
+                        className="min-h-11 w-full bg-[#0f071a] border border-white/10 rounded-lg px-3 py-2 text-sm text-white text-start font-medium"
                       >
-                        {endDate || 'Select Date'}
+                        {dateLabel(endDate)}
                       </button>
                     </div>
                     <div className="flex gap-2">
                       <button
                         onClick={onResetDates}
-                        className="min-h-11 flex-1 py-2 bg-white/5 border border-white/10 rounded-xl text-[10px] font-black text-purple-400 uppercase tracking-widest hover:bg-white/10 transition-all"
+                        className="min-h-11 flex-1 px-2 py-2 bg-white/5 border border-white/10 rounded-xl text-xs font-semibold text-purple-400 hover:bg-white/10 transition-all"
                       >
-                        Reset
+                        {label('Reset')}
                       </button>
                       <button
                         onClick={() => setShowDatePicker(false)}
-                        className="min-h-11 flex-1 py-2 bg-purple-600 rounded-xl text-[10px] font-black text-white uppercase tracking-widest shadow-lg active:scale-95 transition-all"
+                        className="min-h-11 flex-1 py-2 bg-purple-600 rounded-xl text-sm font-semibold text-white shadow-lg active:scale-95 transition-all"
                       >
-                        Apply
+                        {label('Apply')}
                       </button>
                     </div>
                   </div>
@@ -589,13 +603,13 @@ const WalletView = ({
                   onClick={() => setWalletTab('COINS')}
                   className={`flex-1 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${walletTab === 'COINS' ? 'bg-purple-600 text-white shadow-lg shadow-purple-500/20' : 'text-gray-500 hover:text-gray-300'}`}
                 >
-                  Coins
+                  {label('Coins')}
                 </button>
                 <button
                   onClick={() => setWalletTab('DIAMONDS')}
                   className={`flex-1 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${walletTab === 'DIAMONDS' ? 'bg-purple-600 text-white shadow-lg shadow-purple-500/20' : 'text-gray-500 hover:text-gray-300'}`}
                 >
-                  Diamonds
+                  {label('Diamonds')}
                 </button>
               </div>
             )}
@@ -653,7 +667,7 @@ const WalletView = ({
                     <Gem className="w-8 h-8 text-purple-400" />
                   </div>
                   <div className="text-center">
-                    <div className="text-gray-400 text-sm font-bold uppercase tracking-widest mb-1">Diamond Balance</div>
+                    <div className="text-gray-400 text-sm font-bold uppercase tracking-widest mb-1">{label('Diamond Balance')}</div>
                     <div className="flex items-center justify-center gap-2">
                       <span className="text-5xl font-black text-white tracking-tighter">{userDiamonds}</span>
                       <Gem className="w-6 h-6 text-purple-400" />
@@ -666,29 +680,29 @@ const WalletView = ({
                       className="flex-1 py-4 bg-white/5 border border-white/10 rounded-2xl font-black text-purple-400 text-[10px] uppercase tracking-widest hover:bg-white/10 active:scale-95 transition-all flex items-center justify-center gap-2"
                     >
                       <Zap className="w-3.5 h-3.5" />
-                      Exchange
+                      {label('Exchange')}
                     </button>
                     <button
                       onClick={onWithdraw}
                       className="flex-1 py-4 bg-purple-600 rounded-2xl font-black text-white text-[10px] uppercase tracking-widest shadow-lg shadow-purple-500/20 active:scale-95 transition-all flex items-center justify-center gap-2"
                     >
                       <ArrowDownToLine className="w-3.5 h-3.5" />
-                      Withdraw
+                      {label('Withdraw')}
                     </button>
                   </div>
                 </GlassCard>
 
                 {/* Earning Info */}
                 <div className="space-y-4">
-                  <p className="text-gray-400 text-xs font-black uppercase tracking-widest px-2">Earning Tips</p>
+                  <p className="text-gray-400 text-xs font-black uppercase tracking-widest px-2">{label('Earning Tips')}</p>
                   <GlassCard className="p-6 space-y-4">
                     <div className="flex items-start gap-4">
                       <div className="w-10 h-10 rounded-xl bg-purple-500/10 flex items-center justify-center text-purple-400 shrink-0">
                         <Zap className="w-5 h-5" />
                       </div>
                       <div>
-                        <p className="font-bold text-white text-sm">Complete Orders</p>
-                        <p className="text-xs text-gray-500">Earn diamonds by providing high-quality services to your customers.</p>
+                        <p className="font-bold text-white text-sm">{label('Complete Orders')}</p>
+                        <p className="text-xs text-gray-500">{label('Earn diamonds by providing high-quality services to your customers.')}</p>
                       </div>
                     </div>
                     <div className="flex items-start gap-4">
@@ -696,8 +710,8 @@ const WalletView = ({
                         <Smile className="w-5 h-5" />
                       </div>
                       <div>
-                        <p className="font-bold text-white text-sm">Gifting unavailable</p>
-                        <p className="text-xs text-gray-500">No gift purchases or gift income are supported in this version.</p>
+                        <p className="font-bold text-white text-sm">{label('Gifting unavailable')}</p>
+                        <p className="text-xs text-gray-500">{label('No gift purchases or gift income are supported in this version.')}</p>
                       </div>
                     </div>
                   </GlassCard>
@@ -714,13 +728,13 @@ const WalletView = ({
                   onClick={() => setWalletTab('COINS')}
                   className={`flex-1 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${walletTab === 'COINS' ? 'bg-purple-600 text-white shadow-lg' : 'text-gray-500'}`}
                 >
-                  Coins
+                  {label('Coins')}
                 </button>
                 <button
                   onClick={() => setWalletTab('DIAMONDS')}
                   className={`flex-1 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${walletTab === 'DIAMONDS' ? 'bg-purple-600 text-white shadow-lg' : 'text-gray-500'}`}
                 >
-                  Diamonds
+                  {label('Diamonds')}
                 </button>
               </div>
             )}
@@ -741,18 +755,24 @@ const WalletView = ({
                       </div>
                       <div>
                         <div className="text-white font-bold text-sm">{
-                          tx.type === 'ORDER_PAY' ? (locale === 'ar' ? 'دفع الطلب' : 'Order payment')
-                            : tx.type === 'ORDER_RELEASE' ? (locale === 'ar' ? 'استرداد بعد النزاع' : 'Dispute refund')
-                            : tx.description
+                          tx.type === 'ORDER_PAY' ? label('Order payment')
+                            : tx.type === 'ORDER_RELEASE' ? label('Dispute refund')
+                            : tx.type === 'ADMIN_ADJUST' ? label('Wallet adjustment')
+                            : label(tx.description)
                         }</div>
+                        {tx.type === 'ADMIN_ADJUST' && (
+                          <div dir="auto" className="text-gray-400 text-xs">
+                            {tx.description.replace(/^\[后台调账\]\s*/, '')}
+                          </div>
+                        )}
                         <div className="text-gray-500 text-[10px] font-medium">
-                          {new Date(tx.timestamp).toLocaleString()}
+                          <time dateTime={new Date(tx.timestamp).toISOString()}>{new Date(tx.timestamp).toLocaleString(locale)}</time>
                         </div>
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5">
                       <span className={`font-bold ${tx.amount > 0 ? 'text-purple-500' : 'text-red-500'}`}>
-                        {tx.amount > 0 ? '+' : ''}{tx.amount}
+                        <bdi>{tx.amount > 0 ? '+' : ''}{tx.amount}</bdi>
                       </span>
                       {walletTab === 'COINS' ? <CoinIcon className="w-3 h-3" /> : <Gem className="w-3.5 h-3.5 text-purple-400" />}
                     </div>
@@ -761,7 +781,7 @@ const WalletView = ({
               ) : (
                 <div className="py-20 flex flex-col items-center justify-center text-gray-600 gap-4">
                   <History className="w-12 h-12 opacity-20" />
-                  <p className="font-bold">No transactions found</p>
+                  <p className="font-bold">{label('No transactions found')}</p>
                 </div>
               )}
             </div>
@@ -880,7 +900,7 @@ const DatePickerModal = ({
                         isSelected ? 'text-white text-xl font-black' : 'text-gray-600 text-sm font-bold'
                       }`}
                     >
-                      {new Date(2000, i).toLocaleString(language === 'Arabic' ? 'ar-SA' : 'en-US', { month: 'short' })}
+                      {new Date(2000, i).toLocaleString(language === 'Arabic' ? 'ar-SA' : 'en-US', { month: 'short', calendar: 'gregory' })}
                     </div>
                   );
                 })}
@@ -1561,7 +1581,7 @@ function CommunityPostMeta({ timestamp, gameName, editedAt, language }: {
 }
 
 export default function OriginalPresentation() {
- const { pageDirection, authUser, authToken, isAuthenticated, openAuthModal, handleLogout, myCompanion, toastMessage, currentView, wallet, transactions, rechargePackages, isRecharging, isRecording, setIsRecording, recordingTime, setRecordingTime, cacheSize, setCacheSize, handleRecharge, selectedCategory, setSelectedCategory, searchQuery, selectedGame, setSelectedGame, selectedServiceCategory, setSelectedServiceCategory, applicationDetails, setApplicationDetails, selectedEPal, selectedPost, showGiftPanel, setShowGiftPanel, selectedGiftId, setSelectedGiftId, giftQuantity, setGiftQuantity, showQuantitySelector, setShowQuantitySelector, userDiamonds, withdrawAmount, setWithdrawAmount, userRole, playerApplicationStatus, setPlayerApplicationStatus, playerApplicationStep, setPlayerApplicationStep, playerApplicationData, setPlayerApplicationData, applyGameSearchQuery, setApplyGameSearchQuery, showApplySelectionModal, setShowApplySelectionModal, showGameSelectorModal, setShowGameSelectorModal, favorites, playingEPalId, activeServiceId, setActiveServiceId, selectedVariant, setSelectedVariant, orderQuantity, setOrderQuantity, availableCoupons, selectedCoupon, setSelectedCoupon, showCouponModal, setShowCouponModal, showServiceTypeModal, setShowServiceTypeModal, profileTab, setProfileTab, selectedPlaylinkId, setSelectedPlaylinkId, showPlaylinkModal, setShowPlaylinkModal, showUnfollowModal, setShowUnfollowModal, epalToUnfollow, showServiceDetails, setShowServiceDetails, reviewSortOrder, setReviewSortOrder, selectedReviewTag, setSelectedReviewTag, selectedRatingFilter, setSelectedRatingFilter, showReviewFilterModal, setShowReviewFilterModal, imTab, setImTab, imSearchQuery, selectedApplyGameCategory, setSelectedApplyGameCategory, epalSortBy, setEpalSortBy, epalFilters, setEpalFilters, showEpalFilterModal, setShowEpalFilterModal, showRankSelectorModal, setShowRankSelectorModal, showServerSelectorModal, setShowServerSelectorModal, showPlatformSelectorModal, setShowPlatformSelectorModal, chatSessions, imOrders, setImOrders, showOngoingOrderWarning, setShowOngoingOrderWarning, currentMessages, setCurrentMessages, messageInput, setMessageInput, selectedOrder, setSelectedOrder, showOrderDetailModal, setShowOrderDetailModal, showImServiceCards, setShowImServiceCards, showReviewModal, setShowReviewModal, reviewRating, setReviewRating, reviewTags, setReviewTags, reviewFeedback, setReviewFeedback, orderTab, setOrderTab, userStatus, setUserStatus, showStatusModal, setShowStatusModal, viewHistory, contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch, fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults, copied, followedEPals, followersOfMe, mutualFollowers, filteredPosts, communityStatus, postStatus, setCommunityRefresh, setPostRefresh, publishCommunityPost, likeCommunityPost, likeCommunityComment, commentOnCommunityPost, toggleFollow, confirmUnfollow, copyToClipboard, legendEPals, navigateTo, handleBack, toggleFavorite, handlePlayToggle, groupedGames, EPALS, GAMES, POSTS, selectedLanguage, setSelectedLanguage, userProfile, setUserProfile, diamondTransactions, playerServices, setPlayerServices, myPlaylinks, setMyPlaylinks, notifications, setNotifications, playerRanking, getLevelBenefits, handleExchangeDiamonds, handleWithdrawDiamonds, handleStartBind, handleSendCode, handleVerifyBind, handleUnbind, handleUpdatePassword, handleBlockUser, handleReportSubmit, processWeeklyUpdate, isInteractionBlocked, unavailable, blockedUsers, blockedAccounts, relationshipStatus, retryRelationships, newEPals, submitApplication, relationProfile, openCommunityProfile, profilesForContacts, changeRelationship, pendingRelations, profilePosts, communityCommentFocus } = useOriginalBridge();
+ const { pageDirection, authUser, authToken, isAuthenticated, openAuthModal, handleLogout, myCompanion, toastMessage, currentView, wallet, transactions, rechargePackages, isRecharging, isRecording, setIsRecording, recordingTime, setRecordingTime, cacheSize, setCacheSize, handleRecharge, selectedCategory, setSelectedCategory, searchQuery, selectedGame, setSelectedGame, selectedServiceCategory, setSelectedServiceCategory, applicationDetails, setApplicationDetails, selectedEPal, selectedPost, showGiftPanel, setShowGiftPanel, selectedGiftId, setSelectedGiftId, giftQuantity, setGiftQuantity, showQuantitySelector, setShowQuantitySelector, userDiamonds, withdrawAmount, setWithdrawAmount, userRole, playerApplicationStatus, setPlayerApplicationStatus, playerApplicationStep, setPlayerApplicationStep, playerApplicationData, setPlayerApplicationData, applyGameSearchQuery, setApplyGameSearchQuery, showApplySelectionModal, setShowApplySelectionModal, showGameSelectorModal, setShowGameSelectorModal, favorites, playingEPalId, activeServiceId, setActiveServiceId, selectedVariant, setSelectedVariant, orderQuantity, setOrderQuantity, availableCoupons, selectedCoupon, setSelectedCoupon, showCouponModal, setShowCouponModal, showServiceTypeModal, setShowServiceTypeModal, profileTab, setProfileTab, selectedPlaylinkId, setSelectedPlaylinkId, showPlaylinkModal, setShowPlaylinkModal, showUnfollowModal, setShowUnfollowModal, epalToUnfollow, showServiceDetails, setShowServiceDetails, reviewSortOrder, setReviewSortOrder, selectedReviewTag, setSelectedReviewTag, selectedRatingFilter, setSelectedRatingFilter, showReviewFilterModal, setShowReviewFilterModal, imTab, setImTab, imSearchQuery, selectedApplyGameCategory, setSelectedApplyGameCategory, epalSortBy, setEpalSortBy, epalFilters, setEpalFilters, showEpalFilterModal, setShowEpalFilterModal, showRankSelectorModal, setShowRankSelectorModal, showServerSelectorModal, setShowServerSelectorModal, showPlatformSelectorModal, setShowPlatformSelectorModal, chatSessions, imOrders, setImOrders, showOngoingOrderWarning, setShowOngoingOrderWarning, currentMessages, setCurrentMessages, messageInput, setMessageInput, selectedOrder, setSelectedOrder, showOrderDetailModal, setShowOrderDetailModal, showImServiceCards, setShowImServiceCards, showReviewModal, setShowReviewModal, reviewRating, setReviewRating, reviewTags, setReviewTags, reviewFeedback, setReviewFeedback, orderTab, setOrderTab, userStatus, setUserStatus, showStatusModal, setShowStatusModal, viewHistory, contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch, fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults, copied, followedEPals, followersOfMe, mutualFollowers, filteredPosts, communityStatus, postStatus, setCommunityRefresh, setPostRefresh, publishCommunityPost, likeCommunityPost, likeCommunityComment, commentOnCommunityPost, toggleFollow, confirmUnfollow, copyToClipboard, legendEPals, navigateTo, handleBack, toggleFavorite, handlePlayToggle, groupedGames, EPALS, GAMES, POSTS, selectedLanguage, setSelectedLanguage, userProfile, setUserProfile, playerServices, setPlayerServices, myPlaylinks, setMyPlaylinks, notifications, setNotifications, playerRanking, getLevelBenefits, handleExchangeDiamonds, handleWithdrawDiamonds, handleStartBind, handleSendCode, handleVerifyBind, handleUnbind, handleUpdatePassword, handleBlockUser, handleReportSubmit, processWeeklyUpdate, isInteractionBlocked, unavailable, blockedUsers, blockedAccounts, relationshipStatus, retryRelationships, newEPals, submitApplication, relationProfile, openCommunityProfile, profilesForContacts, changeRelationship, pendingRelations, profilePosts, communityCommentFocus } = useOriginalBridge();
  const relationshipLabels = relationshipCopy(selectedLanguage === 'Arabic');
  const notificationLabels = selectedLanguage === 'Arabic'
    ? { ORDER: 'الطلبات', SOCIAL: 'التفاعلات', SYSTEM: 'النظام' }
@@ -3431,7 +3451,7 @@ return (
                             <BarChart3 className="w-6 h-6" />
                           </div>
                           <div className="text-start">
-                            <p className="font-bold text-white">Player Center</p>
+                            <p className="font-bold text-white"><SourceLabel text="Player Center" /></p>
                           </div>
                         </div>
                         <ChevronRight className="w-5 h-5 text-purple-400 group-hover:translate-x-1 transition-transform" />
@@ -5508,7 +5528,6 @@ return (
                 onBack={handleBack}
                 userRole={userRole}
                 userDiamonds={userDiamonds}
-                diamondTransactions={diamondTransactions}
                 onWithdraw={() => navigateTo('WITHDRAW')}
                 onExchange={() => navigateTo('EXCHANGE_DIAMONDS')}
                 onOpenDatePicker={(id, val, title) => setDatePickerTarget({ id, value: val, title })}
