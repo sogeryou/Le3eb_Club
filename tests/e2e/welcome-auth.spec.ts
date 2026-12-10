@@ -6,7 +6,7 @@ import { latestBirthDate } from '../../shared/registration';
 import { LOCAL_SEED_ACCOUNTS, LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
 import { BUSINESS_TOKEN_KEY } from '../../client/router/routes';
 
-test.use({ channel: 'chrome', viewport: { width: 390, height: 844 } });
+test.use({ viewport: { width: 390, height: 844 } });
 test('welcomes signed-out users, sends returning users to Discover, and completes registration', async ({ browser }) => {
   test.setTimeout(45000);
   const app = await isolatedApp();

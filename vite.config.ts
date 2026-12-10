@@ -7,6 +7,10 @@ const repoRoot = __dirname;
 
 export default defineConfig({
   root: path.join(repoRoot, 'client'),
+  // Disposable test servers share node_modules through a symlink. Each sets its
+  // own cache so parallel servers do not rebuild one shared dependency cache
+  // under each other (with HMR off, the page then never finishes loading).
+  cacheDir: process.env.VITE_CACHE_DIR || undefined,
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {

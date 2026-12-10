@@ -3,8 +3,6 @@ import { BUSINESS_TOKEN_KEY } from '../../client/router/routes';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
 import { isolatedApp } from '../helpers/isolatedApp';
 
-test.use({ channel: 'chrome' });
-
 test('edits the personal homepage, manages Playlinks and hides Album for owners and visitors', async ({ page, browser }) => {
   const app = await isolatedApp();
   const visitorContext = await browser.newContext({ viewport: { width: 320, height: 709 } });

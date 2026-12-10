@@ -3,6 +3,9 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 60_000,
+  // Use Playwright's bundled Chromium, not channel: 'chrome'. Branded Chrome starts
+  // crashpad and GoogleUpdater, which outlive the browser while holding its
+  // stderr pipe, so the worker waits 5 minutes at shutdown and the run fails.
   // CI runners start cold: the first disposable app pays tsx/Vite warm-up and
   // can exceed the per-test timeout under parallel load. One worker plus one
   // retry keeps the gate stable; a retried pass is still reported as flaky.
