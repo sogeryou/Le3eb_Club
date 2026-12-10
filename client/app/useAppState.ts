@@ -19,7 +19,7 @@ import { viewRequiresAuth } from '../router/guards';
 import { useUiStore } from '../stores/uiStore';
 import { resolveOrderContext } from '../lib/resolveOrderContext';
 
-function createEmptyApplicationDraft() {
+export function createEmptyApplicationDraft() {
   return {
     gameId: '',
     rank: '',

@@ -14,7 +14,7 @@ export function HomeBanners({ refreshKey }: { refreshKey: number }) {
   const [index, setIndex] = useState(0);
   const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(new Set());
   const track = useRef<HTMLDivElement>(null);
-  const pending = useRef<AbortController>();
+  const pending = useRef<AbortController>(undefined);
 
   useEffect(() => {
     const controller = new AbortController();
