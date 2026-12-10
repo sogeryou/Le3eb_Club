@@ -3,6 +3,8 @@ import { snapshotSchema, collectionModels } from './pg-snapshot-schema.js';
 
 /** Synthetic only: fills every persisted field, including optional nested data. */
 function sample(schema: z.ZodTypeAny, key = ''): unknown {
+  if (schema instanceof z.ZodDefault) return sample(schema.removeDefault(), key);
+  if (schema instanceof z.ZodNull) return null;
   if (schema instanceof z.ZodOptional) return sample(schema.unwrap(), key);
   if (schema instanceof z.ZodLiteral) return schema.value;
   if (schema instanceof z.ZodUnion) return sample(schema.options[0], key);
@@ -18,6 +20,7 @@ function sample(schema: z.ZodTypeAny, key = ''): unknown {
 
 export function syntheticSnapshot() {
   const state = sample(snapshotSchema) as Record<string, unknown>;
+  state.schemaVersion = 12;
   state.localSeedOnly = true;
   // A real conversation has two distinct participants; both belong to this snapshot.
   const users = state.users as Record<string, unknown>[];

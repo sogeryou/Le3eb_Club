@@ -1,3 +1,4 @@
+import { frozenCoinsFor } from '../domain/orderFunding.js';
 import type express from 'express';
 import type { RechargeOrder } from '../../shared/types.js';
 import type { AppContext } from '../app/context.js';
@@ -162,12 +163,24 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
 
   app.get('/api/wallet/balance', authMiddleware, (req, res) => {
     const userId = (req as any).authUserId as string;
-    res.json(getWallet(userId));
+    res.json({ ...getWallet(userId), frozenCoins: frozenCoinsFor(ctx.orders, userId) });
   });
 
   app.get('/api/wallet/transactions', authMiddleware, (req, res) => {
     const userId = (req as any).authUserId as string;
-    const txs = walletTransactions.filter(t => t.userId === userId);
+    const disputeRefunds = new Set(ctx.orders.filter(order =>
+      order.userId === userId &&
+      order.status === 'CANCELLED' &&
+      order.cancellationReason === 'ADMIN_CANCELLED' &&
+      (order.serviceDisputedAt !== undefined || order.startException || order.disputeReason),
+    ).map(order => order.id));
+    const txs = walletTransactions.filter(entry => {
+      if (entry.userId !== userId || entry.type === 'ORDER_HOLD') return false;
+      if (entry.type === 'ORDER_RELEASE') {
+        return entry.amount > 0 && !!entry.referenceId && disputeRefunds.has(entry.referenceId);
+      }
+      return entry.type !== 'ORDER_PAY' || entry.amount < 0;
+    });
     res.json(txs);
   });
 
@@ -184,6 +197,17 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
     if (!['USER', 'ORDER', 'COMPANION'].includes(targetType)) {
       return sendError(res, 400, 'REPORT_TARGET_TYPE_INVALID', 'Invalid targetType');
     }
+    if (targetType === 'USER') {
+      if (typeof targetId !== 'string' || targetId === reporterUserId || !ctx.social.visible(reporterUserId, targetId)) {
+        return sendError(res, 404, 'REPORT_TARGET_UNAVAILABLE', 'This account is unavailable');
+      }
+      if (typeof reason !== 'string' || !reason.trim() || reason.length > 1000) {
+        return sendError(res, 400, 'REPORT_REASON_INVALID', 'Provide a valid report reason');
+      }
+      const prior = moderationReports.find(report => report.reporterUserId === reporterUserId &&
+        report.targetType === 'USER' && report.targetId === targetId && report.status === 'PENDING');
+      if (prior) return res.json(prior);
+    }
     const rep: ModerationReport = {
       id: `rep_${Math.random().toString(36).slice(2, 10)}`,
       reporterUserId,
@@ -194,7 +218,8 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
       createdAt: Date.now()
     };
     moderationReports.unshift(rep);
-    persistState();
+    try { persistState(); }
+    catch (error) { moderationReports.shift(); throw error; }
     res.status(201).json(rep);
   });
 

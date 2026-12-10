@@ -1,5 +1,7 @@
 # Postgres 第一阶段验收
 
+> 本文为 d6faf15 的历史记录；当前 main 同步、Draft PR 与真实快照阻塞状态见 [后续验收报告](postgres-phase-1-followup.md)。历史 seed／synthetic 结果不代表真实数据验收。
+
 工作区：`/Users/soger/orca/workspaces/Le3eb_Club/postgres-phase-1`。分支：`sogeryou/postgres-phase-1`，起点 `0e57b512427ed614a873919515374b49e7d95984`。仅本地提交，无 push、无 PR。
 
 ## 实现与边界

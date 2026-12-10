@@ -1,4 +1,4 @@
-// Schema v11 mirror. Epoch timestamps remain numeric milliseconds. Nested snapshots remain JSON.
+// Schema v11/v12 mirror. Epoch timestamps remain numeric milliseconds. Nested snapshots remain JSON.
 generator client {
   provider = "prisma-client-js"
 }
@@ -6,6 +6,19 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+enum RelationshipType {
+  FOLLOW
+  BLOCK
+}
+
+enum SocialNotificationKind {
+  FOLLOW
+  POST_LIKE
+  COMMENT
+  REPLY
+  COMMENT_LIKE
 }
 
 enum RechargeOrderPaymentMethod {
@@ -23,6 +36,8 @@ enum RechargeOrderStatus {
 
 enum WalletTransactionType {
   RECHARGE
+  ORDER_HOLD
+  ORDER_RELEASE
   ORDER_PAY
   REFUND
   ADMIN_ADJUST
@@ -30,6 +45,10 @@ enum WalletTransactionType {
   WITHDRAW
   INCOME
   GIFT_PAY
+}
+
+enum WalletTransactionBalanceSource {
+  frozen
 }
 
 enum UserRole {
@@ -74,9 +93,31 @@ enum OrderStatus {
   CREATED
   ACCEPTED
   IN_SERVICE
+  AWAITING_COMPLETION
   COMPLETED
   CANCELLED
   DISPUTED
+}
+
+enum OrderStartTimedOutFor {
+  companion
+  buyer
+  both
+}
+
+enum OrderFundingStatus {
+  HELD
+  SPENT
+  RELEASED
+}
+
+enum OrderCancellationReason {
+  REJECTED
+  CANCELLED
+  ACCEPT_TIMEOUT
+  START_TIMEOUT
+  COMPANION_STOPPED
+  ADMIN_CANCELLED
 }
 
 enum ReviewStatus {
@@ -112,6 +153,7 @@ enum AuditLogTargetType {
   user
   withdrawal
   report
+  banner
 }
 
 enum WithdrawalRequestStatus {
@@ -124,6 +166,8 @@ enum ModerationReportTargetType {
   USER
   ORDER
   COMPANION
+  COMMUNITY_POST
+  COMMUNITY_COMMENT
 }
 
 enum ModerationReportStatus {
@@ -155,10 +199,52 @@ enum CompanionExposureLogEventType {
   detail
 }
 
+enum CompanionExposureLogSurface {
+  home
+}
+
+enum CompanionExposureLogAction {
+  profile
+  book
+}
+
 enum SupportTicketStatus {
   OPEN
   RESOLVED
   ASSIGNED
+}
+
+model CommunityPost {
+  id         String  @id
+  clientId   String
+  userId     String
+  content    String
+  gameId     String?
+  timestamp  Float
+  editedAt   Float?
+  deletedAt  Float?
+  imageMimes Json
+  likedBy    Json
+  comments   Json
+}
+
+model Relationship {
+  id        String           @id
+  actorId   String
+  userId    String
+  type      RelationshipType
+  createdAt Float
+}
+
+model SocialNotification {
+  id          String                 @id
+  actorId     String
+  recipientId String
+  kind        SocialNotificationKind
+  timestamp   Float
+  readAt      Float?
+  postId      String?
+  commentId   String?
 }
 
 model Conversation {
@@ -167,6 +253,19 @@ model Conversation {
   messages     Json
   readThrough  Json
   createdAt    Float
+}
+
+model HomeBanner {
+  id        String  @id
+  published Boolean
+  revision  Float
+  title     String
+  order     Float
+  target    Json
+  startsAt  Float?
+  endsAt    Float?
+  imageKey  String
+  mime      String
 }
 
 model RechargeOrder {
@@ -191,21 +290,23 @@ model RechargeOrder {
 }
 
 model Wallet {
-  userId      String  @id
-  balance     Decimal @db.Decimal(30, 12)
+  userId      String   @id
+  balance     Decimal  @db.Decimal(30, 12)
+  frozenCoins Decimal? @db.Decimal(30, 12)
   lastUpdated Float
-  user        User    @relation("WalletuserId", fields: [userId], references: [id], onDelete: Restrict)
+  user        User     @relation("WalletuserId", fields: [userId], references: [id], onDelete: Restrict)
 }
 
 model WalletTransaction {
-  id           String                @id
-  userId       String?
-  type         WalletTransactionType
-  amount       Decimal               @db.Decimal(30, 12)
-  balanceAfter Decimal?              @db.Decimal(30, 12)
-  referenceId  String?
-  timestamp    Float
-  description  String
+  id            String                          @id
+  userId        String?
+  type          WalletTransactionType
+  amount        Decimal                         @db.Decimal(30, 12)
+  balanceSource WalletTransactionBalanceSource?
+  balanceAfter  Decimal?                        @db.Decimal(30, 12)
+  referenceId   String?
+  timestamp     Float
+  description   String
 }
 
 model DiamondWallet {
@@ -237,6 +338,8 @@ model User {
   phone              String?
   country            String?
   birthDate          String?
+  profileBio         String?
+  playlinks          Json?
   googleSubject      String?                @unique
   emailVerifiedAt    Float?
   lastLoginAt        Float?
@@ -288,28 +391,43 @@ model Companion {
 }
 
 model Order {
-  id                 String        @id
-  userId             String
-  companionId        String
-  serviceName        String
-  quantity           Float
-  unitPrice          Decimal       @db.Decimal(30, 12)
-  totalPrice         Decimal       @db.Decimal(30, 12)
-  moneyPolicy        Json?
-  settlementDiamonds Decimal?      @db.Decimal(30, 12)
-  status             OrderStatus
-  createdAt          Float
-  acceptedAt         Float?
-  startedAt          Float?
-  completedAt        Float?
-  cancelledAt        Float?
-  disputeReason      String?
-  settlementDone     Boolean?
-  updatedAt          Float?
-  user               User          @relation("OrderuserId", fields: [userId], references: [id], onDelete: Restrict)
-  companion          Companion     @relation("OrdercompanionId", fields: [companionId], references: [id], onDelete: Restrict)
-  review             Review?       @relation("RevieworderId")
-  couponGrants       CouponGrant[] @relation("CouponGrantorderId")
+  id                        String                   @id
+  userId                    String
+  companionId               String
+  serviceName               String
+  gameName                  String?
+  serviceUnit               String?
+  quantity                  Float
+  unitPrice                 Decimal                  @db.Decimal(30, 12)
+  totalPrice                Decimal                  @db.Decimal(30, 12)
+  moneyPolicy               Json?
+  settlementDiamonds        Decimal?                 @db.Decimal(30, 12)
+  status                    OrderStatus
+  createdAt                 Float
+  acceptedAt                Float?
+  startBy                   Float?
+  buyerStartConfirmedAt     Float?
+  companionStartConfirmedAt Float?
+  startTimedOutFor          OrderStartTimedOutFor?
+  startException            Json?
+  startedAt                 Float?
+  completedAt               Float?
+  cancelledAt               Float?
+  disputeReason             String?
+  serviceDisputedAt         Float?
+  disputeAttachments        Json?
+  completionProof           Json?
+  settlementDone            Boolean?
+  fundingStatus             OrderFundingStatus?
+  acceptBy                  Float?
+  cancellationReason        OrderCancellationReason?
+  createRequestId           String?
+  createRequestSignature    String?
+  updatedAt                 Float?
+  user                      User                     @relation("OrderuserId", fields: [userId], references: [id], onDelete: Restrict)
+  companion                 Companion                @relation("OrdercompanionId", fields: [companionId], references: [id], onDelete: Restrict)
+  review                    Review?                  @relation("RevieworderId")
+  couponGrants              CouponGrant[]            @relation("CouponGrantorderId")
 
   @@index([userId])
   @@index([companionId])
@@ -433,6 +551,9 @@ model CompanionExposureLog {
   companionId String
   viewerId    String?
   eventType   CompanionExposureLogEventType
+  surface     CompanionExposureLogSurface?
+  position    Float?
+  action      CompanionExposureLogAction?
   createdAt   Float
 }
 

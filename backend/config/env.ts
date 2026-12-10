@@ -4,6 +4,10 @@ const RawEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   STAGING_MODE: z.enum(['true', 'false']).default('false'),
   STAGING_ACCESS_PASSWORD: z.string().optional(),
+  // 'false' serves only the API (no Vite dev server or static client). Used by API-only test servers.
+  SERVE_CLIENT: z.enum(['true', 'false']).default('true'),
+  // Requests per minute per client IP. Browser tests raise it: the Vite dev server serves ~140 modules per page load.
+  RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(600),
   PORT: z.coerce.number().default(3000),
   DATABASE_URL: z.string().optional(),
   REDIS_URL: z.string().optional(),
@@ -28,6 +32,9 @@ const RawEnvSchema = z.object({
   SETTLEMENT_TZ: z.string().default('Asia/Riyadh'),
   LOG_LEVEL: z.string().default('info'),
   STORAGE_BACKEND: z.enum(['json', 'postgres', 'auto']).default('auto'),
+  // Read directly by state/jsonState.ts at import time; listed here so it is validated and documented.
+  STORAGE_DATA_DIR: z.string().min(1).optional(),
+  STORAGE_SNAPSHOT_KEEP: z.coerce.number().int().min(1).default(14),
 });
 
 export type AppEnv = z.infer<typeof RawEnvSchema>;

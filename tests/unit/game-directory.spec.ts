@@ -35,3 +35,18 @@ describe('shared real game directory', () => {
     expect(rows.find(g => g.id === 'roblox')?.onlineCompanions).toBe(0);
   });
 });
+
+describe('game page companion matching', () => {
+  it('matches by catalog game, not by the first word of the name', async () => {
+    const { playsGame } = await import('../../client/app/companionDiscovery');
+    const fc = GAME_CATALOG.find(g => g.id === 'fc')!;
+    const lol = GAME_CATALOG.find(g => g.id === 'lol')!;
+    // "ea" (first word of "EA Sports FC") is inside "League of Legends".
+    expect(playsGame('League of Legends', fc)).toBe(false);
+    expect(playsGame('League of Legends', lol)).toBe(true);
+    expect(playsGame('EA Sports FC / FC Mobile', fc)).toBe(true);
+    expect(playsGame('EA FC', fc)).toBe(true);
+    expect(playsGame('Open World', fc)).toBe(false);
+    expect(playsGame('PUBG Mobile', undefined)).toBe(false);
+  });
+});

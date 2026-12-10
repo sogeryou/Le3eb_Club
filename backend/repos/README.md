@@ -1,5 +1,5 @@
 # Repository layer
 
-`IWalletRepo` / Prisma implementations are **deferred** until `DATABASE_URL` points to a real Postgres instance.
+The running API uses JSON storage. Prisma is migration groundwork; setting `DATABASE_URL` alone does not change the business data store.
 
-Runtime continues to use `backend/data/storage.json` (schema v11). Use `scripts/migrate-json-to-pg.ts` only after Postgres is provisioned.
+Runtime continues to use `backend/data/storage.json` (schema v12). Use `scripts/migrate-json-to-pg.ts` only after Postgres is provisioned.

@@ -1,13 +1,13 @@
-import { expect, test } from '@playwright/test';
+import { LEGACY_ADMIN, expect, test } from '../helpers/legacyE2e';
 
-test.use({ launchOptions: { executablePath: process.env.CARD1_CHROME } });
 const tag = process.env.CARD5_TEST_TAG || 'default';
 const email = `money-buyer-${tag}@local.invalid`;
 const password = 'card5-local-only-test';
 
-test('configured sandbox credit and immutable historical quotes', async ({ request, page }, info) => {
-  test.skip(process.env.CARD5_ISOLATED !== 'true', 'Requires disposable local accounts and storage');
-  const restart = process.env.CARD5_RESTART_CHECK === 'true';
+test('configured sandbox credit and immutable historical quotes', async ({ app, request, page }, info) => {
+  // Second pass: the same checks after a server restart, which must keep all data.
+  for (const restart of [false, true]) {
+  if (restart) await app.restart({ MONEY_POLICY_JSON: JSON.stringify({ coinsPerUsd: 120, sandboxChannelFeeUsd: 0.351 }) });
   const login = async (email: string, password: string) => {
     const res = await request.post('/api/auth/login', { data: { email, password } });
     expect(res.ok()).toBeTruthy();
@@ -18,7 +18,7 @@ test('configured sandbox credit and immutable historical quotes', async ({ reque
     data: { email, password, username: `Money Buyer ${tag}` },
   })).status()).toBe(201);
   const buyer = await login(email, password);
-  const admin = await login(process.env.ADMIN_EMAIL!, process.env.ADMIN_PASSWORD!);
+  const admin = await login(LEGACY_ADMIN.email, LEGACY_ADMIN.password);
   const policy = await (await request.get('/api/money/policy')).json();
   const packages = await (await request.get('/api/recharge/packages')).json();
   const create = (policyId = policy.policyId) => request.post('/api/recharge/create', {
@@ -94,11 +94,12 @@ test('configured sandbox credit and immutable historical quotes', async ({ reque
   expect(ordered.status()).toBe(201);
   const order = await ordered.json();
   expect(order).toMatchObject({ totalPrice: 100, settlementDiamonds: 100, moneyPolicy: { orderDiamondsPerCoin: 1 } });
-  for (const action of ['accept', 'start', 'complete']) {
-    const res = await request.post(`/api/orders/${order.id}/${action}`, { headers: auth(seller.token) });
+  for (const [action, token] of [['accept', seller.token], ['start', seller.token], ['start', buyer.token], ['complete', buyer.token]]) {
+    const res = await request.post(`/api/orders/${order.id}/${action}`, { headers: auth(token) });
     expect(res.ok()).toBeTruthy();
   }
   expect(await wallet()).toBe(0);
   const details = await request.get(`/api/admin/operations/users/${seller.user.id}`, { headers: auth(admin.token) });
   expect((await details.json()).diamondWallet.balance).toBe(100);
+  }
 });

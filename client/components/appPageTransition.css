@@ -1,0 +1,37 @@
+.app-page-viewport {
+  overflow-x: clip;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-page-frame[data-page-direction="forward"],
+  .app-page-frame[data-page-direction="back"] {
+    --page-offset: 8px;
+    position: relative;
+    animation: app-page-enter 150ms ease-out;
+  }
+
+  .app-page-frame[data-page-direction="back"] {
+    --page-offset: -8px;
+  }
+
+  .app-page-frame:is([data-page-direction="forward"], [data-page-direction="back"]) > [data-app-fixed-page] {
+    animation: app-fixed-page-enter 150ms ease-out;
+  }
+}
+
+/* Logical offsets keep RTL motion correct without a transform containing block. */
+@keyframes app-page-enter {
+  from { inset-inline-start: var(--page-offset); }
+  to { inset-inline-start: 0; }
+}
+
+@keyframes app-fixed-page-enter {
+  from {
+    inset-inline-start: var(--page-offset);
+    inset-inline-end: calc(0px - var(--page-offset));
+  }
+  to {
+    inset-inline-start: 0;
+    inset-inline-end: 0;
+  }
+}

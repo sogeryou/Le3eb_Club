@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ResilientImage } from '../client/components/ResilientImage';
 import { GAME_CATALOG } from '../shared/games';
 import {
@@ -16,8 +16,10 @@ import {
   Users,
   Banknote,
   Flag,
-  BarChart3
+  BarChart3,
+  Images
 } from 'lucide-react';
+import { HomeBannerManager } from './HomeBannerManager';
 import { adminApi } from './services/adminApi';
 import { useI18n } from '../client/i18n/I18nProvider';
 import type { MessageKey } from '../client/i18n/messages';
@@ -48,6 +50,7 @@ type NavId =
   | 'data'
   | 'companions'
   | 'orders'
+  | 'banners'
   | 'reviews'
   | 'risks'
   | 'finance'
@@ -73,7 +76,8 @@ const MODULES: SchemaModule[] = [
       { key: 'id', label: '编号' },
       { key: 'status', label: '状态' },
       { key: 'totalPrice', label: '金额' },
-      { key: 'serviceName', label: '服务' }
+      { key: 'serviceName', label: '服务' },
+      { key: 'disputeReason', label: '申诉原因' }
     ],
     actions: [{ label: '强制取消', action: 'FORCE_CANCEL' }, { label: '解决争议', action: 'RESOLVE_DISPUTE' }]
   },
@@ -109,6 +113,7 @@ const NAV_ITEMS: Array<{ id: NavId; labelKey: MessageKey; icon: typeof LayoutDas
   { id: 'data', labelKey: 'admin.nav.data', icon: BarChart3 },
   { id: 'companions', labelKey: 'admin.nav.companions', icon: Gamepad2 },
   { id: 'orders', labelKey: 'admin.nav.orders', icon: ShoppingBag },
+  { id: 'banners', labelKey: 'admin.nav.banners', icon: Images },
   { id: 'reviews', labelKey: 'admin.nav.reviews', icon: Star },
   { id: 'risks', labelKey: 'admin.nav.risks', icon: ShieldAlert },
   { id: 'finance', labelKey: 'admin.nav.finance', icon: Wallet },
@@ -123,6 +128,7 @@ const NAV_TITLE_KEY: Record<NavId, MessageKey> = {
   data: 'admin.nav.data',
   companions: 'admin.nav.companions',
   orders: 'admin.nav.orders',
+  banners: 'admin.nav.banners',
   reviews: 'admin.nav.reviews',
   risks: 'admin.nav.risks',
   finance: 'admin.nav.finance',
@@ -201,6 +207,7 @@ const STATUS_LABEL_ZH: Record<string, string> = {
   RESOLVED: '已处理',
   CREATED: '已创建',
   IN_SERVICE: '服务中',
+  AWAITING_COMPLETION: '待买家确认',
   DISPUTED: '争议中',
   OPEN: '待跟进',
   REJECTED: '已驳回',
@@ -245,7 +252,7 @@ function statusBadgeClass(value: unknown): string {
   if (['APPROVED', 'ONLINE', 'COMPLETED', 'SUCCESS', 'RESOLVED'].includes(v)) {
     return 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300';
   }
-  if (['PENDING', 'CREATED', 'IN_SERVICE', 'DISPUTED', 'OPEN'].includes(v)) {
+  if (['PENDING', 'CREATED', 'IN_SERVICE', 'AWAITING_COMPLETION', 'DISPUTED', 'OPEN'].includes(v)) {
     return 'bg-amber-500/15 border-amber-400/30 text-amber-300';
   }
   if (['REJECTED', 'CANCELLED', 'REFUNDED', 'FAILED'].includes(v)) {
@@ -287,6 +294,9 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
   const [dashboard, setDashboard] = useState<any>(null);
   const [companions, setCompanions] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
+  const [orderProof, setOrderProof] = useState<{ url: string; isVideo: boolean; name: string }>();
+  const orderProofDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => () => { if (orderProof) URL.revokeObjectURL(orderProof.url); }, [orderProof]);
   const [reviews, setReviews] = useState<any[]>([]);
   const [risks, setRisks] = useState<any[]>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
@@ -521,6 +531,38 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
   const recordsMap = useMemo(() => ({ companions, orders, reviews, risks }), [companions, orders, reviews, risks]);
 
   const activeModule = MODULES.find(m => m.key === activeNav);
+  const canManageBanners = permissions.includes('BANNER_MANAGE');
+  const navItems = NAV_ITEMS.filter(item => item.id !== 'banners' || canManageBanners);
+
+  const renderOrderActions = (record: any) => {
+    const canRefund = !['CANCELLED', 'COMPLETED'].includes(record.status) && record.fundingStatus !== 'SPENT' && !record.settlementDone;
+    const canSettle = record.status === 'DISPUTED' && record.fundingStatus === 'HELD' &&
+      record.serviceDisputedAt !== undefined && record.completionProof && !record.settlementDone;
+    const legacyDispute = record.status === 'DISPUTED' && !record.startException && !record.serviceDisputedAt && !record.fundingStatus;
+    const small = 'rounded-lg bg-white/10 px-2 py-1 text-[10px] text-purple-200 hover:bg-white/20';
+    const showProof = async (attachment?: { id: string; name: string }) => {
+      if (!token) return;
+      try {
+        const proof = await adminApi.getOrderCompletionProof(token, record.id, attachment?.id);
+        setOrderProof({ url: URL.createObjectURL(proof), isVideo: proof.type.startsWith('video/'), name: attachment?.name ?? '订单截图' });
+        orderProofDialog.current?.showModal();
+      } catch { setStatus('无法打开订单凭证'); }
+    };
+    return <>
+      {record.completionProof && <button type="button" className={small} onClick={() => void showProof()}>查看截图</button>}
+      {record.disputeAttachments?.map((file: { id: string; name: string }) =>
+        <button key={file.id} type="button" title={file.name} className={`${small} max-w-36 truncate`} onClick={() => void showProof(file)}>{file.name}</button>)}
+      {canRefund && <button type="button" className={small} onClick={() => {
+        if (window.confirm('关闭该订单并将冻结金币全额退给买家？')) void run('订单退款关闭', () => adminApi.operateOrder(token!, record.id, 'FORCE_CANCEL'));
+      }}>{record.status === 'DISPUTED' ? '退款关闭' : '强制取消'}</button>}
+      {canSettle && <button type="button" className={small} onClick={() => {
+        if (window.confirm('确认服务已完成，将冻结金币用于支付并向陪玩结算？')) {
+          void run('完成结算', () => adminApi.operateOrder(token!, record.id, 'SETTLE_DISPUTE'));
+        }
+      }}>完成结算</button>}
+      {legacyDispute && <button type="button" className={small} onClick={() => run('解决争议', () => adminApi.operateOrder(token!, record.id, 'RESOLVE_DISPUTE'))}>解决争议</button>}
+    </>;
+  };
 
   const renderModuleSection = (module: SchemaModule) => (
     <section className={cardClass}>
@@ -625,18 +667,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                     {a.label}
                   </button>
                 ))}
-              {module.key === 'orders' &&
-                module.actions.map(a => (
-                  <button
-                    className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 transition-colors text-[10px]"
-                    key={a.action}
-                    onClick={() =>
-                      run(`订单 ${a.label}`, () => adminApi.operateOrder(token!, record.id, a.action as 'FORCE_CANCEL' | 'RESOLVE_DISPUTE'))
-                    }
-                  >
-                    {a.label}
-                  </button>
-                ))}
+              {module.key === 'orders' && renderOrderActions(record)}
               {module.key === 'reviews' &&
                 module.actions.map(a => (
                   <button
@@ -704,18 +735,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                         {a.label}
                       </button>
                     ))}
-                  {module.key === 'orders' &&
-                    module.actions.map(a => (
-                      <button
-                        className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 transition-colors text-purple-200"
-                        key={a.action}
-                        onClick={() =>
-                          run(`订单 ${a.label}`, () => adminApi.operateOrder(token!, record.id, a.action as 'FORCE_CANCEL' | 'RESOLVE_DISPUTE'))
-                        }
-                      >
-                        {a.label}
-                      </button>
-                    ))}
+                  {module.key === 'orders' && renderOrderActions(record)}
                   {module.key === 'reviews' &&
                     module.actions.map(a => (
                       <button
@@ -751,6 +771,17 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
 
   return (
     <div className="min-h-screen bg-[#0f071a] text-white font-sans selection:bg-purple-500/30 flex">
+      <dialog ref={orderProofDialog} aria-labelledby="admin-order-proof-title" onClose={() => setOrderProof(undefined)}
+        className="m-auto max-h-[90dvh] w-[min(90vw,40rem)] rounded-2xl border border-white/10 bg-[#1a0b2e] p-4 text-white backdrop:bg-black/70">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 id="admin-order-proof-title" className="min-w-0 truncate font-bold">{orderProof?.name ?? '订单凭证'}</h2>
+          <button type="button" className="rounded-lg bg-white/10 px-3 py-2" onClick={() => orderProofDialog.current?.close()}>关闭</button>
+        </div>
+        {orderProof && (orderProof.isVideo ? <>
+          <video controls playsInline preload="metadata" aria-label="申诉视频" src={orderProof.url} className="max-h-[65dvh] w-full rounded-lg bg-black" />
+          <a href={orderProof.url} download={orderProof.name} className="mt-3 inline-block text-sm text-purple-300 underline">下载视频</a>
+        </> : <img className="max-h-[70dvh] w-full object-contain" src={orderProof.url} alt="订单凭证" />)}
+      </dialog>
       <aside className="hidden md:flex w-60 shrink-0 flex-col border-r border-white/10 bg-[#1a0b2e]/95 backdrop-blur-md">
         <div className="h-16 flex items-center px-5 border-b border-white/10">
           <div>
@@ -759,7 +790,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
           </div>
         </div>
         <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-0.5">
-          {NAV_ITEMS.map(item => {
+          {navItems.map(item => {
             const Icon = item.icon;
             const active = activeNav === item.id;
             return (
@@ -791,7 +822,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                 value={activeNav}
                 onChange={e => setActiveNav(e.target.value as NavId)}
               >
-                {NAV_ITEMS.map(n => (
+                {navItems.map(n => (
                   <option className={optionClass} key={n.id} value={n.id}>
                     {t(n.labelKey)}
                   </option>
@@ -1297,6 +1328,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
           )}
 
           {activeModule && renderModuleSection(activeModule)}
+          {activeNav === 'banners' && canManageBanners && <HomeBannerManager token={token} />}
 
           {activeNav === 'companions' && (
             <section className={cardClass}>

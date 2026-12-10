@@ -14,9 +14,28 @@ export function safeAvatar(url: string | null) {
   return defaultAvatar;
 }
 
+export function orderHomeCompanions(rows: readonly EPal[], seed: number, ownCompanionId?: string) {
+  function score(id: string) {
+    let hash = seed ^ 0x811c9dc5;
+    for (let index = 0; index < id.length; index += 1) {
+      hash = Math.imul(hash ^ id.charCodeAt(index), 0x01000193);
+    }
+    // Mix the bits so similar or sequential IDs do not cluster.
+    hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+    hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
+    return (hash ^ (hash >>> 16)) >>> 0;
+  }
+
+  return rows
+    .filter(row => row.onlineStatus === 'Online' && row.id !== ownCompanionId)
+    .map(row => ({ row, score: score(row.id) }))
+    .sort((a, b) => a.score - b.score || a.row.id.localeCompare(b.row.id))
+    .map(({ row }) => row);
+}
+
 export function toEPal(row: PublicCompanion): EPal {
   return {
-    id: row.id, name: row.displayName, game: row.gameName, bio: row.intro,
+    id: row.id, userId: row.userId, name: row.displayName, game: row.gameName, bio: row.intro,
     avatarUrl: safeAvatar(row.avatarUrl), price: row.hourlyRate,
     rating: row.rating ?? 0, orderCount: String(row.completedOrderCount), tags: [],
     onlineStatus: ({ ONLINE: 'Online', OFFLINE: 'Offline', BUSY: 'Busy' } as const)[row.availability],
@@ -31,4 +50,9 @@ export function toEPal(row: PublicCompanion): EPal {
       date: new Date(review.createdAt).toISOString().slice(0, 10), timestamp: review.createdAt,
     })),
   };
+}
+
+/** True when a stored game name is the given catalog game (by id, including legacy aliases). */
+export function playsGame(gameName: string | null | undefined, game: { id: string } | null | undefined) {
+  return Boolean(game && resolveStoredGame(gameName)?.id === game.id);
 }

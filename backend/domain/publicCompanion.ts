@@ -13,7 +13,7 @@ export function publicCompanion(
   const visibleReviews = reviews.filter(r => r.companionId === companion.id && r.status === 'APPROVED');
   const { id, gameName, intro, hourlyRate, availability } = companion;
   return {
-    id, gameId: game.id, gameName: game.name, intro, hourlyRate, availability,
+    id, userId: user.id, gameId: game.id, gameName: game.name, intro, hourlyRate, availability,
     displayName: user.username,
     avatarUrl: user.avatarUrl ?? null,
     rating: visibleReviews.length

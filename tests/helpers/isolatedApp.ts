@@ -1,10 +1,23 @@
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { once } from 'node:events';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createServer } from 'node:net';
 import { spawn, spawnSync } from 'node:child_process';
 
-export async function isolatedApp(options: { seeded?: boolean; demoFlag?: 'unset' | 'false'; databaseUrl?: string } = {}) {
+export async function isolatedApp(options: {
+  seeded?: boolean;
+  databaseUrl?: string;
+  demoFlag?: 'unset' | 'false';
+  restoreFrom?: string;
+  objectStoreEndpoint?: string;
+  env?: NodeJS.ProcessEnv;
+  /** Serve the web client (Vite). Only browser tests need it; API-only servers start faster. */
+  client?: boolean;
+} = {}) {
+  if (options.restoreFrom && options.seeded !== false) {
+    throw new Error('A restored fixture must start without seed data.');
+  }
   const root = mkdtempSync(path.join(tmpdir(), 'le3eb-card7-'));
   const source = process.cwd();
   for (const name of ['backend', 'shared', 'client', 'admin', 'scripts']) {
@@ -18,10 +31,30 @@ export async function isolatedApp(options: { seeded?: boolean; demoFlag?: 'unset
   }
   symlinkSync(path.join(source, 'node_modules'), path.join(root, 'node_modules'), 'dir');
   const env: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: 'test', STORAGE_BACKEND: 'json', PAYMENT_PROVIDER: 'sandbox', SETTLEMENT_CRON_DISABLED: 'true', DISABLE_HMR: 'true',
-    JWT_SECRET: 'local-card7-only-secret-for-disposable-tests-2026' };
+    JWT_SECRET: 'local-card7-only-secret-for-disposable-tests-2026',
+    // Per-app Vite cache inside the disposable copy; see cacheDir in vite.config.ts.
+    VITE_CACHE_DIR: path.join(root, '.vite-cache'),
+    SERVE_CLIENT: options.client ? 'true' : 'false',
+    // Dev-server page loads fetch ~140 modules each; browser tests would hit the default 600/min limit.
+    RATE_LIMIT_PER_MINUTE: '100000' };
   for (const key of ['DATABASE_URL', 'REDIS_URL', 'ADMIN_EMAIL', 'ADMIN_PASSWORD', 'S3_BUCKET', 'S3_ACCESS_KEY_ID',
     'S3_SECRET_ACCESS_KEY', 'MONEY_POLICY_JSON', 'ALLOW_DEMO_SEED', 'GOOGLE_AUTH_CLIENT_ID',
-    'RESEND_API_KEY', 'AUTH_EMAIL_FROM', 'LOG_LEVEL']) delete env[key];
+    'RESEND_API_KEY', 'AUTH_EMAIL_FROM', 'LOG_LEVEL', 'STORAGE_DATA_DIR']) delete env[key];
+  Object.assign(env, options.env);
+  if (options.objectStoreEndpoint) {
+    Object.assign(env, {
+      S3_ENDPOINT: options.objectStoreEndpoint,
+      S3_BUCKET: 'readiness-fixture',
+      S3_ACCESS_KEY_ID: 'fixture-key',
+      S3_SECRET_ACCESS_KEY: 'fixture-secret',
+      S3_FORCE_PATH_STYLE: 'true',
+    });
+  }
+  if (options.restoreFrom) {
+    const data = path.join(root, 'backend/data');
+    mkdirSync(data, { recursive: true });
+    cpSync(options.restoreFrom, path.join(data, 'storage.json'), { errorOnExist: true, force: false });
+  }
   if (options.demoFlag !== 'unset') env.ALLOW_DEMO_SEED = 'false';
   if (options.databaseUrl) env.DATABASE_URL = options.databaseUrl;
   if (options.seeded !== false) {
@@ -31,47 +64,90 @@ export async function isolatedApp(options: { seeded?: boolean; demoFlag?: 'unset
     if (result.status !== 0) throw new Error('Local seed failed: ' + result.stderr);
   }
   if (process.env.CARD7_MUTATE_CHARGE === '1') {
-    const target = path.join(root, 'backend/routes/business.ts');
+    const target = path.join(root, 'backend/domain/orderFunding.ts');
     const original = readFileSync(target, 'utf8');
-    const needle = 'wallet.balance -= order.totalPrice;';
+    const needle = '-order.totalPrice, { type: \'ORDER_HOLD\', amount: -order.totalPrice }';
     if (!original.includes(needle)) throw new Error('Mutation anchor changed');
     // Intentional fault in this disposable copy only, never in the checkout.
-    writeFileSync(target, original.replace(needle, 'wallet.balance -= order.totalPrice + 1;'));
+    writeFileSync(target, original.replace(needle, '-(order.totalPrice + 1), { type: \'ORDER_HOLD\', amount: -order.totalPrice }'));
   }
-  const port = await new Promise<number>((resolve, reject) => {
+  // Keep test listeners below both ephemeral client-port ranges (Linux 32768+,
+  // macOS 49152+). Health probes and other sockets can otherwise claim the port
+  // between the probe releasing it and Express binding it.
+  const pickPort = () => new Promise<number>(resolve => {
     const probe = createServer();
-    probe.on('error', reject);
-    // Keep test listeners outside macOS's ephemeral client-port range. Health
-    // probes otherwise can claim the just-released port before Express binds it.
-    probe.listen(20000 + Math.floor(Math.random() * 20000), '0.0.0.0', () => {
+    probe.on('error', () => resolve(0));
+    probe.listen(20000 + Math.floor(Math.random() * 12000), '0.0.0.0', () => {
       const address = probe.address();
       const result = typeof address === 'object' && address ? address.port : 0;
       probe.close(() => resolve(result));
     });
   });
-  env.PORT = String(port);
-  const child = spawn(process.execPath, ['--import', 'tsx', 'backend/server.ts'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
-  let log = '';
-  child.stdout.on('data', chunk => { log = (log + chunk).slice(-20_000); });
-  child.stderr.on('data', chunk => { log = (log + chunk).slice(-20_000); });
-  const origin = `http://127.0.0.1:${port}`;
-  let ready = false;
-  for (let tries = 0; tries < 150; tries++) {
-    if (child.exitCode !== null) break;
-    try { if ((await fetch(origin + '/healthz')).ok) { ready = true; break; } } catch { /* start pending */ }
-    await new Promise(resolve => setTimeout(resolve, 100));
-  }
-  const stop = async () => {
-    if (child.exitCode === null) {
-      child.kill('SIGTERM');
-      await Promise.race([new Promise(resolve => child.once('exit', resolve)), new Promise(resolve => setTimeout(resolve, 3000))]);
-      if (child.exitCode === null) child.kill('SIGKILL');
-    }
-    if (root.startsWith(path.join(tmpdir(), 'le3eb-card7-'))) rmSync(root, { recursive: true, force: true });
+  let port = 0;
+  let origin = '';
+  const assignPort = async () => {
+    for (let tries = 0; tries < 20 && !port; tries++) port = await pickPort();
+    if (!port) throw new Error('No free test port found');
+    env.PORT = String(port);
+    origin = `http://127.0.0.1:${port}`;
   };
-  if (!ready) { await stop(); throw new Error('Disposable app did not start: ' + log); }
+  await assignPort();
+  let log = '';
+  let child: ReturnType<typeof spawn>;
+  const isRunning = () => child.exitCode === null && child.signalCode === null;
+  // Starts the server process on the fixed port and waits for /healthz.
+  const launch = async () => {
+    child = spawn(process.execPath, ['--import', 'tsx', 'backend/server.ts'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    child.stdout!.on('data', chunk => { log = (log + chunk).slice(-20_000); });
+    child.stderr!.on('data', chunk => { log = (log + chunk).slice(-20_000); });
+    for (let tries = 0; tries < 150; tries++) {
+      if (!isRunning()) return false;
+      try { if ((await fetch(origin + '/healthz')).ok) return true; } catch { /* start pending */ }
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return false;
+  };
+  const kill = async () => {
+    if (!isRunning()) return;
+    const exited = once(child, 'exit', { signal: AbortSignal.timeout(3000) });
+    child.kill('SIGTERM');
+    try {
+      await exited;
+    } catch (error) {
+      if (!(error instanceof Error) || error.name !== 'AbortError') throw error;
+      if (isRunning()) {
+        const killed = once(child, 'exit', { signal: AbortSignal.timeout(3000) });
+        child.kill('SIGKILL');
+        await killed;
+      }
+    }
+  };
+  const stop = async () => {
+    await kill();
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  };
+  /** Restarts the server process on the same port, keeping its data directory; extraEnv changes its environment. */
+  const restart = async (extraEnv: NodeJS.ProcessEnv = {}) => {
+    await kill();
+    Object.assign(env, extraEnv);
+    if (!(await launch())) throw new Error('Disposable app did not restart: ' + log);
+  };
+  let ready = await launch();
+  // A port taken between probe and bind is a test-harness race, not an app failure: retry elsewhere.
+  for (let attempt = 0; !ready && attempt < 3 && log.includes('EADDRINUSE'); attempt++) {
+    await kill();
+    log += '\n[retrying on a new port]\n';
+    port = 0;
+    await assignPort();
+    ready = await launch();
+  }
+  if (!ready) {
+    // Report the startup failure even if cleanup fails too.
+    await stop().catch(error => { log += '\n[cleanup failed] ' + String(error); });
+    throw new Error('Disposable app did not start: ' + log);
+  }
   return {
-    origin, root, stop, log: () => log,
+    origin, root, stop, restart, log: () => log,
     state: () => JSON.parse(readFileSync(path.join(root, 'backend/data/storage.json'), 'utf8')),
     hasState: () => existsSync(path.join(root, 'backend/data/storage.json')),
   };

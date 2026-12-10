@@ -1,4 +1,7 @@
-import type { RechargeOrder, Wallet, WalletTransaction } from '../../shared/types.js';
+import type { RelationshipEdge, StoredSocialNotification } from './social.js';
+import type { AdminBanner, bannerImageTypes } from '../../shared/homeBanners.js';
+import type { DisputeAttachmentMime } from '../../shared/disputeAttachments.js';
+import type { Playlink, RechargeOrder, Wallet, WalletTransaction } from '../../shared/types.js';
 import type { DirectMessage } from '../../shared/directMessages.js';
 import type { MoneyPolicySnapshot } from '../../shared/money.js';
 import type { CouponGrant, CouponTemplate, DeviceBan, ExposureLog, SupportTicket } from '../routes/ops.js';
@@ -7,6 +10,7 @@ export type UserRole = 'USER' | 'PLAYER' | 'ADMIN';
 export type AccountStatus = 'ACTIVE' | 'FROZEN' | 'RISK_HOLD';
 export type BanModuleKey = 'ORDER' | 'ACCEPT_ORDER' | 'RECHARGE' | 'WITHDRAW' | 'PRIVATE_CHAT' | 'GROUP_CHAT' | 'POST';
 export type AdminPermission =
+  | 'BANNER_MANAGE'
   | 'COMPANION_REVIEW'
   | 'ORDER_OPERATE'
   | 'REVIEW_MODERATE'
@@ -16,10 +20,10 @@ export type AdminPermission =
 export type AdminRoleTemplate = 'SUPER_ADMIN' | 'FINANCE_ADMIN' | 'RISK_ADMIN' | 'CONTENT_ADMIN';
 
 export const ROLE_TEMPLATES: Record<AdminRoleTemplate, AdminPermission[]> = {
-  SUPER_ADMIN: ['COMPANION_REVIEW', 'ORDER_OPERATE', 'REVIEW_MODERATE', 'RISK_REVIEW', 'FINANCE_RECON', 'RECHARGE_MANUAL'],
+  SUPER_ADMIN: ['BANNER_MANAGE', 'COMPANION_REVIEW', 'ORDER_OPERATE', 'REVIEW_MODERATE', 'RISK_REVIEW', 'FINANCE_RECON', 'RECHARGE_MANUAL'],
   FINANCE_ADMIN: ['FINANCE_RECON', 'RECHARGE_MANUAL'],
   RISK_ADMIN: ['RISK_REVIEW', 'ORDER_OPERATE'],
-  CONTENT_ADMIN: ['COMPANION_REVIEW', 'REVIEW_MODERATE']
+  CONTENT_ADMIN: ['BANNER_MANAGE', 'COMPANION_REVIEW', 'REVIEW_MODERATE']
 };
 
 export type WithdrawalRequest = {
@@ -40,7 +44,7 @@ export type WithdrawalRequest = {
 export type ModerationReport = {
   id: string;
   reporterUserId: string;
-  targetType: 'USER' | 'ORDER' | 'COMPANION';
+  targetType: 'USER' | 'ORDER' | 'COMPANION' | 'COMMUNITY_POST' | 'COMMUNITY_COMMENT';
   targetId: string;
   reason: string;
   status: 'PENDING' | 'RESOLVED' | 'DISMISSED';
@@ -48,7 +52,42 @@ export type ModerationReport = {
   resolutionNote?: string;
 };
 
+export type StoredBanner = AdminBanner & {
+  imageKey: string;
+  mime: typeof bannerImageTypes[number];
+};
+
+export type StoredCommunityComment = {
+  id: string;
+  clientId: string;
+  userId: string;
+  content: string;
+  timestamp: number;
+  threadId?: string;
+  replyToId?: string;
+  deletedAt?: number;
+  replyToUserId?: string;
+  likedBy?: string[];
+};
+
+export type StoredCommunityPost = {
+  id: string;
+  clientId: string;
+  userId: string;
+  content: string;
+  gameId: string | null;
+  timestamp: number;
+  editedAt?: number;
+  deletedAt?: number;
+  imageMimes: (typeof import('../../shared/community.js').communityImageTypes)[number][];
+  likedBy: string[];
+  comments: StoredCommunityComment[];
+};
+
 export type PersistedState = {
+  communityPosts: StoredCommunityPost[];
+  relationships: RelationshipEdge[];
+  socialNotifications: StoredSocialNotification[];
   conversations: {
     id: string;
     participants: [string, string];
@@ -57,6 +96,7 @@ export type PersistedState = {
     createdAt: number;
   }[];
   schemaVersion: number;
+  homeBanners: StoredBanner[];
   rechargeOrders: RechargeOrder[];
   wallets: Record<string, Wallet>;
   walletTransactions: WalletTransaction[];
@@ -77,6 +117,8 @@ export type PersistedState = {
     phone?: string;
     country?: string;
     birthDate?: string;
+    profileBio?: string;
+    playlinks?: Playlink[];
     googleSubject?: string;
     emailVerifiedAt?: number;
     lastLoginAt?: number;
@@ -105,19 +147,34 @@ export type PersistedState = {
     userId: string;
     companionId: string;
     serviceName: string;
+    gameName?: string;
+    serviceUnit?: string;
     quantity: number;
     unitPrice: number;
     totalPrice: number;
     moneyPolicy?: MoneyPolicySnapshot;
     settlementDiamonds?: number;
-    status: 'CREATED' | 'ACCEPTED' | 'IN_SERVICE' | 'COMPLETED' | 'CANCELLED' | 'DISPUTED';
+    status: 'CREATED' | 'ACCEPTED' | 'IN_SERVICE' | 'AWAITING_COMPLETION' | 'COMPLETED' | 'CANCELLED' | 'DISPUTED';
     createdAt: number;
     acceptedAt?: number;
+    startBy?: number;
+    buyerStartConfirmedAt?: number;
+    companionStartConfirmedAt?: number;
+    startTimedOutFor?: 'buyer' | 'companion' | 'both';
+    startException?: { reportedBy: 'buyer' | 'companion'; reason: string; reportedAt: number };
     startedAt?: number;
     completedAt?: number;
     cancelledAt?: number;
     disputeReason?: string;
+    serviceDisputedAt?: number;
+    disputeAttachments?: { id: string; name: string; mime: DisputeAttachmentMime }[];
+    completionProof?: { id: string; mime: 'image/jpeg' | 'image/png' | 'image/webp'; submittedAt: number };
     settlementDone?: boolean;
+    fundingStatus?: 'HELD' | 'SPENT' | 'RELEASED';
+    acceptBy?: number;
+    cancellationReason?: 'CANCELLED' | 'REJECTED' | 'ACCEPT_TIMEOUT' | 'START_TIMEOUT' | 'COMPANION_STOPPED' | 'ADMIN_CANCELLED';
+    createRequestId?: string;
+    createRequestSignature?: string;
     updatedAt?: number;
   }>;
   reviews: Array<{
@@ -156,7 +213,8 @@ export type PersistedState = {
       | 'recharge'
       | 'user'
       | 'withdrawal'
-      | 'report';
+      | 'report'
+      | 'banner';
     targetId: string;
     metadata?: Record<string, unknown>;
     timestamp: number;

@@ -14,6 +14,8 @@ export const LOCAL_SEED_ACCOUNTS = [
   { id: 'local_player_pubg', email: 'pubg@local.le3eb.invalid', username: '[LOCAL] PUBG Player', role: 'PLAYER' },
   { id: 'local_player_fc', email: 'fc@local.le3eb.invalid', username: '[LOCAL] FC Player', role: 'PLAYER' },
   { id: 'local_player_ff', email: 'freefire@local.le3eb.invalid', username: '[LOCAL] Free Fire Player', role: 'PLAYER' },
+  // Least-privileged admin, so permission checks can be exercised locally.
+  { id: 'local_content_admin', email: 'content-admin@local.le3eb.invalid', username: '[LOCAL] Content Admin', role: 'ADMIN', adminRoleTemplate: 'CONTENT_ADMIN' },
 ] as const;
 
 /** Explicit local CLI only; atomically creates a new file and never overwrites any data. */
@@ -25,10 +27,11 @@ export async function seedLocal(target: string, env: NodeJS.ProcessEnv, confirme
   const state = Object.assign(defaultState(), { localSeedOnly: true });
   const passwordHash = await hashPassword(LOCAL_SEED_PASSWORD);
   const now = Date.now();
-  state.users = LOCAL_SEED_ACCOUNTS.map(account => ({
-    ...account, passwordHash, createdAt: now,
-    ...(account.role === 'ADMIN' ? { adminRoleTemplate: 'SUPER_ADMIN' as const, permissions: [...ROLE_TEMPLATES.SUPER_ADMIN] } : {}),
-  }));
+  state.users = LOCAL_SEED_ACCOUNTS.map(account => {
+    if (account.role !== 'ADMIN') return { ...account, passwordHash, createdAt: now };
+    const adminRoleTemplate = 'adminRoleTemplate' in account ? account.adminRoleTemplate : 'SUPER_ADMIN' as const;
+    return { ...account, passwordHash, createdAt: now, adminRoleTemplate, permissions: [...ROLE_TEMPLATES[adminRoleTemplate]] };
+  });
   for (const account of state.users) {
     state.wallets[account.id] = { userId: account.id, balance: 0, lastUpdated: now };
     state.diamondWallets[account.id] = { userId: account.id, balance: 0, lastUpdated: now };

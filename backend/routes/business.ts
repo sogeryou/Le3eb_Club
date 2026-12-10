@@ -1,5 +1,11 @@
-import type express from 'express';
-import { CompanionApplySchema, CreateOrderSchema, ExposureBatchSchema } from '../../shared/schemas.js';
+import { randomUUID } from 'node:crypto';
+import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import formidable, { multipart } from 'formidable';
+import type { z } from 'zod';
+import { CompanionApplySchema, CreateOrderSchema, ExposureBatchSchema, ReportStartIssueSchema } from '../../shared/schemas.js';
 import { rankCompanions } from '../algo/m6Exposure.js';
 import type { AppContext } from '../app/context.js';
 import { zValidate } from '../middleware/validate.js';
@@ -11,10 +17,24 @@ import { moneyConfig, moneySnapshot } from '../policy/moneyConfig.js';
 import { Decimal } from 'decimal.js';
 import { findCatalogGame, resolveStoredGame } from '../../shared/games.js';
 import { gameDirectory } from '../domain/gameDirectory.js';
+import { startConfirmationDeadline, type createOrderFunding } from '../domain/orderFunding.js';
+import type { OrderEntity } from '../domain/types.js';
+import { ensureDirectConversation } from './conversations.js';
+import { AVATAR_MAX_BYTES, imageMime } from '../storage/avatarUpload.js';
+import { disputeAttachmentMime } from '../storage/disputeAttachment.js';
+import { disputeAttachmentLimit, disputeAttachmentSizes, maxDisputeVideoMb, maxDisputeVideoSize, type DisputeAttachmentMime } from '../../shared/disputeAttachments.js';
+
+import { reviewFeedbackLimit } from '../../shared/reviews.js';
 
 const MODERATION_BLOCKLIST = ['诈骗', 'fraud', 'scam', '色情', 'porn'];
+const proofDirectory = fileURLToPath(new URL('../data/order-proofs/', import.meta.url));
+const waitingForCompletion = ['IN_SERVICE', 'AWAITING_COMPLETION'] as OrderEntity['status'][];
 
-export function registerBusinessRoutes(app: express.Application, ctx: AppContext) {
+function bookableServices(companion: AppContext['companions'][number], gameName: string) {
+  return companion.services?.length ? companion.services : [{ id: companion.id, name: gameName, unitPrice: companion.hourlyRate, unit: 'hour' }];
+}
+
+export function registerBusinessRoutes(app: express.Application, ctx: AppContext, funding: ReturnType<typeof createOrderFunding>) {
   const {
     authMiddleware,
     companions,
@@ -32,9 +52,14 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     getWallet,
     getUserById,
     getBanError,
-    addDiamonds,
-    createRiskEvent,
   } = ctx;
+
+  const viewer = (req: express.Request) => (req as express.Request & {authUserId?: string}).authUserId ?? '';
+  const optionalAuth: express.RequestHandler = (req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    return req.headers.authorization?.startsWith('Bearer ') ? authMiddleware(req, res, next) : next();
+  };
+  const visibleCompanions = (req: express.Request) => companions.filter(row => !ctx.social.blocked(viewer(req), row.userId));
 
   app.post('/api/companions/apply', authMiddleware, zValidate(CompanionApplySchema), (req, res) => {
     const userId = (req as any).authUserId as string;
@@ -95,18 +120,18 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     res.json(companion);
   });
 
-  app.get('/api/companions', (req, res) => {
+  app.get('/api/companions', optionalAuth, (req, res) => {
     const onlyAvailable = req.query.available === 'true';
-    const list = companions.filter(c => c.status === 'APPROVED' && (!onlyAvailable || c.availability === 'ONLINE'));
+    const list = visibleCompanions(req).filter(c => c.status === 'APPROVED' && (!onlyAvailable || c.availability === 'ONLINE'));
     res.json(list.flatMap(c => {
       const card = publicCompanion(c, getUserById(c.userId), orders, reviews);
       return card ? [{ ...c, ...card }] : [];
     }));
   });
 
-  app.get('/api/games', (_req, res) => res.json(gameDirectory(companions, users)));
+  app.get('/api/games', optionalAuth, (req, res) => res.json(gameDirectory(visibleCompanions(req), users)));
 
-  app.get('/api/companions/rankings', (req, res) => {
+  app.get('/api/companions/rankings', optionalAuth, (req, res) => {
     const limitRaw = Number(req.query.limit || 20);
     const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(100, Math.floor(limitRaw))) : 20;
     const rankContext = {
@@ -114,7 +139,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       weights: { wOrder: 0.4, wRating: 0.35, wActive: 0.25, wBizGlobal: 0.15 },
       nowSeed: Math.floor(Date.now() / 3_600_000),
     };
-    const candidates = companions
+    const candidates = visibleCompanions(req)
       .filter(c => c.status === 'APPROVED' && Boolean(resolveStoredGame(c.gameName)) && Boolean(getUserById(c.userId)))
       .map(companion => {
         const companionOrders = orders.filter(o => o.companionId === companion.id);
@@ -187,13 +212,13 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     res.json(ranked);
   });
 
-  app.get('/api/companions/:id', (req, res) => {
-    const companion = companions.find(c => c.id === req.params.id);
+  app.get('/api/companions/:id', optionalAuth, (req, res) => {
+    const companion = visibleCompanions(req).find(c => c.id === req.params.id);
     const card = companion && publicCompanion(companion, getUserById(companion.userId), orders, reviews);
     if (!companion || !card) return sendError(res, 404, 'COMPANION_NOT_FOUND', 'Companion not found');
     res.json({
       ...card,
-      services: [{ id: companion.id, name: card.gameName, unitPrice: companion.hourlyRate, unit: 'hour' }],
+      services: bookableServices(companion, card.gameName),
       reviews: reviews.filter(r => r.companionId === companion.id && r.status === 'APPROVED').map(r => ({
         id: r.id, rating: r.rating, content: r.content, createdAt: r.createdAt,
         displayName: getUserById(r.userId)?.username ?? null,
@@ -202,28 +227,39 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     });
   });
 
-  app.post('/api/exposure/batch', (req, res) => {
+  app.post('/api/exposure/batch', (req, res, next) => {
     const parsed = ExposureBatchSchema.safeParse(req.body);
-    if (!parsed.success) {
-      return sendError(res, 400, 'INPUT_INVALID', 'Invalid exposure batch');
-    }
-    const viewerId = (req.headers['x-viewer-id'] as string) || undefined;
-    for (const ev of parsed.data.events) {
-      if (ev.type === 'impression') {
-        exposureImpressions24h.set(ev.companionId, (exposureImpressions24h.get(ev.companionId) || 0) + 1);
-      } else if (ev.type === 'click') {
-        exposureClicks24h.set(ev.companionId, (exposureClicks24h.get(ev.companionId) || 0) + 1);
+    if (!parsed.success) return sendError(res, 400, 'INPUT_INVALID', 'Invalid exposure batch');
+    res.locals.exposureEvents = parsed.data.events;
+    if (parsed.data.events.some(event => event.surface === 'home')) return authMiddleware(req, res, next);
+    next();
+  }, (req, res) => {
+    const events = res.locals.exposureEvents as z.infer<typeof ExposureBatchSchema>['events'];
+    const authenticatedViewer = (req as express.Request & { authUserId?: string }).authUserId;
+    const viewerId = authenticatedViewer ?? (req.get('x-viewer-id') || undefined);
+    const now = Date.now();
+    const accepted = events.filter(event => {
+      if (event.surface !== 'home') return true;
+      const companion = companions.find(row => row.id === event.companionId);
+      return !!companion && companion.userId !== authenticatedViewer && companion.status === 'APPROVED' &&
+        !!resolveStoredGame(companion.gameName) && !!getUserById(companion.userId);
+    });
+    if (accepted.length) {
+      const before = exposureLogs.length;
+      exposureLogs.push(...accepted.map(event => ({
+        id: `exp_${randomUUID()}`, companionId: event.companionId, viewerId, eventType: event.type,
+        ...(event.surface === 'home' ? { surface: event.surface, position: event.position, action: event.action } : {}),
+        createdAt: event.surface === 'home' ? now : event.ts ?? now,
+      })));
+      try { persistState(); }
+      catch (error) { exposureLogs.splice(before); throw error; }
+      for (const event of accepted) {
+        if (event.surface === 'home') continue;
+        const totals = event.type === 'impression' ? exposureImpressions24h : event.type === 'click' ? exposureClicks24h : undefined;
+        if (totals) totals.set(event.companionId, (totals.get(event.companionId) ?? 0) + 1);
       }
-      exposureLogs.push({
-        id: `exp_${Math.random().toString(36).slice(2, 9)}`,
-        companionId: ev.companionId,
-        viewerId,
-        eventType: ev.type,
-        createdAt: ev.ts || Date.now(),
-      });
     }
-    if (parsed.data.events.length > 0) persistState();
-    res.json({ ok: true, accepted: parsed.data.events.length });
+    res.json({ ok: true, accepted: accepted.length });
   });
 
   app.post('/api/orders', authMiddleware, zValidate(CreateOrderSchema), (req, res) => {
@@ -231,19 +267,41 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     const buyer = getUserById(userId);
     const ban = getBanError(buyer, 'ORDER');
     if (ban) return sendError(res, 403, 'ORDER_ACTION_BLOCKED', ban);
-    const body = (req as express.Request & { validatedBody: { companionId: string; serviceName?: string; quantity: number; couponGrantId?: string } }).validatedBody;
+    const body = (req as express.Request & { validatedBody: {
+      companionId: string; serviceId?: string; serviceName?: string; quantity: number; couponGrantId?: string; requestId?: string;
+    } }).validatedBody;
+    const signature = JSON.stringify([body.companionId, body.serviceName ?? null, body.quantity, body.couponGrantId ?? null,
+      ...(body.serviceId ? [body.serviceId] : [])]);
+    funding.expireDue(Date.now(), userId);
+    if (body.requestId) {
+      const existing = orders.find(order => order.userId === userId && order.createRequestId === body.requestId);
+      if (existing) {
+        if (existing.createRequestSignature !== signature) {
+          return sendError(res, 409, 'ORDER_REQUEST_MISMATCH', 'This order request was already used with different details');
+        }
+        return res.json(existing);
+      }
+    }
     const companion = companions.find(c => c.id === body.companionId);
     if (!companion) return sendError(res, 404, 'ORDER_COMPANION_NOT_FOUND', 'Companion not found');
+    if (ctx.social.blocked(userId, companion.userId)) {
+      return sendError(res, 409, 'ORDER_RELATION_UNAVAILABLE', 'This service is unavailable to book');
+    }
+    if (companion.userId === userId) return sendError(res, 409, 'ORDER_SELF_BOOKING', 'You cannot order your own service');
     if (companion.status !== 'APPROVED') return sendError(res, 409, 'ORDER_COMPANION_NOT_APPROVED', 'Companion is not approved');
-    if (!resolveStoredGame(companion.gameName)) return sendError(res, 409, 'ORDER_GAME_REQUIRES_REVIEW', 'Companion game requires administrator review');
+    const game = resolveStoredGame(companion.gameName);
+    if (!game) return sendError(res, 409, 'ORDER_GAME_REQUIRES_REVIEW', 'Companion game requires administrator review');
     if (companion.availability !== 'ONLINE') return sendError(res, 409, 'ORDER_COMPANION_UNAVAILABLE', 'Companion unavailable');
+    const service = body.serviceId ? bookableServices(companion, game.name).find(item => item.id === body.serviceId) : undefined;
+    if (body.serviceId && !service && body.serviceId !== companion.id) return sendError(res, 409, 'ORDER_SERVICE_UNAVAILABLE', 'The selected service is unavailable');
+    const unitPrice = service?.unitPrice ?? companion.hourlyRate;
     const level = levelFromHourlyRate(companion.hourlyRate);
-    const priceBand = assertRateInLevelBand(level, companion.hourlyRate);
+    const priceBand = assertRateInLevelBand(level, unitPrice);
     if (!priceBand.ok) {
       return sendError(res, 422, 'PRICE_OUT_OF_LEVEL_BAND', 'Companion price out of level band', { band: priceBand.band });
     }
     const qty = body.quantity;
-    let totalPrice = companion.hourlyRate * qty;
+    let totalPrice = unitPrice * qty;
     let couponGrant: CouponGrant | undefined;
     if (body.couponGrantId) {
       couponGrant = couponGrants.find(g => g.id === body.couponGrantId && g.userId === userId);
@@ -257,128 +315,267 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       totalPrice = Math.max(0, Math.round((totalPrice - discount) * 100) / 100);
     }
     totalPrice = new Decimal(totalPrice).floor().toNumber();
-    const userWallet = getWallet(userId);
-    if (userWallet.balance < totalPrice) return sendError(res, 409, 'WALLET_INSUFFICIENT_BALANCE', 'Insufficient wallet balance');
-    const order = {
-      id: `ord_${Math.random().toString(36).slice(2, 9)}`,
+    const availableCoins = ctx.wallets[userId]?.balance ?? 0;
+    if (availableCoins < totalPrice) {
+      return sendError(res, 409, 'WALLET_INSUFFICIENT_BALANCE', 'Insufficient wallet balance', {
+        availableCoins, requiredCoins: totalPrice, shortfallCoins: totalPrice - availableCoins,
+      });
+    }
+    const now = Date.now();
+    const order: OrderEntity = {
+      id: 'ord_' + randomUUID(),
       userId,
       companionId: body.companionId,
-      serviceName: body.serviceName || companion.gameName,
+      serviceName: service?.name || body.serviceName || game.name,
+      gameName: game.name,
+      serviceUnit: service?.unit || 'hour',
       quantity: qty,
-      unitPrice: companion.hourlyRate,
+      unitPrice,
       totalPrice,
       moneyPolicy: moneySnapshot(moneyConfig),
       settlementDiamonds: new Decimal(totalPrice).times(moneyConfig.orderDiamondsPerCoin).floor().toNumber(),
-      status: 'CREATED' as const,
-      createdAt: Date.now(),
-      updatedAt: Date.now()
+      status: 'CREATED',
+      createdAt: now,
+      updatedAt: now,
+      ...(body.requestId ? { createRequestId: body.requestId, createRequestSignature: signature } : {}),
     };
-    orders.push(order);
-    if (couponGrant) {
-      couponGrant.status = 'USED';
-      couponGrant.usedAt = Date.now();
-      couponGrant.orderId = order.id;
+    const { created } = ensureDirectConversation(ctx.conversations, userId, companion.userId, now);
+    let reserved: OrderEntity;
+    try {
+      reserved = funding.reserve(order, couponGrant);
+    } catch (error) {
+      if (created) ctx.conversations.pop();
+      throw error;
     }
-    persistState();
-    res.status(201).json(order);
+    res.status(201).json(reserved);
   });
 
   app.get('/api/orders', authMiddleware, (req, res) => {
     const userId = (req as any).authUserId as string;
-    const companion = companions.find(c => c.userId === userId);
-    const list = orders.filter(
-      o => o.userId === userId || (companion && o.companionId === companion.id)
-    );
-    res.json(list);
+    const serverTime = Date.now();
+    funding.expireDue(serverTime);
+    const companionById = new Map(companions.map(companion => [companion.id, companion]));
+    res.set('Cache-Control', 'private, no-store').json(orders.flatMap(order => {
+      const companion = companionById.get(order.companionId);
+      const buyer = order.userId === userId;
+      if (!buyer && companion?.userId !== userId) return [];
+      const counterpart = getUserById(buyer ? companion?.userId ?? '' : order.userId);
+      return [{ ...order, gameName: order.gameName || resolveStoredGame(order.serviceName)?.name || companion?.gameName, serviceUnit: order.serviceUnit || 'hour',
+        peer: { id: buyer ? order.companionId : order.userId, username: counterpart?.username ?? null, avatarUrl: counterpart?.avatarUrl ?? null },
+        ...(order.status === 'ACCEPTED' ? { startBy: startConfirmationDeadline(order), serverTime }
+          : order.status === 'IN_SERVICE' ? { serverTime } : {}),
+      }];
+    }));
   });
 
-  const updateOrderStatus = (
-    orderId: string,
-    allowedCurrent: Array<typeof orders[number]['status']>,
-    nextStatus: typeof orders[number]['status'],
-    actorUserId: string
-  ) => {
-    const order = orders.find(o => o.id === orderId);
-    if (!order) return { errorCode: 'ORDER_NOT_FOUND', errorMessage: 'Order not found', statusCode: 404 as const };
-    const actorCompanion = companions.find(c => c.userId === actorUserId);
-    const isCompanionOwner = actorCompanion?.id === order.companionId;
-    const isUserOwner = order.userId === actorUserId;
-    if (!isCompanionOwner && !isUserOwner) return { errorCode: 'ORDER_FORBIDDEN', errorMessage: 'Forbidden', statusCode: 403 as const };
-    if (nextStatus === 'ACCEPTED' && isCompanionOwner) {
-      const actorUser = getUserById(actorUserId);
-      const ban = getBanError(actorUser, 'ACCEPT_ORDER');
-      if (ban) return { errorCode: 'ORDER_ACTION_BLOCKED', errorMessage: ban, statusCode: 403 as const };
+  function actionOrder(
+    req: express.Request,
+    res: express.Response,
+    allowed: OrderEntity['status'][],
+    access: 'either' | 'companion' | 'buyer' = 'either',
+    now = Date.now(),
+  ) {
+    const actorId = (req as any).authUserId as string;
+    let order = orders.find(item => item.id === req.params.id);
+    if (!order) { sendError(res, 404, 'ORDER_NOT_FOUND', 'Order not found'); return; }
+    const isCompanion = companions.some(companion => companion.userId === actorId && companion.id === order?.companionId);
+    const isBuyer = order.userId === actorId;
+    const allowedActor = access === 'companion' ? isCompanion : access === 'buyer' ? isBuyer : isBuyer || isCompanion;
+    if (!allowedActor) {
+      sendError(res, 403, 'ORDER_FORBIDDEN', 'Forbidden');
+      return;
     }
-    if (!allowedCurrent.includes(order.status)) {
-      return {
-        errorCode: 'ORDER_INVALID_TRANSITION',
-        errorMessage: `Invalid transition from ${order.status}`,
-        statusCode: 409 as const,
-        details: { from: order.status, to: nextStatus }
-      };
+    funding.expireDue(now, order.userId);
+    order = orders.find(item => item.id === req.params.id)!;
+    if (!allowed.includes(order.status)) {
+      sendError(res, 409, 'ORDER_INVALID_TRANSITION', `Invalid transition from ${order.status}`, { from: order.status });
+      return;
     }
-    order.status = nextStatus;
-    if (nextStatus === 'ACCEPTED') order.acceptedAt = Date.now();
-    if (nextStatus === 'IN_SERVICE') order.startedAt = Date.now();
-    if (nextStatus === 'COMPLETED') order.completedAt = Date.now();
-    if (nextStatus === 'CANCELLED') order.cancelledAt = Date.now();
-    order.updatedAt = Date.now();
-    persistState();
-    return { order };
-  };
+    return order;
+  }
 
   app.post('/api/orders/:id/accept', authMiddleware, (req, res) => {
-    const result = updateOrderStatus(req.params.id, ['CREATED'], 'ACCEPTED', (req as any).authUserId);
-    if ('errorCode' in result) return sendError(res, result.statusCode, result.errorCode, result.errorMessage, result.details);
-    res.json(result.order);
+    const now = Date.now();
+    const order = actionOrder(req, res, ['CREATED'], 'companion', now);
+    if (!order) return;
+    const ban = getBanError(getUserById((req as any).authUserId), 'ACCEPT_ORDER');
+    if (ban) return sendError(res, 403, 'ORDER_ACTION_BLOCKED', ban);
+    res.json(funding.accept(order, now));
   });
 
   app.post('/api/orders/:id/start', authMiddleware, (req, res) => {
-    const result = updateOrderStatus(req.params.id, ['ACCEPTED'], 'IN_SERVICE', (req as any).authUserId);
-    if ('errorCode' in result) return sendError(res, result.statusCode, result.errorCode, result.errorMessage, result.details);
-    res.json(result.order);
+    const now = Date.now();
+    const order = actionOrder(req, res, ['ACCEPTED', 'IN_SERVICE'], 'either', now);
+    if (!order) return;
+    const party = order.userId === (req as any).authUserId ? 'buyer' : 'companion';
+    res.json(funding.confirmStart(order, party, now));
   });
 
-  app.post('/api/orders/:id/complete', authMiddleware, (req, res) => {
-    const actorUserId = (req as any).authUserId as string;
-    const result = updateOrderStatus(req.params.id, ['IN_SERVICE'], 'COMPLETED', actorUserId);
-    if ('errorCode' in result) return sendError(res, result.statusCode, result.errorCode, result.errorMessage, result.details);
-    const order = result.order!;
-    if (!order.settlementDone) {
-      const wallet = getWallet(order.userId);
-      wallet.balance -= order.totalPrice;
-      wallet.lastUpdated = Date.now();
-      ctx.walletTransactions.unshift({
-        id: `tx_o_${Math.random().toString(36).slice(2, 9)}`,
-        userId: order.userId,
-        type: 'ORDER_PAY',
-        amount: -order.totalPrice,
-        balanceAfter: wallet.balance,
-        referenceId: order.id,
-        timestamp: Date.now(),
-        description: `Order payment ${order.serviceName}`
-      });
-      const cp = companions.find(c => c.id === order.companionId);
-      if (cp) addDiamonds(cp.userId, order.settlementDiamonds ?? order.totalPrice, order.id, `Order income ${order.serviceName}`);
-      order.settlementDone = true;
-      persistState();
+  app.post('/api/orders/:id/report-start-issue', authMiddleware, zValidate(ReportStartIssueSchema), (req, res) => {
+    const now = Date.now();
+    const order = actionOrder(req, res, ['ACCEPTED', 'DISPUTED'], 'either', now);
+    if (!order) return;
+    if (order.startException) return res.json(order);
+    if (order.status !== 'ACCEPTED') return sendError(res, 409, 'ORDER_INVALID_TRANSITION', 'This order is already under review');
+    const party = order.userId === (req as any).authUserId ? 'buyer' : 'companion';
+    const { reason } = (req as express.Request & { validatedBody: { reason: string } }).validatedBody;
+    res.json(funding.reportStartIssue(order, party, reason, now));
+  });
+
+  app.post('/api/orders/:id/submit-completion', authMiddleware,
+    express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: AVATAR_MAX_BYTES }), (req, res) => {
+    const order = actionOrder(req, res, ['IN_SERVICE'], 'companion');
+    if (!order) return;
+    const mime = Buffer.isBuffer(req.body) ? imageMime(req.body) : null;
+    if (!mime || mime !== req.get('Content-Type')?.split(';')[0]) {
+      return sendError(res, 400, 'ORDER_PROOF_INVALID', 'Upload a JPEG, PNG or WebP screenshot');
     }
-    res.json(order);
+    const proof = { id: randomUUID(), mime, submittedAt: Date.now() };
+    const file = join(proofDirectory, proof.id);
+    mkdirSync(proofDirectory, { recursive: true, mode: 0o700 });
+    writeFileSync(file, req.body, { flag: 'wx', mode: 0o600 });
+    let submitted: OrderEntity;
+    try { submitted = funding.submitCompletion(order, proof); }
+    catch (error) { rmSync(file, { force: true }); throw error; }
+    res.json(submitted);
+  });
+
+  function sendOrderProof(proof: { id: string; mime: DisputeAttachmentMime } | undefined, res: express.Response) {
+    if (!proof || !/^[\da-f-]{36}$/.test(proof.id)) return sendError(res, 404, 'ORDER_PROOF_NOT_FOUND', 'Order evidence not found');
+    res.set({ 'Cache-Control': 'private, no-store', 'Content-Type': proof.mime, 'X-Content-Type-Options': 'nosniff' });
+    res.sendFile(join(proofDirectory, proof.id), error => {
+      if (error && !res.headersSent) {
+        res.removeHeader('Content-Type');
+        sendError(res, 404, 'ORDER_PROOF_NOT_FOUND', 'Order evidence not found');
+      }
+    });
+  }
+
+  app.get(['/api/orders/:id/completion-proof', '/api/orders/:id/dispute-attachments/:attachmentId'], authMiddleware, (req, res) => {
+    const order = orders.find(item => item.id === req.params.id);
+    if (!order) return sendError(res, 404, 'ORDER_NOT_FOUND', 'Order not found');
+    const requester = (req as any).authUserId;
+    if (order.userId !== requester && !companions.some(item => item.id === order.companionId && item.userId === requester)) {
+      return sendError(res, 403, 'ORDER_FORBIDDEN', 'Forbidden');
+    }
+    sendOrderProof(req.params.attachmentId ? order.disputeAttachments?.find(file => file.id === req.params.attachmentId) : order.completionProof, res);
+  });
+
+  app.get(['/api/admin/orders/:id/completion-proof', '/api/admin/orders/:id/dispute-attachments/:attachmentId'],
+    authMiddleware, ctx.requireAdmin('ORDER_OPERATE'), (req, res) => {
+      const order = orders.find(item => item.id === req.params.id);
+      sendOrderProof(req.params.attachmentId ? order?.disputeAttachments?.find(file => file.id === req.params.attachmentId) : order?.completionProof, res);
+    });
+
+  app.post('/api/orders/:id/complete', authMiddleware, (req, res) => {
+    const order = actionOrder(req, res, waitingForCompletion, 'buyer');
+    if (!order) return;
+    if (order.status === 'AWAITING_COMPLETION' && (!order.completionProof || req.body?.proofId !== order.completionProof.id)) {
+      return sendError(res, 409, 'ORDER_PROOF_REVIEW_REQUIRED', 'Review the submitted screenshot before confirming');
+    }
+    const recipient = companions.find(companion => companion.id === order.companionId)?.userId;
+    if (!recipient) return sendError(res, 409, 'ORDER_COMPANION_UNAVAILABLE', 'Companion unavailable for settlement');
+    if (order.settlementDone || (order.fundingStatus && order.fundingStatus !== 'HELD')) {
+      return sendError(res, 409, 'ORDER_SETTLEMENT_CLOSED', 'Order settlement is closed');
+    }
+    // Historical orders had no hold. Only settle them from available coins if fully funded.
+    if (!order.fundingStatus && (ctx.wallets[order.userId]?.balance ?? 0) < order.totalPrice) {
+      return sendError(res, 409, 'WALLET_INSUFFICIENT_BALANCE', 'Insufficient balance for a legacy order');
+    }
+    res.json(funding.complete(order, recipient));
   });
 
   app.post('/api/orders/:id/cancel', authMiddleware, (req, res) => {
-    const result = updateOrderStatus(req.params.id, ['CREATED', 'ACCEPTED'], 'CANCELLED', (req as any).authUserId);
-    if ('errorCode' in result) return sendError(res, result.statusCode, result.errorCode, result.errorMessage, result.details);
-    res.json(result.order);
+    const order = actionOrder(req, res, ['CREATED', 'ACCEPTED']);
+    if (!order) return;
+    if (order.status === 'CREATED' && order.userId !== (req as express.Request & { authUserId: string }).authUserId) {
+      return sendError(res, 403, 'ORDER_FORBIDDEN', 'Forbidden');
+    }
+    res.json(funding.cancel(order, 'CANCELLED'));
   });
 
-  app.post('/api/orders/:id/dispute', authMiddleware, (req, res) => {
-    const result = updateOrderStatus(req.params.id, ['IN_SERVICE', 'COMPLETED'], 'DISPUTED', (req as any).authUserId);
-    if ('errorCode' in result) return sendError(res, result.statusCode, result.errorCode, result.errorMessage, result.details);
-    result.order!.disputeReason = req.body?.reason || 'No reason provided';
-    createRiskEvent('ORDER_DISPUTE', result.order!.id, 'MEDIUM', `Order dispute submitted: ${result.order!.disputeReason}`);
-    persistState();
-    res.json(result.order);
+  app.post('/api/orders/:id/reject', authMiddleware, (req, res) => {
+    const order = actionOrder(req, res, ['CREATED'], 'companion');
+    if (order) res.json(funding.cancel(order, 'REJECTED'));
+  });
+
+  app.post('/api/orders/:id/abort', authMiddleware, (req, res) => {
+    const order = actionOrder(req, res, ['IN_SERVICE'], 'companion');
+    if (order) res.json(funding.cancel(order, 'COMPANION_STOPPED'));
+  });
+
+  app.post('/api/orders/:id/dispute', authMiddleware, (req, res, next) => {
+    if (actionOrder(req, res, ['AWAITING_COMPLETION'], 'buyer')) next();
+  }, async (req, res, next) => {
+    const invalid = (status = 400) => sendError(res, status, 'ORDER_DISPUTE_ATTACHMENTS_INVALID',
+      `Attach 1–3 files. Images up to 5 MB and MP4/MOV videos up to ${maxDisputeVideoMb} MB each`);
+    if (!req.is('multipart/form-data')) return invalid();
+
+    const maxTotalFileSize = disputeAttachmentLimit * maxDisputeVideoSize;
+    if (Number(req.get('Content-Length')) > maxTotalFileSize + 64 * 1024) return invalid(413);
+
+    let uploadDirectory: string | undefined;
+    const saved: string[] = [];
+    let disputed: OrderEntity;
+    try {
+      mkdirSync(proofDirectory, { recursive: true, mode: 0o700 });
+      uploadDirectory = mkdtempSync(join(proofDirectory, '.upload-'));
+      const form = formidable({
+        uploadDir: uploadDirectory,
+        enabledPlugins: [multipart],
+        maxFiles: disputeAttachmentLimit,
+        maxFileSize: maxDisputeVideoSize,
+        maxTotalFileSize,
+        maxFields: 1,
+        maxFieldsSize: 4096,
+      });
+
+      type UploadedFile = { filepath: string; originalFilename: string | null; mimetype: string | null; size: number };
+      let fields: Record<string, string[]>;
+      let files: Record<string, UploadedFile[]>;
+      try { [fields, files] = await form.parse(req); }
+      catch (error) {
+        if (res.destroyed) return;
+        return invalid((error as { httpCode?: number }).httpCode === 413 ? 413 : 400);
+      }
+
+      const parsed = ReportStartIssueSchema.safeParse({ reason: fields.reason?.[0] });
+      if (!parsed.success) return sendError(res, 400, 'VALIDATION_ERROR', 'Enter a dispute reason of up to 500 characters');
+      if (!files.attachments?.length || Object.keys(files).length !== 1) return invalid();
+
+      const attachments: { metadata: NonNullable<OrderEntity['disputeAttachments']>[number]; filepath: string }[] = [];
+      const header = Buffer.alloc(64 * 1024);
+      for (const file of files.attachments) {
+        const fd = openSync(file.filepath, 'r');
+        let mime: DisputeAttachmentMime | null;
+        try { mime = disputeAttachmentMime(header.subarray(0, readSync(fd, header))); }
+        finally { closeSync(fd); }
+        // Deliberately strips control and bidi-override characters from user filenames.
+        // eslint-disable-next-line no-control-regex
+        const name = file.originalFilename?.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 160);
+        if (!name || !mime || file.size > disputeAttachmentSizes[mime] ||
+            (mime !== file.mimetype && file.mimetype !== 'application/octet-stream')) return invalid();
+        attachments.push({ metadata: { id: randomUUID(), name, mime }, filepath: file.filepath });
+      }
+
+      // Uploads can run concurrently with completion. Recheck before committing the dispute.
+      if (res.destroyed) return;
+      const order = actionOrder(req, res, ['AWAITING_COMPLETION'], 'buyer');
+      if (!order) return;
+      for (const attachment of attachments) {
+        const path = join(proofDirectory, attachment.metadata.id);
+        renameSync(attachment.filepath, path);
+        saved.push(path);
+        chmodSync(path, 0o600);
+      }
+      disputed = funding.disputeService(order, parsed.data.reason, attachments.map(file => file.metadata));
+    } catch (error) {
+      for (const path of saved) rmSync(path, { force: true });
+      return next(error);
+    } finally {
+      if (uploadDirectory) rmSync(uploadDirectory, { recursive: true, force: true });
+    }
+    res.json(disputed);
   });
 
   app.post('/api/reviews', authMiddleware, (req, res) => {
@@ -389,7 +586,11 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     if (order.userId !== userId) return sendError(res, 403, 'REVIEW_BUYER_ONLY', 'Only buyer can review');
     if (order.status !== 'COMPLETED') return sendError(res, 409, 'REVIEW_ORDER_NOT_COMPLETED', 'Order not completed');
     if (reviews.some(r => r.orderId === orderId)) return sendError(res, 409, 'REVIEW_ALREADY_EXISTS', 'Review already exists');
-    const lower = String(content || '').toLowerCase();
+    if (typeof content !== 'string' || !content.trim() || content.length > reviewFeedbackLimit) {
+      return sendError(res, 400, 'REVIEW_FEEDBACK_INVALID', `Enter feedback of up to ${reviewFeedbackLimit} characters`);
+    }
+    const feedback = content.trim();
+    const lower = feedback.toLowerCase();
     const blocked = MODERATION_BLOCKLIST.find(keyword => lower.includes(keyword));
     const review = {
       id: `rev_${Math.random().toString(36).slice(2, 9)}`,
@@ -397,7 +598,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       userId,
       companionId: order.companionId,
       rating: Number(rating || 5),
-      content: String(content || ''),
+      content: feedback,
       status: blocked ? ('REJECTED' as const) : ('APPROVED' as const),
       moderationReason: blocked ? `Blocked keyword: ${blocked}` : undefined,
       createdAt: Date.now(),

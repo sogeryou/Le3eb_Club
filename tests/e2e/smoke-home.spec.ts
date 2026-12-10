@@ -1,7 +1,6 @@
-import { test, expect } from '@playwright/test';
+import { expect, test } from '../helpers/legacyE2e';
 
 test.describe('e2e', () => {
-  test.skip(() => !process.env.E2E_RUN, 'Set E2E_RUN=1 with dev server running');
 
   test('home loads', async ({ page }) => {
   await page.goto('/');

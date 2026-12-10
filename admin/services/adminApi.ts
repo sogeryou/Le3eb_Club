@@ -1,3 +1,4 @@
+import type { AdminBanner, BannerSettings } from '@shared/homeBanners';
 import { apiUrl, readJsonResponse } from '@shared/apiClient';
 
 type AuthUser = {
@@ -78,11 +79,40 @@ export const adminApi = {
   reviewCompanion(token: string, companionId: string, action: 'APPROVE' | 'REJECT', reason?: string, expectedUpdatedAt?: number) {
     return request(`/api/admin/companions/${companionId}/review`, 'POST', token, { action, reason, expectedUpdatedAt });
   },
+  listHomeBanners(token: string) {
+    return request<AdminBanner[]>('/api/admin/home-banners', 'GET', token);
+  },
+  async saveHomeBanner(token: string, settings: BannerSettings, image: File | null, existing?: AdminBanner) {
+    const form = new FormData();
+    form.set('metadata', JSON.stringify({ ...settings, expectedRevision: existing?.revision }));
+    if (image) form.set('image', image);
+    const path = existing ? `/api/admin/home-banners/${encodeURIComponent(existing.id)}` : '/api/admin/home-banners';
+    const response = await fetch(apiUrl(path), {
+      method: existing ? 'PATCH' : 'POST', headers: { Authorization: `Bearer ${token}` }, body: form,
+    });
+    return readJsonResponse<AdminBanner>(response);
+  },
+  setHomeBannerPublication(token: string, id: string, published: boolean) {
+    return request<AdminBanner>(`/api/admin/home-banners/${encodeURIComponent(id)}/publication`, 'POST', token, { published });
+  },
+  async getHomeBannerImage(token: string, id: string, signal: AbortSignal) {
+    const response = await fetch(apiUrl(`/api/admin/home-banners/${encodeURIComponent(id)}/image`), {
+      headers: { Authorization: `Bearer ${token}` }, signal,
+    });
+    if (!response.ok) return readJsonResponse<never>(response);
+    return response.blob();
+  },
   listOrders(token: string, params?: ListQuery) {
     return request<PagedResult<any>>(`/api/admin/orders${toQuery(params)}`, 'GET', token);
   },
-  operateOrder(token: string, orderId: string, action: 'FORCE_CANCEL' | 'RESOLVE_DISPUTE') {
+  operateOrder(token: string, orderId: string, action: 'FORCE_CANCEL' | 'RESOLVE_DISPUTE' | 'SETTLE_DISPUTE') {
     return request(`/api/admin/orders/${orderId}/action`, 'POST', token, { action });
+  },
+  async getOrderCompletionProof(token: string, orderId: string, attachmentId?: string) {
+    const path = attachmentId ? `dispute-attachments/${encodeURIComponent(attachmentId)}` : 'completion-proof';
+    const response = await fetch(apiUrl(`/api/admin/orders/${encodeURIComponent(orderId)}/${path}`), { headers: { Authorization: `Bearer ${token}` } });
+    if (!response.ok) await readJsonResponse<never>(response);
+    return response.blob();
   },
   listReviews(token: string, params?: ListQuery) {
     return request<PagedResult<any>>(`/api/admin/reviews${toQuery(params)}`, 'GET', token);

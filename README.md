@@ -1,5 +1,7 @@
 # le3eb_club
 
+开发流程与合并要求见[参与开发](CONTRIBUTING.md)，后端接手与故障定位见[后端接手指南](docs/backend-maintenance.md)。
+
 ## 愿景与定位
 
 le3eb_club 致力于打造一个稳定、健康、可持续的游戏陪伴社区，围绕玩家真实的社交与组队需求，提供可信赖的匹配、履约与治理体验。
@@ -37,9 +39,9 @@ le3eb_club 致力于打造一个稳定、健康、可持续的游戏陪伴社区
 
 **运行模型**：`pnpm dev` 启动 `backend/server.ts` 一个进程，同时：
 
-1. 暴露 REST API（约 67 个 `/api/*` 路由）
+1. 暴露 REST API（约 100 个 `/api/*` 路由）
 2. 开发模式下挂载 Vite 中间件（热更新）
-3. 生产模式下托管 `dist/` 静态资源
+3. 生产模式下托管构建好的前端静态资源（Vite 输出到 `client/dist`）
 
 ### Express 4 是什么？
 
@@ -81,9 +83,10 @@ le3eb_club/
 ├── client/                    # 用户 H5 前端
 │   ├── App.tsx                # 应用壳（< 20 行）
 │   ├── app/                   # AppRoot、AppShell、useAppState、AdminRoute
-│   ├── views/                 # 按页面拆分的 View 组件（30+）
-│   ├── components/            # 可复用 UI 与卡片
-│   ├── stores/                # Zustand 状态（逐步接入）
+│   ├── original/              # 当前用户端主界面：OriginalPresentation（约 6900 行）+ useOriginalBridge
+│   ├── views/                 # 按页面拆分的 View 组件
+│   ├── components/            # 可复用 UI
+│   ├── stores/                # Zustand（目前只有 uiStore 在用）
 │   ├── router/                # 路由常量与鉴权守卫
 │   ├── services/              # businessApi — 用户端 API 封装
 │   ├── hooks/                 # useDeviceId、useExposure 等
@@ -93,18 +96,20 @@ le3eb_club/
 │   ├── AdminWorkbench.tsx     # 后台主界面
 │   └── services/adminApi.ts   # 管理端 API 封装
 ├── backend/                   # 服务端
-│   ├── server.ts              # Express 入口与路由（主持久化读写）
-│   ├── data/storage.json      # 当前运行时主存储（schema v11）
+│   ├── server.ts              # Express 入口、状态加载、服务生命周期
+│   ├── routes/                # 按业务域拆出的路由（认证、交易、社区、财务、报表等）
+│   ├── domain/                # 订单资金、个人资料、社交等领域逻辑与类型
+│   ├── state/                 # JSON 持久化与每日快照
+│   ├── data/storage.json      # 当前运行时主存储（schema v12，不入库）
 │   ├── auth/                  # argon2 密码、JWT / Refresh Token
 │   ├── policy/                # 货币、等级定价、结算策略
 │   ├── algo/                  # M5 等级引擎、M6 曝光池算法
 │   ├── payments/              # 支付验单抽象、提现对账
-│   ├── routes/ops.ts          # 代金券、设备封禁、工单等运营路由
 │   ├── jobs/settlementCron.ts # 周结算定时任务
 │   ├── cache/redis.ts         # Redis / 内存缓存抽象
 │   ├── storage/objectStore.ts # S3 预签名上传
 │   ├── observability/         # Prometheus metrics、Sentry
-│   ├── middleware/            # Zod 校验中间件
+│   ├── middleware/            # Zod 校验、统一错误处理
 │   ├── config/env.ts          # 环境变量
 │   └── repos/                 # Repository 层（预留，待接 Postgres）
 ├── shared/                    # 前后端共享
@@ -115,9 +120,10 @@ le3eb_club/
 │   └── schema.prisma          # Postgres 表结构初稿（7 模型，未切主）
 ├── tests/                     # unit / regression / golden / integration / e2e
 ├── scripts/                   # validate、release、migrate-json-to-pg 等
-├── .github/workflows/ci.yml
+├── .github/                 # CI、PR 模板、CODEOWNERS
 ├── docker-compose.dev.yml     # Postgres + Redis + MinIO 本地栈
-├── Dockerfile
+├── Dockerfile               # 生产镜像（CI 中构建校验）
+├── Dockerfile.staging       # Railway 预发镜像
 ├── vite.config.ts
 └── package.json
 ```
@@ -162,10 +168,12 @@ le3eb_club/
 
 1. 启动时 `loadState()` 将整个 JSON 读入内存
 2. 业务变更（注册、下单、改钱包等）更新内存对象
-3. `persistState()` 同步写回文件（全量快照，schema v11，含版本迁移逻辑）
+3. `persistState()` 同步写回文件（全量快照，schema v12，含版本迁移逻辑）
 
 适用：本地开发、Demo、单机验收。  
 局限：不支持多实例、无行级事务、高并发下全量写入有瓶颈。
+
+数据目录可用 `STORAGE_DATA_DIR` 指定。服务在启动时和每小时检查一次，每天在数据目录的 `snapshots/` 下留一份快照，默认保留 14 天（`STORAGE_SNAPSHOT_KEEP`）。快照和数据在同一个卷上，不能替代异地备份，见 [docs/STAGING.md](docs/STAGING.md)。
 
 README 与代码均明确：**正式多实例生产应迁移至 Postgres**。
 
@@ -264,26 +272,25 @@ README 与代码均明确：**正式多实例生产应迁移至 Postgres**。
 | 多语言 | ~85% | 6 语 + RTL | Admin 端未本地化 |
 | Native App | 0% | — | 未引入 Capacitor / RN |
 
-### 工程层
+### 工程层（2026-12-10 更新）
 
-| 模块 | 完成度 | 说明 |
-|------|--------|------|
-| 前端架构 | ~60% | `App.tsx` 已瘦身；`useAppState` / `AppShell` 仍偏大；Zustand 待接入 |
-| 后端模块化 | ~55% | policy/algo/auth/payments 已抽离；`server.ts` 仍 ~2200 行 |
-| 数据层 | ~40% | JSON 在用；Postgres schema 初稿；无 migrations |
-| 测试与 CI | ~35% | 16 个自动化测试通过；集成场景少；E2E 未进 CI |
-| 部署与观测 | ~55% | Dockerfile、dev compose、health/metrics 有；无 prod compose |
+| 模块 | 现状 | 主要缺口 |
+|------|------|----------|
+| 前端架构 | 用户端主界面集中在 `client/original/OriginalPresentation.tsx`（约 6900 行，单组件约 5000 行）；`useAppState` 约 1200 行 | 需按页面拆分；无 URL 路由；多套 i18n 和请求封装并存 |
+| 后端模块化 | 所有业务接口已拆到 `backend/routes/`（server.ts 只留健康检查与监控）（后台接口在 `admin*.ts`）；`server.ts` 约 620 行 | 用户端多数写接口仍未用 Zod 校验入参（server.ts 里原有的后台写接口已全部校验） |
+| 数据层 | JSON 单文件 + 原子写 + 每日快照 | 异地备份未配置；Postgres 只有 schema 初稿，无 migrations |
+| 测试与 CI | 单元、集成、E2E 均在 CI；类型检查含 React 类型；ESLint 警告设上限 | 前端组件无单元测试；TS 未开 strict |
+| 部署与观测 | Railway 预发（`Dockerfile.staging`）；生产 `Dockerfile` 在 CI 中构建；health / ready / metrics | 无生产环境；部署探针仍用存活检查 |
 
-### 质量门禁（实测）
-
-以下命令当前可通过：
+### 质量门禁（CI 每个 PR 都跑）
 
 ```bash
-pnpm run test:unit        # 15 tests — unit / regression / golden
-pnpm run test:integration # 1 test — payment sandbox
-pnpm run validate         # 政策 + M5/M6 golden
-pnpm run lint             # tsc --noEmit
+pnpm run validate   # 货币政策 + M5/M6 golden
+pnpm run lint       # tsc --noEmit + ESLint（警告不得超过上限）
+pnpm test           # 单元 / 回归 / golden / 集成，约 40 个文件、130 个用例
 pnpm run build
+pnpm run test:e2e   # Playwright
+docker build .      # 生产镜像
 ```
 
 ---
@@ -327,11 +334,12 @@ pnpm dev
 
 ### 仅限本地的种子账号
 
-以下六个账号共用密码 `Local-Only-Le3eb-2026!`，仅用于本机开发：
+以下七个账号共用密码 `Local-Only-Le3eb-2026!`，仅用于本机开发：
 
 | 用途 | 邮箱 | 游戏 |
 | --- | --- | --- |
-| 管理员 | admin@local.le3eb.invalid | 后台审核 |
+| 超级管理员 | admin@local.le3eb.invalid | 后台全部权限 |
+| 内容管理员 | content-admin@local.le3eb.invalid | 后台内容权限（用于验证权限边界） |
 | 买家 1 | buyer1@local.le3eb.invalid | — |
 | 买家 2 | buyer2@local.le3eb.invalid | — |
 | 已审核陪玩 | pubg@local.le3eb.invalid | PUBG Mobile |
@@ -389,11 +397,10 @@ docker compose -f docker-compose.dev.yml up -d
 
 ### 上线前检查
 
+合并到 `main` 前 CI 已跑完上面的质量门禁。部署后再执行：
+
 ```bash
-pnpm run lint
-pnpm run test:unit
-pnpm run validate
-pnpm run build
+SMOKE_BASE_URL=https://<部署地址> pnpm run test:smoke   # 检查 healthz、ready、metrics 和一个公开接口
 ```
 
-可选：`pnpm run test:integration`、`pnpm run test:e2e`、`pnpm run test:smoke`
+预发部署和回滚步骤见 [docs/STAGING.md](docs/STAGING.md) 与 [RUNBOOK.md](RUNBOOK.md)。

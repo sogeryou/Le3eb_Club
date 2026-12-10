@@ -1,11 +1,10 @@
-import { expect, test } from '@playwright/test';
+import { BUSINESS_TOKEN_KEY } from '../../client/router/routes';
+import { DEMO_BUYER, LEGACY_ADMIN, expect, test } from '../helpers/legacyE2e';
 
-test.use({ launchOptions: { executablePath: process.env.CARD1_CHROME } });
 
 test('empty directory, approved real record and server-backed booking', async ({ page, request }, info) => {
-  test.skip(process.env.CARD1_ISOLATED !== 'true', 'Requires disposable empty storage and the development buyer seed');
-  const adminEmail = process.env.ADMIN_EMAIL!;
-  const adminPassword = process.env.ADMIN_PASSWORD!;
+  const adminEmail = LEGACY_ADMIN.email;
+  const adminPassword = LEGACY_ADMIN.password;
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
   async function login(email: string, password: string) {
     const response = await request.post('/api/auth/login', { data: { email, password } });
@@ -13,10 +12,25 @@ test('empty directory, approved real record and server-backed booking', async ({
     return (await response.json()).token as string;
   }
 
+  // The current UI only shows the companion directory to signed-in users, so the
+  // buyer is signed in from the start (the old spec checked it anonymously).
+  const buyer = await login(DEMO_BUYER.email, DEMO_BUYER.password);
+  await page.addInitScript(({ token, storageKey }) => {
+    localStorage.setItem(storageKey, token);
+  }, { token: buyer, storageKey: BUSINESS_TOKEN_KEY });
+
+  const availableHeading = page.getByRole('heading', { name: 'رفقاء متاحون', exact: true });
+  async function expectEmptyDirectory() {
+    await expect(page.getByRole('heading', { name: 'العوالم الشائعة', exact: true })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'جارٍ التحميل' })).toHaveCount(0);
+    await expect(page.getByRole('alert').filter({ hasText: 'تعذر تحميل الدليل' })).toHaveCount(0);
+    await expect(availableHeading).toHaveCount(0);
+  }
+
   await page.setViewportSize({ width: 1280, height: 1100 });
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-  await expect(page.getByText('لا يوجد رفقاء لعب هنا حالياً.')).toBeVisible();
+  await expectEmptyDirectory();
   await page.screenshot({ path: info.outputPath('empty-home.png'), fullPage: true });
 
   const email = `card1-${Date.now()}@local.invalid`;
@@ -35,41 +49,53 @@ test('empty directory, approved real record and server-backed booking', async ({
   expect((await review('REJECT')).ok()).toBeTruthy();
   expect((await request.get(`/api/companions/${id}`)).status()).toBe(404);
   await page.reload();
-  await expect(page.getByText('لا يوجد رفقاء لعب هنا حالياً.')).toBeVisible();
+  await expectEmptyDirectory();
   const resubmit = await request.post('/api/companions/apply', {
     headers: auth(playerToken), data: { gameName: 'PUBG Mobile', intro: 'Local acceptance account', hourlyRate: 7 },
   });
   expect(resubmit.ok()).toBeTruthy();
   expect((await review('APPROVE')).ok()).toBeTruthy();
 
-  const buyer = await login('demo@le3eb.club', 'demo123');
   expect((await request.post('/api/orders', { headers: auth(buyer), data: { companionId: 'demo-fake-id', quantity: 1 } })).status()).toBe(404);
-  await page.addInitScript(token => {
-    localStorage.setItem('business_workbench_token', token);
-    sessionStorage.setItem('business_ui_authenticated', '1');
-  }, buyer);
   await page.reload();
-  const card = page.getByRole('button', { name: new RegExp(player) });
-  await expect(card).toContainText('PUBG Mobile');
-  await expect(card).toContainText('رفيق جديد');
+  await expect(availableHeading).toBeVisible();
+  const name = page.getByRole('heading', { name: player, exact: true });
+  await expect(name).toHaveCount(1);
+  const card = page.locator('div').filter({ has: name }).filter({ has: page.getByRole('button', { name: `احجز مع ${player}` }) }).last();
   await expect(card).toContainText('7');
-  await expect(card.locator('img')).toHaveJSProperty('complete', true);
-  expect(await card.locator('img').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  const avatar = card.getByRole('img', { name: player });
+  await expect(avatar).toHaveJSProperty('complete', true);
+  expect(await avatar.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await page.screenshot({ path: info.outputPath('registered-companion-home.png'), fullPage: true });
-  await page.getByRole('button', { name: 'English' }).click();
+
+  // Switch to English through Me > Settings > Language.
+  await page.getByRole('button', { name: 'أنا', exact: true }).click();
+  await page.getByRole('button', { name: 'الإعدادات' }).click();
+  await page.getByRole('button', { name: 'اللغة' }).click();
+  await page.getByRole('button', { name: 'English', exact: true }).click();
+  await page.getByRole('button', { name: 'تأكيد', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Available Companions', exact: true })).toBeVisible();
   await expect(page.getByText('Lumina_Sky')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Valorant' }).click();
-  await expect(card).toHaveCount(0);
-  await page.getByRole('button', { name: 'PUBG Mobile', exact: true }).click();
-  await card.click();
+
+  // Game pages list only companions for that game.
+  await page.getByText('Valorant', { exact: true }).first().click();
+  await expect(page.getByRole('heading', { name: 'Valorant', level: 1 })).toBeVisible();
+  await expect(page.getByText('No EPals found with these filters')).toBeVisible();
+  await expect(name).toHaveCount(0);
+  await page.goto('/');
+  await page.getByText('PUBG Mobile', { exact: true }).first().click();
+  await expect(page.getByRole('heading', { name: 'PUBG Mobile', level: 1 })).toBeVisible();
+  await name.click();
   await expect(page.getByRole('heading', { name: player })).toBeVisible();
   await page.getByRole('button', { name: 'Play', exact: true }).click();
   const created = page.waitForResponse(r => r.url().endsWith('/api/orders') && r.request().method() === 'POST');
-  await page.getByRole('button', { name: 'Place order' }).click();
+  await page.getByRole('button', { name: 'Confirm order', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Confirm this order' }).getByRole('button', { name: 'Place order' }).click();
   const order = await created;
   expect(order.status()).toBe(201);
   expect(await order.json()).toMatchObject({ companionId: id, unitPrice: 7, totalPrice: 7 });
-  await expect(page.getByText('Order created:', { exact: false })).toBeVisible();
+  await expect(page.getByText('Waiting for acceptance', { exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('order-created.png'), fullPage: true });
 });

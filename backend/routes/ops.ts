@@ -40,6 +40,9 @@ export type ExposureLog = {
   companionId: string;
   viewerId?: string;
   eventType: 'impression' | 'click' | 'detail';
+  surface?: 'home';
+  position?: number;
+  action?: 'profile' | 'book';
   createdAt: number;
 };
 

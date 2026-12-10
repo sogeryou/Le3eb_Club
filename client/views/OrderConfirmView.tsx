@@ -1,3 +1,5 @@
+import { localizeServiceUnit } from '../i18n/serviceUnit';
+import { ApiResponseError } from '@shared/apiClient';
 import { ResilientImage } from '../components/ResilientImage';
 import React from 'react';
 import { businessApi } from '../services/businessApi';
@@ -30,7 +32,7 @@ const {
     pushNotificationsEnabled, setPushNotificationsEnabled, cacheSize, setCacheSize,
     isAuthenticated, setIsAuthenticated, isAuthenticatedRef, authToken, setAuthToken,
     showAuthModal, setShowAuthModal, authMode, setAuthMode, authEmail, setAuthEmail,
-    authPassword, setAuthPassword, authUsername, setAuthUsername, authStatus, setAuthStatus,
+    authPassword, setAuthPassword, authUsername, setAuthUsername, authStatus, setAuthStatus, authUser,
     toastMessage, setToastMessage, companionRankings, setCompanionRankings,
     rankingsLoading, setRankingsLoading, rankingsError, setRankingsError,
     rankingSortBy, setRankingSortBy, showRankingModal, setShowRankingModal,
@@ -66,28 +68,93 @@ const {
     orderTab, setOrderTab, userStatus, setUserStatus, showStatusModal, setShowStatusModal, viewHistory, setViewHistory,
     contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch,
     fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults,
-    isScrolling, setIsScrolling, copied, setCopied, followedEPals, setFollowedEPals, followersOfMe, mutualFollowers,
+    copied, setCopied, followedEPals, followersOfMe, mutualFollowers,
     filteredPosts, toggleFollow, confirmUnfollow, copyToClipboard, observer, lastElementRef, legendEPals,
-    navigateTo, handleBack, loadMore, toggleFavorite, handlePlayToggle, allSortedGames, favoritedGames, alphabet, scrollToLetter, groupedGames,
+    navigateTo, handleBack, loadMore, toggleFavorite, handlePlayToggle, allSortedGames, favoritedGames, alphabet, groupedGames,
     EPALS, GAMES, POSTS,
   } = useApp();
   const submitting = React.useRef(false);
+  const pendingOrder = React.useRef<{ token: string; signature: string; requestId: string } | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [submitError, setSubmitError] = React.useState('');
   const [createdOrderId, setCreatedOrderId] = React.useState('');
+  const confirmation = React.useRef<HTMLDialogElement>(null);
+  const confirmationTitle = React.useId();
+  const confirmationDescription = React.useId();
+  const ar = locale === 'ar';
+  const displayUnit = localizeServiceUnit(selectedVariant.unit, locale);
+  const heldCoins = Math.floor(selectedVariant.price * orderQuantity);
+  const matchesVariant = (variant: typeof selectedVariant) =>
+    variant.name === selectedVariant.name && variant.price === selectedVariant.price && variant.unit === selectedVariant.unit;
+  const listedVariants = (selectedEPal.services ?? []).flatMap(service =>
+    (service.variants ?? []).map(variant => ({ serviceId: service.id, variant })));
+  const currentChoice = listedVariants.find(choice => choice.serviceId === activeServiceId && matchesVariant(choice.variant))
+    ?? (activeServiceId == null ? listedVariants.find(choice => matchesVariant(choice.variant)) : undefined)
+    ?? { serviceId: activeServiceId, variant: selectedVariant };
+  const serviceChoices = [currentChoice, ...listedVariants.filter(choice => choice !== currentChoice)];
+
+  function openConfirmation() {
+    if (!selectedEPal || !selectedVariant || submitting.current || selectedCoupon || createdOrderId) return;
+    if (!authToken) { openAuthModal(t('auth.loginRequiredFeature')); return; }
+    setSubmitError('');
+    confirmation.current?.showModal();
+  }
+
+  async function placeOrder() {
+    if (!confirmation.current?.open || !authToken || !selectedEPal || !selectedVariant || submitting.current || selectedCoupon || createdOrderId) return;
+    submitting.current = true;
+    setBusy(true);
+    setSubmitError('');
+    const stillCurrent = captureSession();
+    try {
+      const signature = JSON.stringify([selectedEPal.id, activeServiceId, selectedVariant.name, orderQuantity]);
+      let attempt = pendingOrder.current;
+      if (attempt?.token !== authToken || attempt.signature !== signature) {
+        const orders = await businessApi.listOrders(authToken);
+        if (!stillCurrent()) return;
+        if (orders.some(order => order.userId === authUser?.id && order.companionId === selectedEPal.id &&
+          ['CREATED', 'ACCEPTED', 'IN_SERVICE', 'AWAITING_COMPLETION'].includes(order.status))) {
+          confirmation.current?.close();
+          setShowOngoingOrderWarning(true);
+          return;
+        }
+        attempt = { token: authToken, signature, requestId: crypto.randomUUID() };
+        pendingOrder.current = attempt;
+      }
+      const order = await businessApi.createOrder(authToken, selectedEPal.id, selectedVariant.name, orderQuantity, attempt.requestId, activeServiceId ?? undefined);
+      if (!stillCurrent()) return;
+      confirmation.current?.close();
+      setCreatedOrderId(order.id);
+      setSelectedOrder({ id: order.id, epalId: order.companionId, serviceName: order.serviceName, status: 'PENDING', price: order.totalPrice, timestamp: order.createdAt ?? 0 });
+      void fetchWallet();
+      void fetchTransactions();
+      navigateTo('IM_DETAIL', { orderId: order.id });
+    } catch (error) {
+      if (!stillCurrent()) return;
+      const shortfall = error instanceof ApiResponseError && error.message === 'WALLET_INSUFFICIENT_BALANCE'
+        ? error.details?.shortfallCoins : undefined;
+      if (typeof shortfall === 'number') {
+        setSubmitError(ar ? `تحتاج إلى ${shortfall} عملة إضافية لتأكيد الطلب.` : `You need ${shortfall} more coins to confirm this order.`);
+      } else if (error instanceof ApiResponseError && error.message === 'ORDER_RELATION_UNAVAILABLE') {
+        setSubmitError(ar ? 'هذا الرفيق غير متاح للطلبات الجديدة.' : 'This companion is unavailable for new orders.');
+      } else {
+        setSubmitError(ar ? 'تعذر إنشاء الطلب. تحقق من الرصيد وتوفر الرفيق وحاول مجدداً.' : 'Could not create the order. Check your balance and companion availability before retrying.');
+      }
+    } finally {
+      submitting.current = false;
+      if (stillCurrent()) setBusy(false);
+    }
+  }
 
   return (
             <motion.div 
               key="order"
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
               className="min-h-screen pb-32 pt-6 px-6 space-y-6"
             >
               {/* Header */}
               <div className="flex items-center gap-4">
-                <button onClick={handleBack} className="p-2 bg-white/5 rounded-xl border border-white/10">
-                  <ArrowLeft className="w-5 h-5" />
+                <button aria-label={ar ? 'رجوع' : 'Back'} onClick={handleBack} className="grid size-11 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/5">
+                  <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
                 <h1 className="text-xl font-bold">{t('order.confirmTitle')}</h1>
               </div>
@@ -117,15 +184,15 @@ const {
                 <h3 className="text-xs font-bold text-gray-500 uppercase tracking-widest px-1">{t('order.serviceType')}</h3>
                 <button 
                   onClick={() => setShowServiceTypeModal(true)}
-                  className="w-full flex justify-between items-center p-4 bg-white/5 rounded-2xl border border-white/10 hover:bg-white/10 active:scale-[0.98] transition-all text-left"
+                  className="w-full flex justify-between items-center p-4 bg-white/5 rounded-2xl border border-white/10 hover:bg-white/10 active:scale-[0.98] transition-all text-start"
                 >
                   <div className="space-y-0.5">
                     <span className="text-sm font-bold text-white block">{selectedVariant.name}</span>
                     <span className="text-[10px] text-purple-400 font-bold uppercase tracking-tight flex items-center gap-1">
-                      {selectedVariant.price} <CoinIcon /> / {selectedVariant.unit}
+                      {selectedVariant.price} <CoinIcon /> / {displayUnit}
                     </span>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-gray-500" />
+                  <ChevronRight className="w-4 h-4 text-gray-500 rtl:rotate-180" />
                 </button>
               </div>
 
@@ -146,23 +213,25 @@ const {
                       if (unit.includes('time')) {
                         return t('order.totalTimes', { n: orderQuantity });
                       }
-                      return t('order.totalUnits', { n: orderQuantity, unit: selectedVariant.unit });
+                      return t('order.totalUnits', { n: orderQuantity, unit: displayUnit });
                     })()}
                   </div>
                 </div>
                 <div className="flex items-center justify-between p-4 bg-white/5 rounded-2xl border border-white/10">
                   <span className="text-sm font-bold text-gray-300">{t('order.selectUnits')}</span>
-                  <div className="flex items-center gap-6">
+                  <div className="flex shrink-0 items-center gap-3">
                     <button 
+                      aria-label={ar ? 'تقليل الكمية' : 'Decrease quantity'}
                       onClick={() => setOrderQuantity(Math.max(1, orderQuantity - 1))}
-                      className="w-8 h-8 rounded-full bg-white/5 border border-white/10 flex items-center justify-center active:scale-90 transition-all"
+                      className="size-11 shrink-0 rounded-full bg-white/5 border border-white/10 flex items-center justify-center active:scale-90 transition-all"
                     >
                       <Minus className="w-4 h-4" />
                     </button>
                     <span className="text-lg font-bold w-4 text-center">{orderQuantity}</span>
                     <button 
+                      aria-label={ar ? 'زيادة الكمية' : 'Increase quantity'}
                       onClick={() => setOrderQuantity(orderQuantity + 1)}
-                      className="w-8 h-8 rounded-full bg-purple-600 flex items-center justify-center active:scale-90 transition-all"
+                      className="size-11 shrink-0 rounded-full bg-purple-600 flex items-center justify-center active:scale-90 transition-all"
                     >
                       <Plus className="w-4 h-4" />
                     </button>
@@ -198,7 +267,7 @@ const {
                           </>
                         ) : (availableCoupons.length > 0 ? t('order.selectCoupon') : t('order.noCoupons'))}
                       </span>
-                      {availableCoupons.length > 0 && <ChevronRight className="w-3.5 h-3.5 text-gray-500" />}
+                      {availableCoupons.length > 0 && <ChevronRight className="w-3.5 h-3.5 text-gray-500 rtl:rotate-180" />}
                     </div>
                   </button>
                   <div className="flex justify-between text-sm">
@@ -229,45 +298,47 @@ const {
               {/* Action Buttons */}
               <div className="fixed bottom-0 left-0 right-0 z-50 px-6 pb-8 pt-4 bg-gradient-to-t from-[#0f071a] to-transparent">
                 <div className="max-w-md mx-auto">
-                  {submitError && <p role="alert">{submitError}</p>}
                   {selectedCoupon && <p role="status">{locale === 'ar' ? 'أزل القسيمة للمتابعة.' : 'Remove the preview coupon to continue.'}</p>}
-                  {busy && <p role="status">{locale === 'ar' ? 'جارٍ إنشاء الطلب…' : 'Creating order…'}</p>}
                   {createdOrderId && <p role="status">{locale === 'ar' ? 'تم إنشاء الطلب' : 'Order created'}: <bdi>{createdOrderId}</bdi></p>}
-                  <button 
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
                     disabled={busy || !!selectedCoupon || !!createdOrderId}
-                    onClick={async () => {
-                      if (!selectedEPal || !selectedVariant || submitting.current || selectedCoupon || createdOrderId) return;
-                      if (!authToken) { openAuthModal(t('auth.loginRequiredFeature')); return; }
-                      submitting.current = true;
-                      setBusy(true);
-                      setSubmitError('');
-                      const stillCurrent = captureSession();
-                      try {
-                        const orders = await businessApi.listOrders(authToken);
-                        if (!stillCurrent()) return;
-                        if (orders.some(order => order.companionId === selectedEPal.id &&
-                          !['COMPLETED', 'CANCELLED'].includes(order.status))) {
-                          setShowOngoingOrderWarning(true);
-                          return;
-                        }
-                        const order = await businessApi.createOrder(authToken, selectedEPal.id, selectedVariant.name, orderQuantity);
-                        if (!stillCurrent()) return;
-                        setCreatedOrderId(order.id);
-                        setSelectedOrder({ id: order.id, epalId: order.companionId, serviceName: order.serviceName, status: 'PENDING', price: order.totalPrice, timestamp: order.createdAt ?? 0 });
-                        navigateTo('ORDER_DETAIL');
-                      } catch {
-                        if (stillCurrent()) setSubmitError(locale === 'ar' ? 'تعذر إنشاء الطلب. تحقق من الرصيد وتوفر الرفيق وحاول مجدداً.' : 'Could not create the order. Check your balance and companion availability before retrying.');
-                      } finally {
-                        submitting.current = false;
-                        if (stillCurrent()) setBusy(false);
-                      }
-                    }}
+                    onClick={openConfirmation}
                     className="w-full py-4 rounded-2xl bg-purple-600 font-bold text-lg shadow-[0_0_30px_rgba(168,85,247,0.4)] active:scale-95 transition-all text-white"
                   >
-                    {locale === 'ar' ? 'إنشاء الطلب' : 'Place order'}
+                    {locale === 'ar' ? 'تأكيد الطلب' : 'Confirm order'}
                   </button>
                 </div>
               </div>
+
+              <dialog
+                ref={confirmation}
+                aria-labelledby={confirmationTitle}
+                aria-describedby={confirmationDescription}
+                dir={ar ? 'rtl' : 'ltr'}
+                onCancel={event => { if (submitting.current) event.preventDefault(); }}
+                className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-[28px] border border-white/10 bg-[#1a0b2e] p-6 text-white shadow-2xl backdrop:bg-black/65 backdrop:backdrop-blur-sm"
+              >
+                <h2 id={confirmationTitle} className="text-center text-xl font-bold">{ar ? 'تأكيد هذا الطلب' : 'Confirm this order'}</h2>
+                <p id={confirmationDescription} className="mt-3 text-center text-sm leading-relaxed text-gray-300">
+                  {ar
+                    ? `تُجمّد ${heldCoins} عملة حتى إكمال الطلب.`
+                    : `${heldCoins} coins held until completion.`}
+                </p>
+                {submitError && <p role="alert" className="mt-3 text-sm text-rose-300">{submitError}</p>}
+                {busy && <p role="status" className="mt-3 text-sm text-gray-300">{ar ? 'جارٍ إنشاء الطلب…' : 'Creating order…'}</p>}
+                <div className="mt-6 grid grid-cols-2 gap-3">
+                  <button type="button" disabled={busy} onClick={() => confirmation.current?.close()}
+                    className="rounded-2xl border border-white/10 bg-white/5 px-3 py-3 font-bold disabled:opacity-60">
+                    {ar ? 'رجوع' : 'Back'}
+                  </button>
+                  <button type="button" disabled={busy || !!createdOrderId} onClick={placeOrder}
+                    className="rounded-2xl bg-purple-600 px-3 py-3 font-bold disabled:opacity-60">
+                    {ar ? 'إرسال الطلب' : 'Place order'}
+                  </button>
+                </div>
+              </dialog>
 
               {/* Coupon Modal */}
               <AnimatePresence>
@@ -325,7 +396,7 @@ const {
                                 setSelectedCoupon(coupon);
                                 setShowCouponModal(false);
                               }}
-                              className={`w-full p-4 rounded-2xl border flex items-center justify-between transition-all text-left ${
+                              className={`w-full p-4 rounded-2xl border flex items-center justify-between transition-all text-start ${
                                 selectedCoupon?.id === coupon.id 
                                   ? 'bg-purple-600/20 border-purple-500/50' 
                                   : isDisabled ? 'bg-white/5 border-white/5 opacity-40 cursor-not-allowed' : 'bg-white/5 border-white/10'
@@ -334,8 +405,8 @@ const {
                               <div className="space-y-1">
                                 <p className="font-bold">{coupon.name}</p>
                                 <p className="text-xs text-gray-500 flex items-center gap-1">
-                                  {coupon.type === 'FIXED' ? <>{coupon.discount} <CoinIcon /> OFF</> : `${coupon.discount}% OFF`}
-                                  {coupon.minSpend && <> • Min spend {coupon.minSpend} <CoinIcon /></>}
+                                  {coupon.type === 'FIXED' ? <>{coupon.discount} <CoinIcon /> {ar ? 'خصم' : 'OFF'}</> : (ar ? `خصم ${coupon.discount}٪` : `${coupon.discount}% OFF`)}
+                                  {coupon.minSpend && <> · {ar ? 'الحد الأدنى للشراء' : 'Min spend'} {coupon.minSpend} <CoinIcon /></>}
                                 </p>
                               </div>
                               {selectedCoupon?.id === coupon.id && <CheckCircle2 className="w-5 h-5 text-purple-400" />}
@@ -367,25 +438,28 @@ const {
                       className="fixed bottom-0 left-0 right-0 bg-[#1a0b2e] rounded-t-[32px] border-t border-white/10 z-[101] max-w-md mx-auto p-6 pb-12 space-y-6"
                     >
                       <div className="flex justify-between items-center">
-                        <h2 className="text-xl font-bold">Select Service Type</h2>
+                        <h2 className="text-xl font-bold">{ar ? 'اختر نوع الخدمة' : 'Select Service Type'}</h2>
                         <button 
                           onClick={() => setShowServiceTypeModal(false)}
                           className="text-gray-500 hover:text-white font-bold"
                         >
-                          Close
+                          {ar ? 'إغلاق' : 'Close'}
                         </button>
                       </div>
 
-                      <div className="space-y-3">
-                        {selectedEPal.services?.find(s => s.id === activeServiceId)?.variants.map((v, idx) => (
+                      <div className="max-h-[55dvh] space-y-3 overflow-y-auto">
+                        {serviceChoices.map(({ serviceId, variant: v }, idx) => (
                           <button 
-                            key={idx} 
+                            key={idx}
+                            type="button"
+                            aria-pressed={idx === 0}
                             onClick={() => {
+                              setActiveServiceId(serviceId);
                               setSelectedVariant(v);
                               setShowServiceTypeModal(false);
                             }}
-                            className={`w-full p-4 rounded-2xl border flex items-center justify-between transition-all text-left ${
-                              selectedVariant.name === v.name 
+                            className={`w-full p-4 rounded-2xl border flex items-center justify-between transition-all text-start ${
+                              idx === 0
                                 ? 'bg-purple-600/20 border-purple-500/50' 
                                 : 'bg-white/5 border-white/10'
                             }`}
@@ -394,11 +468,11 @@ const {
                               <p className="font-bold">{v.name}</p>
                               <p className="text-xs text-purple-400 font-bold uppercase tracking-tight">
                                 <span className="flex items-center gap-1">
-                                  {v.price} <CoinIcon /> / {v.unit}
+                                  {v.price} <CoinIcon /> / {localizeServiceUnit(v.unit, locale)}
                                 </span>
                               </p>
                             </div>
-                            {selectedVariant.name === v.name && <CheckCircle2 className="w-5 h-5 text-purple-400" />}
+                            {idx === 0 && <CheckCircle2 className="w-5 h-5 text-purple-400" aria-hidden="true" />}
                           </button>
                         ))}
                       </div>

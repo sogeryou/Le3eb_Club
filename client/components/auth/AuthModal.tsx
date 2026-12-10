@@ -99,7 +99,7 @@ export function AuthModal({
                 {allowClose && (
                   <button
                     onClick={onClose}
-                    className="p-2 rounded-lg bg-white/5 border border-white/10 text-gray-300 hover:text-white"
+                    className="grid size-11 shrink-0 place-items-center rounded-lg bg-white/5 border border-white/10 text-gray-300 hover:text-white"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -111,7 +111,7 @@ export function AuthModal({
                   <button
                     type="button"
                     onClick={() => setAuthLoginMethod('PASSWORD')}
-                    className={`flex min-h-10 items-center justify-center gap-2 rounded-lg px-2 text-xs font-bold transition-colors ${
+                    className={`flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 text-xs font-bold transition-colors ${
                       authLoginMethod === 'PASSWORD'
                         ? 'bg-purple-600 text-white'
                         : 'text-gray-300 hover:text-white'
@@ -123,7 +123,7 @@ export function AuthModal({
                   <button
                     type="button"
                     onClick={() => setAuthLoginMethod('EMAIL_CODE')}
-                    className={`flex min-h-10 items-center justify-center gap-2 rounded-lg px-2 text-xs font-bold transition-colors ${
+                    className={`flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 text-xs font-bold transition-colors ${
                       authLoginMethod === 'EMAIL_CODE'
                         ? 'bg-purple-600 text-white'
                         : 'text-gray-300 hover:text-white'

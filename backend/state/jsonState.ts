@@ -4,15 +4,21 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import {
   ROLE_TEMPLATES,
+  type AdminPermission,
   type PersistedState,
   type UserEntity,
 } from '../domain/types.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const DATA_DIR = path.join(__dirname, '..', 'data');
-const DATA_FILE = path.join(DATA_DIR, 'storage.json');
-export const STORAGE_SCHEMA_VERSION = 11;
+// Defaults to backend/data next to the code (dist-server/backend/data once
+// built), which is where the staging volume is mounted. STORAGE_DATA_DIR moves
+// it, e.g. to a volume path that does not depend on the build layout.
+export const DATA_DIR = process.env.STORAGE_DATA_DIR
+  ? path.resolve(process.env.STORAGE_DATA_DIR)
+  : path.join(__dirname, '..', 'data');
+export const DATA_FILE = path.join(DATA_DIR, 'storage.json');
+export const STORAGE_SCHEMA_VERSION = 12;
 
 export const legacyHashPassword = (password: string, salt = crypto.randomBytes(16).toString('hex')) => {
   const digest = crypto.scryptSync(password, salt, 64).toString('hex');
@@ -36,6 +42,10 @@ export const normalizeUserPassword = (user: UserEntity) => {
 
 export const defaultState = (): PersistedState => ({
   schemaVersion: STORAGE_SCHEMA_VERSION,
+  homeBanners: [],
+  communityPosts: [],
+  relationships: [],
+  socialNotifications: [],
   rechargeOrders: [],
   wallets: {},
   walletTransactions: [],
@@ -59,6 +69,10 @@ export const defaultState = (): PersistedState => ({
 });
 
 export const sanitizePersistedState = (s: PersistedState) => {
+  if (!Array.isArray(s.communityPosts)) s.communityPosts = [];
+  if (!Array.isArray(s.relationships)) s.relationships = [];
+  if (!Array.isArray(s.socialNotifications)) s.socialNotifications = [];
+  if (!Array.isArray(s.homeBanners)) s.homeBanners = [];
   if (!Array.isArray(s.rechargeOrders)) (s as any).rechargeOrders = [];
   if (!Array.isArray(s.walletTransactions)) (s as any).walletTransactions = [];
   if (!s.wallets || typeof s.wallets !== 'object' || Array.isArray(s.wallets)) (s as any).wallets = {};
@@ -236,6 +250,15 @@ export const migrateState = (raw: unknown, isProduction = process.env.NODE_ENV =
     merged.schemaVersion = 11;
   }
 
+  if (merged.schemaVersion < 12) {
+    for (const user of merged.users) {
+      if (user.role === 'ADMIN' && (user.adminRoleTemplate === 'SUPER_ADMIN' || user.adminRoleTemplate === 'CONTENT_ADMIN')) {
+        user.permissions = [...new Set<AdminPermission>([...(user.permissions ?? []), 'BANNER_MANAGE'])];
+      }
+    }
+    merged.schemaVersion = 12;
+  }
+
   if (!isProduction && (!Array.isArray(merged.users) || merged.users.length === 0)) {
     merged.users = structuredClone(base.users);
   }
@@ -246,39 +269,79 @@ export const migrateState = (raw: unknown, isProduction = process.env.NODE_ENV =
   return merged;
 };
 
+// These collections already existed before the latest schema. Newer optional
+// collections may be absent in older snapshots that share the same version.
+const REQUIRED_CURRENT_COLLECTIONS = [
+  'wallets', 'orders', 'walletTransactions', 'users', 'rechargeOrders', 'diamondWallets',
+] as const;
+
+function validateStoredCollections(snapshot: Record<string, unknown>) {
+  const version = Object.hasOwn(snapshot, 'schemaVersion') ? snapshot.schemaVersion : 1;
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1 || version > STORAGE_SCHEMA_VERSION) {
+    throw new Error('Invalid storage.json: unsupported schemaVersion.');
+  }
+  if (version === STORAGE_SCHEMA_VERSION) {
+    for (const key of REQUIRED_CURRENT_COLLECTIONS) {
+      if (!Object.hasOwn(snapshot, key)) throw new Error(`Invalid storage.json: missing ${key}.`);
+    }
+  } else if (!REQUIRED_CURRENT_COLLECTIONS.some(key => Object.hasOwn(snapshot, key))) {
+    throw new Error('Invalid storage.json: no business collections.');
+  }
+
+  for (const [key, fallback] of Object.entries(defaultState())) {
+    if (key === 'schemaVersion' || !Object.hasOwn(snapshot, key)) continue;
+    const value = snapshot[key];
+    const valid = Array.isArray(fallback)
+      ? Array.isArray(value)
+      : value !== null && typeof value === 'object' && !Array.isArray(value);
+    if (!valid) throw new Error(`Invalid storage.json: invalid ${key} collection.`);
+  }
+}
+
 export const loadState = (): PersistedState => {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
-  if (!fs.existsSync(DATA_FILE)) {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(DATA_FILE, 'utf-8');
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== 'ENOENT') {
+      throw new Error(`Cannot read storage.json (${code ?? 'unknown error'}).`, { cause: error });
+    }
     const base = defaultState();
     saveState(base);
     return base;
   }
+
+  let parsed: unknown;
   try {
-    const raw = fs.readFileSync(DATA_FILE, 'utf-8');
-    const parsed = JSON.parse(raw) as unknown;
-    const migrated = migrateState(parsed);
-    saveState(migrated);
-    return migrated;
-  } catch (error) {
-    console.error('Failed to load storage.json, fallback to default state:', error);
-    return defaultState();
+    parsed = JSON.parse(raw);
+  } catch {
+    // JSON parser errors can quote content from the database.
+    throw new Error('Invalid JSON in storage.json. Startup stopped before writing data.');
   }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Invalid storage.json: expected a JSON object.');
+  }
+  validateStoredCollections(parsed as Record<string, unknown>);
+  const migrated = migrateState(parsed);
+  saveState(migrated);
+  return migrated;
 };
 
 export const saveState = (state: PersistedState) => {
   sanitizePersistedState(state);
-  fs.writeFileSync(
-    DATA_FILE,
-    JSON.stringify(
-      {
-        ...state,
-        schemaVersion: STORAGE_SCHEMA_VERSION,
-      } satisfies PersistedState,
-      null,
-      2
-    ),
-    'utf-8'
-  );
+  // A crash during a write must leave the previous complete financial state readable.
+  const temporary = DATA_FILE + '.' + crypto.randomUUID() + '.tmp';
+  try {
+    fs.writeFileSync(temporary, JSON.stringify({ ...state, schemaVersion: STORAGE_SCHEMA_VERSION }, null, 2), {
+      encoding: 'utf-8', mode: 0o600,
+    });
+    fs.renameSync(temporary, DATA_FILE);
+  } catch (error) {
+    try { fs.rmSync(temporary, { force: true }); } catch { /* keep the original write error */ }
+    throw error;
+  }
 };

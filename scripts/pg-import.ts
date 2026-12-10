@@ -3,18 +3,25 @@ import { snapshotSchema, collectionModels } from './pg-snapshot-schema.js';
 
 type Collection = keyof typeof collectionModels;
 type Row = Record<string, unknown>;
-const ordered: Collection[] = ['users', 'wallets', 'diamondWallets', 'sessions', 'dailyRechargeLimits', 'companions', 'conversations', 'orders', 'reviews', 'rechargeOrders', 'walletTransactions', 'withdrawalRequests', 'riskEvents', 'auditLogs', 'moderationReports', 'couponTemplates', 'couponGrants', 'deviceBans', 'exposureLogs', 'tickets'];
+const ordered: Collection[] = ['users', 'wallets', 'diamondWallets', 'sessions', 'dailyRechargeLimits', 'companions', 'conversations', 'orders', 'reviews', 'rechargeOrders', 'walletTransactions', 'withdrawalRequests', 'riskEvents', 'auditLogs', 'moderationReports', 'couponTemplates', 'couponGrants', 'deviceBans', 'exposureLogs', 'tickets', 'homeBanners', 'communityPosts', 'relationships', 'socialNotifications'];
+
+// JSON edges have no id. Encode the complete natural key without delimiter collisions.
+function identityRow(collection: Collection, value: Row): Row {
+  return collection === 'relationships'
+    ? { ...value, id: JSON.stringify([value.actorId, value.userId, value.type]) }
+    : value;
+}
 
 export function validateSnapshot(raw: unknown) {
   const result = snapshotSchema.safeParse(raw);
   // Map keys may contain tokens: do not expose validation values or paths.
-  if (!result.success) throw new Error('Invalid schema v11 snapshot');
+  if (!result.success) throw new Error('Invalid schema v11/v12 snapshot');
   const state = result.data;
   for (const collection of ordered) {
     const config = collectionModels[collection];
     const seen = new Set<string>();
     for (const [mapKey, value] of Object.entries(state[collection])) {
-      const row = value as Row;
+      const row = identityRow(collection, value as Row);
       const identity = config.array ? row[config.key] : mapKey;
       if (typeof identity !== 'string' || !identity || seen.has(identity)) throw new Error(`Invalid or duplicate identity in ${collection}`);
       seen.add(identity);
@@ -52,7 +59,7 @@ export async function importSnapshot(client: PrismaClient, raw: unknown) {
       const before = await delegate.count();
       let inserted = 0;
       for (const [mapKey, value] of entries) {
-        const row: Row = { ...(value as Row), ...(!config.array ? { [config.key]: mapKey } : {}) };
+        const row: Row = { ...identityRow(collection, value as Row), ...(!config.array ? { [config.key]: mapKey } : {}) };
         const data: Row = {};
         for (const field of fields) {
           const value = row[field.name];
@@ -74,7 +81,7 @@ export async function importSnapshot(client: PrismaClient, raw: unknown) {
         }
       }
       const after = await delegate.count();
-      const identities = entries.map(([key, row]) => config.array ? (row as Row)[config.key] : key);
+      const identities = entries.map(([key, row]) => config.array ? identityRow(collection, row as Row)[config.key] : key);
       const matched = await delegate.count({ where: { [config.key]: { in: identities } } });
       if (matched !== entries.length || after !== before + inserted) throw new Error(`Count validation failed in ${collection}`);
       report[collection] = { source: entries.length, before, inserted, matched, after };

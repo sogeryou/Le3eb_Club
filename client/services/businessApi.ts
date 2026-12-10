@@ -60,6 +60,7 @@ export interface CompanionRanking {
 
 export interface PublicCompanion {
   id: string;
+  userId?: string;
   gameName: string;
   displayName: string;
   avatarUrl: string | null;
@@ -77,10 +78,28 @@ export interface BusinessOrder {
   userId: string;
   companionId: string;
   serviceName: string;
+  gameName?: string;
+  serviceUnit?: string;
+  peer?: { id: string; username: string | null; avatarUrl: string | null };
   quantity: number;
   unitPrice: number;
   totalPrice: number;
-  status: 'CREATED' | 'ACCEPTED' | 'IN_SERVICE' | 'COMPLETED' | 'CANCELLED' | 'DISPUTED';
+  fundingStatus?: 'HELD' | 'SPENT' | 'RELEASED';
+  acceptBy?: number;
+  acceptedAt?: number;
+  startBy?: number;
+  buyerStartConfirmedAt?: number;
+  companionStartConfirmedAt?: number;
+  startTimedOutFor?: 'buyer' | 'companion' | 'both';
+  startException?: { reportedBy: 'buyer' | 'companion'; reason: string; reportedAt: number };
+  startedAt?: number;
+  completedAt?: number;
+  serviceDisputedAt?: number;
+  disputeReason?: string;
+  serverTime?: number;
+  cancellationReason?: 'CANCELLED' | 'REJECTED' | 'ACCEPT_TIMEOUT' | 'START_TIMEOUT' | 'COMPANION_STOPPED' | 'ADMIN_CANCELLED';
+  status: 'CREATED' | 'ACCEPTED' | 'IN_SERVICE' | 'AWAITING_COMPLETION' | 'COMPLETED' | 'CANCELLED' | 'DISPUTED';
+  completionProof?: { id: string; mime: string; submittedAt: number };
   createdAt?: number;
   updatedAt?: number;
 }
@@ -89,6 +108,8 @@ export interface BusinessReview {
   id: string;
   orderId: string;
   companionId: string;
+  userId: string;
+  createdAt: number;
   rating: number;
   content: string;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
@@ -186,11 +207,11 @@ export const businessApi = {
   listCompanions(token: string) {
     return request<CompanionProfile[]>('/api/companions?available=true', 'GET', undefined, token);
   },
-  discoverCompanions() {
-    return request<PublicCompanion[]>('/api/companions', 'GET');
+  discoverCompanions(token?: string) {
+    return request<PublicCompanion[]>('/api/companions', 'GET', undefined, token);
   },
-  listGames() {
-    return request<Game[]>('/api/games', 'GET');
+  listGames(token?: string) {
+    return request<Game[]>('/api/games', 'GET', undefined, token);
   },
   async uploadAvatar(token: string, file: File) {
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || !file.size || file.size > 5 * 1024 * 1024) {
@@ -208,18 +229,42 @@ export const businessApi = {
     if (!upload.ok) throw new Error('Image upload failed.');
     return request<{ avatarUrl: string }>('/api/uploads/commit', 'POST', { purpose: 'avatar', key: signed.key }, token);
   },
-  getCompanion(id: string) {
-    return request<PublicCompanion>(`/api/companions/${encodeURIComponent(id)}`, 'GET');
+  getCompanion(id: string, token?: string) {
+    return request<PublicCompanion>(`/api/companions/${encodeURIComponent(id)}`, 'GET', undefined, token);
   },
   listCompanionRankings(token: string, limit = 20) {
     const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)));
     return request<CompanionRanking[]>(`/api/companions/rankings?limit=${safeLimit}`, 'GET', undefined, token);
   },
-  createOrder(token: string, companionId: string, serviceName: string, quantity: number) {
-    return request<BusinessOrder>('/api/orders', 'POST', { companionId, serviceName, quantity }, token);
+  createOrder(token: string, companionId: string, serviceName: string, quantity: number, requestId?: string, serviceId?: string) {
+    return request<BusinessOrder>('/api/orders', 'POST', { companionId, serviceName, quantity, requestId, serviceId }, token);
   },
-  updateOrder(token: string, orderId: string, action: 'accept' | 'start' | 'complete' | 'cancel') {
-    return request<BusinessOrder>(`/api/orders/${orderId}/${action}`, 'POST', {}, token);
+  updateOrder(token: string, orderId: string, action: 'accept' | 'start' | 'abort' | 'cancel' | 'reject' | 'report-start-issue', reason?: string) {
+    return request<BusinessOrder>(`/api/orders/${orderId}/${action}`, 'POST', { reason }, token);
+  },
+  confirmOrderCompletion(token: string, orderId: string, proofId?: string) {
+    return request<BusinessOrder>(`/api/orders/${encodeURIComponent(orderId)}/complete`, 'POST', { proofId }, token);
+  },
+  async disputeOrder(token: string, orderId: string, reason: string, files: File[]) {
+    const body = new FormData();
+    body.set('reason', reason);
+    files.forEach(file => body.append('attachments', file));
+    const response = await fetch(apiUrl(`/api/orders/${encodeURIComponent(orderId)}/dispute`), {
+      method: 'POST', headers: { Authorization: `Bearer ${token}` }, body,
+    });
+    if (response.status === 413) throw new Error('ORDER_DISPUTE_ATTACHMENTS_INVALID');
+    return readJsonResponse<BusinessOrder>(response);
+  },
+  async submitOrderCompletion(token: string, orderId: string, screenshot: File) {
+    const response = await fetch(apiUrl(`/api/orders/${encodeURIComponent(orderId)}/submit-completion`), {
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': screenshot.type }, body: screenshot,
+    });
+    return readJsonResponse<BusinessOrder>(response);
+  },
+  async getOrderCompletionProof(token: string, orderId: string) {
+    const response = await fetch(apiUrl(`/api/orders/${encodeURIComponent(orderId)}/completion-proof`), { headers: { Authorization: `Bearer ${token}` } });
+    if (!response.ok) await readJsonResponse<never>(response);
+    return response.blob();
   },
   listOrders(token: string) {
     return request<BusinessOrder[]>('/api/orders', 'GET', undefined, token);
@@ -227,7 +272,7 @@ export const businessApi = {
   getMoneyPolicy() {
     return request<PublicMoneyPolicy>('/api/money/policy', 'GET');
   },
-  openConversation(token: string, target: { companionId: string } | { orderId: string }) {
+  openConversation(token: string, target: { companionId: string } | { orderId: string } | { userId: string }) {
     return request<ConversationSummary>('/api/conversations', 'POST', target, token);
   },
   listConversations(token: string) {
@@ -235,7 +280,7 @@ export const businessApi = {
   },
   conversationMessages(token: string, id: string, page?: { before: number } | { after: number }) {
     const query = page ? ('after' in page ? `?after=${page.after}` : `?before=${page.before}`) : '';
-    return request<MessagePage>(`/api/conversations/${encodeURIComponent(id)}/messages${query}`, 'GET', undefined, token);
+    return request<MessagePage & { orders: BusinessOrder[]; serverTime: number }>(`/api/conversations/${encodeURIComponent(id)}/messages${query}`, 'GET', undefined, token);
   },
   sendConversationMessage(token: string, id: string, content: string, clientId: string) {
     return request<DirectMessage>(`/api/conversations/${encodeURIComponent(id)}/messages`, 'POST', { content, clientId }, token);

@@ -1,3 +1,4 @@
+import { profileCountries } from '@shared/personalProfile';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, ChevronDown, Gamepad2, Plus } from 'lucide-react';
 import { DEFAULT_REGISTRATION_AVATAR, REGISTRATION_AVATAR_LIMIT, isAdultBirthDate, isValidNickname } from '@shared/registration';
@@ -9,7 +10,7 @@ import { GoogleEntry } from './GoogleEntry';
 import { welcomeCopy } from './welcomeCopy';
 import './welcomeAuth.css';
 
-const countries = 'SA AE KW QA BH OM EG JO IQ LB PS YE SY TR IR IL MA DZ TN LY SD'.split(' ');
+
 const photoTypes = new Map([['png', 'image/png'], ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'], ['webp', 'image/webp']]);
 const acceptedPhotos = '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp';
 type Screen = 'welcome' | 'email' | 'code' | 'profile';
@@ -149,6 +150,7 @@ export function WelcomeAuth() {
     setCode('');
     move(screen === 'email' ? 'welcome' : 'email');
   };
+  const countries = profileCountries;
   const countryNames = new Intl.DisplayNames([language], { type: 'region' });
   const resendSeconds = cooldown.email === email ? seconds : 0;
   const displayDate = birthDate && new Intl.DateTimeFormat(language, {

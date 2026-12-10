@@ -1,19 +1,41 @@
+import { relationshipCopy } from '../lib/relationshipCopy';
 import React, { useEffect, useRef, useState } from 'react';
-import type { ConversationSummary, DirectMessage } from '@shared/directMessages';
+import type { ConversationOrderEvent, ConversationSummary, DirectMessage } from '@shared/directMessages';
 import { useApp } from '../app/AppContext';
 import { ResilientImage } from '../components/ResilientImage';
-import { businessApi } from '../services/businessApi';
-import { ArrowLeft, Send } from 'lucide-react';
+import { formatChatMessageTime } from '../lib/chatTime';
+import { businessApi, type BusinessOrder } from '../services/businessApi';
+import { ArrowLeft, Send, MoreHorizontal } from 'lucide-react';
+import { ChatOrderPanel, type ChatOrderAction } from './ChatOrderPanel';
 
 function mergeMessages(existing: DirectMessage[], incoming: DirectMessage[]) {
   return [...new Map([...existing, ...incoming].map(row => [row.sequence, row])).values()]
     .sort((a, b) => a.sequence - b.sequence);
 }
 
+const orderEventLabels: Record<ConversationOrderEvent['kind'], [string, string]> = {
+  PLACED: ['Order placed', 'تم تقديم الطلب'],
+  ACCEPTED: ['Order accepted', 'تم قبول الطلب'],
+  STARTED: ['Service started', 'بدأت الخدمة'],
+  PROOF_SUBMITTED: ['Completion proof submitted', 'تم إرسال إثبات إتمام الخدمة'],
+  DISPUTED: ['Order disputed', 'تم فتح نزاع على الطلب'],
+  COMPLETED: ['Order completed', 'اكتمل الطلب'],
+  CANCELLED: ['Order cancelled', 'تم إلغاء الطلب'],
+  DECLINED: ['Order declined', 'تم رفض الطلب'],
+  STOPPED: ['Service stopped', 'تم إيقاف الخدمة'],
+};
+
 export function ImDetailView() {
-  const { authToken, authUser, chatTarget, handleBack, locale } = useApp();
+  const { authToken, authUser, chatTarget, handleBack, locale, navigateTo, setSelectedOrder, fetchWallet, fetchTransactions, changeRelationship, blockedUsers, relationProfile } = useApp();
   const ar = locale === 'ar';
+  const relationshipLabels = relationshipCopy(ar);
   const [conversation, setConversation] = useState<ConversationSummary | null>(null);
+  const [showPeerMenu, setShowPeerMenu] = useState(false);
+  const confirmBlock = useRef<HTMLDialogElement>(null);
+  const peerId = conversation?.peer.id ?? '';
+  const blocked = conversation?.readOnly || blockedUsers.has(relationProfile(peerId));
+  const blockedByMe = blockedUsers.has(relationProfile(peerId));
+  const [orderEvents, setOrderEvents] = useState<ConversationOrderEvent[]>([]);
   const [messages, setMessages] = useState<DirectMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
@@ -23,6 +45,12 @@ export function ImDetailView() {
   const [sendError, setSendError] = useState(false);
   const [historyError, setHistoryError] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [orders, setOrders] = useState<BusinessOrder[]>([]);
+  const [orderBusy, setOrderBusy] = useState(false);
+  const [orderError, setOrderError] = useState('');
+  const [serverOffset, setServerOffset] = useState(0);
+  const orderRequest = useRef(0);
+  const orderLock = useRef(false);
   const sendLock = useRef(false);
   const retry = useRef<{ content: string; id: string } | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
@@ -37,7 +65,11 @@ export function ImDetailView() {
     let id = 'conversationId' in target ? target.conversationId : '';
     let after: number | undefined;
     setConversation(null);
+    setOrders([]);
+    setOrderError('');
+    orderRequest.current += 1;
     setMessages([]);
+    setOrderEvents([]);
     setDraft('');
     retry.current = null;
     setSendError(false);
@@ -50,9 +82,15 @@ export function ImDetailView() {
           id = (await businessApi.openConversation(token, target)).id;
         }
         if (!active) return;
+        const orderVersion = orderRequest.current;
         const page = await businessApi.conversationMessages(token, id, after === undefined ? undefined : { after });
         if (!active) return;
         setConversation(page.conversation);
+        if (!orderLock.current && orderVersion === orderRequest.current) {
+          setOrders(page.orders);
+          setOrderEvents(page.orderEvents ?? []);
+          setServerOffset(page.serverTime - Date.now());
+        }
         if (after === undefined) setHasOlder(page.hasOlder);
         setMessages(prev => mergeMessages(prev, page.messages));
         after = page.messages.at(-1)?.sequence ?? after ?? 0;
@@ -70,12 +108,32 @@ export function ImDetailView() {
 
   useEffect(() => {
     if (viewport.current && stickToBottom.current) viewport.current.scrollTop = viewport.current.scrollHeight;
-  }, [messages]);
+  }, [messages.length, orderEvents.length]);
+
+  async function updateChatOrder(order: BusinessOrder, action: ChatOrderAction) {
+    if (!authToken || orderLock.current) return;
+    orderLock.current = true;
+    const version = ++orderRequest.current;
+    setOrderBusy(true);
+    setOrderError('');
+    try {
+      const updated = await businessApi.updateOrder(authToken, order.id, action);
+      if (version !== orderRequest.current) return;
+      setOrders(previous => previous.map(row => row.id === updated.id ? updated : row));
+      void fetchWallet();
+      void fetchTransactions();
+    } catch {
+      if (version === orderRequest.current) setOrderError(ar ? 'تعذر تحديث الطلب. تحقق من حالته وحاول مجدداً.' : 'Could not update the order. Check its status and try again.');
+    } finally {
+      orderLock.current = false;
+      setOrderBusy(false);
+    }
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     const content = draft.trim();
-    if (!authToken || !conversation || !content || sendLock.current) return;
+    if (blocked || !authToken || !conversation || !content || sendLock.current) return;
     sendLock.current = true;
     setBusy(true);
     setSendError(false);
@@ -94,22 +152,46 @@ export function ImDetailView() {
     }
   }
 
-  return <section className="fixed inset-0 z-[110] bg-[#0f071a] flex flex-col">
+  const firstMessageAt = messages[0]?.createdAt ?? 0;
+  const timeline = [...messages, ...orderEvents.filter(event => !hasOlder || event.createdAt >= firstMessageAt)]
+    .sort((left, right) => left.createdAt - right.createdAt);
+  const chatNow = new Date();
+
+  return <section data-app-fixed-page className="fixed inset-0 z-[110] bg-[#0f071a] flex flex-col">
     <header className="sticky top-0 z-30 bg-[#0f071a]/80 backdrop-blur-md px-6 py-4 border-b border-white/5 flex items-center gap-4">
-      <button aria-label={ar ? 'رجوع' : 'Back'} className="p-2 hover:bg-white/5 rounded-full" onClick={handleBack}><ArrowLeft className="w-6 h-6 rtl:rotate-180"/></button>
+      <button aria-label={ar ? 'رجوع' : 'Back'} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/5" onClick={handleBack}><ArrowLeft className="w-6 h-6 rtl:rotate-180"/></button>
       {conversation && <>
         <ResilientImage kind="avatar" src={conversation.peer.avatarUrl} className="size-10 rounded-full object-cover" />
         <h1 className="laeeb-nickname min-w-0 truncate font-bold flex-1"><bdi>{conversation.peer.displayName}</bdi></h1>
+        {<div className="relative">
+          <button type="button" aria-label={relationshipLabels.chatOptions} aria-expanded={showPeerMenu} onClick={() => setShowPeerMenu(open => !open)} className="grid size-11 place-items-center rounded-full hover:bg-white/5"><MoreHorizontal /></button>
+          {showPeerMenu && <button type="button" className="absolute end-0 top-full min-h-11 min-w-28 rounded-xl border border-white/10 bg-[#1a0b2e] px-3 text-start"
+            onClick={() => {setShowPeerMenu(false); confirmBlock.current?.showModal();}}>{blockedByMe ? relationshipLabels.unblock : relationshipLabels.block}</button>}
+          <dialog ref={confirmBlock} className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-white/10 bg-[#1a0b2e] p-5 text-white backdrop:bg-black/70">
+            <form method="dialog" className="space-y-4">
+              <h2 className="text-lg font-bold">{blockedByMe ? relationshipLabels.confirmUnblock : relationshipLabels.confirmBlock}</h2>
+              <p className="text-sm text-gray-300">{blockedByMe ? relationshipLabels.unblockEffects : relationshipLabels.blockEffects}</p>
+              <div className="grid grid-cols-2 gap-2"><button className="min-h-11 rounded-xl border border-white/10">{relationshipLabels.back}</button>
+                <button className="min-h-11 rounded-xl bg-purple-600 font-bold" onClick={() => changeRelationship(peerId, blockedByMe ? 'unblock' : 'block')}>{relationshipLabels.confirm}</button></div>
+            </form>
+          </dialog>
+        </div>}
       </>}
     </header>
     {loadError && <p role="alert">{ar ? 'تعذر فتح المحادثة أو تحديثها.' : 'Could not open or refresh the conversation.'} <button className="underline" onClick={() => setRevision(n => n + 1)}>{ar ? 'إعادة المحاولة' : 'Retry'}</button></p>}
     {!conversation && !loadError && <p role="status">{ar ? 'جارٍ التحميل…' : 'Loading conversation…'}</p>}
     {conversation && <>
+      {authUser && <ChatOrderPanel orders={orders} userId={authUser.id} serverOffset={serverOffset}
+        ar={ar} busy={orderBusy} error={orderError}
+        onAction={updateChatOrder} onDetails={order => {
+          setSelectedOrder({ id: order.id, epalId: order.companionId, serviceName: order.serviceName, status: 'PENDING', price: order.totalPrice, timestamp: order.createdAt ?? 0 });
+          navigateTo('ORDER_DETAIL');
+        }} />}
       <div className="flex-1 overflow-auto p-6 space-y-4" ref={viewport} onScroll={event => {
         const el = event.currentTarget;
         stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64;
       }}>
-        {hasOlder && <button disabled={olderBusy} className="underline" onClick={async () => {
+        {hasOlder && <button disabled={olderBusy} className="min-h-11 min-w-11 underline" onClick={async () => {
           if (!authToken || olderBusy || !messages[0]) return;
           setOlderBusy(true);
           setHistoryError(false);
@@ -122,18 +204,31 @@ export function ImDetailView() {
           finally { setOlderBusy(false); }
         }}>{ar ? 'تحميل الرسائل السابقة' : 'Load older messages'}</button>}
         {historyError && <p role="alert">{ar ? 'تعذر تحميل الرسائل السابقة.' : 'Could not load older messages.'}</p>}
-        {!messages.length && <p>{ar ? 'ابدأ المحادثة برسالة.' : 'Start the conversation with a message.'}</p>}
-        {messages.map(message => <div key={message.sequence} className={`flex ${message.senderId === authUser?.id ? 'justify-end' : 'justify-start'}`}>
-          <div className={`max-w-[85%] rounded-2xl px-4 py-3 ${message.senderId === authUser?.id ? 'bg-purple-600 rounded-tr-sm' : 'bg-white/10 rounded-tl-sm'}`}>
-            <p dir="auto" className="whitespace-pre-wrap break-words">{message.content}</p>
-            <time className="text-xs text-gray-300">{new Date(message.createdAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}</time>
-          </div>
-        </div>)}
+        {!timeline.length && <p>{ar ? 'ابدأ المحادثة برسالة.' : 'Start the conversation with a message.'}</p>}
+        {timeline.map((entry, index) => {
+          const marker = formatChatMessageTime(entry.createdAt, timeline[index - 1]?.createdAt, locale, chatNow);
+          const isSystem = 'kind' in entry;
+          const mine = !isSystem && entry.senderId === authUser?.id;
+          return <React.Fragment key={isSystem ? entry.orderId + ':' + entry.kind : entry.sequence}>
+            {marker && <div className="text-center text-xs text-gray-400">
+              <time dateTime={new Date(entry.createdAt).toISOString()}><bdi>{marker}</bdi></time>
+            </div>}
+            {isSystem ? (
+              <p className="mx-auto max-w-[85%] text-center text-xs leading-relaxed text-gray-400 [overflow-wrap:anywhere]">
+                {orderEventLabels[entry.kind][ar ? 1 : 0]} <span aria-hidden="true">·</span> <bdi>{entry.serviceName}</bdi>
+              </p>
+            ) : <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+              <div className={`max-w-[85%] rounded-2xl px-4 py-3 ${mine ? 'bg-purple-600 rounded-tr-sm' : 'bg-white/10 rounded-tl-sm'}`}>
+                <p dir="auto" className="whitespace-pre-wrap break-words">{entry.content}</p>
+              </div>
+            </div>}
+          </React.Fragment>;
+        })}
       </div>
-      <form onSubmit={submit} className="p-4 bg-[#1a0b2e] border-t border-white/10 flex items-center gap-3">
-        <textarea rows={1} className="flex-1 rounded-2xl bg-white/5 border border-white/10 p-3 resize-none" placeholder={ar?'اكتب رسالة…':'Type a message…'} aria-label={ar ? 'رسالة' : 'Message'} maxLength={2000} value={draft} disabled={busy} onChange={event => setDraft(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();void submit(event as unknown as React.FormEvent);}}} />
-        <button aria-label={ar ? 'إرسال' : 'Send'} className="w-11 h-11 rounded-full bg-purple-600 text-white flex items-center justify-center disabled:opacity-50" disabled={busy || !draft.trim()}><Send className="w-5 h-5"/></button>
-      </form>
+      {blocked ? <p role="status" className="border-t border-white/10 bg-[#1a0b2e] p-4 text-center text-sm text-gray-300">{relationshipLabels.messagingUnavailable}</p> : <form onSubmit={submit} className="p-4 bg-[#1a0b2e] border-t border-white/10 flex items-center gap-3">
+        <textarea rows={1} className="min-w-0 flex-1 rounded-2xl bg-white/5 border border-white/10 p-3 resize-none" placeholder={ar?'اكتب رسالة…':'Type a message…'} aria-label={ar ? 'رسالة' : 'Message'} maxLength={2000} value={draft} disabled={busy} onChange={event => setDraft(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();void submit(event as unknown as React.FormEvent);}}} />
+        <button aria-label={ar ? 'إرسال' : 'Send'} className="size-11 shrink-0 rounded-full bg-purple-600 text-white flex items-center justify-center disabled:opacity-50" disabled={busy || !draft.trim()}><Send className="w-5 h-5"/></button>
+      </form>}
       {sendError && <p role="alert">{ar ? 'تعذر الإرسال. يمكنك المحاولة مجدداً.' : 'Could not send. Your draft is kept; try again.'}</p>}
     </>}
   </section>;

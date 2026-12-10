@@ -19,7 +19,7 @@ function loadGoogle(language: string) {
   const promise = Promise.resolve(previous?.promise).catch(() => undefined).then(() => {
     previous?.script.remove();
     return new Promise<GoogleIdentity>((resolve, reject) => {
-      script.onload = () => { const api = identity(); api ? resolve(api) : reject(); };
+      script.onload = () => { const api = identity(); if (api) resolve(api); else reject(); };
       script.onerror = () => reject();
       document.head.append(script);
     });

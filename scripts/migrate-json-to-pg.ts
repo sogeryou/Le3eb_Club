@@ -10,7 +10,7 @@ async function main() {
   const state = validateSnapshot(JSON.parse(await readFile(resolve(args[1]), 'utf8')));
   const client = new PrismaClient({ log: [] });
   try {
-    console.log(JSON.stringify({ schemaVersion: 11, counts: await importSnapshot(client, state) }));
+    console.log(JSON.stringify({ schemaVersion: state.schemaVersion, counts: await importSnapshot(client, state) }));
   } finally { await client.$disconnect(); }
 }
 

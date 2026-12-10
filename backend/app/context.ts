@@ -1,3 +1,4 @@
+import type { SocialState } from '../domain/social.js';
 import type express from 'express';
 import type { RechargePackage, Wallet, WalletTransaction } from '../../shared/types.js';
 import type { CouponGrant, CouponTemplate, DeviceBan, ExposureLog, SupportTicket } from '../routes/ops.js';
@@ -18,6 +19,7 @@ export type SendError = (
 ) => unknown;
 
 export type AppContext = {
+  social: SocialState;
   rechargePackages: RechargePackage[];
   rechargeOrders: PersistedState['rechargeOrders'];
   wallets: PersistedState['wallets'];
@@ -29,6 +31,7 @@ export type AppContext = {
   sessions: PersistedState['sessions'];
   companions: PersistedState['companions'];
   orders: PersistedState['orders'];
+  conversations: PersistedState['conversations'];
   reviews: PersistedState['reviews'];
   riskEvents: PersistedState['riskEvents'];
   auditLogs: PersistedState['auditLogs'];
@@ -61,7 +64,6 @@ export type AppContext = {
   } | null;
   getWallet: (userId: string) => Wallet;
   addCoins: (userId: string, amount: number, referenceId: string, description: string) => WalletTransaction;
-  addDiamonds: (userId: string, amount: number, referenceId: string, description: string) => void;
   getBanError: (user: UserEntity | undefined, module: BanModuleKey) => string | null;
   lifetimeRechargeUsdForUser: (userId: string) => number;
   adjustCoinsDelta: (

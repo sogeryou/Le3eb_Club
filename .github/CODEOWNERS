@@ -1,0 +1,10 @@
+# Default reviewer for everything. Add team members per area as they join, e.g.
+#   /backend/domain/ @backend-lead
+#   /client/        @frontend-lead
+* @sogeryou
+
+# Money, permissions and storage format always need the owner's review.
+/backend/policy/      @sogeryou
+/backend/payments/    @sogeryou
+/backend/state/       @sogeryou
+/backend/domain/types.ts @sogeryou
