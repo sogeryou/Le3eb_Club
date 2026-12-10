@@ -11,7 +11,9 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04, which Playwright 1.60 cannot
+    # install browsers on. Revisit when Playwright supports 26.04.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -42,7 +44,7 @@ jobs:
 
       # Specs that start their own disposable app (isolatedApp) run here; specs
       # gated on CARDn_ISOLATED / E2E_RUN need an external server and stay skipped.
-      # order-funding uses channel 'chrome', which ubuntu-latest ships preinstalled.
+      # order-funding uses channel 'chrome', which the ubuntu-24.04 image ships preinstalled.
       - name: Install Playwright browser
         run: pnpm exec playwright install --with-deps chromium
 
