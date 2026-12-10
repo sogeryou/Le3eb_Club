@@ -546,6 +546,13 @@ async function startServer() {
     const user = users.find(item => item.id === req.params.id);
     if (!user) return sendError(res, 404, 'ADMIN_USER_NOT_FOUND', 'User not found');
     if (user.role !== 'ADMIN') return sendError(res, 400, 'ADMIN_TARGET_NOT_ADMIN', 'Target user is not admin');
+    // Role templates grant permissions, so only a super admin may assign them,
+    // and never to itself (no self-escalation, no locking out the last super admin).
+    const actor = (req as any).authUser as { id?: string; adminRoleTemplate?: AdminRoleTemplate } | null;
+    if (actor?.adminRoleTemplate !== 'SUPER_ADMIN') {
+      return sendError(res, 403, 'ADMIN_SUPER_ADMIN_ONLY', 'Only a super admin can change admin roles');
+    }
+    if (actor.id === user.id) return sendError(res, 403, 'ADMIN_SELF_ROLE_CHANGE', 'Admins cannot change their own role');
     const roleTemplate = req.body?.roleTemplate as AdminRoleTemplate;
     if (!roleTemplate || !ROLE_TEMPLATES[roleTemplate]) {
       return sendError(res, 400, 'ADMIN_ROLE_TEMPLATE_INVALID', 'Invalid roleTemplate');
@@ -886,11 +893,21 @@ async function startServer() {
   app.post('/api/admin/operations/users/:id/wallet-adjust', authMiddleware, requireAdmin('RECHARGE_MANUAL'), (req, res) => {
     const u = users.find(x => x.id === req.params.id);
     if (!u) return sendError(res, 404, 'ADMIN_USER_NOT_FOUND', 'User not found');
-    const coinDelta = Number(req.body?.coinDelta || 0);
-    const diamondDelta = Number(req.body?.diamondDelta || 0);
+    // Deltas must be whole numbers sent as JSON numbers: Number('abc') is NaN, and
+    // NaN slips past the `next < 0` balance guard and would be persisted.
+    const wholeDelta = (value: unknown) => (value === undefined ? 0 : Number.isSafeInteger(value) ? value as number : null);
+    const coinDelta = wholeDelta(req.body?.coinDelta);
+    const diamondDelta = wholeDelta(req.body?.diamondDelta);
+    if (coinDelta === null || diamondDelta === null) {
+      return sendError(res, 400, 'ADMIN_WALLET_DELTA_INVALID', 'coinDelta and diamondDelta must be whole numbers');
+    }
     const reason = String(req.body?.reason || '').trim();
     if (!reason) return sendError(res, 400, 'ADMIN_REASON_REQUIRED', 'reason required');
     if (coinDelta === 0 && diamondDelta === 0) return sendError(res, 400, 'ADMIN_WALLET_DELTA_REQUIRED', 'coinDelta or diamondDelta required');
+    // Check both balances before touching either, so a failed diamond change
+    // cannot leave a coin change already applied.
+    if (getWallet(u.id).balance + coinDelta < 0) return sendError(res, 400, 'WALLET_ADJUST_FAILED', '金币余额不足');
+    if ((diamondWallets[u.id]?.balance ?? 0) + diamondDelta < 0) return sendError(res, 400, 'WALLET_ADJUST_FAILED', '钻石余额不足');
     if (coinDelta !== 0) {
       const r = adjustCoinsDelta(u.id, coinDelta, `adm_${Date.now()}`, `[后台调账] ${reason}`);
       if (!r.ok) return sendError(res, 400, 'WALLET_ADJUST_FAILED', r.error);
@@ -918,7 +935,7 @@ async function startServer() {
     res.json({ ok: true, wallet: getWallet(u.id) });
   });
 
-  app.post('/api/admin/operations/users/:id/account-status', authMiddleware, requireAdmin(), (req, res) => {
+  app.post('/api/admin/operations/users/:id/account-status', authMiddleware, requireAdmin('RISK_REVIEW'), (req, res) => {
     const u = users.find(x => x.id === req.params.id);
     if (!u) return sendError(res, 404, 'ADMIN_USER_NOT_FOUND', 'User not found');
     if (u.role === 'ADMIN') return sendError(res, 400, 'ADMIN_ACCOUNT_STATUS_FORBIDDEN', 'Cannot change admin account here');
@@ -938,7 +955,7 @@ async function startServer() {
     res.json(publicUserFields(u));
   });
 
-  app.post('/api/admin/operations/users/:id/profile', authMiddleware, requireAdmin(), (req, res) => {
+  app.post('/api/admin/operations/users/:id/profile', authMiddleware, requireAdmin('RISK_REVIEW'), (req, res) => {
     const u = users.find(x => x.id === req.params.id);
     if (!u) return sendError(res, 404, 'ADMIN_USER_NOT_FOUND', 'User not found');
     if (u.role === 'ADMIN') return sendError(res, 400, 'ADMIN_PROFILE_EDIT_FORBIDDEN', 'Cannot edit admin profile here');

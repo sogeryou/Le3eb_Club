@@ -20,7 +20,7 @@ describe('explicit local seed safety', () => {
       await expect(seedLocal(target, { NODE_ENV: 'test', LE3EB_LOCAL_SEED: '1' }, false)).rejects.toThrow();
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
-  it('creates six labeled local accounts and never overwrites existing data', async () => {
+  it('creates seven labeled local accounts and never overwrites existing data', async () => {
     const root = mkdtempSync(path.join(tmpdir(), 'le3eb-seed-test-'));
     const target = path.join(root, 'storage.json');
     const env = { NODE_ENV: 'test', LE3EB_LOCAL_SEED: '1' };
@@ -29,7 +29,8 @@ describe('explicit local seed safety', () => {
       const bytes = readFileSync(target, 'utf8');
       const state = JSON.parse(bytes);
       expect(state.localSeedOnly).toBe(true);
-      expect(state.users.filter((u: { role: string }) => u.role === 'ADMIN')).toHaveLength(1);
+      expect(state.users.filter((u: { role: string }) => u.role === 'ADMIN')
+        .map((u: { adminRoleTemplate: string }) => u.adminRoleTemplate)).toEqual(['SUPER_ADMIN', 'CONTENT_ADMIN']);
       expect(state.users.filter((u: { role: string }) => u.role === 'USER')).toHaveLength(2);
       expect(state.companions).toHaveLength(3);
       expect(new Set(state.companions.map((c: { gameName: string }) => c.gameName)).size).toBe(3);
