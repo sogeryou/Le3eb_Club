@@ -1,9 +1,13 @@
+import type { Playlink } from './types.js';
+
 export type SocialPerson = {
   id: string;
   name: string;
   avatarUrl: string | null;
   companionId?: string;
 };
+
+export type ProfilePerson = SocialPerson & { followers: number; following: number; bio: string | null; playlinks: Playlink[] };
 
 export type RelationshipSnapshot = {
   following: SocialPerson[];

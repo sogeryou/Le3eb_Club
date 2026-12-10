@@ -53,6 +53,7 @@ import { legacyHashPassword as hashPassword, loadState, normalizeUserPassword, s
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerBusinessRoutes } from './routes/business.js';
 import { registerCommunityRoutes } from './routes/community.js';
+import { registerPersonalProfileRoutes } from './routes/personalProfile.js';
 import { registerHomeBannerRoutes } from './routes/homeBanners.js';
 import { createOrderFunding } from './domain/orderFunding.js';
 import { registerConversationRoutes } from './routes/conversations.js';
@@ -496,6 +497,7 @@ async function startServer() {
   registerBusinessRoutes(app, appContext, orderFunding);
   registerHomeBannerRoutes(app, appContext, state.homeBanners);
   registerCommunityRoutes(app, appContext, state.communityPosts);
+  registerPersonalProfileRoutes(app, appContext);
   registerRelationshipRoutes(app, appContext);
   registerConversationRoutes(app, appContext, orderFunding.expireDue);
 

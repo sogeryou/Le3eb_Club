@@ -1,4 +1,5 @@
 import { communityReportReasons } from '../../shared/social.js';
+import { profileBio } from '../domain/personalProfile.js';
 import type { StoredSocialNotification } from '../domain/social.js';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
@@ -270,8 +271,9 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
     const person = ctx.social.visible(viewer, id) && ctx.social.person(id);
     if (!person) return sendError(res, 404, 'RELATIONSHIP_UNAVAILABLE', 'This account is unavailable');
     const relationships = ctx.social.snapshot(id);
+    const owner = ctx.getUserById(id);
     res.set('Cache-Control', 'private, no-store').json({
-      ...person, followers: relationships.followers.length, following: relationships.following.length,
+      ...person, bio: owner ? profileBio(ctx, owner) : '', playlinks: owner?.playlinks ?? [], followers: relationships.followers.length, following: relationships.following.length,
     });
   });
 
