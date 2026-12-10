@@ -308,7 +308,7 @@ export const loadState = (): PersistedState => {
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code !== 'ENOENT') {
-      throw new Error(`Cannot read storage.json (${code ?? 'unknown error'}).`);
+      throw new Error(`Cannot read storage.json (${code ?? 'unknown error'}).`, { cause: error });
     }
     const base = defaultState();
     saveState(base);
