@@ -10,7 +10,7 @@
     "start": "node dist-server/backend/server.js",
     "preview": "vite preview",
     "clean": "rimraf dist dist-server",
-    "lint": "tsc --noEmit && eslint . --max-warnings=530",
+    "lint": "tsc --noEmit && eslint . --max-warnings=529",
     "lint:fix": "eslint . --fix",
     "test": "vitest run",
     "test:unit": "vitest run tests/unit tests/golden tests/regression",
