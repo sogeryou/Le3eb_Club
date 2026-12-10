@@ -34,7 +34,7 @@ main 的 #23 DATA_DIR／每日快照及 #14 JSON 启动保护保持原实现；�
 
 使用新建原生 PostgreSQL 17.7 集群 `/tmp/le3eb-pg-phase1-dec11/cluster`，仅监听 127.0.0.1:55438，受限目录 0700；没有 Docker、共享库重置或业务库连接。每轮需要空库的测试新建独立库；两个 migration deploy 成功，migrate diff 无差异。二进制来自 `@embedded-postgres/darwin-arm64@17.7.0-beta.16`，恢复其动态库符号链接后运行。验收结束停止集群，隔离证据保留于 `/tmp/le3eb-pg-phase1-dec11`。
 
-当前 v12 synthetic 填充全部 24 集合及可选字段，共 25 条；首次导入、逐字段读回、计数和重复零新增由真实 PG 测试验证。另由 d6faf15 原始 schema／fixture 生成器创建 synthetic v11（20 集合、21 条），在另一个空库导入两次，新增 21／0。源内容仅为合成值；不是 staging 数据。源文件导入前后 SHA-256 相同。机器可读计数见 [followup evidence](postgres-phase-1-followup-evidence.json)。
+当前 v12 synthetic 填充全部 24 集合及可选字段，共 25 条；首次导入、逐字段读回、计数和重复零新增由真实 PG 测试验证。另由 d6faf15 原始 schema／fixture 生成器创建 synthetic v11（20 集合、21 条），在另一个空库导入两次，新增 21／0。源内容仅为合成值；不是 staging 数据。v12 synthetic 源文件导入前后 SHA-256 相同。机器可读计数见 [followup evidence](postgres-phase-1-followup-evidence.json)。
 
 ## 七项验收
 
@@ -59,3 +59,9 @@ main 的 #23 DATA_DIR／每日快照及 #14 JSON 启动保护保持原实现；�
 - CI 新增独立原生 PG 作业，执行 migration 与三项实际 PG 测试；生产／staging Docker 构建都先生成 Prisma client。仅 CI 构建镜像，没有部署。
 
 待完成：真实快照七项验收、CODEOWNERS 主人评审；CI 和 Draft PR 状态见本报告后续状态记录。新增社区／社交引用、嵌套及多态历史引用没有全部改成外键，真实数据需显式审计；未做压力／并发导入和业务存储切换。下一阶段须先取得合规真实源、脱敏并跑齐七项，确认 CI 全绿和主人评审后才讨论 repository 与切换／回退方案。本卡不推 main、不合并、不部署生产、不切业务读写。
+
+## PR 与持续检查
+
+[Draft PR #38](https://github.com/sogeryou/Le3eb_Club/pull/38) 已创建，卡片分支普通推送，无强推。实现提交 `fe363f3`，SQL 末尾空行清理提交 `e76eae9`；同步 main 基线仍为 `dc6afee`。PR 描述包含本报告和「验收通过前不合并」。
+
+首轮 [CI run 48591299477](https://github.com/sogeryou/Le3eb_Club/actions/runs/48591299477) 的独立 native postgres 作业已经通过。最新分支提交的权威结果以 [PR Checks](https://github.com/sogeryou/Le3eb_Club/pull/38/checks) 为准；最终交接另附精确状态，不能把旧提交检查当成新提交通过。记录时无评审意见，主人 CODEOWNERS 审核及真实快照仍待完成，PR 持续保持 Draft。
