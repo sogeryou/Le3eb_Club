@@ -9,3 +9,11 @@ body:has(.legal-page) { background: #11101a; }
 .legal-notice { padding: 16px; border: 1px solid #a78bfa; border-radius: 12px; background: #211d36; }
 .legal-links { display: flex; gap: 20px; justify-content: center; flex-wrap: wrap; padding: 24px 8px; font-size: 0.9rem; }
 .legal-page :focus-visible, .legal-links :focus-visible { outline: 2px solid #c4b5fd; outline-offset: 4px; }
+.legal-meta { margin: 16px 0; display: grid; gap: 4px; }
+.legal-meta > div { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.legal-meta dt { font-weight: 700; }
+.legal-meta dt::after { content: ':'; }
+.legal-meta dd { margin: 0; }
+.legal-page ul { list-style: disc; padding-inline-start: 1.5em; margin: 8px 0 12px; }
+.legal-page li { margin: 6px 0; }
+.legal-page[lang='zh-CN'] .legal-meta dt::after { content: '：'; }

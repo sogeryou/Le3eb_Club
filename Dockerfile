@@ -8,6 +8,9 @@ FROM node:22-alpine AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+# Official launch day for the legal pages (YYYY-MM-DD); empty shows "takes effect on launch".
+ARG VITE_LEGAL_EFFECTIVE_DATE=
+ENV VITE_LEGAL_EFFECTIVE_DATE=$VITE_LEGAL_EFFECTIVE_DATE
 RUN corepack enable && pnpm run build && pnpm exec prisma generate
 
 FROM node:22-alpine AS runner

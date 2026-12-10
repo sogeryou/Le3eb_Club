@@ -1,28 +1,43 @@
 import { useI18n } from '../i18n/I18nProvider';
-import { legalCopy } from './legalCopy';
+import { LEGAL_CONTACT_EMAIL, LEGAL_OPERATOR, legalCopy, type LegalLanguage } from './legalCopy';
+import { configuredEffectiveDate, formatEffectiveDate } from './legalEffectiveDate';
 import './legalPage.css';
+
+function legalLanguage(locale: string): LegalLanguage {
+  return locale === 'ar' || locale === 'zh-CN' || locale === 'tr' ? locale : 'en';
+}
 
 export function LegalLinks() {
   const { locale } = useI18n();
-  const copy = legalCopy[locale === 'ar' || locale === 'zh-CN' || locale === 'tr' ? locale : 'en'];
+  const copy = legalCopy[legalLanguage(locale)];
   return <nav className="legal-links" aria-label={copy.privacy + ' / ' + copy.terms}>
     <a href="/privacy">{copy.privacy}</a><a href="/terms">{copy.terms}</a>
   </nav>;
 }
-export function LegalPage({ kind }: { kind: 'privacy' | 'terms' }) {
+
+export function LegalPage({ kind, effectiveDate = configuredEffectiveDate }: { kind: 'privacy' | 'terms'; effectiveDate?: string }) {
   const { locale, setLocale } = useI18n();
-  const language = locale === 'ar' || locale === 'zh-CN' || locale === 'tr' ? locale : 'en';
+  const language = legalLanguage(locale);
   const copy = legalCopy[language];
   const sections = kind === 'privacy' ? copy.privacySections : copy.termsSections;
+  const formattedDate = formatEffectiveDate(effectiveDate, language);
   return <main className="legal-page" lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}>
     <header><a href="/">Le3eb · {copy.home}</a>
-      <label>{copy.language} <select value={language} onChange={event => setLocale(event.target.value as 'ar' | 'en' | 'zh-CN' | 'tr')}>
+      <label>{copy.language} <select value={language} onChange={event => setLocale(event.target.value as LegalLanguage)}>
         <option value="en">English</option><option value="zh-CN">简体中文</option><option value="ar">العربية</option><option value="tr">Türkçe</option>
       </select></label>
     </header>
     <h1>{copy[kind]}</h1><p className="legal-notice">{copy.notice}</p>
-    <p>{copy.operator}</p><p>{copy.contact}</p>
-    {sections.map(([heading, text]) => <section key={heading}><h2>{heading}</h2><p>{text}</p></section>)}
+    <dl className="legal-meta">
+      <div><dt>{copy.operatorLabel}</dt><dd>{LEGAL_OPERATOR}</dd></div>
+      <div><dt>{copy.contactLabel}</dt><dd><a href={'mailto:' + LEGAL_CONTACT_EMAIL} dir="ltr">{LEGAL_CONTACT_EMAIL}</a></dd></div>
+      <div data-testid="legal-effective"><dt>{copy.effectiveLabel}</dt><dd>{formattedDate ?? copy.effectivePending}</dd></div>
+    </dl>
+    {sections.map(section => <section key={section.heading}><h2>{section.heading}</h2>
+      {section.body.map((block, index) => typeof block === 'string'
+        ? <p key={index}>{block}</p>
+        : <ul key={index}>{block.map(item => <li key={item}>{item}</li>)}</ul>)}
+    </section>)}
     <LegalLinks />
   </main>;
 }
