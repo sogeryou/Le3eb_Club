@@ -113,7 +113,7 @@ const EPalCard: React.FC<{
         className="w-20 h-20 rounded-2xl overflow-hidden border border-white/10 cursor-pointer group-hover:border-purple-500/50 transition-all shadow-lg"
         onClick={onProfileClick}
       >
-        <ResilientImage
+        <ResilientImage kind="avatar"
           src={epal.avatarUrl}
           alt={epal.name}
           className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
@@ -257,7 +257,7 @@ const LegendEPalCard: React.FC<{
     return (
       <div className={`flex flex-col gap-3 ${className}`} onClick={onProfileClick}>
         <div className="relative aspect-square rounded-[32px] overflow-hidden group shadow-2xl border border-white/5">
-          <ResilientImage
+          <ResilientImage kind="avatar"
             src={epal.avatarUrl}
             alt={epal.name}
             className="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
@@ -293,7 +293,7 @@ const LegendEPalCard: React.FC<{
       onClick={onProfileClick}
     >
       {/* Background Image */}
-      <ResilientImage
+      <ResilientImage kind="avatar"
         src={epal.avatarUrl}
         alt={epal.name}
         className="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
@@ -1894,7 +1894,7 @@ return (
                             }}
                             className="flex items-center gap-4 p-2 hover:bg-white/5 transition-all cursor-pointer rounded-xl"
                           >
-                            <ResilientImage src={epal.avatarUrl} className="w-14 h-14 rounded-full object-cover border border-white/10" referrerPolicy="no-referrer" />
+                            <ResilientImage kind="avatar" src={epal.avatarUrl} className="w-14 h-14 rounded-full object-cover border border-white/10" referrerPolicy="no-referrer" />
                             <div className="flex-1 min-w-0">
                               <h4 className="font-bold text-white truncate">{epal.name}</h4>
                               {session ? (
@@ -2481,7 +2481,7 @@ return (
               className="space-y-0 pb-28"
             >
               <div className="relative h-[clamp(10rem,28vh,17rem)]">
-                <ResilientImage
+                <ResilientImage kind="avatar"
                   src={selectedEPal.avatarUrl}
                   alt={selectedEPal.name}
                   className="w-full h-full object-cover object-top"
@@ -2568,7 +2568,7 @@ return (
               <div className="px-6 -mt-12 relative z-10 space-y-6">
                 {/* Avatar Frame */}
                 <div className="absolute -top-12 start-10 w-24 h-24 rounded-3xl border-4 border-[#0f071a] overflow-hidden shadow-2xl z-30">
-                  <ResilientImage src={selectedEPal.avatarUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                  <ResilientImage kind="avatar" src={selectedEPal.avatarUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                 </div>
 
                 <GlassCard className="p-5 pt-16 space-y-3 relative z-20 shadow-2xl">
@@ -2878,7 +2878,7 @@ return (
                                       <GlassCard className="p-4 space-y-3">
                                         <div className="flex justify-between items-start">
                                           <div className="flex items-center gap-3">
-                                            <ResilientImage src={review.userAvatar} className="w-10 h-10 rounded-full object-cover" referrerPolicy="no-referrer" />
+                                            <ResilientImage kind="avatar" src={review.userAvatar} className="w-10 h-10 rounded-full object-cover" referrerPolicy="no-referrer" />
                                             <div>
                                               <p className="text-sm font-bold">{review.userName}</p>
                                               <div className="flex gap-0.5">
@@ -2979,7 +2979,7 @@ return (
                         >
                           <GlassCard className="p-4 space-y-4 hover:bg-white/10 transition-colors">
                             <div className="flex items-center gap-3">
-                              <ResilientImage src={post.userAvatar} className="w-8 h-8 rounded-full object-cover" />
+                              <ResilientImage kind="avatar" src={post.userAvatar} className="w-8 h-8 rounded-full object-cover" />
                               <div>
                                 <p className="text-xs font-bold">{post.userName}</p>
                                 <RelativeEventTime timestamp={post.timestamp} language={selectedLanguage === 'Arabic' ? 'ar' : 'en'}
@@ -3204,7 +3204,7 @@ return (
                               if (epal) navigateTo('PROFILE', epal);
                             }}
                           >
-                            <ResilientImage
+                            <ResilientImage kind="avatar"
                               src={review.userAvatar}
                               className="w-12 h-12 rounded-full object-cover border-2 border-white/5 group-hover:border-purple-500/50 transition-all"
                               referrerPolicy="no-referrer"
@@ -3304,7 +3304,7 @@ return (
                           className="flex items-center gap-3 hover:bg-white/5 transition-all cursor-pointer p-2 rounded-xl group"
                         >
                           <div className="relative shrink-0">
-                            <ResilientImage src={epal.avatarUrl} className="w-12 h-12 rounded-full object-cover border border-white/10 group-hover:border-purple-500/50 transition-colors" referrerPolicy="no-referrer" />
+                            <ResilientImage kind="avatar" src={epal.avatarUrl} className="w-12 h-12 rounded-full object-cover border border-white/10 group-hover:border-purple-500/50 transition-colors" referrerPolicy="no-referrer" />
                             <div className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-[#0f071a] ${epal.onlineStatus === 'Online' ? 'bg-purple-500' : 'bg-gray-500'}`} />
                           </div>
                           <div className="flex-1 min-w-0">
@@ -3331,7 +3331,7 @@ return (
                   <button type="button" className="relative shrink-0 rounded-[28px]" onClick={openMyProfile}
                     aria-label={selectedLanguage === 'Arabic' ? 'ملفي الشخصي' : 'My profile'}>
                     <div className="size-16 min-[400px]:size-20 rounded-[28px] border-4 border-[#0f071a] overflow-hidden shadow-2xl hover:border-purple-500/50 transition-all">
-                      <ResilientImage src={userProfile.avatarUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                      <ResilientImage kind="avatar" src={userProfile.avatarUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                     </div>
                   </button>
                   <div className="flex-1 min-w-0">
@@ -5577,7 +5577,7 @@ return (
                 <GlassCard className="w-full max-w-xs p-6 space-y-6 pointer-events-auto shadow-2xl border-white/20 bg-[#1a0b2e]/90">
                   <div className="space-y-2 text-center">
                     <div className="w-16 h-16 rounded-2xl overflow-hidden mx-auto border-2 border-purple-500/30">
-                      <ResilientImage src={epalToUnfollow.avatarUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                      <ResilientImage kind="avatar" src={epalToUnfollow.avatarUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                     </div>
                     <h3 className="text-lg font-bold">Unfollow {epalToUnfollow.name}?</h3>
                     <p className="text-xs text-gray-400">{t('unfollowConfirm')}</p>
