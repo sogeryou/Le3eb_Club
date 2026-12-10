@@ -57,7 +57,8 @@ function dateInput(timestamp: number | null) {
 
 export function HomeBannerManager({ token }: { token: string }) {
   const { locale } = useI18n();
-  const copy = labels[locale === 'zh' || locale === 'ar' ? locale : 'en'];
+  // The locale is 'zh-CN', never 'zh', so Chinese labels were never shown.
+  const copy = labels[locale === 'zh-CN' ? 'zh' : locale === 'ar' ? 'ar' : 'en'];
   const [rows, setRows] = useState<AdminBanner[] | null>(null);
   const [reload, setReload] = useState(0);
   const [failure, setFailure] = useState('');

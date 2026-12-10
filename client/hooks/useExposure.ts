@@ -7,7 +7,7 @@ type HomeEvent = Placement & ({ type: 'impression' } | { type: 'click'; action: 
 export function useExposureBatch(token: string | null, viewerId?: string) {
   const queue = useRef<HomeEvent[]>([]);
   const seen = useRef(new Set<string>());
-  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const flush = useCallback(() => {
     clearTimeout(timer.current);

@@ -12,9 +12,11 @@ export function SectionTitleBar({ title, children }: { title: string; children: 
 
 export function SectionTabs<T extends string>({ label, options, selected, onSelect }: {
   label: string;
-  options: readonly { id: T; label: string; activity?: string }[];
+  // NoInfer: take T only from `selected` (a literal union). Option ids would
+  // widen it to string, and a setState setter also accepts an updater function.
+  options: readonly { id: NoInfer<T>; label: string; activity?: string }[];
   selected: T;
-  onSelect: (id: T) => void;
+  onSelect: (id: NoInfer<T>) => void;
 }) {
   const indicator = useId();
   return (

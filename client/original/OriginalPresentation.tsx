@@ -18,7 +18,8 @@ import { OriginalOrders } from './OriginalOrders';
 import { DiscoveryState } from './SupportingPages';
 import { businessApi } from '../services/businessApi';
 // Presentation extracted from supplied src/App.tsx. Original layout, not original business state.
-import { useOriginalBridge } from './useOriginalBridge';
+import { useOriginalBridge, type PlayerServiceDraft } from './useOriginalBridge';
+import { createEmptyApplicationDraft } from '../app/useAppState';
 import { useActiveSessionGuard } from './useActiveSessionGuard';
 import { useApp } from '../app/AppContext';
 import { OriginalAuthModal as AuthModal, OriginalPlayerCenter, OriginalWithdraw, OriginalExchange } from './SupportingPages';
@@ -148,7 +149,7 @@ const EPalCard: React.FC<{
         <Star className="w-3.5 h-3.5 text-yellow-500 fill-current" />
         <span className="text-sm text-white font-bold">{epal.rating.toFixed(1)}</span>
         <span className="text-[10px] text-gray-500 font-medium">
-          ({epal.orderCount >= 1000 ? `${(epal.orderCount / 1000).toFixed(1)}k` : epal.orderCount})
+          ({Number(epal.orderCount) >= 1000 ? `${(Number(epal.orderCount) / 1000).toFixed(1)}k` : epal.orderCount})
         </span>
       </div>
 
@@ -1628,7 +1629,7 @@ const [passwordForm, setPasswordForm] = useState({
   });
 const [showServiceForm, setShowServiceForm] = useState(false);
 const [editingServiceIndex, setEditingServiceIndex] = useState<number | null>(null);
-const [serviceForm, setServiceForm] = useState({
+const [serviceForm, setServiceForm] = useState<Omit<PlayerServiceDraft, 'id'> & { id?: string }>({
     serviceName: '',
     price: 0,
     unit: 'hour',
@@ -4523,8 +4524,9 @@ return (
                     const sortedServices = [...playerServices].sort((a, b) => {
                       if (serviceSort === 'NAME_ASC') return a.name.localeCompare(b.name);
                       if (serviceSort === 'NAME_DESC') return b.name.localeCompare(a.name);
-                      if (serviceSort === 'ORDERS_DESC') return b.orders - a.orders;
-                      if (serviceSort === 'ORDERS_ASC') return a.orders - b.orders;
+                      // orders is '—' until the public profile loads.
+                      if (serviceSort === 'ORDERS_DESC') return (Number(b.orders) || 0) - (Number(a.orders) || 0);
+                      if (serviceSort === 'ORDERS_ASC') return (Number(a.orders) || 0) - (Number(b.orders) || 0);
                       return 0;
                     });
 
@@ -4658,20 +4660,9 @@ return (
                   onClick={() => {
                     setIsEditingService(false);
                     setPlayerApplicationStep(1);
-                    setPlayerApplicationData({
-                      gameId: '',
-                      rank: '',
-                      mainPosition: '',
-                      server: '',
-                      platform: '',
-                      style: '',
-                      intro: '',
-                      screenshots: [],
-                      voiceUrl: '',
-                      coverUrl: '',
-                      coverIntro: '',
-                      services: [],
-                    });
+                    // Start from the full empty draft: the old literal dropped serviceName, price,
+                    // unit and promotion, leaving them undefined.
+                    setPlayerApplicationData({ ...createEmptyApplicationDraft(), services: [] });
                     navigateTo('APPLY_PLAYER');
                   }}
                   className="w-full p-4 bg-purple-600 hover:bg-purple-500 text-white rounded-2xl flex items-center justify-center gap-3 font-black uppercase tracking-widest text-xs shadow-[0_8px_25px_rgba(168,85,247,0.4)] transition-all active:scale-[0.98]"
@@ -5033,10 +5024,12 @@ return (
                     }
                     setPlayerApplicationData(prev => {
                       const newServices = [...(prev.services || [])];
+                      // New services had no id before, which the list uses as its key.
+                      const saved = { ...serviceForm, id: serviceForm.id ?? crypto.randomUUID() };
                       if (editingServiceIndex !== null) {
-                        newServices[editingServiceIndex] = serviceForm;
+                        newServices[editingServiceIndex] = saved;
                       } else {
-                        newServices.push(serviceForm);
+                        newServices.push(saved);
                       }
                       return { ...prev, services: newServices };
                     });

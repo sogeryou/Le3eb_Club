@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import type { Notification, Post } from '@shared/types';
+import type { createEmptyApplicationDraft } from '../app/useAppState';
+
+export type ServicePromotion = ReturnType<typeof createEmptyApplicationDraft>['promotion'] & { startDate?: string; endDate?: string };
+/** One service in a companion application draft; the form edits it without an id until it is saved. */
+export type PlayerServiceDraft = { id: string; serviceName: string; price: number; unit: string; promotion: ServicePromotion };
 import { useApp } from '../app/AppContext';
 import { useActiveSessionGuard } from './useActiveSessionGuard';
 import { safeAvatar } from '../app/companionDiscovery';
@@ -22,7 +27,7 @@ export function useOriginalBridge() {
   useEffect(() => { let active = true; businessApi.listCompanionRankings(app.authToken ?? '', 100).then(rows => { if (active) setRankings(rows); }).catch(() => { if (active) setRankings([]); }); return () => { active = false; }; }, [app.EPALS, app.authToken]);
   const [playerApplicationData, setPlayerApplicationData] = useState({
     ...app.playerApplicationData,
-    services: [] as Array<{ id: string; serviceName: string; price: number; unit: string; promotion: typeof app.playerApplicationData.promotion }>,
+    services: [] as PlayerServiceDraft[],
   });
   const [submitting, setSubmitting] = useState(false);
   useEffect(() => {
