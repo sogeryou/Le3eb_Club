@@ -139,4 +139,3 @@ CREATE TABLE "HomeBanner" (
 
     CONSTRAINT "HomeBanner_pkey" PRIMARY KEY ("id")
 );
-
