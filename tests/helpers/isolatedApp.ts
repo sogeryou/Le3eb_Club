@@ -10,6 +10,7 @@ export async function isolatedApp(options: {
   demoFlag?: 'unset' | 'false';
   restoreFrom?: string;
   objectStoreEndpoint?: string;
+  env?: NodeJS.ProcessEnv;
 } = {}) {
   if (options.restoreFrom && options.seeded !== false) {
     throw new Error('A restored fixture must start without seed data.');
@@ -30,7 +31,8 @@ export async function isolatedApp(options: {
     JWT_SECRET: 'local-card7-only-secret-for-disposable-tests-2026' };
   for (const key of ['DATABASE_URL', 'REDIS_URL', 'ADMIN_EMAIL', 'ADMIN_PASSWORD', 'S3_BUCKET', 'S3_ACCESS_KEY_ID',
     'S3_SECRET_ACCESS_KEY', 'MONEY_POLICY_JSON', 'ALLOW_DEMO_SEED', 'GOOGLE_AUTH_CLIENT_ID',
-    'RESEND_API_KEY', 'AUTH_EMAIL_FROM', 'LOG_LEVEL']) delete env[key];
+    'RESEND_API_KEY', 'AUTH_EMAIL_FROM', 'LOG_LEVEL', 'STORAGE_DATA_DIR']) delete env[key];
+  Object.assign(env, options.env);
   if (options.objectStoreEndpoint) {
     Object.assign(env, {
       S3_ENDPOINT: options.objectStoreEndpoint,

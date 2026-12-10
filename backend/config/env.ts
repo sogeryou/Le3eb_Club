@@ -28,6 +28,9 @@ const RawEnvSchema = z.object({
   SETTLEMENT_TZ: z.string().default('Asia/Riyadh'),
   LOG_LEVEL: z.string().default('info'),
   STORAGE_BACKEND: z.enum(['json', 'postgres', 'auto']).default('auto'),
+  // Read directly by state/jsonState.ts at import time; listed here so it is validated and documented.
+  STORAGE_DATA_DIR: z.string().min(1).optional(),
+  STORAGE_SNAPSHOT_KEEP: z.coerce.number().int().min(1).default(14),
 });
 
 export type AppEnv = z.infer<typeof RawEnvSchema>;

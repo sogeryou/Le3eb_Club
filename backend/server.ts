@@ -50,7 +50,8 @@ import {
   type UserRole,
 } from './domain/types.js';
 import type { AppContext } from './app/context.js';
-import { legacyHashPassword as hashPassword, loadState, normalizeUserPassword, saveState } from './state/jsonState.js';
+import { DATA_DIR, DATA_FILE, legacyHashPassword as hashPassword, loadState, normalizeUserPassword, saveState } from './state/jsonState.js';
+import { snapshotStorage } from './state/snapshots.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerBusinessRoutes } from './routes/business.js';
 import { registerCommunityRoutes } from './routes/community.js';
@@ -1100,8 +1101,20 @@ async function startServer() {
   const orderExpiryTimer = setInterval(expireWaitingOrders, 10_000);
   orderExpiryTimer.unref();
 
+  // One snapshot per UTC day, checked hourly so a long-running process still rotates.
+  const takeSnapshot = () => {
+    try {
+      const written = snapshotStorage(DATA_FILE, path.join(DATA_DIR, 'snapshots'), Date.now(), env.STORAGE_SNAPSHOT_KEEP);
+      if (written) logger.info({ path: written }, 'storage_snapshot_written');
+    } catch (error) { logger.error({ err: error }, 'storage_snapshot_failed'); }
+  };
+  takeSnapshot();
+  const snapshotTimer = setInterval(takeSnapshot, 3600_000);
+  snapshotTimer.unref();
+
   const gracefulShutdown = (signal: string) => {
     clearInterval(orderExpiryTimer);
+    clearInterval(snapshotTimer);
     logger.info({ signal }, 'shutdown_started');
     shuttingDown = true;
     server.close(() => {
