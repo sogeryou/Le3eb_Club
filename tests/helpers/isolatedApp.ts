@@ -69,19 +69,27 @@ export async function isolatedApp(options: {
     // Intentional fault in this disposable copy only, never in the checkout.
     writeFileSync(target, original.replace(needle, '-(order.totalPrice + 1), { type: \'ORDER_HOLD\', amount: -order.totalPrice }'));
   }
-  const port = await new Promise<number>((resolve, reject) => {
+  // Keep test listeners below both ephemeral client-port ranges (Linux 32768+,
+  // macOS 49152+). Health probes and other sockets can otherwise claim the port
+  // between the probe releasing it and Express binding it.
+  const pickPort = () => new Promise<number>(resolve => {
     const probe = createServer();
-    probe.on('error', reject);
-    // Keep test listeners outside macOS's ephemeral client-port range. Health
-    // probes otherwise can claim the just-released port before Express binds it.
-    probe.listen(20000 + Math.floor(Math.random() * 20000), '0.0.0.0', () => {
+    probe.on('error', () => resolve(0));
+    probe.listen(20000 + Math.floor(Math.random() * 12000), '0.0.0.0', () => {
       const address = probe.address();
       const result = typeof address === 'object' && address ? address.port : 0;
       probe.close(() => resolve(result));
     });
   });
-  env.PORT = String(port);
-  const origin = `http://127.0.0.1:${port}`;
+  let port = 0;
+  let origin = '';
+  const assignPort = async () => {
+    for (let tries = 0; tries < 20 && !port; tries++) port = await pickPort();
+    if (!port) throw new Error('No free test port found');
+    env.PORT = String(port);
+    origin = `http://127.0.0.1:${port}`;
+  };
+  await assignPort();
   let log = '';
   let child: ReturnType<typeof spawn>;
   const isRunning = () => child.exitCode === null && child.signalCode === null;
@@ -122,7 +130,15 @@ export async function isolatedApp(options: {
     Object.assign(env, extraEnv);
     if (!(await launch())) throw new Error('Disposable app did not restart: ' + log);
   };
-  const ready = await launch();
+  let ready = await launch();
+  // A port taken between probe and bind is a test-harness race, not an app failure: retry elsewhere.
+  for (let attempt = 0; !ready && attempt < 3 && log.includes('EADDRINUSE'); attempt++) {
+    await kill();
+    log += '\n[retrying on a new port]\n';
+    port = 0;
+    await assignPort();
+    ready = await launch();
+  }
   if (!ready) {
     // Report the startup failure even if cleanup fails too.
     await stop().catch(error => { log += '\n[cleanup failed] ' + String(error); });
