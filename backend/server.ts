@@ -40,7 +40,6 @@ import {
 import { initSentry } from './observability/sentry.js';
 import {
   ROLE_TEMPLATES,
-  type AccountStatus,
   type AdminPermission,
   type AdminRoleTemplate,
   type BanModuleKey,
@@ -65,6 +64,7 @@ import { registerFinanceRoutes } from './routes/finance.js';
 import { registerUploadRoutes } from './routes/uploads.js';
 import { createOrderEnricher, registerAdminReportRoutes } from './routes/adminReports.js';
 import { cursorPaginate, paginate, parseSortDir, sortByKey } from './routes/listQuery.js';
+import { adminBodies, parseAdminBody } from './routes/adminSchemas.js';
 
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
@@ -592,14 +592,15 @@ async function startServer() {
   app.post('/api/admin/companions/:id/review', authMiddleware, requireAdmin('COMPANION_REVIEW'), (req, res) => {
     const companion = companions.find(item => item.id === req.params.id);
     if (!companion) return sendError(res, 404, 'COMPANION_NOT_FOUND', 'Companion not found');
-    const action = req.body?.action;
-    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
-    if (action !== 'APPROVE' && action !== 'REJECT') return sendError(res, 400, 'ADMIN_ACTION_REQUIRED', 'Use APPROVE or REJECT');
+    const body = parseAdminBody(adminBodies.companionReview, req, res, sendError, 'ADMIN_ACTION_REQUIRED', 'Use APPROVE or REJECT');
+    if (!body) return;
+    const action = body.action;
+    const reason = body.reason?.trim() ?? '';
     if (action === 'APPROVE' && !resolveStoredGame(companion.gameName)) return sendError(res, 422, 'COMPANION_GAME_REQUIRES_RESOLUTION', 'Select a supported game before approving');
     if (action === 'REJECT' && (!reason || reason.length > 1000)) return sendError(res, 400, 'COMPANION_REJECTION_REASON_REQUIRED', 'Enter a rejection reason (1–1000 characters)');
     if (companion.userId === (req as any).authUserId) return sendError(res, 403, 'COMPANION_SELF_REVIEW', 'You cannot review your own application');
     if (companion.status !== 'PENDING' && companion.status !== 'PENDING_REVIEW') return sendError(res, 409, 'COMPANION_REVIEW_NOT_PENDING', 'Only pending applications can be reviewed');
-    if (req.body?.expectedUpdatedAt !== undefined && req.body.expectedUpdatedAt !== companion.updatedAt) return sendError(res, 409, 'COMPANION_REVIEW_STALE', 'Application changed; reload before reviewing');
+    if (body.expectedUpdatedAt !== undefined && body.expectedUpdatedAt !== companion.updatedAt) return sendError(res, 409, 'COMPANION_REVIEW_STALE', 'Application changed; reload before reviewing');
     companion.status = action === 'APPROVE' ? 'APPROVED' : 'REJECTED';
     if (action === 'REJECT') companion.rejectionReason = reason;
     else delete companion.rejectionReason;
@@ -729,11 +730,12 @@ async function startServer() {
   app.post('/api/admin/reviews/:id/moderate', authMiddleware, requireAdmin('REVIEW_MODERATE'), (req, res) => {
     const review = reviews.find(item => item.id === req.params.id);
     if (!review) return sendError(res, 404, 'REVIEW_NOT_FOUND', 'Review not found');
-    const action = req.body?.action as 'APPROVE' | 'REJECT';
-    if (!action) return sendError(res, 400, 'ADMIN_ACTION_REQUIRED', 'action required');
+    const body = parseAdminBody(adminBodies.reviewModerate, req, res, sendError, 'ADMIN_ACTION_REQUIRED', 'Use APPROVE or REJECT');
+    if (!body) return;
+    const action = body.action;
     review.status = action === 'APPROVE' ? 'APPROVED' : 'REJECTED';
     review.updatedAt = Date.now();
-    review.moderationReason = req.body?.reason || review.moderationReason;
+    review.moderationReason = body.reason || review.moderationReason;
     appendAuditLog((req as any).authUserId, `REVIEW_${action}`, 'review', review.id, { reason: review.moderationReason });
     persistState();
     res.json(review);
@@ -899,13 +901,15 @@ async function startServer() {
     if (!u) return sendError(res, 404, 'ADMIN_USER_NOT_FOUND', 'User not found');
     // Deltas must be whole numbers sent as JSON numbers: Number('abc') is NaN, and
     // NaN slips past the `next < 0` balance guard and would be persisted.
+    const body = parseAdminBody(adminBodies.walletAdjust, req, res, sendError, 'ADMIN_REASON_INVALID', 'reason must be text of at most 500 characters');
+    if (!body) return;
     const wholeDelta = (value: unknown) => (value === undefined ? 0 : Number.isSafeInteger(value) ? value as number : null);
-    const coinDelta = wholeDelta(req.body?.coinDelta);
-    const diamondDelta = wholeDelta(req.body?.diamondDelta);
+    const coinDelta = wholeDelta(body.coinDelta);
+    const diamondDelta = wholeDelta(body.diamondDelta);
     if (coinDelta === null || diamondDelta === null) {
       return sendError(res, 400, 'ADMIN_WALLET_DELTA_INVALID', 'coinDelta and diamondDelta must be whole numbers');
     }
-    const reason = String(req.body?.reason || '').trim();
+    const reason = (body.reason ?? '').trim();
     if (!reason) return sendError(res, 400, 'ADMIN_REASON_REQUIRED', 'reason required');
     if (coinDelta === 0 && diamondDelta === 0) return sendError(res, 400, 'ADMIN_WALLET_DELTA_REQUIRED', 'coinDelta or diamondDelta required');
     // Check both balances before touching either, so a failed diamond change
@@ -928,9 +932,10 @@ async function startServer() {
   app.post('/api/admin/operations/users/:id/voucher', authMiddleware, requireAdmin('RECHARGE_MANUAL'), (req, res) => {
     const u = users.find(x => x.id === req.params.id);
     if (!u) return sendError(res, 404, 'ADMIN_USER_NOT_FOUND', 'User not found');
-    const coins = Number(req.body?.coins || 0);
-    const code = String(req.body?.code || 'MANUAL');
-    if (!Number.isFinite(coins) || coins <= 0) return sendError(res, 400, 'ADMIN_VOUCHER_COINS_INVALID', 'coins must be positive');
+    const body = parseAdminBody(adminBodies.voucher, req, res, sendError, 'ADMIN_VOUCHER_COINS_INVALID', 'coins must be a whole number from 1 to 1,000,000');
+    if (!body) return;
+    const coins = body.coins;
+    const code = body.code || 'MANUAL';
     const ref = `voucher_${Date.now()}`;
     const r = adjustCoinsDelta(u.id, coins, ref, `[代金券] ${code}`);
     if (!r.ok) return sendError(res, 400, 'ADMIN_VOUCHER_GRANT_FAILED', r.error);
@@ -943,14 +948,10 @@ async function startServer() {
     const u = users.find(x => x.id === req.params.id);
     if (!u) return sendError(res, 404, 'ADMIN_USER_NOT_FOUND', 'User not found');
     if (u.role === 'ADMIN') return sendError(res, 400, 'ADMIN_ACCOUNT_STATUS_FORBIDDEN', 'Cannot change admin account here');
-    const nextStatus = req.body?.accountStatus as AccountStatus | undefined;
-    if (!nextStatus || !['ACTIVE', 'FROZEN', 'RISK_HOLD'].includes(nextStatus)) {
-      return sendError(res, 400, 'ADMIN_ACCOUNT_STATUS_INVALID', 'Invalid accountStatus');
-    }
-    u.accountStatus = nextStatus;
-    if (req.body?.banModules && typeof req.body.banModules === 'object') {
-      u.banModules = req.body.banModules as (typeof u)['banModules'];
-    }
+    const body = parseAdminBody(adminBodies.accountStatus, req, res, sendError, 'ADMIN_ACCOUNT_STATUS_INVALID', 'Invalid accountStatus or banModules');
+    if (!body) return;
+    u.accountStatus = body.accountStatus;
+    if (body.banModules) u.banModules = body.banModules;
     appendAuditLog((req as any).authUserId, 'USER_ACCOUNT_STATUS', 'user', u.id, {
       accountStatus: u.accountStatus,
       banModules: u.banModules
@@ -963,19 +964,21 @@ async function startServer() {
     const u = users.find(x => x.id === req.params.id);
     if (!u) return sendError(res, 404, 'ADMIN_USER_NOT_FOUND', 'User not found');
     if (u.role === 'ADMIN') return sendError(res, 400, 'ADMIN_PROFILE_EDIT_FORBIDDEN', 'Cannot edit admin profile here');
-    const { username, gender, phone, country } = req.body || {};
+    const body = parseAdminBody(adminBodies.profile, req, res, sendError, 'ADMIN_PROFILE_INVALID', 'Invalid profile fields');
+    if (!body) return;
+    const { username, gender, phone, country } = body;
     if (u.birthDate && gender !== undefined && gender !== u.gender) {
       return sendError(res, 409, 'USER_GENDER_LOCKED', 'Confirmed gender cannot be changed');
     }
-    if (typeof username === 'string' && username.trim()) {
-      if (users.some(x => x.id !== u.id && x.username === username.trim())) {
+    if (username !== undefined) {
+      if (users.some(x => x.id !== u.id && x.username === username)) {
         return sendError(res, 409, 'ADMIN_USERNAME_TAKEN', 'Username taken');
       }
-      u.username = username.trim();
+      u.username = username;
     }
-    if (gender === 'M' || gender === 'F' || gender === 'U') u.gender = gender;
-    if (typeof phone === 'string') u.phone = phone;
-    if (typeof country === 'string') u.country = country;
+    if (gender !== undefined) u.gender = gender;
+    if (phone !== undefined) u.phone = phone;
+    if (country !== undefined) u.country = country;
     appendAuditLog((req as any).authUserId, 'USER_PROFILE_UPDATE', 'user', u.id, { username: u.username, gender: u.gender });
     persistState();
     res.json(publicUserFields(u));
@@ -996,9 +999,10 @@ async function startServer() {
     const w = withdrawalRequests.find(x => x.id === req.params.id);
     if (!w) return sendError(res, 404, 'WITHDRAWAL_NOT_FOUND', 'Withdrawal not found');
     if (w.status !== 'PENDING') return sendError(res, 400, 'WITHDRAWAL_NOT_PENDING', 'Not pending');
-    const decision = req.body?.decision as 'APPROVE' | 'REJECT';
-    if (!decision || !['APPROVE', 'REJECT'].includes(decision)) return sendError(res, 400, 'WITHDRAWAL_DECISION_REQUIRED', 'decision APPROVE|REJECT required');
-    const note = String(req.body?.note || '');
+    const body = parseAdminBody(adminBodies.withdrawalReview, req, res, sendError, 'WITHDRAWAL_DECISION_REQUIRED', 'decision APPROVE|REJECT required; note at most 1000 characters');
+    if (!body) return;
+    const decision = body.decision;
+    const note = body.note ?? '';
     if (decision === 'APPROVE') {
       const bal = diamondWallets[w.userId]?.balance ?? 0;
       if (bal < w.diamondAmount) return sendError(res, 400, 'WALLET_INSUFFICIENT_DIAMONDS', 'Insufficient diamond balance');
@@ -1030,10 +1034,10 @@ async function startServer() {
   app.post('/api/admin/operations/reports/:id/resolve', authMiddleware, requireAdmin('REVIEW_MODERATE'), (req, res) => {
     const r = moderationReports.find(x => x.id === req.params.id);
     if (!r) return sendError(res, 404, 'REPORT_NOT_FOUND', 'Report not found');
-    const status = req.body?.status as 'RESOLVED' | 'DISMISSED';
-    if (!status || !['RESOLVED', 'DISMISSED'].includes(status)) return sendError(res, 400, 'REPORT_STATUS_INVALID', 'status RESOLVED|DISMISSED required');
-    r.status = status;
-    r.resolutionNote = String(req.body?.note || '');
+    const body = parseAdminBody(adminBodies.reportResolve, req, res, sendError, 'REPORT_STATUS_INVALID', 'status RESOLVED|DISMISSED required; note at most 1000 characters');
+    if (!body) return;
+    r.status = body.status;
+    r.resolutionNote = body.note ?? '';
     appendAuditLog((req as any).authUserId, 'REPORT_RESOLVE', 'report', r.id, { status: r.status });
     persistState();
     res.json(r);
