@@ -1,0 +1,42 @@
+import type { Game } from "./types.js";
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  avatarUrl?: string | null;
+  email: string;
+  role: 'USER' | 'PLAYER' | 'ADMIN';
+  adminRoleTemplate?: string;
+  permissions?: string[];
+}
+
+export interface AuthSession {
+  token: string;
+  refreshToken?: string;
+  legacyToken?: string;
+  user: AuthUser;
+}
+
+export type WelcomeResult =
+  | { kind: 'session'; session: AuthSession }
+  | { kind: 'profile' | 'confirm-google' | 'confirm-apple'; ticket: string; email: string };
+export type RegistrationProfile = { username: string; gender: 'M' | 'F'; country: string; birthDate: string };
+
+export interface PublicCompanion {
+  id: string;
+  userId?: string;
+  gameId: string;
+  reviewCount: number;
+  gameName: string;
+  displayName: string;
+  avatarUrl: string | null;
+  intro: string;
+  hourlyRate: number;
+  availability: 'ONLINE' | 'OFFLINE' | 'BUSY';
+  rating: number | null;
+  completedOrderCount: number;
+  services?: { id: string; name: string; unitPrice: number; unit: string }[];
+  reviews?: { id: string; rating: number; content: string; createdAt: number; displayName: string | null; avatarUrl: string | null }[];
+}
+
+export type DirectoryGame = Game & { onlineCompanions: number };

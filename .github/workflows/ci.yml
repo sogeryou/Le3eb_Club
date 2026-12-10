@@ -19,6 +19,31 @@ jobs:
       - name: Build production image
         run: docker build --tag le3eb:ci .
 
+  # Expo app (mobile/): typecheck, lint and unit tests. Runs in parallel with build.
+  mobile:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm run mobile:typecheck
+
+      - name: Lint
+        run: pnpm run mobile:lint
+
+      - name: Unit tests
+        run: pnpm run mobile:test
+
   build:
     # Pinned: ubuntu-latest moved to 26.04, which Playwright 1.60 cannot
     # install browsers on. Revisit when Playwright supports 26.04.
@@ -33,8 +58,9 @@ jobs:
           node-version: "22"
           cache: "pnpm"
 
+      # The web/server gates do not need the Expo app's dependencies; the mobile job installs them.
       - name: Install
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --filter '!@le3eb/mobile'
 
       - name: Validate policy and algorithms
         run: pnpm run validate

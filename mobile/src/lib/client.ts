@@ -1,0 +1,106 @@
+import type { AuthSession, AuthUser } from '../../../shared/contracts';
+
+export interface CredentialStore { get(): Promise<string | null>; set(value: string): Promise<void>; remove(): Promise<void> }
+type Pair = { token: string; refreshToken: string };
+export class MobileApiError extends Error {
+  constructor(readonly code: string, readonly status = 0) { super(code); }
+}
+function pair(value: unknown): Pair | null {
+  if (!value || typeof value !== 'object') return null;
+  const v = value as Partial<Pair>;
+  return typeof v.token === 'string' && v.token && typeof v.refreshToken === 'string' && v.refreshToken ? { token: v.token, refreshToken: v.refreshToken } : null;
+}
+export class MobileClient {
+  private credentials: Pair | null = null;
+  private version = 0;
+  private refreshing: Promise<void> | null = null;
+  private writes = Promise.resolve();
+  private listeners = new Set<() => void>();
+  user: AuthUser | null = null;
+  constructor(readonly origin: string, private storage: CredentialStore, private fetcher: typeof fetch = fetch) {}
+  subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
+  private emit() { this.listeners.forEach(listener => listener()); }
+  private persist(value: Pair | null) {
+    const write = this.writes.catch(() => undefined).then(() => value ? this.storage.set(JSON.stringify(value)) : this.storage.remove());
+    this.writes = write;
+    return write;
+  }
+  async hydrate() {
+    const version = this.version;
+    const raw = await this.storage.get();
+    if (version !== this.version) return;
+    try { this.credentials = raw ? pair(JSON.parse(raw)) : null; } catch { this.credentials = null; }
+    if (!this.credentials) { if (raw) await this.persist(null); return; }
+    const user = await this.request<AuthUser>('/api/auth/session');
+    if (version === this.version) { this.user = user; this.emit(); }
+  }
+  async accept(session: AuthSession) {
+    const next = pair(session);
+    if (!next) throw new MobileApiError('AUTH_INVALID_SESSION');
+    this.version++;
+    this.credentials = next;
+    try { await this.persist(next); } catch (error) { this.credentials = null; this.user = null; this.emit(); throw error; }
+    this.user = session.user;
+    this.emit();
+  }
+  private async clear() {
+    this.version++;
+    this.credentials = null;
+    this.user = null;
+    this.emit();
+    await this.persist(null);
+  }
+  async logout() {
+    const previous = this.credentials;
+    await this.clear();
+    if (previous) await this.raw('/api/auth/logout', { method: 'POST', body: { refreshToken: previous.refreshToken } }, previous.token).catch(() => undefined);
+  }
+  private async raw<T>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal }, token?: string): Promise<T> {
+    if (!path.startsWith('/api/') || path.startsWith('//')) throw new MobileApiError('API_INVALID_PATH');
+    let response: Response;
+    try {
+      response = await this.fetcher(this.origin + path, { method: options.method ?? 'GET',
+        headers: { Accept: 'application/json', ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+        body: options.body === undefined ? undefined : JSON.stringify(options.body), signal: options.signal ?? AbortSignal.timeout(15000) });
+    } catch { throw new MobileApiError('API_NETWORK'); }
+    let data: unknown;
+    try { if (!response.headers.get('content-type')?.includes('application/json')) throw new Error(); data = await response.json(); }
+    catch { throw new MobileApiError('API_INVALID_RESPONSE', response.status); }
+    if (!response.ok) {
+      const error = data as { error?: string | { code?: string }; errorCode?: string };
+      throw new MobileApiError(typeof error.error === 'object' ? error.error?.code ?? 'API_ERROR' : error.errorCode ?? error.error ?? 'API_ERROR', response.status);
+    }
+    return data as T;
+  }
+  private refresh() {
+    if (this.refreshing) return this.refreshing;
+    const previous = this.credentials;
+    const version = this.version;
+    if (!previous) return Promise.reject(new MobileApiError('AUTH_SESSION_EXPIRED', 401));
+    this.refreshing = (async () => {
+      try {
+        const result = pair(await this.raw('/api/auth/refresh', { method: 'POST', body: { refreshToken: previous.refreshToken } }));
+        if (version !== this.version) throw new MobileApiError('AUTH_SESSION_EXPIRED', 401);
+        if (!result) throw new MobileApiError('AUTH_INVALID_SESSION', 401);
+        this.credentials = result;
+        await this.persist(result);
+      } catch (error) {
+        if (version === this.version && error instanceof MobileApiError && [401, 403].includes(error.status)) await this.clear();
+        throw error;
+      }
+    })().finally(() => { this.refreshing = null; });
+    return this.refreshing;
+  }
+  async request<T>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal; public?: boolean; proof?: string } = {}): Promise<T> {
+    const token = options.proof ?? (options.public ? undefined : this.credentials?.token);
+    const version = this.version;
+    try { return await this.raw<T>(path, options, token); }
+    catch (error) {
+      if (options.public || !(error instanceof MobileApiError) || error.status !== 401 || !token || version !== this.version) throw error;
+      if (token === this.credentials?.token) await this.refresh();
+      if (version !== this.version || !this.credentials) throw new MobileApiError('AUTH_SESSION_EXPIRED', 401);
+      try { return await this.raw<T>(path, options, this.credentials.token); }
+      catch (retryError) { if (retryError instanceof MobileApiError && retryError.status === 401) await this.clear(); throw retryError; }
+    }
+  }
+}

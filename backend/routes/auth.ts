@@ -198,7 +198,7 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
     const rotated = await rotateRefreshToken(refreshToken);
     if (!rotated) return ctx.sendError(res, 401, 'AUTH_REFRESH_INVALID', 'Invalid refresh token');
     const user = ctx.getUserById(rotated.userId);
-    if (!user) return ctx.sendError(res, 401, 'AUTH_USER_NOT_FOUND', 'User not found');
+    if (!user || user.accountStatus === 'FROZEN') return ctx.sendError(res, 401, 'AUTH_ACCOUNT_UNAVAILABLE', 'Account unavailable');
     const access = signAccessToken(user.id, user.role as 'USER' | 'PLAYER' | 'ADMIN');
     res.json({ token: access.token, refreshToken: rotated.refreshToken });
   });

@@ -3,27 +3,8 @@ import type { ConversationSummary, DirectMessage, MessagePage } from '@shared/di
 import type { PublicMoneyPolicy } from '@shared/money';
 import type { Game } from '@shared/types';
 
-export interface AuthUser {
-  id: string;
-  username: string;
-  avatarUrl?: string | null;
-  email: string;
-  role: 'USER' | 'PLAYER' | 'ADMIN';
-  adminRoleTemplate?: string;
-  permissions?: string[];
-}
-
-export interface AuthSession {
-  token: string;
-  refreshToken?: string;
-  legacyToken?: string;
-  user: AuthUser;
-}
-
-export type WelcomeResult =
-  | { kind: 'session'; session: AuthSession }
-  | { kind: 'profile' | 'confirm-google'; ticket: string; email: string };
-export type RegistrationProfile = { username: string; gender: 'M' | 'F'; country: string; birthDate: string };
+import type { AuthUser, AuthSession, WelcomeResult, RegistrationProfile, PublicCompanion } from '@shared/contracts';
+export type { AuthUser, AuthSession, WelcomeResult, RegistrationProfile, PublicCompanion } from '@shared/contracts';
 
 export interface CompanionProfile {
   id: string;
@@ -56,21 +37,6 @@ export interface CompanionRanking {
     revenue: number;
     riskPenalty: number;
   };
-}
-
-export interface PublicCompanion {
-  id: string;
-  userId?: string;
-  gameName: string;
-  displayName: string;
-  avatarUrl: string | null;
-  intro: string;
-  hourlyRate: number;
-  availability: CompanionProfile['availability'];
-  rating: number | null;
-  completedOrderCount: number;
-  services?: { id: string; name: string; unitPrice: number; unit: string }[];
-  reviews?: { id: string; rating: number; content: string; createdAt: number; displayName: string | null; avatarUrl: string | null }[];
 }
 
 export interface BusinessOrder {

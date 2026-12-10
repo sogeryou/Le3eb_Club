@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { getCache } from '../cache/redis.js';
 import { localVerificationCodeStore, normalizeAuthEmail } from '../auth/emailCode.js';
 import { verifyGoogleIdentity } from '../auth/googleIdentity.js';
+import { verifyAppleIdentity } from '../auth/appleIdentity.js';
+import { registerBrowserIdentity } from './browserIdentity.js';
 import { imageMime } from '../storage/avatarUpload.js';
 import { storeRegistrationAvatar } from './uploads.js';
 import { isDeviceBanned } from './ops.js';
@@ -11,7 +13,7 @@ import { DEFAULT_REGISTRATION_AVATAR, REGISTRATION_AVATAR_LIMIT, isAdultBirthDat
 import type { AppContext } from '../app/context.js';
 
 type User = AppContext['users'][number];
-type Proof = { id: string; email: string; subject?: string; userId?: string; kind?: 'profile' | 'confirm-google' };
+type Proof = { id: string; email: string; subject?: string; appleSubject?: string; userId?: string; kind?: 'profile' | 'confirm-google' | 'confirm-apple' };
 const TTL = 20 * 60;
 const token = () => randomBytes(32).toString('base64url');
 const proofKey = (ticket: string) => 'welcome:proof:' + ticket;
@@ -30,6 +32,7 @@ const profile = z.object({
 export function registerWelcomeAuth(app: express.Application, ctx: AppContext, issueSession: (user: User) => Promise<unknown>) {
   const findEmail = (email: string) => ctx.users.find(user => normalizeAuthEmail(user.email) === email);
   const findGoogle = (subject: string) => ctx.users.find(user => user.googleSubject === subject);
+  const findApple = (subject: string) => ctx.users.find(user => user.appleSubject === subject);
   const cache = () => getCache();
   const bad = (res: express.Response, status: number, code: string) => ctx.sendError(res, status, code, code);
   const blocked = (user: User | undefined, deviceId?: string) =>
@@ -39,7 +42,7 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
     return value ? JSON.parse(value) as Proof : null;
   };
   const ticketFor = (req: express.Request) => /^Bearer ([\w-]{43})$/.exec(req.get('Authorization') ?? '')?.[1] ?? '';
-  const saveTicket = async (res: express.Response, proof: Proof, kind: 'profile' | 'confirm-google') => {
+  const saveTicket = async (res: express.Response, proof: Proof, kind: 'profile' | 'confirm-google' | 'confirm-apple') => {
     const ticket = token();
     await cache().setex(proofKey(ticket), TTL, JSON.stringify({ ...proof, kind }));
     return res.json({ kind, ticket, email: proof.email });
@@ -57,15 +60,27 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
   app.use('/api/auth/welcome', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   app.post('/api/auth/welcome/email', route(async (req, res) => {
     const parsed = z.object({ email: bodyEmail, code: z.string().regex(/^\d{6}$/), deviceId: device,
-      googleTicket: z.string().regex(/^[\w-]{43}$/).optional() }).safeParse(req.body);
+      googleTicket: z.string().regex(/^[\w-]{43}$/).optional(), appleTicket: z.string().regex(/^[\w-]{43}$/).optional() }).safeParse(req.body);
     if (!parsed.success) return bad(res, 422, 'AUTH_FIELDS_INVALID');
-    const { code, deviceId, googleTicket } = parsed.data;
+    const { code, deviceId, googleTicket, appleTicket } = parsed.data;
+    if (googleTicket && appleTicket) return bad(res, 422, 'AUTH_FIELDS_INVALID');
     const email = normalizeAuthEmail(parsed.data.email);
     const google = googleTicket ? await read(proofKey(googleTicket)) : null;
+    const apple = appleTicket ? await read(proofKey(appleTicket)) : null;
+    if (appleTicket && (!apple?.appleSubject || apple.kind !== 'confirm-apple' || apple.email !== email)) return bad(res, 401, 'AUTH_PROOF_EXPIRED');
     if (googleTicket && (!google?.subject || google.kind !== 'confirm-google' || google.email !== email)) return bad(res, 401, 'AUTH_PROOF_EXPIRED');
     const user = findEmail(email);
     if (blocked(user, deviceId)) return bad(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE');
     if (!localVerificationCodeStore.redeem(email, 'login', code)) return bad(res, 401, 'AUTH_EMAIL_CODE_INVALID');
+    if (appleTicket && apple) {
+      if (apple.userId && user?.id !== apple.userId) return bad(res, 409, 'AUTH_ACCOUNT_CHANGED');
+      if (!(await cache().del(proofKey(appleTicket)))) return bad(res, 401, 'AUTH_PROOF_EXPIRED');
+      if (user && apple.appleSubject) {
+        const other = findApple(apple.appleSubject);
+        if ((other && other.id !== user.id) || (user.appleSubject && user.appleSubject !== apple.appleSubject)) return bad(res, 409, 'AUTH_APPLE_ALREADY_LINKED');
+        user.appleSubject = apple.appleSubject;
+      }
+    }
     if (googleTicket) {
       if (!google || (google.userId && user?.id !== google.userId)) return bad(res, 409, 'AUTH_ACCOUNT_CHANGED');
       await cache().del(proofKey(googleTicket));
@@ -81,7 +96,7 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
       user.emailVerifiedAt ||= Date.now();
       return login(res, user, deviceId);
     }
-    return saveTicket(res, { id: 'user_' + randomUUID(), email, subject: google?.subject }, 'profile');
+    return saveTicket(res, { id: 'user_' + randomUUID(), email, subject: google?.subject, appleSubject: apple?.appleSubject }, 'profile');
   }));
   app.post('/api/auth/welcome/google/start', route(async (_req, res) => {
     const clientId = process.env.GOOGLE_AUTH_CLIENT_ID;
@@ -108,6 +123,34 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
       id: 'user_' + randomUUID(), email: identity.email, subject: identity.subject, userId: match?.id,
     }, match || !identity.authoritativeEmail ? 'confirm-google' : 'profile');
   }));
+  const identityResult = async (res: express.Response, provider: 'google' | 'apple', identity: { subject: string; email?: string; authoritativeEmail?: boolean }, deviceId?: string) => {
+    const linked = provider === 'apple' ? findApple(identity.subject) : findGoogle(identity.subject);
+    if (linked) return login(res, linked, deviceId);
+    if (!identity.email) return bad(res, 422, 'AUTH_EMAIL_REQUIRED');
+    const match = findEmail(identity.email);
+    if (blocked(match, deviceId)) return bad(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE');
+    return saveTicket(res, { id: 'user_' + randomUUID(), email: identity.email,
+      ...(provider === 'apple' ? { appleSubject: identity.subject } : { subject: identity.subject }), userId: match?.id,
+    }, match || (provider === 'google' && !identity.authoritativeEmail) ? `confirm-${provider}` : 'profile');
+  };
+  app.post('/api/auth/welcome/apple/start', route(async (_req, res) => {
+    if (!process.env.APPLE_AUTH_CLIENT_ID) return bad(res, 503, 'AUTH_APPLE_UNAVAILABLE');
+    const nonce = token();
+    await cache().setex('welcome:apple:' + nonce, 600, '1');
+    return res.json({ nonce });
+  }));
+  app.post('/api/auth/welcome/apple', route(async (req, res) => {
+    const audience = process.env.APPLE_AUTH_CLIENT_ID;
+    if (!audience) return bad(res, 503, 'AUTH_APPLE_UNAVAILABLE');
+    const parsed = z.object({ credential: z.string().min(1).max(16000), nonce: z.string().regex(/^[\w-]{43}$/), deviceId: device }).safeParse(req.body);
+    if (!parsed.success) return bad(res, 422, 'AUTH_FIELDS_INVALID');
+    const { credential, nonce, deviceId } = parsed.data;
+    if (!(await cache().get('welcome:apple:' + nonce))) return bad(res, 401, 'AUTH_PROOF_EXPIRED');
+    const identity = await verifyAppleIdentity(credential, audience, nonce).catch(() => null);
+    if (!identity || !(await cache().del('welcome:apple:' + nonce))) return bad(res, 401, 'AUTH_APPLE_INVALID');
+    return identityResult(res, 'apple', identity, deviceId);
+  }));
+  registerBrowserIdentity(app, ctx, identityResult);
   app.post('/api/auth/welcome/avatar',
     express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: REGISTRATION_AVATAR_LIMIT }),
     route(async (req, res) => {
@@ -133,13 +176,13 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
       : await cache().get(proofKey(ticket) + ':avatar');
     if (!avatarUrl) return bad(res, 422, 'AUTH_AVATAR_REQUIRED');
     if (!(await cache().del(proofKey(ticket)))) return bad(res, 401, 'AUTH_PROOF_EXPIRED');
-    if (findEmail(proof.email) || (proof.subject && findGoogle(proof.subject))) return bad(res, 409, 'AUTH_ACCOUNT_CHANGED');
+    if (findEmail(proof.email) || (proof.subject && findGoogle(proof.subject)) || (proof.appleSubject && findApple(proof.appleSubject))) return bad(res, 409, 'AUTH_ACCOUNT_CHANGED');
     const now = Date.now();
     const { username, country, birthDate, gender, deviceId } = parsed.data;
     if (!username) return bad(res, 422, 'AUTH_PROFILE_INVALID');
     const user: User = {
       country, birthDate, gender, deviceId, username, id: proof.id, email: proof.email, avatarUrl, role: 'USER', passwordHash: '',
-      googleSubject: proof.subject, createdAt: now, emailVerifiedAt: now, lastLoginAt: now,
+      googleSubject: proof.subject, appleSubject: proof.appleSubject, createdAt: now, emailVerifiedAt: now, lastLoginAt: now,
       accountStatus: 'ACTIVE', followCount: 0,
     };
     ctx.users.push(user);
