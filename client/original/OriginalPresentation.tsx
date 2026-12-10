@@ -3621,6 +3621,13 @@ return (
                   </div>
                 ) : (
                   <div className="space-y-8">
+                    {playerApplicationStatus === 'REJECTED' && (
+                      <div role="alert" className="rounded-2xl border border-red-500/30 bg-red-500/10 p-4 space-y-1">
+                        <p className="font-bold text-red-300"><SourceLabel text="Application not approved" /></p>
+                        {myCompanion?.rejectionReason && <p className="text-sm text-gray-300 break-words">{myCompanion.rejectionReason}</p>}
+                        <p className="text-xs text-gray-400"><SourceLabel text="You can update your application and submit it again." /></p>
+                      </div>
+                    )}
                     {/* Step 1: Select Category */}
                     {playerApplicationStep === 1 && (
                       <div className="space-y-6">

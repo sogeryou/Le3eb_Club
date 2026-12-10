@@ -89,12 +89,13 @@ test('manual companion review gates discovery and orders', async ({ request, pag
     expect((await rejected).ok()).toBeTruthy();
   } finally { await adminContext.close(); }
   expect(await mine()).toMatchObject({ status: 'REJECTED', rejectionReason: 'Introduction needs more detail' });
-  // The current applicant UI does not show the rejection reason: a rejected
-  // application reopens the application wizard instead of the pending screen.
+  // A rejected application reopens the wizard and tells the applicant why.
   await page.getByRole('button', { name: 'Back to Profile', exact: true }).click();
   await page.getByRole('button', { name: /Become a Player/i }).click();
   await expect(page.getByRole('heading', { name: 'Choose Your Game' })).toBeVisible();
   await expect(pending).toBeHidden();
+  const notice = page.getByRole('alert').filter({ hasText: 'Application not approved' });
+  await expect(notice).toContainText('Introduction needs more detail');
   await page.screenshot({ path: info.outputPath('rejected-application.png'), animations: 'disabled' });
   expect((await order()).status()).toBe(409);
   await fillApplication('Revised introduction');

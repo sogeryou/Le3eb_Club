@@ -1,4 +1,5 @@
 export const AR_SOURCE_LABELS: Record<string, string> = {
+  'Application not approved': 'لم تتم الموافقة على الطلب', 'You can update your application and submit it again.': 'يمكنك تعديل طلبك وإرساله مرة أخرى.',
   'Wallet': 'المحفظة', 'Wallet Balance': 'رصيد المحفظة', 'Coin Balance': 'رصيد العملات',
   'Nickname': 'الاسم المستعار', 'Gender': 'الجنس', 'Female': 'أنثى', 'Male': 'ذكر',
   'Birthday': 'تاريخ الميلاد', 'Country / Region': 'البلد أو المنطقة', 'Bio': 'نبذة عنك',
