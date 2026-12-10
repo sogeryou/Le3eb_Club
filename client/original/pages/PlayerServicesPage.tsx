@@ -1,3 +1,4 @@
+import { useSourceCopy } from '../../i18n/sourceCopy';
 
 
 
@@ -30,6 +31,7 @@ import { CoinIcon, GlassCard, WaveAnimation } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
 
 export function PlayerServicesPage() {
+  const localizeStatic = useSourceCopy();
   const {
     backLabel,
     setPlayerApplicationStep,
@@ -59,7 +61,7 @@ export function PlayerServicesPage() {
                 <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10 relative z-10">
                   <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
-                <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2">Game Services</h1>
+                <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2"><SourceLabel text={"Game Services"} /></h1>
 
                 <div className="relative z-10">
                   <button
@@ -222,7 +224,7 @@ export function PlayerServicesPage() {
                                           setServiceToDelete(service);
                                         }}
                                         className="p-2 bg-red-500/10 border border-red-500/20 rounded-xl text-red-400 hover:bg-red-500/20 transition-all active:scale-95"
-                                        title="Delete Service"
+                                        title={localizeStatic("Delete Service")}
                                       >
                                         <X className="w-4 h-4" />
                                       </button>
@@ -253,7 +255,7 @@ export function PlayerServicesPage() {
                   className="w-full p-4 bg-purple-600 hover:bg-purple-500 text-white rounded-2xl flex items-center justify-center gap-3 font-black uppercase tracking-widest text-xs shadow-[0_8px_25px_rgba(168,85,247,0.4)] transition-all active:scale-[0.98]"
                 >
                   <Plus className="w-5 h-5" />
-                  <span>Add New Service</span>
+                  <span><SourceLabel text={"Add New Service"} /></span>
                 </button>
               </div>
 
@@ -289,11 +291,11 @@ export function PlayerServicesPage() {
                         <button
                           onClick={() => setServiceToToggle(null)}
                           className="flex-1 p-4 bg-white/5 hover:bg-white/10 text-white rounded-2xl font-bold transition-all"
-                        ><SourceLabel text="Cancel" /></button>
+                        ><SourceLabel text={"Cancel"} /></button>
                         <button
                           onClick={() => unavailable()}
                           className="flex-1 p-4 bg-purple-600 hover:bg-purple-500 text-white rounded-2xl font-bold shadow-lg transition-all"
-                        ><SourceLabel text="Confirm" /></button>
+                        ><SourceLabel text={"Confirm"} /></button>
                       </div>
                     </motion.div>
                   </motion.div>
@@ -316,20 +318,19 @@ export function PlayerServicesPage() {
                         <X className="w-8 h-8 text-red-400" />
                       </div>
                       <div className="text-center space-y-2">
-                        <h3 className="text-xl font-bold text-white">Delete Service?</h3>
+                        <h3 className="text-xl font-bold text-white"><SourceLabel text={"Delete Service?"} /></h3>
                         <p className="text-sm text-gray-400">
-                          This action cannot be undone. All service data and history will be permanently removed.
-                        </p>
+                          <SourceLabel text={"This action cannot be undone. All service data and history will be permanently removed."} /></p>
                       </div>
                       <div className="flex gap-3">
                         <button
                           onClick={() => setServiceToDelete(null)}
                           className="flex-1 p-4 bg-white/5 hover:bg-white/10 text-white rounded-2xl font-bold transition-all"
-                        ><SourceLabel text="Cancel" /></button>
+                        ><SourceLabel text={"Cancel"} /></button>
                         <button
                           onClick={() => unavailable()}
                           className="flex-1 p-4 bg-red-500 hover:bg-red-600 text-white rounded-2xl font-bold shadow-lg transition-all"
-                        ><SourceLabel text="Delete" /></button>
+                        ><SourceLabel text={"Delete"} /></button>
                       </div>
                     </motion.div>
                   </motion.div>

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, Globe, Search } from 'lucide-react';
 import type { Game } from '@shared/types';
 import { ResilientImage } from '../components/ResilientImage';
-import { communityCopy, type CommunityLanguage } from './communityCopy';
+import { useCommunityCopy, type CommunityLanguage } from './communityCopy';
 
 function searchKey(text: string) {
   return text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
@@ -16,7 +16,7 @@ export function CommunityGamePicker({ games, selected, defaultLabel, language, o
   onSelect: (game: Game | null) => void;
   onClose: () => void;
 }) {
-  const copy = communityCopy[language];
+  const copy = useCommunityCopy(language);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState('');
   const words = searchKey(query).trim().split(/\s+/).filter(Boolean);

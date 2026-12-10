@@ -1,3 +1,4 @@
+import { SourceLabel } from './SourceLabel';
 import { Smartphone, ChevronDown, X, Phone, Mail, RefreshCw } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -79,7 +80,7 @@ export const AccountBindModal = ({
                     {type === 'EMAIL' ? <Mail className="w-10 h-10 text-purple-400" /> : <Phone className="w-10 h-10 text-purple-400" />}
                   </div>
                   <div className="space-y-1">
-                    <p className="text-gray-400 text-sm font-medium tracking-wideGray">Your current bound {type.toLowerCase()} address is</p>
+                    <p className="text-gray-400 text-sm font-medium tracking-wideGray"><SourceLabel text={"Your current bound"} />{type.toLowerCase()} <SourceLabel text={"address is"} /></p>
                     <p className="text-2xl font-black text-white tracking-tight">{value}</p>
                   </div>
                 </div>
@@ -89,14 +90,13 @@ export const AccountBindModal = ({
                     onClick={() => setVerificationStep('INPUT')}
                     className="w-full py-5 bg-purple-600 rounded-2xl font-black text-white shadow-[0_0_30px_rgba(168,85,247,0.3)] active:scale-95 transition-all uppercase tracking-[0.2em] text-xs"
                   >
-                    Change {type === 'EMAIL' ? 'Email' : 'Phone'}
+                    <SourceLabel text={"Change"} />{type === 'EMAIL' ? 'Email' : 'Phone'}
                   </button>
                   <button
                     onClick={() => handleUnbind(type)}
                     className="w-full py-5 bg-white/5 border border-white/10 rounded-2xl font-black text-red-400 hover:bg-red-500/10 hover:border-red-500/20 active:scale-95 transition-all uppercase tracking-[0.2em] text-xs"
                   >
-                    Unlink
-                  </button>
+                    <SourceLabel text={"Unlink"} /></button>
                 </div>
               </div>
             ) : step === 'INPUT' ? (
@@ -141,13 +141,12 @@ export const AccountBindModal = ({
                   disabled={!value}
                   className="w-full py-5 bg-purple-600 rounded-2xl font-black text-white shadow-[0_0_30px_rgba(168,85,247,0.3)] active:scale-95 transition-all uppercase tracking-[0.2em] text-xs disabled:opacity-50 disabled:scale-100 disabled:shadow-none mt-4"
                 >
-                  Send Verification Code
-                </button>
+                  <SourceLabel text={"Send Verification Code"} /></button>
               </div>
             ) : (
               <div className="space-y-6 text-center">
                 <div className="space-y-2">
-                  <p className="text-gray-400 text-sm">We've sent a 6-digit code to</p>
+                  <p className="text-gray-400 text-sm"><SourceLabel text={"We've sent a 6-digit code to"} /></p>
                   <p className="font-bold text-white tracking-wide">{type === 'PHONE' ? `${selectedCountryCode} ${value}` : value}</p>
                 </div>
 
@@ -192,8 +191,7 @@ export const AccountBindModal = ({
                     disabled={code.length !== 6}
                     className="w-full py-4 bg-purple-600 rounded-2xl font-black text-white shadow-lg shadow-purple-600/20 active:scale-95 transition-all uppercase tracking-widest text-xs disabled:opacity-50"
                   >
-                    Verify & Bind
-                  </button>
+                    <SourceLabel text={"Verify & Bind"} /></button>
 
                   <button
                     onClick={onSendCode}
@@ -201,9 +199,9 @@ export const AccountBindModal = ({
                     className="flex items-center gap-2 mx-auto text-[10px] font-black uppercase tracking-widest text-purple-400 disabled:text-gray-600 transition-all"
                   >
                     {resendCooldown > 0 ? (
-                      <><RefreshCw className="w-3 h-3 animate-spin" /> Resend in {resendCooldown}s</>
+                      <><RefreshCw className="w-3 h-3 animate-spin" /> <SourceLabel text={"Resend in"} />{resendCooldown}s</>
                     ) : (
-                      <><RefreshCw className="w-3 h-3" /> Resend Code</>
+                      <><RefreshCw className="w-3 h-3" /> <SourceLabel text={"Resend Code"} /></>
                     )}
                   </button>
                 </div>

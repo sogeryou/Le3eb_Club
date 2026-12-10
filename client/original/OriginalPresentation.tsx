@@ -1,3 +1,5 @@
+import type { Locale } from '../i18n/locale';
+import { useSourceCopy } from '../i18n/sourceCopy';
 import { ApplyPlayerPage } from './pages/ApplyPlayerPage';
 import { CompanionProfilePage } from './pages/CompanionProfilePage';
 import { PlayerServiceFormPage } from './pages/PlayerServiceFormPage';
@@ -61,7 +63,13 @@ import { CoinIcon, GlassCard, NavButton, ProfileLoadState, SettingsSubPage } fro
 
 type View = 'HOME' | 'COMMUNITY' | 'POST_DETAIL' | 'GAME_DETAIL' | 'PROFILE' | 'ORDER_CONFIRM' | 'LEGEND_LIST' | 'ALL_REVIEWS' | 'CATEGORY_SERVICES' | 'IM' | 'IM_DETAIL' | 'NOTIFICATIONS' | 'CONTACTS' | 'ME' | 'WALLET' | 'RECHARGE' | 'WITHDRAW' | 'EXCHANGE_DIAMONDS' | 'APPLY_PLAYER' | 'APPLY_PLAYER_CATEGORY' | 'APPLY_PLAYER_DETAILS' | 'APPLY_PLAYER_SERVICE_FORM' | 'SETTINGS' | 'PURCHASE_HISTORY' | 'PLAYER_ORDERS' | 'ORDER_DETAIL' | 'SETTINGS_EDIT_PROFILE' | 'SETTINGS_CHANGE_PASSWORD' | 'SETTINGS_LINKED_ACCOUNTS' | 'SETTINGS_LANGUAGE' | 'SETTINGS_PRIVACY' | 'SETTINGS_TERMS' | 'PLAYER_CENTER' | 'RANKING_CENTER' | 'PLAYER_SERVICES' | 'COMPANION_LEVEL_DASHBOARD' | 'TASK_CENTER' | 'LEVEL_BENEFITS' | 'INCOME_REVIEW' | 'CUSTOMER_REVIEW' | 'SETTINGS_NOTIFICATIONS' | 'SETTINGS_BLACKLIST' | 'FEEDBACK' | 'MANAGE_PLAYLINKS' | 'ADD_PLAYLINK' | 'NEW_USERS' | 'NEW_EPALS_LIST';
 
+/** Locales with complete product copy that users can choose in Settings. */
+const SETTINGS_LANGUAGES: readonly { locale: Locale; label: string }[] = [
+  { locale: 'en', label: 'English' }, { locale: 'ar', label: 'العربية' }, { locale: 'tr', label: 'Türkçe' },
+];
+
 export default function OriginalPresentation() {
+  const localizeStatic = useSourceCopy();
   const model = usePresentationModel();
   const {
     backLabel,
@@ -129,7 +137,8 @@ export default function OriginalPresentation() {
     EPALS,
     GAMES,
     selectedLanguage,
-    setSelectedLanguage,
+    appLocale,
+    setLocale,
     playerRanking,
     handleSendCode,
     handleVerifyBind,
@@ -250,10 +259,10 @@ return (
                   <button type="button" aria-label={t('search')} onClick={() => setShowFullSearch(true)} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400">
                     <Search aria-hidden="true" className="size-5" />
                   </button>
-                  <button type="button" aria-label={selectedLanguage === 'Arabic' ? 'جهات الاتصال' : 'Contacts'} onClick={() => navigateTo('CONTACTS')} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400">
+                  <button type="button" aria-label={localizeStatic("Contacts", "جهات الاتصال")} onClick={() => navigateTo('CONTACTS')} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400">
                     <Users aria-hidden="true" className="size-5" />
                   </button>
-                  <button type="button" aria-label={selectedLanguage === 'Arabic' ? 'الإشعارات' : 'Notifications'} onClick={() => navigateTo('NOTIFICATIONS')} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400">
+                  <button type="button" aria-label={localizeStatic("Notifications", "الإشعارات")} onClick={() => navigateTo('NOTIFICATIONS')} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400">
                     <Bell aria-hidden="true" className="size-5" />
                   </button>
                 </SectionTitleBar>
@@ -293,7 +302,7 @@ return (
                 <input
                   autoFocus
                   type="text"
-                  placeholder="Search by ID or Name"
+                  placeholder={localizeStatic("Search by ID or Name")}
                   value={fullSearchQuery}
                   onChange={(e) => {
                     const query = e.target.value;
@@ -322,16 +331,16 @@ return (
                   </div>
                   <div className="space-y-1">
                     <p className="text-gray-400 font-bold">{t('searchForEPals')}</p>
-                    <p className="text-xs text-gray-600">Enter an ID or nickname to find someone</p>
+                    <p className="text-xs text-gray-600"><SourceLabel text={"Enter an ID or nickname to find someone"} /></p>
                   </div>
                 </div>
               ) : fullSearchResults.length === 0 ? (
                 <div className="py-20 text-center space-y-4">
-                  <p className="text-gray-500 font-bold">No results found for "{fullSearchQuery}"</p>
+                  <p className="text-gray-500 font-bold"><SourceLabel text={"No results found for \""} />{fullSearchQuery}"</p>
                 </div>
               ) : (
                 <div className="space-y-6">
-                  <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Search Results</p>
+                  <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest"><SourceLabel text={"Search Results"} /></p>
                   <div className="space-y-4">
                     {fullSearchResults.map(epal => {
                       const session = currentView === 'IM' ? chatSessions.find(s => s.participantId === epal.id) : null;
@@ -359,7 +368,7 @@ return (
                                 </div>
                               ) : (
                                 <div className="flex items-center gap-2 mt-0.5">
-                                  <span className="text-[10px] text-gray-500 font-mono">ID: {epal.id}</span>
+                                  <span className="text-[10px] text-gray-500 font-mono"><SourceLabel text={"ID:"} />{epal.id}</span>
                                   <span className="text-gray-700 text-[10px]">•</span>
                                   <span className="text-[10px] text-purple-400 font-bold">{epal.game}</span>
                                 </div>
@@ -389,7 +398,7 @@ return (
               <button type="button" onClick={handleBack} aria-label={community.back} className="grid size-11 place-items-center rounded-xl hover:bg-white/5">
                 <ArrowLeft aria-hidden="true" className="size-5 rtl:rotate-180" />
               </button>
-              <p role="status" className="py-12 text-center text-sm text-gray-400">{selectedLanguage === 'Arabic' ? 'هذا المنشور غير متاح.' : 'This post is unavailable.'}</p>
+              <p role="status" className="py-12 text-center text-sm text-gray-400">{localizeStatic("This post is unavailable.", "هذا المنشور غير متاح.")}</p>
             </section>
           )}
           {currentView === 'POST_DETAIL' && selectedPost && <PostDetailPage />}
@@ -425,8 +434,8 @@ return (
           {currentView === 'GAME_DETAIL' && <GameDetailPage />}
 
           {currentView === 'PROFILE' && profileUnavailable && (
-            <SettingsSubPage title="Profile" onBack={handleBack}><p role="status" className="px-4 py-8 text-gray-400">
-              <SourceLabel text="This account is unavailable." />
+            <SettingsSubPage title={localizeStatic("Profile")} onBack={handleBack}><p role="status" className="px-4 py-8 text-gray-400">
+              <SourceLabel text={"This account is unavailable."} />
             </p></SettingsSubPage>
           )}
           {currentView === 'PROFILE' && selectedEPal && !profileUnavailable && <CompanionProfilePage />}
@@ -541,13 +550,13 @@ return (
                 <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10">
                   <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
-                <h1 className="text-xl font-bold">Select Category</h1>
+                <h1 className="text-xl font-bold"><SourceLabel text={"Select Category"} /></h1>
               </div>
 
               <div className="space-y-4">
                 <div className="space-y-2">
-                  <h2 className="text-2xl font-black text-white">Service Category</h2>
-                  <p className="text-sm text-gray-500">What kind of service will you provide for {selectedGame?.name}?</p>
+                  <h2 className="text-2xl font-black text-white"><SourceLabel text={"Service Category"} /></h2>
+                  <p className="text-sm text-gray-500"><SourceLabel text={"What kind of service will you provide for"} />{selectedGame?.name}?</p>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3">
@@ -626,7 +635,7 @@ return (
           {currentView === 'SETTINGS_EDIT_PROFILE' && (
             personal.profile ? <PersonalProfileEditor profile={personal.profile} busy={personal.busy}
               onSave={personal.save} onBack={handleBack} onPlaylinks={() => navigateTo('MANAGE_PLAYLINKS')} />
-              : <SettingsSubPage title="Edit Profile" onBack={handleBack}>
+              : <SettingsSubPage title={localizeStatic("Edit Profile")} onBack={handleBack}>
                 <ProfileLoadState failed={personal.failed} retry={personal.reload} />
               </SettingsSubPage>
           )}
@@ -641,11 +650,12 @@ return (
             >
               <SettingsSubPage title={t('language')} onBack={handleBack}>
                 <div className="space-y-2 pt-4">
-                  {(['English', 'Arabic'] as const).map(lang => (
+                  {SETTINGS_LANGUAGES.map(({ locale: lang, label }) => (
                     <button
                       key={lang}
+                      lang={lang}
                       onClick={() => {
-                        if (lang !== selectedLanguage) {
+                        if (lang !== appLocale) {
                           setPendingLanguage(lang);
                           setShowLanguageConfirm(true);
                         } else {
@@ -653,13 +663,13 @@ return (
                         }
                       }}
                       className={`w-full p-5 flex items-center justify-between rounded-2xl border transition-all ${
-                        selectedLanguage === lang
+                        appLocale === lang
                           ? 'bg-purple-600/10 border-purple-500/50 text-white'
                           : 'bg-white/5 border-white/10 text-gray-400 hover:bg-white/10'
                       }`}
                     >
-                      <span className="font-bold">{lang === 'Arabic' ? 'العربية' : 'English'}</span>
-                      {selectedLanguage === lang && <CheckCircle2 className="w-5 h-5 text-purple-400" />}
+                      <span className="font-bold">{label}</span>
+                      {appLocale === lang && <CheckCircle2 className="w-5 h-5 text-purple-400" />}
                     </button>
                   ))}
                 </div>
@@ -671,8 +681,8 @@ return (
             <motion.div
               key="settings_privacy"
             >
-              <SettingsSubPage title="Privacy Policy" onBack={handleBack}>
-                <div className="p-6 bg-white/5 border border-white/10 rounded-3xl text-gray-400">{selectedLanguage === 'Arabic' ? 'لم يتم نشر نص معتمد لهذه السياسة بعد.' : 'Approved policy content has not been published yet.'}</div>
+              <SettingsSubPage title={localizeStatic("Privacy Policy")} onBack={handleBack}>
+                <div className="p-6 bg-white/5 border border-white/10 rounded-3xl text-gray-400">{localizeStatic("Approved policy content has not been published yet.", "لم يتم نشر نص معتمد لهذه السياسة بعد.")}</div>
               </SettingsSubPage>
             </motion.div>
           )}
@@ -681,8 +691,8 @@ return (
             <motion.div
               key="settings_terms"
             >
-              <SettingsSubPage title="Terms of Service" onBack={handleBack}>
-                <div className="p-6 bg-white/5 border border-white/10 rounded-3xl text-gray-400">{selectedLanguage === 'Arabic' ? 'لم يتم نشر نص معتمد لهذه السياسة بعد.' : 'Approved policy content has not been published yet.'}</div>
+              <SettingsSubPage title={localizeStatic("Terms of Service")} onBack={handleBack}>
+                <div className="p-6 bg-white/5 border border-white/10 rounded-3xl text-gray-400">{localizeStatic("Approved policy content has not been published yet.", "لم يتم نشر نص معتمد لهذه السياسة بعد.")}</div>
               </SettingsSubPage>
             </motion.div>
           )}
@@ -691,7 +701,7 @@ return (
             <motion.div
               key="settings_notifications"
             >
-              <SettingsSubPage title="Notifications" onBack={handleBack}>
+              <SettingsSubPage title={localizeStatic("Notifications")} onBack={handleBack}>
                 <div className="px-6 space-y-4">
                   {[
                     { key: 'message', label: 'Message Messages' },
@@ -718,22 +728,20 @@ return (
           )}
 
           {currentView === 'SETTINGS_BLACKLIST' && (
-            <SettingsSubPage title={selectedLanguage === 'Arabic' ? 'الحسابات المحظورة' : 'Blacklist'} onBack={handleBack}>
+            <SettingsSubPage title={localizeStatic("Blacklist", "الحسابات المحظورة")} onBack={handleBack}>
               <div className="mx-auto max-w-lg space-y-4">
-                <p className="text-sm text-gray-300">{selectedLanguage === 'Arabic'
-                  ? 'تظهر هنا الحسابات التي حظرتها أنت.'
-                  : 'Only accounts you’ve blocked appear here.'}</p>
+                <p className="text-sm text-gray-300">{localizeStatic("Only accounts you’ve blocked appear here.", "تظهر هنا الحسابات التي حظرتها أنت.")}</p>
                 {relationshipStatus === 'loading' ? (
-                  <p role="status" className="text-sm text-gray-400">{selectedLanguage === 'Arabic' ? 'جارٍ التحميل…' : 'Loading blocked accounts…'}</p>
+                  <p role="status" className="text-sm text-gray-400">{localizeStatic("Loading blocked accounts…", "جارٍ التحميل…")}</p>
                 ) : relationshipStatus === 'error' ? (
                   <p role="alert" className="text-sm text-gray-300">
-                    {selectedLanguage === 'Arabic' ? 'تعذر تحميل القائمة.' : 'Could not load blocked accounts.'}{' '}
-                    <button type="button" onClick={retryRelationships} className="min-h-11 text-purple-300 underline">{selectedLanguage === 'Arabic' ? 'إعادة المحاولة' : 'Retry'}</button>
+                    {localizeStatic("Could not load blocked accounts.", "تعذر تحميل القائمة.")}{' '}
+                    <button type="button" onClick={retryRelationships} className="min-h-11 text-purple-300 underline">{localizeStatic("Retry", "إعادة المحاولة")}</button>
                   </p>
                 ) : blockedAccounts.length === 0 ? (
                   <div className="flex flex-col items-center gap-3 py-12 text-center text-gray-400">
                     <Ban aria-hidden="true" className="size-9" />
-                    <p>{selectedLanguage === 'Arabic' ? 'لم تحظر أي حساب.' : 'You haven’t blocked anyone.'}</p>
+                    <p>{localizeStatic("You haven’t blocked anyone.", "لم تحظر أي حساب.")}</p>
                   </div>
                 ) : (
                   <ul className="divide-y divide-white/10">{blockedAccounts.map(person => (
@@ -742,7 +750,7 @@ return (
                       <bdi className="min-w-0 flex-1 truncate font-semibold">{person.name}</bdi>
                       <button type="button" className="min-h-11 shrink-0 rounded-xl border border-white/10 bg-white/5 px-3 text-sm"
                         onClick={() => { setUserToUnblock(person.id); setIsUnblockConfirmOpen(true); }}>
-                        {selectedLanguage === 'Arabic' ? 'إلغاء الحظر' : 'Unblock'}
+                        {localizeStatic("Unblock", "إلغاء الحظر")}
                       </button>
                     </li>
                   ))}</ul>
@@ -774,7 +782,7 @@ return (
 
               {/* New EPals List */}
               <div className="px-6 space-y-4 pt-6">
-                {!newEPals.length && <p className="p-6 text-sm text-gray-500">{selectedLanguage === 'Arabic' ? 'لا يوجد لاعبون جدد بعد.' : 'No new companions yet.'}</p>}
+                {!newEPals.length && <p className="p-6 text-sm text-gray-500">{localizeStatic("No new companions yet.", "لا يوجد لاعبون جدد بعد.")}</p>}
                 {newEPals.slice(0, 15).map(epal => (
                   <EPalCard
                     key={`new_epals-page-epal-${epal.id}`}
@@ -845,7 +853,7 @@ return (
                   setPlaylinkToDelete(id);
                 }}
                 onBack={handleBack}
-              /> : <SettingsSubPage title="Playlinks" onBack={handleBack}><ProfileLoadState failed={personal.failed} retry={personal.reload} /></SettingsSubPage>}
+              /> : <SettingsSubPage title={localizeStatic("Playlinks")} onBack={handleBack}><ProfileLoadState failed={personal.failed} retry={personal.reload} /></SettingsSubPage>}
             </motion.div>
           )}
 
@@ -889,9 +897,9 @@ return (
                       <CheckCheck className="w-8 h-8 text-purple-400" />
                     </div>
                     <div className="space-y-2">
-                      <h3 className="text-xl font-bold text-white text-center">{selectedLanguage === 'Arabic' ? 'تحديد كل الإشعارات كمقروءة؟' : 'Mark all as read?'}</h3>
+                      <h3 className="text-xl font-bold text-white text-center">{localizeStatic("Mark all as read?", "تحديد كل الإشعارات كمقروءة؟")}</h3>
                       <p className="text-sm text-gray-400 leading-relaxed px-4 text-center">
-                        {selectedLanguage === 'Arabic' ? 'سيتم تحديد كل إشعارات هذه الفئة كمقروءة.' : 'All notifications in this category will be marked as read.'}
+                        {localizeStatic("All notifications in this category will be marked as read.", "سيتم تحديد كل إشعارات هذه الفئة كمقروءة.")}
                       </p>
                     </div>
                   </div>
@@ -899,7 +907,7 @@ return (
                     <button
                       onClick={() => unavailable()}
                       className="flex-1 px-6 py-4 bg-purple-600 hover:bg-purple-500 text-white rounded-2xl font-black uppercase tracking-widest text-xs transition-all shadow-lg shadow-purple-900/40 active:scale-95"
-                    ><SourceLabel text="Confirm" /></button>
+                    ><SourceLabel text={"Confirm"} /></button>
                   </div>
                 </motion.div>
               </div>
@@ -931,7 +939,7 @@ return (
                     <div className="w-16 h-16 rounded-2xl overflow-hidden mx-auto border-2 border-purple-500/30">
                       <ResilientImage kind="avatar" src={epalToUnfollow.avatarUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                     </div>
-                    <h3 className="text-lg font-bold">Unfollow {epalToUnfollow.name}?</h3>
+                    <h3 className="text-lg font-bold"><SourceLabel text={"Unfollow"} />{epalToUnfollow.name}?</h3>
                     <p className="text-xs text-gray-400">{t('unfollowConfirm')}</p>
                   </div>
 
@@ -940,12 +948,11 @@ return (
                       onClick={confirmUnfollow}
                       className="w-full py-3 rounded-xl bg-red-500/20 border border-red-500/50 text-red-400 font-bold text-sm active:scale-95 transition-all"
                     >
-                      Unfollow
-                    </button>
+                      <SourceLabel text={"Unfollow"} /></button>
                     <button
                       onClick={() => setShowUnfollowModal(false)}
                       className="w-full py-3 rounded-xl bg-white/5 border border-white/10 text-white font-bold text-sm active:scale-95 transition-all"
-                    ><SourceLabel text="Cancel" /></button>
+                    ><SourceLabel text={"Cancel"} /></button>
                   </div>
                 </GlassCard>
               </motion.div>
@@ -977,18 +984,17 @@ return (
                 className="fixed bottom-0 left-0 right-0 bg-[#1a0b2e] rounded-t-[32px] border-t border-white/10 z-[201] max-w-md mx-auto p-6 pb-12 space-y-8"
               >
                 <div className="flex justify-between items-center">
-                  <h2 className="text-xl font-bold">Filter & Sort</h2>
+                  <h2 className="text-xl font-bold"><SourceLabel text={"Filter & Sort"} /></h2>
                   <button
                     onClick={() => setShowReviewFilterModal(false)}
                     className="text-gray-500 hover:text-white font-bold"
                   >
-                    Close
-                  </button>
+                    <SourceLabel text={"Close"} /></button>
                 </div>
 
                 {/* Sort Section */}
                 <div className="space-y-4">
-                  <h3 className="text-xs font-bold text-gray-500 uppercase tracking-widest px-1">Sort By</h3>
+                  <h3 className="text-xs font-bold text-gray-500 uppercase tracking-widest px-1"><SourceLabel text={"Sort By"} /></h3>
                   <div className="grid grid-cols-2 gap-3">
                     {[
                       { id: 'DEFAULT', label: 'Default' },
@@ -1017,7 +1023,7 @@ return (
 
                 {/* Rating Section */}
                 <div className="space-y-4">
-                  <h3 className="text-xs font-bold text-gray-500 uppercase tracking-widest px-1">Filter by Rating</h3>
+                  <h3 className="text-xs font-bold text-gray-500 uppercase tracking-widest px-1"><SourceLabel text={"Filter by Rating"} /></h3>
                   <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
                     <button
                       onClick={() => setSelectedRatingFilter(null)}
@@ -1027,7 +1033,7 @@ return (
                           : 'bg-white/5 border-white/10 text-gray-400'
                       }`}
                     >
-                      <span className="text-sm font-bold">All</span>
+                      <span className="text-sm font-bold"><SourceLabel text={"All"} /></span>
                     </button>
                     {[5, 4, 3, 2, 1].map((star) => (
                       <button
@@ -1050,8 +1056,7 @@ return (
                   onClick={() => setShowReviewFilterModal(false)}
                   className="w-full py-4 rounded-2xl bg-purple-600 font-bold text-lg shadow-[0_0_30px_rgba(168,85,247,0.4)] active:scale-95 transition-all text-white"
                 >
-                  Apply Filters
-                </button>
+                  <SourceLabel text={"Apply Filters"} /></button>
               </motion.div>
             </>
           )}
@@ -1059,7 +1064,7 @@ return (
 
         {/* Gift Panel */}
         <AnimatePresence>
-          {showGiftPanel && <motion.div key="gift-unavailable" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="fixed inset-0 z-[200] bg-black/80 backdrop-blur-md flex items-end"><div className="w-full p-8 rounded-t-[32px] bg-[#1a0b2e] border-t border-white/10 space-y-4"><button aria-label="Close gifts" onClick={()=>setShowGiftPanel(false)}><X/></button><h2 className="text-xl font-bold">{selectedLanguage==='Arabic'?'الهدايا':'Gifts'}</h2><p className="text-gray-400">{selectedLanguage==='Arabic'?'إرسال الهدايا غير متاح بعد.':'Gifting is not available yet.'}</p></div></motion.div>}
+          {showGiftPanel && <motion.div key="gift-unavailable" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="fixed inset-0 z-[200] bg-black/80 backdrop-blur-md flex items-end"><div className="w-full p-8 rounded-t-[32px] bg-[#1a0b2e] border-t border-white/10 space-y-4"><button aria-label={localizeStatic("Close gifts")} onClick={()=>setShowGiftPanel(false)}><X/></button><h2 className="text-xl font-bold">{selectedLanguage==='Arabic'?'الهدايا':'Gifts'}</h2><p className="text-gray-400">{selectedLanguage==='Arabic'?'إرسال الهدايا غير متاح بعد.':'Gifting is not available yet.'}</p></div></motion.div>}
         </AnimatePresence>
 
         {/* Game Selector Modal */}
@@ -1080,8 +1085,8 @@ return (
                 className="fixed inset-6 bg-[#1a0b2e] rounded-[32px] border border-white/10 z-[201] max-w-md mx-auto p-6 overflow-hidden flex flex-col"
               >
                 <div className="flex justify-between items-center mb-6">
-                  <h2 className="text-xl font-bold">All Communities</h2>
-                  <button onClick={() => setShowGameSelectorModal(false)} className="text-gray-500 hover:text-white font-bold">Close</button>
+                  <h2 className="text-xl font-bold"><SourceLabel text={"All Communities"} /></h2>
+                  <button onClick={() => setShowGameSelectorModal(false)} className="text-gray-500 hover:text-white font-bold"><SourceLabel text={"Close"} /></button>
                 </div>
                 <div className="flex-1 overflow-y-auto no-scrollbar space-y-4">
                   <button
@@ -1094,7 +1099,7 @@ return (
                       selectedGame === null ? 'bg-purple-600/20 border-purple-500/50' : 'bg-white/5 border-white/10'
                     }`}
                   >
-                    <span className="font-bold">All Communities</span>
+                    <span className="font-bold"><SourceLabel text={"All Communities"} /></span>
                     {selectedGame === null && <CheckCircle2 className="w-5 h-5 text-purple-400" />}
                   </button>
                   {GAMES.map(game => (
@@ -1144,17 +1149,15 @@ return (
                   <AlertTriangle className="w-10 h-10 text-yellow-500" />
                 </div>
                 <div className="space-y-2">
-                  <h3 className="text-xl font-bold text-white">Ongoing Order</h3>
+                  <h3 className="text-xl font-bold text-white"><SourceLabel text={"Ongoing Order"} /></h3>
                   <p className="text-sm text-gray-400 leading-relaxed">
-                    You already have an ongoing order with this EPal. Please complete or cancel it before placing a new one.
-                  </p>
+                    <SourceLabel text={"You already have an ongoing order with this EPal. Please complete or cancel it before placing a new one."} /></p>
                 </div>
                 <button
                   onClick={() => setShowOngoingOrderWarning(false)}
                   className="w-full py-4 bg-white/5 border border-white/10 rounded-2xl font-bold text-white hover:bg-white/10 active:scale-95 transition-all"
                 >
-                  Got it
-                </button>
+                  <SourceLabel text={"Got it"} /></button>
               </motion.div>
             </>
           )}
@@ -1189,14 +1192,14 @@ return (
                 >
                   <ArrowLeft className="w-5 h-5" />
                 </button>
-                <h2 className="text-xl font-black text-white">Filters</h2>
+                <h2 className="text-xl font-black text-white"><SourceLabel text={"Filters"} /></h2>
               </div>
 
               {/* Scrollable Body */}
               <div className="flex-1 overflow-y-auto no-scrollbar px-6 py-8 space-y-10">
                 {/* Status */}
                 <div className="space-y-4">
-                  <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.2em]">Status</h3>
+                  <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.2em]"><SourceLabel text={"Status"} /></h3>
                   <div className="flex gap-3">
                     {['ALL', 'ONLINE'].map(s => (
                       <button
@@ -1216,7 +1219,7 @@ return (
 
                 {/* Gender */}
                 <div className="space-y-4">
-                  <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.2em]">Gender</h3>
+                  <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.2em]"><SourceLabel text={"Gender"} /></h3>
                   <div className="flex gap-3">
                     {['ALL', 'Male', 'Female'].map(g => (
                       <button
@@ -1237,8 +1240,8 @@ return (
                 {/* Price Range */}
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.2em]">Price Range</h3>
-                    <span className="text-xs font-bold text-white">{epalFilters.priceRange[0]} - {epalFilters.priceRange[1]} Coins</span>
+                    <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.2em]"><SourceLabel text={"Price Range"} /></h3>
+                    <span className="text-xs font-bold text-white">{epalFilters.priceRange[0]} - {epalFilters.priceRange[1]} <SourceLabel text={"Coins"} /></span>
                   </div>
                   <div className="px-2">
                     <input
@@ -1265,7 +1268,7 @@ return (
                     <div className="space-y-10">
                       {servers.length > 0 && (
                         <div className="space-y-4">
-                          <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.2em]"><SourceLabel text="Server" /></h3>
+                          <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.2em]"><SourceLabel text={"Server"} /></h3>
                           <button
                             onClick={() => setShowServerSelectorModal(true)}
                             className="w-full flex items-center justify-between px-6 py-4 bg-white/5 border border-white/10 rounded-2xl text-sm font-bold text-white transition-all hover:bg-white/10"
@@ -1278,7 +1281,7 @@ return (
 
                       {platforms.length > 0 && (
                         <div className="space-y-4">
-                          <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.2em]"><SourceLabel text="Platform" /></h3>
+                          <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.2em]"><SourceLabel text={"Platform"} /></h3>
                           <button
                             onClick={() => setShowPlatformSelectorModal(true)}
                             className="w-full flex items-center justify-between px-6 py-4 bg-white/5 border border-white/10 rounded-2xl text-sm font-bold text-white transition-all hover:bg-white/10"
@@ -1291,7 +1294,7 @@ return (
 
                       {ranks.length > 0 && (
                         <div className="space-y-4">
-                          <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.2em]"><SourceLabel text="Rank" /></h3>
+                          <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.2em]"><SourceLabel text={"Rank"} /></h3>
                           <button
                             onClick={() => setShowRankSelectorModal(true)}
                             className="w-full flex items-center justify-between px-6 py-4 bg-white/5 border border-white/10 rounded-2xl text-sm font-bold text-white transition-all hover:bg-white/10"
@@ -1319,14 +1322,12 @@ return (
                   })}
                   className="flex-1 py-5 bg-white/5 border border-white/10 rounded-2xl font-black text-gray-400 uppercase tracking-widest text-xs active:scale-95 transition-all"
                 >
-                  Reset All
-                </button>
+                  <SourceLabel text={"Reset All"} /></button>
                 <button
                   onClick={() => setShowEpalFilterModal(false)}
                   className="flex-[2] py-5 bg-purple-600 rounded-2xl font-black text-white shadow-[0_0_40px_rgba(168,85,247,0.4)] active:scale-95 transition-all uppercase tracking-widest text-xs"
                 >
-                  Apply Filters
-                </button>
+                  <SourceLabel text={"Apply Filters"} /></button>
               </div>
             </motion.div>
           )}
@@ -1349,7 +1350,7 @@ return (
                 >
                   <ArrowLeft className="w-5 h-5" />
                 </button>
-                <h2 className="text-xl font-black text-white"><SourceLabel text="Select Rank" /></h2>
+                <h2 className="text-xl font-black text-white"><SourceLabel text={"Select Rank"} /></h2>
               </div>
 
               <div className="flex-1 overflow-y-auto no-scrollbar px-6 pb-12">
@@ -1363,7 +1364,7 @@ return (
                       epalFilters.rank === 'ALL' ? 'bg-purple-600 text-white' : 'bg-white/5 text-gray-400 hover:bg-white/10'
                     }`}
                   >
-                    <span className="font-bold">All Ranks</span>
+                    <span className="font-bold"><SourceLabel text={"All Ranks"} /></span>
                     {epalFilters.rank === 'ALL' && <CheckCircle2 className="w-5 h-5" />}
                   </button>
 
@@ -1425,7 +1426,7 @@ return (
                 >
                   <ArrowLeft className="w-5 h-5" />
                 </button>
-                <h2 className="text-xl font-black text-white"><SourceLabel text="Select Server" /></h2>
+                <h2 className="text-xl font-black text-white"><SourceLabel text={"Select Server"} /></h2>
               </div>
 
               <div className="flex-1 overflow-y-auto no-scrollbar px-6 py-8">
@@ -1446,7 +1447,7 @@ return (
                             epalFilters.server === 'ALL' ? 'bg-purple-600 text-white' : 'bg-white/5 text-gray-400 hover:bg-white/10'
                           }`}
                         >
-                          <span className="font-bold">All Servers</span>
+                          <span className="font-bold"><SourceLabel text={"All Servers"} /></span>
                           {epalFilters.server === 'ALL' && <CheckCircle2 className="w-5 h-5" />}
                         </button>
                         {servers.map(s => (
@@ -1490,7 +1491,7 @@ return (
                 >
                   <ArrowLeft className="w-5 h-5" />
                 </button>
-                <h2 className="text-xl font-black text-white">Select Platform</h2>
+                <h2 className="text-xl font-black text-white"><SourceLabel text={"Select Platform"} /></h2>
               </div>
 
               <div className="flex-1 overflow-y-auto no-scrollbar px-6 py-8">
@@ -1511,7 +1512,7 @@ return (
                             epalFilters.platform === 'ALL' ? 'bg-purple-600 text-white' : 'bg-white/5 text-gray-400 hover:bg-white/10'
                           }`}
                         >
-                          <span className="font-bold">All Platforms</span>
+                          <span className="font-bold"><SourceLabel text={"All Platforms"} /></span>
                           {epalFilters.platform === 'ALL' && <CheckCircle2 className="w-5 h-5" />}
                         </button>
                         {platforms.map(p => (
@@ -1554,8 +1555,8 @@ return (
                 </div>
               </div>
               <div className="text-center space-y-2">
-                <h3 className="text-xl font-bold text-white">Processing Payment</h3>
-                <p className="text-gray-400 text-sm">Please do not close the app or refresh the page...</p>
+                <h3 className="text-xl font-bold text-white"><SourceLabel text={"Processing Payment"} /></h3>
+                <p className="text-gray-400 text-sm"><SourceLabel text={"Please do not close the app or refresh the page..."} /></p>
               </div>
             </motion.div>
           )}
@@ -1618,7 +1619,7 @@ return (
                   <button
                     onClick={() => setIsBlockConfirmOpen(false)}
                     className="flex-1 py-4 rounded-2xl bg-white/5 border border-white/10 text-xs font-black text-gray-400 uppercase tracking-widest active:scale-95 transition-all"
-                  ><SourceLabel text="Cancel" /></button>
+                  ><SourceLabel text={"Cancel"} /></button>
                   <button
                     onClick={async () => {
                       const changed = await handleBlockUser(selectedEPal.id);
@@ -1629,7 +1630,7 @@ return (
                     className={`flex-1 py-4 rounded-2xl text-xs font-black text-white uppercase tracking-widest transition-all active:scale-95 shadow-lg ${
                       blockedUsers.has(selectedEPal.id) ? 'bg-purple-600 shadow-purple-900/40' : 'bg-red-600 shadow-red-900/40'
                     }`}
-                  ><SourceLabel text="Confirm" /></button>
+                  ><SourceLabel text={"Confirm"} /></button>
                 </div>
             </motion.div>
           </motion.div>
@@ -1670,7 +1671,7 @@ return (
                     setUserToUnblock(null);
                   }}
                   className="py-4 rounded-2xl bg-white/5 border border-white/10 text-xs font-black text-gray-400 uppercase tracking-widest active:scale-95 transition-all"
-                ><SourceLabel text="Cancel" /></button>
+                ><SourceLabel text={"Cancel"} /></button>
                 <button
                   disabled={pendingRelations.size > 0}
                   onClick={async () => {
@@ -1679,7 +1680,7 @@ return (
                     setUserToUnblock(null);
                   }}
                   className="py-4 rounded-2xl bg-purple-600 text-xs font-black text-white uppercase tracking-widest active:scale-95 transition-all shadow-[0_0_20px_rgba(168,85,247,0.3)]"
-                ><SourceLabel text="Confirm" /></button>
+                ><SourceLabel text={"Confirm"} /></button>
               </div>
             </motion.div>
           </motion.div>
@@ -1706,10 +1707,9 @@ return (
                   <Trash2 className="w-8 h-8 text-red-500" />
                 </div>
                 <div className="space-y-2">
-                  <h3 className="text-xl font-black text-white">Clear Cache?</h3>
+                  <h3 className="text-xl font-black text-white"><SourceLabel text={"Clear Cache?"} /></h3>
                   <p className="text-xs text-gray-500 leading-relaxed font-bold">
-                    This will remove temporary files and free up space. This action cannot be undone.
-                  </p>
+                    <SourceLabel text={"This will remove temporary files and free up space. This action cannot be undone."} /></p>
                 </div>
               </div>
 
@@ -1717,11 +1717,11 @@ return (
                 <button
                   onClick={() => setIsClearCacheConfirmOpen(false)}
                   className="py-4 rounded-2xl bg-white/5 border border-white/10 text-xs font-black text-gray-400 uppercase tracking-widest active:scale-95 transition-all"
-                ><SourceLabel text="Cancel" /></button>
+                ><SourceLabel text={"Cancel"} /></button>
                 <button
                   onClick={unavailable}
                   className="py-4 rounded-2xl bg-red-600 text-xs font-black text-white uppercase tracking-widest active:scale-95 transition-all shadow-[0_0_20px_rgba(220,38,38,0.3)]"
-                ><SourceLabel text="Confirm" /></button>
+                ><SourceLabel text={"Confirm"} /></button>
               </div>
             </motion.div>
           </motion.div>
@@ -1768,7 +1768,7 @@ return (
               <div className="flex flex-col gap-3">
                 <button
                   onClick={() => {
-                    setSelectedLanguage(pendingLanguage);
+                    setLocale(pendingLanguage);
                     setPendingLanguage(null);
                     setShowLanguageConfirm(false);
                     handleBack();
@@ -1813,9 +1813,9 @@ return (
                   <Trash2 className="w-10 h-10" />
                 </div>
                 <div className="space-y-2">
-                  <h3 className="text-xl font-black text-white uppercase tracking-wider"><SourceLabel text="Delete Playlink?" /></h3>
+                  <h3 className="text-xl font-black text-white uppercase tracking-wider"><SourceLabel text={"Delete Playlink?"} /></h3>
                   <p className="text-gray-400 text-sm leading-relaxed">
-                    <SourceLabel text="This game card will be removed from your profile." />
+                    <SourceLabel text={"This game card will be removed from your profile."} />
                   </p>
                 </div>
                 <div className="flex flex-col gap-3 pt-2">
@@ -1826,12 +1826,12 @@ return (
                     }}
                     className="w-full py-4 bg-red-600 hover:bg-red-500 text-white rounded-2xl font-black uppercase tracking-[0.2em] text-xs shadow-lg shadow-red-900/20 transition-all active:scale-95"
                   >
-                    <SourceLabel text="Delete" />
+                    <SourceLabel text={"Delete"} />
                   </button>
                   <button
                     onClick={() => setPlaylinkToDelete(null)}
                     className="w-full py-4 bg-white/5 hover:bg-white/10 text-gray-400 hover:text-white rounded-2xl font-black uppercase tracking-[0.2em] text-xs transition-all"
-                  ><SourceLabel text="Cancel" /></button>
+                  ><SourceLabel text={"Cancel"} /></button>
                 </div>
               </div>
             </motion.div>

@@ -7,7 +7,7 @@ const numberRange = (count: number) => Array.from({ length: count }, (_, i) => i
 const pad = (value: number) => String(value).padStart(2, '0');
 
 export function BirthDatePicker({ copy, language, value, onClose, onConfirm }: {
-  copy: WelcomeCopy; language: 'ar' | 'en'; value: string; onClose: () => void; onConfirm: (value: string) => void;
+  copy: WelcomeCopy; language: 'ar' | 'en' | 'tr'; value: string; onClose: () => void; onConfirm: (value: string) => void;
 }) {
   const [maxYear, maxMonth, maxDay] = latestBirthDate().split('-').map(Number);
   const [date, setDate] = useState(() => (value || latestBirthDate()).split('-').map(Number));

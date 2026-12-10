@@ -1,3 +1,5 @@
+import { SourceLabel } from '../SourceLabel';
+import { useSourceCopy } from '../../i18n/sourceCopy';
 
 
 
@@ -30,6 +32,7 @@ import { GameGridItem } from '../companionCards';
 import { usePresentation } from '../presentationModel';
 
 export function CategoryServicesPage() {
+  const localizeStatic = useSourceCopy();
   const {
     backLabel,
     selectedCategory,
@@ -41,7 +44,6 @@ export function CategoryServicesPage() {
     toggleFavorite,
     groupedGames,
     GAMES,
-    selectedLanguage,
     t,
   } = usePresentation();
   return (
@@ -106,13 +108,13 @@ export function CategoryServicesPage() {
                   ) : (
                     <div className="flex flex-col items-center justify-center py-20 text-gray-500 gap-4">
                       <Search className="w-12 h-12 opacity-20" />
-                      <p className="font-bold">No games found for "{searchQuery}"</p>
+                      <p className="font-bold"><SourceLabel text={"No games found for \""} />{searchQuery}"</p>
                     </div>
                   )}
 
                   <GameAlphabetIndex
                     letters={Object.keys(groupedGames)}
-                    label={selectedLanguage === 'Arabic' ? 'فهرس الألعاب حسب الحرف' : 'Game alphabet index'}
+                    label={localizeStatic("Game alphabet index", "فهرس الألعاب حسب الحرف")}
                     onSelect={letter => document.getElementById(`letter-${letter}`)?.scrollIntoView({ block: 'start', behavior: 'instant' })}
                   />
                 </div>
@@ -132,12 +134,12 @@ export function CategoryServicesPage() {
                           {selectedCategory === 'FAVOURITE' && searchQuery === '' ? (
                             <>
                               <Star className="w-12 h-12 opacity-20" />
-                              <p className="font-bold">No favorites yet</p>
+                              <p className="font-bold"><SourceLabel text={"No favorites yet"} /></p>
                             </>
                           ) : (
                             <>
                               <Search className="w-12 h-12 opacity-20" />
-                              <p className="font-bold">No results found {searchQuery && `for "${searchQuery}"`}</p>
+                              <p className="font-bold"><SourceLabel text={"No results found"} />{searchQuery && `for "${searchQuery}"`}</p>
                             </>
                           )}
                         </div>

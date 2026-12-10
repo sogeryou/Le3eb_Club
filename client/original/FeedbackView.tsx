@@ -1,3 +1,5 @@
+import { useSourceCopy } from '../i18n/sourceCopy';
+import { SourceLabel } from './SourceLabel';
 import { useBackLabel } from './backLabel';
 import { businessApi } from '../services/businessApi';
 import { useActiveSessionGuard } from './useActiveSessionGuard';
@@ -15,6 +17,7 @@ export const FeedbackView = ({
   onOpenDatePicker: (id: string, value: string, title: string) => void,
   selectedTime: string
 }) => {
+  const localizeStatic = useSourceCopy();
   const backLabel = useBackLabel();
   const { authToken, notify } = useApp();
   const captureSession = useActiveSessionGuard();
@@ -48,14 +51,14 @@ export const FeedbackView = ({
           <button aria-label={backLabel} onClick={onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
             <ArrowLeft className="w-6 h-6 text-white rtl:rotate-180" />
           </button>
-          <h2 className="text-xl font-bold text-white">Submit Feedback</h2>
+          <h2 className="text-xl font-bold text-white"><SourceLabel text={"Submit Feedback"} /></h2>
         </div>
       </div>
 
       <div className="p-6 space-y-8">
         {/* Type Selection */}
         <div className="space-y-4">
-          <label className="text-xs font-black text-gray-500 uppercase tracking-widest px-1">Feedback Type</label>
+          <label className="text-xs font-black text-gray-500 uppercase tracking-widest px-1"><SourceLabel text={"Feedback Type"} /></label>
           <div className="grid grid-cols-2 gap-3">
             {feedbackTypes.map(type => (
               <button
@@ -75,7 +78,7 @@ export const FeedbackView = ({
 
         {/* Time Selection */}
         <div className="space-y-4">
-          <label className="text-xs font-black text-gray-500 uppercase tracking-widest px-1">Time of Occurrence</label>
+          <label className="text-xs font-black text-gray-500 uppercase tracking-widest px-1"><SourceLabel text={"Time of Occurrence"} /></label>
           <button
             onClick={() => onOpenDatePicker('FEEDBACK_TIME', selectedTime, 'Occurrence Time')}
             className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-4 text-start group hover:bg-white/10 transition-all"
@@ -91,12 +94,12 @@ export const FeedbackView = ({
 
         {/* Description */}
         <div className="space-y-4">
-          <label className="text-xs font-black text-gray-500 uppercase tracking-widest px-1">Problem Description (Required)</label>
+          <label className="text-xs font-black text-gray-500 uppercase tracking-widest px-1"><SourceLabel text={"Problem Description (Required)"} /></label>
           <div className="relative">
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Please describe the issue in detail..."
+              placeholder={localizeStatic("Please describe the issue in detail...")}
               className="w-full bg-white/5 border border-white/10 rounded-2xl p-5 text-sm text-white placeholder:text-gray-600 focus:ring-2 focus:ring-purple-500/50 min-h-[150px] outline-none transition-all resize-none shadow-inner"
             />
             <div className="absolute bottom-4 right-4 text-[10px] font-bold text-gray-600">
@@ -107,7 +110,7 @@ export const FeedbackView = ({
 
         {/* Image Upload */}
         <div className="space-y-4">
-          <label className="text-xs font-black text-gray-500 uppercase tracking-widest px-1">Screenshot (Optional)</label>
+          <label className="text-xs font-black text-gray-500 uppercase tracking-widest px-1"><SourceLabel text={"Screenshot (Optional)"} /></label>
           <div className="flex flex-col gap-4">
             {image ? (
               <div className="relative w-full h-[200px] md:h-[240px] rounded-2xl overflow-hidden border border-white/20 group">
@@ -146,13 +149,11 @@ export const FeedbackView = ({
           {isSubmitting ? (
             <>
               <RefreshCw className="w-5 h-5 animate-spin" />
-              Submitting...
-            </>
+              <SourceLabel text={"Submitting..."} /></>
           ) : (
             <>
               <Send className="w-4 h-4" />
-              Submit Feedback
-            </>
+              <SourceLabel text={"Submit Feedback"} /></>
           )}
         </button>
       </div>

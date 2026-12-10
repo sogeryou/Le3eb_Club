@@ -1,3 +1,4 @@
+import { SourceLabel } from '../SourceLabel';
 
 
 
@@ -49,7 +50,7 @@ export function ContactsPage() {
                 <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10">
                   <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
-                <h1 className="text-xl font-bold">Contacts</h1>
+                <h1 className="text-xl font-bold"><SourceLabel text={"Contacts"} /></h1>
               </div>
 
               {/* Contacts Tabs */}
@@ -91,7 +92,7 @@ export function ContactsPage() {
                             <div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center mx-auto border border-white/5">
                               <Users className="w-8 h-8 text-gray-700" />
                             </div>
-                            <p className="text-gray-500 font-bold">No {contactsTab.toLowerCase()} yet</p>
+                            <p className="text-gray-500 font-bold"><SourceLabel text={"No"} />{contactsTab.toLowerCase()} <SourceLabel text={"yet"} /></p>
                           </div>
                         );
                       }

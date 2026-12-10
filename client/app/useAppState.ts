@@ -1,3 +1,4 @@
+import { useSourceCopy } from '../i18n/sourceCopy';
 import { getPageDirection, type PageDirection } from '../router/pageTransition';
 import { useRelationships } from '../hooks/useRelationships';
 import { socialApi } from '../services/socialApi';
@@ -53,6 +54,7 @@ export type OrderListSelection = {
 };
 
 export function useAppState() {
+ const localizeStatic = useSourceCopy();
   const [GAMES, setGames] = useState<Game[]>(BASE_GAMES);
   const deviceId = useDeviceId();
   const { locale, setLocale, t, supportedLocales, getLocaleLabel } = useI18n();
@@ -369,7 +371,7 @@ export function useAppState() {
     setAuthCodeSending(true);
     setAuthStatus(t('auth.sendingCode'));
     try {
-      const result = await businessApi.sendEmailCode(authEmail, 'login', deviceId || undefined);
+      const result = await businessApi.sendEmailCode(authEmail, 'login', deviceId || undefined, locale);
       setAuthCodeCooldown(result.cooldownSec);
       setAuthStatus(t('auth.codeSent'));
     } catch (error) {
@@ -822,7 +824,7 @@ export function useAppState() {
       setCommunityRefresh(value => value + 1);
       return true;
     } catch {
-      notify(locale === 'ar' ? 'تعذر تحديث العلاقة. حاول مجددًا.' : 'Could not update this relationship. Try again.');
+      notify(localizeStatic("Could not update this relationship. Try again.", "تعذر تحديث العلاقة. حاول مجددًا."));
     }
   }
 
@@ -841,7 +843,7 @@ export function useAppState() {
         followersCount: String(person.followers), followingCount: String(person.following),
       }, {companionDetailLoaded: true});
     } catch {
-      if (authTokenRef.current === token) notify(locale === 'ar' ? 'هذا الحساب غير متاح.' : 'This account is unavailable.');
+      if (authTokenRef.current === token) notify(localizeStatic("This account is unavailable.", "هذا الحساب غير متاح."));
     }
   }
 

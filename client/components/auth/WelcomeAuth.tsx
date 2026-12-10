@@ -31,7 +31,7 @@ function Brand() {
 
 export function WelcomeAuth() {
   const { locale, deviceId, enterFromWelcome } = useApp();
-  const language = locale === 'ar' ? 'ar' : 'en';
+  const language = locale === 'ar' ? 'ar' : locale === 'tr' ? 'tr' : 'en';
   const copy = welcomeCopy[language];
   const [screen, setScreen] = useState<Screen>('welcome');
   const [register, setRegister] = useState(false);
@@ -86,7 +86,7 @@ export function WelcomeAuth() {
   const sendCode = async (address: string) => {
     const normalized = address.trim().toLowerCase();
     if (normalized !== cooldown.email || Date.now() >= cooldown.until) {
-      const result = await businessApi.sendEmailCode(normalized, 'login', deviceId || undefined);
+      const result = await businessApi.sendEmailCode(normalized, 'login', deviceId || undefined, locale);
       setCooldown({ email: normalized, until: Date.now() + result.cooldownSec * 1000 });
       setSeconds(result.cooldownSec);
       setCode('');

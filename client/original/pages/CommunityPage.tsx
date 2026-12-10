@@ -1,3 +1,4 @@
+import { useSourceCopy } from '../../i18n/sourceCopy';
 
 
 
@@ -31,6 +32,7 @@ import { PostImageGrid } from '../PostImageGrid';
 import { usePresentation } from '../presentationModel';
 
 export function CommunityPage() {
+  const localizeStatic = useSourceCopy();
   const {
     authUser,
     selectedGame,
@@ -112,7 +114,7 @@ export function CommunityPage() {
                           <ResilientImage src={post.userAvatar} kind="avatar" alt="" className="size-10 rounded-full object-cover" />
                           {authUser && authUser.id !== post.userId && !followedEPals.has(relationProfile(post.userId)) && (
                             <button type="button"
-                              aria-label={(selectedLanguage === 'Arabic' ? 'متابعة ' : 'Follow ') + post.userName}
+                              aria-label={(localizeStatic("Follow ", "متابعة ")) + post.userName}
                               disabled={pendingRelations.size > 0}
                               onClick={() => changeRelationship(post.userId, 'follow')}
                               className="group absolute inset-0 size-11 rounded-full focus-visible:outline-2 focus-visible:outline-purple-400 disabled:opacity-60">
@@ -126,7 +128,7 @@ export function CommunityPage() {
                           <button type="button" aria-label={authUser?.id !== post.userId ? 'Profile: ' + post.userName : community.viewPost(post.userName)}
                             onClick={() => authUser?.id !== post.userId ? openCommunityProfile(post.userId) : navigateTo('POST_DETAIL', { post })} className="flex min-h-11 max-w-full flex-col items-start justify-center rounded-lg text-start hover:text-purple-200">
                             <bdi className="max-w-full truncate font-bold">{post.userName}</bdi>
-                            <CommunityPostMeta timestamp={post.timestamp} editedAt={post.editedAt} gameName={post.gameName} language={selectedLanguage} />
+                            <CommunityPostMeta timestamp={post.timestamp} editedAt={post.editedAt} gameName={post.gameName} />
                           </button>
                         </div>
                       </div>

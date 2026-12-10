@@ -8,7 +8,7 @@ type GoogleIdentity = {
 const identity = () => (window as Window & { google?: { accounts: { id: GoogleIdentity } } }).google?.accounts.id;
 let loading: { locale: string; script: HTMLScriptElement; promise: Promise<GoogleIdentity> } | undefined;
 function loadGoogle(language: string) {
-  const locale = language === 'ar' ? 'ar' : 'en';
+  const locale = ['ar', 'tr', 'fr', 'ru', 'zh-CN'].includes(language) ? language : 'en';
   if (loading?.locale === locale) return loading.promise;
   const previous = loading;
   const script = document.createElement('script');

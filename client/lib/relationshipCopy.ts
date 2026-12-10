@@ -1,3 +1,5 @@
+import type { Locale } from '../i18n/locale';
+
 const english = {
   profileOptions: 'Profile options',
   chatOptions: 'Chat options',
@@ -12,7 +14,14 @@ const english = {
   confirm: 'Confirm',
 };
 
-export function relationshipCopy(ar: boolean): typeof english {
+export function relationshipCopy(locale: Locale | boolean): typeof english {
+  if (locale === 'tr') return {
+    profileOptions: 'Profil seçenekleri', chatOptions: 'Sohbet seçenekleri', block: 'Engelle', unblock: 'Engeli kaldır',
+    confirmBlock: 'Engelleme onaylansın mı?', confirmUnblock: 'Engel kaldırılsın mı?',
+    blockEffects: 'Birbirinizin gönderi ve hizmetlerini göremez, mesaj gönderemez veya yeni sipariş veremezsiniz. Mevcut siparişler yönetilebilir.',
+    unblockEffects: 'Önceki takipler geri yüklenmez.', messagingUnavailable: 'Mesajlaşma kullanılamıyor.', back: 'Geri', confirm: 'Onayla',
+  };
+  const ar = locale === true || locale === 'ar';
   return ar ? {
     profileOptions: 'خيارات الملف الشخصي',
     chatOptions: 'خيارات المحادثة',

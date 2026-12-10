@@ -1,3 +1,4 @@
+import { useSourceCopy } from '../i18n/sourceCopy';
 import { useEffect, useRef, useState } from 'react';
 import type { PersonalProfile, PlaylinkFields, ProfileChanges } from '@shared/personalProfile';
 import { useApp } from '../app/AppContext';
@@ -5,7 +6,8 @@ import { personalProfileApi } from '../services/personalProfileApi';
 import { useActiveSessionGuard } from './useActiveSessionGuard';
 
 export function usePersonalProfile() {
-  const { authToken, authUser, locale, currentView, setAuthUser, setSelectedEPal, notify } = useApp();
+ const localizeStatic = useSourceCopy();
+  const { authToken, authUser, currentView, setAuthUser, setSelectedEPal, notify } = useApp();
   const [profile, setProfile] = useState<PersonalProfile | null>(null);
   const [failed, setFailed] = useState(false);
   const [busyToken, setBusyToken] = useState<string | null>(null);
@@ -44,7 +46,7 @@ export function usePersonalProfile() {
         : person);
       return true;
     } catch {
-      if (stillCurrent()) notify(locale === 'ar' ? 'تعذر حفظ التغييرات. حاول مجددًا.' : 'Could not save your changes. Try again.');
+      if (stillCurrent()) notify(localizeStatic("Could not save your changes. Try again.", "تعذر حفظ التغييرات. حاول مجددًا."));
       return false;
     } finally {
       if (lock.current === authToken) {

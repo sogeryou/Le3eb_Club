@@ -1,3 +1,6 @@
+import { intlLocale } from '../i18n/format';
+import { useI18n } from '../i18n/I18nProvider';
+import { useSourceCopy } from '../i18n/sourceCopy';
 import { motion, AnimatePresence } from 'motion/react';
 
 export const DatePickerModal = ({
@@ -30,7 +33,8 @@ export const DatePickerModal = ({
     onClose();
   };
 
-  const t_local = (en: string, ar: string) => language === 'Arabic' ? ar : en;
+  const t_local = useSourceCopy();
+  const { locale: displayLocale } = useI18n();
 
   return (
     <AnimatePresence>
@@ -108,7 +112,7 @@ export const DatePickerModal = ({
                         isSelected ? 'text-white text-xl font-black' : 'text-gray-600 text-sm font-bold'
                       }`}
                     >
-                      {new Date(2000, i).toLocaleString(language === 'Arabic' ? 'ar-SA' : 'en-US', { month: 'short', calendar: 'gregory' })}
+                      {new Date(2000, i).toLocaleString(displayLocale === 'ar' ? 'ar-SA' : intlLocale(displayLocale), { month: 'short', calendar: 'gregory' })}
                     </div>
                   );
                 })}

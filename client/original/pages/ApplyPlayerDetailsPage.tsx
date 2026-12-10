@@ -1,3 +1,4 @@
+import { useSourceCopy } from '../../i18n/sourceCopy';
 
 
 
@@ -29,6 +30,7 @@ import { CoinIcon } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
 
 export function ApplyPlayerDetailsPage() {
+  const localizeStatic = useSourceCopy();
   const {
     backLabel,
     applicationDetails,
@@ -45,23 +47,23 @@ export function ApplyPlayerDetailsPage() {
                 <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10">
                   <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
-                <h1 className="text-xl font-bold">Service Details</h1>
+                <h1 className="text-xl font-bold"><SourceLabel text={"Service Details"} /></h1>
               </div>
 
               <div className="space-y-6">
                 <div className="space-y-2">
-                  <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] px-2">Rank / Level</p>
+                  <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] px-2"><SourceLabel text={"Rank / Level"} /></p>
                   <input
                     type="text"
                     value={applicationDetails.rank}
                     onChange={(e) => setApplicationDetails(prev => ({ ...prev, rank: e.target.value }))}
-                    placeholder="e.g. Diamond IV, Level 100"
+                    placeholder={localizeStatic("e.g. Diamond IV, Level 100")}
                     className="w-full p-5 bg-white/5 border border-white/10 rounded-2xl text-white font-bold placeholder:text-gray-600 focus:border-purple-500/50 outline-none transition-all"
                   />
                 </div>
 
                 <div className="space-y-2">
-                  <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] px-2"><SourceLabel text="Platform" /></p>
+                  <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] px-2"><SourceLabel text={"Platform"} /></p>
                   <div className="grid grid-cols-3 gap-2">
                     {['PC', 'Mobile', 'Console'].map(p => (
                       <button
@@ -80,19 +82,19 @@ export function ApplyPlayerDetailsPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] px-2"><SourceLabel text="Style" /></p>
+                  <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] px-2"><SourceLabel text={"Style"} /></p>
                   <input
                     type="text"
                     value={applicationDetails.style}
                     onChange={(e) => setApplicationDetails(prev => ({ ...prev, style: e.target.value }))}
-                    placeholder="e.g. Aggressive, Chill, Pro"
+                    placeholder={localizeStatic("e.g. Aggressive, Chill, Pro")}
                     className="w-full p-5 bg-white/5 border border-white/10 rounded-2xl text-white font-bold placeholder:text-gray-600 focus:border-purple-500/50 outline-none transition-all"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] px-2">Price (Coins/hr)</p>
+                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] px-2"><SourceLabel text={"Price (Coins/hr)"} /></p>
                     <div className="relative">
                       <input
                         type="number"
@@ -107,7 +109,7 @@ export function ApplyPlayerDetailsPage() {
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] px-2">Discount (%)</p>
+                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] px-2"><SourceLabel text={"Discount (%)"} /></p>
                     <input
                       type="number"
                       value={applicationDetails.discount}
@@ -122,7 +124,7 @@ export function ApplyPlayerDetailsPage() {
               <button
                 onClick={() => submitApplication()}
                 className="w-full py-5 bg-purple-600 rounded-2xl font-black text-white shadow-[0_0_40px_rgba(168,85,247,0.4)] active:scale-95 transition-all uppercase tracking-widest text-xs"
-              ><SourceLabel text="Submit Application" /></button>
+              ><SourceLabel text={"Submit Application"} /></button>
             </motion.div>
   );
 }

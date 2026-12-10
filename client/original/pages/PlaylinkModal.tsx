@@ -1,3 +1,4 @@
+import { useSourceCopy } from '../../i18n/sourceCopy';
 
 
 
@@ -30,6 +31,7 @@ import { GlassCard } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
 
 export function PlaylinkModal() {
+  const localizeStatic = useSourceCopy();
   const {
     selectedEPal,
     selectedPlaylinkId,
@@ -37,13 +39,12 @@ export function PlaylinkModal() {
     setShowPlaylinkModal,
     copied,
     copyToClipboard,
-    selectedLanguage,
     profileUnavailable,
   } = usePresentation();
   if (!(showPlaylinkModal && selectedEPal && !profileUnavailable && selectedPlaylinkId)) return null;
   return (
             <motion.div
-              role="dialog" aria-modal="true" aria-label={selectedLanguage === 'Arabic' ? 'تفاصيل رابط اللعب' : 'Playlink Details'}
+              role="dialog" aria-modal="true" aria-label={localizeStatic("Playlink Details", "تفاصيل رابط اللعب")}
               onKeyDown={event => { if (event.key === 'Escape') setShowPlaylinkModal(false); }}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -52,7 +53,7 @@ export function PlaylinkModal() {
               onClick={() => setShowPlaylinkModal(false)}
             >
               <button
-                autoFocus aria-label={selectedLanguage === 'Arabic' ? 'إغلاق' : 'Close'}
+                autoFocus aria-label={localizeStatic("Close", "إغلاق")}
                 className="absolute top-10 end-6 w-11 h-11 bg-white/10 rounded-full flex items-center justify-center text-white z-[110] active:scale-90 transition-transform"
                 onClick={() => setShowPlaylinkModal(false)}
               >
@@ -74,7 +75,7 @@ export function PlaylinkModal() {
                       <div className="bg-purple-600 px-6 py-4 flex justify-between items-center">
                         <div className="flex items-center gap-2">
                           <div className="w-2 h-2 rounded-full bg-white animate-pulse" />
-                          <span className="text-[10px] font-bold text-purple-100 uppercase tracking-widest"><SourceLabel text="Current Rank" /></span>
+                          <span className="text-[10px] font-bold text-purple-100 uppercase tracking-widest"><SourceLabel text={"Current Rank"} /></span>
                         </div>
                         <span className="text-xl font-black text-white italic"><SourceLabel text={pl.rank || '—'} /></span>
                       </div>
@@ -82,7 +83,7 @@ export function PlaylinkModal() {
                       {/* Info Grid */}
                       <div className="p-6 grid grid-cols-2 gap-y-6 gap-x-4 bg-white/2">
                         <div className="space-y-1.5">
-                          <p className="text-[9px] text-gray-500 font-bold uppercase tracking-[0.2em]"><SourceLabel text="Platform" /></p>
+                          <p className="text-[9px] text-gray-500 font-bold uppercase tracking-[0.2em]"><SourceLabel text={"Platform"} /></p>
                           <div className="flex items-center gap-2">
                             {pl.platform === 'PC' && <Monitor className="w-3.5 h-3.5 text-purple-400" />}
                             {pl.platform === 'PS' && <Gamepad2 className="w-3.5 h-3.5 text-purple-400" />}
@@ -91,15 +92,15 @@ export function PlaylinkModal() {
                           </div>
                         </div>
                         <div className="space-y-1.5">
-                          <p className="text-[9px] text-gray-500 font-bold uppercase tracking-[0.2em]"><SourceLabel text="Server" /></p>
+                          <p className="text-[9px] text-gray-500 font-bold uppercase tracking-[0.2em]"><SourceLabel text={"Server"} /></p>
                           <p className="text-sm font-bold text-white"><SourceLabel text={pl.server || '—'} /></p>
                         </div>
                         <div className="space-y-1.5">
-                          <p className="text-[9px] text-gray-500 font-bold uppercase tracking-[0.2em]"><SourceLabel text="Position" /></p>
+                          <p className="text-[9px] text-gray-500 font-bold uppercase tracking-[0.2em]"><SourceLabel text={"Position"} /></p>
                           <p className="text-sm font-bold text-white"><SourceLabel text={pl.role || '—'} /></p>
                         </div>
                         <div className="space-y-1.5">
-                          <p className="text-[9px] text-gray-500 font-bold uppercase tracking-[0.2em]"><SourceLabel text="Style" /></p>
+                          <p className="text-[9px] text-gray-500 font-bold uppercase tracking-[0.2em]"><SourceLabel text={"Style"} /></p>
                           <p className="text-sm font-bold text-white"><SourceLabel text={pl.style || '—'} /></p>
                         </div>
                       </div>

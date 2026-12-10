@@ -1,3 +1,4 @@
+import { useSourceCopy } from '../../i18n/sourceCopy';
 
 
 
@@ -31,6 +32,7 @@ import { CoinIcon, GlassCard } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
 
 export function ApplyPlayerPage() {
+  const localizeStatic = useSourceCopy();
   const {
     myCompanion,
     isRecording,
@@ -50,7 +52,6 @@ export function ApplyPlayerPage() {
     navigateTo,
     handleBack,
     GAMES,
-    selectedLanguage,
     unavailable,
     submitApplication,
     isEditingService,
@@ -78,7 +79,7 @@ export function ApplyPlayerPage() {
                 <div className="flex-1">
                   <h1 className="text-xl font-bold"><SourceLabel text={isEditingService ? 'Edit Service' : 'Become a Player'} /></h1>
                   {!isEditingService && (
-                    <p className="text-[10px] text-purple-400 font-black uppercase tracking-widest">Step {playerApplicationStep} of 4</p>
+                    <p className="text-[10px] text-purple-400 font-black uppercase tracking-widest"><SourceLabel text={"Step"} />{playerApplicationStep} <SourceLabel text={"of 4"} /></p>
                   )}
                 </div>
               </div>
@@ -104,33 +105,31 @@ export function ApplyPlayerPage() {
                       <History className="w-12 h-12 text-purple-400 animate-spin-slow" />
                     </div>
                     <div className="space-y-2">
-                      <h2 className="text-2xl font-black text-white">Application Pending</h2>
+                      <h2 className="text-2xl font-black text-white"><SourceLabel text={"Application Pending"} /></h2>
                       <p className="text-sm text-gray-500 max-w-[280px] mx-auto">
-                        Your application is awaiting review. Check this page for the actual approval status.
-                      </p>
+                        <SourceLabel text={"Your application is awaiting review. Check this page for the actual approval status."} /></p>
                     </div>
                     <button
                       onClick={handleBack}
                       className="px-8 py-4 bg-white/5 border border-white/10 rounded-2xl font-bold text-white hover:bg-white/10 transition-all"
                     >
-                      Back to Profile
-                    </button>
+                      <SourceLabel text={"Back to Profile"} /></button>
                   </div>
                 ) : (
                   <div className="space-y-8">
                     {playerApplicationStatus === 'REJECTED' && (
                       <div role="alert" className="rounded-2xl border border-red-500/30 bg-red-500/10 p-4 space-y-1">
-                        <p className="font-bold text-red-300"><SourceLabel text="Application not approved" /></p>
+                        <p className="font-bold text-red-300"><SourceLabel text={"Application not approved"} /></p>
                         {myCompanion?.rejectionReason && <p className="text-sm text-gray-300 break-words">{myCompanion.rejectionReason}</p>}
-                        <p className="text-xs text-gray-400"><SourceLabel text="You can update your application and submit it again." /></p>
+                        <p className="text-xs text-gray-400"><SourceLabel text={"You can update your application and submit it again."} /></p>
                       </div>
                     )}
                     {/* Step 1: Select Category */}
                     {playerApplicationStep === 1 && (
                       <div className="space-y-6">
                         <div className="space-y-2">
-                          <h2 className="text-2xl font-black text-white"><SourceLabel text="Choose Your Game" /></h2>
-                          <p className="text-sm text-gray-500"><SourceLabel text="Select the main game you want to provide services for." /></p>
+                          <h2 className="text-2xl font-black text-white"><SourceLabel text={"Choose Your Game"} /></h2>
+                          <p className="text-sm text-gray-500"><SourceLabel text={"Select the main game you want to provide services for."} /></p>
                         </div>
 
                         {/* Search Bar */}
@@ -138,7 +137,7 @@ export function ApplyPlayerPage() {
                           <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
                           <input
                             type="text"
-                            placeholder="Search games..."
+                            placeholder={localizeStatic("Search games...")}
                             value={applyGameSearchQuery}
                             onChange={(e) => setApplyGameSearchQuery(e.target.value)}
                             className="w-full pl-12 pr-4 py-4 bg-white/5 border border-white/10 rounded-2xl text-white font-bold placeholder:text-gray-600 focus:border-purple-500/50 outline-none transition-all"
@@ -217,11 +216,10 @@ export function ApplyPlayerPage() {
                     {playerApplicationStep === 2 && (
                       <div className="space-y-8">
                         <div className="space-y-2">
-                          <h2 className="text-2xl font-black text-white"><SourceLabel text="Game Configuration" /></h2>
-                          <p className="text-xs text-purple-300">{selectedLanguage === 'Arabic' ? 'يُحفظ حاليًا اسم اللعبة والنبذة والسعر بالساعة فقط. بقية الحقول اختيارية وغير محفوظة بعد.' : 'Currently only the game, introduction and hourly price are saved. Other fields are optional and not stored yet.'}</p>
+                          <h2 className="text-2xl font-black text-white"><SourceLabel text={"Game Configuration"} /></h2>
+                          <p className="text-xs text-purple-300">{localizeStatic("Currently only the game, introduction and hourly price are saved. Other fields are optional and not stored yet.", "يُحفظ حاليًا اسم اللعبة والنبذة والسعر بالساعة فقط. بقية الحقول اختيارية وغير محفوظة بعد.")}</p>
                           <p className="text-sm text-gray-500">
-                            Configure your {GAMES.find(g => g.id === playerApplicationData.gameId)?.name} details.
-                          </p>
+                            <SourceLabel text={"Configure your"} />{GAMES.find(g => g.id === playerApplicationData.gameId)?.name} <SourceLabel text={"details."} /></p>
                         </div>
 
                         <div className="space-y-4">
@@ -236,7 +234,7 @@ export function ApplyPlayerPage() {
                               className="w-full p-5 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-between group active:scale-[0.98] transition-all"
                             >
                               <div className="text-start">
-                                <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1"><SourceLabel text="Rank" /></p>
+                                <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1"><SourceLabel text={"Rank"} /></p>
                                 <p className={`text-sm font-bold ${playerApplicationData.rank ? 'text-white' : 'text-gray-600'}`}>
                                   {playerApplicationData.rank || 'Select Rank'}
                                 </p>
@@ -256,7 +254,7 @@ export function ApplyPlayerPage() {
                               className="w-full p-5 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-between group active:scale-[0.98] transition-all"
                             >
                               <div className="text-start">
-                                <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1"><SourceLabel text="Main Position" /></p>
+                                <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1"><SourceLabel text={"Main Position"} /></p>
                                 <p className={`text-sm font-bold ${playerApplicationData.mainPosition ? 'text-white' : 'text-gray-600'}`}>
                                   {playerApplicationData.mainPosition || 'Select Position'}
                                 </p>
@@ -276,7 +274,7 @@ export function ApplyPlayerPage() {
                               className="w-full p-5 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-between group active:scale-[0.98] transition-all"
                             >
                               <div className="text-start">
-                                <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1"><SourceLabel text="Server" /></p>
+                                <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1"><SourceLabel text={"Server"} /></p>
                                 <p className={`text-sm font-bold ${playerApplicationData.server ? 'text-white' : 'text-gray-600'}`}>
                                   {playerApplicationData.server || 'Select Server'}
                                 </p>
@@ -296,7 +294,7 @@ export function ApplyPlayerPage() {
                               className="w-full p-5 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-between group active:scale-[0.98] transition-all"
                             >
                               <div className="text-start">
-                                <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1"><SourceLabel text="Platform" /></p>
+                                <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1"><SourceLabel text={"Platform"} /></p>
                                 <p className={`text-sm font-bold ${playerApplicationData.platform ? 'text-white' : 'text-gray-600'}`}>
                                   {playerApplicationData.platform || 'Select Platform'}
                                 </p>
@@ -306,10 +304,10 @@ export function ApplyPlayerPage() {
                           )}
 
                           <div className="space-y-3">
-                            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text="Style" /></p>
+                            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text={"Style"} /></p>
                             <input
                               type="text"
-                              placeholder="e.g. Aggressive, Strategic, Chill"
+                              placeholder={localizeStatic("e.g. Aggressive, Strategic, Chill")}
                               value={playerApplicationData.style}
                               onChange={(e) => setPlayerApplicationData(prev => ({ ...prev, style: e.target.value }))}
                               className="w-full p-5 bg-white/5 border border-white/10 rounded-2xl text-white font-bold placeholder:text-gray-600 focus:border-purple-500/50 outline-none transition-all"
@@ -317,9 +315,9 @@ export function ApplyPlayerPage() {
                           </div>
 
                           <div className="space-y-3">
-                            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text="Introduction" /></p>
+                            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text={"Introduction"} /></p>
                             <textarea
-                              placeholder="Tell users about your skills and playstyle..."
+                              placeholder={localizeStatic("Tell users about your skills and playstyle...")}
                               rows={4}
                               value={playerApplicationData.intro}
                               onChange={(e) => setPlayerApplicationData(prev => ({ ...prev, intro: e.target.value }))}
@@ -328,7 +326,7 @@ export function ApplyPlayerPage() {
                           </div>
 
                           <div className="space-y-3">
-                            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text="Game Screenshot" /></p>
+                            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text={"Game Screenshot"} /></p>
                             <div className="space-y-3">
                               {playerApplicationData.screenshots.length > 0 ? (
                                 <div className="w-full aspect-video rounded-2xl overflow-hidden border border-white/10 relative">
@@ -346,7 +344,7 @@ export function ApplyPlayerPage() {
                                   className="w-full aspect-video rounded-2xl bg-white/5 border border-dashed border-white/20 flex flex-col items-center justify-center gap-3 text-gray-500 hover:bg-white/10 transition-all"
                                 >
                                   <Camera className="w-8 h-8" />
-                                  <span className="text-[10px] font-black uppercase tracking-widest"><SourceLabel text="Add Game Screenshot" /></span>
+                                  <span className="text-[10px] font-black uppercase tracking-widest"><SourceLabel text={"Add Game Screenshot"} /></span>
                                 </button>
                               )}
                             </div>
@@ -359,15 +357,14 @@ export function ApplyPlayerPage() {
                     {playerApplicationStep === 3 && (
                       <div className="space-y-8">
                         <div className="space-y-2">
-                          <h2 className="text-2xl font-black text-white"><SourceLabel text="Voice & Cover" /></h2>
+                          <h2 className="text-2xl font-black text-white"><SourceLabel text={"Voice & Cover"} /></h2>
                           <p className="text-sm text-gray-500">
-                            Make your profile stand out with a voice recording and a great cover.
-                          </p>
+                            <SourceLabel text={"Make your profile stand out with a voice recording and a great cover."} /></p>
                         </div>
 
                         <div className="space-y-8">
                           <div className="space-y-4">
-                            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text="Voice Recording" /></p>
+                            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text={"Voice Recording"} /></p>
                             <div className="p-8 bg-white/5 border border-white/10 rounded-[32px] flex flex-col items-center gap-6 min-h-[240px] justify-center">
                               <div className="w-20 h-20 rounded-full bg-purple-600/20 flex items-center justify-center relative shrink-0">
                                 {isRecording && (
@@ -403,7 +400,7 @@ export function ApplyPlayerPage() {
                                     <p className="text-sm font-bold text-white">
                                       {playerApplicationData.voiceUrl ? 'Greeting Recorded' : 'Record your greeting'}
                                     </p>
-                                    <p className="text-[10px] text-gray-500">Max 30 seconds</p>
+                                    <p className="text-[10px] text-gray-500"><SourceLabel text={"Max 30 seconds"} /></p>
                                   </>
                                 )}
                               </div>
@@ -413,7 +410,7 @@ export function ApplyPlayerPage() {
                                   <button
                                     onClick={unavailable}
                                     className="w-full py-4 bg-purple-600 rounded-2xl font-black text-white text-xs uppercase tracking-widest shadow-lg active:scale-95 transition-all"
-                                  ><SourceLabel text="Start Recording" /></button>
+                                  ><SourceLabel text={"Start Recording"} /></button>
                                 )}
 
                                 {isRecording && (
@@ -425,13 +422,12 @@ export function ApplyPlayerPage() {
                                         setRecordingTime(0);
                                       }}
                                       className="flex-1 py-4 bg-white/5 border border-white/10 rounded-2xl font-black text-gray-400 text-[10px] uppercase tracking-widest active:scale-95 transition-all"
-                                    ><SourceLabel text="Cancel" /></button>
+                                    ><SourceLabel text={"Cancel"} /></button>
                                     <button
                                       onClick={unavailable}
                                       className="flex-1 py-4 bg-purple-600 rounded-2xl font-black text-white text-[10px] uppercase tracking-widest shadow-lg active:scale-95 transition-all"
                                     >
-                                      Done
-                                    </button>
+                                      <SourceLabel text={"Done"} /></button>
                                   </div>
                                 )}
 
@@ -441,11 +437,10 @@ export function ApplyPlayerPage() {
                                       onClick={unavailable}
                                       className="flex-1 py-4 bg-white/5 border border-white/10 rounded-2xl font-black text-purple-400 text-[10px] uppercase tracking-widest active:scale-95 transition-all"
                                     >
-                                      Re-record
-                                    </button>
+                                      <SourceLabel text={"Re-record"} /></button>
                                     <div className="flex-1 py-4 bg-purple-600/20 border border-purple-500/30 rounded-2xl flex items-center justify-center gap-2">
                                       <CheckCircle2 className="w-4 h-4 text-purple-500" />
-                                      <span className="text-[10px] font-black text-purple-500 uppercase tracking-widest">Saved</span>
+                                      <span className="text-[10px] font-black text-purple-500 uppercase tracking-widest"><SourceLabel text={"Saved"} /></span>
                                     </div>
                                   </div>
                                 )}
@@ -454,7 +449,7 @@ export function ApplyPlayerPage() {
                           </div>
 
                           <div className="space-y-4">
-                            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text="Cover Image" /></p>
+                            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text={"Cover Image"} /></p>
                             <button
                               onClick={unavailable}
                               className="w-full aspect-[3/4] bg-white/5 border border-dashed border-white/20 rounded-[32px] overflow-hidden flex flex-col items-center justify-center gap-3 group relative"
@@ -472,8 +467,8 @@ export function ApplyPlayerPage() {
                                     <Camera className="w-6 h-6 text-gray-500" />
                                   </div>
                                   <div className="text-center">
-                                    <p className="text-xs font-bold text-white"><SourceLabel text="Upload Cover" /></p>
-                                    <p className="text-[10px] text-gray-500">Portrait recommended</p>
+                                    <p className="text-xs font-bold text-white"><SourceLabel text={"Upload Cover"} /></p>
+                                    <p className="text-[10px] text-gray-500"><SourceLabel text={"Portrait recommended"} /></p>
                                   </div>
                                 </>
                               )}
@@ -481,10 +476,10 @@ export function ApplyPlayerPage() {
                           </div>
 
                           <div className="space-y-3">
-                            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text="Cover Intro" /></p>
+                            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text={"Cover Intro"} /></p>
                             <input
                               type="text"
-                              placeholder="A short catchy intro for your cover..."
+                              placeholder={localizeStatic("A short catchy intro for your cover...")}
                               value={playerApplicationData.coverIntro}
                               onChange={(e) => setPlayerApplicationData(prev => ({ ...prev, coverIntro: e.target.value }))}
                               className="w-full p-5 bg-white/5 border border-white/10 rounded-2xl text-white font-bold placeholder:text-gray-600 focus:border-purple-500/50 outline-none transition-all"
@@ -498,8 +493,8 @@ export function ApplyPlayerPage() {
                     {playerApplicationStep === 4 && (
                       <div className="space-y-8">
                         <div className="space-y-2">
-                          <h2 className="text-2xl font-black text-white"><SourceLabel text="Service & Pricing" /></h2>
-                          <p className="text-sm text-gray-500"><SourceLabel text="Set the hourly price for your selected game. Extra services and promotions are not supported yet." /></p>
+                          <h2 className="text-2xl font-black text-white"><SourceLabel text={"Service & Pricing"} /></h2>
+                          <p className="text-sm text-gray-500"><SourceLabel text={"Set the hourly price for your selected game. Extra services and promotions are not supported yet."} /></p>
                         </div>
 
                         <div className="grid grid-cols-1 gap-4">
@@ -570,7 +565,7 @@ export function ApplyPlayerPage() {
                           className="w-full p-5 bg-white/5 border border-dashed border-white/20 rounded-2xl text-gray-500 font-bold hover:border-purple-500/50 hover:text-purple-400 transition-all flex items-center justify-center gap-2"
                         >
                           <Plus className="w-5 h-5" />
-                          <span><SourceLabel text="Add Service" /></span>
+                          <span><SourceLabel text={"Add Service"} /></span>
                         </button>
                       </div>
                     )}
@@ -597,7 +592,7 @@ export function ApplyPlayerPage() {
                         return false;
                       })()}
                       className="w-full py-5 bg-purple-600 rounded-2xl font-black text-white shadow-[0_0_40px_rgba(168,85,247,0.4)] active:scale-95 disabled:opacity-50 disabled:active:scale-100 transition-all uppercase tracking-widest text-xs"
-                    ><SourceLabel text="Next Step" /></button>
+                    ><SourceLabel text={"Next Step"} /></button>
                   ) : (
                     <button
                       onClick={() => submitApplication()}

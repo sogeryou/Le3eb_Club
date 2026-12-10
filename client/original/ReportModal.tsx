@@ -1,3 +1,5 @@
+import { SourceLabel } from './SourceLabel';
+import { useSourceCopy } from '../i18n/sourceCopy';
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Flag, Image as ImageIcon, ChevronRight } from 'lucide-react';
@@ -43,6 +45,7 @@ const GlassCard = ({ children, className = "" }: { children: React.ReactNode, cl
 );
 
 export const ReportModal = ({ isOpen, onClose, targetName, context = 'USER', onSubmit }: ReportModalProps) => {
+  const localizeStatic = useSourceCopy();
   const [selectedType, setSelectedType] = useState<ReportType | null>(null);
   const [description, setDescription] = useState('');
   const [images, setImages] = useState<string[]>([]);
@@ -119,7 +122,7 @@ export const ReportModal = ({ isOpen, onClose, targetName, context = 'USER', onS
             <div className="p-6">
               {step === 'TYPE' ? (
                 <div className="space-y-4">
-                  <p className="text-xs font-bold text-gray-400 px-1">Please select report type (Required)</p>
+                  <p className="text-xs font-bold text-gray-400 px-1"><SourceLabel text={"Please select report type (Required)"} /></p>
                   <div className="space-y-2">
                     {types.map((type) => (
                       <button
@@ -143,8 +146,7 @@ export const ReportModal = ({ isOpen, onClose, targetName, context = 'USER', onS
                       onClick={() => setStep('TYPE')}
                       className="text-[10px] font-bold text-purple-400 uppercase tracking-widest hover:text-white transition-colors"
                     >
-                      Change Type
-                    </button>
+                      <SourceLabel text={"Change Type"} /></button>
                     <span className="px-3 py-1 bg-red-500/20 text-red-400 rounded-full text-[10px] font-black uppercase tracking-widest border border-red-500/20">
                       {REPORT_TYPE_LABELS[selectedType!]}
                     </span>
@@ -152,18 +154,18 @@ export const ReportModal = ({ isOpen, onClose, targetName, context = 'USER', onS
 
                   {/* Description Input */}
                   <div className="space-y-2">
-                    <label className="text-xs font-bold text-gray-400 px-1">Description (Optional)</label>
+                    <label className="text-xs font-bold text-gray-400 px-1"><SourceLabel text={"Description (Optional)"} /></label>
                     <textarea
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
-                      placeholder="Please provide details about the violation..."
+                      placeholder={localizeStatic("Please provide details about the violation...")}
                       className="w-full min-h-[120px] p-4 bg-white/5 border border-white/5 rounded-2xl text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-purple-500/50 transition-all resize-none"
                     />
                   </div>
 
                   {/* Evidence Upload */}
                   <div className="space-y-3">
-                    <label className="text-xs font-bold text-gray-400 px-1">Evidence Screenshots (Optional)</label>
+                    <label className="text-xs font-bold text-gray-400 px-1"><SourceLabel text={"Evidence Screenshots (Optional)"} /></label>
                     <div className="grid grid-cols-4 gap-3">
                       {images.map((url, i) => (
                         <div key={i} className="relative aspect-square rounded-xl overflow-hidden border border-white/10 group">
@@ -182,11 +184,11 @@ export const ReportModal = ({ isOpen, onClose, targetName, context = 'USER', onS
                           className="aspect-square rounded-xl border-2 border-dashed border-white/10 hover:border-purple-500/50 hover:bg-purple-500/5 transition-all flex flex-col items-center justify-center gap-1 group"
                         >
                           <ImageIcon className="w-5 h-5 text-gray-600 group-hover:text-purple-400 transition-colors" />
-                          <span className="text-[8px] font-bold text-gray-600 group-hover:text-purple-400 tracking-widest uppercase">Upload</span>
+                          <span className="text-[8px] font-bold text-gray-600 group-hover:text-purple-400 tracking-widest uppercase"><SourceLabel text={"Upload"} /></span>
                         </button>
                       )}
                     </div>
-                    <p className="text-[10px] text-gray-500 font-medium px-1">Max 4 screenshots allowed</p>
+                    <p className="text-[10px] text-gray-500 font-medium px-1"><SourceLabel text={"Max 4 screenshots allowed"} /></p>
                   </div>
 
                   {/* Submit Button */}
@@ -202,8 +204,7 @@ export const ReportModal = ({ isOpen, onClose, targetName, context = 'USER', onS
                     {isSubmitting ? (
                       <>
                         <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-                        Submitting...
-                      </>
+                        <SourceLabel text={"Submitting..."} /></>
                     ) : (
                       'Submit Report'
                     )}

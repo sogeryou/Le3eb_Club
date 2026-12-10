@@ -1,3 +1,5 @@
+import { SourceLabel } from './SourceLabel';
+import { useSourceCopy } from '../i18n/sourceCopy';
 import { useEffect, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { WalletTransaction } from '@shared/types';
@@ -98,6 +100,7 @@ function buildRatings(orders: BusinessOrder[], reviews: BusinessReview[], gameNa
 }
 
 export const IncomeReview = ({ onBack }: { onBack: () => void }) => {
+  const localizeStatic = useSourceCopy();
   const [timeDimension, setTimeDimension] = useState<'DAY' | 'WEEK' | 'MONTH' | 'ALL'>('WEEK');
   const [expandedService, setExpandedService] = useState<string | null>(null);
 
@@ -126,10 +129,10 @@ export const IncomeReview = ({ onBack }: { onBack: () => void }) => {
     >
       <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-xl border-b border-white/[0.07] p-4">
         <div className="flex items-center justify-between relative">
-          <button onClick={onBack} aria-label="Back" className="p-2 bg-white/[0.04] rounded-xl border border-white/[0.07] relative z-10 transition-all active:scale-95">
+          <button onClick={onBack} aria-label={localizeStatic("Back")} className="p-2 bg-white/[0.04] rounded-xl border border-white/[0.07] relative z-10 transition-all active:scale-95">
             <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
           </button>
-          <h1 className="text-lg font-black text-white absolute left-1/2 -translate-x-1/2 uppercase tracking-tight">Income Review</h1>
+          <h1 className="text-lg font-black text-white absolute left-1/2 -translate-x-1/2 uppercase tracking-tight"><SourceLabel text={"Income Review"} /></h1>
           <div className="w-10" />
         </div>
       </div>
@@ -158,7 +161,7 @@ export const IncomeReview = ({ onBack }: { onBack: () => void }) => {
               <GlassCard className="p-6 bg-gradient-to-br from-purple-600/20 to-transparent border-purple-500/30">
                 <div className="flex items-center justify-between">
                   <div className="space-y-1">
-                    <p className="text-[10px] font-black text-purple-300 uppercase tracking-widest mb-1 opacity-60">Total Income</p>
+                    <p className="text-[10px] font-black text-purple-300 uppercase tracking-widest mb-1 opacity-60"><SourceLabel text={"Total Income"} /></p>
                     <div className="flex items-center gap-2">
                       <span className="text-4xl font-black text-white leading-none">{currentTotal?.toLocaleString() ?? '—'}</span>
                       <div className="flex items-center justify-center -mb-0.5">
@@ -180,7 +183,7 @@ export const IncomeReview = ({ onBack }: { onBack: () => void }) => {
                     </div>
                   </div>
                   <div>
-                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Service</p>
+                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Service"} /></p>
                     <div className="flex items-center gap-1.5 mt-0.5">
                       <p className="text-xl font-black text-white">{currentTotal?.toLocaleString() ?? '—'}</p>
                       <Gem className="w-4 h-4" />
@@ -195,7 +198,7 @@ export const IncomeReview = ({ onBack }: { onBack: () => void }) => {
                     </div>
                   </div>
                   <div>
-                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Gift</p>
+                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Gift"} /></p>
                     <div className="flex items-center gap-1.5 mt-0.5">
                       <p className="text-xl font-black text-white">—</p>
                       <Gem className="w-4 h-4" />
@@ -209,7 +212,7 @@ export const IncomeReview = ({ onBack }: { onBack: () => void }) => {
 
       {/* Service Detail Breakdown */}
       <div className="p-6 pt-0 space-y-4">
-        <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2">Service Breakdown</p>
+        <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text={"Service Breakdown"} /></p>
 
         <div className="space-y-3">
           {serviceBreakdown.length === 0 && <p className="px-2 py-4 text-sm text-gray-400">{data.ledger ? 'No income records for this period.' : '—'}</p>}
@@ -288,6 +291,7 @@ export const IncomeReview = ({ onBack }: { onBack: () => void }) => {
 };
 
 export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onNavigate: (view: View, data?: { orderId: string }) => void }) => {
+  const localizeStatic = useSourceCopy();
   const { myCompanion } = useApp();
   const data = usePlayerInsights('reviews');
   const [timeDimension, setTimeDimension] = useState<Period>('WEEK');
@@ -357,7 +361,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
       {/* Header - Fixed */}
       <div className="sticky top-0 z-[60] bg-[#0f071a]/80 backdrop-blur-xl border-b border-white/[0.07] p-6">
         <div className="flex items-center justify-between relative">
-          <button aria-label="Back"
+          <button aria-label={localizeStatic("Back")}
             onClick={() => {
               if (customerListView || selectedServiceRating) {
                 setCustomerListView(null);
@@ -400,7 +404,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                         exit={{ opacity: 0, scale: 0.95, y: 10 }}
                         className="absolute right-0 mt-2 w-56 bg-[#1a102a] border border-white/[0.07] rounded-2xl shadow-2xl z-[120] overflow-hidden max-h-[300px] overflow-y-auto p-2"
                       >
-                        <div className="p-2 text-[10px] font-black text-gray-500 uppercase tracking-widest border-b border-white/[0.06] mb-1">Select Service</div>
+                        <div className="p-2 text-[10px] font-black text-gray-500 uppercase tracking-widest border-b border-white/[0.06] mb-1"><SourceLabel text={"Select Service"} /></div>
                         {serviceRatings.map(s => (
                           <button
                             key={`switcher-top-${s.name}`}
@@ -427,7 +431,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
             {customerListView && (
               <div className="relative">
                 <button
-                  aria-label="Time period" onClick={() => setShowTimeFilter(!showTimeFilter)}
+                  aria-label={localizeStatic("Time period")} onClick={() => setShowTimeFilter(!showTimeFilter)}
                   className={`p-1.5 rounded-lg border transition-all ${showTimeFilter ? 'bg-purple-600 border-purple-500 shadow-lg' : 'bg-white/[0.04] border-white/[0.07] text-gray-400'}`}
                 >
                   <Filter className="w-4 h-4" />
@@ -480,11 +484,11 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
               <div className="flex flex-col gap-4">
                 <div className="flex items-center justify-between px-2">
                   <div className="space-y-0.5">
-                    <p className="text-[14px] font-black text-white uppercase tracking-wider leading-none">Served Customers</p>
+                    <p className="text-[14px] font-black text-white uppercase tracking-wider leading-none"><SourceLabel text={"Served Customers"} /></p>
                   </div>
                   <div className="relative">
                     <button
-                      aria-label="Time period" onClick={() => setShowTimeFilter(!showTimeFilter)}
+                      aria-label={localizeStatic("Time period")} onClick={() => setShowTimeFilter(!showTimeFilter)}
                       className="px-3 py-2 bg-white/[0.04] rounded-xl border border-white/[0.07] text-gray-400 hover:text-purple-400 transition-all active:scale-95 flex items-center gap-2"
                     >
                       <Filter className="w-4 h-4" />
@@ -552,9 +556,9 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
 
             {/* Service Review Cards (Horizontal Scroll) */}
             <div className="space-y-4">
-              <p className="text-[14px] font-black text-white uppercase tracking-wider leading-none px-2">Service Review</p>
+              <p className="text-[14px] font-black text-white uppercase tracking-wider leading-none px-2"><SourceLabel text={"Service Review"} /></p>
               <div className="flex gap-3 overflow-x-auto pb-4 scrollbar-hide -mx-6 px-6">
-                {serviceRatings.length === 0 && <p className="py-4 text-sm text-gray-400">No service reviews yet.</p>}
+                {serviceRatings.length === 0 && <p className="py-4 text-sm text-gray-400"><SourceLabel text={"No service reviews yet."} /></p>}
                 {serviceRatings.map((s) => (
                   <GlassCard
                     key={`service-rating-${s.name}`}
@@ -580,7 +584,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
               <div className="space-y-4">
                 {/* Sorting UI */}
                 <div className="flex items-center justify-between px-2">
-                  <p className="text-[14px] font-black text-white uppercase tracking-wider leading-none">My customers</p>
+                  <p className="text-[14px] font-black text-white uppercase tracking-wider leading-none"><SourceLabel text={"My customers"} /></p>
                   <div className="relative">
                     <button
                       onClick={() => setShowCustomerSort(!showCustomerSort)}
@@ -660,7 +664,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                           <div className="flex items-center gap-2 mt-1">
                              <div className="bg-white/[0.04] px-2 py-0.5 rounded border border-white/[0.06] flex items-center gap-1">
                                 <span className="text-[10px] font-black text-purple-400">{customer.totalOrders}</span>
-                                <span className="text-[8px] text-gray-500 font-bold uppercase tracking-tighter">Orders</span>
+                                <span className="text-[8px] text-gray-500 font-bold uppercase tracking-tighter"><SourceLabel text={"Orders"} /></span>
                              </div>
                              <div className="bg-white/[0.04] px-2 py-0.5 rounded border border-white/[0.06] flex items-center gap-1">
                                 <span className="text-[10px] font-black text-yellow-500">{customer.totalSpend.toLocaleString()}</span>
@@ -700,7 +704,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
             </div>
 
             <div className="space-y-4">
-              {periodCustomers.length === 0 && <p className="px-2 py-4 text-sm text-gray-400">No customers for this period.</p>}
+              {periodCustomers.length === 0 && <p className="px-2 py-4 text-sm text-gray-400"><SourceLabel text={"No customers for this period."} /></p>}
               {[...periodCustomers].filter(c => {
                if (customerListView === 'TOTAL') return true;
                if (customerListView === 'NEW') return c.isNew;
@@ -728,7 +732,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                       <div className="flex items-center gap-2 mt-1">
                          <div className="bg-white/[0.04] px-2 py-0.5 rounded border border-white/[0.06] flex items-center gap-1">
                             <span className="text-[10px] font-black text-purple-400">{customer.totalOrders}</span>
-                            <span className="text-[8px] text-gray-500 font-bold uppercase tracking-tighter">Orders</span>
+                            <span className="text-[8px] text-gray-500 font-bold uppercase tracking-tighter"><SourceLabel text={"Orders"} /></span>
                          </div>
                          <div className="bg-white/[0.04] px-2 py-0.5 rounded border border-white/[0.06] flex items-center gap-1">
                             <span className="text-[10px] font-black text-yellow-500">{customer.totalSpend.toLocaleString()}</span>
@@ -778,15 +782,14 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
               </div>
               <div className="relative z-10 text-right">
                 <div className="text-white/30 text-lg font-medium tracking-tight">
-                  {selectedServiceRating.count.toLocaleString()} reviews
-                </div>
+                  {selectedServiceRating.count.toLocaleString()} <SourceLabel text={"reviews"} /></div>
               </div>
             </GlassCard>
 
             {/* Tags Like Profile View */}
             <div className="space-y-4">
               <div className="flex justify-between items-center px-1">
-                <h3 className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Filter by Tag</h3>
+                <h3 className="text-[10px] font-bold text-gray-500 uppercase tracking-widest"><SourceLabel text={"Filter by Tag"} /></h3>
                 <div className="flex items-center gap-3">
                   {(selectedReviewTag || selectedRatingFilter || reviewSortOrder !== 'DEFAULT') && (
                     <button
@@ -797,11 +800,10 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                       }}
                       className="text-[10px] font-bold text-purple-400 uppercase tracking-widest hover:text-purple-300 transition-colors"
                     >
-                      Reset
-                    </button>
+                      <SourceLabel text={"Reset"} /></button>
                   )}
                   <button
-                    aria-label="Filter Reviews" onClick={() => setShowReviewFilterModal(true)}
+                    aria-label={localizeStatic("Filter Reviews")} onClick={() => setShowReviewFilterModal(true)}
                     className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border transition-all ${
                       selectedRatingFilter || reviewSortOrder !== 'DEFAULT'
                         ? 'bg-purple-600/20 border-purple-500/50 text-purple-400'
@@ -809,7 +811,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                     }`}
                   >
                     <SlidersHorizontal className="w-3 h-3" />
-                    <span className="text-[10px] font-bold uppercase tracking-wider">Filter</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider"><SourceLabel text={"Filter"} /></span>
                   </button>
                 </div>
               </div>
@@ -842,7 +844,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                 {selectedRatingFilter && (
                   <div className="px-3 py-1 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center gap-1.5">
                     <Star className="w-2.5 h-2.5 text-yellow-500 fill-current" />
-                    <span className="text-[10px] font-bold text-purple-400">{selectedRatingFilter} Stars</span>
+                    <span className="text-[10px] font-bold text-purple-400">{selectedRatingFilter} <SourceLabel text={"Stars"} /></span>
                   </div>
                 )}
                 {reviewSortOrder !== 'DEFAULT' && (
@@ -874,8 +876,8 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                         <MessageCircle className="w-8 h-8 text-gray-700" />
                       </div>
                       <div className="space-y-1">
-                        <p className="text-white font-bold">No reviews found</p>
-                        <p className="text-xs text-gray-500">Try selecting a different filter or tag</p>
+                        <p className="text-white font-bold"><SourceLabel text={"No reviews found"} /></p>
+                        <p className="text-xs text-gray-500"><SourceLabel text={"Try selecting a different filter or tag"} /></p>
                       </div>
                     </div>
                   );
@@ -934,13 +936,13 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                     className="fixed bottom-0 left-0 right-0 bg-[#211332] border-t border-white/[0.07] rounded-t-[32px] p-6 z-[101] max-h-[80vh] overflow-y-auto"
                   >
                     <div className="flex justify-between items-center mb-6">
-                      <h3 className="text-lg font-black text-white">Filter Reviews</h3>
+                      <h3 className="text-lg font-black text-white"><SourceLabel text={"Filter Reviews"} /></h3>
                       <button onClick={() => setShowReviewFilterModal(false)} className="p-2 bg-white/[0.04] rounded-full"><X className="w-5 h-5"/></button>
                     </div>
 
                     <div className="space-y-6">
                       <div className="space-y-3">
-                        <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Rating</p>
+                        <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Rating"} /></p>
                         <div className="flex flex-wrap gap-2">
                           {[5, 4, 3, 2, 1].map(r => (
                             <button
@@ -951,14 +953,14 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                               }`}
                             >
                               <Star className={`w-3 h-3 ${selectedRatingFilter === r ? 'fill-current' : ''}`} />
-                              <span className="text-xs font-bold">{r} Stars</span>
+                              <span className="text-xs font-bold">{r} <SourceLabel text={"Stars"} /></span>
                             </button>
                           ))}
                         </div>
                       </div>
 
                       <div className="space-y-3">
-                        <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Sort By</p>
+                        <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Sort By"} /></p>
                         <div className="grid grid-cols-2 gap-2">
                           {[
                             { id: 'DEFAULT', label: 'Recommended' },
@@ -984,8 +986,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                       onClick={() => setShowReviewFilterModal(false)}
                       className="w-full py-4 bg-purple-600 rounded-2xl font-bold text-white mt-8 shadow-lg shadow-purple-600/30"
                     >
-                      Apply Filters
-                    </button>
+                      <SourceLabel text={"Apply Filters"} /></button>
                   </motion.div>
                 </>
               )}

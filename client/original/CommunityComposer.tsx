@@ -6,7 +6,7 @@ import {
 } from '@shared/community';
 import type { Game } from '@shared/types';
 import { CommunityGamePicker } from './CommunityGamePicker';
-import { communityCopy, type CommunityLanguage } from './communityCopy';
+import { useCommunityCopy, type CommunityLanguage } from './communityCopy';
 
 type DraftImage = { file: File; url: string };
 
@@ -18,7 +18,7 @@ export function CommunityComposer({ open, onClose, games, initialGame, language,
   language: CommunityLanguage;
   onPublish: (clientId: string, content: string, gameId: string | null, images: File[]) => Promise<void>;
 }) {
-  const copy = communityCopy[language];
+  const copy = useCommunityCopy(language);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const urls = useRef(new Set<string>());
   const [category, setCategory] = useState<Game | null>(null);

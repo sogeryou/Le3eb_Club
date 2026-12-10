@@ -1,6 +1,8 @@
+import { useSourceCopy } from '../i18n/sourceCopy';
 import { CommunityImage } from './CommunityImage';
 
 export const PostImageGrid = ({ images, postId }: { images: string[], postId?: string }) => {
+  const localizeStatic = useSourceCopy();
   if (!images || images.length === 0) return null;
 
   if (images.length === 1) {
@@ -8,7 +10,7 @@ export const PostImageGrid = ({ images, postId }: { images: string[], postId?: s
       <div className="rounded-2xl sm:rounded-3xl overflow-hidden border border-white/5 bg-white/5">
         <CommunityImage
           src={images[0]}
-          alt="Post content"
+          alt={localizeStatic("Post content")}
           className="w-full max-h-[70vh] object-contain bg-black/20"
           referrerPolicy="no-referrer"
         />

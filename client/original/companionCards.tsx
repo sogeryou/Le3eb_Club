@@ -78,7 +78,7 @@ export const EPalCard: React.FC<{
           <span className="text-sm">{epal.price}</span>
           <CoinIcon />
         </div>
-        <span className="text-[9px] text-gray-500 font-bold uppercase tracking-tighter mt-0.5"><SourceLabel text="per hour" /></span>
+        <span className="text-[9px] text-gray-500 font-bold uppercase tracking-tighter mt-0.5"><SourceLabel text={"per hour"} /></span>
       </div>
 
       <button
