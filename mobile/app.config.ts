@@ -1,5 +1,5 @@
 import type { ExpoConfig } from 'expo/config';
-import { resolveApiOrigin } from './src/lib/config';
+import { resolveApiOrigin } from './src/lib/config.ts';
 
 const release = process.env.NODE_ENV === 'production' || process.env.EAS_BUILD_PROFILE === 'production';
 // Fail the build before a release can contain an implicit simulator/LAN endpoint.

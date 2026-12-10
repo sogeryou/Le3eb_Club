@@ -45,7 +45,7 @@ Docs: https://docs.expo.dev/eas/index.md
 
 ## Expo project
 
-- Project: mobile
+- Project: @le3eb/mobile
 - State: run `npx @expo/agent-cli status` for the SDK version, the native directories, whether Expo Go can run the project, and whether `expo-dev-client` is installed. This file does not state them, because an install, a pull or a branch switch changes them.
 
 ## Commands
@@ -95,7 +95,7 @@ For Expo or EAS work, start with the `expo-overview` skill when it is available 
 <!-- BEGIN EXPO PACKAGE SKILLS -->
 ## Package skills
 
-Package skills could not be inspected.
+No package skills are available.
 
 Run `npx @expo/agent-cli skills:sync` after changing dependencies to refresh this index. Run `npx @expo/agent-cli skills:list` to see available package skills.
 <!-- END EXPO PACKAGE SKILLS -->
