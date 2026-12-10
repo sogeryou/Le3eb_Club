@@ -109,6 +109,7 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
     }
     if (verificationLocks.has(order.id) || verificationLocks.has(transactionId)) return sendError(res, 409, 'RECHARGE_VERIFICATION_BUSY', 'Verification already in progress');
     verificationLocks.add(order.id);
+    ctx.activeFinancialUsers.add(order.userId);
     verificationLocks.add(transactionId);
     try {
 
@@ -156,6 +157,7 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
       res.json({ status: 'FAILED' });
     }
     } finally {
+      ctx.activeFinancialUsers.delete(order.userId);
       verificationLocks.delete(order.id);
       verificationLocks.delete(transactionId);
     }

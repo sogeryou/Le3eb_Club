@@ -28,9 +28,9 @@ export async function seedLocal(target: string, env: NodeJS.ProcessEnv, confirme
   const passwordHash = await hashPassword(LOCAL_SEED_PASSWORD);
   const now = Date.now();
   state.users = LOCAL_SEED_ACCOUNTS.map(account => {
-    if (account.role !== 'ADMIN') return { ...account, passwordHash, createdAt: now };
+    if (account.role !== 'ADMIN') return { ...account, passwordHash, createdAt: now, nationality: "SA", region: "ar" as const };
     const adminRoleTemplate = 'adminRoleTemplate' in account ? account.adminRoleTemplate : 'SUPER_ADMIN' as const;
-    return { ...account, passwordHash, createdAt: now, adminRoleTemplate, permissions: [...ROLE_TEMPLATES[adminRoleTemplate]] };
+    return { ...account, passwordHash, createdAt: now, nationality: "SA", region: "ar" as const, adminRoleTemplate, permissions: [...ROLE_TEMPLATES[adminRoleTemplate]] };
   });
   for (const account of state.users) {
     state.wallets[account.id] = { userId: account.id, balance: 0, lastUpdated: now };
@@ -38,6 +38,7 @@ export async function seedLocal(target: string, env: NodeJS.ProcessEnv, confirme
   }
   state.companions = ['pubg', 'fc', 'freefire'].map((id, index) => ({
     id: `local_cp_${id}`, userId: LOCAL_SEED_ACCOUNTS[index + 3].id,
+    region: "ar", serviceLanguage: "ar",
     gameName: GAME_CATALOG.find(game => game.id === id)!.name,
     intro: '[LOCAL DEVELOPMENT DATA] Not a live companion listing.',
     hourlyRate: 7, status: 'APPROVED', availability: 'ONLINE', createdAt: now, updatedAt: now,

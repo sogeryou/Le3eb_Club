@@ -19,6 +19,8 @@ export type SendError = (
 ) => unknown;
 
 export type AppContext = {
+  regionRequests: NonNullable<PersistedState["regionRequests"]>;
+  activeFinancialUsers: Set<string>;
   social: SocialState;
   rechargePackages: RechargePackage[];
   rechargeOrders: PersistedState['rechargeOrders'];

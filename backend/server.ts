@@ -454,6 +454,8 @@ async function startServer() {
   };
 
   const appContext: AppContext = {
+    regionRequests: state.regionRequests!,
+    activeFinancialUsers: new Set<string>(),
     social: createSocialState(state, persistState),
     conversations: state.conversations,
     rechargePackages: RECHARGE_PACKAGES,

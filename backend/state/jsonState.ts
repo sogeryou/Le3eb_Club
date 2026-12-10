@@ -18,7 +18,7 @@ export const DATA_DIR = process.env.STORAGE_DATA_DIR
   ? path.resolve(process.env.STORAGE_DATA_DIR)
   : path.join(__dirname, '..', 'data');
 export const DATA_FILE = path.join(DATA_DIR, 'storage.json');
-export const STORAGE_SCHEMA_VERSION = 12;
+export const STORAGE_SCHEMA_VERSION = 13;
 
 export const legacyHashPassword = (password: string, salt = crypto.randomBytes(16).toString('hex')) => {
   const digest = crypto.scryptSync(password, salt, 64).toString('hex');
@@ -42,6 +42,7 @@ export const normalizeUserPassword = (user: UserEntity) => {
 
 export const defaultState = (): PersistedState => ({
   schemaVersion: STORAGE_SCHEMA_VERSION,
+  regionRequests: [],
   homeBanners: [],
   communityPosts: [],
   relationships: [],
@@ -69,6 +70,7 @@ export const defaultState = (): PersistedState => ({
 });
 
 export const sanitizePersistedState = (s: PersistedState) => {
+  if (!Array.isArray(s.regionRequests)) s.regionRequests = [];
   if (!Array.isArray(s.communityPosts)) s.communityPosts = [];
   if (!Array.isArray(s.relationships)) s.relationships = [];
   if (!Array.isArray(s.socialNotifications)) s.socialNotifications = [];
@@ -257,6 +259,13 @@ export const migrateState = (raw: unknown, isProduction = process.env.NODE_ENV =
       }
     }
     merged.schemaVersion = 12;
+  }
+
+  if (merged.schemaVersion < 13) {
+    for (const user of merged.users) {
+      if (user.role === "ADMIN" && user.adminRoleTemplate === "SUPER_ADMIN") user.permissions = [...new Set<AdminPermission>([...(user.permissions ?? []), "REGION_REVIEW"])];
+    }
+    merged.schemaVersion = 13;
   }
 
   if (!isProduction && (!Array.isArray(merged.users) || merged.users.length === 0)) {
