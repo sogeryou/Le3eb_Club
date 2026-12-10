@@ -3,6 +3,7 @@
 export type LegalSection = { heading: string; body: Array<string | string[]> };
 export type LegalLanguage = 'en' | 'zh-CN' | 'ar' | 'tr';
 
+// Replaceable display name; this does not assert incorporation in Singapore.
 export const LEGAL_OPERATOR = 'Laeeb';
 export const LEGAL_CONTACT_EMAIL = 'support@le3eb.club';
 
@@ -34,7 +35,7 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
         ],
         'Information created when you use Le3eb:',
         [
-          'Purchases and orders: coin purchases, orders, coin balance and transaction history. Payment card details are handled by the app store; we do not receive them.',
+          'Purchases and orders: coin purchases, orders, coin balance and transaction history. If you buy through an app store, that store handles your payment card details under its privacy policy.',
           'Device and usage information: device identifier, app version, language setting, log data, and crash or error reports.',
         ],
         'Information from Google sign-in: if you choose to sign in with Google, Google shares your email address and an account identifier with us. We never receive your Google password.',
@@ -60,12 +61,12 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
         ],
       ] },
       { heading: 'How long we keep information', body: [
-        'We keep your information for as long as your account is active. When you delete your account, we delete or anonymize your personal information within a reasonable period, except for information we must keep to meet legal, tax or accounting obligations, to resolve disputes, or to prevent fraud (for example, transaction records). Backup copies are removed as backups expire on a regular cycle.',
+        "After account closure, we delete account profile information within 30 days. Security and anti-fraud records are retained for 1 year, and transaction and financial records for 5 years. These exceptions do not mean we keep all profile information for those periods. Where the law requires specific records to be kept longer, we retain only the necessary records for the required period. The deletion and retention process must be operational before launch.",
       ] },
       { heading: 'Your rights and choices', body: [[
         'Access: you can view most of your information in the app, or ask us for a copy.',
         'Correction: you can edit your profile in the app, or ask us to correct information.',
-        `Deletion: you can ask us to delete your account and personal information by emailing ${E} from your registered email address.`,
+        `Deletion: account deletion in Settings is planned and must be available before launch; it is not available in this version. For now, request account closure and deletion by emailing ${E} from your registered email address. Email remains an alternative when the Settings option becomes available.`,
         'Depending on where you live, you may also have the right to object to or restrict certain processing, to data portability, to withdraw consent, and to complain to your local data protection authority.',
         'We will respond to your request within the time required by applicable law and may need to verify your identity first.',
       ]] },
@@ -105,9 +106,9 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
       ] },
       { heading: 'Coins and purchases', body: [[
         'Coins are virtual items used only within Le3eb. They are not money, have no cash value, and cannot be exchanged for cash, sold, or transferred outside Le3eb.',
-        'Coins are purchased through app stores at the prices shown at the time of purchase. Purchases are final once completed.',
-        'Refunds are handled by the app store you purchased from, under its refund rules, and as required by applicable law.',
-        'We may correct coin balances that result from errors, fraud, refunds or chargebacks. Unused coins may be lost if your account is closed for breaking these terms.',
+        'Where coin purchases are offered, the available purchase method and price are shown before confirmation. A reference to app-store purchases does not mean that this website currently offers app-store payment.',
+        'If you buy through an app store, refund requests follow the rules of that store and applicable law. No statement that a purchase is final removes a refund or other remedy required by law.',
+        'We may correct coin balances that result from errors, fraud, refunds or chargebacks. Any adjustment to unused coins must respect applicable law and your mandatory rights.',
         'Companion earnings shown in the app are subject to the companion rules shown in the app and may be withheld while fraud or a violation is investigated.',
       ]] },
       { heading: 'Prohibited conduct', body: [
@@ -129,10 +130,10 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
         `We may warn you, limit features, suspend or close your account if you break these terms, if we suspect fraud, or if required by law. Where appropriate we will tell you the reason. If you believe we made a mistake, contact ${E}. You may stop using Le3eb at any time and ask us to delete your account.`,
       ] },
       { heading: 'Disclaimers and limitation of liability', body: [
-        'Le3eb is provided "as is" and "as available". We do not guarantee that it will always be available or error-free, and we are not responsible for the conduct of users or companions. To the extent permitted by law, we are not liable for indirect or consequential losses, and our total liability to you is limited to the amount you paid us in the 12 months before the claim. Nothing in these terms limits any liability that cannot be limited under applicable law, or your mandatory consumer rights.',
+        "Le3eb is provided \"as is\" and \"as available\"; uninterrupted or error-free service and game outcomes are not guaranteed. To the extent permitted by law, we exclude indirect or consequential losses and limit our total liability to the greater of the amount you spent on Le3eb in the one month before the claim and US$100. These exclusions and this cap do not apply to death or personal injury caused by our negligence, fraud or fraudulent misrepresentation, or any other liability that the law does not allow us to exclude or limit. Your mandatory consumer rights, including those under applicable local law, remain unaffected.",
       ] },
       { heading: 'Governing law and disputes', body: [
-        `These terms are governed by the laws of the place where ${O} is established, without regard to conflict-of-law rules. Mandatory consumer protection laws of your country of residence still apply. Before starting any formal claim, please contact us at ${E} so we can try to resolve the issue informally.`,
+        "These terms are governed by Singapore law. The courts of Singapore have jurisdiction over disputes, subject to any mandatory right you have to bring a claim before another competent court, including where you live. Your mandatory local consumer protections remain unaffected. You can contact us at support@le3eb.club to seek an informal resolution; this does not prevent you from exercising your legal rights.",
       ] },
       { heading: 'Changes to these terms', body: [
         'We may update these terms. If we make material changes, we will notify you in the app or by email before they take effect. If you continue to use Le3eb after the changes take effect, you accept the updated terms.',
@@ -158,7 +159,7 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
         ],
         '你使用 Le3eb 时产生的信息：',
         [
-          '购买与订单：金币购买、订单、金币余额和交易记录。支付卡信息由应用商店处理，我们不会获得。',
+          '购买与订单：金币购买、订单、金币余额和交易记录。如通过应用商店购买，支付卡信息由该商店按其隐私政策处理。',
           '设备与使用信息：设备标识、应用版本、语言设置、日志数据，以及崩溃或错误报告。',
         ],
         '来自 Google 登录的信息：如果你选择用 Google 登录，Google 会向我们提供你的邮箱地址和账号标识。我们不会获得你的 Google 密码。',
@@ -184,12 +185,12 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
         ],
       ] },
       { heading: '信息保存期限', body: [
-        '在你的账号有效期间，我们会保存你的信息。你删除账号后，我们会在合理期限内删除或匿名化你的个人信息；但为履行法律、税务或会计义务、处理争议或防范欺诈而必须保留的信息（例如交易记录）除外。备份副本会随备份定期过期而清除。',
+        "账号注销后，账号资料在 30 天内删除。安全与反欺诈记录保留 1 年，交易与财务记录保留 5 年。这些例外不表示所有账号资料都会按这些期限保留。如果法律要求特定记录保留更久，我们仅在法定期限内保留必要记录。删除和保留流程须在上线前落实。",
       ] },
       { heading: '你的权利与选择', body: [[
         '查看：你可以在应用中查看大部分信息，也可以向我们索取副本。',
         '更正：你可以在应用中编辑个人资料，也可以请我们更正信息。',
-        `删除：你可以用注册邮箱发送邮件至 ${E}，要求删除账号及个人信息。`,
+        `删除：计划在设置中提供注销账号入口，并须在上线前完成；该入口在当前版本尚不可用。目前请用注册邮箱发送邮件至 ${E} 申请注销账号和删除信息。设置入口可用后，邮件仍是备选途径。`,
         '根据你所在地的法律，你还可能有权反对或限制某些处理、要求数据可携、撤回同意，以及向当地数据保护机构投诉。',
         '我们会在适用法律要求的期限内答复，答复前可能需要核实你的身份。',
       ]] },
@@ -227,9 +228,9 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
       ] },
       { heading: '金币与充值', body: [[
         '金币是仅在 Le3eb 内使用的虚拟物品，不是货币，没有现金价值，不能兑换现金、出售或转移到 Le3eb 之外。',
-        '金币通过应用商店购买，价格以购买时显示为准。购买完成后不可撤销。',
-        '退款由你购买所用的应用商店按其退款规则处理，并遵守适用法律的要求。',
-        '因错误、欺诈、退款或拒付造成的金币余额，我们可以予以更正。如账号因违反本条款被关闭，未使用的金币可能作废。',
+        '如提供金币购买，确认前会显示可用购买方式和价格。提及应用商店购买不表示本网页当前提供应用商店付款渠道。',
+        '如通过应用商店购买，退款申请按相应商店规则和适用法律处理。任何购买不可撤销的表述均不能剥夺法律强制提供的退款或其他救济。',
+        '因错误、欺诈、退款或拒付造成的金币余额，我们可以予以更正。未使用金币的任何调整都必须遵守适用法律和你的强制性权利。',
         '应用中显示的陪玩收益适用应用内显示的陪玩规则；在调查欺诈或违规期间可能暂缓发放。',
       ]] },
       { heading: '禁止行为', body: [
@@ -251,10 +252,10 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
         `如你违反本条款、我们怀疑存在欺诈或法律要求，我们可以警告、限制功能、暂停或关闭你的账号，并在适当时告知原因。如认为处理有误，请联系 ${E}。你可以随时停止使用 Le3eb 并要求删除账号。`,
       ] },
       { heading: '免责与责任限制', body: [
-        'Le3eb 按“现状”和“现有”基础提供。我们不保证服务始终可用或没有错误，也不对用户或陪玩的行为负责。在法律允许的范围内，我们不对间接或附带损失承担责任，对你的全部责任以你在索赔前 12 个月内向我们支付的金额为限。本条款不限制依法不得限制的责任，也不影响你作为消费者的强制性权利。',
+        "Le3eb 按“现状”和“现有”基础提供；我们不保证服务不中断、没有错误或特定游戏结果。在法律允许的范围内，我们排除间接或后果性损失，并将对你的累计赔偿责任限制为索赔前一个月你在 Le3eb 的消费金额与 100 美元中的较高者。上述排除和上限不适用于因我们过失造成的死亡或人身伤害、欺诈或欺诈性失实陈述，以及任何法律不允许排除或限制的责任。你依法享有的强制性消费者权利，包括当地适用法律赋予的权利，不受影响。",
       ] },
       { heading: '法律适用与争议解决', body: [
-        `本条款适用 ${O} 设立地的法律，不适用其冲突法规则；你居住国的强制性消费者保护法律仍然适用。在提起正式索赔前，请先通过 ${E} 联系我们，以便尝试友好解决。`,
+        "本条款适用新加坡法律，争议由新加坡法院管辖，但不影响你依法享有的向其他有管辖权法院（包括你居住地的法院）提出请求的强制性权利。当地强制性消费者保护仍然适用。你可以通过 support@le3eb.club 联系我们尝试协商解决，这不妨碍你行使法律权利。",
       ] },
       { heading: '条款变更', body: [
         '我们可能更新本条款。如有重大变更，我们会在生效前通过应用内通知或邮件告知你。变更生效后继续使用 Le3eb，即表示你接受更新后的条款。',
@@ -280,7 +281,7 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
         ],
         'المعلومات الناتجة عن استخدامك Le3eb:',
         [
-          'المشتريات والطلبات: شراء العملات، والطلبات، ورصيد العملات، وسجل المعاملات. يتولى متجر التطبيقات معالجة بيانات بطاقة الدفع، ولا نتلقاها.',
+          'المشتريات والطلبات: شراء العملات، والطلبات، ورصيد العملات، وسجل المعاملات. إذا اشتريت عبر متجر تطبيقات، فإنه يعالج بيانات بطاقة الدفع وفق سياسة الخصوصية الخاصة به.',
           'معلومات الجهاز والاستخدام: معرّف الجهاز، وإصدار التطبيق، وإعداد اللغة، وبيانات السجلات، وتقارير الأعطال أو الأخطاء.',
         ],
         'المعلومات من تسجيل الدخول عبر Google: إذا اخترت تسجيل الدخول عبر Google، فإن Google تشارك معنا بريدك الإلكتروني ومعرّف الحساب. لا نتلقى كلمة مرور Google الخاصة بك أبداً.',
@@ -306,12 +307,12 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
         ],
       ] },
       { heading: 'مدة الاحتفاظ بالمعلومات', body: [
-        'نحتفظ بمعلوماتك طالما كان حسابك نشطاً. عند حذف حسابك، نحذف معلوماتك الشخصية أو نجعلها مجهولة الهوية خلال مدة معقولة، باستثناء المعلومات التي يلزمنا الاحتفاظ بها للوفاء بالتزامات قانونية أو ضريبية أو محاسبية، أو لحل النزاعات، أو لمنع الاحتيال (مثل سجلات المعاملات). وتُزال النسخ الاحتياطية عند انتهاء صلاحيتها ضمن دورة منتظمة.',
+        "بعد إغلاق الحساب، نحذف بيانات ملف الحساب خلال 30 يوماً. نحتفظ بسجلات الأمان ومكافحة الاحتيال لمدة سنة واحدة، وبسجلات المعاملات والسجلات المالية لمدة 5 سنوات. لا تعني هذه الاستثناءات الاحتفاظ بجميع بيانات الملف لهذه المدد. إذا ألزم القانون بالاحتفاظ بسجلات محددة مدة أطول، فنحتفظ فقط بالسجلات اللازمة للمدة المطلوبة. يجب أن تكون إجراءات الحذف والاحتفاظ جاهزة قبل الإطلاق.",
       ] },
       { heading: 'حقوقك وخياراتك', body: [[
         'الاطلاع: يمكنك عرض معظم معلوماتك في التطبيق أو طلب نسخة منها.',
         'التصحيح: يمكنك تعديل ملفك الشخصي في التطبيق أو طلب تصحيح معلوماتك.',
-        `الحذف: يمكنك طلب حذف حسابك ومعلوماتك الشخصية بمراسلة ${E} من بريدك الإلكتروني المسجل.`,
+        `الحذف: يُخطط لإتاحة حذف الحساب من الإعدادات، ويجب توفيره قبل الإطلاق؛ وهو غير متاح في هذا الإصدار. حالياً اطلب إغلاق حسابك وحذف معلوماتك بمراسلة ${E} من بريدك المسجل. ويبقى البريد بديلاً بعد إتاحة خيار الإعدادات.`,
         'بحسب مكان إقامتك، قد يحق لك أيضاً الاعتراض على بعض المعالجة أو تقييدها، وطلب نقل البيانات، وسحب الموافقة، وتقديم شكوى إلى سلطة حماية البيانات المحلية.',
         'سنرد على طلبك خلال المدة التي يحددها القانون المعمول به، وقد نحتاج أولاً إلى التحقق من هويتك.',
       ]] },
@@ -349,9 +350,9 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
       ] },
       { heading: 'العملات والشحن', body: [[
         'العملات عناصر افتراضية تُستخدم داخل Le3eb فقط. وهي ليست نقوداً، ولا قيمة نقدية لها، ولا يمكن استبدالها بالنقد أو بيعها أو نقلها خارج Le3eb.',
-        'تُشترى العملات عبر متاجر التطبيقات بالأسعار المعروضة وقت الشراء، وتُعد عمليات الشراء نهائية بعد إتمامها.',
-        'يتولى متجر التطبيقات الذي اشتريت منه معالجة طلبات الاسترداد وفق قواعده، وبما يقتضيه القانون المعمول به.',
-        'يجوز لنا تصحيح أرصدة العملات الناتجة عن أخطاء أو احتيال أو استرداد أو اعتراض على الدفع. وقد تُفقد العملات غير المستخدمة إذا أُغلق حسابك بسبب مخالفة هذه الشروط.',
+        'عند إتاحة شراء العملات، تُعرض طريقة الشراء المتاحة والسعر قبل التأكيد. ولا تعني الإشارة إلى مشتريات متجر التطبيقات أن هذا الموقع يوفر حالياً الدفع عبر المتجر.',
+        'إذا اشتريت عبر متجر تطبيقات، تخضع طلبات الاسترداد لقواعد ذلك المتجر والقانون المطبق. ولا يسقط أي وصف للشراء بأنه نهائي حقاً إلزامياً في الاسترداد أو أي وسيلة إنصاف أخرى.',
+        'يجوز لنا تصحيح أرصدة العملات الناتجة عن أخطاء أو احتيال أو استرداد أو اعتراض على الدفع. ويجب أن يحترم أي تعديل على العملات غير المستخدمة القانون المطبق وحقوقك الإلزامية.',
         'تخضع أرباح المرافقين الظاهرة في التطبيق لقواعد المرافقين المعروضة فيه، وقد يُعلّق صرفها أثناء التحقيق في احتيال أو مخالفة.',
       ]] },
       { heading: 'السلوك المحظور', body: [
@@ -373,10 +374,10 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
         `يجوز لنا توجيه تحذير، أو تقييد الميزات، أو تعليق حسابك أو إغلاقه إذا خالفت هذه الشروط، أو اشتبهنا في احتيال، أو اقتضى القانون ذلك، وسنبلغك بالسبب عند الاقتضاء. إذا رأيت أننا أخطأنا، فتواصل مع ${E}. ويمكنك التوقف عن استخدام Le3eb في أي وقت وطلب حذف حسابك.`,
       ] },
       { heading: 'إخلاء المسؤولية وحدودها', body: [
-        'يُقدَّم Le3eb "كما هو" و"حسب توافره". لا نضمن أن يكون متاحاً دائماً أو خالياً من الأخطاء، ولسنا مسؤولين عن سلوك المستخدمين أو المرافقين. وبالقدر الذي يسمح به القانون، لا نتحمل المسؤولية عن الخسائر غير المباشرة أو التبعية، وتقتصر مسؤوليتنا الإجمالية تجاهك على المبلغ الذي دفعته لنا خلال الأشهر الاثني عشر السابقة للمطالبة. ولا يحد أي شيء في هذه الشروط من مسؤولية لا يجوز تقييدها قانوناً أو من حقوقك الإلزامية كمستهلك.',
+        "يُقدَّم Le3eb \"كما هو\" و\"حسب توافره\"؛ ولا نضمن استمرارية الخدمة أو خلوها من الأخطاء أو نتائج معينة في الألعاب. بالقدر الذي يسمح به القانون، نستبعد الخسائر غير المباشرة أو التبعية، ونحدد مسؤوليتنا الإجمالية بالمبلغ الأعلى بين إنفاقك على Le3eb خلال الشهر الواحد السابق للمطالبة و100 دولار أمريكي. لا تسري هذه الاستثناءات أو هذا الحد على الوفاة أو الإصابة الشخصية الناجمة عن إهمالنا، أو الاحتيال أو التدليس، أو أي مسؤولية أخرى لا يسمح القانون باستبعادها أو تقييدها. ولا تتأثر حقوقك الإلزامية كمستهلك، بما فيها الحقوق بموجب القانون المحلي المطبق.",
       ] },
       { heading: 'القانون الواجب التطبيق وحل النزاعات', body: [
-        `تخضع هذه الشروط لقوانين المكان الذي تأسست فيه ${O}، دون اعتبار لقواعد تنازع القوانين، مع بقاء قوانين حماية المستهلك الإلزامية في بلد إقامتك سارية. وقبل رفع أي مطالبة رسمية، يُرجى التواصل معنا عبر ${E} لمحاولة حل المسألة ودياً.`,
+        "تخضع هذه الشروط لقوانين سنغافورة، وتختص محاكم سنغافورة بالنزاعات، مع مراعاة أي حق إلزامي لك في رفع دعوى أمام محكمة مختصة أخرى، بما فيها محاكم مكان إقامتك. تبقى الحماية المحلية الإلزامية للمستهلك سارية. يمكنك التواصل عبر support@le3eb.club لمحاولة حل ودي، دون أن يمنعك ذلك من ممارسة حقوقك القانونية.",
       ] },
       { heading: 'التغييرات على الشروط', body: [
         'قد نحدّث هذه الشروط. وإذا أجرينا تغييرات جوهرية، فسنبلغك داخل التطبيق أو بالبريد الإلكتروني قبل سريانها. ويُعد استمرارك في استخدام Le3eb بعد سريان التغييرات قبولاً للشروط المحدثة.',
@@ -402,7 +403,7 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
         ],
         'Le3eb\'i kullanırken oluşan bilgiler:',
         [
-          'Satın almalar ve siparişler: jeton satın alımları, siparişler, jeton bakiyesi ve işlem geçmişi. Kart bilgileri uygulama mağazası tarafından işlenir; bu bilgiler bize ulaşmaz.',
+          'Satın almalar ve siparişler: jeton satın alımları, siparişler, jeton bakiyesi ve işlem geçmişi. Bir uygulama mağazasından satın alırsanız kart bilgileriniz o mağazanın gizlilik politikasına göre işlenir.',
           'Cihaz ve kullanım bilgileri: cihaz tanımlayıcısı, uygulama sürümü, dil ayarı, kayıt verileri ve çökme veya hata raporları.',
         ],
         'Google ile girişten gelen bilgiler: Google ile giriş yapmayı seçerseniz Google, e-posta adresinizi ve bir hesap tanımlayıcısını bizimle paylaşır. Google parolanızı hiçbir zaman almayız.',
@@ -428,12 +429,12 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
         ],
       ] },
       { heading: 'Bilgileri ne kadar süre saklarız', body: [
-        'Hesabınız aktif olduğu sürece bilgilerinizi saklarız. Hesabınızı sildiğinizde kişisel bilgilerinizi makul bir süre içinde siler veya anonim hâle getiririz; yasal, vergisel veya muhasebesel yükümlülükleri yerine getirmek, uyuşmazlıkları çözmek ya da dolandırıcılığı önlemek için saklamamız gereken bilgiler (örneğin işlem kayıtları) bunun dışındadır. Yedek kopyalar, yedeklerin düzenli döngüde süresi doldukça silinir.',
+        "Hesap kapatıldıktan sonra hesap profili bilgilerini 30 gün içinde sileriz. Güvenlik ve dolandırıcılıkla mücadele kayıtları 1 yıl, işlem ve mali kayıtlar 5 yıl saklanır. Bu istisnalar tüm profil bilgilerinin bu süreler boyunca saklanacağı anlamına gelmez. Hukuk belirli kayıtların daha uzun tutulmasını gerektirirse yalnızca gerekli kayıtları zorunlu süre boyunca saklarız. Silme ve saklama sürecinin yayına alınmadan önce işler durumda olması gerekir.",
       ] },
       { heading: 'Haklarınız ve seçenekleriniz', body: [[
         'Erişim: Bilgilerinizin çoğunu uygulamada görebilir veya bizden bir kopyasını isteyebilirsiniz.',
         'Düzeltme: Profilinizi uygulamada düzenleyebilir veya bilgilerinizin düzeltilmesini isteyebilirsiniz.',
-        `Silme: Kayıtlı e-posta adresinizden ${E} adresine yazarak hesabınızın ve kişisel bilgilerinizin silinmesini isteyebilirsiniz.`,
+        `Silme: Ayarlar bölümünden hesap silme seçeneği planlanmaktadır ve yayından önce hazır olmalıdır; bu sürümde kullanılamaz. Şimdilik kayıtlı e-posta adresinizden ${E} adresine yazarak hesabınızın kapatılmasını ve bilgilerinizin silinmesini isteyin. Ayarlar seçeneği açıldığında e-posta alternatif yol olarak kalır.`,
         'Yaşadığınız yere bağlı olarak belirli işlemelere itiraz etme veya bunları kısıtlatma, veri taşınabilirliği, rızanızı geri çekme ve yerel veri koruma otoritesine şikâyette bulunma haklarınız da olabilir.',
         'Talebinizi yürürlükteki hukukun öngördüğü süre içinde yanıtlarız; öncesinde kimliğinizi doğrulamamız gerekebilir.',
       ]] },
@@ -471,9 +472,9 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
       ] },
       { heading: 'Jetonlar ve satın almalar', body: [[
         'Jetonlar yalnızca Le3eb içinde kullanılan sanal öğelerdir. Para değildir, nakit değeri yoktur; nakde çevrilemez, satılamaz veya Le3eb dışına aktarılamaz.',
-        'Jetonlar uygulama mağazaları üzerinden, satın alma anında gösterilen fiyatlarla satın alınır. Tamamlanan satın almalar kesindir.',
-        'İadeler, satın alma yaptığınız uygulama mağazası tarafından kendi iade kurallarına ve yürürlükteki hukuka göre yürütülür.',
-        'Hata, dolandırıcılık, iade veya ters ibrazdan kaynaklanan jeton bakiyelerini düzeltebiliriz. Hesabınız bu şartları ihlal ettiğiniz için kapatılırsa kullanılmamış jetonlarınız kaybolabilir.',
+        'Jeton satın alma sunulduğunda, kullanılabilen satın alma yöntemi ve fiyat onaydan önce gösterilir. Uygulama mağazası alımlarına yapılan atıf, bu web sitesinde şu anda mağaza ödemesi bulunduğu anlamına gelmez.',
+        'Bir uygulama mağazasından satın alırsanız iade talepleri o mağazanın kurallarına ve uygulanabilir hukuka tabidir. Satın alımın kesin olduğu yönündeki hiçbir ifade, hukukun zorunlu tuttuğu iade veya diğer çözüm haklarını ortadan kaldırmaz.',
+        'Hata, dolandırıcılık, iade veya ters ibrazdan kaynaklanan jeton bakiyelerini düzeltebiliriz. Kullanılmamış jetonlara ilişkin her düzeltme, uygulanabilir hukuka ve emredici haklarınıza uygun olmalıdır.',
         'Uygulamada gösterilen oyun arkadaşı kazançları, uygulamadaki oyun arkadaşı kurallarına tabidir ve dolandırıcılık ya da ihlal incelemesi sürerken bekletilebilir.',
       ]] },
       { heading: 'Yasak davranışlar', body: [
@@ -495,10 +496,10 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
         `Bu şartları ihlal etmeniz, dolandırıcılıktan şüphelenmemiz veya kanunen gerekmesi hâlinde sizi uyarabilir, özellikleri kısıtlayabilir, hesabınızı askıya alabilir veya kapatabiliriz; uygun olduğunda gerekçesini bildiririz. Hata yaptığımızı düşünüyorsanız ${E} adresine yazın. Le3eb'i istediğiniz zaman kullanmayı bırakabilir ve hesabınızın silinmesini isteyebilirsiniz.`,
       ] },
       { heading: 'Sorumluluk reddi ve sınırlandırılması', body: [
-        'Le3eb "olduğu gibi" ve "mevcut olduğu şekilde" sunulur. Her zaman erişilebilir veya hatasız olacağını garanti etmeyiz ve kullanıcıların ya da oyun arkadaşlarının davranışlarından sorumlu değiliz. Hukukun izin verdiği ölçüde dolaylı veya sonuç olarak ortaya çıkan zararlardan sorumlu olmayız ve size karşı toplam sorumluluğumuz, talepten önceki 12 ay içinde bize ödediğiniz tutarla sınırlıdır. Bu şartlardaki hiçbir hüküm, kanunen sınırlandırılamayan sorumlulukları veya tüketici olarak emredici haklarınızı sınırlamaz.',
+        "Le3eb \"olduğu gibi\" ve \"mevcut olduğu şekilde\" sunulur; kesintisiz veya hatasız hizmet ya da belirli oyun sonuçları garanti edilmez. Hukukun izin verdiği ölçüde dolaylı veya sonuç olarak ortaya çıkan zararları kapsam dışında tutarız ve toplam sorumluluğumuzu, talepten önceki bir ay içinde Le3eb üzerinde harcadığınız tutar ile 100 ABD doları tutarından yüksek olanıyla sınırlarız. Bu istisnalar ve üst sınır; ihmalimizden kaynaklanan ölüm veya bedensel yaralanma, dolandırıcılık veya hileli yanlış beyan ya da hukuken hariç tutulamayan veya sınırlandırılamayan diğer sorumluluklar için geçerli değildir. Uygulanabilir yerel hukuk kapsamındakiler dahil emredici tüketici haklarınız saklıdır.",
       ] },
       { heading: 'Uygulanacak hukuk ve uyuşmazlıklar', body: [
-        `Bu şartlar, kanunlar ihtilafı kuralları dikkate alınmaksızın ${O}'in kurulu olduğu yerin hukukuna tabidir. İkamet ettiğiniz ülkenin emredici tüketici koruma hükümleri saklıdır. Resmî bir talepte bulunmadan önce, sorunu dostane yoldan çözmeyi denemek için lütfen ${E} adresinden bize ulaşın.`,
+        "Bu şartlar Singapur hukukuna tabidir ve uyuşmazlıklarda Singapur mahkemeleri yetkilidir. Yaşadığınız yerdeki mahkemeler dahil başka bir yetkili mahkemeye başvurmaya ilişkin emredici haklarınız saklıdır. Yerel hukukun emredici tüketici korumaları geçerliliğini korur. Dostane çözüm aramak için support@le3eb.club adresine yazabilirsiniz; bu, yasal haklarınızı kullanmanızı engellemez.",
       ] },
       { heading: 'Şartlardaki değişiklikler', body: [
         'Bu şartları güncelleyebiliriz. Önemli değişikliklerde, yürürlüğe girmeden önce sizi uygulama içinde veya e-postayla bilgilendiririz. Değişiklikler yürürlüğe girdikten sonra Le3eb\'i kullanmaya devam etmeniz güncellenmiş şartları kabul ettiğiniz anlamına gelir.',

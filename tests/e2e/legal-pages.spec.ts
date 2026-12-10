@@ -13,16 +13,20 @@ const expected = {
 
 for (const kind of ['privacy', 'terms'] as const) {
   test(`/${kind} is public, refreshable and shows the operator, contact and launch-day wording in four languages`, async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
     await page.goto(app.origin + '/' + kind);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(17, 16, 26)');
     for (const [lang, copy] of Object.entries(expected)) {
       await page.getByRole('combobox').selectOption(lang);
-      if (lang === 'tr') await page.reload();
+      await page.reload();
       await expect(page.getByRole('combobox')).toHaveValue(lang);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(copy[kind]);
       await expect(page.locator('main')).toHaveAttribute('lang', lang);
       await expect(page.locator('html')).toHaveAttribute('dir', copy.dir);
+      await expect(page.locator('main')).toHaveAttribute('dir', copy.dir);
+      await expect(page.locator('main section')).toHaveCount(11);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
       await expect(page.locator('.legal-notice')).toBeVisible();
       await expect(page.locator('.legal-meta')).toContainText('Laeeb');
       await expect(page.getByRole('link', { name: 'support@le3eb.club' })).toHaveAttribute('href', 'mailto:support@le3eb.club');
@@ -30,6 +34,8 @@ for (const kind of ['privacy', 'terms'] as const) {
       const text = await page.locator('main').innerText();
       expect(text).not.toMatch(/待填|Redis|Sentry|\bS3\b|JSON/);
       if (lang !== 'zh-CN') expect(text.replace('简体中文', '')).not.toMatch(/[一-鿿]/);
+      const clauses = { en: ['30 days', '1 year', '5 years', 'not available in this version', 'one month', 'US$100', 'courts of Singapore'], 'zh-CN': ['30 天', '1 年', '5 年', '当前版本尚不可用', '一个月', '100 美元', '新加坡法院'], ar: ['30 يوماً', 'سنة واحدة', '5 سنوات', 'غير متاح في هذا الإصدار', 'الشهر الواحد', '100 دولار أمريكي', 'محاكم سنغافورة'], tr: ['30 gün', '1 yıl', '5 yıl', 'bu sürümde kullanılamaz', 'bir ay', '100 ABD doları', 'Singapur mahkemeleri'] }[lang as keyof typeof expected];
+      for (const clause of kind === 'privacy' ? clauses.slice(0, 4) : clauses.slice(4)) expect(text).toContain(clause);
       await page.screenshot({ path: `docs/acceptance/${kind}-${lang === 'zh-CN' ? 'zh' : lang}.png`, fullPage: true });
     }
   });

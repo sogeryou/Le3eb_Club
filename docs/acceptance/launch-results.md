@@ -22,3 +22,13 @@ Docker 命令不可用，因此没有 MinIO/Docker 本机验证。真实 R2 所�
 PR：https://github.com/sogeryou/Le3eb_Club/pull/40 。CI 结果在 PR checks 和本文件后续记录中核对。
 
 另用生产构建与白名单假配置/临时数据目录启动本地 NODE_ENV=production 服务，重复 GET /privacy 和 /terms 都是无认证 HTTP 200 HTML，CSP 包含精确的假 R2 HTTPS endpoint；未调用真实对象存储。截图与复现步骤见 launch.md。
+
+## 四语正文复审（以此轮结果为准）
+
+主人确认以 `0a5ceb5` 为基线，保留已授权主体/邮箱/可配置日期，不恢复旧占位模板；新增新加坡法律/法院、一个月消费与 US$100 较高赔偿上限及不可限责例外、30天/1年/5年保留政策、设置注销未就绪的上线依赖与当前邮件申请路径。只改法律文案及对应验收，未实现注销、退款或收益暂扣业务逻辑。
+
+指定失败复核：`pnpm exec playwright test tests/e2e/order-funding.spec.ts:95 tests/e2e/page-patrol.spec.ts:99 --workers=1` **3 passed（2.2m）**，含阿语订单/钱包、买家和陪玩巡检；未复现真实回归，未放松断言或改这些测试。
+
+最新法律页 E2E：**3 passed**，四语各11个隐私/条款章节、所有语言375宽度直接访问/刷新、RTL/LTR、无横向溢出、主人确认的保留/责任条款及注销状态；八张截图重新生成。法律内容单测验证法定例外、上限取较高值、无工程术语、四语篇章一致和日期行为；完整单元/回归/golden 26 文件、109 项通过，lint 通过（529 条既有警告，无错误），build 通过（既有大 chunk 提示）。
+
+官方依据、法律审定和注销上线依赖见 [launch.md](launch.md#四语正文复审主人最终决定)。不得据本文认为已经部署、实现自助注销或通过法律/Google 审批。
