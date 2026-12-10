@@ -11,7 +11,7 @@ COPY . .
 # Official launch day for the legal pages (YYYY-MM-DD); empty shows "takes effect on launch".
 ARG VITE_LEGAL_EFFECTIVE_DATE=
 ENV VITE_LEGAL_EFFECTIVE_DATE=$VITE_LEGAL_EFFECTIVE_DATE
-RUN corepack enable && pnpm run build && pnpm exec prisma generate
+RUN corepack enable && pnpm exec prisma generate && pnpm run build
 
 FROM node:22-alpine AS runner
 WORKDIR /app

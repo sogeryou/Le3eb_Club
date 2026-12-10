@@ -19,22 +19,24 @@ async function check(probe: Probe): Promise<boolean> {
 }
 
 export function createReadinessHandler({
-  isShuttingDown, checkCache, checkObjectStore,
+  isShuttingDown, checkCache, checkObjectStore, checkPostgres,
 }: {
   isShuttingDown: () => boolean;
   checkCache: Probe;
   checkObjectStore?: Probe;
+  checkPostgres?: Probe;
 }): RequestHandler {
   return async (_req, res) => {
     if (isShuttingDown()) {
       res.status(503).json({ ok: false, shuttingDown: true });
       return;
     }
-    const [redis, s3] = await Promise.all([
+    const [redis, s3, pg] = await Promise.all([
       check(checkCache),
       checkObjectStore ? check(checkObjectStore) : null,
+      checkPostgres ? check(checkPostgres) : false,
     ]);
-    const ok = redis && s3 !== false && !isShuttingDown();
-    res.status(ok ? 200 : 503).json({ ok, redis, s3, storage: 'json' });
+    const ok = redis && s3 !== false && (!checkPostgres || pg) && !isShuttingDown();
+    res.status(ok ? 200 : 503).json({ ok, redis, s3, pg, storage: 'json' });
   };
 }

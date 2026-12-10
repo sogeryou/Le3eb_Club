@@ -1,3 +1,5 @@
+import { BUSINESS_TOKEN_KEY } from '../../client/router/routes';
+import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
 import { test, expect } from '@playwright/test';
 import { isolatedApp } from '../helpers/isolatedApp';
 let app: Awaited<ReturnType<typeof isolatedApp>>;
@@ -48,4 +50,24 @@ test('welcome and OAuth email entry expose legal links without authentication', 
   await expect(page.getByRole('link', { name: 'Terms of Service' })).toHaveAttribute('href', '/terms');
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Privacy Policy' })).toBeVisible();
+});
+
+test('the extracted settings page opens the same public legal URLs', async ({ page }) => {
+  const seeded = await isolatedApp({ client: true });
+  try {
+    const response = await page.request.post(seeded.origin + '/api/auth/login', { data: { email: 'buyer1@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD } });
+    expect(response.ok()).toBe(true);
+    const { token } = await response.json();
+    await page.addInitScript(({ key, token }) => {
+      localStorage.setItem(key, token); localStorage.setItem('le3eb_locale', 'en');
+    }, { key: BUSINESS_TOKEN_KEY, token });
+    for (const [name, path] of [['Privacy Policy', '/privacy'], ['Terms of Service', '/terms']]) {
+      await page.goto(seeded.origin);
+      await page.getByRole('button', { name: 'Me', exact: true }).last().click();
+      await page.getByRole('button', { name: 'Settings', exact: true }).click();
+      await page.getByRole('button', { name, exact: true }).click();
+      await expect(page).toHaveURL(seeded.origin + path);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+    }
+  } finally { await seeded.stop(); }
 });

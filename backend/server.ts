@@ -61,6 +61,7 @@ import { registerConversationRoutes } from './routes/conversations.js';
 import { buildRechargePackages, moneyConfig, validatePackages } from './policy/moneyConfig.js';
 import { registerFinanceRoutes } from './routes/finance.js';
 import { registerUploadRoutes } from './routes/uploads.js';
+import { createPgProbe } from './storage/postgres.js';
 import { createOrderEnricher, registerAdminReportRoutes } from './routes/adminReports.js';
 import { registerAdminAccessRoutes } from './routes/adminAccess.js';
 import { registerAdminOperationsRoutes } from './routes/adminOperations.js';
@@ -70,6 +71,7 @@ const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
 async function startServer() {
   const env = loadEnv();
+  const pgProbe = createPgProbe(env.DATABASE_URL);
   const RECHARGE_PACKAGES = buildRechargePackages(moneyConfig);
   validatePackages(RECHARGE_PACKAGES, moneyConfig);
   await initSentry();
@@ -107,6 +109,7 @@ async function startServer() {
   app.get('/healthz', (_req, res) => res.json({ ok: true, t: Date.now() }));
   const hasObjectStoreSettings = Boolean(env.S3_BUCKET || env.S3_ACCESS_KEY_ID || env.S3_SECRET_ACCESS_KEY);
   app.get('/ready', createReadinessHandler({
+    checkPostgres: env.DATABASE_URL ? () => pgProbe.ping() : undefined,
     isShuttingDown: () => shuttingDown,
     checkCache: async () => (await getCache().ping()) === 'PONG',
     checkObjectStore: hasObjectStoreSettings
@@ -608,7 +611,8 @@ async function startServer() {
     clearInterval(snapshotTimer);
     logger.info({ signal }, 'shutdown_started');
     shuttingDown = true;
-    server.close(() => {
+    server.close(async () => {
+      await pgProbe.close();
       logger.info('shutdown_complete');
       process.exit(0);
     });
