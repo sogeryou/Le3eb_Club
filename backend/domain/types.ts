@@ -1,7 +1,7 @@
 import type { RelationshipEdge, StoredSocialNotification } from './social.js';
 import type { AdminBanner, bannerImageTypes } from '../../shared/homeBanners.js';
 import type { DisputeAttachmentMime } from '../../shared/disputeAttachments.js';
-import type { RechargeOrder, Wallet, WalletTransaction } from '../../shared/types.js';
+import type { Playlink, RechargeOrder, Wallet, WalletTransaction } from '../../shared/types.js';
 import type { DirectMessage } from '../../shared/directMessages.js';
 import type { MoneyPolicySnapshot } from '../../shared/money.js';
 import type { CouponGrant, CouponTemplate, DeviceBan, ExposureLog, SupportTicket } from '../routes/ops.js';
@@ -117,6 +117,8 @@ export type PersistedState = {
     phone?: string;
     country?: string;
     birthDate?: string;
+    profileBio?: string;
+    playlinks?: Playlink[];
     googleSubject?: string;
     emailVerifiedAt?: number;
     lastLoginAt?: number;

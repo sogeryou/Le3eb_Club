@@ -1,5 +1,5 @@
 import { apiUrl, readJsonResponse } from '@shared/apiClient';
-import type { CommunityReport, CommunityReportReason, RelationshipAction, RelationshipSnapshot, SocialNotification, SocialPerson } from '@shared/social';
+import type { CommunityReport, CommunityReportReason, RelationshipAction, RelationshipSnapshot, SocialNotification, ProfilePerson } from '@shared/social';
 
 async function request<T>(token: string, path: string, method = 'GET', body?: object) {
   const headers = new Headers({ Authorization: 'Bearer ' + token });
@@ -16,7 +16,7 @@ export const socialApi = {
   change: (token: string, userId: string, action: RelationshipAction) =>
     request<RelationshipSnapshot>(token, '/api/relationships', 'PUT', { userId, action }),
   person: (token: string, id: string) =>
-    request<SocialPerson & { followers: number; following: number }>(token, community + '/people/' + encodeURIComponent(id)),
+    request<ProfilePerson>(token, community + '/people/' + encodeURIComponent(id)),
   notifications: (token: string) => request<SocialNotification[]>(token, community + '/notifications'),
   markRead: (token: string, id?: string) => request<void>(token, community + '/notifications/read', 'PUT', id ? {id} : {}),
   reports: (token: string) => request<CommunityReport[]>(token, community + '/reports'),

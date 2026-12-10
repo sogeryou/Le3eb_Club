@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
-import type { Notification, Playlink, Post } from '@shared/types';
+import type { Notification, Post } from '@shared/types';
 import { useApp } from '../app/AppContext';
 import { useActiveSessionGuard } from './useActiveSessionGuard';
 import { safeAvatar } from '../app/companionDiscovery';
@@ -36,7 +36,7 @@ export function useOriginalBridge() {
   const userProfile = useMemo(() => ({
     avatarUrl: safeAvatar(app.authUser?.avatarUrl ?? null), name: app.authUser?.username ?? (app.locale === 'ar' ? 'زائر' : 'Guest'),
     gender: '', birthday: '', region: '', bio: app.myCompanion?.intro ?? '', email: app.authUser?.email ?? '', phone: '',
-    linkedAccounts: { Discord: false, Google: false, Facebook: false, Apple: false }, album: [] as string[],
+    linkedAccounts: { Discord: false, Google: false, Facebook: false, Apple: false },
   }), [app.authUser, app.myCompanion, app.locale]);
   const playerServices = app.myCompanion ? [{
     id: app.myCompanion.id, name: app.myCompanion.gameName, coverName: app.myCompanion.intro,
@@ -97,9 +97,9 @@ export function useOriginalBridge() {
     ...app, EPALS, moreEPals: EPALS.filter(row => !row.isLegend), legendEPals: EPALS.filter(row => row.isLegend), newEPals: EPALS.filter(row => newIds.has(row.id)),
     selectedLanguage: (app.locale === 'ar' ? 'Arabic' : 'English') as 'English' | 'Arabic',
     setSelectedLanguage: (language: 'English' | 'Arabic') => app.setLocale(language === 'Arabic' ? 'ar' : 'en'),
-    userProfile, setUserProfile: unavailable, userCoins: app.wallet?.balance ?? 0, userDiamonds: dashboard?.diamondWallet.balance ?? 0, cacheSize: '—',
+    userProfile, userCoins: app.wallet?.balance ?? 0, userDiamonds: dashboard?.diamondWallet.balance ?? 0, cacheSize: '—',
     playerServices, setPlayerServices: unavailable,
-    myPlaylinks: [] as Playlink[], setMyPlaylinks: unavailable, notifications: [] as Notification[], setNotifications: unavailable,
+    notifications: [] as Notification[], setNotifications: unavailable,
     playerRanking: null, getLevelBenefits: (..._args: unknown[]) => ({ priceRange: [0, Number.MAX_SAFE_INTEGER], exposure: 'Unavailable' }), getLevelConfig: () => null,
     setPlayerRanking: unavailable, processWeeklyUpdate: unavailable, handleExchangeDiamonds: unavailable, handleWithdrawDiamonds: unavailable,
     handleStartBind: unavailable, handleSendCode: unavailable, handleVerifyBind: unavailable, handleUnbind: unavailable,

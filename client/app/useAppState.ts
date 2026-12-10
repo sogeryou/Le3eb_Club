@@ -465,6 +465,9 @@ export function useAppState() {
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
   const [POSTS, setPosts] = useState<Post[]>([]);
   const [profilePosts, setProfilePosts] = useState<Post[]>([]);
+  const [profileReadState, setProfileReadState] = useState<'loading' | 'ready' | 'unavailable' | 'error'>('loading');
+  const [profileReadVersion, setProfileReadVersion] = useState(0);
+  const retryProfileRead = () => setProfileReadVersion(value => value + 1);
   const { relationships, relationshipStatus, retryRelationships, change: writeRelationship, busy: pendingRelations } = useRelationships(authToken);
   const [communityCommentFocus, setCommunityCommentFocus] = useState<string>();
   const [communityTab, setCommunityTab] = useState<'TRENDING' | 'LATEST' | 'FOLLOWING'>('TRENDING');
@@ -698,6 +701,7 @@ export function useAppState() {
       if (request !== detailRequest.current) return;
       setSelectedEPal(current => current?.id === detail.id ? {
         ...detail, followersCount: current.followersCount, followingCount: current.followingCount,
+        ...(current.playlinks ? { name: current.name, avatarUrl: current.avatarUrl, bio: current.bio, playlinks: current.playlinks } : {}),
       } : detail);
       setActiveServiceId(detail.services?.[0]?.id ?? null);
       setDetailStatus('ready');
@@ -715,7 +719,7 @@ export function useAppState() {
   const [selectedCoupon, setSelectedCoupon] = useState<Coupon | null>(null);
   const [showCouponModal, setShowCouponModal] = useState(false);
   const [showServiceTypeModal, setShowServiceTypeModal] = useState(false);
-  const [profileTab, setProfileTab] = useState<'Playlink' | 'Service' | 'Album' | 'Post'>('Service');
+  const [profileTab, setProfileTab] = useState<'Playlink' | 'Service' | 'Post'>('Service');
   const [selectedPlaylinkId, setSelectedPlaylinkId] = useState<string | null>(null);
   const [showPlaylinkModal, setShowPlaylinkModal] = useState(false);
   const [showUnfollowModal, setShowUnfollowModal] = useState(false);
@@ -824,7 +828,11 @@ export function useAppState() {
         ? toEPal(await businessApi.getCompanion(person.companionId, token))
         : relationshipProfile(person);
       if (authTokenRef.current !== token) return;
-      navigateTo('PROFILE', {...detail, userId: person.id, followersCount: String(person.followers), followingCount: String(person.following)}, {companionDetailLoaded: true});
+      navigateTo('PROFILE', {
+        ...detail, userId: person.id, name: person.name, avatarUrl: safeAvatar(person.avatarUrl),
+        bio: person.bio ?? detail.bio, playlinks: person.playlinks,
+        followersCount: String(person.followers), followingCount: String(person.following),
+      }, {companionDetailLoaded: true});
     } catch {
       if (authTokenRef.current === token) notify(locale === 'ar' ? 'هذا الحساب غير متاح.' : 'This account is unavailable.');
     }
@@ -836,14 +844,22 @@ export function useAppState() {
   useEffect(() => {
     if (currentView !== 'PROFILE' || !authToken || !profileUserId) return;
     let active = true;
+    setProfileReadState('loading');
     void socialApi.person(authToken, profileUserId).then(person => {
       if (!active || authTokenRef.current !== authToken) return;
       setSelectedEPal(current => current?.userId === person.id ? {
-        ...current, followersCount: String(person.followers), followingCount: String(person.following),
+        ...current, name: person.name, avatarUrl: safeAvatar(person.avatarUrl),
+        bio: person.bio ?? current.bio, playlinks: person.playlinks,
+        followersCount: String(person.followers), followingCount: String(person.following),
       } : current);
-    }).catch(() => {});
+      setProfileReadState('ready');
+    }).catch(error => {
+      if (active && authTokenRef.current === authToken) {
+        setProfileReadState(error instanceof ApiResponseError && error.message === 'RELATIONSHIP_UNAVAILABLE' ? 'unavailable' : 'error');
+      }
+    });
     return () => { active = false; };
-  }, [currentView, authToken, profileUserId, profileFollowed, followsMe]);
+  }, [currentView, authToken, profileUserId, profileFollowed, followsMe, profileReadVersion]);
 
   useEffect(() => {
     setProfilePosts([]);
@@ -932,6 +948,8 @@ export function useAppState() {
     if (view === 'PROFILE') {
       if (!data || (!options?.companionDetailLoaded && !EPALS.some(item => item.id === data.id))) return;
       setSelectedEPal(data);
+      setProfileReadState(data.playlinks ? 'ready' : 'loading');
+      setShowPlaylinkModal(false);
       setProfileTab(data.services?.length ? 'Service' : 'Post');
       if (options?.companionDetailLoaded) {
         detailRequest.current += 1;
@@ -1144,7 +1162,7 @@ export function useAppState() {
     contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch,
     fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults,
     copied, setCopied, followedEPals, followersOfMe, mutualFollowers, blockedUsers, profilesForContacts, blockedAccounts: relationships.blocked, relationshipStatus, retryRelationships,
-    relationProfile, openCommunityProfile, changeRelationship, pendingRelations, profilePosts, communityCommentFocus,
+    relationProfile, openCommunityProfile, changeRelationship, pendingRelations, profilePosts, profileReadState, retryProfileRead, communityCommentFocus,
     communityStatus, postStatus, setCommunityRefresh, setPostRefresh,
     publishCommunityPost, deleteCommunityPost, deleteCommunityComment, likeCommunityPost, likeCommunityComment, commentOnCommunityPost,
     filteredPosts, toggleFollow, confirmUnfollow, copyToClipboard, observer, lastElementRef, legendEPals,

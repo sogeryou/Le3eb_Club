@@ -1,3 +1,6 @@
+import { playlinkNicknameLimit, type PlaylinkFields } from '@shared/personalProfile';
+import { PersonalProfileEditor } from './PersonalProfileEditor';
+import { usePersonalProfile } from './usePersonalProfile';
 import { relationshipCopy } from '../lib/relationshipCopy';
 import { CommunityContentMenu } from './CommunityPostMenu';
 import { CommunityImage } from './CommunityImage';
@@ -12,7 +15,7 @@ import { MoneyPolicyNotice } from '../components/MoneyPolicyNotice';
 import { useMoneyPolicy } from '../hooks/useMoneyPolicy';
 import { OriginalOrders } from './OriginalOrders';
 
-import { OriginalAvatarUpload, DiscoveryState } from './SupportingPages';
+import { DiscoveryState } from './SupportingPages';
 import { businessApi } from '../services/businessApi';
 // Presentation extracted from supplied src/App.tsx. Original layout, not original business state.
 import { useOriginalBridge } from './useOriginalBridge';
@@ -1103,6 +1106,13 @@ const FeedbackView = ({
   );
 };
 
+function ProfileLoadState({ failed, retry }: { failed: boolean; retry: () => void }) {
+  return failed ? <p role="alert" className="px-4 py-8 text-sm">
+    <SourceLabel text="Could not load your profile." />{' '}
+    <button type="button" className="min-h-11 px-2 text-purple-300 underline" onClick={retry}><SourceLabel text="Retry" /></button>
+  </p> : <p role="status" className="px-4 py-8 text-sm text-gray-400"><SourceLabel text="Loading profile…" /></p>;
+}
+
 const ManagePlaylinksView = ({
   playlinks,
   onAdd,
@@ -1123,13 +1133,13 @@ const ManagePlaylinksView = ({
           <button onClick={onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
             <ArrowLeft className="w-6 h-6 text-white rtl:rotate-180" />
           </button>
-          <h2 className="text-xl font-bold text-white">Playlinks</h2>
+          <h2 className="text-xl font-bold text-white"><SourceLabel text="Playlinks" /></h2>
         </div>
         <button
           onClick={onAdd}
-          className="p-2 bg-purple-600 rounded-xl text-white active:scale-95 transition-all shadow-[0_0_15px_rgba(168,85,247,0.4)]"
+          className="min-h-11 min-w-11 grid place-items-center p-2 bg-purple-600 rounded-xl text-white active:scale-95 transition-all shadow-[0_0_15px_rgba(168,85,247,0.4)]"
         >
-          <Plus className="w-6 h-6" />
+          <Plus aria-hidden="true" className="w-6 h-6" /><span className="sr-only"><SourceLabel text="Add Playlink" /></span>
         </button>
       </div>
 
@@ -1140,14 +1150,13 @@ const ManagePlaylinksView = ({
               <Gamepad2 className="w-10 h-10 text-gray-700" />
             </div>
             <div className="space-y-1">
-              <p className="text-white font-bold">No Playlinks Found</p>
-              <p className="text-xs text-gray-500">Connect your game accounts to show your rank and stats.</p>
+              <p className="text-white font-bold"><SourceLabel text="No Playlinks Found" /></p>
             </div>
             <button
               onClick={onAdd}
               className="px-8 py-3 bg-white/5 border border-white/10 rounded-2xl text-xs font-black uppercase tracking-widest text-purple-400 hover:bg-white/10 transition-all"
             >
-              Add First Playlink
+              <SourceLabel text="Add First Playlink" />
             </button>
           </div>
         ) : (
@@ -1160,20 +1169,20 @@ const ManagePlaylinksView = ({
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-white font-bold text-sm truncate">{link.gameName}</p>
-                    <p className="text-purple-400 font-bold text-xs">{link.nickname}</p>
+                    <p className="truncate text-purple-400 font-bold text-xs"><bdi>{link.nickname}</bdi></p>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => onEdit(link.id)}
                       className="p-3 text-gray-600 hover:text-purple-400 hover:bg-purple-500/10 rounded-2xl transition-all active:scale-90"
                     >
-                      <Edit2 className="w-5 h-5" />
+                      <Edit2 aria-hidden="true" className="w-5 h-5" /><span className="sr-only"><SourceLabel text="Edit Playlink" /></span>
                     </button>
                     <button
                       onClick={() => onDelete(link.id)}
                       className="p-3 text-gray-600 hover:text-red-400 hover:bg-red-500/10 rounded-2xl transition-all active:scale-90"
                     >
-                      <Trash2 className="w-5 h-5" />
+                      <Trash2 aria-hidden="true" className="w-5 h-5" /><span className="sr-only"><SourceLabel text="Delete Playlink" /></span>
                     </button>
                   </div>
                 </div>
@@ -1188,12 +1197,14 @@ const ManagePlaylinksView = ({
 
 const AddPlaylinkView = ({
   games,
+  busy,
   onSave,
   onBack,
   initialData
 }: {
   games: Game[],
-  onSave: (link: Partial<Playlink> & { screenshot?: string }) => void,
+  busy: boolean,
+  onSave: (gameId: string, link: PlaylinkFields) => Promise<void>,
   onBack: () => void,
   initialData?: Playlink
 }) => {
@@ -1207,8 +1218,7 @@ const AddPlaylinkView = ({
     server: initialData?.server || '',
     rank: initialData?.rank || '',
     role: initialData?.role || '',
-    style: initialData?.style || '',
-    screenshot: null as string | null
+    style: initialData?.style || ''
   });
 
   const formOptions = {
@@ -1224,18 +1234,18 @@ const AddPlaylinkView = ({
     setStep('DETAILS');
   };
 
-    const handleSave = () => {
-    if (!selectedGame || !form.nickname || !form.platform || !form.server || !form.rank) return;
-    onSave({
-      gameName: selectedGame.name,
-      posterUrl: selectedGame.imageUrl,
-      nickname: form.nickname,
-      rank: form.rank,
-      platform: form.platform as any,
-      server: form.server,
-      role: form.role,
-      style: form.style,
-      screenshot: form.screenshot || undefined
+  const canSave = Boolean(selectedGame && form.nickname.trim() && !busy);
+
+  const handleSave = () => {
+    if (!selectedGame || !canSave) return;
+    const { nickname, platform, server, rank, role, style } = form;
+    void onSave(selectedGame.id, {
+      nickname,
+      platform: platform ? platform as Playlink['platform'] : undefined,
+      server: selectedGame.hasServer && server ? server : undefined,
+      rank: selectedGame.hasRank && rank ? rank : undefined,
+      role: selectedGame.hasMain && role ? role : undefined,
+      style: style || undefined,
     });
   };
 
@@ -1243,16 +1253,17 @@ const AddPlaylinkView = ({
     <div className="flex flex-col min-h-screen bg-[#0a0514] pb-24">
       <div className="p-4 flex items-center justify-between border-b border-white/5 sticky top-0 bg-[#0a0514]/80 backdrop-blur-md z-30">
         <div className="flex items-center gap-4">
-          <button onClick={(step === 'DETAILS' && !initialData) ? () => setStep('GAME') : onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
+          <button disabled={busy} onClick={(step === 'DETAILS' && !initialData) ? () => setStep('GAME') : onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
             <ArrowLeft className="w-6 h-6 text-white rtl:rotate-180" />
           </button>
-          <h2 className="text-xl font-bold text-white">{step === 'GAME' ? 'Select Game' : 'Playlink Details'}</h2>
+          <h2 className="text-xl font-bold text-white"><SourceLabel text={step === 'GAME' ? 'Select Game' : 'Playlink Details'} /></h2>
         </div>
       </div>
 
       <div className="p-6">
         {step === 'GAME' ? (
           <div className="grid grid-cols-2 gap-4">
+            {!games.length && <p className="col-span-2 py-6 text-center text-gray-400"><SourceLabel text="All games already have a Playlink." /></p>}
             {games.map(game => (
               <button
                 key={game.id}
@@ -1270,106 +1281,89 @@ const AddPlaylinkView = ({
           <div className="space-y-6">
             <div className="space-y-4">
               <div className="space-y-2">
-                <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2">Game Nickname/ID (Required)</label>
+                <label htmlFor="playlink-nickname" className="text-xs font-semibold text-gray-400"><SourceLabel text="Game Nickname/ID (Required)" /></label>
                 <input
                   type="text"
+                  disabled={busy}
+                  id="playlink-nickname"
+                  dir="auto"
+                  maxLength={playlinkNicknameLimit}
                   value={form.nickname}
-                  placeholder="e.g. PlayerOne#1234"
                   onChange={(e) => setForm(prev => ({ ...prev, nickname: e.target.value }))}
                   className="w-full p-4 bg-white/5 border border-white/10 rounded-2xl text-white font-bold outline-none focus:border-purple-500/50 transition-all"
                 />
               </div>
 
-              <div className="space-y-2">
-                <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2">Current Ranking</label>
+              {selectedGame?.hasRank && <div className="space-y-2">
+                <label htmlFor="playlink-rank" className="text-xs font-semibold text-gray-400"><SourceLabel text="Current Ranking" /></label>
                 <select
-                  value={form.rank}
+                    disabled={busy}
+                  id="playlink-rank" value={form.rank}
                   onChange={(e) => setForm(prev => ({ ...prev, rank: e.target.value }))}
                   className="w-full p-4 bg-white/5 border border-white/10 rounded-2xl text-white font-bold appearance-none outline-none focus:border-purple-500/50"
                 >
-                  <option value="">Select Ranking</option>
-                  {formOptions.ranks.map(r => <option key={r} value={r}>{r}</option>)}
+                  <option value=""><SourceLabel text="Select Ranking" /></option>
+                  {formOptions.ranks.map(r => <option key={r} value={r}><SourceLabel text={r} /></option>)}
                 </select>
-              </div>
+              </div>}
 
               <div className="grid grid-cols-1 gap-4">
                 {/* Platform */}
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text="Platform" /></label>
+                  <label htmlFor="playlink-platform" className="text-xs font-semibold text-gray-400"><SourceLabel text="Platform" /></label>
                   <select
-                    value={form.platform}
+                    disabled={busy}
+                    id="playlink-platform" value={form.platform}
                     onChange={(e) => setForm(prev => ({ ...prev, platform: e.target.value }))}
                     className="w-full p-4 bg-white/5 border border-white/10 rounded-2xl text-white font-bold appearance-none outline-none focus:border-purple-500/50"
                   >
-                    <option value="">Select Platform</option>
-                    {formOptions.platforms.map(p => <option key={p} value={p}>{p}</option>)}
+                    <option value=""><SourceLabel text="Select Platform" /></option>
+                    {formOptions.platforms.map(p => <option key={p} value={p}><SourceLabel text={p} /></option>)}
                   </select>
                 </div>
 
                 {/* Server */}
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text="Server" /></label>
+                {selectedGame?.hasServer && <div className="space-y-2">
+                  <label htmlFor="playlink-server" className="text-xs font-semibold text-gray-400"><SourceLabel text="Server" /></label>
                   <select
-                    value={form.server}
+                    disabled={busy}
+                    id="playlink-server" value={form.server}
                     onChange={(e) => setForm(prev => ({ ...prev, server: e.target.value }))}
                     className="w-full p-4 bg-white/5 border border-white/10 rounded-2xl text-white font-bold appearance-none outline-none focus:border-purple-500/50"
                   >
                     <option value=""><SourceLabel text="Select Server" /></option>
-                    {formOptions.servers.map(s => <option key={s} value={s}>{s}</option>)}
+                    {formOptions.servers.map(s => <option key={s} value={s}><SourceLabel text={s} /></option>)}
                   </select>
-                </div>
+                </div>}
 
                 <div className="grid grid-cols-2 gap-4">
-                   <div className="space-y-2">
-                      <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2">Position/Role</label>
+                   {selectedGame?.hasMain && <div className="space-y-2">
+                      <label htmlFor="playlink-role" className="text-xs font-semibold text-gray-400"><SourceLabel text="Position/Role" /></label>
                       <select
-                        value={form.role}
+                    disabled={busy}
+                        id="playlink-role" value={form.role}
                         onChange={(e) => setForm(prev => ({ ...prev, role: e.target.value }))}
                         className="w-full p-4 bg-white/5 border border-white/10 rounded-2xl text-white font-bold appearance-none outline-none focus:border-purple-500/50"
                       >
-                        <option value="">Select Role</option>
-                        {formOptions.positions.map(p => <option key={p} value={p}>{p}</option>)}
+                        <option value=""><SourceLabel text="Select Role" /></option>
+                        {formOptions.positions.map(p => <option key={p} value={p}><SourceLabel text={p} /></option>)}
                       </select>
-                   </div>
+                   </div>}
                    <div className="space-y-2">
-                      <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2">Play Style</label>
+                      <label htmlFor="playlink-style" className="text-xs font-semibold text-gray-400"><SourceLabel text="Play Style" /></label>
                       <select
-                        value={form.style}
+                    disabled={busy}
+                        id="playlink-style" value={form.style}
                         onChange={(e) => setForm(prev => ({ ...prev, style: e.target.value }))}
                         className="w-full p-4 bg-white/5 border border-white/10 rounded-2xl text-white font-bold appearance-none outline-none focus:border-purple-500/50"
                       >
-                        <option value="">Select Style</option>
-                        {formOptions.styles.map(p => <option key={p} value={p}>{p}</option>)}
+                        <option value=""><SourceLabel text="Select Style" /></option>
+                        {formOptions.styles.map(p => <option key={p} value={p}><SourceLabel text={p} /></option>)}
                       </select>
                    </div>
                 </div>
               </div>
 
-              {/* Screenshot Upload */}
-              <div className="space-y-2">
-                <label className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2">Verification Screenshot</label>
-                <div className="flex gap-4">
-                   {form.screenshot ? (
-                     <div className="relative flex-1 aspect-video rounded-2xl overflow-hidden border border-white/20 group">
-                       <ResilientImage src={form.screenshot} className="w-full h-full object-cover" />
-                       <button
-                         onClick={() => setForm(prev => ({ ...prev, screenshot: null }))}
-                         className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white"
-                       >
-                         <X className="w-6 h-6" />
-                       </button>
-                     </div>
-                   ) : (
-                     <button
-                       onClick={() => setForm(prev => ({ ...prev, screenshot: '/default-cover.svg' }))}
-                       className="flex-1 aspect-video rounded-2xl border-2 border-dashed border-white/10 bg-white/5 flex flex-col items-center justify-center gap-2 text-gray-500 hover:border-purple-500/50 hover:text-purple-400 transition-all active:scale-95 group"
-                     >
-                        <Camera className="w-6 h-6 group-hover:scale-110 transition-transform" />
-                        <span className="text-[8px] font-black uppercase tracking-widest">Upload Screen</span>
-                     </button>
-                   )}
-                </div>
-              </div>
             </div>
           </div>
         )}
@@ -1377,26 +1371,20 @@ const AddPlaylinkView = ({
 
       <div className="fixed bottom-0 left-0 right-0 p-6 bg-gradient-to-t from-[#0a0514] via-[#0a0514] to-transparent z-40">
           <button
-          disabled={step === 'GAME' || !form.nickname || !form.platform || !form.server || !form.rank}
+          disabled={!canSave}
           onClick={handleSave}
           className={`w-full py-4 rounded-2xl font-black uppercase tracking-widest text-sm transition-all shadow-[0_0_20px_rgba(168,85,247,0.3)] flex items-center justify-center gap-2 ${
-            step === 'GAME' || !form.nickname || !form.platform || !form.server || !form.rank
+            !canSave
               ? 'bg-white/5 text-gray-600 border border-white/5 cursor-not-allowed shadow-none'
               : 'bg-purple-600 text-white hover:brightness-110'
           }`}
         >
-          <Send className="w-4 h-4" /><SourceLabel text="Save" /></button>
+          <Send className="w-4 h-4" /><SourceLabel text={busy ? 'Saving…' : 'Save'} /></button>
       </div>
 
     </div>
   );
 };
-
-const COUNTRIES = [
-  'North America', 'Europe', 'Asia', 'South America', 'Africa', 'Oceania',
-  'United States', 'Canada', 'United Kingdom', 'Germany', 'France', 'Japan',
-  'South Korea', 'China', 'Singapore', 'Australia', 'Brazil', 'Mexico'
-];
 
 const SettingsSubPage: React.FC<{
   title: string;
@@ -1475,7 +1463,6 @@ const LANGUAGES_DATA = {
     coins: 'Coins',
     profile: 'Profile',
     editProfile: 'Edit Profile',
-    album: 'Album',
     post: 'Post',
     service: 'Service',
     followed: 'Followed',
@@ -1542,7 +1529,6 @@ const LANGUAGES_DATA = {
     coins: 'عملات',
     profile: 'الملف الشخصي',
     editProfile: 'تعديل الملف الشخصي',
-    album: 'الألبوم',
     post: 'منشور',
     service: 'خدمة',
     followed: 'تمت متابعته',
@@ -1581,7 +1567,12 @@ function CommunityPostMeta({ timestamp, gameName, editedAt, language }: {
 }
 
 export default function OriginalPresentation() {
- const { pageDirection, authUser, authToken, isAuthenticated, openAuthModal, handleLogout, myCompanion, toastMessage, currentView, wallet, transactions, rechargePackages, isRecharging, isRecording, setIsRecording, recordingTime, setRecordingTime, cacheSize, setCacheSize, handleRecharge, selectedCategory, setSelectedCategory, searchQuery, selectedGame, setSelectedGame, selectedServiceCategory, setSelectedServiceCategory, applicationDetails, setApplicationDetails, selectedEPal, selectedPost, showGiftPanel, setShowGiftPanel, selectedGiftId, setSelectedGiftId, giftQuantity, setGiftQuantity, showQuantitySelector, setShowQuantitySelector, userDiamonds, withdrawAmount, setWithdrawAmount, userRole, playerApplicationStatus, setPlayerApplicationStatus, playerApplicationStep, setPlayerApplicationStep, playerApplicationData, setPlayerApplicationData, applyGameSearchQuery, setApplyGameSearchQuery, showApplySelectionModal, setShowApplySelectionModal, showGameSelectorModal, setShowGameSelectorModal, favorites, playingEPalId, activeServiceId, setActiveServiceId, selectedVariant, setSelectedVariant, orderQuantity, setOrderQuantity, availableCoupons, selectedCoupon, setSelectedCoupon, showCouponModal, setShowCouponModal, showServiceTypeModal, setShowServiceTypeModal, profileTab, setProfileTab, selectedPlaylinkId, setSelectedPlaylinkId, showPlaylinkModal, setShowPlaylinkModal, showUnfollowModal, setShowUnfollowModal, epalToUnfollow, showServiceDetails, setShowServiceDetails, reviewSortOrder, setReviewSortOrder, selectedReviewTag, setSelectedReviewTag, selectedRatingFilter, setSelectedRatingFilter, showReviewFilterModal, setShowReviewFilterModal, imTab, setImTab, imSearchQuery, selectedApplyGameCategory, setSelectedApplyGameCategory, epalSortBy, setEpalSortBy, epalFilters, setEpalFilters, showEpalFilterModal, setShowEpalFilterModal, showRankSelectorModal, setShowRankSelectorModal, showServerSelectorModal, setShowServerSelectorModal, showPlatformSelectorModal, setShowPlatformSelectorModal, chatSessions, imOrders, setImOrders, showOngoingOrderWarning, setShowOngoingOrderWarning, currentMessages, setCurrentMessages, messageInput, setMessageInput, selectedOrder, setSelectedOrder, showOrderDetailModal, setShowOrderDetailModal, showImServiceCards, setShowImServiceCards, showReviewModal, setShowReviewModal, reviewRating, setReviewRating, reviewTags, setReviewTags, reviewFeedback, setReviewFeedback, orderTab, setOrderTab, userStatus, setUserStatus, showStatusModal, setShowStatusModal, viewHistory, contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch, fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults, copied, followedEPals, followersOfMe, mutualFollowers, filteredPosts, communityStatus, postStatus, setCommunityRefresh, setPostRefresh, publishCommunityPost, likeCommunityPost, likeCommunityComment, commentOnCommunityPost, toggleFollow, confirmUnfollow, copyToClipboard, legendEPals, navigateTo, handleBack, toggleFavorite, handlePlayToggle, groupedGames, EPALS, GAMES, POSTS, selectedLanguage, setSelectedLanguage, userProfile, setUserProfile, playerServices, setPlayerServices, myPlaylinks, setMyPlaylinks, notifications, setNotifications, playerRanking, getLevelBenefits, handleExchangeDiamonds, handleWithdrawDiamonds, handleStartBind, handleSendCode, handleVerifyBind, handleUnbind, handleUpdatePassword, handleBlockUser, handleReportSubmit, processWeeklyUpdate, isInteractionBlocked, unavailable, blockedUsers, blockedAccounts, relationshipStatus, retryRelationships, newEPals, submitApplication, relationProfile, openCommunityProfile, profilesForContacts, changeRelationship, pendingRelations, profilePosts, communityCommentFocus } = useOriginalBridge();
+ const { pageDirection, authUser, authToken, isAuthenticated, openAuthModal, handleLogout, myCompanion, toastMessage, currentView, wallet, transactions, rechargePackages, isRecharging, isRecording, setIsRecording, recordingTime, setRecordingTime, cacheSize, setCacheSize, handleRecharge, selectedCategory, setSelectedCategory, searchQuery, selectedGame, setSelectedGame, selectedServiceCategory, setSelectedServiceCategory, applicationDetails, setApplicationDetails, selectedEPal, selectedPost, showGiftPanel, setShowGiftPanel, selectedGiftId, setSelectedGiftId, giftQuantity, setGiftQuantity, showQuantitySelector, setShowQuantitySelector, userDiamonds, withdrawAmount, setWithdrawAmount, userRole, playerApplicationStatus, setPlayerApplicationStatus, playerApplicationStep, setPlayerApplicationStep, playerApplicationData, setPlayerApplicationData, applyGameSearchQuery, setApplyGameSearchQuery, showApplySelectionModal, setShowApplySelectionModal, showGameSelectorModal, setShowGameSelectorModal, favorites, playingEPalId, activeServiceId, setActiveServiceId, selectedVariant, setSelectedVariant, orderQuantity, setOrderQuantity, availableCoupons, selectedCoupon, setSelectedCoupon, showCouponModal, setShowCouponModal, showServiceTypeModal, setShowServiceTypeModal, profileTab, setProfileTab, selectedPlaylinkId, setSelectedPlaylinkId, showPlaylinkModal, setShowPlaylinkModal, showUnfollowModal, setShowUnfollowModal, epalToUnfollow, showServiceDetails, setShowServiceDetails, reviewSortOrder, setReviewSortOrder, selectedReviewTag, setSelectedReviewTag, selectedRatingFilter, setSelectedRatingFilter, showReviewFilterModal, setShowReviewFilterModal, imTab, setImTab, imSearchQuery, selectedApplyGameCategory, setSelectedApplyGameCategory, epalSortBy, setEpalSortBy, epalFilters, setEpalFilters, showEpalFilterModal, setShowEpalFilterModal, showRankSelectorModal, setShowRankSelectorModal, showServerSelectorModal, setShowServerSelectorModal, showPlatformSelectorModal, setShowPlatformSelectorModal, chatSessions, imOrders, setImOrders, showOngoingOrderWarning, setShowOngoingOrderWarning, currentMessages, setCurrentMessages, messageInput, setMessageInput, selectedOrder, setSelectedOrder, showOrderDetailModal, setShowOrderDetailModal, showImServiceCards, setShowImServiceCards, showReviewModal, setShowReviewModal, reviewRating, setReviewRating, reviewTags, setReviewTags, reviewFeedback, setReviewFeedback, orderTab, setOrderTab, userStatus, setUserStatus, showStatusModal, setShowStatusModal, viewHistory, contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch, fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults, copied, followedEPals, followersOfMe, mutualFollowers, filteredPosts, communityStatus, postStatus, setCommunityRefresh, setPostRefresh, publishCommunityPost, likeCommunityPost, likeCommunityComment, commentOnCommunityPost, toggleFollow, confirmUnfollow, copyToClipboard, legendEPals, navigateTo, handleBack, toggleFavorite, handlePlayToggle, groupedGames, EPALS, GAMES, POSTS, selectedLanguage, setSelectedLanguage, userProfile, playerServices, setPlayerServices, notifications, setNotifications, playerRanking, getLevelBenefits, handleExchangeDiamonds, handleWithdrawDiamonds, handleStartBind, handleSendCode, handleVerifyBind, handleUnbind, handleUpdatePassword, handleBlockUser, handleReportSubmit, processWeeklyUpdate, isInteractionBlocked, unavailable, blockedUsers, blockedAccounts, relationshipStatus, retryRelationships, newEPals, submitApplication, relationProfile, openCommunityProfile, profilesForContacts, changeRelationship, pendingRelations, profilePosts, profileReadState, retryProfileRead, communityCommentFocus } = useOriginalBridge();
+ const personal = usePersonalProfile();
+ const myPlaylinks = personal.profile?.playlinks ?? [];
+ const ownProfile = Boolean(authUser && selectedEPal?.userId === authUser.id);
+ const profileUnavailable = profileReadState === 'unavailable' || Boolean(selectedEPal && blockedUsers.has(selectedEPal.id));
+ const openMyProfile = () => { if (authUser) void openCommunityProfile(authUser.id); };
  const relationshipLabels = relationshipCopy(selectedLanguage === 'Arabic');
  const notificationLabels = selectedLanguage === 'Arabic'
    ? { ORDER: 'الطلبات', SOCIAL: 'التفاعلات', SYSTEM: 'النظام' }
@@ -1623,10 +1614,6 @@ const [showDecayExplainer, setShowDecayExplainer] = useState(false);
 const [isEditingService, setIsEditingService] = useState(false);
 const [editingPlaylinkId, setEditingPlaylinkId] = useState<string | null>(null);
 const [playlinkToDelete, setPlaylinkToDelete] = useState<string | null>(null);
-const [tempProfile, setTempProfile] = useState(userProfile);
-useEffect(() => {
-  if (currentView === 'SETTINGS_EDIT_PROFILE') setTempProfile(userProfile);
-}, [currentView, userProfile]);
 const [bindType, setBindType] = useState<'EMAIL' | 'PHONE' | null>(null);
 const [bindValue, setBindValue] = useState('');
 const [verificationCode, setVerificationCode] = useState('');
@@ -1688,21 +1675,13 @@ const [datePickerTarget, setDatePickerTarget] = useState<{
     title: string;
   } | null>(null);
 const [showBirthdayPicker, setShowBirthdayPicker] = useState(false);
-const [showCountryPicker, setShowCountryPicker] = useState(false);
-const [showExitConfirm, setShowExitConfirm] = useState(false);
 const [showCreatePost, setShowCreatePost] = useState(false);
 const [showCommunityGames, setShowCommunityGames] = useState(false);
 const community = communityCopy[selectedLanguage];
 const onOpenDatePicker = (id: string, value: string, title: string) => {
     let defaultValue = value;
     if (!defaultValue) {
-      if (id === 'BIRTHDAY') {
-        const today = new Date();
-        today.setFullYear(today.getFullYear() - 18);
-        defaultValue = today.toISOString().split('T')[0];
-      } else {
-        defaultValue = new Date().toISOString().split('T')[0];
-      }
+      defaultValue = new Date().toISOString().split('T')[0];
     }
     setDatePickerTarget({ id, value: defaultValue, title });
   };
@@ -1716,9 +1695,6 @@ const handleDateChange = (newDate: string) => {
     setDatePickerTarget(prev => prev ? { ...prev, value: validatedDate } : null);
 
     switch (datePickerTarget.id) {
-      case 'BIRTHDAY':
-        setTempProfile(prev => ({ ...prev, birthday: validatedDate }));
-        break;
       case 'WALLET_START':
         setWalletStartDate(validatedDate);
         if (new Date(validatedDate) > new Date(walletEndDate)) {
@@ -2490,7 +2466,12 @@ return (
             </motion.div>
           )}
 
-          {currentView === 'PROFILE' && selectedEPal && (
+          {currentView === 'PROFILE' && profileUnavailable && (
+            <SettingsSubPage title="Profile" onBack={handleBack}><p role="status" className="px-4 py-8 text-gray-400">
+              <SourceLabel text="This account is unavailable." />
+            </p></SettingsSubPage>
+          )}
+          {currentView === 'PROFILE' && selectedEPal && !profileUnavailable && (
             <motion.div
               key="profile"
               className="space-y-0 pb-28"
@@ -2567,12 +2548,13 @@ return (
                         </AnimatePresence>
                       </div>
                     )}
-                    {selectedEPal.id === myCompanion?.id && (
+                    {ownProfile && (
                       <button
                         onClick={() => navigateTo('SETTINGS_EDIT_PROFILE')}
-                        className="p-2 bg-black/20 backdrop-blur-md border border-white/10 rounded-full text-white hover:bg-black/40 transition-all"
+                        aria-label={selectedLanguage === 'Arabic' ? 'تعديل الملف الشخصي' : 'Edit Profile'}
+                        className="grid size-11 place-items-center rounded-full border border-white/10 bg-black/20 text-white hover:bg-black/40"
                       >
-                        <Settings className="w-6 h-6" />
+                        <Edit2 className="size-5" />
                       </button>
                     )}
                   </div>
@@ -2671,13 +2653,13 @@ return (
                   {[
                     { id: 'Playlink', icon: Play, label: selectedLanguage === 'Arabic' ? 'روابط اللعب' : 'Playlink' },
                     { id: 'Service', icon: Gamepad2, label: selectedLanguage === 'Arabic' ? 'الخدمات' : 'Service', hidden: !selectedEPal.services || selectedEPal.services.length === 0 },
-                    { id: 'Album', icon: Image, label: selectedLanguage === 'Arabic' ? 'الألبوم' : 'Album' },
                     { id: 'Post', icon: Layout, label: selectedLanguage === 'Arabic' ? 'المنشورات' : 'Post' }
                   ].filter(tab => !tab.hidden).map((tab) => (
                     <button
                       key={tab.id}
-                      onClick={() => setProfileTab(tab.id as any)}
-                      className={`flex flex-col items-center gap-1.5 transition-all duration-300 relative ${profileTab === tab.id ? 'text-purple-400' : 'text-gray-500 hover:text-gray-300'}`}
+                      onClick={() => setProfileTab(tab.id as 'Playlink' | 'Service' | 'Post')}
+                      aria-pressed={profileTab === tab.id}
+                      className={`relative flex min-h-11 min-w-11 flex-col items-center justify-center gap-1.5 transition-all duration-300 ${profileTab === tab.id ? 'text-purple-400' : 'text-gray-500 hover:text-gray-300'}`}
                     >
                       <tab.icon className={`w-5 h-5 ${profileTab === tab.id ? 'fill-current' : ''}`} />
                       <span className="text-[10px] font-bold uppercase tracking-widest">{tab.label}</span>
@@ -2918,6 +2900,12 @@ return (
 
                 {profileTab === 'Playlink' && (
                   <div className="grid grid-cols-1 gap-4 pt-4">
+                    {ownProfile && <button type="button" onClick={() => navigateTo('MANAGE_PLAYLINKS')}
+                      className="min-h-11 justify-self-end rounded-xl border border-purple-400/40 px-4 text-sm font-semibold text-purple-200">
+                      <SourceLabel text="Manage Playlinks" />
+                    </button>}
+                    {!selectedEPal.playlinks && <ProfileLoadState failed={profileReadState === 'error'} retry={retryProfileRead} />}
+                    {selectedEPal.playlinks?.length === 0 && <p className="py-8 text-center text-sm text-gray-400"><SourceLabel text="No Playlinks Found" /></p>}
                     {selectedEPal.playlinks?.map((pl) => (
                       <button
                         key={pl.id}
@@ -2953,26 +2941,12 @@ return (
 
                         <div className="absolute bottom-4 left-4 right-4 flex flex-nowrap gap-2 overflow-hidden">
                           {[pl.rank, pl.server, pl.role, pl.style].filter(Boolean).map((tag, idx) => (
-                            <span key={`album-tag-${selectedEPal.id}-${idx}`} className="text-[9px] font-bold text-white/90 uppercase tracking-wider bg-white/10 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10 whitespace-nowrap shrink-0">
+                            <span key={`playlink-tag-${pl.id}-${idx}`} className="text-[9px] font-bold text-white/90 uppercase tracking-wider bg-white/10 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10 whitespace-nowrap shrink-0">
                               {tag}
                             </span>
                           ))}
                         </div>
                       </button>
-                    ))}
-                  </div>
-                )}
-
-                {profileTab === 'Album' && (
-                  <div className="grid grid-cols-3 gap-2 pt-4">
-                    {(selectedEPal.album || [1, 2, 3, 4, 5, 6]).map((item, i) => (
-                      <div key={`profile-album-${selectedEPal.id}-${i}`} className="aspect-square rounded-xl bg-white/5 border border-white/5 overflow-hidden">
-                        <ResilientImage
-                          src={typeof item === 'string' ? item : `/default-cover.svg`}
-                          className={`w-full h-full object-cover transition-all duration-500 ${typeof item === 'string' ? '' : 'opacity-50 grayscale hover:opacity-100 hover:grayscale-0'}`}
-                          referrerPolicy="no-referrer"
-                        />
-                      </div>
                     ))}
                   </div>
                 )}
@@ -3025,7 +2999,7 @@ return (
               </div>
 
               {/* Floating Profile Actions */}
-              <div className="fixed bottom-0 left-0 right-0 z-50 px-6 pb-8 pt-4 pointer-events-none">
+              {!ownProfile && <div className="fixed bottom-0 left-0 right-0 z-50 px-6 pb-8 pt-4 pointer-events-none">
                 <div className="flex gap-4 max-w-md mx-auto pointer-events-auto">
                   <button
                     onClick={() => {
@@ -3050,7 +3024,7 @@ return (
                   >
                     <Play className="w-5 h-5 fill-current" /><SourceLabel text="Play" /></button>}
                 </div>
-              </div>
+              </div>}
             </motion.div>
           )}
 
@@ -3348,14 +3322,17 @@ return (
               <div className="px-6 pt-8 space-y-4 relative z-10">
                 {/* User Info Card */}
                 <div className="flex items-center gap-3 px-2 sm:gap-4">
-                  <div className="relative shrink-0 cursor-pointer" onClick={() => isAuthenticated ? navigateTo('SETTINGS_EDIT_PROFILE') : openAuthModal()}>
+                  <button type="button" className="relative shrink-0 rounded-[28px]" onClick={openMyProfile}
+                    aria-label={selectedLanguage === 'Arabic' ? 'ملفي الشخصي' : 'My profile'}>
                     <div className="size-16 min-[400px]:size-20 rounded-[28px] border-4 border-[#0f071a] overflow-hidden shadow-2xl hover:border-purple-500/50 transition-all">
                       <ResilientImage src={userProfile.avatarUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                     </div>
-                  </div>
+                  </button>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <h1 className="laeeb-nickname min-w-0 text-xl font-black text-white truncate"><bdi>{userProfile.name}</bdi></h1>
+                      <h1 className="laeeb-nickname min-w-0 text-xl font-black text-white">
+                        <button type="button" onClick={openMyProfile} className="block min-h-11 max-w-full truncate text-start"><bdi>{userProfile.name}</bdi></button>
+                      </h1>
                       {!isAuthenticated && <button className="text-sm font-bold text-purple-400" onClick={() => openAuthModal()}>{selectedLanguage === 'Arabic' ? 'تسجيل الدخول / إنشاء حساب' : 'Login / Sign up'}</button>}
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-2">
@@ -5078,154 +5055,11 @@ return (
           {currentView === 'EXCHANGE_DIAMONDS' && <OriginalExchange />}
 
           {currentView === 'SETTINGS_EDIT_PROFILE' && (
-            <motion.div
-              key="settings_edit_profile"
-            >
-              <SettingsSubPage
-                title="Edit Profile"
-                stickyHeader
-                onBack={() => {
-                  const hasChanges = JSON.stringify(userProfile) !== JSON.stringify(tempProfile);
-                  if (hasChanges) {
-                    setShowExitConfirm(true);
-                  } else {
-                    handleBack();
-                  }
-                }}
-                rightElement={
-                  <button
-                    onClick={() => unavailable()}
-                    className="text-purple-400 font-black uppercase tracking-widest text-[11px] px-4 py-2 bg-purple-400/10 rounded-xl border border-purple-400/20 active:scale-95 transition-all"
-                  ><SourceLabel text="Save" /></button>
-                }
-              >
-                <div className="space-y-8 pb-10">
-                  {/* Avatar Upload */}
-                  <div className="flex flex-col items-center gap-2 py-2">
-                    <div className="relative group">
-                      <div className="w-24 h-24 rounded-3xl overflow-hidden border-2 border-purple-500/50 shadow-[0_0_30px_rgba(168,85,247,0.3)] bg-white/5">
-                        <ResilientImage
-                          src={tempProfile.avatarUrl}
-                          alt="Avatar"
-                          className="w-full h-full object-cover"
-                          referrerPolicy="no-referrer"
-                        />
-                      </div>
-                      <OriginalAvatarUpload onUploaded={(url) => setTempProfile(prev => ({...prev, avatarUrl:url}))} />
-                    </div>
-                  </div>
-
-                  <div className="space-y-4">
-                    <div className="space-y-2">
-                      <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] px-2">Nickname</p>
-                      <input
-                        type="text"
-                        value={tempProfile.name}
-                        onChange={(e) => setTempProfile(prev => ({ ...prev, name: e.target.value }))}
-                        className="w-full p-5 bg-white/5 border border-white/10 rounded-2xl text-white font-bold focus:border-purple-500/50 outline-none transition-all placeholder:text-gray-700"
-                        placeholder="Your display name"
-                      />
-                    </div>
-
-                    <div className="space-y-2">
-                      <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] px-2">Gender (Non-modifiable)</p>
-                      <div className="w-full p-5 bg-white/5 border border-white/5 rounded-2xl text-gray-500 font-bold flex items-center gap-3">
-                        {tempProfile.gender === 'Female' ? <Venus className="w-4 h-4 shrink-0" /> : <Mars className="w-4 h-4 shrink-0" />}
-                        <span className="flex-1">{tempProfile.gender}</span>
-                        <Lock className="w-4 h-4 opacity-30" />
-                      </div>
-                    </div>
-
-                    <div className="space-y-2">
-                      <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] px-2">Birthday</p>
-                      <button
-                        onClick={() => onOpenDatePicker('BIRTHDAY', tempProfile.birthday, 'Select Birthday')}
-                        className="w-full p-5 bg-white/5 border border-white/10 rounded-2xl text-white font-bold flex items-center justify-between hover:bg-white/10 transition-all active:scale-[0.99]"
-                      >
-                        <span>{tempProfile.birthday || 'Select Birthday'}</span>
-                        <Calendar className="w-4 h-4 text-purple-400" />
-                      </button>
-                    </div>
-
-                    <div className="space-y-2">
-                      <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] px-2">Country / Region</p>
-                      <button
-                        onClick={() => setShowCountryPicker(true)}
-                        className="w-full p-5 bg-white/5 border border-white/10 rounded-2xl text-white font-bold flex items-center justify-between hover:bg-white/10 transition-all active:scale-[0.99]"
-                      >
-                        <span>{tempProfile.region || 'Select Country'}</span>
-                        <Globe className="w-4 h-4 text-purple-400" />
-                      </button>
-                    </div>
-
-                    <div className="space-y-2">
-                      <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] px-2">Bio</p>
-                      <textarea
-                        value={tempProfile.bio}
-                        onChange={(e) => setTempProfile(prev => ({ ...prev, bio: e.target.value }))}
-                        className="w-full p-5 bg-white/5 border border-white/10 rounded-2xl text-white font-bold focus:border-purple-500/50 outline-none transition-all h-32 resize-none placeholder:text-gray-700"
-                        placeholder="Tell the community about yourself..."
-                      />
-                    </div>
-
-                    <div className="space-y-4">
-                      <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] px-2">Playlinks</p>
-                      <button
-                        onClick={() => navigateTo('MANAGE_PLAYLINKS')}
-                        className="w-full flex items-center justify-between p-5 bg-white/5 border border-white/10 rounded-2xl group active:scale-[0.98] transition-all"
-                      >
-                        <div className="flex items-center gap-4">
-                          <div className="w-10 h-10 rounded-xl bg-purple-600/20 flex items-center justify-center text-purple-400 group-hover:scale-110 transition-transform">
-                            <Gamepad2 className="w-5 h-5" />
-                          </div>
-                          <div className="text-start">
-                            <p className="text-white font-bold text-sm">Manage Playlinks</p>
-                            <p className="text-[10px] text-gray-500 font-medium">{myPlaylinks.length} Connected Accounts</p>
-                          </div>
-                        </div>
-                        <ChevronRight className="w-5 h-5 text-gray-600 group-hover:translate-x-1 transition-transform" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Album Section */}
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between px-2">
-                      <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em]">Album ({tempProfile.album.length}/9)</p>
-                    </div>
-                    <div className="grid grid-cols-3 gap-3">
-                      {tempProfile.album.map((url, index) => (
-                        <div key={`settings-album-preview-${index}`} className="relative aspect-square group">
-                          <ResilientImage
-                            src={url}
-                            className="w-full h-full object-cover rounded-2xl border border-white/10"
-                            referrerPolicy="no-referrer"
-                          />
-                          <button
-                            onClick={() => setTempProfile(prev => ({
-                              ...prev,
-                              album: prev.album.filter((_, i) => i !== index)
-                            }))}
-                            className="absolute inset-0 bg-black/40 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center"
-                          >
-                            <Trash2 className="w-5 h-5 text-red-400" />
-                          </button>
-                        </div>
-                      ))}
-                      {tempProfile.album.length < 9 && (
-                        <button
-                          onClick={unavailable}
-                          className="aspect-square bg-white/5 border border-dashed border-white/20 rounded-2xl flex flex-col items-center justify-center gap-2 text-gray-600 hover:border-purple-500/50 hover:text-purple-400 transition-all active:scale-95"
-                        >
-                          <Plus className="w-6 h-6" />
-                          <span className="text-[8px] font-black uppercase tracking-widest">Add Photo</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
+            personal.profile ? <PersonalProfileEditor profile={personal.profile} busy={personal.busy}
+              onSave={personal.save} onBack={handleBack} onPlaylinks={() => navigateTo('MANAGE_PLAYLINKS')} />
+              : <SettingsSubPage title="Edit Profile" onBack={handleBack}>
+                <ProfileLoadState failed={personal.failed} retry={personal.reload} />
               </SettingsSubPage>
-            </motion.div>
           )}
 
           {currentView === 'SETTINGS_CHANGE_PASSWORD' && (
@@ -5557,7 +5391,7 @@ return (
             <motion.div
               key="manage_playlinks"
             >
-              <ManagePlaylinksView
+              {personal.profile ? <ManagePlaylinksView
                 playlinks={myPlaylinks}
                 onAdd={() => {
                   setEditingPlaylinkId(null);
@@ -5571,7 +5405,7 @@ return (
                   setPlaylinkToDelete(id);
                 }}
                 onBack={handleBack}
-              />
+              /> : <SettingsSubPage title="Playlinks" onBack={handleBack}><ProfileLoadState failed={personal.failed} retry={personal.reload} /></SettingsSubPage>}
             </motion.div>
           )}
 
@@ -5580,10 +5414,13 @@ return (
               key="add_playlink"
             >
               <AddPlaylinkView
-                games={GAMES}
+                games={GAMES.filter(game => game.category === 'GAMES' && (game.id === editingPlaylinkId || !myPlaylinks.some(link => link.id === game.id)))}
+                busy={personal.busy}
                 onBack={handleBack}
                 initialData={editingPlaylinkId ? myPlaylinks.find(l => l.id === editingPlaylinkId) : undefined}
-                onSave={() => unavailable()}
+                onSave={async (gameId, fields) => {
+                  if (await personal.savePlaylink(gameId, fields)) handleBack();
+                }}
               />
             </motion.div>
           )}
@@ -5761,8 +5598,10 @@ return (
 
         {/* Playlink Gallery Modal */}
         <AnimatePresence>
-          {showPlaylinkModal && selectedEPal && selectedPlaylinkId && (
+          {currentView === 'PROFILE' && showPlaylinkModal && selectedEPal && !profileUnavailable && selectedPlaylinkId && (
             <motion.div
+              role="dialog" aria-modal="true" aria-label={selectedLanguage === 'Arabic' ? 'تفاصيل رابط اللعب' : 'Playlink Details'}
+              onKeyDown={event => { if (event.key === 'Escape') setShowPlaylinkModal(false); }}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -5770,7 +5609,8 @@ return (
               onClick={() => setShowPlaylinkModal(false)}
             >
               <button
-                className="absolute top-10 right-6 w-10 h-10 bg-white/10 rounded-full flex items-center justify-center text-white z-[110] active:scale-90 transition-transform"
+                autoFocus aria-label={selectedLanguage === 'Arabic' ? 'إغلاق' : 'Close'}
+                className="absolute top-10 end-6 w-11 h-11 bg-white/10 rounded-full flex items-center justify-center text-white z-[110] active:scale-90 transition-transform"
                 onClick={() => setShowPlaylinkModal(false)}
               >
                 <Plus className="w-6 h-6 rotate-45" />
@@ -5780,9 +5620,7 @@ return (
                 className="w-full max-w-sm overflow-x-auto flex snap-x snap-mandatory no-scrollbar gap-6"
                 onClick={(e) => e.stopPropagation()}
               >
-                {(selectedEPal.playlinks || []).concat(myPlaylinks || []).filter((pl, index, self) =>
-                  index === self.findIndex((t) => t.id === pl.id)
-                ).map((pl) => (
+                {selectedEPal.playlinks?.map((pl) => (
                   <div
                     key={pl.id}
                     id={`pl-card-${pl.id}`}
@@ -5790,31 +5628,12 @@ return (
                   >
                     <GlassCard className="overflow-hidden border-white/20 shadow-2xl bg-[#0f071a] flex flex-col w-full relative">
                       {/* Top Rank Highlight */}
-                      <div className="bg-purple-600 px-6 py-4 flex justify-between items-center pr-14">
+                      <div className="bg-purple-600 px-6 py-4 flex justify-between items-center">
                         <div className="flex items-center gap-2">
                           <div className="w-2 h-2 rounded-full bg-white animate-pulse" />
-                          <span className="text-[10px] font-bold text-purple-100 uppercase tracking-widest">Current Rank</span>
+                          <span className="text-[10px] font-bold text-purple-100 uppercase tracking-widest"><SourceLabel text="Current Rank" /></span>
                         </div>
-                        <span className="text-xl font-black text-white italic">{pl.rank || '-'}</span>
-                      </div>
-
-                      {/* Share Button - Top Right of Card */}
-                      <div className="absolute top-3 right-3 z-10">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (navigator.share) {
-                              navigator.share({
-                                title: `${pl.gameName} - ${pl.nickname}`,
-                                text: `Check out ${selectedEPal.name}'s ${pl.gameName} profile!`,
-                                url: window.location.href
-                              }).catch(console.error);
-                            }
-                          }}
-                          className="w-10 h-10 bg-black/20 backdrop-blur-md rounded-full border border-white/10 flex items-center justify-center text-white hover:bg-white/20 active:scale-90 transition-all"
-                        >
-                          <Share2 className="w-5 h-5" />
-                        </button>
+                        <span className="text-xl font-black text-white italic"><SourceLabel text={pl.rank || '—'} /></span>
                       </div>
 
                       {/* Info Grid */}
@@ -5825,20 +5644,20 @@ return (
                             {pl.platform === 'PC' && <Monitor className="w-3.5 h-3.5 text-purple-400" />}
                             {pl.platform === 'PS' && <Gamepad2 className="w-3.5 h-3.5 text-purple-400" />}
                             {pl.platform === 'Mobile' && <Smartphone className="w-3.5 h-3.5 text-purple-400" />}
-                            <span className="text-sm font-bold text-white">{pl.platform || '-'}</span>
+                            <span className="text-sm font-bold text-white"><SourceLabel text={pl.platform || '—'} /></span>
                           </div>
                         </div>
                         <div className="space-y-1.5">
                           <p className="text-[9px] text-gray-500 font-bold uppercase tracking-[0.2em]"><SourceLabel text="Server" /></p>
-                          <p className="text-sm font-bold text-white">{pl.server || '-'}</p>
+                          <p className="text-sm font-bold text-white"><SourceLabel text={pl.server || '—'} /></p>
                         </div>
                         <div className="space-y-1.5">
-                          <p className="text-[9px] text-gray-500 font-bold uppercase tracking-[0.2em]">Position</p>
-                          <p className="text-sm font-bold text-white">{pl.role || '-'}</p>
+                          <p className="text-[9px] text-gray-500 font-bold uppercase tracking-[0.2em]"><SourceLabel text="Position" /></p>
+                          <p className="text-sm font-bold text-white"><SourceLabel text={pl.role || '—'} /></p>
                         </div>
                         <div className="space-y-1.5">
                           <p className="text-[9px] text-gray-500 font-bold uppercase tracking-[0.2em]"><SourceLabel text="Style" /></p>
-                          <p className="text-sm font-bold text-white">{pl.style || '-'}</p>
+                          <p className="text-sm font-bold text-white"><SourceLabel text={pl.style || '—'} /></p>
                         </div>
                       </div>
 
@@ -6658,105 +6477,6 @@ return (
         onSubmit={handleReportSubmit}
       />
 
-      {/* Country Picker Modal */}
-      <AnimatePresence>
-        {showCountryPicker && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowCountryPicker(false)}
-              className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[200]"
-            />
-            <motion.div
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="fixed bottom-0 left-0 right-0 bg-[#1a0f2e] border-t border-white/10 rounded-t-[32px] z-[201] max-h-[50vh] flex flex-col pt-2"
-            >
-              <div className="w-12 h-1.5 bg-white/10 rounded-full mx-auto mb-4" />
-
-              <div className="px-6 flex items-center justify-between mb-4">
-                <button onClick={() => setShowCountryPicker(false)} className="text-gray-500 font-bold text-sm transition-colors hover:text-white"><SourceLabel text="Cancel" /></button>
-                <h3 className="text-white font-black uppercase tracking-widest text-sm">Select Country</h3>
-                <button
-                  onClick={() => setShowCountryPicker(false)}
-                  className="text-purple-400 font-black uppercase tracking-widest text-sm transition-colors hover:text-purple-300"
-                >
-                  Done
-                </button>
-              </div>
-
-              <div className="flex-1 overflow-y-auto no-scrollbar snap-y snap-mandatory py-20 px-6 relative">
-                {/* Selection Highlight */}
-                <div className="absolute top-1/2 left-6 right-6 h-12 -translate-y-1/2 pointer-events-none bg-white/5 border-y border-white/10 rounded-xl" />
-
-                {COUNTRIES.map((country) => {
-                  const isSelected = tempProfile.region === country;
-                  return (
-                    <div
-                      key={country}
-                      onClick={() => setTempProfile(prev => ({ ...prev, region: country }))}
-                      className={`h-12 flex items-center justify-center snap-center transition-all duration-300 cursor-pointer ${isSelected ? 'text-white text-lg font-black' : 'text-gray-600 text-sm font-bold'}`}
-                    >
-                      {country}
-                    </div>
-                  );
-                })}
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
-
-      {/* Unsaved Changes Confirmation Modal */}
-      <AnimatePresence>
-        {showExitConfirm && (
-          <div className="fixed inset-0 z-[300] flex items-center justify-center p-6">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowExitConfirm(false)}
-              className="absolute inset-0 bg-black/80 backdrop-blur-sm"
-            />
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              className="w-full max-w-sm bg-[#1a0b2e] border border-white/10 rounded-[32px] p-8 space-y-6 relative z-10"
-            >
-              <div className="flex flex-col items-center text-center space-y-4">
-                <div className="w-16 h-16 bg-red-500/20 rounded-full flex items-center justify-center">
-                  <AlertCircle className="w-8 h-8 text-red-400" />
-                </div>
-                <div className="space-y-2">
-                  <h3 className="text-xl font-bold text-white">Unsaved Changes</h3>
-                  <p className="text-sm text-gray-400 leading-relaxed">
-                    You have unsaved changes. Are you sure you want to exit?
-                  </p>
-                </div>
-              </div>
-              <div className="flex gap-3">
-                <button
-                  onClick={() => setShowExitConfirm(false)}
-                  className="flex-1 px-4 py-4 bg-white/5 hover:bg-white/10 text-white rounded-2xl font-black uppercase tracking-widest text-[10px] transition-all"
-                ><SourceLabel text="Cancel" /></button>
-                <button
-                  onClick={() => {
-                    setShowExitConfirm(false);
-                    handleBack();
-                  }}
-                  className="flex-1 px-4 py-4 bg-red-600 hover:bg-red-500 text-white rounded-2xl font-black uppercase tracking-widest text-[10px] transition-all shadow-lg shadow-red-900/40"
-                ><SourceLabel text="Confirm" /></button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-
       {/* Language Confirmation Modal */}
       <AnimatePresence>
         {showLanguageConfirm && pendingLanguage && (
@@ -6833,17 +6553,20 @@ return (
                   <Trash2 className="w-10 h-10" />
                 </div>
                 <div className="space-y-2">
-                  <h3 className="text-xl font-black text-white uppercase tracking-wider">Delete Playlink?</h3>
+                  <h3 className="text-xl font-black text-white uppercase tracking-wider"><SourceLabel text="Delete Playlink?" /></h3>
                   <p className="text-gray-400 text-sm leading-relaxed">
-                    This will permanently remove this game association from your profile. This action cannot be undone.
+                    <SourceLabel text="This game card will be removed from your profile." />
                   </p>
                 </div>
                 <div className="flex flex-col gap-3 pt-2">
                   <button
-                    onClick={() => unavailable()}
+                    disabled={personal.busy}
+                    onClick={async () => {
+                      if (playlinkToDelete && await personal.removePlaylink(playlinkToDelete)) setPlaylinkToDelete(null);
+                    }}
                     className="w-full py-4 bg-red-600 hover:bg-red-500 text-white rounded-2xl font-black uppercase tracking-[0.2em] text-xs shadow-lg shadow-red-900/20 transition-all active:scale-95"
                   >
-                    Delete Permanently
+                    <SourceLabel text="Delete" />
                   </button>
                   <button
                     onClick={() => setPlaylinkToDelete(null)}
@@ -6862,7 +6585,6 @@ return (
         value={datePickerTarget?.value || ''}
         onChange={handleDateChange}
         title={datePickerTarget?.title || 'Select Date'}
-        mode={datePickerTarget?.id === 'BIRTHDAY' ? 'BIRTHDAY' : 'PAST'}
         language={selectedLanguage}
       />
 
