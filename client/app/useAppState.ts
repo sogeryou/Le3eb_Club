@@ -476,10 +476,17 @@ export function useAppState() {
   const [postStatus, setPostStatus] = useState<'loading' | 'ready' | 'error'>('ready');
   const [communityRefresh, setCommunityRefresh] = useState(0);
   const [postRefresh, setPostRefresh] = useState(0);
+  const communityFeedScroll = useRef<number | null>(null);
+  const restoreCommunityFeedScroll = useCallback((feed: HTMLDivElement | null) => {
+    if (!feed || communityFeedScroll.current === null) return;
+    window.scrollTo({ top: communityFeedScroll.current, behavior: 'instant' });
+    communityFeedScroll.current = null;
+  }, []);
   const communityRevision = useRef(0);
   const communityWrites = useRef(new Map<string, Promise<Post>>());
 
   useEffect(() => {
+    communityFeedScroll.current = null;
     setPosts([]);
     setSelectedPost(null);
   }, [authToken]);
@@ -936,10 +943,12 @@ export function useAppState() {
     }
 
     if (view === 'COMMUNITY') {
+      communityFeedScroll.current = null;
       setSelectedGame(data || null);
       if (currentView === 'COMMUNITY') setCommunityRefresh(version => version + 1);
     }
     if (view === 'POST_DETAIL') {
+      if (currentView === 'COMMUNITY') communityFeedScroll.current = window.scrollY;
       setSelectedPost(data.post);
       setCommunityCommentFocus(data.commentId);
       setFocusCommentInput(data.focusInput || false);
@@ -1051,7 +1060,10 @@ export function useAppState() {
       setViewHistory(newHistory);
       setPageDirection(getPageDirection(currentView, previousView, true));
       setCurrentView(previousView);
-      window.scrollTo(0, 0);
+      // The feed restores its position when its rows mount after the view transition.
+      if (currentView !== 'POST_DETAIL' || previousView !== 'COMMUNITY' || communityFeedScroll.current === null) {
+        window.scrollTo(0, 0);
+      }
     } else {
       setPageDirection(getPageDirection(currentView, 'HOME', true));
       setCurrentView('HOME');
@@ -1163,7 +1175,7 @@ export function useAppState() {
     fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults,
     copied, setCopied, followedEPals, followersOfMe, mutualFollowers, blockedUsers, profilesForContacts, blockedAccounts: relationships.blocked, relationshipStatus, retryRelationships,
     relationProfile, openCommunityProfile, changeRelationship, pendingRelations, profilePosts, profileReadState, retryProfileRead, communityCommentFocus,
-    communityStatus, postStatus, setCommunityRefresh, setPostRefresh,
+    communityStatus, postStatus, setCommunityRefresh, setPostRefresh, restoreCommunityFeedScroll,
     publishCommunityPost, deleteCommunityPost, deleteCommunityComment, likeCommunityPost, likeCommunityComment, commentOnCommunityPost,
     filteredPosts, toggleFollow, confirmUnfollow, copyToClipboard, observer, lastElementRef, legendEPals,
     navigateTo, handleBack, loadMore, toggleFavorite, handlePlayToggle, allSortedGames, favoritedGames, alphabet, groupedGames,
