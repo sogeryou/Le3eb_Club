@@ -7,6 +7,7 @@ Status: implementation and automated validation in progress; native visual accep
 - `mobile/` is an Expo SDK 58 / React Native / TypeScript pnpm workspace app with Home, Explore, Messages and Me tabs, discovery/game/detail screens and login/profile completion.
 - Shared auth/discovery contracts and locale keys live under `shared/`; the web translation files are untouched.
 - Email proof, Google browser OAuth and native iOS / browser Android Apple sign-in preserve existing account rules. `appleSubject` is optional and requires owner review. New frozen-account refresh rejection also requires owner review.
+- After bringing in latest main (`b95468d`), the strict PostgreSQL snapshot mirror was extended with the same optional Apple subject, an additive nullable/unique column migration and preservation tests. Existing JSON business storage and user IDs remain unchanged.
 - English, Arabic RTL and Turkish LTR use persistent language selection and locale-specific casing/date/number formatting.
 - No orders, wallet, purchases, chat, developer account registration, deployments or store submissions are included.
 

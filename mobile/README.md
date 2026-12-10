@@ -55,6 +55,8 @@ The browser redirects only `club.le3eb.mobile://oauth?state=…`; access tokens,
 
 Account binding, auth routes, `appleSubject` storage and frozen-account refresh behavior require owner **@sogeryou CODEOWNERS review** before merge. No role permissions are added. Rolling back the app/server leaves the optional subject field in existing JSON; do not discard users or business data to roll back authentication code.
 
+Main's PostgreSQL snapshot mirror also includes a nullable unique `User.appleSubject` column and an additive migration. JSON remains the business store. The strict importer accepts the optional field, and synthetic transaction tests check its round trip. Existing rows stay NULL; rollback should leave the unused column in place rather than erase identity bindings. No database migration was applied to a real environment.
+
 ## Languages and direction
 
 English, Arabic and Turkish are the only mobile options. Stable web key names are reused in `shared/mobileMessages.ts`; web translation files are untouched. The selected language persists in SecureStore. Arabic sets native `I18nManager.forceRTL(true)` and reloads before rendering navigation; English/Turkish switch back to LTR. Text alignment, writing direction and back arrows follow the selected language; email content remains LTR. Search casing and displayed numbers/dates use `en-US`, `ar-SA` and `tr-TR`, including Turkish dotted/dotless I and ç ğ ı İ ö ş ü. Server content such as game names, nicknames and user reviews is displayed as provided.

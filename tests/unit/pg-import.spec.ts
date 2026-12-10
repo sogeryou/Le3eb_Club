@@ -22,6 +22,12 @@ describe('v11/v12 PG import boundary', () => {
     const state = defaultState();
     expect(validateSnapshot(state)).toEqual(state);
   });
+  it('preserves optional Apple subject bindings in current snapshots', () => {
+    const state = defaultState();
+    state.users.push({ id: 'apple-fixture', username: 'Apple Fixture', email: 'apple@local.le3eb.invalid',
+      passwordHash: '', role: 'USER', createdAt: 1, appleSubject: 'stable-apple-fixture' });
+    expect(validateSnapshot(state).users[0].appleSubject).toBe('stable-apple-fixture');
+  });
   it('rejects versions, missing collections, unknown fields and bad nested records', () => {
     const state = defaultState();
     for (const value of [

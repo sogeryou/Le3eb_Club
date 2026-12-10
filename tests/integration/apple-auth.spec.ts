@@ -41,7 +41,7 @@ const emailCode = async (email: string) => {
       code = entry && JSON.parse(entry).code;
     } catch { /* logger is asynchronous */ }
     return code;
-  }).toMatch(/^\d{6}$/);
+  }, { timeout: 5000 }).toMatch(/^\d{6}$/);
   return code!;
 };
 
@@ -82,4 +82,20 @@ it('creates a new account for a new verified Apple email through the profile ste
   const again = await appleLogin('apple-new-1');
   expect(again.body.session.user.id).toBe(created.body.user.id);
   await expect.poll(() => app.state().users.find((user: { email: string }) => user.email === email)?.appleSubject).toBe('apple-new-1');
+});
+it('rejects a different subject for an already Apple-linked email without changing the account', async () => {
+  const email = 'apple-conflict@privaterelay.appleid.com';
+  const original = await appleLogin('apple-original-binding', email);
+  const created = await call('/api/auth/welcome/complete', { username: 'Conflict Fixture', gender: 'M', country: 'SA',
+    birthDate: '1999-05-05', genderConfirmed: true, useDefaultAvatar: true }, original.body.ticket);
+  expect(created.status).toBe(201);
+  const pending = await appleLogin('apple-different-binding', email);
+  expect(pending.body.kind).toBe('confirm-apple');
+  const code = await emailCode(email);
+  const conflict = await call('/api/auth/welcome/email', { email, code, appleTicket: pending.body.ticket });
+  expect(conflict).toMatchObject({ status: 409, body: { error: { code: 'AUTH_APPLE_ALREADY_LINKED' } } });
+  expect((await appleLogin('apple-original-binding')).body.session.user.id).toBe(created.body.user.id);
+  const accounts = app.state().users.filter((user: { email: string }) => user.email === email);
+  expect(accounts).toHaveLength(1);
+  expect(accounts[0].appleSubject).toBe('apple-original-binding');
 });

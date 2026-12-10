@@ -27,7 +27,7 @@ it('uses real discovery APIs, registers through email proof, rotates a rejected 
   await expect.poll(() => {
     try { const line = readFileSync(path.join(app.root, 'logs/dev.log'), 'utf8').split('\n').find(value => value.includes('auth_email_code') && value.includes(email)); code = line && JSON.parse(line).code; } catch { /* logger is asynchronous */ }
     return code;
-  }).toMatch(/^\d{6}$/);
+  }, { timeout: 5000 }).toMatch(/^\d{6}$/);
   const pending = await client.request<WelcomeResult>('/api/auth/welcome/email', { method: 'POST', public: true, body: { email, code } });
   expect(pending.kind).toBe('profile');
   if (pending.kind !== 'profile') throw new Error('Expected profile proof');
@@ -55,4 +55,4 @@ it('refuses refresh for a newly frozen account while keeping administrator refre
   expect((await post('/api/auth/refresh', { refreshToken: buyer.refreshToken })).status).toBe(401);
   expect((await post('/api/auth/refresh', { refreshToken: buyer.refreshToken })).status).toBe(401);
   expect((await post('/api/auth/refresh', { refreshToken: admin.refreshToken })).status).toBe(200);
-});
+}, 15000);

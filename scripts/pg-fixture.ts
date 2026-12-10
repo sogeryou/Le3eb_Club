@@ -24,7 +24,7 @@ export function syntheticSnapshot() {
   state.localSeedOnly = true;
   // A real conversation has two distinct participants; both belong to this snapshot.
   const users = state.users as Record<string, unknown>[];
-  users.push({ ...users[0], id: 'synthetic-peer', email: 'peer@fixture.invalid', googleSubject: 'synthetic-peer' });
+  users.push({ ...users[0], id: 'synthetic-peer', email: 'peer@fixture.invalid', googleSubject: 'synthetic-peer', appleSubject: 'synthetic-apple-peer' });
   const conversation = (state.conversations as Record<string, unknown>[])[0];
   conversation.participants = ['synthetic', 'synthetic-peer'];
   conversation.readThrough = { synthetic: 1, 'synthetic-peer': 0 };

@@ -23,6 +23,7 @@ describe.skipIf(!process.env.PG_IMPORT_TEST_URL)('isolated PG import transaction
       expect(await client.user.count()).toBe(0);
       expect(await client.companionExposureLog.count()).toBe(0);
       const first = await importSnapshot(client, fixture);
+      expect((await client.user.findUnique({ where: { id: fixture.users[0].id } }))?.appleSubject).toBe(fixture.users[0].appleSubject);
       expect(Object.values(first).every(c => c.source > 0 && c.inserted === c.source && c.matched === c.source)).toBe(true);
       expect(await probe.ping()).toBe(true);
       const second = await importSnapshot(client, fixture);
