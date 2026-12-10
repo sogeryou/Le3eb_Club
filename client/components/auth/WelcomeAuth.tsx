@@ -1,3 +1,4 @@
+import { LegalLinks } from '../../views/LegalPage';
 import { profileCountries } from '@shared/personalProfile';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, ChevronDown, Gamepad2, Plus } from 'lucide-react';
@@ -159,6 +160,7 @@ export function WelcomeAuth() {
 
   return <main className="welcome-auth" dir={language === 'ar' ? 'rtl' : 'ltr'} lang={language}>
     <div className="wa-panel">
+    <LegalLinks />
     {screen === 'welcome' ? <>
       <div className="wa-hero">
         <Brand />
