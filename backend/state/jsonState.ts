@@ -11,8 +11,13 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const DATA_DIR = path.join(__dirname, '..', 'data');
-const DATA_FILE = path.join(DATA_DIR, 'storage.json');
+// Defaults to backend/data next to the code (dist-server/backend/data once
+// built), which is where the staging volume is mounted. STORAGE_DATA_DIR moves
+// it, e.g. to a volume path that does not depend on the build layout.
+export const DATA_DIR = process.env.STORAGE_DATA_DIR
+  ? path.resolve(process.env.STORAGE_DATA_DIR)
+  : path.join(__dirname, '..', 'data');
+export const DATA_FILE = path.join(DATA_DIR, 'storage.json');
 export const STORAGE_SCHEMA_VERSION = 12;
 
 export const legacyHashPassword = (password: string, salt = crypto.randomBytes(16).toString('hex')) => {
