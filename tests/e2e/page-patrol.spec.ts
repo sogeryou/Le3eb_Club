@@ -31,11 +31,21 @@ async function buttonNames(page: Page) {
   });
 }
 
+// Icon-only back buttons must still have a name for screen readers (and tests).
+async function unnamedBackButtons(page: Page) {
+  return page.evaluate(() => Array.from(document.querySelectorAll('button'))
+    .filter(button => button.querySelector('svg.lucide-arrow-left, svg.lucide-chevron-left'))
+    .filter(button => !(button.getAttribute('aria-label') || button.innerText || button.title || '').trim())
+    .map(button => button.outerHTML.slice(0, 120)));
+}
+
 async function patrol(page: Page, origin: string, label: string) {
   const crashes: string[] = [];
+  const unnamed = new Set<string>();
   page.on('pageerror', error => { if (!isDevServerNoise(error)) crashes.push(`${label}: uncaught ${error.message}`); });
   const assertHealthy = async (where: string) => {
     if (await page.getByText(CRASH_TEXT).count()) crashes.push(`${label}: error screen after ${where}`);
+    for (const html of await unnamedBackButtons(page).catch(() => [])) unnamed.add(`${where}: ${html}`);
     expect(crashes, crashes.join('\n')).toEqual([]);
   };
   // Back to a tab through the tab bar; a full reload only when a dialog or page hides it.
@@ -78,6 +88,7 @@ async function patrol(page: Page, origin: string, label: string) {
       if (process.env.PATROL_DEBUG) console.log(label, tab, name, Date.now() - started, 'ms');
     }
   }
+  expect([...unnamed], 'back buttons without an accessible name').toEqual([]);
   return clicks;
 }
 

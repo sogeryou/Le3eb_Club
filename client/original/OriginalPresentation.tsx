@@ -1,3 +1,4 @@
+import { useBackLabel } from './backLabel';
 import { playlinkNicknameLimit, type PlaylinkFields } from '@shared/personalProfile';
 import { PersonalProfileEditor } from './PersonalProfileEditor';
 import { usePersonalProfile } from './usePersonalProfile';
@@ -34,7 +35,7 @@ import { CommunityGamePicker } from './CommunityGamePicker';
 import { communityCopy } from './communityCopy';
 import { HomeBanners } from '../views/HomeBanners';
 import { useExposureBatch } from '../hooks/useExposure';
-import { orderHomeCompanions } from '../app/companionDiscovery';
+import { orderHomeCompanions, playsGame } from '../app/companionDiscovery';
 import { ImView } from '../views/ImView';
 import { ImDetailView } from '../views/ImDetailView';
 import { CompanionLevelDashboard, TaskCenter, LevelBenefits, DecayExplainerModal, IncomeReview, CustomerReview, IcebreakerPoolView } from './SupportingPages';
@@ -113,7 +114,7 @@ const EPalCard: React.FC<{
         className="w-20 h-20 rounded-2xl overflow-hidden border border-white/10 cursor-pointer group-hover:border-purple-500/50 transition-all shadow-lg"
         onClick={onProfileClick}
       >
-        <ResilientImage
+        <ResilientImage kind="avatar"
           src={epal.avatarUrl}
           alt={epal.name}
           className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
@@ -257,7 +258,7 @@ const LegendEPalCard: React.FC<{
     return (
       <div className={`flex flex-col gap-3 ${className}`} onClick={onProfileClick}>
         <div className="relative aspect-square rounded-[32px] overflow-hidden group shadow-2xl border border-white/5">
-          <ResilientImage
+          <ResilientImage kind="avatar"
             src={epal.avatarUrl}
             alt={epal.name}
             className="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
@@ -293,7 +294,7 @@ const LegendEPalCard: React.FC<{
       onClick={onProfileClick}
     >
       {/* Background Image */}
-      <ResilientImage
+      <ResilientImage kind="avatar"
         src={epal.avatarUrl}
         alt={epal.name}
         className="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
@@ -963,6 +964,7 @@ const FeedbackView = ({
   onOpenDatePicker: (id: string, value: string, title: string) => void,
   selectedTime: string
 }) => {
+  const backLabel = useBackLabel();
   const { authToken, notify } = useApp();
   const captureSession = useActiveSessionGuard();
   const [feedbackType, setFeedbackType] = useState('');
@@ -992,7 +994,7 @@ const FeedbackView = ({
     <div className="flex flex-col min-h-screen bg-[#0a0514] pb-24">
       <div className="p-4 flex items-center justify-between border-b border-white/5 sticky top-0 bg-[#0a0514]/80 backdrop-blur-md z-30">
         <div className="flex items-center gap-4">
-          <button onClick={onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
+          <button aria-label={backLabel} onClick={onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
             <ArrowLeft className="w-6 h-6 text-white rtl:rotate-180" />
           </button>
           <h2 className="text-xl font-bold text-white">Submit Feedback</h2>
@@ -1127,11 +1129,12 @@ const ManagePlaylinksView = ({
   onDelete: (id: string) => void,
   onBack: () => void
 }) => {
+  const backLabel = useBackLabel();
   return (
     <div className="flex flex-col min-h-screen bg-[#0a0514]">
       <div className="p-4 flex items-center justify-between border-b border-white/5 sticky top-0 bg-[#0a0514]/80 backdrop-blur-md z-30">
         <div className="flex items-center gap-4">
-          <button onClick={onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
+          <button aria-label={backLabel} onClick={onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
             <ArrowLeft className="w-6 h-6 text-white rtl:rotate-180" />
           </button>
           <h2 className="text-xl font-bold text-white"><SourceLabel text="Playlinks" /></h2>
@@ -1209,6 +1212,7 @@ const AddPlaylinkView = ({
   onBack: () => void,
   initialData?: Playlink
 }) => {
+  const backLabel = useBackLabel();
   const [step, setStep] = useState<'GAME' | 'DETAILS'>(initialData ? 'DETAILS' : 'GAME');
   const [selectedGame, setSelectedGame] = useState<Game | null>(
     initialData ? (games.find(g => g.name === initialData.gameName) || null) : null
@@ -1254,7 +1258,7 @@ const AddPlaylinkView = ({
     <div className="flex flex-col min-h-screen bg-[#0a0514] pb-24">
       <div className="p-4 flex items-center justify-between border-b border-white/5 sticky top-0 bg-[#0a0514]/80 backdrop-blur-md z-30">
         <div className="flex items-center gap-4">
-          <button disabled={busy} onClick={(step === 'DETAILS' && !initialData) ? () => setStep('GAME') : onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
+          <button aria-label={backLabel} disabled={busy} onClick={(step === 'DETAILS' && !initialData) ? () => setStep('GAME') : onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
             <ArrowLeft className="w-6 h-6 text-white rtl:rotate-180" />
           </button>
           <h2 className="text-xl font-bold text-white"><SourceLabel text={step === 'GAME' ? 'Select Game' : 'Playlink Details'} /></h2>
@@ -1397,7 +1401,7 @@ const SettingsSubPage: React.FC<{
   <div className="min-h-screen pb-20 bg-[#0f071a]">
     <div className={`${stickyHeader ? 'sticky top-0 z-[60] bg-[#0f071a]/80 backdrop-blur-md border-b border-white/5' : ''} p-6 pb-4`}>
       <div className="flex items-center justify-between relative">
-        <button onClick={onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10 relative z-10 transition-all active:scale-95">
+        <button aria-label={useBackLabel()} onClick={onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10 relative z-10 transition-all active:scale-95">
           <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
         </button>
         <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2 whitespace-nowrap">{title}</h1>
@@ -1570,6 +1574,7 @@ function CommunityPostMeta({ timestamp, gameName, editedAt, language }: {
 }
 
 export default function OriginalPresentation() {
+  const backLabel = useBackLabel();
  const { pageDirection, authUser, authToken, isAuthenticated, openAuthModal, handleLogout, myCompanion, toastMessage, currentView, wallet, transactions, rechargePackages, isRecharging, isRecording, setIsRecording, recordingTime, setRecordingTime, cacheSize, setCacheSize, handleRecharge, selectedCategory, setSelectedCategory, searchQuery, selectedGame, setSelectedGame, selectedServiceCategory, setSelectedServiceCategory, applicationDetails, setApplicationDetails, selectedEPal, selectedPost, showGiftPanel, setShowGiftPanel, selectedGiftId, setSelectedGiftId, giftQuantity, setGiftQuantity, showQuantitySelector, setShowQuantitySelector, userDiamonds, withdrawAmount, setWithdrawAmount, userRole, playerApplicationStatus, setPlayerApplicationStatus, playerApplicationStep, setPlayerApplicationStep, playerApplicationData, setPlayerApplicationData, applyGameSearchQuery, setApplyGameSearchQuery, showApplySelectionModal, setShowApplySelectionModal, showGameSelectorModal, setShowGameSelectorModal, favorites, playingEPalId, activeServiceId, setActiveServiceId, selectedVariant, setSelectedVariant, orderQuantity, setOrderQuantity, availableCoupons, selectedCoupon, setSelectedCoupon, showCouponModal, setShowCouponModal, showServiceTypeModal, setShowServiceTypeModal, profileTab, setProfileTab, selectedPlaylinkId, setSelectedPlaylinkId, showPlaylinkModal, setShowPlaylinkModal, showUnfollowModal, setShowUnfollowModal, epalToUnfollow, showServiceDetails, setShowServiceDetails, reviewSortOrder, setReviewSortOrder, selectedReviewTag, setSelectedReviewTag, selectedRatingFilter, setSelectedRatingFilter, showReviewFilterModal, setShowReviewFilterModal, imTab, setImTab, imSearchQuery, selectedApplyGameCategory, setSelectedApplyGameCategory, epalSortBy, setEpalSortBy, epalFilters, setEpalFilters, showEpalFilterModal, setShowEpalFilterModal, showRankSelectorModal, setShowRankSelectorModal, showServerSelectorModal, setShowServerSelectorModal, showPlatformSelectorModal, setShowPlatformSelectorModal, chatSessions, imOrders, setImOrders, showOngoingOrderWarning, setShowOngoingOrderWarning, currentMessages, setCurrentMessages, messageInput, setMessageInput, selectedOrder, setSelectedOrder, showOrderDetailModal, setShowOrderDetailModal, showImServiceCards, setShowImServiceCards, showReviewModal, setShowReviewModal, reviewRating, setReviewRating, reviewTags, setReviewTags, reviewFeedback, setReviewFeedback, orderTab, setOrderTab, userStatus, setUserStatus, showStatusModal, setShowStatusModal, viewHistory, contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch, fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults, copied, followedEPals, followersOfMe, mutualFollowers, filteredPosts, communityStatus, postStatus, setCommunityRefresh, setPostRefresh, publishCommunityPost, likeCommunityPost, likeCommunityComment, commentOnCommunityPost, toggleFollow, confirmUnfollow, copyToClipboard, legendEPals, navigateTo, handleBack, toggleFavorite, handlePlayToggle, groupedGames, EPALS, GAMES, POSTS, selectedLanguage, setSelectedLanguage, userProfile, playerServices, setPlayerServices, notifications, setNotifications, playerRanking, getLevelBenefits, handleExchangeDiamonds, handleWithdrawDiamonds, handleStartBind, handleSendCode, handleVerifyBind, handleUnbind, handleUpdatePassword, handleBlockUser, handleReportSubmit, processWeeklyUpdate, isInteractionBlocked, unavailable, blockedUsers, blockedAccounts, relationshipStatus, retryRelationships, newEPals, submitApplication, relationProfile, openCommunityProfile, profilesForContacts, changeRelationship, pendingRelations, profilePosts, profileReadState, retryProfileRead, communityCommentFocus } = useOriginalBridge();
  const personal = usePersonalProfile();
  const myPlaylinks = personal.profile?.playlinks ?? [];
@@ -1786,7 +1791,7 @@ return (
           ) : (
             <div className="flex items-center gap-4 w-full">
               {viewHistory.length > 1 && (
-                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full">
+                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full">
                   <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                 </button>
               )}
@@ -1823,7 +1828,7 @@ return (
           >
             {/* Search Header */}
             <div className="px-6 py-4 flex items-center gap-4 border-b border-white/5">
-              <button
+              <button aria-label={backLabel}
                 onClick={() => {
                   setShowFullSearch(false);
                   setFullSearchQuery('');
@@ -1894,7 +1899,7 @@ return (
                             }}
                             className="flex items-center gap-4 p-2 hover:bg-white/5 transition-all cursor-pointer rounded-xl"
                           >
-                            <ResilientImage src={epal.avatarUrl} className="w-14 h-14 rounded-full object-cover border border-white/10" referrerPolicy="no-referrer" />
+                            <ResilientImage kind="avatar" src={epal.avatarUrl} className="w-14 h-14 rounded-full object-cover border border-white/10" referrerPolicy="no-referrer" />
                             <div className="flex-1 min-w-0">
                               <h4 className="font-bold text-white truncate">{epal.name}</h4>
                               {session ? (
@@ -2124,7 +2129,7 @@ return (
               {/* Header */}
               <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md border-b border-white/5">
                 <div className="px-6 py-4 flex items-center gap-4">
-                  <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
+                  <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
                     <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                   </button>
                   <h2 className="text-lg font-bold">{t('service')}s</h2>
@@ -2300,7 +2305,7 @@ return (
             >
               {/* Header */}
               <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md px-6 py-4 flex items-center gap-4 border-b border-white/5 mb-6">
-                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
+                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
                   <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                 </button>
                 <h2 className="text-lg font-bold">{t('legendEPals')}</h2>
@@ -2336,7 +2341,7 @@ return (
                 <div className="absolute inset-0 bg-gradient-to-t from-[#0f071a] via-transparent to-black/40" />
 
                 {/* Back Button */}
-                <button
+                <button aria-label={backLabel}
                   onClick={handleBack}
                   className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center absolute top-6 left-6 p-2 bg-black/20 backdrop-blur-md border border-white/10 rounded-full text-white hover:bg-black/40 transition-all z-50"
                 >
@@ -2389,7 +2394,7 @@ return (
 
                 {(() => {
                   const filteredEpals = EPALS
-                    .filter(e => e.game.toLowerCase().includes(selectedGame?.name.toLowerCase().split(' ')[0] || ''))
+                    .filter(e => playsGame(e.game, selectedGame))
                     .filter(e => {
                       if (epalFilters.status === 'ONLINE' && e.onlineStatus !== 'Online') return false;
                       if (epalFilters.gender !== 'ALL' && e.gender !== epalFilters.gender) return false;
@@ -2398,7 +2403,7 @@ return (
                       // For Server, Platform, Rank, we check playlinks
                       if (epalFilters.server !== 'ALL' || epalFilters.platform !== 'ALL' || epalFilters.rank !== 'ALL') {
                         const matchingPlaylink = e.playlinks?.find(pl =>
-                          pl.gameName.toLowerCase().includes(selectedGame?.name.toLowerCase().split(' ')[0] || '')
+                          playsGame(pl.gameName, selectedGame)
                         );
                         if (!matchingPlaylink) return false;
                         if (epalFilters.server !== 'ALL' && matchingPlaylink.server !== epalFilters.server) return false;
@@ -2442,7 +2447,7 @@ return (
 
                   return filteredEpals.map(epal => {
                     const playlink = epal.playlinks?.find(pl =>
-                      pl.gameName.toLowerCase().includes(selectedGame?.name.toLowerCase().split(' ')[0] || '')
+                      playsGame(pl.gameName, selectedGame)
                     );
 
                     let badgeText = undefined;
@@ -2481,7 +2486,7 @@ return (
               className="space-y-0 pb-28"
             >
               <div className="relative h-[clamp(10rem,28vh,17rem)]">
-                <ResilientImage
+                <ResilientImage kind="avatar"
                   src={selectedEPal.avatarUrl}
                   alt={selectedEPal.name}
                   className="w-full h-full object-cover object-top"
@@ -2491,7 +2496,7 @@ return (
 
                 {/* Back Button */}
                 <div className="absolute top-6 left-6 right-6 flex justify-between items-center z-50">
-                  <button
+                  <button aria-label={backLabel}
                     onClick={handleBack}
                     className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-black/20 backdrop-blur-md border border-white/10 rounded-full text-white hover:bg-black/40 transition-all"
                   >
@@ -2568,7 +2573,7 @@ return (
               <div className="px-6 -mt-12 relative z-10 space-y-6">
                 {/* Avatar Frame */}
                 <div className="absolute -top-12 start-10 w-24 h-24 rounded-3xl border-4 border-[#0f071a] overflow-hidden shadow-2xl z-30">
-                  <ResilientImage src={selectedEPal.avatarUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                  <ResilientImage kind="avatar" src={selectedEPal.avatarUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                 </div>
 
                 <GlassCard className="p-5 pt-16 space-y-3 relative z-20 shadow-2xl">
@@ -2878,7 +2883,7 @@ return (
                                       <GlassCard className="p-4 space-y-3">
                                         <div className="flex justify-between items-start">
                                           <div className="flex items-center gap-3">
-                                            <ResilientImage src={review.userAvatar} className="w-10 h-10 rounded-full object-cover" referrerPolicy="no-referrer" />
+                                            <ResilientImage kind="avatar" src={review.userAvatar} className="w-10 h-10 rounded-full object-cover" referrerPolicy="no-referrer" />
                                             <div>
                                               <p className="text-sm font-bold">{review.userName}</p>
                                               <div className="flex gap-0.5">
@@ -2979,7 +2984,7 @@ return (
                         >
                           <GlassCard className="p-4 space-y-4 hover:bg-white/10 transition-colors">
                             <div className="flex items-center gap-3">
-                              <ResilientImage src={post.userAvatar} className="w-8 h-8 rounded-full object-cover" />
+                              <ResilientImage kind="avatar" src={post.userAvatar} className="w-8 h-8 rounded-full object-cover" />
                               <div>
                                 <p className="text-xs font-bold">{post.userName}</p>
                                 <RelativeEventTime timestamp={post.timestamp} language={selectedLanguage === 'Arabic' ? 'ar' : 'en'}
@@ -3041,7 +3046,7 @@ return (
             >
               {/* Header */}
               <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md px-6 py-4 flex items-center gap-4 border-b border-white/5 mb-6">
-                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
+                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
                   <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                 </button>
                 <h2 className="text-lg font-bold">All Reviews</h2>
@@ -3204,7 +3209,7 @@ return (
                               if (epal) navigateTo('PROFILE', epal);
                             }}
                           >
-                            <ResilientImage
+                            <ResilientImage kind="avatar"
                               src={review.userAvatar}
                               className="w-12 h-12 rounded-full object-cover border-2 border-white/5 group-hover:border-purple-500/50 transition-all"
                               referrerPolicy="no-referrer"
@@ -3247,7 +3252,7 @@ return (
               className="min-h-screen pb-20 pt-6 px-6 space-y-6"
             >
               <div className="flex items-center gap-4">
-                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10">
+                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10">
                   <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
                 <h1 className="text-xl font-bold">Contacts</h1>
@@ -3304,7 +3309,7 @@ return (
                           className="flex items-center gap-3 hover:bg-white/5 transition-all cursor-pointer p-2 rounded-xl group"
                         >
                           <div className="relative shrink-0">
-                            <ResilientImage src={epal.avatarUrl} className="w-12 h-12 rounded-full object-cover border border-white/10 group-hover:border-purple-500/50 transition-colors" referrerPolicy="no-referrer" />
+                            <ResilientImage kind="avatar" src={epal.avatarUrl} className="w-12 h-12 rounded-full object-cover border border-white/10 group-hover:border-purple-500/50 transition-colors" referrerPolicy="no-referrer" />
                             <div className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-[#0f071a] ${epal.onlineStatus === 'Online' ? 'bg-purple-500' : 'bg-gray-500'}`} />
                           </div>
                           <div className="flex-1 min-w-0">
@@ -3331,7 +3336,7 @@ return (
                   <button type="button" className="relative shrink-0 rounded-[28px]" onClick={openMyProfile}
                     aria-label={selectedLanguage === 'Arabic' ? 'ملفي الشخصي' : 'My profile'}>
                     <div className="size-16 min-[400px]:size-20 rounded-[28px] border-4 border-[#0f071a] overflow-hidden shadow-2xl hover:border-purple-500/50 transition-all">
-                      <ResilientImage src={userProfile.avatarUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                      <ResilientImage kind="avatar" src={userProfile.avatarUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                     </div>
                   </button>
                   <div className="flex-1 min-w-0">
@@ -3621,6 +3626,13 @@ return (
                   </div>
                 ) : (
                   <div className="space-y-8">
+                    {playerApplicationStatus === 'REJECTED' && (
+                      <div role="alert" className="rounded-2xl border border-red-500/30 bg-red-500/10 p-4 space-y-1">
+                        <p className="font-bold text-red-300"><SourceLabel text="Application not approved" /></p>
+                        {myCompanion?.rejectionReason && <p className="text-sm text-gray-300 break-words">{myCompanion.rejectionReason}</p>}
+                        <p className="text-xs text-gray-400"><SourceLabel text="You can update your application and submit it again." /></p>
+                      </div>
+                    )}
                     {/* Step 1: Select Category */}
                     {playerApplicationStep === 1 && (
                       <div className="space-y-6">
@@ -4198,7 +4210,7 @@ return (
               className="min-h-screen pb-20 bg-[#0f071a] p-6 space-y-8"
             >
               <div className="flex items-center gap-4">
-                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10">
+                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10">
                   <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
                 <h1 className="text-xl font-bold">Select Category</h1>
@@ -4239,7 +4251,7 @@ return (
               className="min-h-screen pb-20 bg-[#0f071a] p-6 space-y-8"
             >
               <div className="flex items-center gap-4">
-                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10">
+                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10">
                   <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
                 <h1 className="text-xl font-bold">Service Details</h1>
@@ -4329,7 +4341,7 @@ return (
               className="min-h-screen pb-20 bg-[#0f071a] p-6 space-y-8"
             >
               <div className="flex items-center justify-between relative">
-                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10 relative z-10">
+                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10 relative z-10">
                   <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
                 <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2">{t('settings')}</h1>
@@ -4476,7 +4488,7 @@ return (
               className="min-h-screen pb-24 bg-[#0f071a] flex flex-col"
             >
               <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-xl border-b border-white/10 p-6 flex items-center justify-between relative shrink-0">
-                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10 relative z-10">
+                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10 relative z-10">
                   <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
                 <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2">Game Services</h1>
@@ -4764,7 +4776,7 @@ return (
               className="min-h-screen pb-20 bg-[#0f071a] p-6 space-y-8"
             >
               <div className="flex items-center justify-between relative">
-                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10 relative z-10">
+                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10 relative z-10">
                   <ArrowLeft className="w-5 h-5" />
                 </button>
                 <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2">
@@ -5324,7 +5336,7 @@ return (
             >
               {/* Sticky Header */}
               <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md border-b border-white/5 px-6 pt-12 pb-6 flex items-center gap-4">
-                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10">
+                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10">
                   <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
                 <h1 className="text-xl font-black text-white italic tracking-tighter uppercase">{t('newEPals')}</h1>
@@ -5431,7 +5443,7 @@ return (
               {/* Header */}
               <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md px-6 py-4 flex items-center justify-between border-b border-white/5">
                 <div className="flex items-center gap-4">
-                  <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
+                  <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
                     <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                   </button>
                   <h1 className="text-xl font-bold"><SourceLabel text="Notifications" /></h1>
@@ -5570,7 +5582,7 @@ return (
                 <GlassCard className="w-full max-w-xs p-6 space-y-6 pointer-events-auto shadow-2xl border-white/20 bg-[#1a0b2e]/90">
                   <div className="space-y-2 text-center">
                     <div className="w-16 h-16 rounded-2xl overflow-hidden mx-auto border-2 border-purple-500/30">
-                      <ResilientImage src={epalToUnfollow.avatarUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                      <ResilientImage kind="avatar" src={epalToUnfollow.avatarUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                     </div>
                     <h3 className="text-lg font-bold">Unfollow {epalToUnfollow.name}?</h3>
                     <p className="text-xs text-gray-400">{t('unfollowConfirm')}</p>
@@ -5921,7 +5933,7 @@ return (
             >
               {/* Header */}
               <div className="px-6 pt-12 pb-6 flex items-center gap-4 shrink-0 border-b border-white/5">
-                <button
+                <button aria-label={backLabel}
                   onClick={() => setShowEpalFilterModal(false)}
                   className="p-2 rounded-full bg-white/5 border border-white/10 text-white"
                 >
@@ -5992,8 +6004,8 @@ return (
 
                 {/* Dynamic Filters (Server, Platform, Rank) */}
                 {(() => {
-                  const gameEpals = EPALS.filter(e => e.game.toLowerCase().includes(selectedGame?.name.toLowerCase().split(' ')[0] || ''));
-                  const playlinks = gameEpals.flatMap(e => e.playlinks || []).filter(pl => pl.gameName.toLowerCase().includes(selectedGame?.name.toLowerCase().split(' ')[0] || ''));
+                  const gameEpals = EPALS.filter(e => playsGame(e.game, selectedGame));
+                  const playlinks = gameEpals.flatMap(e => e.playlinks || []).filter(pl => playsGame(pl.gameName, selectedGame));
 
                   const servers = Array.from(new Set(playlinks.map(pl => pl.server).filter(Boolean)));
                   const platforms = Array.from(new Set(playlinks.map(pl => pl.platform).filter(Boolean)));
@@ -6081,7 +6093,7 @@ return (
               className="fixed inset-0 bg-[#0f071a] z-[500] flex flex-col"
             >
               <div className="px-6 pt-12 pb-6 flex items-center gap-4 shrink-0">
-                <button
+                <button aria-label={backLabel}
                   onClick={() => setShowRankSelectorModal(false)}
                   className="p-2 rounded-full bg-white/5 border border-white/10 text-white"
                 >
@@ -6106,8 +6118,8 @@ return (
                   </button>
 
                   {(() => {
-                    const gameEpals = EPALS.filter(e => e.game.toLowerCase().includes(selectedGame?.name.toLowerCase().split(' ')[0] || ''));
-                    const playlinks = gameEpals.flatMap(e => e.playlinks || []).filter(pl => pl.gameName.toLowerCase().includes(selectedGame?.name.toLowerCase().split(' ')[0] || ''));
+                    const gameEpals = EPALS.filter(e => playsGame(e.game, selectedGame));
+                    const playlinks = gameEpals.flatMap(e => e.playlinks || []).filter(pl => playsGame(pl.gameName, selectedGame));
                     const ranks = Array.from(new Set(playlinks.map(pl => pl.rank).filter(Boolean)));
 
                     const RANK_ORDER = [
@@ -6157,7 +6169,7 @@ return (
               className="fixed inset-0 bg-[#0f071a] z-[500] flex flex-col"
             >
               <div className="px-6 pt-12 pb-6 flex items-center gap-4 shrink-0">
-                <button
+                <button aria-label={backLabel}
                   onClick={() => setShowServerSelectorModal(false)}
                   className="p-2 rounded-full bg-white/5 border border-white/10 text-white"
                 >
@@ -6169,8 +6181,8 @@ return (
               <div className="flex-1 overflow-y-auto no-scrollbar px-6 py-8">
                 <div className="space-y-3">
                   {(() => {
-                    const gameEpals = EPALS.filter(e => e.game.toLowerCase().includes(selectedGame?.name.toLowerCase().split(' ')[0] || ''));
-                    const playlinks = gameEpals.flatMap(e => e.playlinks || []).filter(pl => pl.gameName.toLowerCase().includes(selectedGame?.name.toLowerCase().split(' ')[0] || ''));
+                    const gameEpals = EPALS.filter(e => playsGame(e.game, selectedGame));
+                    const playlinks = gameEpals.flatMap(e => e.playlinks || []).filter(pl => playsGame(pl.gameName, selectedGame));
                     const servers = Array.from(new Set(playlinks.map(pl => pl.server).filter(Boolean)));
 
                     return (
@@ -6222,7 +6234,7 @@ return (
               className="fixed inset-0 bg-[#0f071a] z-[500] flex flex-col"
             >
               <div className="px-6 pt-12 pb-6 flex items-center gap-4 shrink-0">
-                <button
+                <button aria-label={backLabel}
                   onClick={() => setShowPlatformSelectorModal(false)}
                   className="p-2 rounded-full bg-white/5 border border-white/10 text-white"
                 >
@@ -6234,8 +6246,8 @@ return (
               <div className="flex-1 overflow-y-auto no-scrollbar px-6 py-8">
                 <div className="space-y-3">
                   {(() => {
-                    const gameEpals = EPALS.filter(e => e.game.toLowerCase().includes(selectedGame?.name.toLowerCase().split(' ')[0] || ''));
-                    const playlinks = gameEpals.flatMap(e => e.playlinks || []).filter(pl => pl.gameName.toLowerCase().includes(selectedGame?.name.toLowerCase().split(' ')[0] || ''));
+                    const gameEpals = EPALS.filter(e => playsGame(e.game, selectedGame));
+                    const playlinks = gameEpals.flatMap(e => e.playlinks || []).filter(pl => playsGame(pl.gameName, selectedGame));
                     const platforms = Array.from(new Set(playlinks.map(pl => pl.platform).filter(Boolean)));
 
                     return (

@@ -85,12 +85,10 @@ test('avatar upload, fallback and persisted companion image', async ({ app, brow
   await expect.poll(() => companionImage.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await page.screenshot({ path: info.outputPath('companion-detail.png'), fullPage: true });
 
-  // When the stored avatar cannot load, the card falls back to a bundled default image.
-  // Known gap: the home card renders ResilientImage with the default kind ('cover'), so it
-  // currently falls back to /default-cover.svg rather than /default-companion.svg.
+  // When the stored avatar cannot load, the card falls back to the default avatar.
   await page.route('**/api/uploads/avatar/**', route => route.abort());
   await page.goto('/');
-  await expect(companionImage).toHaveAttribute('src', /^\/default-(companion|cover)\.svg$/);
+  await expect(companionImage).toHaveAttribute('src', '/default-companion.svg');
   await expect.poll(() => companionImage.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   }
 });
