@@ -1456,6 +1456,7 @@ const LANGUAGES_DATA = {
     unblock: 'Unblock',
     online: 'Online',
     offline: 'Offline',
+    busy: 'Busy',
     trending: 'Trending',
     latest: 'Latest',
     following: 'Following',
@@ -1522,6 +1523,7 @@ const LANGUAGES_DATA = {
     unblock: 'إلغاء الحظر',
     online: 'متصل',
     offline: 'غير متصل',
+    busy: 'مشغول',
     trending: 'الرائج',
     latest: 'الأحدث',
     following: 'المتابعة',
@@ -2629,7 +2631,9 @@ return (
                         {selectedEPal.onlineStatus && (
                           <div className="flex items-center gap-1 bg-purple-500/20 px-2 py-1 rounded-lg text-purple-400">
                             <div className="w-1.5 h-1.5 rounded-full bg-purple-500 animate-pulse" />
-                            <span className="text-[10px] font-bold uppercase">{selectedEPal.onlineStatus}</span>
+                            <span className="text-[10px] font-bold uppercase">
+                              {t(({ Online: 'online', Offline: 'offline', Busy: 'busy' } as const)[selectedEPal.onlineStatus])}
+                            </span>
                           </div>
                         )}
 
@@ -5663,16 +5667,16 @@ return (
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-[#0f071a] via-transparent to-transparent" />
 
-                        <div className="absolute bottom-4 left-6">
-                          <h3 className="text-2xl font-black text-white tracking-tighter uppercase">{pl.gameName}</h3>
+                        <div className="absolute inset-x-6 bottom-4 text-start">
+                          <h3 className="break-words text-2xl font-black text-white tracking-tighter uppercase">{pl.gameName}</h3>
                           <div className="flex items-center gap-2">
-                            <p className="text-xs font-bold text-purple-400 tracking-widest">{pl.nickname}</p>
+                            <bdi className="min-w-0 truncate text-xs font-bold text-purple-400 tracking-widest">{pl.nickname}</bdi>
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
                                 copyToClipboard(pl.nickname);
                               }}
-                              className="p-1 bg-white/5 hover:bg-white/10 rounded-md border border-white/10 transition-colors group/copy"
+                              className="shrink-0 p-1 bg-white/5 hover:bg-white/10 rounded-md border border-white/10 transition-colors group/copy"
                             >
                               {copied ? (
                                 <Check className="w-2.5 h-2.5 text-purple-400" />
