@@ -38,7 +38,8 @@ export async function isolatedApp(options: {
     RATE_LIMIT_PER_MINUTE: '100000' };
   for (const key of ['DATABASE_URL', 'REDIS_URL', 'ADMIN_EMAIL', 'ADMIN_PASSWORD', 'S3_BUCKET', 'S3_ACCESS_KEY_ID',
     'S3_SECRET_ACCESS_KEY', 'MONEY_POLICY_JSON', 'ALLOW_DEMO_SEED', 'GOOGLE_AUTH_CLIENT_ID',
-    'RESEND_API_KEY', 'AUTH_EMAIL_FROM', 'LOG_LEVEL', 'STORAGE_DATA_DIR']) delete env[key];
+    'RESEND_API_KEY', 'AUTH_EMAIL_FROM', 'LOG_LEVEL', 'STORAGE_DATA_DIR', 'APPLE_AUTH_CLIENT_ID',
+    'APPLE_AUTH_SERVICE_ID', 'APPLE_AUTH_REDIRECT_URI', 'GOOGLE_AUTH_CLIENT_SECRET', 'GOOGLE_AUTH_REDIRECT_URI']) delete env[key];
   Object.assign(env, options.env);
   if (options.objectStoreEndpoint) {
     Object.assign(env, {

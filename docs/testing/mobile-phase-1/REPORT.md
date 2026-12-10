@@ -1,0 +1,58 @@
+# Mobile phase 1 evidence
+
+Status: implementation and automated validation in progress; native visual acceptance is blocked by this machine's missing Xcode installation. No native screenshot or Apple/Google provider sign-in is claimed as passing.
+
+## Scope
+
+- `mobile/` is an Expo SDK 58 / React Native / TypeScript pnpm workspace app with Home, Explore, Messages and Me tabs, discovery/game/detail screens and login/profile completion.
+- Shared auth/discovery contracts and locale keys live under `shared/`; the web translation files are untouched.
+- Email proof, Google browser OAuth and native iOS / browser Android Apple sign-in preserve existing account rules. `appleSubject` is optional and requires owner review. New frozen-account refresh rejection also requires owner review.
+- English, Arabic RTL and Turkish LTR use persistent language selection and locale-specific casing/date/number formatting.
+- No orders, wallet, purchases, chat, developer account registration, deployments or store submissions are included.
+
+## Automated evidence
+
+Verified locally on 2026-12-11:
+
+- `pnpm validate`: passed, including 11 algorithm golden tests.
+- Existing unit/regression/golden run: passed (106 tests before the final new account/locale cases).
+- Existing integration run: passed (76 tests before the new mobile API integration cases).
+- Focused Apple route/JWT and mobile API/session/locale tests: passing; final totals will be recorded after the final branch checks.
+- `pnpm lint`: passed with the existing 529-warning ceiling; no added mobile lint warnings.
+- `pnpm build`: passed. Existing Vite large-chunk advisory remains.
+- `pnpm mobile:typecheck`, `pnpm mobile:lint` and `pnpm mobile:test`: passed; final counts recorded below after integration.
+- Expo Doctor: 20/20 checks passed.
+- iOS and Android production Hermes bundle export: passed using the explicit inert HTTPS origin `https://api.le3eb.example`; this does not prove native runtime behavior or connectivity to a deployed API.
+- Initial default parallel E2E: 15 passed, 2 disposable-server startup/restart failures. A full rerun with the repository's `CI=true` single-worker settings is in progress. No tests were disabled or assertions weakened.
+
+The real HTTP mobile test starts `tests/helpers/isolatedApp({ client: true })`, uses repository seed discovery data, creates a synthetic `.invalid` email account through code/profile proof, validates concurrent refresh after access revocation, and verifies logout revocation. Account tests cover same-email linking without changing user ID/business data, conflicting subjects on the same account and another account, returning subjects without repeat email/name, frozen accounts, native nonce replay and one-time browser results. JWT tests generate local RSA keys and validate claims/signatures without contacting real accounts. Native SecureStore and native RTL reload are still unverified on-device; storage/direction tests inject adapters.
+
+## Native screenshot matrix
+
+The owner's updated delivery requirement is 12 iOS screenshots. Android's equivalent 12 shots are deferred until before store release and are not a merge gate; no Android SDK will be installed for this card.
+
+| Platform | Locale | Login | Home | Game | Companion detail |
+| --- | --- | --- | --- | --- | --- |
+| iOS | English | Missing: Xcode unavailable | Missing: Xcode unavailable | Missing: Xcode unavailable | Missing: Xcode unavailable |
+| iOS | Arabic | Missing: Xcode unavailable | Missing: Xcode unavailable | Missing: Xcode unavailable | Missing: Xcode unavailable |
+| iOS | Turkish | Missing: Xcode unavailable | Missing: Xcode unavailable | Missing: Xcode unavailable | Missing: Xcode unavailable |
+| Android | English | Deferred by owner | Deferred by owner | Deferred by owner | Deferred by owner |
+| Android | Arabic | Deferred by owner | Deferred by owner | Deferred by owner | Deferred by owner |
+| Android | Turkish | Deferred by owner | Deferred by owner | Deferred by owner | Deferred by owner |
+
+Current local evidence: `xcode-select -p` returns `/Library/Developer/CommandLineTools`; `/Applications/Xcode.app` is absent; `xcrun simctl list devices` exits 72. Orca device inventory is empty and `orca emulator attach` reports `emulator_simctl_unavailable`. Expo's required `dev --ios --detach --wait-ready` attempt fails with `XCRUN_NOT_RUNNABLE`; `dev:logs` confirms no simulator could be inspected. `navigate / --ios` cannot resolve a dev-server URL after that failed launch. An indexed Xcode application search found no installation. These checks distinguish missing native tooling from an app that merely failed to attach. No browser/platform substitute images were generated.
+
+Native acceptance must still verify actual language persistence, native forceRTL/reload in both directions, navigation/icons/forms/keyboard, real SecureStore and the 12 captures. Restore full Xcode plus an iOS runtime on this machine before continuing. The task is local; no billed cloud simulator, remote upload or developer registration was started.
+
+## Provider/platform configuration still required
+
+- Native Apple: **待开发者账号**; owner-confirmed bundle identifier, Apple capability and physical-device sign-in. Signing and live Apple identity were not tested.
+- Android Apple: existing Services ID, registered HTTPS callback and private-relay mail settings; browser flow is implemented but no live provider sign-in was performed.
+- Google: existing OAuth web client ID, server-only client secret and registered HTTPS callback; no live provider sign-in was performed. Browser callbacks require a development build owning `club.le3eb.mobile` rather than Expo Go.
+- Release: owner-supplied public HTTPS API origin. No release environment, store account or real keys were created or changed.
+
+See [mobile/README.md](../../../mobile/README.md) for physical-device LAN connection, disposable seed setup, detailed trust boundaries, Claude visual acceptance instructions and Antigravity QA steps. Neither named-agent visual/QA review has been claimed as executed.
+
+## Review and delivery
+
+One PR only, on `sogeryou/mobile-phase-1`, with @sogeryou CODEOWNERS review required for `appleSubject`, account linking, OAuth/Apple routes, and frozen-account refresh. CI and review findings will be followed without merging or deploying. PR URL and final CI evidence will be appended here after creation.

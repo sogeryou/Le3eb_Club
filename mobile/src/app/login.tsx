@@ -14,7 +14,7 @@ import { isAdultBirthDate, isValidNickname } from '../../../shared/registration'
 
 function errorKey(error: unknown): MobileMessageKey {
   const code = error instanceof Error ? error.message : '';
-  if (/UNAVAILABLE/.test(code)) return 'mobile.unavailable';
+  if (/AUTH_(APPLE|GOOGLE)_UNAVAILABLE/.test(code)) return 'mobile.unavailable';
   if (/EMAIL_CODE_INVALID/.test(code)) return 'mobile.codeInvalid';
   if (/PROOF_EXPIRED|SESSION_EXPIRED/.test(code)) return 'mobile.expired';
   if (/ACCOUNT_UNAVAILABLE/.test(code)) return 'mobile.accountBlocked';
