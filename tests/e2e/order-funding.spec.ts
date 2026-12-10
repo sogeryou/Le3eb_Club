@@ -3,8 +3,6 @@ import { BUSINESS_TOKEN_KEY } from '../../client/router/routes';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
 import { isolatedApp } from '../helpers/isolatedApp';
 
-test.use({ channel: 'chrome' });
-
 test('checkout confirms the hold before submitting, retries safely, and returns cancelled coins', async ({ page }) => {
   const app = await isolatedApp();
   try {

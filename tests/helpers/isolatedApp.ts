@@ -28,7 +28,9 @@ export async function isolatedApp(options: {
   }
   symlinkSync(path.join(source, 'node_modules'), path.join(root, 'node_modules'), 'dir');
   const env: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: 'test', STORAGE_BACKEND: 'json', PAYMENT_PROVIDER: 'sandbox', SETTLEMENT_CRON_DISABLED: 'true', DISABLE_HMR: 'true',
-    JWT_SECRET: 'local-card7-only-secret-for-disposable-tests-2026' };
+    JWT_SECRET: 'local-card7-only-secret-for-disposable-tests-2026',
+    // Per-app Vite cache inside the disposable copy; see cacheDir in vite.config.ts.
+    VITE_CACHE_DIR: path.join(root, '.vite-cache') };
   for (const key of ['DATABASE_URL', 'REDIS_URL', 'ADMIN_EMAIL', 'ADMIN_PASSWORD', 'S3_BUCKET', 'S3_ACCESS_KEY_ID',
     'S3_SECRET_ACCESS_KEY', 'MONEY_POLICY_JSON', 'ALLOW_DEMO_SEED', 'GOOGLE_AUTH_CLIENT_ID',
     'RESEND_API_KEY', 'AUTH_EMAIL_FROM', 'LOG_LEVEL', 'STORAGE_DATA_DIR']) delete env[key];
