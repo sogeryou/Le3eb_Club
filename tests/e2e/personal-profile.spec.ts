@@ -52,11 +52,20 @@ test('edits the personal homepage, manages Playlinks and hides Album for owners 
     await visitor.goto(app.origin);
     await visitor.getByRole('heading', { name: 'Sami QA', exact: true }).click();
     await expect(visitor.getByText('Squad tactics and rotations', { exact: true })).toBeVisible();
+    await expect(visitor.getByText('متصل', { exact: true })).toBeVisible({ timeout: 1500 });
     await expect(visitor.getByRole('button', { name: 'الألبوم', exact: true })).toHaveCount(0);
     await expect(visitor.getByRole('button', { name: 'تعديل الملف الشخصي' })).toHaveCount(0);
     await visitor.getByRole('button', { name: 'روابط اللعب', exact: true }).click();
     await visitor.getByRole('button', { name: /Sami Squad Two/i }).click();
     await expect(visitor.getByRole('button', { name: 'إغلاق', exact: true })).toBeVisible();
+    const coverTitle = visitor.getByRole('dialog').getByRole('heading', { name: 'PUBG Mobile' });
+    const rightInset = await coverTitle.evaluate(heading => {
+      const cover = heading.parentElement!.parentElement!.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(heading);
+      return cover.right - range.getBoundingClientRect().right;
+    });
+    expect(rightInset).toBeCloseTo(24, 0);
 
     await page.getByRole('button', { name: 'Delete Playlink', exact: true }).click();
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
