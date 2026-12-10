@@ -32,21 +32,18 @@ export class SandboxVerifier implements PaymentVerifier {
   }
 }
 
+// The store verifiers are placeholders: they do not call Apple or Google yet.
+// Until real receipt validation exists they must reject everything, so that
+// enabling a store provider can never credit coins for an unchecked receipt.
 export class AppStoreVerifier implements PaymentVerifier {
   async verify(payload: VerifyPayload): Promise<VerifyResult> {
-    if (!process.env.APPSTORE_ISSUER_ID) {
-      return { valid: false, transactionId: payload.transactionId, purchasedAt: 0 };
-    }
-    return { valid: true, transactionId: payload.transactionId, purchasedAt: Date.now() };
+    return { valid: false, transactionId: payload.transactionId, purchasedAt: 0 };
   }
 }
 
 export class PlayBillingVerifier implements PaymentVerifier {
   async verify(payload: VerifyPayload): Promise<VerifyResult> {
-    if (!process.env.GOOGLE_PLAY_PACKAGE) {
-      return { valid: false, transactionId: payload.transactionId, purchasedAt: 0 };
-    }
-    return { valid: true, transactionId: payload.transactionId, purchasedAt: Date.now() };
+    return { valid: false, transactionId: payload.transactionId, purchasedAt: 0 };
   }
 }
 
