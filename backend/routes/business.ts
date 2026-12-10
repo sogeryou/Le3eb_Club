@@ -550,6 +550,8 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
         let mime: DisputeAttachmentMime | null;
         try { mime = disputeAttachmentMime(header.subarray(0, readSync(fd, header))); }
         finally { closeSync(fd); }
+        // Deliberately strips control and bidi-override characters from user filenames.
+        // eslint-disable-next-line no-control-regex
         const name = file.originalFilename?.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 160);
         if (!name || !mime || file.size > disputeAttachmentSizes[mime] ||
             (mime !== file.mimetype && file.mimetype !== 'application/octet-stream')) return invalid();

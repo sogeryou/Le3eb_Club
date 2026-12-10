@@ -10,6 +10,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Builds the production Dockerfile so it cannot silently break again; staging
+  # deploys from Dockerfile.staging, which Railway builds on every deploy.
+  docker:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build production image
+        run: docker build --tag le3eb:ci .
+
   build:
     # Pinned: ubuntu-latest moved to 26.04, which Playwright 1.60 cannot
     # install browsers on. Revisit when Playwright supports 26.04.
