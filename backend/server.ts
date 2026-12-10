@@ -96,7 +96,7 @@ async function startServer() {
   }));
   const allowlist = (process.env.CORS_ALLOWLIST || 'http://localhost:3000,http://localhost:5173').split(',').map(s => s.trim());
   app.use(cors({ origin: allowlist, credentials: true }));
-  app.use(rateLimit({ windowMs: 60_000, max: 600, skip: req => ['/healthz', '/ready', '/metrics'].includes(req.path) }));
+  app.use(rateLimit({ windowMs: 60_000, max: env.RATE_LIMIT_PER_MINUTE, skip: req => ['/healthz', '/ready', '/metrics'].includes(req.path) }));
   if (env.STAGING_MODE === 'true') app.use(stagingAccess(env.STAGING_ACCESS_PASSWORD!));
   app.use(metricsMiddleware());
   app.use(express.json({ limit: '1mb' }));
