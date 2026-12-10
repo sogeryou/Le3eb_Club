@@ -1,3 +1,4 @@
+import { useBackLabel } from './backLabel';
 import { playlinkNicknameLimit, type PlaylinkFields } from '@shared/personalProfile';
 import { PersonalProfileEditor } from './PersonalProfileEditor';
 import { usePersonalProfile } from './usePersonalProfile';
@@ -963,6 +964,7 @@ const FeedbackView = ({
   onOpenDatePicker: (id: string, value: string, title: string) => void,
   selectedTime: string
 }) => {
+  const backLabel = useBackLabel();
   const { authToken, notify } = useApp();
   const captureSession = useActiveSessionGuard();
   const [feedbackType, setFeedbackType] = useState('');
@@ -992,7 +994,7 @@ const FeedbackView = ({
     <div className="flex flex-col min-h-screen bg-[#0a0514] pb-24">
       <div className="p-4 flex items-center justify-between border-b border-white/5 sticky top-0 bg-[#0a0514]/80 backdrop-blur-md z-30">
         <div className="flex items-center gap-4">
-          <button onClick={onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
+          <button aria-label={backLabel} onClick={onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
             <ArrowLeft className="w-6 h-6 text-white rtl:rotate-180" />
           </button>
           <h2 className="text-xl font-bold text-white">Submit Feedback</h2>
@@ -1127,11 +1129,12 @@ const ManagePlaylinksView = ({
   onDelete: (id: string) => void,
   onBack: () => void
 }) => {
+  const backLabel = useBackLabel();
   return (
     <div className="flex flex-col min-h-screen bg-[#0a0514]">
       <div className="p-4 flex items-center justify-between border-b border-white/5 sticky top-0 bg-[#0a0514]/80 backdrop-blur-md z-30">
         <div className="flex items-center gap-4">
-          <button onClick={onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
+          <button aria-label={backLabel} onClick={onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
             <ArrowLeft className="w-6 h-6 text-white rtl:rotate-180" />
           </button>
           <h2 className="text-xl font-bold text-white"><SourceLabel text="Playlinks" /></h2>
@@ -1209,6 +1212,7 @@ const AddPlaylinkView = ({
   onBack: () => void,
   initialData?: Playlink
 }) => {
+  const backLabel = useBackLabel();
   const [step, setStep] = useState<'GAME' | 'DETAILS'>(initialData ? 'DETAILS' : 'GAME');
   const [selectedGame, setSelectedGame] = useState<Game | null>(
     initialData ? (games.find(g => g.name === initialData.gameName) || null) : null
@@ -1254,7 +1258,7 @@ const AddPlaylinkView = ({
     <div className="flex flex-col min-h-screen bg-[#0a0514] pb-24">
       <div className="p-4 flex items-center justify-between border-b border-white/5 sticky top-0 bg-[#0a0514]/80 backdrop-blur-md z-30">
         <div className="flex items-center gap-4">
-          <button disabled={busy} onClick={(step === 'DETAILS' && !initialData) ? () => setStep('GAME') : onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
+          <button aria-label={backLabel} disabled={busy} onClick={(step === 'DETAILS' && !initialData) ? () => setStep('GAME') : onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
             <ArrowLeft className="w-6 h-6 text-white rtl:rotate-180" />
           </button>
           <h2 className="text-xl font-bold text-white"><SourceLabel text={step === 'GAME' ? 'Select Game' : 'Playlink Details'} /></h2>
@@ -1397,7 +1401,7 @@ const SettingsSubPage: React.FC<{
   <div className="min-h-screen pb-20 bg-[#0f071a]">
     <div className={`${stickyHeader ? 'sticky top-0 z-[60] bg-[#0f071a]/80 backdrop-blur-md border-b border-white/5' : ''} p-6 pb-4`}>
       <div className="flex items-center justify-between relative">
-        <button onClick={onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10 relative z-10 transition-all active:scale-95">
+        <button aria-label={useBackLabel()} onClick={onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10 relative z-10 transition-all active:scale-95">
           <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
         </button>
         <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2 whitespace-nowrap">{title}</h1>
@@ -1570,6 +1574,7 @@ function CommunityPostMeta({ timestamp, gameName, editedAt, language }: {
 }
 
 export default function OriginalPresentation() {
+  const backLabel = useBackLabel();
  const { pageDirection, authUser, authToken, isAuthenticated, openAuthModal, handleLogout, myCompanion, toastMessage, currentView, wallet, transactions, rechargePackages, isRecharging, isRecording, setIsRecording, recordingTime, setRecordingTime, cacheSize, setCacheSize, handleRecharge, selectedCategory, setSelectedCategory, searchQuery, selectedGame, setSelectedGame, selectedServiceCategory, setSelectedServiceCategory, applicationDetails, setApplicationDetails, selectedEPal, selectedPost, showGiftPanel, setShowGiftPanel, selectedGiftId, setSelectedGiftId, giftQuantity, setGiftQuantity, showQuantitySelector, setShowQuantitySelector, userDiamonds, withdrawAmount, setWithdrawAmount, userRole, playerApplicationStatus, setPlayerApplicationStatus, playerApplicationStep, setPlayerApplicationStep, playerApplicationData, setPlayerApplicationData, applyGameSearchQuery, setApplyGameSearchQuery, showApplySelectionModal, setShowApplySelectionModal, showGameSelectorModal, setShowGameSelectorModal, favorites, playingEPalId, activeServiceId, setActiveServiceId, selectedVariant, setSelectedVariant, orderQuantity, setOrderQuantity, availableCoupons, selectedCoupon, setSelectedCoupon, showCouponModal, setShowCouponModal, showServiceTypeModal, setShowServiceTypeModal, profileTab, setProfileTab, selectedPlaylinkId, setSelectedPlaylinkId, showPlaylinkModal, setShowPlaylinkModal, showUnfollowModal, setShowUnfollowModal, epalToUnfollow, showServiceDetails, setShowServiceDetails, reviewSortOrder, setReviewSortOrder, selectedReviewTag, setSelectedReviewTag, selectedRatingFilter, setSelectedRatingFilter, showReviewFilterModal, setShowReviewFilterModal, imTab, setImTab, imSearchQuery, selectedApplyGameCategory, setSelectedApplyGameCategory, epalSortBy, setEpalSortBy, epalFilters, setEpalFilters, showEpalFilterModal, setShowEpalFilterModal, showRankSelectorModal, setShowRankSelectorModal, showServerSelectorModal, setShowServerSelectorModal, showPlatformSelectorModal, setShowPlatformSelectorModal, chatSessions, imOrders, setImOrders, showOngoingOrderWarning, setShowOngoingOrderWarning, currentMessages, setCurrentMessages, messageInput, setMessageInput, selectedOrder, setSelectedOrder, showOrderDetailModal, setShowOrderDetailModal, showImServiceCards, setShowImServiceCards, showReviewModal, setShowReviewModal, reviewRating, setReviewRating, reviewTags, setReviewTags, reviewFeedback, setReviewFeedback, orderTab, setOrderTab, userStatus, setUserStatus, showStatusModal, setShowStatusModal, viewHistory, contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch, fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults, copied, followedEPals, followersOfMe, mutualFollowers, filteredPosts, communityStatus, postStatus, setCommunityRefresh, setPostRefresh, publishCommunityPost, likeCommunityPost, likeCommunityComment, commentOnCommunityPost, toggleFollow, confirmUnfollow, copyToClipboard, legendEPals, navigateTo, handleBack, toggleFavorite, handlePlayToggle, groupedGames, EPALS, GAMES, POSTS, selectedLanguage, setSelectedLanguage, userProfile, playerServices, setPlayerServices, notifications, setNotifications, playerRanking, getLevelBenefits, handleExchangeDiamonds, handleWithdrawDiamonds, handleStartBind, handleSendCode, handleVerifyBind, handleUnbind, handleUpdatePassword, handleBlockUser, handleReportSubmit, processWeeklyUpdate, isInteractionBlocked, unavailable, blockedUsers, blockedAccounts, relationshipStatus, retryRelationships, newEPals, submitApplication, relationProfile, openCommunityProfile, profilesForContacts, changeRelationship, pendingRelations, profilePosts, profileReadState, retryProfileRead, communityCommentFocus } = useOriginalBridge();
  const personal = usePersonalProfile();
  const myPlaylinks = personal.profile?.playlinks ?? [];
@@ -1786,7 +1791,7 @@ return (
           ) : (
             <div className="flex items-center gap-4 w-full">
               {viewHistory.length > 1 && (
-                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full">
+                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full">
                   <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                 </button>
               )}
@@ -1823,7 +1828,7 @@ return (
           >
             {/* Search Header */}
             <div className="px-6 py-4 flex items-center gap-4 border-b border-white/5">
-              <button
+              <button aria-label={backLabel}
                 onClick={() => {
                   setShowFullSearch(false);
                   setFullSearchQuery('');
@@ -2124,7 +2129,7 @@ return (
               {/* Header */}
               <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md border-b border-white/5">
                 <div className="px-6 py-4 flex items-center gap-4">
-                  <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
+                  <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
                     <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                   </button>
                   <h2 className="text-lg font-bold">{t('service')}s</h2>
@@ -2300,7 +2305,7 @@ return (
             >
               {/* Header */}
               <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md px-6 py-4 flex items-center gap-4 border-b border-white/5 mb-6">
-                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
+                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
                   <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                 </button>
                 <h2 className="text-lg font-bold">{t('legendEPals')}</h2>
@@ -2336,7 +2341,7 @@ return (
                 <div className="absolute inset-0 bg-gradient-to-t from-[#0f071a] via-transparent to-black/40" />
 
                 {/* Back Button */}
-                <button
+                <button aria-label={backLabel}
                   onClick={handleBack}
                   className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center absolute top-6 left-6 p-2 bg-black/20 backdrop-blur-md border border-white/10 rounded-full text-white hover:bg-black/40 transition-all z-50"
                 >
@@ -2491,7 +2496,7 @@ return (
 
                 {/* Back Button */}
                 <div className="absolute top-6 left-6 right-6 flex justify-between items-center z-50">
-                  <button
+                  <button aria-label={backLabel}
                     onClick={handleBack}
                     className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-black/20 backdrop-blur-md border border-white/10 rounded-full text-white hover:bg-black/40 transition-all"
                   >
@@ -3041,7 +3046,7 @@ return (
             >
               {/* Header */}
               <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md px-6 py-4 flex items-center gap-4 border-b border-white/5 mb-6">
-                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
+                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
                   <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                 </button>
                 <h2 className="text-lg font-bold">All Reviews</h2>
@@ -3247,7 +3252,7 @@ return (
               className="min-h-screen pb-20 pt-6 px-6 space-y-6"
             >
               <div className="flex items-center gap-4">
-                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10">
+                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10">
                   <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
                 <h1 className="text-xl font-bold">Contacts</h1>
@@ -4205,7 +4210,7 @@ return (
               className="min-h-screen pb-20 bg-[#0f071a] p-6 space-y-8"
             >
               <div className="flex items-center gap-4">
-                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10">
+                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10">
                   <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
                 <h1 className="text-xl font-bold">Select Category</h1>
@@ -4246,7 +4251,7 @@ return (
               className="min-h-screen pb-20 bg-[#0f071a] p-6 space-y-8"
             >
               <div className="flex items-center gap-4">
-                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10">
+                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10">
                   <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
                 <h1 className="text-xl font-bold">Service Details</h1>
@@ -4336,7 +4341,7 @@ return (
               className="min-h-screen pb-20 bg-[#0f071a] p-6 space-y-8"
             >
               <div className="flex items-center justify-between relative">
-                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10 relative z-10">
+                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10 relative z-10">
                   <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
                 <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2">{t('settings')}</h1>
@@ -4483,7 +4488,7 @@ return (
               className="min-h-screen pb-24 bg-[#0f071a] flex flex-col"
             >
               <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-xl border-b border-white/10 p-6 flex items-center justify-between relative shrink-0">
-                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10 relative z-10">
+                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10 relative z-10">
                   <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
                 <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2">Game Services</h1>
@@ -4771,7 +4776,7 @@ return (
               className="min-h-screen pb-20 bg-[#0f071a] p-6 space-y-8"
             >
               <div className="flex items-center justify-between relative">
-                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10 relative z-10">
+                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10 relative z-10">
                   <ArrowLeft className="w-5 h-5" />
                 </button>
                 <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2">
@@ -5331,7 +5336,7 @@ return (
             >
               {/* Sticky Header */}
               <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md border-b border-white/5 px-6 pt-12 pb-6 flex items-center gap-4">
-                <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10">
+                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10">
                   <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
                 <h1 className="text-xl font-black text-white italic tracking-tighter uppercase">{t('newEPals')}</h1>
@@ -5438,7 +5443,7 @@ return (
               {/* Header */}
               <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md px-6 py-4 flex items-center justify-between border-b border-white/5">
                 <div className="flex items-center gap-4">
-                  <button onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
+                  <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
                     <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                   </button>
                   <h1 className="text-xl font-bold"><SourceLabel text="Notifications" /></h1>
@@ -5928,7 +5933,7 @@ return (
             >
               {/* Header */}
               <div className="px-6 pt-12 pb-6 flex items-center gap-4 shrink-0 border-b border-white/5">
-                <button
+                <button aria-label={backLabel}
                   onClick={() => setShowEpalFilterModal(false)}
                   className="p-2 rounded-full bg-white/5 border border-white/10 text-white"
                 >
@@ -6088,7 +6093,7 @@ return (
               className="fixed inset-0 bg-[#0f071a] z-[500] flex flex-col"
             >
               <div className="px-6 pt-12 pb-6 flex items-center gap-4 shrink-0">
-                <button
+                <button aria-label={backLabel}
                   onClick={() => setShowRankSelectorModal(false)}
                   className="p-2 rounded-full bg-white/5 border border-white/10 text-white"
                 >
@@ -6164,7 +6169,7 @@ return (
               className="fixed inset-0 bg-[#0f071a] z-[500] flex flex-col"
             >
               <div className="px-6 pt-12 pb-6 flex items-center gap-4 shrink-0">
-                <button
+                <button aria-label={backLabel}
                   onClick={() => setShowServerSelectorModal(false)}
                   className="p-2 rounded-full bg-white/5 border border-white/10 text-white"
                 >
@@ -6229,7 +6234,7 @@ return (
               className="fixed inset-0 bg-[#0f071a] z-[500] flex flex-col"
             >
               <div className="px-6 pt-12 pb-6 flex items-center gap-4 shrink-0">
-                <button
+                <button aria-label={backLabel}
                   onClick={() => setShowPlatformSelectorModal(false)}
                   className="p-2 rounded-full bg-white/5 border border-white/10 text-white"
                 >
