@@ -17,6 +17,7 @@ import {
 import { loadEnv } from './config/env.js';
 import { stagingAccess, verifyStagingAccess } from './middleware/stagingAccess.js';
 import { logger } from './logging/logger.js';
+import { catchAsyncErrors, jsonErrorHandler } from './middleware/errors.js';
 import { assertRateInLevelBand, validateLevelingConfig } from './policy/index.js';
 import { levelFromHourlyRate } from './policy/leveling.js';
 import { hashPassword as hashPasswordArgon } from './auth/password.js';
@@ -73,6 +74,8 @@ async function startServer() {
   await initSentry();
   validateLevelingConfig();
   const app = express();
+  // Must run before any route or middleware is registered.
+  catchAsyncErrors(app);
   const PORT = env.PORT;
   let shuttingDown = false;
   app.set('trust proxy', 1);
@@ -1078,6 +1081,7 @@ async function startServer() {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
+  app.use(jsonErrorHandler);
 
   const server = app.listen(PORT, '0.0.0.0', () => {
     logger.info({ port: PORT }, 'server_started');
@@ -1108,6 +1112,18 @@ async function startServer() {
   };
   process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
   process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+  // Request rejections are caught by catchAsyncErrors; anything else (timers,
+  // fire-and-forget promises) is logged instead of killing the process, since
+  // Railway only restarts a crashing service three times.
+  process.on('unhandledRejection', reason => logger.error({ err: reason }, 'unhandled_rejection'));
+  // State may be corrupt after an uncaught exception: stop with a failure code
+  // so Railway's ON_FAILURE policy restarts the service.
+  process.on('uncaughtException', error => {
+    logger.fatal({ err: error }, 'uncaught_exception');
+    clearInterval(orderExpiryTimer);
+    server.close(() => process.exit(1));
+    setTimeout(() => process.exit(1), 5_000).unref();
+  });
 }
 
 startServer();
