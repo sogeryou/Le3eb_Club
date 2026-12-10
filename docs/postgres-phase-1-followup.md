@@ -11,6 +11,7 @@
 - 平台报告最近部署 `2a87a02c-e7fa-4647-a431-242ff3ff1ae7` SUCCESS，创建时间 `2026-12-10T08:46:55.586Z`，source 配置指向 `main`、commitSha `fb1c2ff910c5e843e1ea26d0dddf3de5d1c6a035`。该 commit 的代码使用 schema v12 与每日快照；**代码版本不是文件版本或采集时间的证明**。
 - 当前平台配置报告 RAILPACK；仓库 railway.toml 声明 Dockerfile.staging，存在配置差异，未修改平台。平台卷备份为 0、计划为空；卷内每日 JSON 快照不是平台卷备份。
 - Railway 插件没有服务文件导出能力；使用现有 CLI 身份执行明确限定项目／环境／服务的只读 SSH 目录查询，返回 `No registered SSH keys found`。未注册／导入 key，未创建凭据，未更改源文件、卷、平台设置或业务运行。
+- 主人完成本机 CLI 登录并再次授权只读快照后，用 `/opt/homebrew/bin/railway` 5.80.0 重试相同项目／环境／服务的只读元数据查询，仍退出 1、同一错误；未进入容器或读到快照内容。CLI 登录不能代替 SSH 公钥登记。主人需自行通过 `railway ssh keys add` 登记获准公钥，或自行选择 `railway ssh keys github` 导入公钥，然后通知重试；本卡明确禁止代理注册 key，因此未执行这两个命令。
 
 **本轮没有取得任何真实快照。** 无法核实已完成每日快照的存在、实际版本、采集时间、非 seed 属性或真实行数。`/Users/soger/orca/Le3eb_Club/backend/data/storage.json` 已知为 seed-local 的 [LOCAL] 数据，本轮没有把它用于真实验收，也没有以 fixture 替代验收结论。以前的 [报告](postgres-phase-1-report.md) 和 [证据](postgres-phase-1-evidence.json) 是历史 synthetic/seed 机制验证，不代表真实数据验收。
 
