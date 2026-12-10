@@ -11,11 +11,6 @@ test-results/
 # Cursor IDE workspace (local only)
 .cursor/
 
-# GitHub metadata (keep workflows tracked for Actions)
-.github/*
-!.github/workflows/
-!.github/workflows/*.yml
-
 .DS_Store
 *.log
 .env*
@@ -26,6 +21,7 @@ data/storage.json
 backend/data/storage.json
 backend/data/avatars/
 backend/data/storage.legacy.json
+backend/data/snapshots/
 keys.txt
 tmp_*.docx
 
