@@ -39,3 +39,20 @@ jobs:
 
       - name: Build
         run: pnpm run build
+
+      # Specs that start their own disposable app (isolatedApp) run here; specs
+      # gated on CARDn_ISOLATED / E2E_RUN need an external server and stay skipped.
+      # order-funding uses channel 'chrome', which ubuntu-latest ships preinstalled.
+      - name: Install Playwright browser
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: E2E
+        run: pnpm run test:e2e
+
+      - name: Upload E2E results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: test-results/
+          retention-days: 7
