@@ -1,11 +1,9 @@
-import { expect, test } from '@playwright/test';
+import { DEMO_BUYER, LEGACY_ADMIN, expect, test } from '../helpers/legacyE2e';
 
-test.use({ launchOptions: { executablePath: process.env.CARD1_CHROME } });
 
 test('empty directory, approved real record and server-backed booking', async ({ page, request }, info) => {
-  test.skip(process.env.CARD1_ISOLATED !== 'true', 'Requires disposable empty storage and the development buyer seed');
-  const adminEmail = process.env.ADMIN_EMAIL!;
-  const adminPassword = process.env.ADMIN_PASSWORD!;
+  const adminEmail = LEGACY_ADMIN.email;
+  const adminPassword = LEGACY_ADMIN.password;
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
   async function login(email: string, password: string) {
     const response = await request.post('/api/auth/login', { data: { email, password } });
@@ -42,7 +40,7 @@ test('empty directory, approved real record and server-backed booking', async ({
   expect(resubmit.ok()).toBeTruthy();
   expect((await review('APPROVE')).ok()).toBeTruthy();
 
-  const buyer = await login('demo@le3eb.club', 'demo123');
+  const buyer = await login(DEMO_BUYER.email, DEMO_BUYER.password);
   expect((await request.post('/api/orders', { headers: auth(buyer), data: { companionId: 'demo-fake-id', quantity: 1 } })).status()).toBe(404);
   await page.addInitScript(token => {
     localStorage.setItem('business_workbench_token', token);

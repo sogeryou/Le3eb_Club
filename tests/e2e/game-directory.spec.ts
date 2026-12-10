@@ -1,9 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { LEGACY_ADMIN, expect, test } from '../helpers/legacyE2e';
 
-test.use({ launchOptions: { executablePath: process.env.CARD1_CHROME } });
 
 test('real catalog, zero/one online companion and explicit legacy resolution', async ({ page, request, browser, baseURL }, info) => {
-  test.skip(process.env.CARD6_ISOLATED !== 'true', 'Requires a disposable zero-public-companion fixture');
   page.setDefaultTimeout(10_000);
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
   const login = async (email: string, password: string) => {
@@ -32,7 +30,7 @@ test('real catalog, zero/one online companion and explicit legacy resolution', a
   const username = 'Catalog PUBG Player';
   expect((await request.post('/api/auth/register', { data: { email, password, username } })).status()).toBe(201);
   const token = await login(email, password);
-  const admin = await login(process.env.ADMIN_EMAIL!, process.env.ADMIN_PASSWORD!);
+  const admin = await login(LEGACY_ADMIN.email, LEGACY_ADMIN.password);
   await page.addInitScript(token => {
     localStorage.setItem('le3eb_locale', 'en');
     localStorage.setItem('business_workbench_token', token);

@@ -1,6 +1,6 @@
-import { expect, test, type Browser } from '@playwright/test';
+import { DEMO_BUYER, LEGACY_ADMIN, expect, test } from '../helpers/legacyE2e';
+import type { Browser } from '@playwright/test';
 
-test.use({ launchOptions: { executablePath: process.env.CARD1_CHROME } });
 const password = 'card3-local-test-only';
 const run = process.env.CARD3_TEST_TAG || 'default';
 const playerEmail = `card3-player-${run}@local.invalid`;
@@ -22,16 +22,17 @@ async function tab(browser: Browser, origin: string, token: string) {
   return page;
 }
 
-test('approved direct chat, polling, order reuse and restart persistence', async ({ request, browser, baseURL }, info) => {
-  test.skip(process.env.CARD3_ISOLATED !== 'true', 'Requires disposable local storage');
-  const restart = process.env.CARD3_RESTART_CHECK === 'true';
+test('approved direct chat, polling, order reuse and restart persistence', async ({ app, request, browser, baseURL }, info) => {
+  // Second pass: the same checks after a server restart, which must keep all data.
+  for (const restart of [false, true]) {
+  if (restart) await app.restart();
   const login = async (email: string, password: string) => {
     const response = await request.post('/api/auth/login', { data: { email, password } });
     expect(response.ok()).toBeTruthy();
     return (await response.json()).token as string;
   };
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
-  const buyer = await login('demo@le3eb.club', 'demo123');
+  const buyer = await login(DEMO_BUYER.email, DEMO_BUYER.password);
   if (restart) {
     const list = await request.get('/api/conversations', { headers: auth(buyer) });
     const record = (await list.json()).find((r: { peer: { displayName: string } }) => r.peer.displayName === playerName);
@@ -50,7 +51,7 @@ test('approved direct chat, polling, order reuse and restart persistence', async
   }
   const player = await login(playerEmail, password);
   const third = await login(`card3-third-${run}@local.invalid`, password);
-  const admin = await login(process.env.ADMIN_EMAIL!, process.env.ADMIN_PASSWORD!);
+  const admin = await login(LEGACY_ADMIN.email, LEGACY_ADMIN.password);
   const application = await request.post('/api/companions/apply', {
     headers: auth(player), data: { gameName: 'PUBG Mobile', intro: 'Local chat acceptance', hourlyRate: 7 },
   });
@@ -117,4 +118,5 @@ test('approved direct chat, polling, order reuse and restart persistence', async
   await buyerPage.screenshot({ path: info.outputPath('order-reopens-chat.png'), animations: 'disabled' });
   const older = await request.get(`${path}?before=2&limit=1`, { headers: auth(buyer) });
   expect((await older.json()).messages.map((m: { sequence: number }) => m.sequence)).toEqual([1]);
+  }
 });

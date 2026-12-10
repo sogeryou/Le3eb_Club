@@ -1,9 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { DEMO_BUYER, LEGACY_ADMIN, expect, test } from '../helpers/legacyE2e';
 
-test.use({ launchOptions: { executablePath: process.env.CARD1_CHROME } });
 
 test('manual companion review gates discovery and orders', async ({ request, page, browser }, info) => {
-  test.skip(process.env.CARD4_ISOLATED !== 'true', 'Requires disposable development storage');
   page.setDefaultTimeout(8_000);
   const data = { email: `review-${Date.now()}@local.invalid`, password: 'local-card4-test-only' };
   const username = `Review test ${Date.now()}`;
@@ -14,8 +12,8 @@ test('manual companion review gates discovery and orders', async ({ request, pag
     return { Authorization: `Bearer ${(await result.json()).token}` };
   };
   const headers = await login(data);
-  const admin = await login({ email: process.env.ADMIN_EMAIL!, password: process.env.ADMIN_PASSWORD! });
-  const buyer = await login({ email: 'demo@le3eb.club', password: 'demo123' });
+  const admin = await login({ email: LEGACY_ADMIN.email, password: LEGACY_ADMIN.password });
+  const buyer = await login(DEMO_BUYER);
   const profile = { gameName: 'PUBG Mobile', intro: 'Duo', hourlyRate: 7 };
   const apply = async (intro: string) => {
     const result = await request.post('/api/companions/apply', { headers, data: { ...profile, intro } });

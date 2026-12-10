@@ -1,13 +1,13 @@
-import { expect, test } from '@playwright/test';
+import { LEGACY_ADMIN, expect, test } from '../helpers/legacyE2e';
 
-test.use({ launchOptions: { executablePath: process.env.CARD1_CHROME } });
 const email = 'card2-avatar@local.invalid';
 const password = 'card2-local-test-only';
 const name = 'Card 2 Avatar Player';
 
-test('avatar upload, fallback and persisted companion image', async ({ page, request }, info) => {
-  test.skip(process.env.CARD2_ISOLATED !== 'true', 'Requires a disposable local server');
-  const restartCheck = process.env.CARD2_RESTART_CHECK === 'true';
+test('avatar upload, fallback and persisted companion image', async ({ app, page, request }, info) => {
+  // Second pass: the same checks after a server restart, which must keep all data.
+  for (const restartCheck of [false, true]) {
+  if (restartCheck) await app.restart();
   if (!restartCheck) {
     const registration = await request.post('/api/auth/register', { data: { email, password, username: name } });
     expect(registration.status()).toBe(201);
@@ -21,7 +21,7 @@ test('avatar upload, fallback and persisted companion image', async ({ page, req
       headers, data: { gameName: 'PUBG Mobile', intro: 'Local avatar acceptance test', hourlyRate: 7 },
     });
     expect(apply.status()).toBe(201);
-    const admin = await request.post('/api/auth/login', { data: { email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD } });
+    const admin = await request.post('/api/auth/login', { data: { email: LEGACY_ADMIN.email, password: LEGACY_ADMIN.password } });
     expect(admin.ok()).toBeTruthy();
     const approved = await request.post(`/api/admin/companions/${(await apply.json()).id}/review`, {
       headers: { Authorization: `Bearer ${(await admin.json()).token}` }, data: { action: 'APPROVE' },
@@ -65,4 +65,5 @@ test('avatar upload, fallback and persisted companion image', async ({ page, req
   await page.goto('/');
   await expect(card.locator('img')).toHaveAttribute('src', '/default-companion.svg');
   await expect.poll(() => card.locator('img').evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  }
 });

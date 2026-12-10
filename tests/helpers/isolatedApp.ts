@@ -79,42 +79,55 @@ export async function isolatedApp(options: {
     });
   });
   env.PORT = String(port);
-  const child = spawn(process.execPath, ['--import', 'tsx', 'backend/server.ts'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
-  let log = '';
-  child.stdout.on('data', chunk => { log = (log + chunk).slice(-20_000); });
-  child.stderr.on('data', chunk => { log = (log + chunk).slice(-20_000); });
   const origin = `http://127.0.0.1:${port}`;
+  let log = '';
+  let child: ReturnType<typeof spawn>;
   const isRunning = () => child.exitCode === null && child.signalCode === null;
-  let ready = false;
-  for (let tries = 0; tries < 150; tries++) {
-    if (!isRunning()) break;
-    try { if ((await fetch(origin + '/healthz')).ok) { ready = true; break; } } catch { /* start pending */ }
-    await new Promise(resolve => setTimeout(resolve, 100));
-  }
-  const stop = async () => {
-    if (isRunning()) {
-      const exited = once(child, 'exit', { signal: AbortSignal.timeout(3000) });
-      child.kill('SIGTERM');
-      try {
-        await exited;
-      } catch (error) {
-        if (!(error instanceof Error) || error.name !== 'AbortError') throw error;
-        if (isRunning()) {
-          const killed = once(child, 'exit', { signal: AbortSignal.timeout(3000) });
-          child.kill('SIGKILL');
-          await killed;
-        }
+  // Starts the server process on the fixed port and waits for /healthz.
+  const launch = async () => {
+    child = spawn(process.execPath, ['--import', 'tsx', 'backend/server.ts'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    child.stdout!.on('data', chunk => { log = (log + chunk).slice(-20_000); });
+    child.stderr!.on('data', chunk => { log = (log + chunk).slice(-20_000); });
+    for (let tries = 0; tries < 150; tries++) {
+      if (!isRunning()) return false;
+      try { if ((await fetch(origin + '/healthz')).ok) return true; } catch { /* start pending */ }
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    return false;
+  };
+  const kill = async () => {
+    if (!isRunning()) return;
+    const exited = once(child, 'exit', { signal: AbortSignal.timeout(3000) });
+    child.kill('SIGTERM');
+    try {
+      await exited;
+    } catch (error) {
+      if (!(error instanceof Error) || error.name !== 'AbortError') throw error;
+      if (isRunning()) {
+        const killed = once(child, 'exit', { signal: AbortSignal.timeout(3000) });
+        child.kill('SIGKILL');
+        await killed;
       }
     }
+  };
+  const stop = async () => {
+    await kill();
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   };
+  /** Restarts the server process on the same port, keeping its data directory; extraEnv changes its environment. */
+  const restart = async (extraEnv: NodeJS.ProcessEnv = {}) => {
+    await kill();
+    Object.assign(env, extraEnv);
+    if (!(await launch())) throw new Error('Disposable app did not restart: ' + log);
+  };
+  const ready = await launch();
   if (!ready) {
     // Report the startup failure even if cleanup fails too.
     await stop().catch(error => { log += '\n[cleanup failed] ' + String(error); });
     throw new Error('Disposable app did not start: ' + log);
   }
   return {
-    origin, root, stop, log: () => log,
+    origin, root, stop, restart, log: () => log,
     state: () => JSON.parse(readFileSync(path.join(root, 'backend/data/storage.json'), 'utf8')),
     hasState: () => existsSync(path.join(root, 'backend/data/storage.json')),
   };
