@@ -7,6 +7,7 @@ import { spawn, spawnSync } from 'node:child_process';
 
 export async function isolatedApp(options: {
   seeded?: boolean;
+  databaseUrl?: string;
   demoFlag?: 'unset' | 'false';
   restoreFrom?: string;
   objectStoreEndpoint?: string;
@@ -55,6 +56,7 @@ export async function isolatedApp(options: {
     cpSync(options.restoreFrom, path.join(data, 'storage.json'), { errorOnExist: true, force: false });
   }
   if (options.demoFlag !== 'unset') env.ALLOW_DEMO_SEED = 'false';
+  if (options.databaseUrl) env.DATABASE_URL = options.databaseUrl;
   if (options.seeded !== false) {
     const result = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/seed-local.ts', '--confirm-local'], {
       cwd: root, env: { ...env, LE3EB_LOCAL_SEED: '1' }, encoding: 'utf8', timeout: 20_000,
