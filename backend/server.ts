@@ -535,8 +535,10 @@ async function startServer() {
     logger.info({ weekKey }, 'settlement_cron_tick');
   });
 
-  // --- Vite Integration ---
-  if (process.env.NODE_ENV !== 'production') {
+  // --- Client (H5 + admin) ---
+  if (env.SERVE_CLIENT === 'false') {
+    // API only: integration tests never load pages, so they skip Vite entirely.
+  } else if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',

@@ -9,7 +9,7 @@ import { BUSINESS_TOKEN_KEY } from '../../client/router/routes';
 test.use({ viewport: { width: 390, height: 844 } });
 test('welcomes signed-out users, sends returning users to Discover, and completes registration', async ({ browser }) => {
   test.setTimeout(45000);
-  const app = await isolatedApp();
+  const app = await isolatedApp({ client: true });
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const open = async () => {
     await page.addInitScript(() => localStorage.setItem('le3eb_locale', 'en'));
@@ -172,7 +172,7 @@ test('welcomes signed-out users, sends returning users to Discover, and complete
 });
 
 test('Arabic profile leaves room for the long region label on a narrow phone', async ({ browser }) => {
-  const app = await isolatedApp({ seeded: false });
+  const app = await isolatedApp({ seeded: false, client: true });
   const page = await browser.newPage({ viewport: { width: 320, height: 750 } });
   try {
     await page.addInitScript(() => localStorage.setItem('le3eb_locale', 'ar'));
@@ -247,7 +247,7 @@ test('Arabic profile leaves room for the long region label on a narrow phone', a
 });
 
 test('Google button follows the selected language instead of the browser language', async ({ browser }) => {
-  const app = await isolatedApp({ seeded: false });
+  const app = await isolatedApp({ seeded: false, client: true });
   try {
     for (const [language, login] of [['ar', 'تسجيل الدخول'], ['en', 'Log in']] as const) {
       const page = await browser.newPage({ locale: 'zh-CN' });

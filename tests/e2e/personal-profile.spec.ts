@@ -4,7 +4,7 @@ import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
 import { isolatedApp } from '../helpers/isolatedApp';
 
 test('edits the personal homepage, manages Playlinks and hides Album for owners and visitors', async ({ page, browser }) => {
-  const app = await isolatedApp();
+  const app = await isolatedApp({ client: true });
   const visitorContext = await browser.newContext({ viewport: { width: 320, height: 709 } });
   try {
     async function login(email: string) {

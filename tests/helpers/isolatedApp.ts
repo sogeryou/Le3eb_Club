@@ -11,6 +11,8 @@ export async function isolatedApp(options: {
   restoreFrom?: string;
   objectStoreEndpoint?: string;
   env?: NodeJS.ProcessEnv;
+  /** Serve the web client (Vite). Only browser tests need it; API-only servers start faster. */
+  client?: boolean;
 } = {}) {
   if (options.restoreFrom && options.seeded !== false) {
     throw new Error('A restored fixture must start without seed data.');
@@ -30,7 +32,8 @@ export async function isolatedApp(options: {
   const env: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: 'test', STORAGE_BACKEND: 'json', PAYMENT_PROVIDER: 'sandbox', SETTLEMENT_CRON_DISABLED: 'true', DISABLE_HMR: 'true',
     JWT_SECRET: 'local-card7-only-secret-for-disposable-tests-2026',
     // Per-app Vite cache inside the disposable copy; see cacheDir in vite.config.ts.
-    VITE_CACHE_DIR: path.join(root, '.vite-cache') };
+    VITE_CACHE_DIR: path.join(root, '.vite-cache'),
+    SERVE_CLIENT: options.client ? 'true' : 'false' };
   for (const key of ['DATABASE_URL', 'REDIS_URL', 'ADMIN_EMAIL', 'ADMIN_PASSWORD', 'S3_BUCKET', 'S3_ACCESS_KEY_ID',
     'S3_SECRET_ACCESS_KEY', 'MONEY_POLICY_JSON', 'ALLOW_DEMO_SEED', 'GOOGLE_AUTH_CLIENT_ID',
     'RESEND_API_KEY', 'AUTH_EMAIL_FROM', 'LOG_LEVEL', 'STORAGE_DATA_DIR']) delete env[key];
@@ -103,9 +106,13 @@ export async function isolatedApp(options: {
         }
       }
     }
-    rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   };
-  if (!ready) { await stop(); throw new Error('Disposable app did not start: ' + log); }
+  if (!ready) {
+    // Report the startup failure even if cleanup fails too.
+    await stop().catch(error => { log += '\n[cleanup failed] ' + String(error); });
+    throw new Error('Disposable app did not start: ' + log);
+  }
   return {
     origin, root, stop, log: () => log,
     state: () => JSON.parse(readFileSync(path.join(root, 'backend/data/storage.json'), 'utf8')),
