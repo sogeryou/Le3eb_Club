@@ -6,10 +6,10 @@
 | --- | --- |
 | pnpm run validate | 通过：money validation 与算法 golden 校验 |
 | pnpm run lint | 通过，既有 529 条 warning，无 error，未提高阈值 |
-| pnpm run test:unit | 通过，含新增备份、布尔环境解析、精确 CSP 来源测试 |
+| pnpm run test:unit | 25 文件、99 测试通过，含新增备份、布尔环境解析、精确 CSP 来源测试 |
 | pnpm exec vitest run tests/integration --maxWorkers=2 --minWorkers=1 | 21 文件、80 测试通过；完整原命令首轮 77/78，一项旧验证码测试等待异步日志超过默认 1 秒；单独重跑和限制并发全套通过，未放松功能断言 |
-| pnpm run test:e2e --workers=1 | 20 测试通过，包含头像、注册、买家/陪玩/管理页面巡检和三语法律入口 |
-| pnpm exec playwright test tests/e2e/legal-pages.spec.ts --workers=1 | 最新背景修复后 3 测试通过，直接 URL、刷新、三语与 RTL；截图重新生成并人工检查 |
+| pnpm run test:e2e --workers=1 | 20 测试通过，包含头像、注册、买家/陪玩/管理页面巡检和四语法律入口 |
+| pnpm exec playwright test tests/e2e/legal-pages.spec.ts --workers=1 | 追加土耳其语后最新 5 测试通过，直接 URL、刷新、四语与 RTL；英阿土截图重新生成，阿语背景与排版已人工检查 |
 | pnpm run build | 通过；保留仓库既有大 chunk 提示 |
 | git diff --check | 通过 |
 
@@ -19,4 +19,6 @@
 
 Docker 命令不可用，因此没有 MinIO/Docker 本机验证。真实 R2 所有公共域关闭情况、CORS、持久存储、Resend 域验证和真实收件、Google 实际授权/发布均未验证。上线操作未执行，主人待办见 LAUNCH.md。
 
-GitHub PR/CI 结果在 PR checks 和本文件后续记录中核对。截图与复现步骤见 launch.md。
+PR：https://github.com/sogeryou/Le3eb_Club/pull/40 。CI 结果在 PR checks 和本文件后续记录中核对。
+
+另用生产构建与白名单假配置/临时数据目录启动本地 NODE_ENV=production 服务，重复 GET /privacy 和 /terms 都是无认证 HTTP 200 HTML，CSP 包含精确的假 R2 HTTPS endpoint；未调用真实对象存储。截图与复现步骤见 launch.md。

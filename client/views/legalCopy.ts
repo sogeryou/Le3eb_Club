@@ -57,4 +57,23 @@ export const legalCopy = {
       ['بنود تحتاج إلى مراجعة قانونية', 'يستكملها المالك والمراجع القانوني: المسؤولية والضمانات وتسوية النزاعات والقانون والاختصاص والتغييرات والإشعارات. لم تُختَر في هذه المسودة.'],
     ],
   },
+  tr: {
+    privacy: 'Gizlilik Politikası', terms: 'Hizmet Şartları', home: 'Ana Sayfa', language: 'Dil',
+    notice: 'Taslak şablon — yayımlanmadan önce sahibinin incelemesi gerekir. Bu metin onaylanmış bir politika veya sözleşme değildir.',
+    operator: 'İşletmeci: [待填]', contact: 'İletişim e-postası: [待填]',
+    privacySections: [
+      ['Kapsam ve amaçlar', 'Onay bekleyen konular: kapsanan hizmetler, işletmecinin kimliği ve iletişim bilgileri, her veri kategorisinin işlenme amaçları ve hukuki dayanakları.'],
+      ['Kod incelemesine dayalı envanter', 'Mevcut kod; hesap e-postasını, kullanıldığı durumlarda parola özetlerini, bağlı hesaplar için Google kimliğini, takma adı, ülkeyi, doğum tarihini, cinsiyeti, profil görselini ve cihaz tanımlayıcısını işler. Ayrıca siparişler, cüzdan bakiyeleri ve işlem kayıtları, topluluk içerikleri, mesajlar, bildirimler ve destek bilgileriyle ilgili işlemler içerir. Bu envanter, gerçek yayına alma yapılandırmasıyla karşılaştırılmalıdır.'],
+      ['Google ile giriş ve e-posta', 'Kod, Google kimlik jetonlarını doğrular ve e-posta kodu doğrulamasından sonra Google kimliğini hesaba bağlayabilir. Doğrulama kodlarının gönderimi Resend desteği içerir. Etkin sağlayıcıları, açıklamaları ve aldıkları verileri işletmeci onaylamalıdır.'],
+      ['Depolama, alıcılar ve saklama', 'Kod; yerel JSON verilerini ve günlük anlık görüntüleri, isteğe bağlı Redis kullanımını, S3 uyumlu profil görseli depolamasını, isteğe bağlı özel anlık görüntü yedeklerini ve isteğe bağlı Sentry hata raporlamasını destekler. Yayımlamadan önce gerçek sağlayıcılar, konumlar, alıcılar, saklama süreleri, silme ve yedeklerin yönetimi onaylanmalıdır. Burada üretim yapılandırmasına ilişkin bir iddia bulunmaz.'],
+      ['Haklar ve iletişim', 'Tamamlanacak konular: uygulanabilir haklar, erişim ve silme talepleri, yanıt süreleri, uluslararası aktarımlar, reşit olmayan kişiler, politika değişiklikleri ve yürürlük tarihi. İletişim: [待填]. Yargı yetkisi veya yanıt süresi taahhüdü belirlenmemiştir.'],
+    ],
+    termsSections: [
+      ['Taraflar ve kapsam', 'İşletmeci: [待填]. İletişim e-postası: [待填]. Onay bekleyen konular: hizmet kapsamı, kullanılabilirlik, yürürlük tarihi ve kabul süreci.'],
+      ['Hesaplar ve uygunluk', 'Kayıt kodu, doğum tarihine göre yetişkinlik kontrolü yapar; cinsiyetin ve takma adın onaylanmasını ister. İşletmeci, hedef pazarlar için uygunluk şartlarını, hesap sorumluluklarını ve izin verilen kullanımı onaylamalıdır.'],
+      ['Hizmetler, siparişler ve sanal bakiyeler', 'Kod; oyun arkadaşı hizmetleri, siparişler, cüzdan bakiyeleri, hesaplaşma ve uyuşmazlık süreçlerini içerir. Kurallar, fiyatlandırma, iptal, iade ve sanal bakiye şartları, yayına alınacak özelliklerle karşılaştırılarak onaylanmalıdır. Bu şablon, ödeme hizmetlerinin kullanılabilirliği veya nakde dönüştürme konusunda taahhüt vermez.'],
+      ['Topluluk ve uygulama', 'Tamamlanacak konular: kabul edilebilir davranış, içerik hakları, moderasyon, bildirim, askıya alma, itiraz ve fesih.'],
+      ['Hukuki inceleme gerektiren hükümler', 'İşletmeci ve hukuk danışmanı tarafından tamamlanacak konular: sorumluluk, garantiler, uyuşmazlıkların çözümü, uygulanacak hukuk, yargı yetkisi, değişiklikler ve bildirimler. Bu taslakta bunlar belirlenmemiştir.'],
+    ],
+  },
 };

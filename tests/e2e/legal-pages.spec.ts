@@ -32,3 +32,18 @@ test('welcome and OAuth email entry expose legal links without authentication', 
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Privacy Policy' })).toBeVisible();
 });
+
+for (const route of ['/privacy', '/terms']) {
+  test(`${route} Turkish template preserves letters, placeholders and LTR after refresh`, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('le3eb_locale', 'tr'));
+    await page.goto(app.origin + route);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(route === '/privacy' ? 'Gizlilik Politikası' : 'Hizmet Şartları');
+    await expect(page.getByText('İşletmeci: [待填]', { exact: true })).toBeVisible();
+    await expect(page.getByText('İletişim e-postası: [待填]', { exact: true })).toBeVisible();
+    await expect(page.locator('main')).toHaveAttribute('lang', 'tr');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+    await page.reload();
+    await expect(page.getByRole('combobox')).toHaveValue('tr');
+    await page.screenshot({ path: `docs/acceptance/${route.slice(1)}-tr.png`, fullPage: true });
+  });
+}
