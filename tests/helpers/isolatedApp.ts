@@ -33,7 +33,9 @@ export async function isolatedApp(options: {
     JWT_SECRET: 'local-card7-only-secret-for-disposable-tests-2026',
     // Per-app Vite cache inside the disposable copy; see cacheDir in vite.config.ts.
     VITE_CACHE_DIR: path.join(root, '.vite-cache'),
-    SERVE_CLIENT: options.client ? 'true' : 'false' };
+    SERVE_CLIENT: options.client ? 'true' : 'false',
+    // Dev-server page loads fetch ~140 modules each; browser tests would hit the default 600/min limit.
+    RATE_LIMIT_PER_MINUTE: '100000' };
   for (const key of ['DATABASE_URL', 'REDIS_URL', 'ADMIN_EMAIL', 'ADMIN_PASSWORD', 'S3_BUCKET', 'S3_ACCESS_KEY_ID',
     'S3_SECRET_ACCESS_KEY', 'MONEY_POLICY_JSON', 'ALLOW_DEMO_SEED', 'GOOGLE_AUTH_CLIENT_ID',
     'RESEND_API_KEY', 'AUTH_EMAIL_FROM', 'LOG_LEVEL', 'STORAGE_DATA_DIR']) delete env[key];

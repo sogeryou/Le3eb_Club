@@ -6,6 +6,8 @@ const RawEnvSchema = z.object({
   STAGING_ACCESS_PASSWORD: z.string().optional(),
   // 'false' serves only the API (no Vite dev server or static client). Used by API-only test servers.
   SERVE_CLIENT: z.enum(['true', 'false']).default('true'),
+  // Requests per minute per client IP. Browser tests raise it: the Vite dev server serves ~140 modules per page load.
+  RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(600),
   PORT: z.coerce.number().default(3000),
   DATABASE_URL: z.string().optional(),
   REDIS_URL: z.string().optional(),

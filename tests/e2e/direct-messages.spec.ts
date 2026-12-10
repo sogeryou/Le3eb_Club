@@ -42,6 +42,7 @@ test('approved direct chat, polling, order reuse and restart persistence', async
     const page = await tab(browser, baseURL!, buyer);
     await page.getByRole('button', { name: 'Messages', exact: true }).click();
     await page.getByRole('button', { name: new RegExp(playerName) }).click();
+    await expect(page.getByRole('heading', { name: playerName })).toBeVisible();
     await expect(page.getByText(reply, { exact: true })).toBeVisible();
     await page.screenshot({ path: info.outputPath('after-restart.png'), animations: 'disabled' });
     return;
@@ -66,8 +67,9 @@ test('approved direct chat, polling, order reuse and restart persistence', async
   })).ok()).toBeTruthy();
 
   const buyerPage = await tab(browser, baseURL!, buyer);
-  await buyerPage.getByRole('button', { name: new RegExp(playerName) }).click();
-  await buyerPage.getByRole('button', { name: 'Chat first' }).click();
+  // Home lists the approved companion; its profile has a Chat action.
+  await buyerPage.getByRole('heading', { name: playerName, exact: true }).click();
+  await buyerPage.getByRole('button', { name: 'Chat', exact: true }).click();
   await expect(buyerPage.getByRole('heading', { name: playerName })).toBeVisible();
   const same = await create({ companionId });
   expect(same.status()).toBe(200);
@@ -105,15 +107,20 @@ test('approved direct chat, polling, order reuse and restart persistence', async
 
   const order = await request.post('/api/orders', { headers: auth(buyer), data: { companionId, quantity: 1 } });
   expect(order.status()).toBe(201);
-  const { id: orderId } = await order.json();
+  const { id: orderId, serviceName } = await order.json();
   expect((await create({ orderId }, third)).status()).toBe(403);
   expect(await (await create({ orderId }, player)).json()).toMatchObject({ id });
+  // Inbox > Order tab > order details > Chat must land in the same conversation.
+  // Back from the chat lands on the companion profile, whose back control has no
+  // accessible name; reload to return to the tabbed shell instead.
   await buyerPage.getByRole('button', { name: 'Back', exact: true }).click();
-  await buyerPage.getByRole('button', { name: 'Back', exact: true }).click();
+  await buyerPage.goto(baseURL!);
   await buyerPage.getByRole('button', { name: 'Messages', exact: true }).click();
-  await buyerPage.getByRole('button', { name: 'Orders', exact: true }).click();
-  await buyerPage.getByRole('button', { name: new RegExp(orderId) }).click();
-  await buyerPage.getByRole('button', { name: 'Contact other party' }).click();
+  await buyerPage.getByRole('button', { name: 'Order', exact: true }).click();
+  await buyerPage.getByRole('button', { name: new RegExp(serviceName) }).click();
+  await expect(buyerPage.getByText(orderId, { exact: true })).toBeVisible();
+  await buyerPage.getByRole('button', { name: 'Chat', exact: true }).click();
+  await expect(buyerPage.getByRole('heading', { name: playerName })).toBeVisible();
   await expect(buyerPage.getByText(reply, { exact: true })).toBeVisible();
   await buyerPage.screenshot({ path: info.outputPath('order-reopens-chat.png'), animations: 'disabled' });
   const older = await request.get(`${path}?before=2&limit=1`, { headers: auth(buyer) });

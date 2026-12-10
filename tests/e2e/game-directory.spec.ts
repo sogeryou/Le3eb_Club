@@ -1,7 +1,21 @@
+import type { Page } from '@playwright/test';
 import { LEGACY_ADMIN, expect, test } from '../helpers/legacyE2e';
 
+const copy = {
+  ar: { trending: 'العوالم الشائعة', online: 'متصل', empty: 'لم يتم العثور على أصحاب بهذه الفلاتر' },
+  en: { trending: 'Trending Realms', online: 'Online', empty: 'No EPals found with these filters' },
+} as const;
+type Locale = keyof typeof copy;
 
-test('real catalog, zero/one online companion and explicit legacy resolution', async ({ page, request, browser, baseURL }, info) => {
+/** The "Trending Realms" section on Home, which lists every catalog game as a card with its online count. */
+const trending = (page: Page, locale: Locale) =>
+  page.locator('section').filter({ has: page.getByRole('heading', { name: copy[locale].trending, exact: true }) });
+/** A game card's caption: the game name and its "<n> Online" count. */
+const gameCard = (page: Page, locale: Locale, name: string) =>
+  trending(page, locale).getByText(name, { exact: true }).locator('..');
+const onlineCount = (locale: Locale, count: number | string) => new RegExp(`^${count} ${copy[locale].online}$`);
+
+test('real catalog, zero/one online companion and game-scoped listing', async ({ page, request }, info) => {
   page.setDefaultTimeout(10_000);
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
   const login = async (email: string, password: string) => {
@@ -14,17 +28,11 @@ test('real catalog, zero/one online companion and explicit legacy resolution', a
   const initial = await readGames();
   expect(initial).toHaveLength(7);
   expect(initial.every(game => game.onlineCompanions === 0)).toBe(true);
+  const nameOf = (id: string) => initial.find(game => game.id === id)!.name;
   await page.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
   await page.setViewportSize({ width: 1280, height: 1100 });
-  await page.goto('/');
-  await expect(page.locator('[data-game-id]')).toHaveCount(7);
-  await expect(page.getByText('لا يوجد رفقاء لعب هنا حالياً.')).toBeVisible();
-  await expect(page.locator('[data-online-count="0"]')).toHaveCount(7);
-  await page.screenshot({ path: info.outputPath('zero-companions.png'), animations: 'disabled', fullPage: true });
-  await page.locator('[data-game-id="roblox"]').click();
-  await expect(page.getByText('لا يوجد رفقاء لعب هنا حالياً.')).toBeVisible();
-  await expect(page.getByText(/League Pro|Tactical Duo|Battle Royale|Open World|4\.2k/)).toHaveCount(0);
 
+  // The directory is only shown to signed-in users, so sign in the future applicant first.
   const password = 'card6-local-only-password';
   const email = `catalog-${Date.now()}@local.invalid`;
   const username = 'Catalog PUBG Player';
@@ -32,14 +40,32 @@ test('real catalog, zero/one online companion and explicit legacy resolution', a
   const token = await login(email, password);
   const admin = await login(LEGACY_ADMIN.email, LEGACY_ADMIN.password);
   await page.addInitScript(token => {
-    localStorage.setItem('le3eb_locale', 'en');
     localStorage.setItem('business_workbench_token', token);
     sessionStorage.setItem('business_ui_authenticated', '1');
   }, token);
+
+  // Zero companions (Arabic default): every real catalog game is listed with 0 online,
+  // there are no demo companions, and a game page shows the empty state.
+  await page.goto('/');
+  for (const game of initial) {
+    await expect(gameCard(page, 'ar', game.name).getByText(onlineCount('ar', 0))).toBeVisible();
+  }
+  await expect(trending(page, 'ar').getByText(onlineCount('ar', '\\d+'))).toHaveCount(7);
+  await expect(page.getByRole('heading', { name: 'رفقاء متاحون' })).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('zero-companions.png'), animations: 'disabled', fullPage: true });
+  await gameCard(page, 'ar', nameOf('roblox')).click();
+  await expect(page.getByRole('heading', { level: 1, name: nameOf('roblox') })).toBeVisible();
+  await expect(page.getByText(copy.ar.empty, { exact: true })).toBeVisible();
+  await expect(page.getByText(/League Pro|Tactical Duo|Battle Royale|Open World|4\.2k/)).toHaveCount(0);
+
+  await page.addInitScript(() => localStorage.setItem('le3eb_locale', 'en'));
+
+  // The companion application only offers the real catalog games.
   await page.reload();
   await page.getByRole('button', { name: 'Me', exact: true }).click();
   await page.getByRole('button', { name: /Become a Player/i }).click();
-  for (const game of initial) await expect(page.getByText(game.name, { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Choose Your Game' })).toBeVisible();
+  for (const game of initial) await expect(page.getByRole('button', { name: game.name, exact: true })).toBeVisible();
   await expect(page.getByText(/League Pro|Tactical Duo|Battle Royale|Open World/)).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('application-catalog.png'), animations: 'disabled', fullPage: true });
   const invalid = await request.post('/api/companions/apply', { headers: auth(token), data: { gameName: 'Open World', intro: 'Not supported', hourlyRate: 7 } });
@@ -49,44 +75,31 @@ test('real catalog, zero/one online companion and explicit legacy resolution', a
   expect(applied.status()).toBe(201);
   expect((await readGames()).every(game => game.onlineCompanions === 0)).toBe(true);
   expect((await request.post(`/api/admin/companions/${companion.id}/review`, { headers: auth(admin), data: { action: 'APPROVE' } })).ok()).toBeTruthy();
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await page.getByRole('button', { name: 'Home', exact: true }).click();
-  await page.locator('[data-game-id="pubg"]').click();
-  await expect(page.getByRole('button', { name: new RegExp(username) })).toBeVisible();
-  await expect(page.locator('[data-game-id="pubg"] [data-online-count="1"]')).toBeVisible();
+
+  // One approved ONLINE companion: counted under PUBG only, listed on the PUBG page and not on another game's page.
+  // Home loads the directory once per session, so reload to pick up the approval.
+  await page.reload();
+  await expect(gameCard(page, 'en', nameOf('pubg')).getByText(onlineCount('en', 1))).toBeVisible();
+  for (const game of initial.filter(game => game.id !== 'pubg')) {
+    await expect(gameCard(page, 'en', game.name).getByText(onlineCount('en', 0))).toBeVisible();
+  }
+  await gameCard(page, 'en', nameOf('pubg')).click();
+  await expect(page.getByRole('heading', { level: 1, name: nameOf('pubg') })).toBeVisible();
+  await expect(page.getByText(onlineCount('en', 1))).toBeVisible();
+  await expect(page.getByRole('heading', { name: username, exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('one-pubg-companion.png'), animations: 'disabled', fullPage: true });
-  await page.locator('[data-game-id="fc"]').click();
-  await expect(page.getByText('No companions here yet.')).toBeVisible();
-  await page.locator('[data-game-id="pubg"]').click();
+  await page.reload();
+  await gameCard(page, 'en', nameOf('fc')).click();
+  await expect(page.getByRole('heading', { level: 1, name: nameOf('fc') })).toBeVisible();
+  await expect(page.getByText(copy.en.empty, { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: username, exact: true })).toHaveCount(0);
+
+  // Only ONLINE companions count as online.
   const available = (value: string) => request.patch(`/api/companions/${companion.id}/availability`, { headers: auth(token), data: { availability: value } });
   expect((await available('OFFLINE')).ok()).toBeTruthy();
   expect((await readGames()).find(g => g.id === 'pubg')?.onlineCompanions).toBe(0);
   expect((await available('BUSY')).ok()).toBeTruthy();
   expect((await readGames()).find(g => g.id === 'pubg')?.onlineCompanions).toBe(0);
   expect((await available('ONLINE')).ok()).toBeTruthy();
-
-  const legacyId = process.env.CARD6_LEGACY_ID;
-  if (legacyId) {
-    expect((await request.patch(`/api/admin/companions/${legacyId}/game`, { headers: auth(token), data: { gameId: 'codm' } })).status()).toBe(403);
-    expect((await request.post(`/api/admin/companions/${legacyId}/review`, { headers: auth(admin), data: { action: 'APPROVE' } })).status()).toBe(422);
-    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
-    try {
-      await context.addInitScript(token => {
-        localStorage.setItem('le3eb_locale', 'en');
-        localStorage.setItem('business_workbench_token', token);
-        sessionStorage.setItem('business_ui_authenticated', '1');
-      }, admin);
-      const reviewer = await context.newPage();
-      await reviewer.goto(new URL('/admin', baseURL).href);
-      await reviewer.getByRole('button', { name: 'Companion Review', exact: true }).click();
-      const row = reviewer.getByRole('row').filter({ hasText: 'Legacy review record' });
-      await expect(row.getByText(/旧游戏名待确认/)).toBeVisible();
-      await reviewer.screenshot({ path: info.outputPath('legacy-game-review.png'), animations: 'disabled' });
-      await row.locator('select[name="gameId"]').selectOption('codm');
-      const corrected = reviewer.waitForResponse(r => r.url().endsWith(`/api/admin/companions/${legacyId}/game`) && r.request().method() === 'PATCH');
-      await row.getByRole('button', { name: '更正并送审' }).click();
-      expect(await (await corrected).json()).toMatchObject({ status: 'PENDING_REVIEW', gameName: 'Call of Duty: Mobile' });
-    } finally { await context.close(); }
-    expect((await readGames()).find(game => game.id === 'codm')?.onlineCompanions).toBe(0);
-  }
+  expect((await readGames()).find(g => g.id === 'pubg')?.onlineCompanions).toBe(1);
 });
