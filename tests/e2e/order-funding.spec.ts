@@ -4,7 +4,7 @@ import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
 import { isolatedApp } from '../helpers/isolatedApp';
 
 test('checkout confirms the hold before submitting, retries safely, and returns cancelled coins', async ({ page }) => {
-  const app = await isolatedApp();
+  const app = await isolatedApp({ client: true });
   try {
     const login = await page.request.post(app.origin + '/api/auth/login', {
       data: { email: 'buyer1@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD },
@@ -93,7 +93,7 @@ test('checkout confirms the hold before submitting, retries safely, and returns 
 });
 
 test('Arabic checkout and wallet filters fit a narrow screen and settled income appears under diamonds', async ({ page, browser }) => {
-  const app = await isolatedApp();
+  const app = await isolatedApp({ client: true });
   const playerContext = await browser.newContext({ viewport: { width: 320, height: 709 } });
   try {
     async function headersFor(email: string) {

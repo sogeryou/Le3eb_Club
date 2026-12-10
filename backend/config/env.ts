@@ -4,6 +4,8 @@ const RawEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   STAGING_MODE: z.enum(['true', 'false']).default('false'),
   STAGING_ACCESS_PASSWORD: z.string().optional(),
+  // 'false' serves only the API (no Vite dev server or static client). Used by API-only test servers.
+  SERVE_CLIENT: z.enum(['true', 'false']).default('true'),
   PORT: z.coerce.number().default(3000),
   DATABASE_URL: z.string().optional(),
   REDIS_URL: z.string().optional(),

@@ -26,7 +26,8 @@ it('accepts Arabic and English nicknames but rejects unsupported punctuation and
 });
 
 let app: Awaited<ReturnType<typeof isolatedApp>>;
-beforeAll(async () => { app = await isolatedApp(); }, 25000);
+// client: true because the default avatar is a static file served with the web client.
+beforeAll(async () => { app = await isolatedApp({ client: true }); }, 25000);
 afterAll(async () => { if (app) await app.stop(); });
 
 it.each([false, true])('verifies email and completes a locked profile (custom avatar: %s)', async (customAvatar) => {
