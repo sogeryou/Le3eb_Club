@@ -114,14 +114,14 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     if (getWallet(u.id).balance + coinDelta < 0) return sendError(res, 400, 'WALLET_ADJUST_FAILED', '金币余额不足');
     if ((diamondWallets[u.id]?.balance ?? 0) + diamondDelta < 0) return sendError(res, 400, 'WALLET_ADJUST_FAILED', '钻石余额不足');
     if (coinDelta !== 0) {
-      const r = adjustCoinsDelta(u.id, coinDelta, `adm_${Date.now()}`, `[后台调账] ${reason}`);
+      const r = adjustCoinsDelta(u.id, coinDelta, `adm_${Date.now()}`, `[后台调账] ${reason}`, body.coinBucket ?? 'GIFTED');
       if (r.ok === false) return sendError(res, 400, 'WALLET_ADJUST_FAILED', r.error);
     }
     if (diamondDelta !== 0) {
       const r = adjustDiamondDelta(u.id, diamondDelta, `adm_d_${Date.now()}`, `[后台调账-钻石] ${reason}`);
       if (r.ok === false) return sendError(res, 400, 'WALLET_ADJUST_FAILED', r.error);
     }
-    appendAuditLog((req as any).authUserId, 'USER_WALLET_ADJUST', 'user', u.id, { coinDelta, diamondDelta, reason });
+    appendAuditLog((req as any).authUserId, 'USER_WALLET_ADJUST', 'user', u.id, { coinDelta, diamondDelta, reason, coinBucket: body.coinBucket ?? 'GIFTED' });
     persistState();
     res.json({ ok: true, wallet: getWallet(u.id), diamondWallet: diamondWallets[u.id] || { userId: u.id, balance: 0, lastUpdated: Date.now() } });
   });

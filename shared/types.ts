@@ -205,6 +205,9 @@ export interface WalletTransaction {
   currency?: "COIN" | "DIAMOND";
   amount: number; // Coins or Diamonds
   balanceSource?: 'frozen';
+  /** Signed part of `amount` that moved through the gifted coin bucket; the rest is purchased. */
+  giftedAmount?: number;
+  giftedBalanceAfter?: number;
   balanceAfter?: number;
   referenceId?: string; // Order ID or Recharge ID
   timestamp: number;
@@ -213,7 +216,9 @@ export interface WalletTransaction {
 
 export interface Wallet {
   userId: string;
-  balance: number;
+  balance: number; // Total coins: purchased + gifted.
+  /** Gifted part of `balance` (campaigns, compensation, operator grants). Absent = 0. */
+  giftedBalance?: number;
   frozenCoins?: number;
   lastUpdated: number;
 }

@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { AppContext } from '../app/context.js';
 import type { Region, RegionAssetSnapshot, RegionChangeRequest } from '../../shared/regions.js';
+import { coinSplit, walletFrom } from './coinBuckets.js';
 
 type TransferContext = Pick<AppContext, 'users' | 'companions' | 'orders' | 'wallets' | 'diamondWallets' |
   'walletTransactions' | 'withdrawalRequests' | 'rechargeOrders' | 'auditLogs' | 'persistState' | 'appendAuditLog' | 'getUserById'> & {
-  regionRequests?: RegionChangeRequest[]; activeFinancialUsers?: Set<string>;
+  regionRequests?: RegionChangeRequest[];
 };
 const fail = (code: string): never => { throw new Error(code); };
 export function regionAssets(ctx: TransferContext, id: string): RegionAssetSnapshot {
@@ -14,14 +15,14 @@ export function regionAssets(ctx: TransferContext, id: string): RegionAssetSnaps
   const unsettledOrders = orders.filter(o => o.status === 'COMPLETED' && o.settlementDone !== true).map(o => o.id).sort();
   const withdrawals = ctx.withdrawalRequests.filter(w => w.userId === id);
   const recharges = ctx.rechargeOrders.filter(r => r.userId === id);
-  const coins = ctx.wallets[id]?.balance ?? 0;
+  const { purchased: purchasedCoins, gifted: giftedCoins } = coinSplit(ctx.wallets[id]);
   const diamonds = ctx.diamondWallets[id]?.balance ?? 0;
   const pendingWithdrawals = withdrawals.filter(w => w.status === 'PENDING').map(w => w.id).sort();
   const pendingRecharges = recharges.filter(r => r.status === 'PENDING').map(r => r.id).sort();
   const revision = createHash('sha256').update(JSON.stringify({ user: ctx.getUserById(id)?.regionRevision ?? 0,
     coins: ctx.wallets[id], diamonds: ctx.diamondWallets[id], orders, withdrawals, recharges,
     ledger: ctx.walletTransactions.filter(t => t.userId === id).map(t => t.id) })).digest('hex');
-  return { coins, diamonds, activeOrders, unsettledOrders, pendingWithdrawals, pendingRecharges, revision };
+  return { purchasedCoins, giftedCoins, diamonds, activeOrders, unsettledOrders, pendingWithdrawals, pendingRecharges, revision };
 }
 
 export function submitRegionChange(ctx: TransferContext, userId: string, input: {
@@ -59,8 +60,9 @@ export function reviewRegionChange(ctx: TransferContext, requestId: string, acto
     if (actor === user.id || user.role === 'ADMIN') fail('REGION_REVIEW_FORBIDDEN');
     if ((user.region ?? null) !== request.from) fail('REGION_REQUEST_STALE');
     if (assets.revision !== expectedRevision || assets.revision !== request.snapshot.revision) fail('REGION_ASSETS_CHANGED');
-    if (assets.activeOrders.length || assets.unsettledOrders.length || assets.pendingWithdrawals.length || assets.pendingRecharges.length || ctx.activeFinancialUsers?.has(user.id)) fail('REGION_ASSETS_PENDING');
-    if (!Number.isSafeInteger(assets.coins) || assets.coins < 0 || !Number.isSafeInteger(assets.diamonds) || assets.diamonds < 0) fail('REGION_BALANCE_INVALID');
+    // A recharge still in flight is not a blocker: it lands in the purchased bucket, which moves with the user.
+    if (assets.activeOrders.length || assets.unsettledOrders.length || assets.pendingWithdrawals.length) fail('REGION_ASSETS_PENDING');
+    if (![assets.purchasedCoins, assets.giftedCoins, assets.diamonds].every(n => Number.isSafeInteger(n) && n >= 0)) fail('REGION_BALANCE_INVALID');
     if (assets.diamonds > 0 && !request.waiveDiamonds) fail('REGION_DIAMONDS_REQUIRE_WAIVER');
   }
   const userIndex = ctx.users.indexOf(user);
@@ -74,11 +76,18 @@ export function reviewRegionChange(ctx: TransferContext, requestId: string, acto
       ctx.users[userIndex] = { ...user, region: request.target, regionRevision: (user.regionRevision ?? 0) + 1,
         regionReviewRequired: false, regionStreak: undefined };
       for (const { row, i } of companionChanges) ctx.companions[i] = { ...row, region: request.target, updatedAt: now };
-      ctx.wallets[user.id] = { userId: user.id, balance: 0, lastUpdated: now };
-      ctx.diamondWallets[user.id] = { userId: user.id, balance: 0, lastUpdated: now };
-      for (const [currency, amount] of [['COIN', assets.coins], ['DIAMOND', assets.diamonds]] as const) {
-        ctx.walletTransactions.unshift({ id: randomUUID(), userId: user.id, type: 'REGION_CLEAR', currency,
-          amount: -amount, balanceAfter: 0, referenceId: request.id, timestamp: now, description: '改区清空' });
+      // Purchased coins move with the user; gifted coins and (waived) diamonds are cleared through the ledger.
+      if (assets.giftedCoins > 0) {
+        const wallet = walletFrom(user.id, { purchased: assets.purchasedCoins, gifted: 0 }, now, previousCoins);
+        ctx.wallets[user.id] = wallet;
+        ctx.walletTransactions.unshift({ id: randomUUID(), userId: user.id, type: 'REGION_CLEAR', currency: 'COIN',
+          amount: -assets.giftedCoins, giftedAmount: -assets.giftedCoins, giftedBalanceAfter: 0, balanceAfter: wallet.balance,
+          referenceId: request.id, timestamp: now, description: '改区清空赠送金币' });
+      }
+      if (assets.diamonds > 0) {
+        ctx.diamondWallets[user.id] = { userId: user.id, balance: 0, lastUpdated: now };
+        ctx.walletTransactions.unshift({ id: randomUUID(), userId: user.id, type: 'REGION_CLEAR', currency: 'DIAMOND',
+          amount: -assets.diamonds, balanceAfter: 0, referenceId: request.id, timestamp: now, description: '改区清空钻石（本人已确认放弃）' });
       }
     }
     ctx.appendAuditLog(actor, 'REGION_CHANGE_' + decision, 'user', user.id,

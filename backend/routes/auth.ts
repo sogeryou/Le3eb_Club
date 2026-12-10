@@ -1,3 +1,4 @@
+import { ipSignal, observeAtLogin, parseClientSignals, placementSignals } from '../domain/regions.js';
 import type express from 'express';
 import { EmailCodeLoginBodySchema, EmailCodeSendBodySchema, LoginBodySchema, RegisterBodySchema } from '../../shared/schemas.js';
 import { hashPassword as hashPasswordArgon, verifyPassword as verifyPasswordArgon } from '../auth/password.js';
@@ -95,6 +96,7 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
     }
     if (body.deviceId) user.deviceId = body.deviceId;
     user.lastLoginAt = Date.now();
+    observeAtLogin(user, placementSignals({ phone: user.phone, client: parseClientSignals(req.body?.regionSignals), ip: ipSignal(h => req.get(h)) }), user.lastLoginAt);
     ctx.persistState();
     res.json(await issueSessionForUser(user));
   });

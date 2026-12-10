@@ -9,6 +9,8 @@ import { storeRegistrationAvatar } from './uploads.js';
 import { isDeviceBanned } from './ops.js';
 import { DEFAULT_REGISTRATION_AVATAR, REGISTRATION_AVATAR_LIMIT, isAdultBirthDate, isValidNickname, normalizeNickname } from '../../shared/registration.js';
 import type { AppContext } from '../app/context.js';
+import { CountrySchema } from '../../shared/regions.js';
+import { ipSignal, observeAtLogin, parseClientSignals, placeAtRegistration, placementSignals } from '../domain/regions.js';
 
 type User = AppContext['users'][number];
 type Proof = { id: string; email: string; subject?: string; userId?: string; kind?: 'profile' | 'confirm-google' };
@@ -22,10 +24,13 @@ const profile = z.object({
   gender: z.enum(['M', 'F']),
   genderConfirmed: z.literal(true),
   useDefaultAvatar: z.boolean(),
-  country: z.string().regex(/^[A-Z]{2}$/),
+  /** "Where are you from" — nationality, not residence. `country` is the pre-region name, still accepted from older clients. */
+  nationality: CountrySchema.optional(),
+  country: CountrySchema.optional(),
+  regionSignals: z.unknown().optional(),
   birthDate: z.string().refine(date => isAdultBirthDate(date)),
   deviceId: device,
-});
+}).refine(row => row.nationality || row.country);
 
 export function registerWelcomeAuth(app: express.Application, ctx: AppContext, issueSession: (user: User) => Promise<unknown>) {
   const findEmail = (email: string) => ctx.users.find(user => normalizeAuthEmail(user.email) === email);
@@ -44,9 +49,10 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
     await cache().setex(proofKey(ticket), TTL, JSON.stringify({ ...proof, kind }));
     return res.json({ kind, ticket, email: proof.email });
   };
-  const login = async (res: express.Response, user: User, deviceId?: string) => {
+  const login = async (res: express.Response, user: User, deviceId?: string, req?: express.Request) => {
     if (blocked(user, deviceId)) return bad(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE');
     user.lastLoginAt = Date.now();
+    if (req) observeAtLogin(user, placementSignals({ client: parseClientSignals(req.body?.regionSignals), ip: ipSignal(h => req.get(h)) }), user.lastLoginAt);
     if (deviceId) user.deviceId = deviceId;
     return res.json({ kind: 'session', session: await issueSession(user) });
   };
@@ -79,7 +85,7 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
     }
     if (user) {
       user.emailVerifiedAt ||= Date.now();
-      return login(res, user, deviceId);
+      return login(res, user, deviceId, req);
     }
     return saveTicket(res, { id: 'user_' + randomUUID(), email, subject: google?.subject }, 'profile');
   }));
@@ -101,7 +107,7 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
     const identity = await verifyGoogleIdentity(credential, clientId, nonce).catch(() => null);
     if (!identity || !(await cache().del('welcome:google:' + nonce))) return bad(res, 401, 'AUTH_GOOGLE_INVALID');
     const linked = findGoogle(identity.subject);
-    if (linked) return login(res, linked, deviceId);
+    if (linked) return login(res, linked, deviceId, req);
     const match = findEmail(identity.email);
     if (blocked(match, deviceId)) return bad(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE');
     return saveTicket(res, {
@@ -135,13 +141,16 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
     if (!(await cache().del(proofKey(ticket)))) return bad(res, 401, 'AUTH_PROOF_EXPIRED');
     if (findEmail(proof.email) || (proof.subject && findGoogle(proof.subject))) return bad(res, 409, 'AUTH_ACCOUNT_CHANGED');
     const now = Date.now();
-    const { username, country, birthDate, gender, deviceId } = parsed.data;
+    const { username, birthDate, gender, deviceId } = parsed.data;
+    const nationality = parsed.data.nationality ?? parsed.data.country!;
     if (!username) return bad(res, 422, 'AUTH_PROFILE_INVALID');
-    const user: User = {
-      country, birthDate, gender, deviceId, username, id: proof.id, email: proof.email, avatarUrl, role: 'USER', passwordHash: '',
+    const client = parseClientSignals(parsed.data.regionSignals);
+    // Region is decided here once and locked; residence `country` stays unset until the user edits their profile.
+    const user: User = placeAtRegistration({
+      nationality, birthDate, gender, deviceId, username, id: proof.id, email: proof.email, avatarUrl, role: 'USER', passwordHash: '',
       googleSubject: proof.subject, createdAt: now, emailVerifiedAt: now, lastLoginAt: now,
       accountStatus: 'ACTIVE', followCount: 0,
-    };
+    } as User, placementSignals({ nationality, client, ip: ipSignal(h => req.get(h)) }), client?.platform, now);
     ctx.users.push(user);
     ctx.wallets[user.id] = { userId: user.id, balance: 0, lastUpdated: now };
     try {

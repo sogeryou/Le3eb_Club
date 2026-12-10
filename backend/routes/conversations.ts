@@ -5,6 +5,7 @@ import type { AppContext } from '../app/context.js';
 import type { PersistedState } from '../domain/types.js';
 import type { ConversationOrderEvent, ConversationOrderStatus, DirectMessage } from '../../shared/directMessages.js';
 import { startConfirmationDeadline } from '../domain/orderFunding.js';
+import { differentRegions } from '../domain/regionScope.js';
 
 const Create = z.union([
   z.object({ companionId: z.string().min(1).max(128) }).strict(),
@@ -51,7 +52,7 @@ export function registerConversationRoutes(app: Application, ctx: AppContext, ex
       .sort((a, b) => (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt))[0] : undefined;
     return {
       id: c.id,
-      readOnly: ctx.social.blocked(userId, peerId),
+      readOnly: ctx.social.blocked(userId, peerId) || crossRegionReadOnly(userId, peerId),
       ...(order && activeStatus(order.status) ? { orderStatus: order.status, hasNewOrder: order.status === 'CREATED' && order.userId !== userId } : {}),
       peer: { id: peerId, displayName: peer?.username ?? '—', avatarUrl: peer?.avatarUrl ?? null },
       lastMessage: last ? publicMessage(last) : null,
@@ -59,6 +60,12 @@ export function registerConversationRoutes(app: Application, ctx: AppContext, ex
       unreadCount: c.messages.slice(c.readThrough[userId] ?? 0).filter(m => m.senderId !== userId).length,
     };
   };
+  /**
+   * A conversation that predates a region split stays readable for its participants,
+   * but takes no new messages unless an order between them is still running.
+   */
+  const crossRegionReadOnly = (userId: string, peerId: string) =>
+    differentRegions(getUserById(userId), getUserById(peerId)) && !ordersBetween(userId, peerId).some(order => activeStatus(order.status));
   const find = (id: string) => conversations.find(c => c.id === id);
   app.use('/api/conversations', (_req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
@@ -94,6 +101,11 @@ export function registerConversationRoutes(app: Application, ctx: AppContext, ex
     if (peerId === userId) return sendError(res, 400, 'CHAT_SELF_NOT_ALLOWED', 'Cannot message yourself');
     if (!getUserById(peerId)) return sendError(res, 404, 'CHAT_PEER_NOT_FOUND', 'Participant not found');
     if (!('orderId' in body.data) && ctx.social.blocked(userId, peerId)) return sendError(res, 403, 'CHAT_ACTION_BLOCKED', 'Chat is unavailable');
+    // No new chats across regions; an order's own chat is exempt.
+    if (!('orderId' in body.data) && differentRegions(getUserById(userId), getUserById(peerId)) &&
+      !conversations.some(c => c.participants.includes(userId) && c.participants.includes(peerId))) {
+      return sendError(res, 403, 'CHAT_REGION_UNAVAILABLE', 'Chat is only available within your region');
+    }
     if (companion && companion.status !== 'APPROVED') return sendError(res, 409, 'CHAT_COMPANION_NOT_APPROVED', 'Companion is not approved');
     const { conversation, created } = ensureDirectConversation(conversations, userId, peerId);
     if (!created) return res.json(summary(conversation, userId));
@@ -161,6 +173,9 @@ export function registerConversationRoutes(app: Application, ctx: AppContext, ex
     if (getBanError(getUserById(userId), 'PRIVATE_CHAT')) return sendError(res, 403, 'CHAT_ACTION_BLOCKED', 'Chat is unavailable');
     if (c.participants.some(peer => peer !== userId && ctx.social.blocked(userId, peer))) {
       return sendError(res, 403, 'CHAT_ACTION_BLOCKED', 'Chat is unavailable');
+    }
+    if (c.participants.some(peer => peer !== userId && crossRegionReadOnly(userId, peer))) {
+      return sendError(res, 403, 'CHAT_REGION_READ_ONLY', 'This conversation is read-only across regions');
     }
     const body = Send.safeParse(req.body);
     if (!body.success) return sendError(res, 400, 'CHAT_CONTENT_INVALID', 'Send 1–2000 characters of text');

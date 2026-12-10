@@ -1,4 +1,4 @@
-import { CountrySchema, type Region, type RegionDecision, type RegionStreak } from '../../shared/regions.js';
+import { CountrySchema, RegionSignalsSchema, type Region, type RegionDecision, type RegionSignals, type RegionStreak } from '../../shared/regions.js';
 
 export type RegionPolicy = {
   version: string; countries: Record<string, Region>; territories: Record<string, Region>;
@@ -65,4 +65,82 @@ export function observeRegion(previous: RegionStreak | undefined, current: Regio
 
 export function sameRegion(a: { region?: Region } | undefined, b: { region?: Region } | undefined) {
   return Boolean(a?.region && b?.region && a.region === b.region);
+}
+
+/** Calling-code prefixes for the phone signal. Only the country is kept, never the number. */
+const dialCodes: Record<string, string> = {
+  '971': 'AE', '973': 'BH', '965': 'KW', '968': 'OM', '974': 'QA', '966': 'SA', '213': 'DZ', '20': 'EG', '964': 'IQ',
+  '962': 'JO', '961': 'LB', '218': 'LY', '212': 'MA', '222': 'MR', '970': 'PS', '249': 'SD', '252': 'SO', '963': 'SY',
+  '216': 'TN', '967': 'YE', '253': 'DJ', '269': 'KM', '90': 'TR', '1': 'US', '44': 'GB', '49': 'DE', '33': 'FR', '31': 'NL',
+  '34': 'ES', '39': 'IT', '7': 'RU', '91': 'IN', '92': 'PK', '62': 'ID', '60': 'MY', '63': 'PH', '86': 'CN', '81': 'JP',
+  '82': 'KR', '55': 'BR', '52': 'MX', '61': 'AU', '98': 'IR', '93': 'AF', '880': 'BD', '234': 'NG', '254': 'KE', '27': 'ZA',
+};
+export function phoneCountry(phone: string | undefined): string | undefined {
+  const digits = phone?.replace(/[\s()-]/g, '').replace(/^00/, '+');
+  if (!digits?.startsWith('+')) return undefined;
+  for (const length of [3, 2, 1]) {
+    const code = dialCodes[digits.slice(1, 1 + length)];
+    if (code) return code;
+  }
+  return undefined;
+}
+
+/**
+ * Server-side IP country. Only trusted when an operator has put the service behind
+ * a provider that sets it (REGION_IP_COUNTRY_HEADER, e.g. cf-ipcountry). Tor/unknown
+ * markers count as anonymised (weight 0). Without a configured provider IP is neutral.
+ */
+export function ipSignal(get: (header: string) => string | undefined): Pick<PlacementSignals, 'ipCountry' | 'ipVerified' | 'ipAnonymized'> {
+  const header = process.env.REGION_IP_COUNTRY_HEADER;
+  if (!header) return {};
+  const value = get(header)?.trim().toUpperCase();
+  if (!value) return {};
+  if (value === 'T1' || value === 'XX' || value === 'A1' || value === 'A2') return { ipVerified: true, ipAnonymized: true };
+  return CountrySchema.safeParse(value).success ? { ipCountry: value, ipVerified: true } : {};
+}
+
+/** What is stored with each decision: derived countries/languages only, no IP, phone number or device id. */
+export type SignalSnapshot = Omit<PlacementSignals, 'ipVerified'> & { platform?: string };
+
+export function placementSignals(input: {
+  nationality?: string; phone?: string; client?: RegionSignals; ip?: ReturnType<typeof ipSignal>;
+}): PlacementSignals {
+  const client = input.client;
+  return {
+    nationality: input.nationality, systemLanguage: client?.systemLanguage, phoneCountry: phoneCountry(input.phone),
+    simCountry: client?.simCountry, storeCountry: client?.storeCountry, timezone: client?.timezone, ...input.ip,
+  };
+}
+
+export function snapshotOf(signals: PlacementSignals, platform?: string): SignalSnapshot {
+  const { ipVerified: _ignored, ...rest } = signals;
+  return Object.fromEntries(Object.entries({ ...rest, platform }).filter(([, v]) => v !== undefined)) as SignalSnapshot;
+}
+
+export function parseClientSignals(raw: unknown): RegionSignals | undefined {
+  const parsed = RegionSignalsSchema.safeParse(raw);
+  return parsed.success ? parsed.data : undefined;
+}
+
+type PlaceableUser = { region?: Region; regionDecision?: RegionDecision; regionReviewRequired?: boolean; regionStreak?: RegionStreak; systemLanguage?: string };
+
+/** Registration: decide once and lock. Ties or no evidence go to the operations review queue unplaced. */
+export function placeAtRegistration<T extends PlaceableUser>(user: T, signals: PlacementSignals, platform: string | undefined, now: number, policy = regionPolicy): T {
+  const decision = classifyRegion(signals, policy);
+  return {
+    ...user,
+    ...(decision.region ? { region: decision.region } : {}),
+    regionDecision: { ...decision, signals: snapshotOf(signals, platform), decidedAt: now, source: 'registration' },
+    regionReviewRequired: !decision.region,
+    ...(signals.systemLanguage ? { systemLanguage: signals.systemLanguage } : {}),
+  };
+}
+
+/** Login: never moves a user. A long mismatch only flags the account for operations review. */
+export function observeAtLogin(user: PlaceableUser, signals: PlacementSignals, now: number, policy = regionPolicy) {
+  if (!user.region) return;
+  const streak = observeRegion(user.regionStreak, user.region, signals, now, policy);
+  user.regionStreak = streak;
+  if (streak.reviewRequired) user.regionReviewRequired = true;
+  if (signals.systemLanguage) user.systemLanguage = signals.systemLanguage;
 }

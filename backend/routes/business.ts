@@ -13,6 +13,7 @@ import { assertRateInLevelBand } from '../policy/index.js';
 import { levelFromHourlyRate } from '../policy/leveling.js';
 import type { CouponGrant } from './ops.js';
 import { publicCompanion } from '../domain/publicCompanion.js';
+import { authUserOf, companionRegion, viewerRegion } from '../domain/regionScope.js';
 import { moneyConfig, moneySnapshot } from '../policy/moneyConfig.js';
 import { Decimal } from 'decimal.js';
 import { findCatalogGame, resolveStoredGame } from '../../shared/games.js';
@@ -59,7 +60,12 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     res.set('Cache-Control', 'private, no-store');
     return req.headers.authorization?.startsWith('Bearer ') ? authMiddleware(req, res, next) : next();
   };
-  const visibleCompanions = (req: express.Request) => companions.filter(row => !ctx.social.blocked(viewer(req), row.userId));
+  // Region isolation happens before ranking, search and pagination: other regions' companions never enter the pool.
+  const visibleCompanions = (req: express.Request) => {
+    const region = viewerRegion(authUserOf(req), req);
+    return companions.filter(row => !ctx.social.blocked(viewer(req), row.userId) &&
+      companionRegion(row, getUserById(row.userId)) === region);
+  };
 
   app.post('/api/companions/apply', authMiddleware, zValidate(CompanionApplySchema), (req, res) => {
     const userId = (req as any).authUserId as string;
@@ -86,9 +92,12 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       persistState();
       return res.json(existing);
     }
+    const ownerRegion = getUserById(userId)?.region;
     const companion = {
       id: `cp_${Math.random().toString(36).slice(2, 9)}`,
       userId,
+      // One region per companion: the service language of the owner's region (reviewers can reassign).
+      ...(ownerRegion ? { region: ownerRegion, serviceLanguage: ownerRegion } : {}),
       gameName,
       intro,
       hourlyRate,
@@ -288,6 +297,9 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       return sendError(res, 409, 'ORDER_RELATION_UNAVAILABLE', 'This service is unavailable to book');
     }
     if (companion.userId === userId) return sendError(res, 409, 'ORDER_SELF_BOOKING', 'You cannot order your own service');
+    if (companionRegion(companion, getUserById(companion.userId)) !== viewerRegion(buyer, req)) {
+      return sendError(res, 404, 'ORDER_COMPANION_NOT_FOUND', 'Companion not found');
+    }
     if (companion.status !== 'APPROVED') return sendError(res, 409, 'ORDER_COMPANION_NOT_APPROVED', 'Companion is not approved');
     const game = resolveStoredGame(companion.gameName);
     if (!game) return sendError(res, 409, 'ORDER_GAME_REQUIRES_REVIEW', 'Companion game requires administrator review');

@@ -19,9 +19,17 @@ export const RegionSignalsSchema = z.object({
   .refine(value => value.platform !== 'web' || (!value.storeCountry && !value.simCountry), 'App-only signal');
 
 export type RegionSignals = z.infer<typeof RegionSignalsSchema>;
-export type RegionDecision = { region: Region | null; reason: string; conflict: boolean; scores: Record<Region, number>; policyVersion: string };
+export type RegionDecision = {
+  region: Region | null; reason: string; conflict: boolean; scores: Record<Region, number>; policyVersion: string;
+  /** Derived signals behind the decision (countries/languages only) and when it was made, for operations review. */
+  signals?: Record<string, string | boolean>; decidedAt?: number; source?: 'registration' | 'migration';
+};
 export type RegionStreak = { candidate: Region | null; since: number; lastAt: number; reviewRequired: boolean };
-export type RegionAssetSnapshot = { coins: number; diamonds: number; activeOrders: string[]; unsettledOrders: string[]; pendingWithdrawals: string[]; pendingRecharges: string[]; revision: string };
+/** Purchased coins are kept on a region change; gifted coins are cleared; diamonds need a payout or an explicit waiver. */
+export type RegionAssetSnapshot = {
+  purchasedCoins: number; giftedCoins: number; diamonds: number;
+  activeOrders: string[]; unsettledOrders: string[]; pendingWithdrawals: string[]; pendingRecharges: string[]; revision: string;
+};
 export type RegionChangeRequest = {
   id: string; userId: string; from: Region | null; target: Region; reason: string;
   waiveDiamonds: boolean; acknowledgedAssetLoss: true; snapshot: RegionAssetSnapshot;

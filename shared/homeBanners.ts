@@ -13,6 +13,8 @@ export interface BannerSettings {
   target: BannerTarget;
   startsAt: number | null;
   endsAt: number | null;
+  /** 'ar' | 'tr' | 'en'; null = shown in every region. */
+  region?: 'ar' | 'tr' | 'en' | null;
 }
 
 export interface PublicBanner {

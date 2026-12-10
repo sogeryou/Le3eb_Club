@@ -1,4 +1,5 @@
 import { frozenCoinsFor } from '../domain/orderFunding.js';
+import { coinSplit, walletFrom } from '../domain/coinBuckets.js';
 import type express from 'express';
 import type { RechargeOrder } from '../../shared/types.js';
 import type { AppContext } from '../app/context.js';
@@ -109,7 +110,6 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
     }
     if (verificationLocks.has(order.id) || verificationLocks.has(transactionId)) return sendError(res, 409, 'RECHARGE_VERIFICATION_BUSY', 'Verification already in progress');
     verificationLocks.add(order.id);
-    ctx.activeFinancialUsers.add(order.userId);
     verificationLocks.add(transactionId);
     try {
 
@@ -157,7 +157,6 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
       res.json({ status: 'FAILED' });
     }
     } finally {
-      ctx.activeFinancialUsers.delete(order.userId);
       verificationLocks.delete(order.id);
       verificationLocks.delete(transactionId);
     }
@@ -165,7 +164,9 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
 
   app.get('/api/wallet/balance', authMiddleware, (req, res) => {
     const userId = (req as any).authUserId as string;
-    res.json({ ...getWallet(userId), frozenCoins: frozenCoinsFor(ctx.orders, userId) });
+    const wallet = getWallet(userId);
+    const { purchased, gifted } = coinSplit(wallet);
+    res.json({ ...wallet, purchasedBalance: purchased, giftedBalance: gifted, frozenCoins: frozenCoinsFor(ctx.orders, userId) });
   });
 
   app.get('/api/wallet/transactions', authMiddleware, (req, res) => {
@@ -258,10 +259,11 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
     }
 
     order.status = 'REFUNDED';
-    const wallet = getWallet(order.userId);
-
-    wallet.balance -= order.coins;
-    wallet.lastUpdated = Date.now();
+    // A chargeback reverses a purchase, so it comes out of the purchased bucket (it may go negative).
+    const before = getWallet(order.userId);
+    const split = coinSplit(before);
+    const wallet = walletFrom(order.userId, { ...split, purchased: split.purchased - order.coins }, Date.now(), before);
+    ctx.wallets[order.userId] = wallet;
 
     walletTransactions.unshift({
       id: `tx_cb_${Math.random().toString(36).substr(2, 9)}`,
@@ -269,6 +271,7 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
       type: 'REFUND',
       amount: -order.coins,
       balanceAfter: wallet.balance,
+      giftedBalanceAfter: coinSplit(wallet).gifted,
       referenceId: order.id,
       timestamp: Date.now(),
       description: `Chargeback for Transaction ${transactionId}`

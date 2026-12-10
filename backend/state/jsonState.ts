@@ -1,3 +1,4 @@
+import { inferGiftedFromLedger } from '../domain/coinBuckets.js';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -264,6 +265,13 @@ export const migrateState = (raw: unknown, isProduction = process.env.NODE_ENV =
   if (merged.schemaVersion < 13) {
     for (const user of merged.users) {
       if (user.role === "ADMIN" && user.adminRoleTemplate === "SUPER_ADMIN") user.permissions = [...new Set<AdminPermission>([...(user.permissions ?? []), "REGION_REVIEW"])];
+    }
+    // Split coins into purchased/gifted. Totals never change; what the ledger cannot
+    // explain stays purchased. Reversible with `scripts/coin-buckets.ts rollback`.
+    for (const [userId, wallet] of Object.entries(merged.wallets ?? {})) {
+      if (!wallet || wallet.giftedBalance !== undefined) continue;
+      const gifted = inferGiftedFromLedger(wallet.balance, (merged.walletTransactions ?? []).filter(t => t.userId === userId));
+      if (gifted > 0) wallet.giftedBalance = gifted;
     }
     merged.schemaVersion = 13;
   }

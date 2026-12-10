@@ -3,6 +3,7 @@ import type { AppContext } from '../app/context.js';
 import type { CouponGrant } from '../routes/ops.js';
 import type { WalletTransaction } from '../../shared/types.js';
 import type { OrderEntity } from './types.js';
+import { applyDelta, coinSplit, debitSplit, walletFrom, type CoinSplit } from './coinBuckets.js';
 
 export const ACCEPT_ORDER_WINDOW_MS = 15 * 60_000;
 const START_CONFIRMATION_WINDOW_MS = 15 * 60_000;
@@ -23,8 +24,8 @@ export function frozenCoinsFor(orders: OrderEntity[], userId: string): number {
 export function createOrderFunding(ctx: FundingContext) {
   function commit(
     order: OrderEntity,
-    coinDelta: number | null,
-    coinEntry: { type: WalletTransaction['type']; amount: number; frozen?: boolean } | null,
+    coinDelta: CoinSplit | null,
+    coinEntry: { type: WalletTransaction['type']; amount: number; frozen?: boolean; gifted?: number } | null,
     income?: { recipient: string; amount: number },
     coupon?: CouponGrant,
     adminId?: string,
@@ -41,11 +42,8 @@ export function createOrderFunding(ctx: FundingContext) {
     const auditCount = ctx.auditLogs.length;
     const transactionCount = ctx.walletTransactions.length;
 
-    const wallet = {
-      userId: order.userId,
-      balance: (previousWallet?.balance ?? 0) + (coinDelta ?? 0),
-      lastUpdated: now,
-    };
+    const wallet = coinDelta ? walletFrom(order.userId, applyDelta(coinSplit(previousWallet), coinDelta, 1), now, previousWallet)
+      : previousWallet ?? { userId: order.userId, balance: 0, lastUpdated: now };
     const memo = coinEntry?.type === 'ORDER_HOLD' ? 'Order funds held'
       : coinEntry?.type === 'ORDER_RELEASE' ? 'Order funds released' : 'Order payment';
 
@@ -61,6 +59,7 @@ export function createOrderFunding(ctx: FundingContext) {
         id: randomUUID(), userId: order.userId, type: coinEntry.type, amount: coinEntry.amount,
         ...(coinEntry.frozen ? { balanceSource: 'frozen' as const } : {}),
         balanceAfter: wallet.balance, referenceId: order.id, timestamp: now, description: memo,
+        ...(coinEntry.gifted ? { giftedAmount: coinEntry.gifted } : {}), giftedBalanceAfter: coinSplit(wallet).gifted,
       });
       if (income) {
         const balance = (previousIncomeWallet?.balance ?? 0) + income.amount;
@@ -97,8 +96,10 @@ export function createOrderFunding(ctx: FundingContext) {
   }
 
   function reserve(order: OrderEntity, coupon?: CouponGrant) {
-    return commit({ ...order, fundingStatus: 'HELD', acceptBy: order.createdAt + ACCEPT_ORDER_WINDOW_MS },
-      -order.totalPrice, { type: 'ORDER_HOLD', amount: -order.totalPrice }, undefined, coupon);
+    const split = debitSplit(coinSplit(ctx.wallets[order.userId]), order.totalPrice);
+    return commit({ ...order, fundingStatus: 'HELD', coinSplit: split, acceptBy: order.createdAt + ACCEPT_ORDER_WINDOW_MS },
+      { purchased: -split.purchased, gifted: -split.gifted },
+      { type: 'ORDER_HOLD', amount: -order.totalPrice, gifted: -split.gifted }, undefined, coupon);
   }
 
   function accept(order: OrderEntity, now: number) {
@@ -142,20 +143,23 @@ export function createOrderFunding(ctx: FundingContext) {
 
   function cancel(order: OrderEntity, reason: NonNullable<OrderEntity['cancellationReason']>, now = Date.now(), adminId?: string) {
     const held = order.fundingStatus === 'HELD';
+    // Return coins to the buckets that paid for the hold; legacy holds were all purchased.
+    const back = order.coinSplit ?? { purchased: order.totalPrice, gifted: 0 };
     return commit({
       ...order, status: 'CANCELLED', cancelledAt: now, updatedAt: now, cancellationReason: reason,
       ...(held ? { fundingStatus: 'RELEASED' as const } : {}),
-    }, held ? order.totalPrice : null, held ? { type: 'ORDER_RELEASE', amount: order.totalPrice } : null,
+    }, held ? back : null, held ? { type: 'ORDER_RELEASE', amount: order.totalPrice, gifted: back.gifted } : null,
     undefined, undefined, adminId);
   }
 
   function complete(order: OrderEntity, recipient: string, now = Date.now(), adminId?: string) {
     const held = order.fundingStatus === 'HELD';
-    const delta = held ? null : -order.totalPrice;
+    const spend = held ? null : debitSplit(coinSplit(ctx.wallets[order.userId]), order.totalPrice);
     return commit({
       ...order, status: 'COMPLETED', completedAt: now, updatedAt: now, settlementDone: true,
-      ...(held ? { fundingStatus: 'SPENT' as const } : {}),
-    }, delta, { type: 'ORDER_PAY', amount: -order.totalPrice, frozen: held },
+      ...(held ? { fundingStatus: 'SPENT' as const } : { coinSplit: spend! }),
+    }, spend && { purchased: -spend.purchased, gifted: -spend.gifted },
+    { type: 'ORDER_PAY', amount: -order.totalPrice, frozen: held, gifted: held ? 0 : -spend!.gifted },
     { recipient, amount: order.settlementDiamonds ?? order.totalPrice }, undefined, adminId);
   }
 

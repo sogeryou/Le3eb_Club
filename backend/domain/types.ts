@@ -184,6 +184,8 @@ export type PersistedState = {
     completionProof?: { id: string; mime: 'image/jpeg' | 'image/png' | 'image/webp'; submittedAt: number };
     settlementDone?: boolean;
     fundingStatus?: 'HELD' | 'SPENT' | 'RELEASED';
+    /** Which coin buckets paid for the hold; a release returns coins to the same buckets. Absent = all purchased. */
+    coinSplit?: { purchased: number; gifted: number };
     acceptBy?: number;
     cancellationReason?: 'CANCELLED' | 'REJECTED' | 'ACCEPT_TIMEOUT' | 'START_TIMEOUT' | 'COMPANION_STOPPED' | 'ADMIN_CANCELLED';
     createRequestId?: string;

@@ -20,7 +20,6 @@ export type SendError = (
 
 export type AppContext = {
   regionRequests: NonNullable<PersistedState["regionRequests"]>;
-  activeFinancialUsers: Set<string>;
   social: SocialState;
   rechargePackages: RechargePackage[];
   rechargeOrders: PersistedState['rechargeOrders'];
@@ -72,7 +71,8 @@ export type AppContext = {
     userId: string,
     delta: number,
     referenceId: string,
-    description: string
+    description: string,
+    bucket?: 'PURCHASED' | 'GIFTED'
   ) => { ok: true } | { ok: false; error: string };
   adjustDiamondDelta: (
     userId: string,

@@ -10,6 +10,7 @@ import { GAME_CATALOG, resolveStoredGame } from '../../shared/games.js';
 import type { AppContext } from '../app/context.js';
 import type { StoredBanner } from '../domain/types.js';
 import { imageMime } from '../storage/avatarUpload.js';
+import { authUserOf, viewerRegion } from '../domain/regionScope.js';
 
 const folder = fileURLToPath(new URL('../data/home-banners/', import.meta.url));
 const publicPath = '/api/home/banners';
@@ -27,6 +28,7 @@ const settingsSchema = z.object({
   target: targetSchema,
   startsAt: date,
   endsAt: date,
+  region: z.enum(['ar', 'tr', 'en']).nullable().optional(),
   expectedRevision: z.number().int().positive().optional(),
 }).refine(row => row.startsAt === null || row.endsAt === null || row.startsAt < row.endsAt, {
   message: 'End time must be later than start time',
@@ -41,8 +43,8 @@ function visible(row: StoredBanner, now: number) {
   return row.published && (row.startsAt === null || row.startsAt <= now) && (row.endsAt === null || row.endsAt > now);
 }
 
-function adminFields({ id, title, order, target, startsAt, endsAt, published, revision }: StoredBanner): AdminBanner {
-  return { id, title, order, target, startsAt, endsAt, published, revision };
+function adminFields({ id, title, order, target, startsAt, endsAt, published, revision, region }: StoredBanner): AdminBanner {
+  return { id, title, order, target, startsAt, endsAt, published, revision, region: region ?? null };
 }
 
 function sortBanners(a: StoredBanner, b: StoredBanner) {
@@ -57,6 +59,8 @@ function removeFile(path: string) {
 export function registerHomeBannerRoutes(app: express.Application, ctx: AppContext, banners: StoredBanner[]) {
   const { authMiddleware, requireAdmin, sendError, persistState, appendAuditLog } = ctx;
   const access = [authMiddleware, requireAdmin('BANNER_MANAGE')];
+  const optionalAuth: express.RequestHandler = (req, res, next) =>
+    req.headers.authorization?.startsWith('Bearer ') ? authMiddleware(req, res, next) : next();
   const find = (id: string) => banners.find(row => row.id === id);
 
   function targetAvailable(target: BannerTarget) {
@@ -95,15 +99,17 @@ export function registerHomeBannerRoutes(app: express.Application, ctx: AppConte
     });
   }
 
-  app.get(publicPath, (_req, res) => {
+  // Banners without a region are shown everywhere (pre-region banners); a regional banner only in its region.
+  const inRegion = (row: StoredBanner, req: express.Request) => !row.region || row.region === viewerRegion(authUserOf(req), req);
+  app.get(publicPath, optionalAuth, (req, res) => {
     const now = Date.now();
-    res.set('Cache-Control', 'no-store').json(banners.filter(row => visible(row, now) && targetAvailable(row.target)).sort(sortBanners)
+    res.set('Cache-Control', 'no-store').json(banners.filter(row => visible(row, now) && targetAvailable(row.target) && inRegion(row, req)).sort(sortBanners)
       .map(({ id, title, revision, target, endsAt }) => ({ id, title, endsAt, imageUrl: `${publicPath}/${id}/image?v=${revision}`, target })));
   });
 
-  app.get(publicPath + '/:id/image', (req, res, next) => {
+  app.get(publicPath + '/:id/image', optionalAuth, (req, res, next) => {
     const row = find(req.params.id);
-    sendImage(row && visible(row, Date.now()) && targetAvailable(row.target) ? row : undefined, res, next);
+    sendImage(row && visible(row, Date.now()) && targetAvailable(row.target) && inRegion(row, req) ? row : undefined, res, next);
   });
 
   app.get(adminPath, ...access, (_req, res) => {
@@ -175,8 +181,9 @@ export function registerHomeBannerRoutes(app: express.Application, ctx: AppConte
         writeFileSync(newImage, bytes, { flag: 'wx', mode: 0o600 });
       }
       if (!mime || !imageKey) throw new Error('Banner image metadata is missing');
+      const { region, ...rest } = settings;
       const row: StoredBanner = {
-        ...settings, id: previous?.id ?? randomUUID(), imageKey, mime, published: previous?.published ?? false,
+        ...rest, ...((region === undefined ? previous?.region : region) ? { region: (region === undefined ? previous?.region : region)! } : {}), id: previous?.id ?? randomUUID(), imageKey, mime, published: previous?.published ?? false,
         revision: (previous?.revision ?? 0) + 1,
       };
       const saved = commit(row, (req as express.Request & { authUserId: string }).authUserId, previous ? 'BANNER_EDIT' : 'BANNER_CREATE');
