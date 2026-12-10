@@ -96,7 +96,7 @@ le3eb_club/
 │   ├── AdminWorkbench.tsx     # 后台主界面
 │   └── services/adminApi.ts   # 管理端 API 封装
 ├── backend/                   # 服务端
-│   ├── server.ts              # Express 入口、管理端写操作、服务生命周期
+│   ├── server.ts              # Express 入口、状态加载、服务生命周期
 │   ├── routes/                # 按业务域拆出的路由（认证、交易、社区、财务、报表等）
 │   ├── domain/                # 订单资金、个人资料、社交等领域逻辑与类型
 │   ├── state/                 # JSON 持久化与每日快照
@@ -277,7 +277,7 @@ README 与代码均明确：**正式多实例生产应迁移至 Postgres**。
 | 模块 | 现状 | 主要缺口 |
 |------|------|----------|
 | 前端架构 | 用户端主界面集中在 `client/original/OriginalPresentation.tsx`（约 6900 行，单组件约 5000 行）；`useAppState` 约 1200 行 | 需按页面拆分；无 URL 路由；多套 i18n 和请求封装并存 |
-| 后端模块化 | 认证、交易、社区、财务、报表等已拆到 `backend/routes/`；`server.ts` 约 1100 行 | 管理端写操作仍在 `server.ts`；只有少数写接口有 Zod 入参校验 |
+| 后端模块化 | 所有业务接口已拆到 `backend/routes/`（server.ts 只留健康检查与监控）（后台接口在 `admin*.ts`）；`server.ts` 约 620 行 | 用户端多数写接口仍未用 Zod 校验入参（server.ts 里原有的后台写接口已全部校验） |
 | 数据层 | JSON 单文件 + 原子写 + 每日快照 | 异地备份未配置；Postgres 只有 schema 初稿，无 migrations |
 | 测试与 CI | 单元、集成、E2E 均在 CI；类型检查含 React 类型；ESLint 警告设上限 | 前端组件无单元测试；TS 未开 strict |
 | 部署与观测 | Railway 预发（`Dockerfile.staging`）；生产 `Dockerfile` 在 CI 中构建；health / ready / metrics | 无生产环境；部署探针仍用存活检查 |
