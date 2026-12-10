@@ -34,7 +34,7 @@ import { CommunityGamePicker } from './CommunityGamePicker';
 import { communityCopy } from './communityCopy';
 import { HomeBanners } from '../views/HomeBanners';
 import { useExposureBatch } from '../hooks/useExposure';
-import { orderHomeCompanions } from '../app/companionDiscovery';
+import { orderHomeCompanions, playsGame } from '../app/companionDiscovery';
 import { ImView } from '../views/ImView';
 import { ImDetailView } from '../views/ImDetailView';
 import { CompanionLevelDashboard, TaskCenter, LevelBenefits, DecayExplainerModal, IncomeReview, CustomerReview, IcebreakerPoolView } from './SupportingPages';
@@ -2389,7 +2389,7 @@ return (
 
                 {(() => {
                   const filteredEpals = EPALS
-                    .filter(e => e.game.toLowerCase().includes(selectedGame?.name.toLowerCase().split(' ')[0] || ''))
+                    .filter(e => playsGame(e.game, selectedGame))
                     .filter(e => {
                       if (epalFilters.status === 'ONLINE' && e.onlineStatus !== 'Online') return false;
                       if (epalFilters.gender !== 'ALL' && e.gender !== epalFilters.gender) return false;
@@ -2398,7 +2398,7 @@ return (
                       // For Server, Platform, Rank, we check playlinks
                       if (epalFilters.server !== 'ALL' || epalFilters.platform !== 'ALL' || epalFilters.rank !== 'ALL') {
                         const matchingPlaylink = e.playlinks?.find(pl =>
-                          pl.gameName.toLowerCase().includes(selectedGame?.name.toLowerCase().split(' ')[0] || '')
+                          playsGame(pl.gameName, selectedGame)
                         );
                         if (!matchingPlaylink) return false;
                         if (epalFilters.server !== 'ALL' && matchingPlaylink.server !== epalFilters.server) return false;
@@ -2442,7 +2442,7 @@ return (
 
                   return filteredEpals.map(epal => {
                     const playlink = epal.playlinks?.find(pl =>
-                      pl.gameName.toLowerCase().includes(selectedGame?.name.toLowerCase().split(' ')[0] || '')
+                      playsGame(pl.gameName, selectedGame)
                     );
 
                     let badgeText = undefined;
@@ -5992,8 +5992,8 @@ return (
 
                 {/* Dynamic Filters (Server, Platform, Rank) */}
                 {(() => {
-                  const gameEpals = EPALS.filter(e => e.game.toLowerCase().includes(selectedGame?.name.toLowerCase().split(' ')[0] || ''));
-                  const playlinks = gameEpals.flatMap(e => e.playlinks || []).filter(pl => pl.gameName.toLowerCase().includes(selectedGame?.name.toLowerCase().split(' ')[0] || ''));
+                  const gameEpals = EPALS.filter(e => playsGame(e.game, selectedGame));
+                  const playlinks = gameEpals.flatMap(e => e.playlinks || []).filter(pl => playsGame(pl.gameName, selectedGame));
 
                   const servers = Array.from(new Set(playlinks.map(pl => pl.server).filter(Boolean)));
                   const platforms = Array.from(new Set(playlinks.map(pl => pl.platform).filter(Boolean)));
@@ -6106,8 +6106,8 @@ return (
                   </button>
 
                   {(() => {
-                    const gameEpals = EPALS.filter(e => e.game.toLowerCase().includes(selectedGame?.name.toLowerCase().split(' ')[0] || ''));
-                    const playlinks = gameEpals.flatMap(e => e.playlinks || []).filter(pl => pl.gameName.toLowerCase().includes(selectedGame?.name.toLowerCase().split(' ')[0] || ''));
+                    const gameEpals = EPALS.filter(e => playsGame(e.game, selectedGame));
+                    const playlinks = gameEpals.flatMap(e => e.playlinks || []).filter(pl => playsGame(pl.gameName, selectedGame));
                     const ranks = Array.from(new Set(playlinks.map(pl => pl.rank).filter(Boolean)));
 
                     const RANK_ORDER = [
@@ -6169,8 +6169,8 @@ return (
               <div className="flex-1 overflow-y-auto no-scrollbar px-6 py-8">
                 <div className="space-y-3">
                   {(() => {
-                    const gameEpals = EPALS.filter(e => e.game.toLowerCase().includes(selectedGame?.name.toLowerCase().split(' ')[0] || ''));
-                    const playlinks = gameEpals.flatMap(e => e.playlinks || []).filter(pl => pl.gameName.toLowerCase().includes(selectedGame?.name.toLowerCase().split(' ')[0] || ''));
+                    const gameEpals = EPALS.filter(e => playsGame(e.game, selectedGame));
+                    const playlinks = gameEpals.flatMap(e => e.playlinks || []).filter(pl => playsGame(pl.gameName, selectedGame));
                     const servers = Array.from(new Set(playlinks.map(pl => pl.server).filter(Boolean)));
 
                     return (
@@ -6234,8 +6234,8 @@ return (
               <div className="flex-1 overflow-y-auto no-scrollbar px-6 py-8">
                 <div className="space-y-3">
                   {(() => {
-                    const gameEpals = EPALS.filter(e => e.game.toLowerCase().includes(selectedGame?.name.toLowerCase().split(' ')[0] || ''));
-                    const playlinks = gameEpals.flatMap(e => e.playlinks || []).filter(pl => pl.gameName.toLowerCase().includes(selectedGame?.name.toLowerCase().split(' ')[0] || ''));
+                    const gameEpals = EPALS.filter(e => playsGame(e.game, selectedGame));
+                    const playlinks = gameEpals.flatMap(e => e.playlinks || []).filter(pl => playsGame(pl.gameName, selectedGame));
                     const platforms = Array.from(new Set(playlinks.map(pl => pl.platform).filter(Boolean)));
 
                     return (

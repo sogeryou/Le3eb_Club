@@ -51,3 +51,8 @@ export function toEPal(row: PublicCompanion): EPal {
     })),
   };
 }
+
+/** True when a stored game name is the given catalog game (by id, including legacy aliases). */
+export function playsGame(gameName: string | null | undefined, game: { id: string } | null | undefined) {
+  return Boolean(game && resolveStoredGame(gameName)?.id === game.id);
+}
