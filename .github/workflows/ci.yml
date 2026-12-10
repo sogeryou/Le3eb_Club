@@ -18,6 +18,38 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build production image
         run: docker build --tag le3eb:ci .
+      - name: Build staging image
+        run: docker build -f Dockerfile.staging --tag le3eb:staging-ci .
+
+  postgres:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec prisma generate
+      - name: Start isolated native PostgreSQL
+        run: |
+          PG_BIN="$(pg_config --bindir)"
+          "$PG_BIN/postgres" --version
+          "$PG_BIN/initdb" -D "$RUNNER_TEMP/phase1-pg" -U phase1 -A trust --no-locale -E UTF8
+          "$PG_BIN/pg_ctl" -D "$RUNNER_TEMP/phase1-pg" -l "$RUNNER_TEMP/phase1-pg.log" -o "-h 127.0.0.1 -p 55438 -k $RUNNER_TEMP" start
+          "$PG_BIN/createdb" -h 127.0.0.1 -p 55438 -U phase1 phase1_ci
+      - name: Deploy mirror and test synthetic transactions
+        env:
+          DATABASE_URL: postgresql://phase1@127.0.0.1:55438/phase1_ci
+          PG_IMPORT_TEST_URL: postgresql://phase1@127.0.0.1:55438/phase1_ci
+          PG_READY_TEST_URL: postgresql://phase1@127.0.0.1:55438/phase1_ci
+        run: |
+          pnpm exec prisma migrate deploy
+          pnpm exec vitest run tests/integration/pg-import.spec.ts tests/integration/pg-ready.spec.ts
+      - name: Stop isolated PostgreSQL
+        if: always()
+        run: '"$(pg_config --bindir)/pg_ctl" -D "$RUNNER_TEMP/phase1-pg" stop || true'
 
   # Expo app (mobile/): typecheck, lint and unit tests. Runs in parallel with build.
   mobile:
@@ -61,6 +93,9 @@ jobs:
       # The web/server gates do not need the Expo app's dependencies; the mobile job installs them.
       - name: Install
         run: pnpm install --frozen-lockfile --filter '!@le3eb/mobile'
+
+      - name: Generate mirror client
+        run: pnpm exec prisma generate
 
       - name: Validate policy and algorithms
         run: pnpm run validate

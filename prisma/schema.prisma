@@ -1,3 +1,4 @@
+// Schema v11/v12 mirror. Epoch timestamps remain numeric milliseconds. Nested snapshots remain JSON.
 generator client {
   provider = "prisma-client-js"
 }
@@ -7,56 +8,576 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model User {
-  id           String   @id
-  email        String   @unique
-  username     String
-  passwordHash String
-  role         String
-  deviceId     String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+enum RelationshipType {
+  FOLLOW
+  BLOCK
+}
+
+enum SocialNotificationKind {
+  FOLLOW
+  POST_LIKE
+  COMMENT
+  REPLY
+  COMMENT_LIKE
+}
+
+enum RechargeOrderPaymentMethod {
+  GOOGLE_PAY
+  APPLE_PAY
+}
+
+enum RechargeOrderStatus {
+  PENDING
+  PAID
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+enum WalletTransactionType {
+  RECHARGE
+  ORDER_HOLD
+  ORDER_RELEASE
+  ORDER_PAY
+  REFUND
+  ADMIN_ADJUST
+  EXCHANGE
+  WITHDRAW
+  INCOME
+  GIFT_PAY
+}
+
+enum WalletTransactionBalanceSource {
+  frozen
+}
+
+enum UserRole {
+  USER
+  PLAYER
+  ADMIN
+}
+
+enum UserAdminRoleTemplate {
+  SUPER_ADMIN
+  FINANCE_ADMIN
+  RISK_ADMIN
+  CONTENT_ADMIN
+}
+
+enum UserGender {
+  M
+  F
+  U
+}
+
+enum UserAccountStatus {
+  ACTIVE
+  FROZEN
+  RISK_HOLD
+}
+
+enum CompanionStatus {
+  PENDING
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum CompanionAvailability {
+  ONLINE
+  OFFLINE
+  BUSY
+}
+
+enum OrderStatus {
+  CREATED
+  ACCEPTED
+  IN_SERVICE
+  AWAITING_COMPLETION
+  COMPLETED
+  CANCELLED
+  DISPUTED
+}
+
+enum OrderStartTimedOutFor {
+  companion
+  buyer
+  both
+}
+
+enum OrderFundingStatus {
+  HELD
+  SPENT
+  RELEASED
+}
+
+enum OrderCancellationReason {
+  REJECTED
+  CANCELLED
+  ACCEPT_TIMEOUT
+  START_TIMEOUT
+  COMPANION_STOPPED
+  ADMIN_CANCELLED
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum RiskEventType {
+  HIGH_FREQUENCY_RECHARGE
+  ORDER_DISPUTE
+  NEGATIVE_BALANCE
+}
+
+enum RiskEventSeverity {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum RiskEventStatus {
+  OPEN
+  RESOLVED
+}
+
+enum AuditLogTargetType {
+  companion
+  order
+  review
+  risk
+  finance
+  recharge
+  user
+  withdrawal
+  report
+  banner
+}
+
+enum WithdrawalRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ModerationReportTargetType {
+  USER
+  ORDER
+  COMPANION
+  COMMUNITY_POST
+  COMMUNITY_COMMENT
+}
+
+enum ModerationReportStatus {
+  PENDING
+  RESOLVED
+  DISMISSED
+}
+
+enum CouponTemplateType {
+  FIXED
+  PERCENT
+}
+
+enum CouponTemplateScope {
+  COMPANION
+  ALL
+  GAME
+}
+
+enum CouponGrantStatus {
+  ACTIVE
+  USED
+  EXPIRED
+}
+
+enum CompanionExposureLogEventType {
+  impression
+  click
+  detail
+}
+
+enum CompanionExposureLogSurface {
+  home
+}
+
+enum CompanionExposureLogAction {
+  profile
+  book
+}
+
+enum SupportTicketStatus {
+  OPEN
+  RESOLVED
+  ASSIGNED
+}
+
+model CommunityPost {
+  id         String  @id
+  clientId   String
+  userId     String
+  content    String
+  gameId     String?
+  timestamp  Float
+  editedAt   Float?
+  deletedAt  Float?
+  imageMimes Json
+  likedBy    Json
+  comments   Json
+}
+
+model Relationship {
+  id        String           @id
+  actorId   String
+  userId    String
+  type      RelationshipType
+  createdAt Float
+}
+
+model SocialNotification {
+  id          String                 @id
+  actorId     String
+  recipientId String
+  kind        SocialNotificationKind
+  timestamp   Float
+  readAt      Float?
+  postId      String?
+  commentId   String?
+}
+
+model Conversation {
+  id           String @id
+  participants Json
+  messages     Json
+  readThrough  Json
+  createdAt    Float
+}
+
+model HomeBanner {
+  id        String  @id
+  published Boolean
+  revision  Float
+  title     String
+  order     Float
+  target    Json
+  startsAt  Float?
+  endsAt    Float?
+  imageKey  String
+  mime      String
+}
+
+model RechargeOrder {
+  id            String                     @id
+  userId        String
+  packageId     String
+  amount        Decimal                    @db.Decimal(30, 12)
+  coins         Decimal                    @db.Decimal(30, 12)
+  paymentMethod RechargeOrderPaymentMethod
+  status        RechargeOrderStatus
+  transactionId String?
+  timestamp     Float
+  riskFlag      Boolean?
+  riskReason    String?
+  grossCoins    Decimal?                   @db.Decimal(30, 12)
+  channelFeeUsd Decimal?                   @db.Decimal(30, 12)
+  moneyPolicy   Json?
+  sandboxOnly   Boolean?
+  user          User                       @relation("RechargeOrderuserId", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
 }
 
 model Wallet {
+  userId      String   @id
+  balance     Decimal  @db.Decimal(30, 12)
+  frozenCoins Decimal? @db.Decimal(30, 12)
+  lastUpdated Float
+  user        User     @relation("WalletuserId", fields: [userId], references: [id], onDelete: Restrict)
+}
+
+model WalletTransaction {
+  id            String                          @id
+  userId        String?
+  type          WalletTransactionType
+  amount        Decimal                         @db.Decimal(30, 12)
+  balanceSource WalletTransactionBalanceSource?
+  balanceAfter  Decimal?                        @db.Decimal(30, 12)
+  referenceId   String?
+  timestamp     Float
+  description   String
+}
+
+model DiamondWallet {
+  userId      String  @id
+  balance     Decimal @db.Decimal(30, 12)
+  lastUpdated Float
+  user        User    @relation("DiamondWalletuserId", fields: [userId], references: [id], onDelete: Restrict)
+}
+
+model DailyRechargeLimit {
   userId    String  @id
-  balance   Decimal @db.Decimal(18, 4)
-  updatedAt DateTime @updatedAt
+  amount    Decimal @db.Decimal(30, 12)
+  lastReset Float
+  user      User    @relation("DailyRechargeLimituserId", fields: [userId], references: [id], onDelete: Restrict)
+}
+
+model User {
+  id                 String                 @id
+  username           String
+  avatarUrl          String?
+  email              String                 @unique
+  passwordHash       String
+  password           String?
+  role               UserRole
+  adminRoleTemplate  UserAdminRoleTemplate?
+  permissions        Json?
+  createdAt          Float
+  gender             UserGender?
+  phone              String?
+  country            String?
+  birthDate          String?
+  profileBio         String?
+  playlinks          Json?
+  googleSubject      String?                @unique
+  emailVerifiedAt    Float?
+  lastLoginAt        Float?
+  accountStatus      UserAccountStatus?
+  followCount        Float?
+  deviceId           String?
+  deviceModel        String?
+  banModules         Json?
+  wallet             Wallet?                @relation("WalletuserId")
+  diamondWallet      DiamondWallet?         @relation("DiamondWalletuserId")
+  sessions           Session[]              @relation("SessionuserId")
+  dailyRechargeLimit DailyRechargeLimit?    @relation("DailyRechargeLimituserId")
+  companions         Companion[]            @relation("CompanionuserId")
+  orders             Order[]                @relation("OrderuserId")
+  reviews            Review[]               @relation("ReviewuserId")
+  rechargeOrders     RechargeOrder[]        @relation("RechargeOrderuserId")
+  withdrawalRequests WithdrawalRequest[]    @relation("WithdrawalRequestuserId")
+  couponGrants       CouponGrant[]          @relation("CouponGrantuserId")
+  supportTickets     SupportTicket[]        @relation("SupportTicketuserId")
+  moderationReports  ModerationReport[]     @relation("ModerationReportreporterUserId")
+}
+
+model Session {
+  token     String @id
+  userId    String
+  expiresAt Float
+  user      User   @relation("SessionuserId", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
 }
 
 model Companion {
-  id           String   @id
-  userId       String
-  gameName     String
-  hourlyRate   Decimal  @db.Decimal(18, 4)
-  status       String
-  availability String
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id              String                @id
+  userId          String
+  gameName        String
+  intro           String
+  hourlyRate      Decimal               @db.Decimal(30, 12)
+  status          CompanionStatus
+  rejectionReason String?
+  availability    CompanionAvailability
+  createdAt       Float
+  updatedAt       Float
+  services        Json?
+  user            User                  @relation("CompanionuserId", fields: [userId], references: [id], onDelete: Restrict)
+  orders          Order[]               @relation("OrdercompanionId")
+  reviews         Review[]              @relation("ReviewcompanionId")
+
+  @@index([userId])
 }
 
 model Order {
-  id          String   @id
-  userId      String
-  companionId String
-  totalPrice  Decimal  @db.Decimal(18, 4)
-  status      String
-  createdAt   DateTime @default(now())
+  id                        String                   @id
+  userId                    String
+  companionId               String
+  serviceName               String
+  gameName                  String?
+  serviceUnit               String?
+  quantity                  Float
+  unitPrice                 Decimal                  @db.Decimal(30, 12)
+  totalPrice                Decimal                  @db.Decimal(30, 12)
+  moneyPolicy               Json?
+  settlementDiamonds        Decimal?                 @db.Decimal(30, 12)
+  status                    OrderStatus
+  createdAt                 Float
+  acceptedAt                Float?
+  startBy                   Float?
+  buyerStartConfirmedAt     Float?
+  companionStartConfirmedAt Float?
+  startTimedOutFor          OrderStartTimedOutFor?
+  startException            Json?
+  startedAt                 Float?
+  completedAt               Float?
+  cancelledAt               Float?
+  disputeReason             String?
+  serviceDisputedAt         Float?
+  disputeAttachments        Json?
+  completionProof           Json?
+  settlementDone            Boolean?
+  fundingStatus             OrderFundingStatus?
+  acceptBy                  Float?
+  cancellationReason        OrderCancellationReason?
+  createRequestId           String?
+  createRequestSignature    String?
+  updatedAt                 Float?
+  user                      User                     @relation("OrderuserId", fields: [userId], references: [id], onDelete: Restrict)
+  companion                 Companion                @relation("OrdercompanionId", fields: [companionId], references: [id], onDelete: Restrict)
+  review                    Review?                  @relation("RevieworderId")
+  couponGrants              CouponGrant[]            @relation("CouponGrantorderId")
+
+  @@index([userId])
+  @@index([companionId])
 }
 
+model Review {
+  id               String       @id
+  orderId          String       @unique
+  userId           String
+  companionId      String
+  rating           Float
+  content          String
+  status           ReviewStatus
+  moderationReason String?
+  createdAt        Float
+  updatedAt        Float?
+  user             User         @relation("ReviewuserId", fields: [userId], references: [id], onDelete: Restrict)
+  companion        Companion    @relation("ReviewcompanionId", fields: [companionId], references: [id], onDelete: Restrict)
+  order            Order        @relation("RevieworderId", fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([companionId])
+}
+
+model RiskEvent {
+  id              String            @id
+  type            RiskEventType
+  relatedEntityId String
+  severity        RiskEventSeverity
+  status          RiskEventStatus
+  description     String
+  createdAt       Float
+  resolvedAt      Float?
+  resolvedBy      String?
+}
+
+model AuditLog {
+  id          String             @id
+  actorUserId String
+  action      String
+  targetType  AuditLogTargetType
+  targetId    String
+  metadata    Json?
+  timestamp   Float
+  prevHash    String
+  hash        String
+}
+
+model WithdrawalRequest {
+  id            String                  @id
+  userId        String
+  diamondAmount Decimal                 @db.Decimal(30, 12)
+  feeUsd        Decimal                 @db.Decimal(30, 12)
+  payoutUsd     Decimal                 @db.Decimal(30, 12)
+  channel       String
+  status        WithdrawalRequestStatus
+  createdAt     Float
+  reviewedAt    Float?
+  reviewedBy    String?
+  adminNote     String?
+  orderRef      String?
+  user          User                    @relation("WithdrawalRequestuserId", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+}
+
+model ModerationReport {
+  id             String                     @id
+  reporterUserId String
+  targetType     ModerationReportTargetType
+  targetId       String
+  reason         String
+  status         ModerationReportStatus
+  createdAt      Float
+  resolutionNote String?
+  reporterUser   User                       @relation("ModerationReportreporterUserId", fields: [reporterUserId], references: [id], onDelete: Restrict)
+
+  @@index([reporterUserId])
+}
+
+model CouponTemplate {
+  id           String              @id
+  name         String
+  type         CouponTemplateType
+  value        Decimal             @db.Decimal(30, 12)
+  minSpend     Decimal             @db.Decimal(30, 12)
+  validityDays Float
+  maxIssue     Float
+  scope        CouponTemplateScope
+  createdAt    Float
+  couponGrants CouponGrant[]       @relation("CouponGranttemplateId")
+}
+
+model CouponGrant {
+  id         String            @id
+  templateId String
+  userId     String
+  status     CouponGrantStatus
+  issuedAt   Float
+  expiresAt  Float
+  usedAt     Float?
+  orderId    String?
+  template   CouponTemplate    @relation("CouponGranttemplateId", fields: [templateId], references: [id], onDelete: Restrict)
+  user       User              @relation("CouponGrantuserId", fields: [userId], references: [id], onDelete: Restrict)
+  order      Order?            @relation("CouponGrantorderId", fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([templateId])
+  @@index([userId])
+  @@index([orderId])
+}
+
+model DeviceBan {
+  deviceId  String @id
+  reason    String
+  createdAt Float
+  createdBy String
+}
+
+model CompanionExposureLog {
+  id          String                        @id
+  companionId String
+  viewerId    String?
+  eventType   CompanionExposureLogEventType
+  surface     CompanionExposureLogSurface?
+  position    Float?
+  action      CompanionExposureLogAction?
+  createdAt   Float
+}
+
+model SupportTicket {
+  id         String              @id
+  userId     String
+  subject    String
+  body       String
+  status     SupportTicketStatus
+  assignee   String?
+  createdAt  Float
+  resolvedAt Float?
+  responses  Json
+  user       User                @relation("SupportTicketuserId", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+}
+
+// Reserved infrastructure models have no JSON source collection.
 model PaymentIdempotency {
   transactionId String   @id
   userId        String
   resultJson    String
   createdAt     DateTime @default(now())
-}
-
-model CompanionExposureLog {
-  id          String   @id @default(cuid())
-  companionId String
-  viewerId    String?
-  eventType   String
-  createdAt   DateTime @default(now())
 }
 
 model SettlementJob {

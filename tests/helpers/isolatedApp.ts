@@ -7,6 +7,7 @@ import { spawn, spawnSync } from 'node:child_process';
 
 export async function isolatedApp(options: {
   seeded?: boolean;
+  databaseUrl?: string;
   demoFlag?: 'unset' | 'false';
   restoreFrom?: string;
   objectStoreEndpoint?: string;
@@ -56,6 +57,7 @@ export async function isolatedApp(options: {
     cpSync(options.restoreFrom, path.join(data, 'storage.json'), { errorOnExist: true, force: false });
   }
   if (options.demoFlag !== 'unset') env.ALLOW_DEMO_SEED = 'false';
+  if (options.databaseUrl) env.DATABASE_URL = options.databaseUrl;
   if (options.seeded !== false) {
     const result = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/seed-local.ts', '--confirm-local'], {
       cwd: root, env: { ...env, LE3EB_LOCAL_SEED: '1' }, encoding: 'utf8', timeout: 20_000,
@@ -96,7 +98,8 @@ export async function isolatedApp(options: {
   const isRunning = () => child.exitCode === null && child.signalCode === null;
   // Starts the server process on the fixed port and waits for /healthz.
   const launch = async () => {
-    child = spawn(process.execPath, ['--import', 'tsx', 'backend/server.ts'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    // Own process group, so stop() also ends helpers the server starts (Vite's esbuild).
+    child = spawn(process.execPath, ['--import', 'tsx', 'backend/server.ts'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     child.stdout!.on('data', chunk => { log = (log + chunk).slice(-20_000); });
     child.stderr!.on('data', chunk => { log = (log + chunk).slice(-20_000); });
     for (let tries = 0; tries < 150; tries++) {
@@ -106,24 +109,42 @@ export async function isolatedApp(options: {
     }
     return false;
   };
+  const signalGroup = (signal: NodeJS.Signals) => {
+    try { process.kill(-child.pid!, signal); } catch { /* group already gone */ }
+  };
   const kill = async () => {
-    if (!isRunning()) return;
-    const exited = once(child, 'exit', { signal: AbortSignal.timeout(3000) });
-    child.kill('SIGTERM');
-    try {
-      await exited;
-    } catch (error) {
-      if (!(error instanceof Error) || error.name !== 'AbortError') throw error;
-      if (isRunning()) {
-        const killed = once(child, 'exit', { signal: AbortSignal.timeout(3000) });
-        child.kill('SIGKILL');
-        await killed;
+    if (isRunning()) {
+      const exited = once(child, 'exit', { signal: AbortSignal.timeout(3000) });
+      signalGroup('SIGTERM');
+      try {
+        await exited;
+      } catch (error) {
+        if (!(error instanceof Error) || error.name !== 'AbortError') throw error;
+        if (isRunning()) {
+          const killed = once(child, 'exit', { signal: AbortSignal.timeout(3000) });
+          signalGroup('SIGKILL');
+          await killed;
+        }
       }
     }
+    // Helpers can outlive the server and keep writing into its temp directory.
+    signalGroup('SIGKILL');
   };
   const stop = async () => {
     await kill();
-    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    // A temp directory that cannot be removed must not fail the test; the OS cleans /tmp.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+        return;
+      } catch (error) {
+        if (attempt >= 4) {
+          console.warn(`[isolatedApp] could not remove ${root}: ${String(error)}`);
+          return;
+        }
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+    }
   };
   /** Restarts the server process on the same port, keeping its data directory; extraEnv changes its environment. */
   const restart = async (extraEnv: NodeJS.ProcessEnv = {}) => {

@@ -1,0 +1,732 @@
+{
+  "sourceKind": "authorized-staging-daily-snapshot",
+  "project": "Laeeb-v0.1-Staging",
+  "environment": "staging",
+  "service": "laeeb-web",
+  "source": "/app/dist-server/backend/data/snapshots/storage-2026-12-10.json",
+  "schemaVersion": 12,
+  "capturedAt": "2026-12-10T16:26:40.635Z",
+  "sourceMtime": "2026-12-10T08:47:43.128Z",
+  "sourceRecheckedAt": "2026-12-10T16:28:49.332Z",
+  "sourceUnchanged": true,
+  "localSeedOnly": false,
+  "localMarkerFound": false,
+  "sanitization": {
+    "version": "schema-guided-hmac-v1",
+    "rawPersisted": false,
+    "changedStrings": 133,
+    "preservedEnums": 48,
+    "uniqueMappings": 70,
+    "mappingCollisions": 0,
+    "keyPersisted": false,
+    "numericAndTimeValuesUnchanged": true,
+    "allFreeStringsAndMapKeysReplaced": true,
+    "auditChainRebuilt": true
+  },
+  "nativePostgres": "17.7",
+  "counts": {
+    "communityPosts": 1,
+    "relationships": 1,
+    "socialNotifications": 2,
+    "conversations": 1,
+    "homeBanners": 0,
+    "rechargeOrders": 0,
+    "wallets": 3,
+    "walletTransactions": 4,
+    "diamondWallets": 1,
+    "dailyRechargeLimits": 0,
+    "users": 3,
+    "sessions": 5,
+    "companions": 1,
+    "orders": 1,
+    "reviews": 0,
+    "riskEvents": 0,
+    "auditLogs": 2,
+    "withdrawalRequests": 0,
+    "moderationReports": 1,
+    "couponTemplates": 0,
+    "couponGrants": 0,
+    "deviceBans": 0,
+    "exposureLogs": 5,
+    "tickets": 0
+  },
+  "importRuns": {
+    "1": {
+      "schemaVersion": 12,
+      "counts": {
+        "users": {
+          "source": 3,
+          "before": 0,
+          "inserted": 3,
+          "matched": 3,
+          "after": 3
+        },
+        "wallets": {
+          "source": 3,
+          "before": 0,
+          "inserted": 3,
+          "matched": 3,
+          "after": 3
+        },
+        "diamondWallets": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        },
+        "sessions": {
+          "source": 5,
+          "before": 0,
+          "inserted": 5,
+          "matched": 5,
+          "after": 5
+        },
+        "dailyRechargeLimits": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "companions": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        },
+        "conversations": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        },
+        "orders": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        },
+        "reviews": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "rechargeOrders": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "walletTransactions": {
+          "source": 4,
+          "before": 0,
+          "inserted": 4,
+          "matched": 4,
+          "after": 4
+        },
+        "withdrawalRequests": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "riskEvents": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "auditLogs": {
+          "source": 2,
+          "before": 0,
+          "inserted": 2,
+          "matched": 2,
+          "after": 2
+        },
+        "moderationReports": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        },
+        "couponTemplates": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "couponGrants": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "deviceBans": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "exposureLogs": {
+          "source": 5,
+          "before": 0,
+          "inserted": 5,
+          "matched": 5,
+          "after": 5
+        },
+        "tickets": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "homeBanners": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "communityPosts": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        },
+        "relationships": {
+          "source": 1,
+          "before": 0,
+          "inserted": 1,
+          "matched": 1,
+          "after": 1
+        },
+        "socialNotifications": {
+          "source": 2,
+          "before": 0,
+          "inserted": 2,
+          "matched": 2,
+          "after": 2
+        }
+      }
+    },
+    "2": {
+      "schemaVersion": 12,
+      "counts": {
+        "users": {
+          "source": 3,
+          "before": 3,
+          "inserted": 0,
+          "matched": 3,
+          "after": 3
+        },
+        "wallets": {
+          "source": 3,
+          "before": 3,
+          "inserted": 0,
+          "matched": 3,
+          "after": 3
+        },
+        "diamondWallets": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        },
+        "sessions": {
+          "source": 5,
+          "before": 5,
+          "inserted": 0,
+          "matched": 5,
+          "after": 5
+        },
+        "dailyRechargeLimits": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "companions": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        },
+        "conversations": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        },
+        "orders": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        },
+        "reviews": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "rechargeOrders": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "walletTransactions": {
+          "source": 4,
+          "before": 4,
+          "inserted": 0,
+          "matched": 4,
+          "after": 4
+        },
+        "withdrawalRequests": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "riskEvents": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "auditLogs": {
+          "source": 2,
+          "before": 2,
+          "inserted": 0,
+          "matched": 2,
+          "after": 2
+        },
+        "moderationReports": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        },
+        "couponTemplates": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "couponGrants": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "deviceBans": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "exposureLogs": {
+          "source": 5,
+          "before": 5,
+          "inserted": 0,
+          "matched": 5,
+          "after": 5
+        },
+        "tickets": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "homeBanners": {
+          "source": 0,
+          "before": 0,
+          "inserted": 0,
+          "matched": 0,
+          "after": 0
+        },
+        "communityPosts": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        },
+        "relationships": {
+          "source": 1,
+          "before": 1,
+          "inserted": 0,
+          "matched": 1,
+          "after": 1
+        },
+        "socialNotifications": {
+          "source": 2,
+          "before": 2,
+          "inserted": 0,
+          "matched": 2,
+          "after": 2
+        }
+      }
+    }
+  },
+  "acceptance": {
+    "sourceKind": "authorized-staging-daily-snapshot-sanitized",
+    "sourceSchemaVersion": 12,
+    "referenceChecks": {
+      "wallets.user": {
+        "checked": 3,
+        "missing": 0
+      },
+      "diamondWallets.user": {
+        "checked": 1,
+        "missing": 0
+      },
+      "sessions.user": {
+        "checked": 5,
+        "missing": 0
+      },
+      "companions.user": {
+        "checked": 1,
+        "missing": 0
+      },
+      "orders.user": {
+        "checked": 1,
+        "missing": 0
+      },
+      "walletTransactions.user": {
+        "checked": 4,
+        "missing": 0
+      },
+      "orders.companion": {
+        "checked": 1,
+        "missing": 0
+      },
+      "conversations.participant": {
+        "checked": 2,
+        "missing": 0
+      },
+      "communityPosts.user": {
+        "checked": 1,
+        "missing": 0
+      },
+      "communityPosts.like": {
+        "checked": 1,
+        "missing": 0
+      },
+      "communityComments.user": {
+        "checked": 1,
+        "missing": 0
+      },
+      "relationships.actor": {
+        "checked": 1,
+        "missing": 0
+      },
+      "relationships.user": {
+        "checked": 1,
+        "missing": 0
+      },
+      "notifications.actor": {
+        "checked": 2,
+        "missing": 0
+      },
+      "notifications.recipient": {
+        "checked": 2,
+        "missing": 0
+      },
+      "reports.reporter": {
+        "checked": 1,
+        "missing": 0
+      },
+      "reports.target": {
+        "checked": 1,
+        "missing": 0
+      },
+      "exposure.companion": {
+        "checked": 5,
+        "missing": 0
+      },
+      "exposure.viewer": {
+        "checked": 5,
+        "missing": 0
+      },
+      "audit.actor": {
+        "checked": 2,
+        "missing": 0
+      }
+    },
+    "conversationViolations": 0,
+    "frozenBalanceViolations": 0,
+    "latestLedgerBalanceViolations": 0,
+    "latestLedgerWalletsChecked": 1,
+    "diamondLedgerChecks": 1,
+    "diamondLedgerViolations": 0,
+    "ledgerTransitionChecks": 2,
+    "ledgerTransitionViolations": 0,
+    "orderAmountViolations": 0,
+    "orderSettlementViolations": 0,
+    "originalAudit": {
+      "records": 2,
+      "hashesValid": true,
+      "linksValid": true
+    },
+    "sanitizedAudit": {
+      "records": 2,
+      "hashesValid": true,
+      "linksValid": true
+    },
+    "retry": {
+      "users": {
+        "source": 3,
+        "before": 3,
+        "inserted": 0,
+        "matched": 3,
+        "after": 3
+      },
+      "wallets": {
+        "source": 3,
+        "before": 3,
+        "inserted": 0,
+        "matched": 3,
+        "after": 3
+      },
+      "diamondWallets": {
+        "source": 1,
+        "before": 1,
+        "inserted": 0,
+        "matched": 1,
+        "after": 1
+      },
+      "sessions": {
+        "source": 5,
+        "before": 5,
+        "inserted": 0,
+        "matched": 5,
+        "after": 5
+      },
+      "dailyRechargeLimits": {
+        "source": 0,
+        "before": 0,
+        "inserted": 0,
+        "matched": 0,
+        "after": 0
+      },
+      "companions": {
+        "source": 1,
+        "before": 1,
+        "inserted": 0,
+        "matched": 1,
+        "after": 1
+      },
+      "conversations": {
+        "source": 1,
+        "before": 1,
+        "inserted": 0,
+        "matched": 1,
+        "after": 1
+      },
+      "orders": {
+        "source": 1,
+        "before": 1,
+        "inserted": 0,
+        "matched": 1,
+        "after": 1
+      },
+      "reviews": {
+        "source": 0,
+        "before": 0,
+        "inserted": 0,
+        "matched": 0,
+        "after": 0
+      },
+      "rechargeOrders": {
+        "source": 0,
+        "before": 0,
+        "inserted": 0,
+        "matched": 0,
+        "after": 0
+      },
+      "walletTransactions": {
+        "source": 4,
+        "before": 4,
+        "inserted": 0,
+        "matched": 4,
+        "after": 4
+      },
+      "withdrawalRequests": {
+        "source": 0,
+        "before": 0,
+        "inserted": 0,
+        "matched": 0,
+        "after": 0
+      },
+      "riskEvents": {
+        "source": 0,
+        "before": 0,
+        "inserted": 0,
+        "matched": 0,
+        "after": 0
+      },
+      "auditLogs": {
+        "source": 2,
+        "before": 2,
+        "inserted": 0,
+        "matched": 2,
+        "after": 2
+      },
+      "moderationReports": {
+        "source": 1,
+        "before": 1,
+        "inserted": 0,
+        "matched": 1,
+        "after": 1
+      },
+      "couponTemplates": {
+        "source": 0,
+        "before": 0,
+        "inserted": 0,
+        "matched": 0,
+        "after": 0
+      },
+      "couponGrants": {
+        "source": 0,
+        "before": 0,
+        "inserted": 0,
+        "matched": 0,
+        "after": 0
+      },
+      "deviceBans": {
+        "source": 0,
+        "before": 0,
+        "inserted": 0,
+        "matched": 0,
+        "after": 0
+      },
+      "exposureLogs": {
+        "source": 5,
+        "before": 5,
+        "inserted": 0,
+        "matched": 5,
+        "after": 5
+      },
+      "tickets": {
+        "source": 0,
+        "before": 0,
+        "inserted": 0,
+        "matched": 0,
+        "after": 0
+      },
+      "homeBanners": {
+        "source": 0,
+        "before": 0,
+        "inserted": 0,
+        "matched": 0,
+        "after": 0
+      },
+      "communityPosts": {
+        "source": 1,
+        "before": 1,
+        "inserted": 0,
+        "matched": 1,
+        "after": 1
+      },
+      "relationships": {
+        "source": 1,
+        "before": 1,
+        "inserted": 0,
+        "matched": 1,
+        "after": 1
+      },
+      "socialNotifications": {
+        "source": 2,
+        "before": 2,
+        "inserted": 0,
+        "matched": 2,
+        "after": 2
+      }
+    },
+    "foreignKeyRejected": true,
+    "afterForeignKey": {
+      "communityPosts": 0,
+      "relationships": 0,
+      "socialNotifications": 0,
+      "conversations": 0,
+      "homeBanners": 0,
+      "rechargeOrders": 0,
+      "wallets": 0,
+      "walletTransactions": 0,
+      "diamondWallets": 0,
+      "dailyRechargeLimits": 0,
+      "users": 0,
+      "sessions": 0,
+      "companions": 0,
+      "orders": 0,
+      "reviews": 0,
+      "riskEvents": 0,
+      "auditLogs": 0,
+      "withdrawalRequests": 0,
+      "moderationReports": 0,
+      "couponTemplates": 0,
+      "couponGrants": 0,
+      "deviceBans": 0,
+      "exposureLogs": 0,
+      "tickets": 0
+    },
+    "precisionRejected": true,
+    "afterPrecision": {
+      "communityPosts": 0,
+      "relationships": 0,
+      "socialNotifications": 0,
+      "conversations": 0,
+      "homeBanners": 0,
+      "rechargeOrders": 0,
+      "wallets": 0,
+      "walletTransactions": 0,
+      "diamondWallets": 0,
+      "dailyRechargeLimits": 0,
+      "users": 0,
+      "sessions": 0,
+      "companions": 0,
+      "orders": 0,
+      "reviews": 0,
+      "riskEvents": 0,
+      "auditLogs": 0,
+      "withdrawalRequests": 0,
+      "moderationReports": 0,
+      "couponTemplates": 0,
+      "couponGrants": 0,
+      "deviceBans": 0,
+      "exposureLogs": 0,
+      "tickets": 0
+    },
+    "sourceUnchanged": true
+  }
+}

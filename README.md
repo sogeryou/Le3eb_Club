@@ -83,7 +83,7 @@ le3eb_club/
 ├── client/                    # 用户 H5 前端
 │   ├── App.tsx                # 应用壳（< 20 行）
 │   ├── app/                   # AppRoot、AppShell、useAppState、AdminRoute
-│   ├── original/              # 当前用户端主界面：OriginalPresentation（约 6900 行）+ useOriginalBridge
+│   ├── original/              # 当前用户端主界面：OriginalPresentation（外壳，约 1900 行）、presentationModel（共享状态）、pages/（按页面拆分）
 │   ├── views/                 # 按页面拆分的 View 组件
 │   ├── components/            # 可复用 UI
 │   ├── stores/                # Zustand（目前只有 uiStore 在用）
@@ -276,7 +276,7 @@ README 与代码均明确：**正式多实例生产应迁移至 Postgres**。
 
 | 模块 | 现状 | 主要缺口 |
 |------|------|----------|
-| 前端架构 | 用户端主界面集中在 `client/original/OriginalPresentation.tsx`（约 6900 行，单组件约 5000 行）；`useAppState` 约 1200 行 | 需按页面拆分；无 URL 路由；多套 i18n 和请求封装并存 |
+| 前端架构 | 主要页面已拆到 `client/original/pages/`，共享状态在 `presentationModel.tsx`（全应用一份）；`OriginalPresentation.tsx` 仍约 1900 行（较小的页面和弹窗）；`useAppState` 约 1200 行 | 继续拆分剩余小页面和 `useAppState`；无 URL 路由；多套 i18n 和请求封装并存 |
 | 后端模块化 | 所有业务接口已拆到 `backend/routes/`（server.ts 只留健康检查与监控）（后台接口在 `admin*.ts`）；`server.ts` 约 620 行 | 用户端多数写接口仍未用 Zod 校验入参（server.ts 里原有的后台写接口已全部校验） |
 | 数据层 | JSON 单文件 + 原子写 + 每日快照 | 异地备份未配置；Postgres 只有 schema 初稿，无 migrations |
 | 测试与 CI | 单元、集成、E2E 均在 CI；类型检查含 React 类型；ESLint 警告设上限 | 前端组件无单元测试；TS 未开 strict |
