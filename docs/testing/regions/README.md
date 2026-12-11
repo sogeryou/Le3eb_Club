@@ -23,6 +23,8 @@ Open the ordinary wallet in each locale: purchased coins show **70**, gifted coi
 
 In Admin → Region review, check the localized source → target heading and filter options. The yellow text must address operators: approval preserves purchased coins, clears gifted coins, and cannot proceed with unfinished orders. The user-facing notice remains on the request page. Arabic must keep RTL. The nine wallet/request/approval screenshots above are refreshed for this review; the nationality registration flow is unchanged.
 
+The operator notice and both diamond snapshot labels also state that unwithdrawn diamonds are cleared on approval only with the user's explicit waiver, with existing prerequisites still applying. Confirm this label in both the submitted snapshot and live assets in all three locales; the actual diamond balance and existing consent flow are unchanged. Pending backend registration/refund decisions are documented in [the preflight proposal](registration-refund-preflight.md) and require owner confirmation before implementation.
+
 The exact UI assertions live in `tests/e2e/regions.spec.ts`, including fixed expected translations, separate 70/30 balances, 12px gifted-first note, absence of ordinary-wallet outcome labels and visible raw region codes, internal option values, operations-specific copy, consent, RTL and actual successful approval. Run the capture command below to regenerate the screenshots using disposable test data.
 
 Claude / Antigravity reproduction from the PR checkout:

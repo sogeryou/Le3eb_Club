@@ -43,8 +43,8 @@ function RequestReview({ row, busy, onReview }: { row: ReviewRequest; busy: bool
   return <article className="space-y-3 rounded-xl border border-white/15 p-4">
     <h3 className="font-bold">{row.user?.username ?? row.userId} · {row.from ? c.names[row.from] : c.unplaced} → {c.names[row.target]}</h3>
     <p>{c.requestNote}: {row.reason}</p><p>{c.status}: {regionStatus(row.status, c)}</p>
-    <h4>{c.snapshot}</h4><RegionAssets assets={row.snapshot} />
-    {row.liveAssets && <><h4>{c.live}</h4><RegionAssets assets={row.liveAssets} /></>}
+    <h4>{c.snapshot}</h4><RegionAssets assets={row.snapshot} operations />
+    {row.liveAssets && <><h4>{c.live}</h4><RegionAssets assets={row.liveAssets} operations /></>}
     {row.status === 'PENDING' && <form className="space-y-3" onSubmit={e => e.preventDefault()}>
       <label className="block">{c.reviewNote}<textarea className={regionFieldClass} required maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></label>
       <div className="flex gap-3"><button className={regionButtonClass} type="button" disabled={busy || !reason.trim()} onClick={() => onReview('APPROVE', reason)}>{c.approve}</button>

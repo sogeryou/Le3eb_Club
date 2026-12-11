@@ -11,13 +11,16 @@ import { regionCopy } from '../../client/components/RegionChangePanel';
 const reviewedCopy = {
   en: { names: ['Arabic region', 'Turkish region', 'International region'], purchased: 'Purchased coins', gifted: 'Gifted coins',
     first: 'Gifted coins are spent first.',
-    operations: 'After approval, purchased coins are kept and gifted coins are cleared. Requests with unfinished orders cannot be approved.' },
+    diamondLabel: 'Unwithdrawn diamonds · cleared on approval with explicit waiver',
+    operations: 'After approval, purchased coins are kept and gifted coins are cleared. Unwithdrawn diamonds are cleared on approval only with the user’s explicit waiver; existing prerequisites still apply. Requests with unfinished orders cannot be approved.' },
   ar: { names: ['المنطقة العربية', 'المنطقة التركية', 'المنطقة الدولية'], purchased: 'العملات المشتراة', gifted: 'عملات الهدايا',
     first: 'تُستهلك عملات الهدايا أولًا.',
-    operations: 'بعد الموافقة تُحفظ العملات المشتراة وتُحذف عملات الهدايا. لا يمكن الموافقة على تغيير المنطقة مع وجود طلبات غير مكتملة.' },
+    diamondLabel: 'ألماس غير مسحوب · يُصفّر عند الموافقة بعد التنازل الصريح',
+    operations: 'بعد الموافقة تُحفظ العملات المشتراة وتُحذف عملات الهدايا. يُصفّر الألماس غير المسحوب عند الموافقة فقط بعد تنازل المستخدم الصريح، مع بقاء الشروط المسبقة الحالية. لا يمكن الموافقة على تغيير المنطقة مع وجود طلبات غير مكتملة.' },
   tr: { names: ['Arapça bölgesi', 'Türkçe bölgesi', 'Uluslararası bölge'], purchased: 'Satın alınan altın', gifted: 'Hediye altın',
     first: 'Önce hediye altınlar harcanır.',
-    operations: 'Onaydan sonra satın alınan altınlar korunur ve hediye altınlar silinir. Tamamlanmamış sipariş varsa istek onaylanamaz.' },
+    diamondLabel: 'Çekilmemiş elmas · onayda açık feragatle sıfırlanır',
+    operations: 'Onaydan sonra satın alınan altınlar korunur ve hediye altınlar silinir. Çekilmemiş elmaslar onayda yalnızca kullanıcının açık feragatiyle sıfırlanır; mevcut ön koşullar geçerlidir. Tamamlanmamış sipariş varsa istek onaylanamaz.' },
 } as const;
 
 test('real nationality, asset consent and operations review screens in ar/tr/en', async ({ browser }, info) => {
@@ -102,6 +105,7 @@ test('real nationality, asset consent and operations review screens in ar/tr/en'
         await expect(panel.getByRole('heading', { level: 3 })).toContainText(reviewed.names[0] + ' → ' + reviewed.names[1]);
         await expect(panel.getByLabel(c.target).locator('option')).toHaveText([c.all, ...reviewed.names, c.unplaced]);
         await expect(panel.getByText(reviewed.operations, { exact: true })).toBeVisible();
+        await expect(panel.getByText(reviewed.diamondLabel, { exact: true })).toHaveCount(2);
         await expect(panel.getByText(c.notice, { exact: true })).toHaveCount(0);
         await expect(panel).not.toContainText(/\b(?:ar|tr|en)\b/);
         await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar' ? 'rtl' : 'ltr');

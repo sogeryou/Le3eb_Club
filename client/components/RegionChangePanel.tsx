@@ -8,7 +8,8 @@ export const regionCopy = {
   en: { title: 'Community region', current: 'Current region', target: 'Target region', reason: 'Reason', submit: 'Request region change',
     names: { ar: 'Arabic region', tr: 'Turkish region', en: 'International region' },
     walletPurchased: 'Purchased coins', walletGifted: 'Gifted coins', giftedFirst: 'Gifted coins are spent first.',
-    operationsNotice: 'After approval, purchased coins are kept and gifted coins are cleared. Requests with unfinished orders cannot be approved.',
+    operationsNotice: 'After approval, purchased coins are kept and gifted coins are cleared. Unwithdrawn diamonds are cleared on approval only with the user’s explicit waiver; existing prerequisites still apply. Requests with unfinished orders cannot be approved.',
+    reviewDiamonds: 'Unwithdrawn diamonds · cleared on approval with explicit waiver',
     purchased: 'Purchased coins · kept', gifted: 'Gifted coins · cleared', diamonds: 'Diamonds', orders: 'Unfinished orders',
     notice: 'Purchased coins stay with you. Gifted coins will be permanently cleared. Finish or cancel and refund all orders first. Settle or withdraw diamonds, or explicitly waive them. Your history stays available.',
     consent: 'I understand that gifted coins will be permanently cleared when approved.', waive: 'I explicitly give up all diamonds shown above when this request is approved.',
@@ -20,7 +21,8 @@ export const regionCopy = {
   ar: { title: 'منطقة المجتمع', current: 'المنطقة الحالية', target: 'المنطقة المطلوبة', reason: 'السبب', submit: 'طلب تغيير المنطقة',
     names: { ar: 'المنطقة العربية', tr: 'المنطقة التركية', en: 'المنطقة الدولية' },
     walletPurchased: 'العملات المشتراة', walletGifted: 'عملات الهدايا', giftedFirst: 'تُستهلك عملات الهدايا أولًا.',
-    operationsNotice: 'بعد الموافقة تُحفظ العملات المشتراة وتُحذف عملات الهدايا. لا يمكن الموافقة على تغيير المنطقة مع وجود طلبات غير مكتملة.',
+    operationsNotice: 'بعد الموافقة تُحفظ العملات المشتراة وتُحذف عملات الهدايا. يُصفّر الألماس غير المسحوب عند الموافقة فقط بعد تنازل المستخدم الصريح، مع بقاء الشروط المسبقة الحالية. لا يمكن الموافقة على تغيير المنطقة مع وجود طلبات غير مكتملة.',
+    reviewDiamonds: 'ألماس غير مسحوب · يُصفّر عند الموافقة بعد التنازل الصريح',
     purchased: 'عملات مشتراة · تُحفظ', gifted: 'عملات هدية · تُحذف', diamonds: 'الألماس', orders: 'طلبات غير مكتملة',
     notice: 'تُحفظ العملات المشتراة. تُحذف عملات الهدايا نهائيًا. أكمل الطلبات أو ألغها مع استردادها أولًا. سوِّ الألماس أو اسحبه أو تنازل عنه صراحةً. يبقى سجلك محفوظًا.',
     consent: 'أفهم أن عملات الهدايا ستُحذف نهائيًا عند الموافقة.', waive: 'أتنازل صراحةً عن جميع الألماس المعروض أعلاه عند الموافقة على هذا الطلب.',
@@ -32,7 +34,8 @@ export const regionCopy = {
   tr: { title: 'Topluluk bölgesi', current: 'Mevcut bölge', target: 'Hedef bölge', reason: 'Gerekçe', submit: 'Bölge değişikliği iste',
     names: { ar: 'Arapça bölgesi', tr: 'Türkçe bölgesi', en: 'Uluslararası bölge' },
     walletPurchased: 'Satın alınan altın', walletGifted: 'Hediye altın', giftedFirst: 'Önce hediye altınlar harcanır.',
-    operationsNotice: 'Onaydan sonra satın alınan altınlar korunur ve hediye altınlar silinir. Tamamlanmamış sipariş varsa istek onaylanamaz.',
+    operationsNotice: 'Onaydan sonra satın alınan altınlar korunur ve hediye altınlar silinir. Çekilmemiş elmaslar onayda yalnızca kullanıcının açık feragatiyle sıfırlanır; mevcut ön koşullar geçerlidir. Tamamlanmamış sipariş varsa istek onaylanamaz.',
+    reviewDiamonds: 'Çekilmemiş elmas · onayda açık feragatle sıfırlanır',
     purchased: 'Satın alınan altın · korunur', gifted: 'Hediye altın · silinir', diamonds: 'Elmas', orders: 'Tamamlanmamış siparişler',
     notice: 'Satın alınan altınlar korunur. Hediye altınlar kalıcı olarak silinir. Önce tüm siparişleri tamamlayın veya iptal edip iade edin. Elmasları kapatın, çekin veya açıkça vazgeçin. Geçmişiniz korunur.',
     consent: 'Onaylandığında hediye altınların kalıcı olarak silineceğini anlıyorum.', waive: 'Bu istek onaylandığında yukarıda gösterilen tüm elmaslarımdan açıkça vazgeçiyorum.',
@@ -50,10 +53,10 @@ export async function regionCall<T>(token: string, path: string, body?: object):
   return readJsonResponse<T>(await fetch(apiUrl(path), { method: body ? 'POST' : 'GET',
     headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined }));
 }
-export function RegionAssets({ assets }: { assets: RegionAssetSnapshot }) {
+export function RegionAssets({ assets, operations = false }: { assets: RegionAssetSnapshot; operations?: boolean }) {
   const c = useRegionCopy();
   return <dl className="grid grid-cols-2 gap-3 text-sm">
-    {[[c.purchased, assets.purchasedCoins], [c.gifted, assets.giftedCoins], [c.diamonds, assets.diamonds], [c.orders, assets.activeOrders.length]]
+    {[[c.purchased, assets.purchasedCoins], [c.gifted, assets.giftedCoins], [operations ? c.reviewDiamonds : c.diamonds, assets.diamonds], [c.orders, assets.activeOrders.length]]
       .map(([label, value]) => <div className="rounded-xl bg-white/5 p-3" key={label}><dt className="text-gray-300">{label}</dt><dd className="mt-1 text-xl font-bold">{value}</dd></div>)}
   </dl>;
 }
