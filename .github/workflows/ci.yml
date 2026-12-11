@@ -90,9 +90,10 @@ jobs:
           node-version: "22"
           cache: "pnpm"
 
-      # The web/server gates do not need the Expo app's dependencies; the mobile job installs them.
+      # Root tests exercise the pure mobile API/session modules; Vite also reads
+      # mobile/tsconfig.json, so Expo's base config must be installed in this job.
       - name: Install
-        run: pnpm install --frozen-lockfile --filter '!@le3eb/mobile'
+        run: pnpm install --frozen-lockfile
 
       - name: Generate mirror client
         run: pnpm exec prisma generate

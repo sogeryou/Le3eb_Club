@@ -16,15 +16,16 @@ Status: implementation and automated validation in progress; native visual accep
 Verified locally on 2026-12-11:
 
 - `pnpm validate`: passed, including 11 algorithm golden tests.
-- Existing unit/regression/golden run: passed (106 tests before the final new account/locale cases).
-- Existing integration run: passed (76 tests before the new mobile API integration cases).
-- Focused Apple route/JWT and mobile API/session/locale tests: passing; final totals will be recorded after the final branch checks.
-- `pnpm lint`: passed with the existing 529-warning ceiling; no added mobile lint warnings.
+- Latest-main unit/regression/golden run: 119 tests passed.
+- Full local integration: an initial 76-test run passed before latest-main integration; later runs on this busy machine hit existing test startup/time limits. The serial rerun passed 78 tests, skipped three unconfigured PostgreSQL tests and timed out the six-account core login test. A focused rerun of that case is recorded below after completion.
+- Focused signed Apple route and real mobile API integration: six tests passed, including existing-subject conflict, original ID retention, FROZEN refresh rejection and administrator refresh compatibility. Unit JWT/account/session/locale checks also passed.
+- `pnpm lint`: passed with latest main's existing 432-warning ceiling; no added mobile lint warnings.
 - `pnpm build`: passed. Existing Vite large-chunk advisory remains.
-- `pnpm mobile:typecheck`, `pnpm mobile:lint` and `pnpm mobile:test`: passed; final counts recorded below after integration.
+- `pnpm mobile:typecheck`, `pnpm mobile:lint` and `pnpm mobile:test`: passed, 10 tests and zero mobile lint warnings.
 - Expo Doctor: 20/20 checks passed.
 - iOS and Android production Hermes bundle export: passed using the explicit inert HTTPS origin `https://api.le3eb.example`; this does not prove native runtime behavior or connectivity to a deployed API.
-- Initial default parallel E2E: 15 passed, 2 disposable-server startup/restart failures. A full rerun with the repository's `CI=true` single-worker settings is in progress. No tests were disabled or assertions weakened.
+- Initial default parallel E2E: 15 passed, two disposable-server startup/restart failures. The `CI=true` single-worker rerun completed with 15 passing and two retry passes reported as flaky (both welcome-auth tests, startup failures on the first attempt). No tests were disabled or assertions weakened.
+- First GitHub run [48645234125](https://github.com/sogeryou/Le3eb_Club/actions/runs/48645234125): mobile, PostgreSQL and Docker jobs passed. The web/server job failed because its filtered install omitted Expo while root tests imported pure mobile modules and Vite read their Expo-based tsconfig. The install step was corrected to include workspace dependencies; all gates remain.
 
 The real HTTP mobile test starts `tests/helpers/isolatedApp({ client: true })`, uses repository seed discovery data, creates a synthetic `.invalid` email account through code/profile proof, validates concurrent refresh after access revocation, and verifies logout revocation. Account tests cover same-email linking without changing user ID/business data, conflicting subjects on the same account and another account, returning subjects without repeat email/name, frozen accounts, native nonce replay and one-time browser results. JWT tests generate local RSA keys and validate claims/signatures without contacting real accounts. Native SecureStore and native RTL reload are still unverified on-device; storage/direction tests inject adapters.
 
@@ -56,4 +57,4 @@ See [mobile/README.md](../../../mobile/README.md) for physical-device LAN connec
 
 ## Review and delivery
 
-One PR only, on `sogeryou/mobile-phase-1`, with @sogeryou CODEOWNERS review required for `appleSubject`, account linking, OAuth/Apple routes, and frozen-account refresh. CI and review findings will be followed without merging or deploying. PR URL and final CI evidence will be appended here after creation.
+One Draft [PR #44](https://github.com/sogeryou/Le3eb_Club/pull/44), on `sogeryou/mobile-phase-1`, with @sogeryou CODEOWNERS review required for `appleSubject`, account linking, OAuth/Apple routes, the optional PostgreSQL mirror column/migration and frozen-account refresh. CI and review findings will be followed without merging or deploying. No reviews or review comments had been submitted at the first CI audit.
