@@ -45,6 +45,11 @@ test('shows real balances in three languages and completes request and verified 
       await expect(page.getByText(copy.confirmDiamonds)).toBeVisible();
       await expect(page.locator('dd').last()).toHaveText('250');
       await expect(page.getByRole('button', { name: copy.submit })).toBeDisabled();
+      if (locale === 'ar') {
+        await page.getByRole('textbox', { name: copy.code }).fill('١٢٣٤٥٦');
+        await expect(page.getByRole('textbox', { name: copy.code })).toHaveValue('123456');
+        await page.getByRole('textbox', { name: copy.code }).fill('');
+      }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.screenshot({ path: path.join(screenshots, 'deletion-' + locale + '.png'), fullPage: true, animations: 'disabled' });
     }

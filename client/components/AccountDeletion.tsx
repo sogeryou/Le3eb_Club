@@ -83,7 +83,7 @@ export function AccountDeletion({ onBack }: { onBack: () => void }) {
         {sent && <p role="status">{copy.sent}</p>}
         <label className="block">{copy.code}<input className="block mt-2 w-full rounded-xl bg-white/10 p-3" value={code}
           inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" required
-          onChange={e => setCode(e.target.value.replace(/\D/g, ''))} /></label>
+          onChange={e => setCode(e.target.value.replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) % 16)).replace(/\D/g, ''))} /></label>
         <button className={button + ' bg-red-500/20 text-red-200 w-full'} disabled={busy || !coins || !preview || Boolean(preview.blocker) ||
           (preview.diamonds > 0 && !diamonds) || code.length !== 6}>{busy ? copy.wait : copy.submit}</button>
       </form>
