@@ -254,7 +254,7 @@ export function MePage() {
                           >
                             <div className="flex items-center gap-3">
                               {status.icon}
-                              <span className="font-bold">{status.label}</span>
+                              <span className="font-bold"><SourceLabel text={status.label} /></span>
                             </div>
                             {userStatus === status.id && <CheckCircle2 className="w-5 h-5 text-purple-400" />}
                           </button>

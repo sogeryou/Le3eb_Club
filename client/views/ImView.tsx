@@ -1,3 +1,4 @@
+import { intlLocale } from '../i18n/format';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { useEffect, useState } from 'react';
 import type { ConversationSummary } from '@shared/directMessages';
@@ -11,9 +12,9 @@ import { SectionTabs } from '../components/SectionNavigation';
 
 function formatConversationTime(timestamp: Date, now: Date, locale: string) {
   if (timestamp.toDateString() === now.toDateString()) {
-    return timestamp.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    return timestamp.toLocaleTimeString(intlLocale(locale), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   }
-  return timestamp.toLocaleDateString(locale, {
+  return timestamp.toLocaleDateString(intlLocale(locale), {
     month: 'short',
     day: 'numeric',
     ...(timestamp.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),

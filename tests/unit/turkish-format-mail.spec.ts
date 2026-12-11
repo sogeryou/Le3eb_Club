@@ -6,6 +6,8 @@ import { EmailCodeSendBodySchema } from '../../shared/schemas';
 import { eventLanguage, formatRelativeEventTime } from '../../client/lib/relativeEventTime';
 import { relationshipCopy } from '../../client/lib/relationshipCopy';
 import { sourceCopy } from '../../client/i18n/sourceCopy';
+import { searchKey } from '../../client/original/CommunityGamePicker';
+import { localizeServiceUnit } from '../../client/i18n/serviceUnit';
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 describe('Turkish display and verification mail', () => {
@@ -13,6 +15,10 @@ describe('Turkish display and verification mail', () => {
     expect(intlLocale('tr')).toBe('tr-TR');
     expect(displayLower('İSTANBUL IĞDIR', 'tr')).toBe('istanbul ığdır');
     expect(displayUpper('izmir ısparta', 'tr')).toBe('İZMİR ISPARTA');
+    expect(searchKey('İSTANBUL IĞDIR', 'tr')).toBe('istanbul ıgdır');
+    expect(searchKey('izmir', 'tr')).not.toBe(searchKey('IZMIR', 'tr'));
+    expect(localizeServiceUnit('hour', 'tr')).toBe('saat');
+    expect(localizeServiceUnit('30 min', 'tr')).toBe('30 dakika');
     expect(formatNumber(1234.5, 'tr')).toBe('1.234,5');
     expect(formatCurrency(1234.5, 'USD', 'tr')).toContain('1.234,50');
     expect(new Intl.DateTimeFormat(intlLocale('tr'), { dateStyle: 'long', timeZone: 'UTC' }).format(new Date('2026-12-11'))).toBe('11 Aralık 2026');

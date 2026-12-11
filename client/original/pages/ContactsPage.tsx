@@ -1,3 +1,4 @@
+import { useI18n } from '../../i18n/I18nProvider';
 import { SourceLabel } from '../SourceLabel';
 
 
@@ -30,6 +31,7 @@ import { motion } from 'motion/react';
 import { usePresentation } from '../presentationModel';
 
 export function ContactsPage() {
+  const { t } = useI18n();
   const {
     backLabel,
     contactsTab,
@@ -67,7 +69,7 @@ export function ContactsPage() {
                       contactsTab === tab.id ? 'text-purple-400' : 'text-gray-500'
                     }`}
                   >
-                    {tab.label}
+                    <SourceLabel text={tab.label} />
                     {contactsTab === tab.id && (
                       <motion.div
                         layoutId="contactsTabUnderline"
@@ -92,7 +94,7 @@ export function ContactsPage() {
                             <div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center mx-auto border border-white/5">
                               <Users className="w-8 h-8 text-gray-700" />
                             </div>
-                            <p className="text-gray-500 font-bold"><SourceLabel text={"No"} />{contactsTab.toLowerCase()} <SourceLabel text={"yet"} /></p>
+                            <p className="text-gray-500 font-bold">{t(contactsTab === 'FRIENDS' ? 'contacts.emptyFriends' : contactsTab === 'FOLLOWING' ? 'contacts.emptyFollowing' : 'contacts.emptyFollowers')}</p>
                           </div>
                         );
                       }

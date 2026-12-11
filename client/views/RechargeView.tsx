@@ -1,3 +1,4 @@
+import { LocalizedNumber } from '../i18n/LocalizedNumber';
 import { useBackLabel } from '../original/backLabel';
 import { SourceLabel } from '../original/SourceLabel';
 import { MoneyPolicyNotice } from '../components/MoneyPolicyNotice';
@@ -51,11 +52,11 @@ export function RechargeView({
               >
 
                 <div className="flex items-center gap-2 group-hover:scale-110 transition-transform">
-                  <span className="text-3xl font-black text-white">{pkg.coins}</span>
+                  <span className="text-3xl font-black text-white">{<LocalizedNumber value={pkg.coins} />}</span>
                   <CoinIcon className="w-5 h-5" />
                 </div>
-                <div className="text-purple-400 font-black text-lg">${pkg.amount}</div>
-                    {!!pkg.channelFeeUsd && <span className="text-xs text-gray-300"><SourceLabel text={"Channel fee:"} />{pkg.channelFeeUsd} USD</span>}
+                <div className="text-purple-400 font-black text-lg"><LocalizedNumber value={pkg.amount} options={{ style: 'currency', currency: 'USD' }} /></div>
+                    {!!pkg.channelFeeUsd && <span className="text-xs text-gray-300"><SourceLabel text={"Channel fee:"} />{<LocalizedNumber value={pkg.channelFeeUsd} />} USD</span>}
               </button>
             ))}
           </div>

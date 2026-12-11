@@ -1,3 +1,5 @@
+import { intlLocale } from '../../i18n/format';
+import { useI18n } from '../../i18n/I18nProvider';
 import { SourceLabel } from '../SourceLabel';
 import { useSourceCopy } from '../../i18n/sourceCopy';
 
@@ -32,6 +34,7 @@ import { GameGridItem } from '../companionCards';
 import { usePresentation } from '../presentationModel';
 
 export function CategoryServicesPage() {
+ const { locale: displayLocale } = useI18n();
   const localizeStatic = useSourceCopy();
   const {
     backLabel,
@@ -73,7 +76,7 @@ export function CategoryServicesPage() {
                         selectedCategory === tab.id ? 'text-purple-400' : 'text-gray-500'
                       }`}
                     >
-                      {tab.label}
+                      <SourceLabel text={tab.label} />
                       {selectedCategory === tab.id && (
                         <motion.div
                           layoutId="activeCategoryTab"
@@ -125,7 +128,7 @@ export function CategoryServicesPage() {
                       ? GAMES.filter(g => favorites.includes(g.id))
                       : GAMES.filter(g => g.category === selectedCategory)
                     ).filter(g =>
-                      searchQuery === '' || g.name.toLowerCase().includes(searchQuery.toLowerCase())
+                      searchQuery === '' || g.name.toLocaleLowerCase(intlLocale(displayLocale)).includes(searchQuery.toLocaleLowerCase(intlLocale(displayLocale)))
                     );
 
                     if (filtered.length === 0) {

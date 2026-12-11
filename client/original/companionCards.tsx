@@ -1,3 +1,4 @@
+import { LocalizedNumber } from '../i18n/LocalizedNumber';
 import { SourceLabel } from './SourceLabel';
 import { ResilientImage } from '../components/ResilientImage';
 import { useExposureBatch } from '../hooks/useExposure';
@@ -56,7 +57,7 @@ export const EPalCard: React.FC<{
 
       <div className="flex items-center gap-1">
         <Star className="w-3.5 h-3.5 text-yellow-500 fill-current" />
-        <span className="text-sm text-white font-bold">{epal.rating.toFixed(1)}</span>
+        <span className="text-sm text-white font-bold">{<LocalizedNumber value={epal.rating} options={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} />}</span>
         <span className="text-[10px] text-gray-500 font-medium">
           ({Number(epal.orderCount) >= 1000 ? `${(Number(epal.orderCount) / 1000).toFixed(1)}k` : epal.orderCount})
         </span>
@@ -75,7 +76,7 @@ export const EPalCard: React.FC<{
     <div className="flex flex-col items-end gap-2 shrink-0 pl-2">
       <div className="flex flex-col items-end leading-none">
         <div className="flex items-center gap-1 text-white font-bold">
-          <span className="text-sm">{epal.price}</span>
+          <span className="text-sm">{<LocalizedNumber value={epal.price} />}</span>
           <CoinIcon />
         </div>
         <span className="text-[9px] text-gray-500 font-bold uppercase tracking-tighter mt-0.5"><SourceLabel text={"per hour"} /></span>
@@ -121,7 +122,7 @@ export const LegendEPalCard: React.FC<{
           <h4 className={`font-bold truncate ${variant === 'overlay' ? 'text-white text-xs sm:text-sm' : 'text-white text-sm'}`}>{epal.name}</h4>
           <div className="flex items-center gap-0.5 shrink-0 bg-black/20 px-1 py-0.5 rounded-md">
             <Star className="w-2 h-2 text-yellow-500 fill-current" />
-            <span className="text-[8px] text-white font-bold">{epal.rating.toFixed(1)}</span>
+            <span className="text-[8px] text-white font-bold">{<LocalizedNumber value={epal.rating} options={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} />}</span>
           </div>
         </div>
 

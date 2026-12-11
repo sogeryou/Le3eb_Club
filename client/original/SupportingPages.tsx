@@ -1,3 +1,4 @@
+import { intlLocale } from '../i18n/format';
 import { SourceLabel } from './SourceLabel';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { ArrowLeft, ChevronRight, UserPlus, BarChart3, FileText, Gamepad2, Gem, Users } from 'lucide-react';
@@ -82,7 +83,7 @@ export function OriginalPlayerCenter({ ranking }: { ranking?: PlayerRanking | nu
      <span className="text-end">
       <span className="block text-xs text-gray-400">{localizeStatic("Weekly Income", "الدخل الأسبوعي")}</span>
       <span className="mt-1 inline-flex items-center gap-1.5 text-sm font-bold">
-       <Gem className="size-4 text-purple-300" aria-hidden="true"/><bdi>{weeklyIncome?.toLocaleString(locale) ?? '—'}</bdi>
+       <Gem className="size-4 text-purple-300" aria-hidden="true"/><bdi>{weeklyIncome?.toLocaleString(intlLocale(locale)) ?? '—'}</bdi>
       </span>
      </span>
     </span>
@@ -102,17 +103,18 @@ export function OriginalPlayerCenter({ ranking }: { ranking?: PlayerRanking | nu
   </div>
  </section>;
 }
-export function OriginalWithdraw() { const {locale}=useApp(); return <EmptyFeature title={locale==='ar'?'سحب الماس':'Withdraw Diamonds'}/>; }
-export function OriginalExchange() { const {locale}=useApp(); return <EmptyFeature title={locale==='ar'?'تحويل الماس':'Exchange Diamonds'}/>; }
+export function OriginalWithdraw() { const copy = useSourceCopy(); return <EmptyFeature title={copy('Withdraw Diamonds', 'سحب الماس')}/>; }
+export function OriginalExchange() { const copy = useSourceCopy(); return <EmptyFeature title={copy('Exchange Diamonds', 'تحويل الماس')}/>; }
 
 export function OriginalAvatarUpload({onUploaded}: {onUploaded: (url: string)=>void}) {
- const {authToken,authUser,setAuthUser,notify,locale}=useApp(); const [busy,setBusy]=useState(false);
+ const copy = useSourceCopy();
+ const {authToken,authUser,setAuthUser,notify}=useApp(); const [busy,setBusy]=useState(false);
  const captureSession=useActiveSessionGuard();
  return <label className="absolute -bottom-2 -right-2 p-2 bg-purple-600 rounded-xl border-2 border-[#0f071a] shadow-xl cursor-pointer">
-  <span>{busy?'…':'+'}</span><input aria-label={locale==='ar'?'تحميل صورة شخصية':'Upload avatar'} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy||!authToken} className="sr-only" onChange={async event=>{
+  <span>{busy?'…':'+'}</span><input aria-label={copy('Upload avatar', 'تحميل صورة شخصية')} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy||!authToken} className="sr-only" onChange={async event=>{
    const file=event.target.files?.[0]; event.target.value=''; if(!file||!authToken||!authUser)return;setBusy(true);
    const stillCurrent=captureSession();
-   try{const result=await businessApi.uploadAvatar(authToken,file);if(!stillCurrent())return;setAuthUser(current=>current?.id===authUser.id?{...current,avatarUrl:result.avatarUrl}:current);onUploaded(result.avatarUrl);notify(locale==='ar'?'تم تحديث الصورة.':'Avatar updated.');}catch(error){if(stillCurrent())notify((error as Error).message);}finally{if(stillCurrent())setBusy(false);}
+   try{const result=await businessApi.uploadAvatar(authToken,file);if(!stillCurrent())return;setAuthUser(current=>current?.id===authUser.id?{...current,avatarUrl:result.avatarUrl}:current);onUploaded(result.avatarUrl);notify(copy('Avatar updated.', 'تم تحديث الصورة.'));}catch(error){if(stillCurrent())notify((error as Error).message);}finally{if(stillCurrent())setBusy(false);}
   }}/></label>;
 }
 export function DiscoveryState() {

@@ -102,7 +102,7 @@ export function LinkedAccountsPage() {
                             acc.linked ? 'bg-white/5 text-gray-700 border border-white/10 cursor-not-allowed' : 'bg-purple-600 text-white shadow-lg'
                           }`}
                         >
-                          {acc.linked ? 'Linked' : 'Link'}
+                          {acc.linked ? <SourceLabel text={"Linked"} /> : <SourceLabel text={"Link"} />}
                         </button>
                       </div>
                     ))}

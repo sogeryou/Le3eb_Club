@@ -104,7 +104,6 @@ export function useOriginalBridge() {
   return {
     ...app, EPALS, moreEPals: EPALS.filter(row => !row.isLegend), legendEPals: EPALS.filter(row => row.isLegend), newEPals: EPALS.filter(row => newIds.has(row.id)),
     selectedLanguage: (app.locale === 'ar' ? 'Arabic' : 'English') as 'English' | 'Arabic',
-    setSelectedLanguage: (language: 'English' | 'Arabic') => app.setLocale(language === 'Arabic' ? 'ar' : 'en'),
     userProfile, userCoins: app.wallet?.balance ?? 0, userDiamonds: dashboard?.diamondWallet.balance ?? 0, cacheSize: '—',
     playerServices, setPlayerServices: unavailable,
     notifications: [] as Notification[], setNotifications: unavailable,

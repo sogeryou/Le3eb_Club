@@ -63,7 +63,7 @@ export const AccountBindModal = ({
             <div className="flex items-center justify-between">
               <h2 className="text-2xl font-black text-white">
                 {step === 'VIEW' ? (type === 'EMAIL' ? 'Email Binding' : 'Phone Binding') :
-                 step === 'INPUT' ? `Bind ${type === 'EMAIL' ? 'Email' : 'Phone'}` : 'Verification'}
+                 step === 'INPUT' ? `Bind ${type === 'EMAIL' ? 'Email' : 'Phone'}` : <SourceLabel text={"Verification"} />}
               </h2>
               <button
                 onClick={onClose}

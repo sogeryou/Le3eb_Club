@@ -1,3 +1,4 @@
+import { LocalizedNumber } from '../i18n/LocalizedNumber';
 import { SourceLabel } from './SourceLabel';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import React, { useState } from 'react';
@@ -101,7 +102,7 @@ export const DecayExplainerModal = ({
               </div>
               {currentLevelInfo && decayAmount !== null && <div className="p-3 bg-purple-500/10 rounded-xl border border-purple-500/20">
                 <p className="text-[10px] text-purple-300 font-bold">
-                  <SourceLabel text={"Your score will decrease by"} /><span className="text-white">{(currentLevelInfo.decayRate * 100).toFixed(0)}%</span> = <span className="text-white">-{decayAmount} <SourceLabel text={"pts"} /></span> <SourceLabel text={"this Monday."} /></p>
+                  <SourceLabel text={"Your score will decrease by"} /><span className="text-white">{<LocalizedNumber value={(currentLevelInfo.decayRate * 100)} options={{ minimumFractionDigits: 0, maximumFractionDigits: 0 }} />}%</span> = <span className="text-white">-{decayAmount} <SourceLabel text={"pts"} /></span> <SourceLabel text={"this Monday."} /></p>
               </div>}
             </div>
 
@@ -309,14 +310,14 @@ export const MetricHelpModal = ({
       >
         <div className="p-6 space-y-6">
           <div className="text-center space-y-1">
-            <h3 className="text-lg font-black text-white">{config.title}</h3>
-            <p className="text-[10px] text-gray-500 font-medium">{config.description}</p>
+            <h3 className="text-lg font-black text-white"><SourceLabel text={config.title} /></h3>
+            <p className="text-[10px] text-gray-500 font-medium"><SourceLabel text={config.description} /></p>
           </div>
 
           <div className="space-y-2">
             {config.tiers.map((tier, i) => (
               <div key={`metric-tier-${i}`} className="flex items-center justify-between p-3 bg-white/[0.04] rounded-xl border border-white/5">
-                <span className="text-xs font-bold text-gray-400">{tier.label}</span>
+                <span className="text-xs font-bold text-gray-400"><SourceLabel text={tier.label} /></span>
                 <span className="text-xs font-black text-purple-400">+{tier.pts} <SourceLabel text={"pts"} /></span>
               </div>
             ))}
@@ -420,7 +421,7 @@ export const CompanionLevelDashboard = ({
             </div>
 
             <div className="space-y-1">
-              <h2 className="text-2xl font-black text-white tracking-tight">{currentLevelInfo ? currentLevelInfo.name + ' Companion' : 'Companion Level'}</h2>
+              <h2 className="text-2xl font-black text-white tracking-tight">{currentLevelInfo ? currentLevelInfo.name + ' Companion' : <SourceLabel text={"Companion Level"} />}</h2>
             </div>
 
             {/* Progress Bar */}
@@ -648,7 +649,7 @@ export const TaskCenter = ({
             <div className="flex items-start justify-between">
               <div className="space-y-1">
                 <div className="flex items-center gap-1.5">
-                  <h4 className="font-bold text-white text-sm">{task.name}</h4>
+                  <h4 className="font-bold text-white text-sm"><SourceLabel text={task.name} /></h4>
                   {(task.id === 'reply' || task.id === 'accept' || task.id === 'rating') && (
                     <button
                       aria-label={task.name + ' rules'} onClick={() => handleHelpClick(task.id)}
@@ -658,7 +659,7 @@ export const TaskCenter = ({
                     </button>
                   )}
                 </div>
-                <p className="text-[10px] text-gray-500 font-medium">{task.description}</p>
+                <p className="text-[10px] text-gray-500 font-medium"><SourceLabel text={task.description} /></p>
               </div>
               <div className="text-right">
                 <p className="text-xs font-black text-purple-400">{task.earnedPts === null ? '—' : '+' + task.earnedPts + ' pts'}</p>
@@ -670,18 +671,18 @@ export const TaskCenter = ({
               <div className="flex justify-between items-end">
                 <div className="flex items-baseline gap-1">
                   {task.rate != null ? (
-                    <span className={`text-lg font-black ${getRateColor(task.rate)}`}>{(task.rate * 100).toFixed(0)}%</span>
+                    <span className={`text-lg font-black ${getRateColor(task.rate)}`}>{<LocalizedNumber value={(task.rate * 100)} options={{ minimumFractionDigits: 0, maximumFractionDigits: 0 }} />}%</span>
                   ) : (
                     <span className="text-lg font-black text-white">{task.currentValue ?? '—'}</span>
                   )}
-                  <span className="text-[10px] text-gray-500 font-bold">/ {task.capPts === 9999 ? '∞' : task.capPts} {task.unit}</span>
+                  <span className="text-[10px] text-gray-500 font-bold">/ {task.capPts === 9999 ? '∞' : task.capPts} <SourceLabel text={task.unit} /></span>
                 </div>
                 <div className={`px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-widest ${
                   task.status === 'COMPLETED' ? 'bg-green-500/10 text-green-400' :
                   task.status === 'IN_PROGRESS' ? 'bg-blue-500/10 text-blue-400' :
                   'bg-white/[0.04] text-gray-500'
                 }`}>
-                  {task.status?.replace('_', ' ') ?? '—'}
+                  <SourceLabel text={task.status?.replace('_', ' ') ?? '—'} />
                 </div>
               </div>
               {task.capPts !== 9999 && (
@@ -770,7 +771,7 @@ export const LevelBenefits = ({
                 <Trophy className="w-7 h-7 text-gray-600" />
               </div>
               <div>
-                <h4 className="text-lg font-black text-white"><SourceLabel text={"LV."} />{nextLevelInfo.level} {nextLevelInfo.name}</h4>
+                <h4 className="text-lg font-black text-white"><SourceLabel text={"LV."} />{nextLevelInfo.level} <SourceLabel text={nextLevelInfo.name} /></h4>
                 <p className="text-[10px] text-purple-400 font-black uppercase tracking-widest">{nextLevelInfo.minPoints - ranking.score} <SourceLabel text={"pts to unlock"} /></p>
               </div>
             </div>

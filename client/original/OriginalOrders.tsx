@@ -1,3 +1,5 @@
+import { intlLocale } from '../i18n/format';
+import { useI18n } from '../i18n/I18nProvider';
 import { SourceLabel } from './SourceLabel';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { localizeServiceUnit } from '../i18n/serviceUnit';
@@ -31,6 +33,7 @@ function displayStatus(order: BusinessOrder): BusinessOrder['status'] {
 
 /** Source App.tsx PURCHASE_HISTORY / PLAYER_ORDERS / ORDER_DETAIL card structure, live API data. */
 export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?: boolean; key?: string; mode?: 'buyer' | 'player' | 'detail' }) {
+ const { locale: displayLocale } = useI18n();
   const localizeStatic = useSourceCopy();
  const app=useApp(); const ar=app.locale==='ar';
  const [orders,setOrders]=useState<BusinessOrder[]>([]), [reviews,setReviews]=useState<BusinessReview[]>([]);
@@ -125,7 +128,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
   if (status === 'CANCELLED') return false;
   if ((order.userId === authUser?.id) !== (ownerView === 'buyer')) return false;
   if (orderFilter !== 'ALL' && !visibleStatuses.includes(status)) return false;
-  if(search&&!`${order.serviceName} ${order.id}`.toLowerCase().includes(search.toLowerCase()))return false;
+  if(search&&!`${order.serviceName} ${order.id}`.toLocaleLowerCase(intlLocale(displayLocale)).includes(search.toLocaleLowerCase(intlLocale(displayLocale))))return false;
   if(start&&(!order.createdAt||order.createdAt<new Date(start).getTime()))return false;
   if(end&&(!order.createdAt||order.createdAt>new Date(end).getTime()+86400000))return false;
   return true;
@@ -223,10 +226,10 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
     </div>
     <div className="pt-6 border-t border-white/5 space-y-3">{[
      [localizeStatic("Service Name", "اسم الخدمة"),selected.serviceName],
-     [localizeStatic("Order Time", "وقت الطلب"),selected.createdAt?new Date(selected.createdAt).toLocaleString(app.locale):'—'],
+     [localizeStatic("Order Time", "وقت الطلب"),selected.createdAt?new Date(selected.createdAt).toLocaleString(intlLocale(app.locale)):'—'],
      [localizeStatic("Unit Price", "سعر الوحدة"),amount(selected.unitPrice, displayUnit)],[localizeStatic("Quantity", "الكمية"),selected.quantity],
      [selected.fundingStatus === 'RELEASED' ? (localizeStatic("Refunded", "المبلغ المُعاد")) : (localizeStatic("Total Amount", "المجموع")),amount(selected.totalPrice)],
-     ...(selected.startedAt === undefined ? [] : [[localizeStatic("Service started", "وقت بدء الخدمة"), new Date(selected.startedAt).toLocaleString(app.locale)]]),
+     ...(selected.startedAt === undefined ? [] : [[localizeStatic("Service started", "وقت بدء الخدمة"), new Date(selected.startedAt).toLocaleString(intlLocale(app.locale))]]),
     ].map(([key,value])=><div key={String(key)} className="flex justify-between gap-3"><span className="shrink-0 text-xs font-medium text-gray-400">{key}</span><span className="min-w-0 text-end text-sm font-bold [overflow-wrap:anywhere]">{typeof value === 'string' ? <bdi>{value}</bdi> : value}</span></div>)}</div>
    </div>
    <div className="space-y-3">
@@ -274,7 +277,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
         </div>
        </div>
       </div>
-      {selectedReview.createdAt > 0 && <time className="shrink-0 text-[10px] font-bold text-gray-400">{new Date(selectedReview.createdAt).toLocaleDateString(app.locale)}</time>}
+      {selectedReview.createdAt > 0 && <time className="shrink-0 text-[10px] font-bold text-gray-400">{new Date(selectedReview.createdAt).toLocaleDateString(intlLocale(app.locale))}</time>}
      </div>
      {selectedReview.content && <p dir="auto" className="whitespace-pre-wrap break-words text-sm italic text-gray-400">“{selectedReview.content}”</p>}
     </GlassCard>}
@@ -305,7 +308,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
       className="flex min-h-14 w-full items-center gap-2 px-1 py-2.5 text-start hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-purple-400">
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
        <span className="block text-sm font-bold"><bdi>{order.serviceName}</bdi></span>
-       <span className="block text-[10px] text-gray-400">{order.createdAt ? new Date(order.createdAt).toLocaleString(app.locale) : '—'}</span>
+       <span className="block text-[10px] text-gray-400">{order.createdAt ? new Date(order.createdAt).toLocaleString(intlLocale(app.locale)) : '—'}</span>
       </span>
       <span className="flex shrink-0 items-center gap-2">
        {status(order)}

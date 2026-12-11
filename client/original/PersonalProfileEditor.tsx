@@ -1,3 +1,4 @@
+import { intlLocale } from '../i18n/format';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { useRef, useState } from 'react';
 import { ArrowLeft, ChevronRight, Gamepad2 } from 'lucide-react';
@@ -32,10 +33,10 @@ export function PersonalProfileEditor({ profile, busy, onSave, onBack, onPlaylin
   };
   const hasChanges = Object.keys(changes).length > 0;
   const valid = changes.username === undefined || isValidNickname(changes.username);
-  const regionNames = new Intl.DisplayNames([locale], { type: 'region' });
+  const regionNames = new Intl.DisplayNames([intlLocale(locale)], { type: 'region' });
   const birthday = profile.birthDate && new Date(profile.birthDate + 'T00:00:00Z');
   const birthdayLabel = birthday && Number.isFinite(birthday.getTime())
-    ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium', calendar: 'gregory', timeZone: 'UTC' }).format(birthday)
+    ? new Intl.DateTimeFormat(intlLocale(locale), { dateStyle: 'medium', calendar: 'gregory', timeZone: 'UTC' }).format(birthday)
     : '—';
 
   function leave(action: () => void) {

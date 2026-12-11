@@ -1,3 +1,4 @@
+import { intlLocale } from '../i18n/format';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { getPageDirection, type PageDirection } from '../router/pageTransition';
 import { useRelationships } from '../hooks/useRelationships';
@@ -54,6 +55,7 @@ export type OrderListSelection = {
 };
 
 export function useAppState() {
+ const { locale: displayLocale } = useI18n();
  const localizeStatic = useSourceCopy();
   const [GAMES, setGames] = useState<Game[]>(BASE_GAMES);
   const deviceId = useDeviceId();
@@ -1098,8 +1100,8 @@ export function useAppState() {
   };
 
   const allSortedGames = useMemo(() => {
-    return [...GAMES].sort((a, b) => a.name.localeCompare(b.name));
-  }, [GAMES]);
+    return [...GAMES].sort((a, b) => a.name.localeCompare(b.name, intlLocale(displayLocale)));
+  }, [GAMES, displayLocale]);
 
 
   // Filter EPals for the Chilling tab
@@ -1113,17 +1115,17 @@ export function useAppState() {
     const groups: { [key: string]: Game[] } = {};
     GAMES.filter(g => 
       g.category === 'GAMES' && 
-      (searchQuery === '' || g.name.toLowerCase().includes(searchQuery.toLowerCase()))
+      (searchQuery === '' || g.name.toLocaleLowerCase(intlLocale(displayLocale)).includes(searchQuery.toLocaleLowerCase(intlLocale(displayLocale))))
     ).forEach(game => {
-      const letter = game.name.charAt(0).toUpperCase();
+      const letter = game.name.charAt(0).toLocaleUpperCase(intlLocale(displayLocale));
       if (!groups[letter]) groups[letter] = [];
       groups[letter].push(game);
     });
     return Object.keys(groups).sort().reduce((acc, key) => {
-      acc[key] = groups[key].sort((a, b) => a.name.localeCompare(b.name));
+      acc[key] = groups[key].sort((a, b) => a.name.localeCompare(b.name, intlLocale(displayLocale)));
       return acc;
     }, {} as { [key: string]: Game[] });
-  }, [selectedCategory, searchQuery]);
+  }, [selectedCategory, searchQuery, displayLocale, GAMES]);
 
   return {
     deviceId, locale, setLocale, t, supportedLocales, getLocaleLabel,

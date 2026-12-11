@@ -1,4 +1,4 @@
-import { SourceLabel } from '../original/SourceLabel';
+import { LocalizedNumber } from '../i18n/LocalizedNumber';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import React from 'react';
 import { useMoneyPolicy } from '../hooks/useMoneyPolicy';
@@ -11,7 +11,7 @@ export function MoneyPolicyNotice() {
       <p>{policy.rechargeMode === 'sandbox'
         ? (localizeStatic("Local sandbox only — no real money is charged.", "اختبار محلي فقط — لا يتم خصم أموال حقيقية."))
         : (localizeStatic("Real recharge is not available.", "الشحن الحقيقي غير متاح حالياً."))}</p>
-      <p><bdi><SourceLabel text={"1 USD ="} />{policy.coinsPerUsd}</bdi> {localizeStatic("coins before channel fees.", "عملة قبل رسوم القناة.")}</p>
+      <p><bdi>1 USD = <LocalizedNumber value={policy.coinsPerUsd} /></bdi> {localizeStatic("coins before channel fees.", "عملة قبل رسوم القناة.")}</p>
       <p>{localizeStatic("Channel fees reduce received coins; the final amount is rounded down.", "تُخصم رسوم القناة من العملات المستلمة، ثم يُقرب الرصيد لأسفل.")}</p>
     </> : (localizeStatic("Loading exchange policy…", "جارٍ تحميل أسعار التحويل…"))}
   </aside>;

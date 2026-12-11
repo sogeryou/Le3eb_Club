@@ -1,3 +1,4 @@
+import { LocalizedNumber } from '../../i18n/LocalizedNumber';
 import { SourceLabel } from '../SourceLabel';
 
 
@@ -65,7 +66,7 @@ export function AllReviewsPage() {
                   <div className="relative z-10 flex flex-col gap-3">
                     <div className="flex items-baseline">
                       <span className="text-7xl font-bold text-white tracking-tighter">
-                        {selectedEPal.rating.toFixed(1)}
+                        {<LocalizedNumber value={selectedEPal.rating} options={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} />}
                       </span>
                     </div>
                     <div className="flex gap-1.5 px-0.5">
@@ -76,7 +77,7 @@ export function AllReviewsPage() {
                   </div>
                   <div className="relative z-10 text-end">
                     <div className="text-white/30 text-lg font-medium tracking-tight">
-                      {selectedEPal.orderCount.toLocaleString()} <SourceLabel text={"reviews"} /></div>
+                      <LocalizedNumber value={selectedEPal.orderCount} /> <SourceLabel text={"reviews"} /></div>
                   </div>
                 </GlassCard>
 
@@ -143,9 +144,9 @@ export function AllReviewsPage() {
                   {reviewSortOrder !== 'DEFAULT' && (
                     <div className="px-3 py-1 rounded-lg bg-purple-500/10 border border-purple-500/20">
                       <span className="text-[10px] font-bold text-purple-400">
-                        {reviewSortOrder === 'NEWEST' ? 'Newest' :
-                         reviewSortOrder === 'OLDEST' ? 'Oldest' :
-                         reviewSortOrder === 'RATING_HIGH' ? 'Highest Rating' : 'Lowest Rating'}
+                        {reviewSortOrder === 'NEWEST' ? <SourceLabel text={"Newest"} /> :
+                         reviewSortOrder === 'OLDEST' ? <SourceLabel text={"Oldest"} /> :
+                         reviewSortOrder === 'RATING_HIGH' ? <SourceLabel text={"Highest Rating"} /> : <SourceLabel text={"Lowest Rating"} />}
                       </span>
                     </div>
                   )}

@@ -1,3 +1,5 @@
+import { intlLocale } from '../i18n/format';
+import { useI18n } from '../i18n/I18nProvider';
 import type { Locale } from '../i18n/locale';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { ApplyPlayerPage } from './pages/ApplyPlayerPage';
@@ -55,7 +57,7 @@ import { AddPlaylinkView, ManagePlaylinksView } from './PlaylinkViews';
 import { WalletView } from './WalletView';
 import { EPalCard, LegendEPalCard } from './companionCards';
 import { LANGUAGES_DATA } from './languages';
-import { formatChatMessageTime } from './presentationChatTime';
+import { formatChatMessageTime } from '../lib/chatTime';
 import { CoinIcon, GlassCard, NavButton, ProfileLoadState, SettingsSubPage } from './presentationPrimitives';
 // Presentation extracted from supplied src/App.tsx. Original layout, not original business state.
 
@@ -69,6 +71,7 @@ const SETTINGS_LANGUAGES: readonly { locale: Locale; label: string }[] = [
 ];
 
 export default function OriginalPresentation() {
+ const { locale: displayLocale } = useI18n();
   const localizeStatic = useSourceCopy();
   const model = usePresentationModel();
   const {
@@ -309,8 +312,8 @@ return (
                     setFullSearchQuery(query);
                     if (query.trim()) {
                       const results = EPALS.filter(epal =>
-                        epal.id.toLowerCase().includes(query.toLowerCase()) ||
-                        epal.name.toLowerCase().includes(query.toLowerCase())
+                        epal.id.toLowerCase().includes(query.toLocaleLowerCase(intlLocale(displayLocale))) ||
+                        epal.name.toLocaleLowerCase(intlLocale(displayLocale)).includes(query.toLocaleLowerCase(intlLocale(displayLocale)))
                       );
                       setFullSearchResults(results);
                     } else {
@@ -364,7 +367,7 @@ return (
                               {session ? (
                                 <div className="flex items-center justify-between gap-2 mt-0.5">
                                   <p className="text-[11px] text-gray-500 truncate flex-1">{session.lastMessage}</p>
-                                  <span className="text-[9px] text-gray-700 shrink-0">{formatChatMessageTime(session.lastTimestamp)}</span>
+                                  <span className="text-[9px] text-gray-700 shrink-0">{formatChatMessageTime(session.lastTimestamp, undefined, intlLocale(displayLocale))}</span>
                                 </div>
                               ) : (
                                 <div className="flex items-center gap-2 mt-0.5">
@@ -525,7 +528,7 @@ return (
                               : 'bg-white/5 border-white/10 text-gray-400 hover:bg-white/10'
                           }`}
                         >
-                          <span className="font-bold">{option}</span>
+                          <span className="font-bold"><SourceLabel text={option} /></span>
                           {((showApplySelectionModal.type === 'RANK' && playerApplicationData.rank === option) ||
                             (showApplySelectionModal.type === 'MAIN' && playerApplicationData.mainPosition === option) ||
                             (showApplySelectionModal.type === 'SERVER' && playerApplicationData.server === option) ||
@@ -573,7 +576,7 @@ return (
                           : 'bg-white/5 border-white/10 text-gray-400 hover:bg-white/10'
                       }`}
                     >
-                      <span className="font-bold text-lg">{cat}</span>
+                      <span className="font-bold text-lg"><SourceLabel text={cat} /></span>
                       <ChevronRight className="w-5 h-5 text-gray-600 group-hover:translate-x-1 transition-transform" />
                     </button>
                   ))}
@@ -668,7 +671,7 @@ return (
                           : 'bg-white/5 border-white/10 text-gray-400 hover:bg-white/10'
                       }`}
                     >
-                      <span className="font-bold">{label}</span>
+                      <span className="font-bold"><SourceLabel text={label} /></span>
                       {appLocale === lang && <CheckCircle2 className="w-5 h-5 text-purple-400" />}
                     </button>
                   ))}
@@ -710,7 +713,7 @@ return (
                     { key: 'post', label: 'Post Messages' }
                   ].map(({ key, label }) => (
                     <div key={key} className="w-full flex items-center justify-between p-6 bg-white/[0.02] border border-white/5 rounded-3xl">
-                      <span className="font-bold text-gray-300">{label}</span>
+                      <span className="font-bold text-gray-300"><SourceLabel text={label} /></span>
                       <button
                         onClick={unavailable}
                         className={`w-10 h-5 rounded-full relative transition-colors ${notificationSettings[key as keyof typeof notificationSettings] ? 'bg-purple-600' : 'bg-white/10'}`}
@@ -1013,7 +1016,7 @@ return (
                         }`}
                       >
                         <span className={`text-sm font-bold ${reviewSortOrder === sort.id ? 'text-purple-400' : 'text-gray-300'}`}>
-                          {sort.label}
+                          <SourceLabel text={sort.label} />
                         </span>
                         {reviewSortOrder === sort.id && <CheckCircle2 className="w-4 h-4 text-purple-400" />}
                       </button>
@@ -1064,7 +1067,7 @@ return (
 
         {/* Gift Panel */}
         <AnimatePresence>
-          {showGiftPanel && <motion.div key="gift-unavailable" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="fixed inset-0 z-[200] bg-black/80 backdrop-blur-md flex items-end"><div className="w-full p-8 rounded-t-[32px] bg-[#1a0b2e] border-t border-white/10 space-y-4"><button aria-label={localizeStatic("Close gifts")} onClick={()=>setShowGiftPanel(false)}><X/></button><h2 className="text-xl font-bold">{selectedLanguage==='Arabic'?'الهدايا':'Gifts'}</h2><p className="text-gray-400">{selectedLanguage==='Arabic'?'إرسال الهدايا غير متاح بعد.':'Gifting is not available yet.'}</p></div></motion.div>}
+          {showGiftPanel && <motion.div key="gift-unavailable" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="fixed inset-0 z-[200] bg-black/80 backdrop-blur-md flex items-end"><div className="w-full p-8 rounded-t-[32px] bg-[#1a0b2e] border-t border-white/10 space-y-4"><button aria-label={localizeStatic("Close gifts")} onClick={()=>setShowGiftPanel(false)}><X/></button><h2 className="text-xl font-bold">{localizeStatic('Gifts', 'الهدايا')}</h2><p className="text-gray-400">{localizeStatic('Gifting is not available yet.', 'إرسال الهدايا غير متاح بعد.')}</p></div></motion.div>}
         </AnimatePresence>
 
         {/* Game Selector Modal */}
@@ -1211,7 +1214,7 @@ return (
                             : 'bg-white/5 border-white/10 text-gray-400'
                         }`}
                       >
-                        {s === 'ALL' ? 'All' : 'Online Only'}
+                        {s === 'ALL' ? <SourceLabel text={"All"} /> : <SourceLabel text={"Online Only"} />}
                       </button>
                     ))}
                   </div>
@@ -1231,7 +1234,7 @@ return (
                             : 'bg-white/5 border-white/10 text-gray-400'
                         }`}
                       >
-                        {g === 'ALL' ? 'All' : g}
+                        <SourceLabel text={g === 'ALL' ? 'All' : g} />
                       </button>
                     ))}
                   </div>
@@ -1273,7 +1276,7 @@ return (
                             onClick={() => setShowServerSelectorModal(true)}
                             className="w-full flex items-center justify-between px-6 py-4 bg-white/5 border border-white/10 rounded-2xl text-sm font-bold text-white transition-all hover:bg-white/10"
                           >
-                            <span>{epalFilters.server === 'ALL' ? 'All Servers' : epalFilters.server}</span>
+                            <span>{epalFilters.server === 'ALL' ? <SourceLabel text={"All Servers"} /> : epalFilters.server}</span>
                             <ChevronRight className="w-4 h-4 text-gray-500" />
                           </button>
                         </div>
@@ -1286,7 +1289,7 @@ return (
                             onClick={() => setShowPlatformSelectorModal(true)}
                             className="w-full flex items-center justify-between px-6 py-4 bg-white/5 border border-white/10 rounded-2xl text-sm font-bold text-white transition-all hover:bg-white/10"
                           >
-                            <span>{epalFilters.platform === 'ALL' ? 'All Platforms' : epalFilters.platform}</span>
+                            <span>{epalFilters.platform === 'ALL' ? <SourceLabel text={"All Platforms"} /> : epalFilters.platform}</span>
                             <ChevronRight className="w-4 h-4 text-gray-500" />
                           </button>
                         </div>
@@ -1299,7 +1302,7 @@ return (
                             onClick={() => setShowRankSelectorModal(true)}
                             className="w-full flex items-center justify-between px-6 py-4 bg-white/5 border border-white/10 rounded-2xl text-sm font-bold text-white transition-all hover:bg-white/10"
                           >
-                            <span>{epalFilters.rank === 'ALL' ? 'All Ranks' : epalFilters.rank}</span>
+                            <span>{epalFilters.rank === 'ALL' ? <SourceLabel text={"All Ranks"} /> : epalFilters.rank}</span>
                             <ChevronRight className="w-4 h-4 text-gray-500" />
                           </button>
                         </div>
@@ -1381,7 +1384,7 @@ return (
                     const sortedRanks = ranks.sort((a, b) => {
                       const aIndex = RANK_ORDER.findIndex(r => String(a).includes(r));
                       const bIndex = RANK_ORDER.findIndex(r => String(b).includes(r));
-                      if (aIndex === -1 && bIndex === -1) return String(a).localeCompare(String(b));
+                      if (aIndex === -1 && bIndex === -1) return String(a).localeCompare(String(b), intlLocale(displayLocale));
                       if (aIndex === -1) return 1;
                       if (bIndex === -1) return -1;
                       return aIndex - bIndex;

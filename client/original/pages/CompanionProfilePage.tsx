@@ -1,3 +1,4 @@
+import { LocalizedNumber } from '../../i18n/LocalizedNumber';
 import { useSourceCopy } from '../../i18n/sourceCopy';
 
 
@@ -265,7 +266,7 @@ export function CompanionProfilePage() {
                       className={`relative flex min-h-11 min-w-11 flex-col items-center justify-center gap-1.5 transition-all duration-300 ${profileTab === tab.id ? 'text-purple-400' : 'text-gray-500 hover:text-gray-300'}`}
                     >
                       <tab.icon className={`w-5 h-5 ${profileTab === tab.id ? 'fill-current' : ''}`} />
-                      <span className="text-[10px] font-bold uppercase tracking-widest">{tab.label}</span>
+                      <span className="text-[10px] font-bold uppercase tracking-widest"><SourceLabel text={tab.label} /></span>
                       {profileTab === tab.id && (
                         <motion.div
                           layoutId="activeTab"
@@ -315,7 +316,7 @@ export function CompanionProfilePage() {
                                       <div className="flex items-center gap-4">
                                         <div className="flex items-center gap-1">
                                           <Star className="w-4 h-4 text-yellow-500 fill-current" />
-                                          <span className="text-sm font-bold">{service.rating.toFixed(1)}</span>
+                                          <span className="text-sm font-bold">{<LocalizedNumber value={service.rating} options={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} />}</span>
                                         </div>
                                         <div className="flex items-center gap-1">
                                           <CheckCircle2 className="w-4 h-4 text-purple-400" />
@@ -423,7 +424,7 @@ export function CompanionProfilePage() {
                                       >
                                         <span className="text-sm font-bold">{v.name}</span>
                                         <span className="text-white font-bold flex items-center gap-1">
-                                          {v.price} <CoinIcon />
+                                          {<LocalizedNumber value={v.price} />} <CoinIcon />
                                           <span className="text-[10px] text-gray-500 uppercase">/ {v.unit}</span>
                                         </span>
                                       </button>
@@ -440,7 +441,7 @@ export function CompanionProfilePage() {
                                     <div className="flex items-center gap-2">
                                       <div className="flex items-center gap-1 bg-purple-500/20 px-2 py-0.5 rounded-lg border border-purple-500/30">
                                         <Star className="w-3 h-3 text-yellow-500 fill-current" />
-                                        <span className="text-sm font-bold text-purple-400">{selectedEPal.rating.toFixed(1)}</span>
+                                        <span className="text-sm font-bold text-purple-400">{<LocalizedNumber value={selectedEPal.rating} options={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} />}</span>
                                       </div>
                                       <span className="text-xs text-gray-500 font-bold">{selectedEPal.orderCount} <SourceLabel text={"Ratings"} /></span>
                                     </div>

@@ -1,3 +1,4 @@
+import { intlLocale } from '../../i18n/format';
 import { useState } from 'react';
 import { latestBirthDate } from '@shared/registration';
 import type { WelcomeCopy } from './welcomeCopy';
@@ -31,7 +32,7 @@ export function BirthDatePicker({ copy, language, value, onClose, onConfirm }: {
         </select></label>
         <label>{copy.month}<select value={month} onChange={event => choose(year, Number(event.target.value), day)}>
           {numberRange(months).map(item => <option key={item} value={item}>
-            {new Intl.DateTimeFormat(language, { month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, item - 1, 1)))}
+            {new Intl.DateTimeFormat(intlLocale(language), { month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, item - 1, 1)))}
           </option>)}
         </select></label>
         <label>{copy.year}<select value={year} onChange={event => choose(Number(event.target.value), month, day)}>

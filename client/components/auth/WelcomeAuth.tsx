@@ -1,3 +1,4 @@
+import { intlLocale } from '../../i18n/format';
 import { profileCountries } from '@shared/personalProfile';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, ChevronDown, Gamepad2, Plus } from 'lucide-react';
@@ -151,9 +152,9 @@ export function WelcomeAuth() {
     move(screen === 'email' ? 'welcome' : 'email');
   };
   const countries = profileCountries;
-  const countryNames = new Intl.DisplayNames([language], { type: 'region' });
+  const countryNames = new Intl.DisplayNames([intlLocale(language)], { type: 'region' });
   const resendSeconds = cooldown.email === email ? seconds : 0;
-  const displayDate = birthDate && new Intl.DateTimeFormat(language, {
+  const displayDate = birthDate && new Intl.DateTimeFormat(intlLocale(language), {
     year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC',
   }).format(new Date(birthDate + 'T00:00:00Z'));
 

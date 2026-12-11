@@ -127,13 +127,15 @@ export class InMemoryAuthRateLimiter implements AuthRateLimiter {
 }
 
 export class ConsoleMailSender implements MailSender {
-  async sendEmailCode(input: { to: string; code: string; purpose: EmailCodePurpose; expiresInSec: number }) {
+  async sendEmailCode(input: Parameters<MailSender['sendEmailCode']>[0]) {
     logger.info(
       {
         to: input.to,
         purpose: input.purpose,
         code: input.code,
         expiresInSec: input.expiresInSec,
+        locale: input.locale,
+        subject: verificationEmail(input).subject,
       },
       'auth_email_code'
     );

@@ -1,3 +1,5 @@
+import { intlLocale } from '../i18n/format';
+import { useI18n } from '../i18n/I18nProvider';
 import { SourceLabel } from './SourceLabel';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -100,6 +102,7 @@ function buildRatings(orders: BusinessOrder[], reviews: BusinessReview[], gameNa
 }
 
 export const IncomeReview = ({ onBack }: { onBack: () => void }) => {
+ const { locale: displayLocale } = useI18n();
   const localizeStatic = useSourceCopy();
   const [timeDimension, setTimeDimension] = useState<'DAY' | 'WEEK' | 'MONTH' | 'ALL'>('WEEK');
   const [expandedService, setExpandedService] = useState<string | null>(null);
@@ -163,7 +166,7 @@ export const IncomeReview = ({ onBack }: { onBack: () => void }) => {
                   <div className="space-y-1">
                     <p className="text-[10px] font-black text-purple-300 uppercase tracking-widest mb-1 opacity-60"><SourceLabel text={"Total Income"} /></p>
                     <div className="flex items-center gap-2">
-                      <span className="text-4xl font-black text-white leading-none">{currentTotal?.toLocaleString() ?? '—'}</span>
+                      <span className="text-4xl font-black text-white leading-none">{currentTotal?.toLocaleString(intlLocale(displayLocale)) ?? '—'}</span>
                       <div className="flex items-center justify-center -mb-0.5">
                         <Gem className="w-5 h-5" />
                       </div>
@@ -185,7 +188,7 @@ export const IncomeReview = ({ onBack }: { onBack: () => void }) => {
                   <div>
                     <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Service"} /></p>
                     <div className="flex items-center gap-1.5 mt-0.5">
-                      <p className="text-xl font-black text-white">{currentTotal?.toLocaleString() ?? '—'}</p>
+                      <p className="text-xl font-black text-white">{currentTotal?.toLocaleString(intlLocale(displayLocale)) ?? '—'}</p>
                       <Gem className="w-4 h-4" />
                     </div>
                   </div>
@@ -215,7 +218,7 @@ export const IncomeReview = ({ onBack }: { onBack: () => void }) => {
         <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text={"Service Breakdown"} /></p>
 
         <div className="space-y-3">
-          {serviceBreakdown.length === 0 && <p className="px-2 py-4 text-sm text-gray-400">{data.ledger ? 'No income records for this period.' : '—'}</p>}
+          {serviceBreakdown.length === 0 && <p className="px-2 py-4 text-sm text-gray-400">{data.ledger ? <SourceLabel text={"No income records for this period."} /> : '—'}</p>}
           {serviceBreakdown.map((service, idx) => {
             const isExpanded = expandedService === service.name;
             const value = service.amount;
@@ -233,7 +236,7 @@ export const IncomeReview = ({ onBack }: { onBack: () => void }) => {
                     <div>
                       <p className="text-sm font-black text-white">{service.name}</p>
                       <p className="text-[10px] text-gray-500 font-bold uppercase tracking-wider">
-                        {timeDimension === 'DAY' ? 'Today' : timeDimension === 'WEEK' ? 'This Week' : timeDimension === 'MONTH' ? 'This Month' : 'All Time'}
+                        {timeDimension === 'DAY' ? <SourceLabel text={"Today"} /> : timeDimension === 'WEEK' ? <SourceLabel text={"This Week"} /> : timeDimension === 'MONTH' ? <SourceLabel text={"This Month"} /> : <SourceLabel text={"All Time"} />}
                       </p>
                     </div>
                   </div>
@@ -291,6 +294,7 @@ export const IncomeReview = ({ onBack }: { onBack: () => void }) => {
 };
 
 export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onNavigate: (view: View, data?: { orderId: string }) => void }) => {
+ const { locale: displayLocale } = useI18n();
   const localizeStatic = useSourceCopy();
   const { myCompanion } = useApp();
   const data = usePlayerInsights('reviews');
@@ -375,8 +379,8 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
             <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
           </button>
           <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2 whitespace-nowrap">
-            {customerListView ? 'Served Customers' :
-             selectedServiceRating ? selectedServiceRating.name : 'Customer Review'}
+            {customerListView ? <SourceLabel text={"Served Customers"} /> :
+             selectedServiceRating ? selectedServiceRating.name : <SourceLabel text={"Customer Review"} />}
           </h1>
 
           <div className="flex items-center gap-2 relative z-10">
@@ -463,7 +467,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                               timeDimension === d ? 'bg-purple-600 text-white' : 'text-gray-500 hover:bg-white/5'
                             }`}
                           >
-                            {d === 'DAY' ? 'Today' : d === 'WEEK' ? 'Week' : d === 'MONTH' ? 'Month' : 'All'}
+                            {d === 'DAY' ? <SourceLabel text={"Today"} /> : d === 'WEEK' ? <SourceLabel text={"Week"} /> : d === 'MONTH' ? <SourceLabel text={"Month"} /> : <SourceLabel text={"All"} />}
                           </button>
                         ))}
                       </motion.div>
@@ -493,7 +497,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                     >
                       <Filter className="w-4 h-4" />
                       <span className="text-[10px] font-black uppercase tracking-widest">
-                        {timeDimension === 'DAY' ? 'Today' : timeDimension === 'WEEK' ? 'Week' : timeDimension === 'MONTH' ? 'Month' : 'All'}
+                        {timeDimension === 'DAY' ? <SourceLabel text={"Today"} /> : timeDimension === 'WEEK' ? <SourceLabel text={"Week"} /> : timeDimension === 'MONTH' ? <SourceLabel text={"Month"} /> : <SourceLabel text={"All"} />}
                       </span>
                     </button>
                     <AnimatePresence>
@@ -523,7 +527,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                                   timeDimension === d ? 'bg-purple-600 text-white' : 'text-gray-500 hover:bg-white/5'
                                 }`}
                               >
-                                {d === 'DAY' ? 'Today' : d === 'WEEK' ? 'Week' : d === 'MONTH' ? 'Month' : 'All'}
+                                {d === 'DAY' ? <SourceLabel text={"Today"} /> : d === 'WEEK' ? <SourceLabel text={"Week"} /> : d === 'MONTH' ? <SourceLabel text={"Month"} /> : <SourceLabel text={"All"} />}
                               </button>
                             ))}
                           </motion.div>
@@ -544,7 +548,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                       }}
                       className="min-w-0 px-2 py-5 flex flex-col items-center justify-center text-center space-y-2 border-white/[0.06] hover:border-purple-500/30 bg-gradient-to-b from-white/[0.02] to-transparent"
                     >
-                      <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">{type}</p>
+                      <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={type} /></p>
                       <p className={`text-2xl font-black ${type === 'TOTAL' ? 'text-white' : type === 'OLD' ? 'text-blue-400' : 'text-green-400'}`}>
                         {data.ready ? customerStats[type.toLowerCase() as keyof typeof customerStats] : '—'}
                       </p>
@@ -592,7 +596,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                     >
                       <ArrowUpDown className="w-3.5 h-3.5 group-hover:rotate-180 transition-transform duration-500" />
                       <span className="text-[10px] font-black uppercase tracking-widest">
-                        {customerSortField === 'lastServed' ? 'Time' : customerSortField === 'orders' ? 'Orders' : 'Spend'}
+                        {customerSortField === 'lastServed' ? <SourceLabel text={"Time"} /> : customerSortField === 'orders' ? <SourceLabel text={"Orders"} /> : <SourceLabel text={"Spend"} />}
                       </span>
                       <ChevronDown className={`w-3 h-3 transition-transform duration-300 ${showCustomerSort ? 'rotate-180' : ''}`} />
                     </button>
@@ -632,7 +636,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                                   customerSortField === option.field ? 'bg-purple-600/20 text-purple-400' : 'text-gray-500 hover:bg-white/5'
                                 }`}
                               >
-                                <span>{option.label}</span>
+                                <span><SourceLabel text={option.label} /></span>
                                 {customerSortField === option.field && (
                                   customerSortOrder === 'desc' ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />
                                 )}
@@ -645,7 +649,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                   </div>
                 </div>
 
-                {sortedCustomers.length === 0 && <p className="px-2 py-4 text-sm text-gray-400">{data.ready ? 'No customers yet.' : '—'}</p>}
+                {sortedCustomers.length === 0 && <p className="px-2 py-4 text-sm text-gray-400">{data.ready ? <SourceLabel text={"No customers yet."} /> : '—'}</p>}
                 {sortedCustomers.map(customer => (
                   <GlassCard
                     key={customer.id}
@@ -667,7 +671,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                                 <span className="text-[8px] text-gray-500 font-bold uppercase tracking-tighter"><SourceLabel text={"Orders"} /></span>
                              </div>
                              <div className="bg-white/[0.04] px-2 py-0.5 rounded border border-white/[0.06] flex items-center gap-1">
-                                <span className="text-[10px] font-black text-yellow-500">{customer.totalSpend.toLocaleString()}</span>
+                                <span className="text-[10px] font-black text-yellow-500">{customer.totalSpend.toLocaleString(intlLocale(displayLocale))}</span>
                                 <CoinIcon className="w-2 h-2" />
                              </div>
                           </div>
@@ -698,7 +702,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                     customerListView === type ? 'bg-purple-600 text-white shadow-lg shadow-purple-600/20' : 'text-gray-500 hover:text-white'
                   }`}
                 >
-                  {type}
+                  <SourceLabel text={type} />
                 </button>
               ))}
             </div>
@@ -735,7 +739,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                             <span className="text-[8px] text-gray-500 font-bold uppercase tracking-tighter"><SourceLabel text={"Orders"} /></span>
                          </div>
                          <div className="bg-white/[0.04] px-2 py-0.5 rounded border border-white/[0.06] flex items-center gap-1">
-                            <span className="text-[10px] font-black text-yellow-500">{customer.totalSpend.toLocaleString()}</span>
+                            <span className="text-[10px] font-black text-yellow-500">{customer.totalSpend.toLocaleString(intlLocale(displayLocale))}</span>
                             <CoinIcon className="w-2 h-2" />
                          </div>
                       </div>
@@ -782,7 +786,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
               </div>
               <div className="relative z-10 text-right">
                 <div className="text-white/30 text-lg font-medium tracking-tight">
-                  {selectedServiceRating.count.toLocaleString()} <SourceLabel text={"reviews"} /></div>
+                  {selectedServiceRating.count.toLocaleString(intlLocale(displayLocale))} <SourceLabel text={"reviews"} /></div>
               </div>
             </GlassCard>
 
@@ -850,9 +854,9 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                 {reviewSortOrder !== 'DEFAULT' && (
                   <div className="px-3 py-1 rounded-lg bg-purple-500/10 border border-purple-500/20">
                     <span className="text-[10px] font-bold text-purple-400">
-                      {reviewSortOrder === 'NEWEST' ? 'Newest' :
-                       reviewSortOrder === 'OLDEST' ? 'Oldest' :
-                       reviewSortOrder === 'RATING_HIGH' ? 'Highest Rating' : 'Lowest Rating'}
+                      {reviewSortOrder === 'NEWEST' ? <SourceLabel text={"Newest"} /> :
+                       reviewSortOrder === 'OLDEST' ? <SourceLabel text={"Oldest"} /> :
+                       reviewSortOrder === 'RATING_HIGH' ? <SourceLabel text={"Highest Rating"} /> : <SourceLabel text={"Lowest Rating"} />}
                     </span>
                   </div>
                 )}
@@ -907,7 +911,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                             </div>
                           </div>
                           <span className="text-[10px] font-bold text-gray-600 uppercase tracking-widest">
-                            {new Date(review.timestamp).toLocaleDateString()}
+                            {new Date(review.timestamp).toLocaleDateString(intlLocale(displayLocale))}
                           </span>
                         </div>
                         <p className="text-sm text-gray-300 leading-relaxed font-medium">{review.content}</p>
@@ -975,7 +979,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                                 reviewSortOrder === sort.id ? 'bg-purple-600/20 border-purple-500/50 text-purple-400' : 'bg-white/[0.04] border-white/[0.07] text-gray-400'
                               }`}
                             >
-                              {sort.label}
+                              <SourceLabel text={sort.label} />
                             </button>
                           ))}
                         </div>

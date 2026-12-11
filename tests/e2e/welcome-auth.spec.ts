@@ -249,7 +249,7 @@ test('Arabic profile leaves room for the long region label on a narrow phone', a
 test('Google button follows the selected language instead of the browser language', async ({ browser }) => {
   const app = await isolatedApp({ seeded: false, client: true });
   try {
-    for (const [language, login] of [['ar', 'تسجيل الدخول'], ['en', 'Log in']] as const) {
+    for (const [language, login] of [['ar', 'تسجيل الدخول'], ['en', 'Log in'], ['tr', 'Giriş yap']] as const) {
       const page = await browser.newPage({ locale: 'zh-CN' });
       try {
         await page.addInitScript(value => localStorage.setItem('le3eb_locale', value), language);

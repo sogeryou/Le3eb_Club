@@ -108,7 +108,7 @@ export const ReportModal = ({ isOpen, onClose, targetName, context = 'USER', onS
                   <Flag className="w-6 h-6" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-black text-white">{context === 'USER' ? 'Report User' : 'Report Post'}</h3>
+                  <h3 className="text-lg font-black text-white">{context === 'USER' ? <SourceLabel text={"Report User"} /> : <SourceLabel text={"Report Post"} />}</h3>
                 </div>
               </div>
               <button
@@ -131,7 +131,7 @@ export const ReportModal = ({ isOpen, onClose, targetName, context = 'USER', onS
                         className="w-full p-4 flex items-center justify-between bg-white/5 border border-white/5 rounded-2xl hover:bg-white/10 hover:border-white/10 transition-all active:scale-[0.98] group"
                       >
                         <span className="text-sm font-bold text-white group-hover:text-purple-400 transition-colors">
-                          {REPORT_TYPE_LABELS[type]}
+                          <SourceLabel text={REPORT_TYPE_LABELS[type]} />
                         </span>
                         <ChevronRight className="w-4 h-4 text-gray-600 group-hover:text-purple-400 transition-all" />
                       </button>

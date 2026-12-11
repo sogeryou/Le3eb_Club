@@ -122,7 +122,7 @@ export function PlayerServiceFormPage() {
                         serviceForm.promotion.type !== 'NONE' ? 'text-purple-400' : 'text-gray-600'
                       }`}
                     >
-                      {serviceForm.promotion.type !== 'NONE' ? 'Remove' : 'Add'}
+                      {serviceForm.promotion.type !== 'NONE' ? <SourceLabel text={"Remove"} /> : <SourceLabel text={"Add"} />}
                     </button>
                   </div>
 
@@ -146,7 +146,7 @@ export function PlayerServiceFormPage() {
                                 serviceForm.promotion.type === type.id ? 'bg-purple-600/20 border-purple-500/50 text-white' : 'bg-white/5 border-white/10 text-gray-500'
                               }`}
                             >
-                              <p className="text-xs font-bold">{type.label}</p>
+                              <p className="text-xs font-bold"><SourceLabel text={type.label} /></p>
                             </button>
                           ))}
                         </div>
@@ -154,7 +154,7 @@ export function PlayerServiceFormPage() {
 
                       <div className="space-y-3">
                         <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
-                          {serviceForm.promotion.type === 'BUY_X_GET_Y' ? 'Promotion Details' : 'Discount Value (1-20%)'}
+                          {serviceForm.promotion.type === 'BUY_X_GET_Y' ? <SourceLabel text={"Promotion Details"} /> : <SourceLabel text={"Discount Value (1-20%)"} />}
                         </p>
                         {serviceForm.promotion.type === 'BUY_X_GET_Y' ? (
                           <div className="flex items-center gap-4">

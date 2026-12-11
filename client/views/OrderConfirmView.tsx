@@ -1,3 +1,4 @@
+import { LocalizedNumber } from '../i18n/LocalizedNumber';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { localizeServiceUnit } from '../i18n/serviceUnit';
 import { ApiResponseError } from '@shared/apiClient';
@@ -229,7 +230,7 @@ const {
                     >
                       <Minus className="w-4 h-4" />
                     </button>
-                    <span className="text-lg font-bold w-4 text-center">{orderQuantity}</span>
+                    <span className="text-lg font-bold w-4 text-center">{<LocalizedNumber value={orderQuantity} />}</span>
                     <button 
                       aria-label={localizeStatic("Increase quantity", "زيادة الكمية")}
                       onClick={() => setOrderQuantity(orderQuantity + 1)}
@@ -406,7 +407,7 @@ const {
                                 <p className="font-bold">{coupon.name}</p>
                                 <p className="text-xs text-gray-500 flex items-center gap-1">
                                   {coupon.type === 'FIXED' ? <>{coupon.discount} <CoinIcon /> {localizeStatic("OFF", "خصم")}</> : (localizeStatic("{0}% OFF", "خصم {0}٪", {0: coupon.discount}))}
-                                  {coupon.minSpend && <> · {localizeStatic("Min spend", "الحد الأدنى للشراء")} {coupon.minSpend} <CoinIcon /></>}
+                                  {coupon.minSpend && <> · {localizeStatic("Min spend", "الحد الأدنى للشراء")} {<LocalizedNumber value={coupon.minSpend} />} <CoinIcon /></>}
                                 </p>
                               </div>
                               {selectedCoupon?.id === coupon.id && <CheckCircle2 className="w-5 h-5 text-purple-400" />}
@@ -468,7 +469,7 @@ const {
                               <p className="font-bold">{v.name}</p>
                               <p className="text-xs text-purple-400 font-bold uppercase tracking-tight">
                                 <span className="flex items-center gap-1">
-                                  {v.price} <CoinIcon /> / {localizeServiceUnit(v.unit, locale)}
+                                  {<LocalizedNumber value={v.price} />} <CoinIcon /> / {localizeServiceUnit(v.unit, locale)}
                                 </span>
                               </p>
                             </div>

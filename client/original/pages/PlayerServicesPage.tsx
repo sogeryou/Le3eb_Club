@@ -1,3 +1,4 @@
+import { LocalizedNumber } from '../../i18n/LocalizedNumber';
 import { useSourceCopy } from '../../i18n/sourceCopy';
 
 
@@ -95,7 +96,7 @@ export function PlayerServicesPage() {
                               serviceSort === sort.id ? 'bg-purple-600 text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'
                             }`}
                           >
-                            <span>{sort.label}</span>
+                            <span><SourceLabel text={sort.label} /></span>
                             <sort.icon className="w-3 h-3" />
                           </button>
                         ))}
@@ -171,7 +172,7 @@ export function PlayerServicesPage() {
                                   <div className="flex items-center justify-between">
                                     <div className="flex flex-col gap-1">
                                       <div className="flex items-center gap-1">
-                                        <span className="text-xl font-black text-white">{service.price}</span>
+                                        <span className="text-xl font-black text-white">{<LocalizedNumber value={service.price} />}</span>
                                         <CoinIcon className="w-3.5 h-3.5" />
                                         <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest ml-1">/ {service.unit}</span>
                                       </div>
@@ -279,12 +280,12 @@ export function PlayerServicesPage() {
                       </div>
                       <div className="text-center space-y-2">
                         <h3 className="text-xl font-bold text-white">
-                          {serviceToToggle.status === 'ONLINE' ? 'Take Down Service?' : 'List Service?'}
+                          {serviceToToggle.status === 'ONLINE' ? <SourceLabel text={"Take Down Service?"} /> : <SourceLabel text={"List Service?"} />}
                         </h3>
                         <p className="text-sm text-gray-400">
                           {serviceToToggle.status === 'ONLINE'
-                            ? 'This service will be hidden from the marketplace. You can list it again anytime.'
-                            : 'This service will be visible to all users in the marketplace.'}
+                            ? <SourceLabel text={"This service will be hidden from the marketplace. You can list it again anytime."} />
+                            : <SourceLabel text={"This service will be visible to all users in the marketplace."} />}
                         </p>
                       </div>
                       <div className="flex gap-3">

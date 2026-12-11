@@ -1,3 +1,6 @@
+import { LocalizedNumber } from '../../i18n/LocalizedNumber';
+import { intlLocale } from '../../i18n/format';
+import { useI18n } from '../../i18n/I18nProvider';
 import { useSourceCopy } from '../../i18n/sourceCopy';
 
 
@@ -32,6 +35,7 @@ import { CoinIcon, GlassCard } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
 
 export function ApplyPlayerPage() {
+ const { locale: displayLocale } = useI18n();
   const localizeStatic = useSourceCopy();
   const {
     myCompanion,
@@ -156,7 +160,7 @@ export function ApplyPlayerPage() {
                                 selectedApplyGameCategory === tab.id ? 'bg-purple-600 text-white shadow-[0_0_20px_rgba(168,85,247,0.3)]' : 'text-gray-500 hover:text-gray-300'
                               }`}
                             >
-                              {tab.label}
+                              <SourceLabel text={tab.label} />
                             </button>
                           ))}
                         </div>
@@ -166,21 +170,21 @@ export function ApplyPlayerPage() {
                             GAMES
                               .filter(game =>
                                 game.category === selectedApplyGameCategory &&
-                                game.name.toLowerCase().includes(applyGameSearchQuery.toLowerCase())
+                                game.name.toLocaleLowerCase(intlLocale(displayLocale)).includes(applyGameSearchQuery.toLocaleLowerCase(intlLocale(displayLocale)))
                               )
                               .reduce((acc, game) => {
-                                const firstLetter = game.name[0].toUpperCase();
+                                const firstLetter = game.name[0].toLocaleUpperCase(intlLocale(displayLocale));
                                 if (!acc[firstLetter]) acc[firstLetter] = [];
                                 acc[firstLetter].push(game);
                                 return acc;
                               }, {} as Record<string, Game[]>)
                           )
-                          .sort(([a], [b]) => a.localeCompare(b))
+                          .sort(([a], [b]) => a.localeCompare(b, intlLocale(displayLocale)))
                           .map(([letter, games]) => (
                             <div key={`apply-game-selector-letter-${letter}`} className="space-y-2">
                               <p className="text-[10px] font-black text-purple-400 uppercase tracking-widest px-2">{letter}</p>
                               <div className="space-y-1">
-                                {(games as Game[]).sort((a, b) => a.name.localeCompare(b.name)).map(game => (
+                                {(games as Game[]).sort((a, b) => a.name.localeCompare(b.name, intlLocale(displayLocale))).map(game => (
                                   <button
                                     key={`apply-game-selector-option-${game.id}`}
                                     onClick={() => {
@@ -507,7 +511,7 @@ export function ApplyPlayerPage() {
                                 <div className="space-y-1">
                                   <p className="text-white font-black text-sm uppercase tracking-tight">{service.serviceName}</p>
                                   <div className="flex items-center gap-1">
-                                    <span className="text-lg font-black text-white">{service.price}</span>
+                                    <span className="text-lg font-black text-white">{<LocalizedNumber value={service.price} />}</span>
                                     <CoinIcon className="w-3.5 h-3.5" />
                                     <span className="text-[10px] text-gray-500 font-bold uppercase tracking-widest ml-1">/ {service.unit}</span>
                                   </div>
