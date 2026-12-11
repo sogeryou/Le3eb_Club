@@ -1,6 +1,6 @@
+import { IdLabel } from '../components/IdLabel';
 import { intlLocale } from '../i18n/format';
 import { useI18n } from '../i18n/I18nProvider';
-import { SourceLabel } from './SourceLabel';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { localizeServiceUnit } from '../i18n/serviceUnit';
 import { useEffect, useRef, useState } from 'react';
@@ -211,7 +211,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
      <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-purple-600/20"><Gamepad2 className="size-6 text-purple-400" aria-hidden="true" /></div>
      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
       <h2 className="text-lg font-black"><bdi>{selected.gameName || selected.serviceName}</bdi></h2>
-      <p className="mt-1 text-[10px] text-gray-400"><bdi>{selected.id}</bdi></p>
+      <p className="mt-1 text-[10px] text-gray-400"><IdLabel value={selected.id} /></p>
      </div>
      {status(selected)}
     </div>
@@ -220,7 +220,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
      <div className="min-w-0 flex-1">
       <p className="text-xs text-gray-400">{peerRole}</p>
       {selected.peer?.username && <p className="laeeb-nickname truncate text-sm font-bold"><bdi>{selected.peer.username}</bdi></p>}
-      <p className="break-all text-[10px] text-gray-400"><SourceLabel text={"ID"} /><bdi>{selected.peer?.id ?? (buyerView ? selected.companionId : selected.userId)}</bdi></p>
+      <p className="break-all text-[10px] text-gray-400"><IdLabel value={selected.peer?.id ?? (buyerView ? selected.companionId : selected.userId)} /></p>
      </div>
      <button type="button" aria-label={localizeStatic("Chat", "محادثة")} onClick={()=>chat(selected)} className="grid size-11 shrink-0 place-items-center rounded-xl border border-purple-400/20 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 focus-visible:outline-2 focus-visible:outline-purple-400"><MessageCircle className="size-5" aria-hidden="true" /></button>
     </div>

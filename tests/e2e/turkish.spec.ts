@@ -47,8 +47,12 @@ test('Turkish seven-page walkthrough, locale switching and mocked Google entry',
     await shot('02-game');
     await page.getByRole('heading', { name: '[LOCAL] PUBG Player', exact: true }).first().click();
     await expect(page.getByRole('button', { name: 'Oyna', exact: true })).toBeVisible();
+    await expect(page.getByText('0 Takipçi', { exact: true })).toBeVisible();
+    await expect(page.locator('[data-id-label]').first()).toContainText('Kimlik: local_cp');
     await page.getByRole('button', { name: 'Hizmet', exact: true }).click();
     await expect(page.getByText('/ saat', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('0 Sipariş', { exact: true })).toBeVisible();
+    await expect(page.getByText('0 Değerlendirme', { exact: true })).toBeVisible();
     await shot('03-companion');
     await page.getByRole('button', { name: 'Sohbet', exact: true }).click();
     await page.getByRole('button', { name: 'Sohbet seçenekleri', exact: true }).click();
@@ -67,6 +71,7 @@ test('Turkish seven-page walkthrough, locale switching and mocked Google entry',
     await shot('05-wallet');
     await page.getByRole('button', { name: 'Geri', exact: true }).first().click();
     await page.getByRole('button', { name: 'Ayarlar', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Hizmet Şartları', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Dil', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Türkçe', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'العربية', exact: true }).click();
@@ -82,7 +87,7 @@ test('Turkish seven-page walkthrough, locale switching and mocked Google entry',
     await context.clearCookies();
     await page.evaluate(() => { localStorage.removeItem('business_workbench_token'); sessionStorage.clear(); });
     // New context avoids the authenticated init script when collecting login.
-    const loginContext = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'tr-TR' });
+    const loginContext = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'ar-SA' });
     await loginContext.route('https://accounts.google.com/**', route => route.fulfill({ contentType: 'application/javascript', body: `window.google={accounts:{id:{initialize(){},renderButton(host,options){host.dataset.googleLocale=options.locale;const button=document.createElement('button');button.textContent='Google ile devam et';button.type='button';host.append(button)}}}};` }));
     const login = await loginContext.newPage();
     login.setDefaultTimeout(15_000);

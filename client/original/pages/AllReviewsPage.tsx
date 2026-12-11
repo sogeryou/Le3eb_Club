@@ -1,3 +1,4 @@
+import { CountLabel } from '../../i18n/count';
 import { LocalizedNumber } from '../../i18n/LocalizedNumber';
 import { SourceLabel } from '../SourceLabel';
 
@@ -77,7 +78,7 @@ export function AllReviewsPage() {
                   </div>
                   <div className="relative z-10 text-end">
                     <div className="text-white/30 text-lg font-medium tracking-tight">
-                      <LocalizedNumber value={selectedEPal.orderCount} /> <SourceLabel text={"reviews"} /></div>
+                      <LocalizedNumber value={selectedEPal.orderCount} /> <CountLabel noun="reviews" /></div>
                   </div>
                 </GlassCard>
 

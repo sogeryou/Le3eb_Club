@@ -1,3 +1,4 @@
+import { IdLabel } from '../components/IdLabel';
 import { intlLocale } from '../i18n/format';
 import { useI18n } from '../i18n/I18nProvider';
 import type { Locale } from '../i18n/locale';
@@ -371,7 +372,7 @@ return (
                                 </div>
                               ) : (
                                 <div className="flex items-center gap-2 mt-0.5">
-                                  <span className="text-[10px] text-gray-500 font-mono"><SourceLabel text={"ID:"} />{epal.id}</span>
+                                  <span className="text-[10px] text-gray-500 font-mono"><IdLabel value={epal.id} /></span>
                                   <span className="text-gray-700 text-[10px]">•</span>
                                   <span className="text-[10px] text-purple-400 font-bold">{epal.game}</span>
                                 </div>

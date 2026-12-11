@@ -18,3 +18,9 @@ Remaining low-risk style suggestions from that first review include singular fol
 Claude re-reviewed `9506e52` and returned PASS with no blockers. Its two remaining non-blocking observations were then addressed: game names in playlink cards/modals also use `normal-case`, and the wallet capture waits for and asserts the complete Turkish exchange-rate sentence. Final independent review verdicts and CI links are recorded in PR #45.
 
 Antigravity did not provide a completed QA verdict: its provider reported `Individual quota reached` at 2026-12-11 01:51:16 UTC with `Resets in 124h16m13s` (approximately 2026-12-16 06:07 UTC, 14:07 Asia/Manila, if the provider countdown is accurate). The chat was subsequently closed and its dispatch failed. Orca did not report an automatic retry or a scheduled recovery time. Per coordinator direction, this named QA remains outstanding; no other model replaces it and this PR is not declared ready to merge.
+
+## Owner-requested locale follow-up
+
+The owner subsequently designated Claude to perform QA until Antigravity quota recovers. The current follow-up therefore requests Claude UI re-review and QA, without another Antigravity attempt or an additional replacement QA agent. The PR remains a draft under the owner's instruction.
+
+Active web locales are now en/ar/tr only, with saved-preference priority, English migration for obsolete preferences and browser-language fallback. The earlier singular count-label suggestion is resolved for all quantities and affected views; ID prefixes are separated from values in en/ar/tr through a shared bidi-safe label component. Turkish terms navigation is uniformly `Hizmet Şartları`, with content still owned by PR #40. The new unit/browser tests and refreshed screenshots document these changes; final same-SHA Claude and CI verdicts are recorded in the PR.

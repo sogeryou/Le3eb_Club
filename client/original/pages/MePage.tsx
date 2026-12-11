@@ -1,3 +1,6 @@
+import { IdLabel } from '../../components/IdLabel';
+import { CountLabel } from '../../i18n/count';
+import { LocalizedNumber } from '../../i18n/LocalizedNumber';
 import { useSourceCopy } from '../../i18n/sourceCopy';
 
 
@@ -74,7 +77,7 @@ export function MePage() {
                     <div className="mt-1 flex flex-wrap items-center gap-x-2">
                       <span className="max-w-full min-w-0 truncate rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-gray-300"
                         title={authUser?.id}>
-                        <SourceLabel text={"ID:"} /><bdi>{authUser?.id ?? '—'}</bdi>
+                        <IdLabel value={authUser?.id ?? '—'} />
                       </span>
                       <button type="button" onClick={() => setShowStatusModal(true)} aria-expanded={showStatusModal}
                         className="inline-flex min-h-11 min-w-11 shrink-0 items-center rounded-lg focus-visible:outline-2 focus-visible:outline-purple-400">
@@ -98,10 +101,10 @@ export function MePage() {
 
                 {isAuthenticated && <div className="flex flex-wrap gap-x-5 text-sm text-gray-300">
                   <button type="button" className="min-h-11" onClick={() => { setContactsTab('FOLLOWERS'); navigateTo('CONTACTS'); }}>
-                    <strong>{followersOfMe.size}</strong> {localizeStatic("Followers", "متابعون")}
+                    <strong><LocalizedNumber value={followersOfMe.size} /></strong> <CountLabel noun="Followers" arabic="متابعون" />
                   </button>
                   <button type="button" className="min-h-11" onClick={() => { setContactsTab('FOLLOWING'); navigateTo('CONTACTS'); }}>
-                    <strong>{followedEPals.size}</strong> {localizeStatic("Following", "يتابع")}
+                    <strong><LocalizedNumber value={followedEPals.size} /></strong> <CountLabel noun="Following" arabic="يتابع" />
                   </button>
                 </div>}
                 {/* Wallet Card */}

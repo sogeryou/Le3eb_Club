@@ -1,3 +1,5 @@
+import { IdLabel } from '../../components/IdLabel';
+import { CountLabel } from '../../i18n/count';
 import { localizeServiceUnit } from '../../i18n/serviceUnit';
 import { useI18n } from '../../i18n/I18nProvider';
 import { LocalizedNumber } from '../../i18n/LocalizedNumber';
@@ -207,7 +209,7 @@ export function CompanionProfilePage() {
                   <div className="space-y-2.5">
                     <div className="flex flex-col gap-1.5 pt-1">
                       <div className="flex items-center gap-1 text-[10px] text-gray-500 font-bold">
-                        <span className="bg-white/5 px-1.5 py-0.5 rounded border border-white/10 normal-case tracking-tight"><SourceLabel text={"ID:"} />{selectedEPal.id.slice(0, 8)}</span>
+                        <span className="bg-white/5 px-1.5 py-0.5 rounded border border-white/10 normal-case tracking-tight"><IdLabel value={selectedEPal.id.slice(0, 8)} /></span>
                         <button
                           onClick={() => copyToClipboard(selectedEPal.id)}
                           className="p-1 hover:bg-white/10 rounded-md transition-colors"
@@ -218,12 +220,12 @@ export function CompanionProfilePage() {
 
                       <div className="flex items-center gap-3 text-[10px] font-bold text-gray-500">
                         <div className="flex items-center gap-1">
-                          <span>{selectedEPal.followersCount ?? '—'}</span>
-                          <span className="font-medium opacity-60"><SourceLabel text={"Followers"} /></span>
+                          <span><LocalizedNumber value={selectedEPal.followersCount ?? '—'} /></span>{' '}
+                          <span className="font-medium opacity-60"><CountLabel noun="Followers" /></span>
                         </div>
                         <div className="flex items-center gap-1">
-                          <span>{selectedEPal.followingCount ?? '—'}</span>
-                          <span className="font-medium opacity-60"><SourceLabel text={"Following"} /></span>
+                          <span><LocalizedNumber value={selectedEPal.followingCount ?? '—'} /></span>{' '}
+                          <span className="font-medium opacity-60"><CountLabel noun="Following" /></span>
                         </div>
                       </div>
                     </div>
@@ -323,7 +325,7 @@ export function CompanionProfilePage() {
                                         </div>
                                         <div className="flex items-center gap-1">
                                           <CheckCircle2 className="w-4 h-4 text-purple-400" />
-                                          <span className="text-sm font-bold">{service.orderCount} <SourceLabel text={"Orders"} /></span>
+                                          <span className="text-sm font-bold"><LocalizedNumber value={service.orderCount} /> <CountLabel noun="Orders" /></span>
                                         </div>
                                       </div>
                                     </div>
@@ -446,7 +448,7 @@ export function CompanionProfilePage() {
                                         <Star className="w-3 h-3 text-yellow-500 fill-current" />
                                         <span className="text-sm font-bold text-purple-400">{<LocalizedNumber value={selectedEPal.rating} options={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} />}</span>
                                       </div>
-                                      <span className="text-xs text-gray-500 font-bold">{selectedEPal.orderCount} <SourceLabel text={"Ratings"} /></span>
+                                      <span className="text-xs text-gray-500 font-bold"><LocalizedNumber value={selectedEPal.orderCount} /> <CountLabel noun="Ratings" /></span>
                                     </div>
                                   </div>
                                   <button

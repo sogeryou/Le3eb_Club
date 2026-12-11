@@ -1,3 +1,4 @@
+import { IdLabel } from '../components/IdLabel';
 import { LocalizedNumber } from '../i18n/LocalizedNumber';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { localizeServiceUnit } from '../i18n/serviceUnit';
@@ -176,7 +177,7 @@ const {
                   <div className="space-y-0.5">
                     <p className="text-sm font-bold text-white leading-tight">{selectedEPal.name}</p>
                     <p className="text-sm font-bold text-white opacity-60 leading-tight">
-                      {t('search.epalIdPrefix')} {selectedEPal.id.slice(0, 8)}
+                      <IdLabel value={selectedEPal.id.slice(0, 8)} />
                     </p>
                   </div>
                 </div>

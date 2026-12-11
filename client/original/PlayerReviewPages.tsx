@@ -1,3 +1,4 @@
+import { CountLabel } from '../i18n/count';
 import { intlLocale } from '../i18n/format';
 import { useI18n } from '../i18n/I18nProvider';
 import { SourceLabel } from './SourceLabel';
@@ -667,8 +668,8 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                           <p className="text-base font-black text-white">{customer.nickname}</p>
                           <div className="flex items-center gap-2 mt-1">
                              <div className="bg-white/[0.04] px-2 py-0.5 rounded border border-white/[0.06] flex items-center gap-1">
-                                <span className="text-[10px] font-black text-purple-400">{customer.totalOrders}</span>
-                                <span className="text-[8px] text-gray-500 font-bold uppercase tracking-tighter"><SourceLabel text={"Orders"} /></span>
+                                <span className="text-[10px] font-black text-purple-400">{customer.totalOrders.toLocaleString(intlLocale(displayLocale))}</span>{' '}
+                                <span className="text-[8px] text-gray-500 font-bold uppercase tracking-tighter"><CountLabel noun="Orders" /></span>
                              </div>
                              <div className="bg-white/[0.04] px-2 py-0.5 rounded border border-white/[0.06] flex items-center gap-1">
                                 <span className="text-[10px] font-black text-yellow-500">{customer.totalSpend.toLocaleString(intlLocale(displayLocale))}</span>
@@ -735,8 +736,8 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                       <p className="text-sm font-black text-white">{customer.nickname}</p>
                       <div className="flex items-center gap-2 mt-1">
                          <div className="bg-white/[0.04] px-2 py-0.5 rounded border border-white/[0.06] flex items-center gap-1">
-                            <span className="text-[10px] font-black text-purple-400">{customer.totalOrders}</span>
-                            <span className="text-[8px] text-gray-500 font-bold uppercase tracking-tighter"><SourceLabel text={"Orders"} /></span>
+                            <span className="text-[10px] font-black text-purple-400">{customer.totalOrders.toLocaleString(intlLocale(displayLocale))}</span>{' '}
+                            <span className="text-[8px] text-gray-500 font-bold uppercase tracking-tighter"><CountLabel noun="Orders" /></span>
                          </div>
                          <div className="bg-white/[0.04] px-2 py-0.5 rounded border border-white/[0.06] flex items-center gap-1">
                             <span className="text-[10px] font-black text-yellow-500">{customer.totalSpend.toLocaleString(intlLocale(displayLocale))}</span>
@@ -786,7 +787,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
               </div>
               <div className="relative z-10 text-right">
                 <div className="text-white/30 text-lg font-medium tracking-tight">
-                  {selectedServiceRating.count.toLocaleString(intlLocale(displayLocale))} <SourceLabel text={"reviews"} /></div>
+                  {selectedServiceRating.count.toLocaleString(intlLocale(displayLocale))} <CountLabel noun="reviews" /></div>
               </div>
             </GlassCard>
 
