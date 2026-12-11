@@ -20,19 +20,21 @@ Branch: `feat/web-turkish`. Base: `feb8a3b` (includes the presentation component
 
 Welcome/login and Settings expose only English, العربية and Türkçe. Browser tests cover saved-vs-browser priority, each obsolete preference, browser-language fallback, preference repair, a changed selection surviving reload, and ID-label separation in all three languages. Legacy Arabic browser scenarios now explicitly request an Arabic browser locale rather than depending on a product-wide default.
 
-## Seven Chromium screenshots
+## Nine Chromium screenshots
 
-The screenshots are 390 × 844 browser viewports, full-page captures, with animations disabled. Only explicitly labeled local seed accounts and disposable data are shown. The Google button in the login capture is a mocked SDK control, not a live Google session.
+The screenshots are 390 × 844 browser viewports, full-page captures, with animations disabled, recaptured after merging `origin/main` (PR #48 presentation/state split). Only explicitly labeled local seed accounts and disposable data are shown. The Google button in the login capture is a mocked SDK control, not a live Google session.
 
 | Order | Page | Evidence |
 | --- | --- | --- |
-| 1 | Home | [01-home.png](screenshots/01-home.png) |
-| 2 | PUBG Mobile game | [02-game.png](screenshots/02-game.png) |
-| 3 | Local companion detail | [03-companion.png](screenshots/03-companion.png) |
-| 4 | Order confirmation | [04-order.png](screenshots/04-order.png) |
-| 5 | Wallet | [05-wallet.png](screenshots/05-wallet.png) |
-| 6 | Email login, mocked Google button | [06-login.png](screenshots/06-login.png) |
-| 7 | Me | [07-me.png](screenshots/07-me.png) |
+| 1 | Home (Turkish) | [01-home.png](screenshots/01-home.png) |
+| 2 | PUBG Mobile game (Turkish) | [02-game.png](screenshots/02-game.png) |
+| 3 | Local companion detail (Turkish) | [03-companion.png](screenshots/03-companion.png) |
+| 4 | Order confirmation (Turkish) | [04-order.png](screenshots/04-order.png) |
+| 5 | Wallet (Turkish) | [05-wallet.png](screenshots/05-wallet.png) |
+| 6 | Email login, mocked Google button (Turkish) | [06-login.png](screenshots/06-login.png) |
+| 7 | Me (Turkish) | [07-me.png](screenshots/07-me.png) |
+| 8 | Home (Arabic RTL, `dir="rtl"`) | [08-home-ar.png](screenshots/08-home-ar.png) |
+| 9 | Settings language picker (`English`, `العربية`, `Türkçe`) | [09-language-picker.png](screenshots/09-language-picker.png) |
 
 Reproduce from this branch:
 
@@ -42,7 +44,7 @@ pnpm exec playwright install chromium
 TURKISH_SCREENSHOTS=1 pnpm exec playwright test tests/e2e/turkish.spec.ts --workers=1
 ```
 
-The test copies the app into a temporary directory with `isolatedApp`, removes external-service credentials, seeds labeled local fixtures, starts its own random localhost port, and deletes the directory afterward. It opens Home → PUBG Mobile → companion (Service tab, localized unit), checks the Turkish chat-options menu without sending a message or blocking anyone, then opens order review. It returns through Me → Wallet, switches Turkish → Arabic → Turkish through Settings, captures Me, then uses a fresh signed-out context to select Türkçe through the welcome picker, open login and request a local verification code. It does not submit an order or call real payment, mail or OAuth services.
+The test copies the app into a temporary directory with `isolatedApp`, removes external-service credentials, seeds labeled local fixtures, starts its own random localhost port, and deletes the directory afterward. It opens Home → PUBG Mobile → companion (Service tab, localized unit), checks the Turkish chat-options menu without sending a message or blocking anyone, then opens order review. It returns through Me → Wallet → Settings → Language (capturing the 3-language picker), switches to Arabic (capturing the Arabic RTL Home screen), switches back to Turkish, captures Me, then uses a fresh signed-out context to select Türkçe through the welcome picker, open login and request a local verification code. It does not submit an order or call real payment, mail or OAuth services.
 
 ## Validation and dependencies
 
