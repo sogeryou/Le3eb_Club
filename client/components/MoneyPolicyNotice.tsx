@@ -1,19 +1,20 @@
+import { useI18n } from '../i18n/I18nProvider';
+import { formatNumber } from '../i18n/format';
+import { useSourceCopy } from '../i18n/sourceCopy';
 import React from 'react';
 import { useMoneyPolicy } from '../hooks/useMoneyPolicy';
-import { useI18n } from '../i18n/I18nProvider';
 
 export function MoneyPolicyNotice() {
-  const policy = useMoneyPolicy();
+  const localizeStatic = useSourceCopy();
   const { locale } = useI18n();
-  const ar = locale === 'ar';
-  const tr = locale === 'tr';
+  const policy = useMoneyPolicy();
   return <aside role="status" className="rounded-xl border border-purple-400/40 p-3 text-sm text-purple-100">
     {policy ? <>
       <p>{policy.rechargeMode === 'sandbox'
-        ? (ar ? 'اختبار محلي فقط — لا يتم خصم أموال حقيقية.' : tr ? 'Yalnızca yerel test — gerçek para tahsil edilmez.' : 'Local sandbox only — no real money is charged.')
-        : (ar ? 'الشحن الحقيقي غير متاح حالياً.' : tr ? 'Gerçek yükleme şu anda kullanılamıyor.' : 'Real recharge is not available.')}</p>
-      <p><bdi>1 USD = {policy.coinsPerUsd}</bdi> {ar ? 'عملة قبل رسوم القناة.' : tr ? 'altın (kanal ücretlerinden önce).' : 'coins before channel fees.'}</p>
-      <p>{ar ? 'تُخصم رسوم القناة من العملات المستلمة، ثم يُقرب الرصيد لأسفل.' : tr ? 'Kanal ücretleri alınan altını azaltır; son tutar aşağı yuvarlanır.' : 'Channel fees reduce received coins; the final amount is rounded down.'}</p>
-    </> : (ar ? 'جارٍ تحميل أسعار التحويل…' : tr ? 'Dönüşüm kuralları yükleniyor…' : 'Loading exchange policy…')}
+        ? (localizeStatic("Local sandbox only — no real money is charged.", "اختبار محلي فقط — لا يتم خصم أموال حقيقية."))
+        : (localizeStatic("Real recharge is not available.", "الشحن الحقيقي غير متاح حالياً."))}</p>
+      <p>{localizeStatic('1 USD = {coins} coins before channel fees.', '1 USD = {coins} عملة قبل رسوم القناة.', { coins: formatNumber(policy.coinsPerUsd, locale) })}</p>
+      <p>{localizeStatic("Channel fees reduce received coins; the final amount is rounded down.", "تُخصم رسوم القناة من العملات المستلمة، ثم يُقرب الرصيد لأسفل.")}</p>
+    </> : (localizeStatic("Loading exchange policy…", "جارٍ تحميل أسعار التحويل…"))}
   </aside>;
 }

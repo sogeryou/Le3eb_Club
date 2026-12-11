@@ -1,4 +1,4 @@
-const baseCopy = {
+export const welcomeCopy = {
   en: {
     welcome: 'Find your next teammate', tagline: 'Find companions for the games you love.',
     login: 'Log in', register: 'Create an account', back: 'Back', email: 'Email',
@@ -27,6 +27,33 @@ const baseCopy = {
     avatarUploadFailed: 'Could not upload your photo. Try again or use the default photo.',
     accountUnavailable: 'This account cannot use this sign-in method.',
     failed: 'Something went wrong. Try again.',
+  },
+  tr: {
+    welcome: 'Bir sonraki takım arkadaşını bul', tagline: 'Sevdiğin oyunlar için oyun arkadaşları bul.',
+    login: 'Giriş yap', register: 'Hesap oluştur', back: 'Geri', email: 'E-posta',
+    send: 'Doğrulama kodu gönder', or: 'veya', newHere: 'Burada yeni misiniz?', existing: 'Zaten hesabınız var mı?',
+    verifyTitle: 'E-postanızı doğrulayın', sent: '6 haneli bir kod gönderdik:', edit: 'Düzenle', code: 'Doğrulama kodu',
+    verify: 'Doğrula', noCode: 'Kod gelmedi mi?', resend: 'Yeniden gönder', profile: 'Profilinizi tamamlayın',
+    photo: 'Profil fotoğrafı', nickname: 'Takma ad', gender: 'Cinsiyet', region: 'Ülke', select: 'Seç',
+    male: 'Erkek', female: 'Kadın', otherRegion: 'Diğer ülke',
+    nicknameRule: 'En az iki harf veya rakam içeren 2–24 karakter kullanın.', nicknameHint: '2–24 karakter',
+    chooseOrChangePhoto: 'Fotoğraf seç', removePhoto: 'Varsayılan fotoğrafı kullan',
+    cropPhoto: 'Profil fotoğrafını kırp', cropHelp: 'Taşımak için sürükleyin. Yakınlaştırmak için parmaklarınızı veya kaydırmayı kullanın.',
+    cropPreview: 'Fotoğraf kırpma önizlemesi. Taşımak için okları, yakınlaştırmak için artı veya eksiyi kullanın.',
+    applyCrop: 'Bu kırpmayı kullan', cropError: 'Fotoğraf açılamadı veya kırpılamadı. Geri dönüp başka bir görsel seçin.',
+    confirmGender: 'Cinsiyetinizi onaylayın', confirmGenderNote: 'Kayıttan sonra cinsiyetinizi değiştiremezsiniz.',
+    editProfile: 'Geri dön', confirmProfile: 'Onayla ve kayıt ol',
+    birth: 'Doğum tarihi', pickDate: 'Doğum tarihinizi seçin', adult: '18 yaşında veya daha büyük olmalısınız.',
+    day: 'Gün', month: 'Ay', year: 'Yıl', confirmDate: 'Tarihi onayla', cancel: 'İptal',
+    finish: 'Kaydı tamamla', waiting: 'Lütfen bekleyin…', choosePhoto: 'En fazla 5 MB boyutunda JPEG, PNG veya WebP seçin.',
+    googleUnavailable: 'Google ile giriş şu anda kullanılamıyor.', googleConfirm: 'Google ile devam etmek için e-postanızı doğrulayın.',
+    invalidCode: 'Kod yanlış veya süresi dolmuş. Tekrar deneyin ya da yeni bir kod isteyin.',
+    expired: 'Bu adımın süresi doldu. Geri dönüp e-postanızı yeniden doğrulayın.',
+    mailUnavailable: 'Şu anda kod gönderilemiyor. Birazdan tekrar deneyin.',
+    cooldown: 'Başka bir kod istemeden önce bekleyin.',
+    invalidProfile: 'Profil bilgilerinizi kontrol edin ve en az 18 yaşında olduğunuzdan emin olun.',
+    avatarUploadFailed: 'Fotoğrafınız yüklenemedi. Tekrar deneyin veya varsayılan fotoğrafı kullanın.',
+    accountUnavailable: 'Bu hesap bu giriş yöntemini kullanamaz.', failed: 'Bir hata oluştu. Tekrar deneyin.',
   },
   ar: {
     welcome: 'العب مع رفيقك القادم', tagline: 'رفقاء لألعابك المفضلة، في مكان واحد.',
@@ -58,11 +85,4 @@ const baseCopy = {
     failed: 'حدث خطأ. حاول مرة أخرى.',
   },
 } as const;
-export const welcomeCopy = { ...baseCopy, tr: { ...baseCopy.en,
-    welcome: "Bir sonraki takım arkadaşını bul", tagline: "Sevdiğin oyunlar için oyun arkadaşı bul.",
-    login: "Giriş yap", register: "Hesap oluştur", back: "Geri", email: "E-posta", send: "Doğrulama kodu gönder", verifyTitle: "E-postanı doğrula", code: "Doğrulama kodu", verify: "Doğrula",
-    profile: "Profilini tamamla", photo: "Profil fotoğrafı", nickname: "Takma ad", gender: "Cinsiyet", region: "Ülke", select: "Seç", male: "Erkek", female: "Kadın", otherRegion: "Diğer ülke",
-    nicknameHint: "2–24 karakter", birth: "Doğum tarihi", pickDate: "Doğum tarihini seç", adult: "18 yaşında veya daha büyük olmalısın.", finish: "Kaydı tamamla", waiting: "Lütfen bekleyin…",
-    confirmGender: "Cinsiyetini doğrula", confirmGenderNote: "Kayıttan sonra cinsiyetini değiştiremezsin.", editProfile: "Geri dön", confirmProfile: "Onayla ve kaydol",
-  } } as const;
-export type WelcomeCopy = typeof welcomeCopy[keyof typeof welcomeCopy];
+export type WelcomeCopy = { [K in keyof typeof welcomeCopy.en]: string };

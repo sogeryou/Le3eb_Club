@@ -22,6 +22,7 @@ export const EmailCodePurposeSchema = z.enum(['login', 'register']);
 
 export const EmailCodeSendBodySchema = z.object({
   email: z.string().trim().email(),
+  locale: z.string().max(20).optional(),
   purpose: EmailCodePurposeSchema.default('login'),
   deviceId: z.string().max(128).optional(),
   regionSignals: RegionSignalsSchema.optional(),

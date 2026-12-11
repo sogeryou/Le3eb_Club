@@ -62,7 +62,7 @@ export function PostDetailPage() {
                   <ResilientImage src={selectedPost.userAvatar} kind="avatar" alt="" className="size-11 shrink-0 rounded-full object-cover" />
                   <div className="min-w-0 flex-1">
                     <div className="break-words font-bold"><bdi>{selectedPost.userName}</bdi></div>
-                    <CommunityPostMeta timestamp={selectedPost.timestamp} editedAt={selectedPost.editedAt} gameName={selectedPost.gameName} language={selectedLanguage} />
+                    <CommunityPostMeta timestamp={selectedPost.timestamp} editedAt={selectedPost.editedAt} gameName={selectedPost.gameName} />
                   </div>
                 </div>
                 {selectedPost.content && <p dir="auto" className="whitespace-pre-wrap break-words leading-relaxed text-gray-100">{selectedPost.content}</p>}

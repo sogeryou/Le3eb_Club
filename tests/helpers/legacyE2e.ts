@@ -14,6 +14,8 @@ type LegacyFixtures = { app: Awaited<ReturnType<typeof isolatedApp>> };
 
 /** Playwright test whose page, request and baseURL point at a fresh disposable server. */
 export const test = base.extend<LegacyFixtures & { appEnv: NodeJS.ProcessEnv }>({
+  // These legacy scenarios explicitly exercise Arabic; the product default is English.
+  locale: 'ar-SA',
   appEnv: [{}, { option: true }],
   app: async ({ appEnv }, provide) => {
     const app = await isolatedApp({

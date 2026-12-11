@@ -1,3 +1,6 @@
+import { intlLocale } from '../../i18n/format';
+import { isLocale } from '../../i18n/locale';
+import { LegalLinks } from '../../views/LegalPage';
 import { countryCodes as profileCountries } from '@shared/regions';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, ChevronDown, Gamepad2, Plus } from 'lucide-react';
@@ -30,8 +33,8 @@ function Brand() {
 }
 
 export function WelcomeAuth() {
-  const { locale, deviceId, enterFromWelcome } = useApp();
-  const language = locale === 'ar' || locale === 'tr' ? locale : 'en';
+  const { locale, setLocale, t, deviceId, enterFromWelcome } = useApp();
+  const language = locale === 'ar' ? 'ar' : locale === 'tr' ? 'tr' : 'en';
   const copy = welcomeCopy[language];
   const [screen, setScreen] = useState<Screen>('welcome');
   const [register, setRegister] = useState(false);
@@ -86,7 +89,7 @@ export function WelcomeAuth() {
   const sendCode = async (address: string) => {
     const normalized = address.trim().toLowerCase();
     if (normalized !== cooldown.email || Date.now() >= cooldown.until) {
-      const result = await businessApi.sendEmailCode(normalized, 'login', deviceId || undefined);
+      const result = await businessApi.sendEmailCode(normalized, 'login', deviceId || undefined, locale);
       setCooldown({ email: normalized, until: Date.now() + result.cooldownSec * 1000 });
       setSeconds(result.cooldownSec);
       setCode('');
@@ -151,14 +154,22 @@ export function WelcomeAuth() {
     move(screen === 'email' ? 'welcome' : 'email');
   };
   const countries = profileCountries;
-  const countryNames = new Intl.DisplayNames([language], { type: 'region' });
+  const countryNames = new Intl.DisplayNames([intlLocale(language)], { type: 'region' });
   const resendSeconds = cooldown.email === email ? seconds : 0;
-  const displayDate = birthDate && new Intl.DateTimeFormat(language, {
+  const displayDate = birthDate && new Intl.DateTimeFormat(intlLocale(language), {
     year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC',
   }).format(new Date(birthDate + 'T00:00:00Z'));
 
   return <main className="welcome-auth" dir={language === 'ar' ? 'rtl' : 'ltr'} lang={language}>
     <div className="wa-panel">
+    <label className="mb-4 flex items-center justify-end gap-2 text-sm text-gray-300">
+      <span>{t('settings.language')}</span>
+      <select aria-label={t('settings.language')} value={locale} disabled={busy}
+        onChange={event => { if (isLocale(event.target.value)) setLocale(event.target.value); }}
+        className="min-h-11 rounded-xl border border-white/15 bg-[#1a0b2e] px-3 text-white">
+        <option value="ar">العربية</option><option value="en">English</option><option value="tr">Türkçe</option>
+      </select>
+    </label>
     {screen === 'welcome' ? <>
       <div className="wa-hero">
         <Brand />
@@ -185,7 +196,7 @@ export function WelcomeAuth() {
           <button className="wa-primary" disabled={busy}>{busy ? copy.waiting : copy.send}</button>
         </form>
         <div className="wa-or">{copy.or}</div>
-        <GoogleEntry language={language === "ar" ? "ar" : "en"} unavailable={copy.googleUnavailable} busy={busy}
+        <GoogleEntry language={language} unavailable={copy.googleUnavailable} busy={busy}
           onCredential={(credential, nonce) => void perform(async () => {
             await continueWith(await businessApi.confirmGoogleAuth(credential, nonce, deviceId || undefined));
           })} />
@@ -290,7 +301,7 @@ export function WelcomeAuth() {
               onClick={() => genderDialog.current?.close()}>{copy.editProfile}</button>
           </div>
         </dialog>
-        {dateOpen && <BirthDatePicker copy={copy} language={language === "ar" ? "ar" : "en"} value={birthDate} onClose={dateClose}
+        {dateOpen && <BirthDatePicker copy={copy} language={language} value={birthDate} onClose={dateClose}
           onConfirm={value => { setBirthDate(value); dateClose(); }} />}
         {photoToCrop && <AvatarCropDialog file={photoToCrop} copy={copy}
           onCancel={() => setPhotoToCrop(null)}
@@ -298,6 +309,7 @@ export function WelcomeAuth() {
       </>}
       {error && <p className="wa-error" role="alert">{copy[error]}</p>}
     </>}
+    <LegalLinks />
     </div>
   </main>;
 }

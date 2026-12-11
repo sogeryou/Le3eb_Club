@@ -1,3 +1,5 @@
+import { SourceLabel } from '../SourceLabel';
+import { useSourceCopy } from '../../i18n/sourceCopy';
 
 
 
@@ -31,6 +33,7 @@ import { EPalCard } from '../companionCards';
 import { usePresentation } from '../presentationModel';
 
 export function GameDetailPage() {
+  const localizeStatic = useSourceCopy();
   const {
     backLabel,
     selectedGame,
@@ -44,7 +47,6 @@ export function GameDetailPage() {
     handleBack,
     handlePlayToggle,
     EPALS,
-    selectedLanguage,
     t,
   } = usePresentation();
   return (
@@ -73,15 +75,15 @@ export function GameDetailPage() {
                   <h1 className="text-3xl font-bold text-white drop-shadow-lg">{selectedGame?.name}</h1>
                   <div className="flex items-center gap-2 mt-1">
                     <div className="w-2 h-2 rounded-full bg-purple-500 animate-pulse" />
-                    <p className="text-purple-400 font-bold text-sm tracking-widest drop-shadow-md">{typeof selectedGame?.onlineCompanions === 'number' ? selectedGame.onlineCompanions : '—'} {selectedLanguage === 'Arabic' ? 'متصل' : 'Online'}</p>
+                    <p className="text-purple-400 font-bold text-sm tracking-widest drop-shadow-md">{typeof selectedGame?.onlineCompanions === 'number' ? selectedGame.onlineCompanions : '—'} {localizeStatic("Online", "متصل")}</p>
                   </div>
                 </div>
               </div>
 
               <div className="px-6 mt-6 space-y-4">
                 {/* Sort & Filter Controls */}
-                <div className="flex items-center justify-between gap-4 py-2">
-                  <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                <div className="flex flex-wrap items-center justify-between gap-3 py-2">
+                  <div className="flex flex-wrap items-center gap-2 pb-1">
                     {[
                       { id: 'DEFAULT', label: 'Default' },
                       { id: 'ORDERS', label: 'Orders' },
@@ -96,7 +98,7 @@ export function GameDetailPage() {
                             : 'bg-white/5 border-white/10 text-gray-400 hover:bg-white/10'
                         }`}
                       >
-                        {option.label}
+                        <SourceLabel text={option.label} />
                       </button>
                     ))}
                   </div>
@@ -109,7 +111,7 @@ export function GameDetailPage() {
                     }`}
                   >
                     <Filter className="w-3.5 h-3.5" />
-                    <span>Filter</span>
+                    <span><SourceLabel text={"Filter"} /></span>
                   </button>
                 </div>
 
@@ -160,8 +162,7 @@ export function GameDetailPage() {
                           })}
                           className="text-purple-400 font-bold text-sm"
                         >
-                          Reset Filters
-                        </button>
+                          <SourceLabel text={"Reset Filters"} /></button>
                       </div>
                     );
                   }

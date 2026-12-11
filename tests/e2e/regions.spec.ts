@@ -27,7 +27,7 @@ const reviewedCopy = {
     first: 'Önce hediye altınlar harcanır.',
     spendingPaused: 'Harcama durduruldu',
     debtNotice: (n: number) => `İade nedeniyle satın alınan altın bakiyenizde ${n} açık var. Açık kapatılana kadar tüm harcamalar (hediye altınlar dahil) durduruldu.`,
-    confirmOrder: 'Siparişi onayla', placeOrder: 'Sipariş ver', play: 'Play',
+    confirmOrder: 'Siparişi onayla', placeOrder: 'Sipariş Ver', play: 'Oyna',
     diamondLabel: 'Çekilmemiş elmas · onayda açık feragatle sıfırlanır',
     operations: 'Onaydan sonra satın alınan altınlar korunur ve hediye altınlar silinir. Çekilmemiş elmaslar onayda yalnızca kullanıcının açık feragatiyle sıfırlanır; mevcut ön koşullar geçerlidir. Tamamlanmamış sipariş varsa istek onaylanamaz.' },
 } as const;
@@ -74,8 +74,8 @@ test('real country registration, asset consent, operations review and purchased 
 
         await page.evaluate(({ key, token }) => localStorage.setItem(key, token), { key: BUSINESS_TOKEN_KEY, token: buyer });
         await page.goto(app.origin);
-        await page.getByRole('button', { name: locale === 'ar' ? 'أنا' : 'Me', exact: true }).click();
-        await page.getByRole('button', { name: locale === 'ar' ? 'المحفظة' : 'Wallet', exact: true }).click();
+        await page.getByRole('button', { name: locale === 'ar' ? 'أنا' : locale === 'tr' ? 'Profilim' : 'Me', exact: true }).click();
+        await page.getByRole('button', { name: locale === 'ar' ? 'المحفظة' : locale === 'tr' ? 'Cüzdan' : 'Wallet', exact: true }).click();
         await expect(page.getByText(reviewed.purchased + ': 70', { exact: true })).toBeVisible();
         await expect(page.getByText(reviewed.gifted + ': 30', { exact: true })).toBeVisible();
         await expect(page.getByText(reviewed.first, { exact: true })).toHaveCSS('font-size', '12px');
@@ -84,8 +84,8 @@ test('real country registration, asset consent, operations review and purchased 
         await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar' ? 'rtl' : 'ltr');
         await page.screenshot({ path: path.join(evidence, 'wallet-' + locale + '.png'), fullPage: true });
         await page.goto(app.origin);
-        await page.getByRole('button', { name: locale === 'ar' ? 'أنا' : 'Me', exact: true }).click();
-        await page.getByRole('button', { name: locale === 'ar' ? 'الإعدادات' : 'Settings', exact: true }).click();
+        await page.getByRole('button', { name: locale === 'ar' ? 'أنا' : locale === 'tr' ? 'Profilim' : 'Me', exact: true }).click();
+        await page.getByRole('button', { name: locale === 'ar' ? 'الإعدادات' : locale === 'tr' ? 'Ayarlar' : 'Settings', exact: true }).click();
         const panel = page.getByRole('region', { name: c.title });
         await expect(panel.getByText(c.purchased, { exact: true })).toBeVisible();
         await expect(panel.getByText(c.gifted, { exact: true })).toBeVisible();
@@ -190,8 +190,8 @@ test('real country registration, asset consent, operations review and purchased 
         const page = await userCtx.newPage();
         await page.goto(app.origin);
         await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar' ? 'rtl' : 'ltr');
-        await page.getByRole('button', { name: locale === 'ar' ? 'أنا' : 'Me', exact: true }).click();
-        await page.getByRole('button', { name: locale === 'ar' ? 'المحفظة' : 'Wallet', exact: true }).click();
+        await page.getByRole('button', { name: locale === 'ar' ? 'أنا' : locale === 'tr' ? 'Profilim' : 'Me', exact: true }).click();
+        await page.getByRole('button', { name: locale === 'ar' ? 'المحفظة' : locale === 'tr' ? 'Cüzdan' : 'Wallet', exact: true }).click();
         await expect(page.getByRole('alert')).toContainText(expectedNotice);
         await expect(page.getByText(reviewed.spendingPaused, { exact: true })).toBeVisible();
         await expect(page.locator('span.text-5xl').first()).toHaveText('0');

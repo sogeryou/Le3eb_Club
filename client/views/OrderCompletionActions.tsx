@@ -1,3 +1,4 @@
+import { useSourceCopy } from '../i18n/sourceCopy';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { ImagePlus, Paperclip, X } from 'lucide-react';
 import { disputeAttachmentLimit, disputeAttachmentSizes, isDisputeAttachmentMime, maxDisputeVideoMb } from '@shared/disputeAttachments';
@@ -29,6 +30,7 @@ export function OrderCompletionActions({ order, buyer, companion, token, ar, onC
   ar: boolean;
   onChange: (order: BusinessOrder) => void;
 }) {
+  const localizeStatic = useSourceCopy();
   const dialog = useRef<HTMLDialogElement>(null);
   const locked = useRef(false);
   const [intent, setIntent] = useState<{ action: Action; proofId?: string } | null>(null);
@@ -70,24 +72,22 @@ export function OrderCompletionActions({ order, buyer, companion, token, ar, onC
   }, [file]);
 
   const title = {
-    confirm: ar ? 'اكتملت الخدمة' : 'Service Completed',
-    submit: ar ? 'اكتملت الخدمة' : 'Service Completed',
-    dispute: ar ? 'فتح نزاع' : 'Dispute Order',
-    abort: ar ? 'إيقاف الخدمة' : 'Stop Service',
+    confirm: localizeStatic("Service Completed", "اكتملت الخدمة"),
+    submit: localizeStatic("Service Completed", "اكتملت الخدمة"),
+    dispute: localizeStatic("Dispute Order", "فتح نزاع"),
+    abort: localizeStatic("Stop Service", "إيقاف الخدمة"),
   };
-  const proofTitle = ar ? 'ارفع إثبات الخدمة' : 'Upload Service Proof';
+  const proofTitle = localizeStatic("Upload Service Proof", "ارفع إثبات الخدمة");
   const amount = order.totalPrice;
   const description = {
-    confirm: ar ? `سيؤدي التأكيد إلى خصم ${amount} عملة وإغلاق الطلب.` : `Confirming spends ${amount} coins and closes the order.`,
-    dispute: ar ? 'تبقى العملات مجمّدة بينما يراجع فريق الدعم الطلب.' : 'Coins stay on hold while support reviews the order.',
-    abort: ar ? `لن تحصل على أي أرباح. سيسترد المشتري كامل المبلغ (${amount} عملة).` : `You won't earn anything for this service. All ${amount} coins will be refunded to the buyer.`,
+    confirm: localizeStatic("Confirming spends {0} coins and closes the order.", "سيؤدي التأكيد إلى خصم {0} عملة وإغلاق الطلب.", {0: amount}),
+    dispute: localizeStatic("Coins stay on hold while support reviews the order.", "تبقى العملات مجمّدة بينما يراجع فريق الدعم الطلب."),
+    abort: localizeStatic("You won't earn anything for this service. All {0} coins will be refunded to the buyer.", "لن تحصل على أي أرباح. سيسترد المشتري كامل المبلغ ({0} عملة).", {0: amount}),
   };
-  const malformed = ar ? 'اختر صورة JPEG أو PNG أو WebP حتى 5 ميغابايت.' : 'Choose a JPEG, PNG or WebP image up to 5 MB.';
+  const malformed = localizeStatic("Choose a JPEG, PNG or WebP image up to 5 MB.", "اختر صورة JPEG أو PNG أو WebP حتى 5 ميغابايت.");
 
-  const attachmentCount = ar ? 'من ملف واحد إلى 3 ملفات' : '1–3 files';
-  const attachmentLimits = ar
-    ? `الصور JPEG أو PNG أو WebP حتى 5 ميغابايت. الفيديو MP4 أو MOV حتى ${maxDisputeVideoMb} ميغابايت.`
-    : `JPEG, PNG or WebP up to 5 MB. MP4 or MOV up to ${maxDisputeVideoMb} MB.`;
+  const attachmentCount = localizeStatic("1–3 files", "من ملف واحد إلى 3 ملفات");
+  const attachmentLimits = localizeStatic("JPEG, PNG or WebP up to 5 MB. MP4 or MOV up to {0} MB.", "الصور JPEG أو PNG أو WebP حتى 5 ميغابايت. الفيديو MP4 أو MOV حتى {0} ميغابايت.", {0: maxDisputeVideoMb});
   const canDispute = !!reason.trim() && attachments.length > 0;
   const requiredMark = <span aria-hidden="true" className="ms-1 text-xs text-red-400">*</span>;
 
@@ -103,7 +103,7 @@ export function OrderCompletionActions({ order, buyer, companion, token, ar, onC
       }
     }
     if (combined.length > disputeAttachmentLimit) {
-      setError(ar ? 'يمكن إرفاق 3 ملفات كحد أقصى.' : 'Add up to 3 files.');
+      setError(localizeStatic("Add up to 3 files.", "يمكن إرفاق 3 ملفات كحد أقصى."));
       return;
     }
     setAttachments(combined);
@@ -123,7 +123,7 @@ export function OrderCompletionActions({ order, buyer, companion, token, ar, onC
     if ((action === 'submit' && !file) || (action === 'dispute' && !canDispute)) return;
     if (action === 'confirm' && (intent.proofId !== proofId || (awaiting && !proofReady))) {
       dialog.current?.close();
-      setNotice(ar ? 'راجع اللقطة الجديدة قبل التأكيد.' : 'Review the submitted screenshot before confirming.');
+      setNotice(localizeStatic("Review the submitted screenshot before confirming.", "راجع اللقطة الجديدة قبل التأكيد."));
       return;
     }
     locked.current = true;
@@ -134,7 +134,7 @@ export function OrderCompletionActions({ order, buyer, companion, token, ar, onC
       else if (action === 'submit' && file) {
         try { (await createImageBitmap(file)).close(); }
         catch {
-          setError(ar ? 'تعذر قراءة الصورة. اختر لقطة أخرى.' : 'This image could not be opened. Choose another screenshot.');
+          setError(localizeStatic("This image could not be opened. Choose another screenshot.", "تعذر قراءة الصورة. اختر لقطة أخرى."));
           return;
         }
         updated = await businessApi.submitOrderCompletion(token, order.id, file);
@@ -149,9 +149,9 @@ export function OrderCompletionActions({ order, buyer, companion, token, ar, onC
       if (code === 'ORDER_PROOF_REVIEW_REQUIRED' || code === 'ORDER_INVALID_TRANSITION') {
         dialog.current?.close();
         setNotice(code === 'ORDER_PROOF_REVIEW_REQUIRED'
-          ? (ar ? 'راجع اللقطة الجديدة قبل التأكيد.' : 'Review the submitted screenshot before confirming.')
-          : (ar ? 'تغيّرت حالة الطلب.' : 'The order status changed.'));
-      } else setError(code === 'ORDER_DISPUTE_ATTACHMENTS_INVALID' ? attachmentLimits : code === 'ORDER_PROOF_INVALID' ? malformed : (ar ? 'تعذّر تحديث الطلب. حاول مجدداً.' : 'Could not update the order. Try again.'));
+          ? (localizeStatic("Review the submitted screenshot before confirming.", "راجع اللقطة الجديدة قبل التأكيد."))
+          : (localizeStatic("The order status changed.", "تغيّرت حالة الطلب.")));
+      } else setError(code === 'ORDER_DISPUTE_ATTACHMENTS_INVALID' ? attachmentLimits : code === 'ORDER_PROOF_INVALID' ? malformed : (localizeStatic("Could not update the order. Try again.", "تعذّر تحديث الطلب. حاول مجدداً.")));
     } finally {
       locked.current = false;
       setBusy(false);
@@ -163,11 +163,11 @@ export function OrderCompletionActions({ order, buyer, companion, token, ar, onC
   if (!serving && !awaiting && !proofId) return null;
   return <div className="space-y-3">
     {proofId && <div className="rounded-xl border border-white/10 bg-white/5 p-4">
-      <h3 className="text-sm font-bold">{ar ? 'إثبات إكمال الخدمة' : 'Completion screenshot'}</h3>
+      <h3 className="text-sm font-bold">{localizeStatic("Completion screenshot", "إثبات إكمال الخدمة")}</h3>
       {proofUrl && !proofError && <a href={proofUrl} target="_blank" rel="noopener noreferrer" className="mt-2 block rounded-lg focus-visible:outline-2 focus-visible:outline-purple-400">
-        <img className="max-h-64 w-full rounded-lg object-contain" src={proofUrl} onLoad={() => setDecodedProofUrl(proofUrl)} onError={() => setProofError(true)} alt={ar ? 'لقطة إكمال الخدمة' : 'Service completion screenshot'} />
+        <img className="max-h-64 w-full rounded-lg object-contain" src={proofUrl} onLoad={() => setDecodedProofUrl(proofUrl)} onError={() => setProofError(true)} alt={localizeStatic("Service completion screenshot", "لقطة إكمال الخدمة")} />
       </a>}
-      {proofError && <button type="button" onClick={() => setProofRetry(value => value + 1)} className="mt-2 text-sm text-purple-300 underline">{ar ? 'إعادة تحميل اللقطة' : 'Reload screenshot'}</button>}
+      {proofError && <button type="button" onClick={() => setProofRetry(value => value + 1)} className="mt-2 text-sm text-purple-300 underline">{localizeStatic("Reload screenshot", "إعادة تحميل اللقطة")}</button>}
     </div>}
     {notice && (serving || awaiting) && <p role="status" className="text-sm text-purple-200">{notice}</p>}
     {buyer && (serving || awaiting) && <>
@@ -185,14 +185,14 @@ export function OrderCompletionActions({ order, buyer, companion, token, ar, onC
         {intent.action !== 'submit' && <p className="text-center text-sm text-gray-300">{description[intent.action]}</p>}
         {intent.action === 'submit' && <label className="relative flex min-h-36 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-purple-400/45 bg-purple-500/10 p-3 text-center text-sm focus-within:outline-2 focus-within:outline-purple-400">
           {preview && preview.file === file ? <img src={preview.url}
-            alt={ar ? 'معاينة إثبات الخدمة' : 'Service proof preview'} className="max-h-48 w-full rounded-lg object-contain"
+            alt={localizeStatic("Service proof preview", "معاينة إثبات الخدمة")} className="max-h-48 w-full rounded-lg object-contain"
             onError={() => { setFile(undefined); setError(malformed); }} /> : <>
             <ImagePlus className="size-6 text-purple-300" aria-hidden="true" />
-            <span className="font-bold">{ar ? 'أضف لقطة شاشة' : 'Add screenshot'}</span>
-            <span className="text-xs text-gray-300">{ar ? 'سجل المباراة، شاشة النتائج أو لوحة النقاط.' : 'Match history, results screen, or in-game scoreboard.'}</span>
-            <span className="text-xs text-gray-400">{ar ? 'صورة واحدة · JPEG أو PNG أو WebP · حتى 5 ميغابايت' : '1 image · JPEG, PNG or WebP · Up to 5 MB'}</span>
+            <span className="font-bold">{localizeStatic("Add screenshot", "أضف لقطة شاشة")}</span>
+            <span className="text-xs text-gray-300">{localizeStatic("Match history, results screen, or in-game scoreboard.", "سجل المباراة، شاشة النتائج أو لوحة النقاط.")}</span>
+            <span className="text-xs text-gray-400">{localizeStatic("1 image · JPEG, PNG or WebP · Up to 5 MB", "صورة واحدة · JPEG أو PNG أو WebP · حتى 5 ميغابايت")}</span>
           </>}
-          <input type="file" aria-label={ar ? 'لقطة شاشة' : 'Screenshot'} accept={imageTypes.join(',')} disabled={busy} className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-wait" onChange={event => {
+          <input type="file" aria-label={localizeStatic("Screenshot", "لقطة شاشة")} accept={imageTypes.join(',')} disabled={busy} className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-wait" onChange={event => {
             const selected = event.currentTarget.files?.[0];
             event.currentTarget.value = '';
             if (!selected) return;
@@ -200,19 +200,19 @@ export function OrderCompletionActions({ order, buyer, companion, token, ar, onC
             else setError(malformed);
           }} />
         </label>}
-        {intent.action === 'dispute' && <><label className="block text-sm">{ar ? 'سبب النزاع' : 'Reason'}{requiredMark}
+        {intent.action === 'dispute' && <><label className="block text-sm">{localizeStatic("Reason", "سبب النزاع")}{requiredMark}
           <textarea required disabled={busy} maxLength={500} value={reason} onChange={event => setReason(event.target.value)} className="mt-2 block min-h-20 w-full rounded-xl border border-white/10 bg-white/5 p-2" />
         </label>
           <div>
             <label className="relative flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-purple-400/45 bg-purple-500/10 p-3 focus-within:outline-2 focus-within:outline-purple-400">
               <Paperclip className="size-5 shrink-0 text-purple-300" aria-hidden="true" />
               <span className="min-w-0">
-                <span className="block text-sm font-bold">{ar ? 'إضافة مرفقات' : 'Add attachments'}{requiredMark}</span>
+                <span className="block text-sm font-bold">{localizeStatic("Add attachments", "إضافة مرفقات")}{requiredMark}</span>
                 <span id="dispute-attachment-limits" className="block text-xs leading-relaxed text-gray-300">{attachmentCount} · {attachmentLimits}</span>
               </span>
               <input type="file" multiple accept={disputeAttachmentAccept} disabled={busy || attachments.length === disputeAttachmentLimit}
                 className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
-                aria-label={ar ? 'إضافة مرفقات' : 'Add attachments'} aria-required="true" aria-describedby="dispute-attachment-limits" onChange={(event: ChangeEvent<HTMLInputElement>) => {
+                aria-label={localizeStatic("Add attachments", "إضافة مرفقات")} aria-required="true" aria-describedby="dispute-attachment-limits" onChange={(event: ChangeEvent<HTMLInputElement>) => {
                   const files = Array.from<File>(event.currentTarget.files ?? []);
                   event.currentTarget.value = '';
                   if (files.length) addAttachments(files);
@@ -222,7 +222,7 @@ export function OrderCompletionActions({ order, buyer, companion, token, ar, onC
               {attachments.map((attachment, index) => <li key={`${attachment.name}-${attachment.size}-${attachment.lastModified}`} className="flex items-center gap-2 text-sm">
                 <bdi className="min-w-0 flex-1 break-all">{attachment.name}</bdi>
                 <button type="button" disabled={busy} className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg text-gray-300 hover:bg-white/10"
-                  aria-label={ar ? `حذف ${attachment.name}` : `Remove ${attachment.name}`}
+                  aria-label={localizeStatic("Remove {0}", "حذف {0}", {0: attachment.name})}
                   onClick={() => { setAttachments(files => files.filter((_, i) => i !== index)); setError(''); }}>
                   <X className="size-4" aria-hidden="true" />
                 </button>
@@ -232,8 +232,8 @@ export function OrderCompletionActions({ order, buyer, companion, token, ar, onC
         </>}
         {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" className={secondary} disabled={busy} onClick={() => dialog.current?.close()}>{ar ? 'رجوع' : 'Back'}</button>
-          <button type="submit" className={primary} disabled={busy || (intent.action === 'submit' && !file) || (intent.action === 'dispute' && !canDispute)}>{busy ? (ar ? 'جارٍ الإرسال…' : 'Submitting…') : (ar ? 'تأكيد' : 'Confirm')}</button>
+          <button type="button" className={secondary} disabled={busy} onClick={() => dialog.current?.close()}>{localizeStatic("Back", "رجوع")}</button>
+          <button type="submit" className={primary} disabled={busy || (intent.action === 'submit' && !file) || (intent.action === 'dispute' && !canDispute)}>{busy ? (localizeStatic("Submitting…", "جارٍ الإرسال…")) : (localizeStatic("Confirm", "تأكيد"))}</button>
         </div>
       </form>}
     </dialog>

@@ -19,6 +19,8 @@ export interface IObjectStore {
   ping(): Promise<boolean>;
 }
 
+export const applicationAvatarUrl = (key: string) => '/api/uploads/avatar/' + key.split('/').map(encodeURIComponent).join('/');
+
 export class S3ObjectStore implements IObjectStore {
   private client: S3Client;
   private bucket: string;
@@ -30,6 +32,8 @@ export class S3ObjectStore implements IObjectStore {
       region: env.S3_REGION,
       endpoint: env.S3_ENDPOINT || undefined,
       forcePathStyle: env.S3_FORCE_PATH_STYLE,
+      maxAttempts: 3,
+      requestHandler: { connectionTimeout: 3000, requestTimeout: 10000 },
       credentials: env.S3_ACCESS_KEY_ID
         ? { accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY || '' }
         : undefined,
@@ -53,21 +57,32 @@ export class S3ObjectStore implements IObjectStore {
 
   async verifiedAvatarUrl(key: string) {
     const base = loadEnv().S3_PUBLIC_BASE_URL;
-    if (!base || new URL(base).protocol !== 'https:') return null;
+    if (base && new URL(base).protocol !== 'https:') return null;
+    if (!base && loadEnv().S3_BUCKET_VISIBILITY !== 'private') return null;
     const head = await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
     if (!head.ContentLength || head.ContentLength > AVATAR_MAX_BYTES || !matchesAvatarMime(key, head.ContentType)) return null;
     const part = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key, Range: 'bytes=0-11', IfMatch: head.ETag }));
     if (!part.Body || imageMime(await part.Body.transformToByteArray()) !== head.ContentType) return null;
-    return `${base.replace(/\/+$/, '')}/${key}`;
+    return base ? `${base.replace(/\/+$/, '')}/${key}` : applicationAvatarUrl(key);
+  }
+
+  async readAvatar(key: string) {
+    const head = await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
+    if (!head.ContentLength || head.ContentLength > AVATAR_MAX_BYTES || !matchesAvatarMime(key, head.ContentType)) return null;
+    const response = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key, IfMatch: head.ETag }));
+    if (!response.Body) return null;
+    const bytes = await response.Body.transformToByteArray();
+    if (bytes.length > AVATAR_MAX_BYTES || imageMime(bytes) !== head.ContentType) return null;
+    return { bytes: Buffer.from(bytes), mime: head.ContentType };
   }
 
   async storeRegistrationAvatar(key: string, bytes: Buffer, mime: string) {
     const base = loadEnv().S3_PUBLIC_BASE_URL;
-    if (!base || new URL(base).protocol !== 'https:') throw new Error('Avatar storage is not configured');
+    if ((base && new URL(base).protocol !== 'https:') || (!base && loadEnv().S3_BUCKET_VISIBILITY !== 'private')) throw new Error('Avatar storage is not configured');
     await this.client.send(new PutObjectCommand({
       Bucket: this.bucket, Key: key, ContentType: mime, Body: bytes, IfNoneMatch: '*',
     }));
-    return `${base.replace(/\/+$/, '')}/${key}`;
+    return base ? `${base.replace(/\/+$/, '')}/${key}` : applicationAvatarUrl(key);
   }
 }
 

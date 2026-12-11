@@ -1,3 +1,4 @@
+import { useSourceCopy } from '../i18n/sourceCopy';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Flag, MoreHorizontal, Trash2 } from 'lucide-react';
 import { communityReportReasons, type CommunityReportReason } from '@shared/social';
@@ -24,8 +25,8 @@ export function CommunityDialog({ title, children, onClose }: { title: string; c
 }
 
 export function CommunityContentMenu({ post, commentId, commentUserId }: { post: Post; commentId?: string; commentUserId?: string }) {
-  const { authUser, authToken, locale, deleteCommunityPost, deleteCommunityComment, notify } = useApp();
-  const ar = locale === 'ar';
+  const localizeStatic = useSourceCopy();
+  const { authUser, authToken, deleteCommunityPost, deleteCommunityComment, notify } = useApp();
   const owner = Boolean(authUser && authUser.id === (commentId ? commentUserId : post.userId));
   const [mode, setMode] = useState<'delete' | 'report' | null>(null);
   const [open, setOpen] = useState(false);
@@ -33,7 +34,7 @@ export function CommunityContentMenu({ post, commentId, commentUserId }: { post:
   const [details, setDetails] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
-  const labels = { delete: commentId ? (ar ? 'حذف التعليق' : 'Delete comment') : (ar ? 'حذف المنشور' : 'Delete post'), report: ar ? 'إبلاغ' : 'Report' };
+  const labels = { delete: commentId ? (localizeStatic("Delete comment", "حذف التعليق")) : (localizeStatic("Delete post", "حذف المنشور")), report: localizeStatic("Report", "إبلاغ") };
   if (!authToken) return null;
 
   async function submit() {
@@ -47,7 +48,7 @@ export function CommunityContentMenu({ post, commentId, commentUserId }: { post:
       }
       if (mode === 'report') {
         await socialApi.report(authToken, post.id, reason, details.trim(), commentId);
-        notify(ar ? 'تم إرسال البلاغ.' : 'Report submitted.');
+        notify(localizeStatic("Report submitted.", "تم إرسال البلاغ."));
         setDetails('');
       }
       setMode(null);
@@ -59,8 +60,8 @@ export function CommunityContentMenu({ post, commentId, commentUserId }: { post:
   }
 
   return <div className={commentId ? 'shrink-0' : 'relative ms-auto'}>
-    {commentId ? <button type="button" aria-label={owner ? labels.delete : (ar ? 'إبلاغ عن تعليق' : 'Report comment')} className="grid size-11 place-items-center rounded-lg text-gray-400 hover:bg-white/5" onClick={() => { setError(false); setMode(owner ? 'delete' : 'report'); }}>{owner ? <Trash2 size={15} /> : <Flag size={15} />}</button>
-      : <button type="button" aria-label={ar ? 'خيارات المنشور' : 'Post options'} aria-expanded={open} onClick={() => setOpen(value => !value)}
+    {commentId ? <button type="button" aria-label={owner ? labels.delete : (localizeStatic("Report comment", "إبلاغ عن تعليق"))} className="grid size-11 place-items-center rounded-lg text-gray-400 hover:bg-white/5" onClick={() => { setError(false); setMode(owner ? 'delete' : 'report'); }}>{owner ? <Trash2 size={15} /> : <Flag size={15} />}</button>
+      : <button type="button" aria-label={localizeStatic("Post options", "خيارات المنشور")} aria-expanded={open} onClick={() => setOpen(value => !value)}
         className="grid size-11 place-items-center rounded-lg hover:bg-white/5"><MoreHorizontal size={22} /></button>}
     {open && <div className="absolute end-0 top-full z-10 grid min-w-36 rounded-xl border border-white/15 bg-[#1a1027] p-1 shadow-lg">
       <button type="button" className={control + ' whitespace-nowrap text-start hover:bg-white/10'} onClick={() => {
@@ -71,21 +72,21 @@ export function CommunityContentMenu({ post, commentId, commentUserId }: { post:
     </div>}
     {mode && <CommunityDialog title={labels[mode]} onClose={() => { if (!busy) setMode(null); }}>
       <form className="space-y-4" onSubmit={event => { event.preventDefault(); void submit(); }}>
-        {mode === 'delete' && <p>{commentId ? (ar ? 'هل تريد حذف هذا التعليق؟' : 'Delete this comment?') : (ar ? 'هل تريد حذف هذا المنشور؟' : 'Delete this post from the community?')}</p>}
+        {mode === 'delete' && <p>{commentId ? (localizeStatic("Delete this comment?", "هل تريد حذف هذا التعليق؟")) : (localizeStatic("Delete this post from the community?", "هل تريد حذف هذا المنشور؟"))}</p>}
         {mode === 'report' && <>
-          <label className="block space-y-1"><span>{ar ? 'السبب' : 'Reason'}</span><select className={field} value={reason}
+          <label className="block space-y-1"><span>{localizeStatic("Reason", "السبب")}</span><select className={field} value={reason}
             onChange={event => setReason(event.target.value as CommunityReportReason)}>
-            {communityReportReasons.map(value => <option key={value} value={value}>{reasons[value][ar ? 1 : 0]}</option>)}
+            {communityReportReasons.map(value => <option key={value} value={value}>{localizeStatic(reasons[value][0], reasons[value][1])}</option>)}
           </select></label>
-          <label className="block space-y-1"><span>{ar ? 'تفاصيل إضافية (اختياري)' : 'Additional details (optional)'}</span>
+          <label className="block space-y-1"><span>{localizeStatic("Additional details (optional)", "تفاصيل إضافية (اختياري)")}</span>
             <textarea className={field} rows={3} maxLength={500} value={details} onChange={event => setDetails(event.target.value)} />
           </label>
         </>}
-        {error && <p role="alert" className="text-sm text-red-300">{ar ? 'تعذر إكمال الإجراء. حاول مجددًا.' : 'Could not complete the action. Try again.'}</p>}
+        {error && <p role="alert" className="text-sm text-red-300">{localizeStatic("Could not complete the action. Try again.", "تعذر إكمال الإجراء. حاول مجددًا.")}</p>}
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" className={control + ' border border-white/15'} disabled={busy} onClick={() => setMode(null)}>{ar ? 'إلغاء' : 'Cancel'}</button>
+          <button type="button" className={control + ' border border-white/15'} disabled={busy} onClick={() => setMode(null)}>{localizeStatic("Cancel", "إلغاء")}</button>
           <button className={control + (mode === 'delete' ? ' bg-red-700' : ' bg-purple-700') + ' disabled:opacity-50'} disabled={busy}>
-            {mode === 'delete' ? labels.delete : (ar ? 'إرسال البلاغ' : 'Submit report')}
+            {mode === 'delete' ? labels.delete : (localizeStatic("Submit report", "إرسال البلاغ"))}
           </button>
         </div>
       </form>

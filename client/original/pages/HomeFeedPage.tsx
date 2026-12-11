@@ -1,3 +1,4 @@
+import { useSourceCopy } from '../../i18n/sourceCopy';
 
 
 
@@ -31,13 +32,13 @@ import { EPalCard, HomeExposureCard } from '../companionCards';
 import { usePresentation } from '../presentationModel';
 
 export function HomeFeedPage() {
+  const localizeStatic = useSourceCopy();
   const {
     setSelectedCategory,
     playingEPalId,
     navigateTo,
     handlePlayToggle,
     GAMES,
-    selectedLanguage,
     homeExposure,
     homeOrderSeed,
     bookableHomeCompanions,
@@ -91,7 +92,7 @@ export function HomeFeedPage() {
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent p-4 flex flex-col justify-end">
                         <span className="font-bold text-white">{game.name}</span>
-                        <span className="text-[10px] text-purple-400 font-bold uppercase tracking-wider">{typeof game.onlineCompanions === 'number' ? game.onlineCompanions : '—'} {selectedLanguage === 'Arabic' ? 'متصل' : 'Online'}</span>
+                        <span className="text-[10px] text-purple-400 font-bold uppercase tracking-wider">{typeof game.onlineCompanions === 'number' ? game.onlineCompanions : '—'} {localizeStatic("Online", "متصل")}</span>
                       </div>
                     </div>
                   ))}
@@ -100,7 +101,7 @@ export function HomeFeedPage() {
 
               {bookableHomeCompanions.length > 0 && (
                 <section className="space-y-4">
-                  <h3 className="text-xl font-bold tracking-tight">{selectedLanguage === 'Arabic' ? 'رفقاء متاحون' : 'Available Companions'}</h3>
+                  <h3 className="text-xl font-bold tracking-tight">{localizeStatic("Available Companions", "رفقاء متاحون")}</h3>
                   <div className="space-y-4">
                     {bookableHomeCompanions.map((epal, index) => {
                       const placement = { companionId: epal.id, position: index + 1, surface: 'home' as const };
@@ -116,7 +117,7 @@ export function HomeFeedPage() {
                               homeExposure.enqueue({ ...placement, type: 'click', action: 'book' });
                               navigateTo('ORDER_CONFIRM', { epal });
                             }}
-                            orderLabel={selectedLanguage === 'Arabic' ? `احجز مع ${epal.name}` : `Book ${epal.name}`}
+                            orderLabel={localizeStatic("Book {0}", "احجز مع {0}", {0: epal.name})}
                             isPlaying={playingEPalId === epal.id}
                             onPlayToggle={(event) => handlePlayToggle(epal.id, event)}
                             badgeText={epal.game}
