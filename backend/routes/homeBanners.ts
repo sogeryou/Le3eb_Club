@@ -10,7 +10,7 @@ import { GAME_CATALOG, resolveStoredGame } from '../../shared/games.js';
 import type { AppContext } from '../app/context.js';
 import type { StoredBanner } from '../domain/types.js';
 import { imageMime } from '../storage/avatarUpload.js';
-import { authUserOf, viewerRegion } from '../domain/regionScope.js';
+import { adminRegionMatches, authUserOf, viewerRegion } from '../domain/regionScope.js';
 
 const folder = fileURLToPath(new URL('../data/home-banners/', import.meta.url));
 const publicPath = '/api/home/banners';
@@ -116,8 +116,8 @@ export function registerHomeBannerRoutes(app: express.Application, ctx: AppConte
     sendImage(row && visible(row, Date.now()) && targetAvailable(row.target) && inRegion(row, req) ? row : undefined, res, next);
   });
 
-  app.get(adminPath, ...access, (_req, res) => {
-    res.set('Cache-Control', 'private, no-store').json([...banners].sort(sortBanners).map(adminFields));
+  app.get(adminPath, ...access, (req, res) => {
+    res.set('Cache-Control', 'private, no-store').json(banners.filter(row => adminRegionMatches(req, row.region)).sort(sortBanners).map(adminFields));
   });
 
   app.get(adminPath + '/:id/image', ...access, (req, res, next) => sendImage(find(req.params.id), res, next));

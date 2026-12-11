@@ -1338,7 +1338,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
           )}
 
           {activeModule && renderModuleSection(activeModule)}
-          {activeNav === 'banners' && canManageBanners && <HomeBannerManager token={token} />}
+          {activeNav === 'banners' && canManageBanners && <HomeBannerManager key={regionFilter} token={token} />}
 
           {activeNav === 'companions' && (
             <section className={cardClass}>

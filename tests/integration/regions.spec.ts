@@ -78,7 +78,7 @@ describe.sequential('regions: isolated server contract and asset transactions', 
     expect((await call('POST', '/api/conversations', tr, { companionId: 'local_cp_pubg' })).status).toBe(403);
   });
   it('supports permission-controlled region filtering before admin pagination', async () => {
-    for (const route of ['/api/admin/operations/users', '/api/admin/companions', '/api/admin/orders', '/api/admin/reviews', '/api/admin/operations/withdrawals', '/api/admin/operations/reports', '/api/admin/tickets']) {
+    for (const route of ['/api/admin/operations/users', '/api/admin/companions', '/api/admin/orders', '/api/admin/reviews', '/api/admin/operations/withdrawals', '/api/admin/operations/reports', '/api/admin/tickets', '/api/admin/home-banners']) {
       const result = await call('GET', route + '?region=tr&pageSize=1', admin);
       expect(result.status, route).toBe(200);
       expect(Array.isArray(result.body) ? result.body.length : result.body.items.length, route).toBe(1);
