@@ -16,4 +16,3 @@ body:has(.legal-page) { background: #11101a; }
 .legal-meta dd { margin: 0; }
 .legal-page ul { list-style: disc; padding-inline-start: 1.5em; margin: 8px 0 12px; }
 .legal-page li { margin: 6px 0; }
-.legal-page[lang='zh-CN'] .legal-meta dt::after { content: '：'; }

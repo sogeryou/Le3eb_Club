@@ -7,3 +7,9 @@ it.each(['true', 'false'])('parses S3 path style %s as a boolean without truthy-
   expect(loadEnv().STORAGE_BACKUP_ENABLED).toBe('false');
   expect(loadEnv().S3_BUCKET_VISIBILITY).toBe('unknown');
 });
+
+it.each(['1', '0', 'TRUE', 'FALSE', ''])('rejects a non-canonical S3 path style value %j before deployment', async value => {
+  vi.resetModules(); vi.stubEnv('NODE_ENV', 'test'); vi.stubEnv('STAGING_MODE', 'false'); vi.stubEnv('S3_FORCE_PATH_STYLE', value);
+  const { loadEnv } = await import('../../backend/config/env.js');
+  expect(() => loadEnv()).toThrow(/S3_FORCE_PATH_STYLE/);
+});

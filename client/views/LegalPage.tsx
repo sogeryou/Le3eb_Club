@@ -3,8 +3,10 @@ import { LEGAL_CONTACT_EMAIL, LEGAL_OPERATOR, legalCopy, type LegalLanguage } fr
 import { configuredEffectiveDate, formatEffectiveDate } from './legalEffectiveDate';
 import './legalPage.css';
 
+const showPreviewNotice = (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env?.DEV === true;
+
 function legalLanguage(locale: string): LegalLanguage {
-  return locale === 'ar' || locale === 'zh-CN' || locale === 'tr' ? locale : 'en';
+  return locale === 'ar' || locale === 'tr' ? locale : 'en';
 }
 
 export function LegalLinks() {
@@ -24,10 +26,10 @@ export function LegalPage({ kind, effectiveDate = configuredEffectiveDate }: { k
   return <main className="legal-page" lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}>
     <header><a href="/">Le3eb · {copy.home}</a>
       <label>{copy.language} <select value={language} onChange={event => setLocale(event.target.value as LegalLanguage)}>
-        <option value="en">English</option><option value="zh-CN">简体中文</option><option value="ar">العربية</option><option value="tr">Türkçe</option>
+        <option value="en">English</option><option value="ar">العربية</option><option value="tr">Türkçe</option>
       </select></label>
     </header>
-    <h1>{copy[kind]}</h1><p className="legal-notice">{copy.notice}</p>
+    <h1>{copy[kind]}</h1>{showPreviewNotice && <p className="legal-notice">{copy.notice}</p>}
     <dl className="legal-meta">
       <div><dt>{copy.operatorLabel}</dt><dd>{LEGAL_OPERATOR}</dd></div>
       <div><dt>{copy.contactLabel}</dt><dd><a href={'mailto:' + LEGAL_CONTACT_EMAIL} dir="ltr">{LEGAL_CONTACT_EMAIL}</a></dd></div>

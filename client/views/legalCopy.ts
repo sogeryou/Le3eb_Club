@@ -1,7 +1,7 @@
-// User-facing legal text. Draft pending owner review: the notice at the top of each page stays until approved.
+// User-facing legal text. Production pages have no draft banner; development may show a preview notice. Legal review remains a release obligation.
 // A section body is a list of paragraphs; a nested array renders as a bullet list.
 export type LegalSection = { heading: string; body: Array<string | string[]> };
-export type LegalLanguage = 'en' | 'zh-CN' | 'ar' | 'tr';
+export type LegalLanguage = 'en' | 'ar' | 'tr';
 
 // Replaceable display name; this does not assert incorporation in Singapore.
 export const LEGAL_OPERATOR = 'Laeeb';
@@ -61,12 +61,12 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
         ],
       ] },
       { heading: 'How long we keep information', body: [
-        "After account closure, we delete account profile information within 30 days. Security and anti-fraud records are retained for 1 year, and transaction and financial records for 5 years. These exceptions do not mean we keep all profile information for those periods. Where the law requires specific records to be kept longer, we retain only the necessary records for the required period. The deletion and retention process must be operational before launch.",
+        "After account closure, we delete account profile information within 30 days. Security and anti-fraud records are retained for 1 year, and transaction and financial records for 5 years. These exceptions do not mean we keep all profile information for those periods. Where the law requires specific records to be kept longer, we retain only the necessary records for the required period.",
       ] },
       { heading: 'Your rights and choices', body: [[
         'Access: you can view most of your information in the app, or ask us for a copy.',
         'Correction: you can edit your profile in the app, or ask us to correct information.',
-        `Deletion: account deletion in Settings is planned and must be available before launch; it is not available in this version. For now, request account closure and deletion by emailing ${E} from your registered email address. Email remains an alternative when the Settings option becomes available. Once account deletion takes effect, the bodies of chat messages you sent will be removed, and the other participants will see a deletion notice in their conversations.`,
+        `Deletion: account closure in Settings is not available in this version. To apply now, email ${E} from your registered email address. Email is also an alternative when the Settings option is available. A verified request has a 7-day cooling-off period during which you may cancel it. A request cannot be confirmed or completed while ongoing or unsettled orders, pending payments or withdrawals, or held funds remain. Banned or risk-restricted accounts may apply through the same identity-verification and request process; an application does not lift those restrictions. Once account deletion takes effect, the bodies of chat messages you sent will be removed, and the other participants will see a deletion notice in their conversations.`,
         'Depending on where you live, you may also have the right to object to or restrict certain processing, to data portability, to withdraw consent, and to complain to your local data protection authority.',
         'We will respond to your request within the time required by applicable law and may need to verify your identity first.',
       ]] },
@@ -111,6 +111,12 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
         'We may correct coin balances that result from errors, fraud, refunds or chargebacks. Any adjustment to unused coins must respect applicable law and your mandatory rights.',
         'Companion earnings shown in the app are subject to the companion rules shown in the app and may be withheld while fraud or a violation is investigated.',
       ]] },
+      { heading: 'Account closure, region changes and withdrawals', body: [
+        'A verified account-closure request has a 7-day cooling-off period and can be cancelled during that period. Ongoing or unsettled orders, pending payments or withdrawals, or held funds block confirmation and completion. Banned or risk-restricted accounts may apply through the same verification and request process; restrictions are not lifted by applying. Account closure in Settings is not available in this version; you can currently apply using your registered email address.',
+        'When account closure takes effect, all remaining coins, including purchased and gifted coins, and all unwithdrawn diamonds are forfeited. This does not remove any refund or other remedy required by applicable law.',
+        'For an approved account-region change, gifted coins and unwithdrawn diamonds are cleared; purchased coins are retained. Diamonds must first be settled or expressly relinquished, and ongoing or unsettled orders and pending withdrawals prevent the change. Choosing a display language does not change your account region.',
+        'USDT withdrawals are not currently available. Displayed diamond-to-dollar figures are quotes, not a promise of USDT payment. If withdrawals become available, the supported network, address requirements, conversion rate, minimum, increments and fees will be shown before confirmation; network fees are not guaranteed by a quote.',
+      ] },
       { heading: 'Prohibited conduct', body: [
         'You must not:',
         [
@@ -139,128 +145,6 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
         'We may update these terms. If we make material changes, we will notify you in the app or by email before they take effect. If you continue to use Le3eb after the changes take effect, you accept the updated terms.',
       ] },
       { heading: 'Contact us', body: [`Questions about these terms: ${O}, ${E}.`] },
-    ],
-  },
-  'zh-CN': {
-    privacy: '隐私政策', terms: '服务条款', home: '首页', language: '语言',
-    notice: '草稿：发布前须经主人审定。',
-    operatorLabel: '运营主体', contactLabel: '联系邮箱', effectiveLabel: '生效日期',
-    effectivePending: '正式上线之日起生效',
-    privacySections: [
-      { heading: '关于本政策', body: [
-        `Le3eb 由 ${O}（下称“我们”）运营。本隐私政策说明你使用 Le3eb 应用和网站时，我们收集哪些信息、为什么收集、如何使用和共享，以及你拥有的选择。使用 Le3eb 即表示你已了解本政策。`,
-      ] },
-      { heading: '我们收集的信息', body: [
-        '你提供给我们的信息：',
-        [
-          '账号信息：邮箱地址、密码（仅以加密保护形式保存）、昵称、头像、性别、国家/地区和出生日期。',
-          '如果你提供陪玩服务：游戏、段位、价格和个人简介等陪玩资料。',
-          '内容与沟通：消息、动态、评论、评价、举报、争议材料和客服请求。',
-        ],
-        '你使用 Le3eb 时产生的信息：',
-        [
-          '购买与订单：金币购买、订单、金币余额和交易记录。如通过应用商店购买，支付卡信息由该商店按其隐私政策处理。',
-          '设备与使用信息：设备标识、应用版本、语言设置、日志数据，以及崩溃或错误报告。',
-        ],
-        '来自 Google 登录的信息：如果你选择用 Google 登录，Google 会向我们提供你的邮箱地址和账号标识。我们不会获得你的 Google 密码。',
-      ] },
-      { heading: '我们如何使用信息', body: [[
-        '创建并保护你的账号、让你登录，包括通过邮件发送验证码。',
-        '为玩家匹配陪玩、处理订单、维护金币余额和处理争议。',
-        '向其他用户展示你的公开资料和内容。',
-        '维护社区安全：防范欺诈和滥用、处理举报、执行服务条款。',
-        '回复客服请求、发送服务通知。',
-        '修复问题、改进 Le3eb。',
-        '履行法律义务。',
-      ]] },
-      { heading: '我们与谁共享信息', body: [
-        '我们不会出售你的个人信息，仅在以下情况共享：',
-        [
-          '代表我们提供服务的服务商：邮件服务（发送验证码和通知）、云托管与云存储服务（保存账号数据和头像）、错误监控服务（发现并修复问题）。它们只能为向我们提供这些服务而使用信息。',
-          '你选择用 Google 登录时的 Google。',
-          '应用商店（如 Apple App Store 和 Google Play），由其处理你的购买和退款。',
-          '其他用户：你的昵称、头像、性别、国家/地区、陪玩资料以及你发布的动态和评价对他人可见；消息对收件人可见。',
-          '法律要求时，或为保护用户、公众或我们的权利、财产或安全时，向主管机关或其他相关方提供。',
-          '如 Le3eb 发生合并、收购或资产出售，向继受方提供，并继续受本政策约束。',
-        ],
-      ] },
-      { heading: '信息保存期限', body: [
-        "账号注销后，账号资料在 30 天内删除。安全与反欺诈记录保留 1 年，交易与财务记录保留 5 年。这些例外不表示所有账号资料都会按这些期限保留。如果法律要求特定记录保留更久，我们仅在法定期限内保留必要记录。删除和保留流程须在上线前落实。",
-      ] },
-      { heading: '你的权利与选择', body: [[
-        '查看：你可以在应用中查看大部分信息，也可以向我们索取副本。',
-        '更正：你可以在应用中编辑个人资料，也可以请我们更正信息。',
-        `删除：计划在设置中提供注销账号入口，并须在上线前完成；该入口在当前版本尚不可用。目前请用注册邮箱发送邮件至 ${E} 申请注销账号和删除信息。设置入口可用后，邮件仍是备选途径。账号注销生效后，将移除你本人发出的聊天正文，并在对方会话中显示删除提示。`,
-        '根据你所在地的法律，你还可能有权反对或限制某些处理、要求数据可携、撤回同意，以及向当地数据保护机构投诉。',
-        '我们会在适用法律要求的期限内答复，答复前可能需要核实你的身份。',
-      ]] },
-      { heading: '年龄要求', body: [
-        'Le3eb 仅供年满 18 周岁的人使用，未满 18 周岁不得使用。我们不会故意收集未满 18 周岁者的信息；一经发现，我们会删除相关账号及其信息。',
-      ] },
-      { heading: '跨境传输', body: [
-        '我们和我们的服务商可能在你所在国家/地区以外存储和处理你的信息，这些地方的数据保护法律可能与你所在地不同。传输信息时，我们会采取合同保障等适当措施，按本政策保护你的信息。',
-      ] },
-      { heading: '信息安全', body: [
-        '我们采取合理的技术和管理措施保护你的信息。但任何传输或存储方式都无法做到绝对安全，请妥善保管密码；如怀疑账号被盗用，请立即告知我们。',
-      ] },
-      { heading: '政策变更', body: [
-        '我们可能不时更新本政策，本页顶部的生效日期表示最近一次变更。如有重大变更，我们会在生效前通过应用内通知或邮件告知你。',
-      ] },
-      { heading: '联系我们', body: [`如对本政策或你的信息有疑问或请求，请联系 ${O}：${E}。`] },
-    ],
-    termsSections: [
-      { heading: '接受条款', body: [
-        `本服务条款是你与 Le3eb 运营方 ${O}（下称“我们”）之间的协议。创建账号或使用 Le3eb，即表示你同意本条款和我们的隐私政策。如不同意，请勿使用 Le3eb。`,
-      ] },
-      { heading: '账号', body: [[
-        '你必须年满 18 周岁才能注册账号或使用 Le3eb。',
-        '请提供真实信息并及时更新。每个账号仅限一人使用，不得出售、转让或共用。',
-        '请妥善保管密码和登录方式。你需对账号下的活动负责；如怀疑账号被盗用，请立即告知我们。',
-      ]] },
-      { heading: '陪玩服务', body: [
-        'Le3eb 为玩家和陪玩牵线，陪玩与玩家一起在线玩游戏。陪玩是独立用户，不是我们的员工或代理人，并对其提供的服务负责。',
-        [
-          '陪玩服务仅限线上游戏陪伴。禁止线下见面、色情或情感服务、赌博、违反游戏规则的代练，以及任何违法服务。',
-          '确认订单前会显示以金币计的价格。下单时相应金币会被冻结，订单完成后按应用内显示的订单规则支付给陪玩。',
-          '订单取消或争议裁定对你有利时，冻结的金币退回你的金币余额。我们根据所掌握的信息处理争议。',
-          '陪玩须按描述提供服务，所有用户须如实评分和评价。',
-        ],
-      ] },
-      { heading: '金币与充值', body: [[
-        '金币是仅在 Le3eb 内使用的虚拟物品，不是货币，没有现金价值，不能兑换现金、出售或转移到 Le3eb 之外。',
-        '如提供金币购买，确认前会显示可用购买方式和价格。提及应用商店购买不表示本网页当前提供应用商店付款渠道。',
-        '如通过应用商店购买，退款申请按相应商店规则和适用法律处理。任何购买不可撤销的表述均不能剥夺法律强制提供的退款或其他救济。',
-        '因错误、欺诈、退款或拒付造成的金币余额，我们可以予以更正。未使用金币的任何调整都必须遵守适用法律和你的强制性权利。',
-        '应用中显示的陪玩收益适用应用内显示的陪玩规则；在调查欺诈或违规期间可能暂缓发放。',
-      ]] },
-      { heading: '禁止行为', body: [
-        '你不得：',
-        [
-          '骚扰、威胁、歧视或辱骂其他用户。',
-          '发布色情、暴力、仇恨、违法或侵犯他人权利的内容。',
-          '冒充他人或提供虚假信息。',
-          '欺诈、滥用支付或退款，或在 Le3eb 之外交易金币或账号。',
-          '在 Le3eb 之外私下付款以绕过订单流程。',
-          '使用外挂、机器人或自动化工具，或干扰 Le3eb 的安全和运行。',
-          '未满 18 周岁使用 Le3eb，或帮助未满 18 周岁者使用。',
-        ],
-      ] },
-      { heading: '你的内容', body: [
-        '你保留所发布内容的所有权，并授予我们非独占、全球范围、免使用费的许可，在运营 Le3eb 所需范围内存储、展示和分享这些内容。违反本条款的内容我们可以删除。',
-      ] },
-      { heading: '封禁与终止', body: [
-        `如你违反本条款、我们怀疑存在欺诈或法律要求，我们可以警告、限制功能、暂停或关闭你的账号，并在适当时告知原因。如认为处理有误，请联系 ${E}。你可以随时停止使用 Le3eb 并要求删除账号。`,
-      ] },
-      { heading: '免责与责任限制', body: [
-        "Le3eb 按“现状”和“现有”基础提供；我们不保证服务不中断、没有错误或特定游戏结果。在法律允许的范围内，我们排除间接或后果性损失，并将对你的累计赔偿责任限制为索赔前一个月你在 Le3eb 的消费金额与 100 美元中的较高者。上述排除和上限不适用于因我们过失造成的死亡或人身伤害、欺诈或欺诈性失实陈述，以及任何法律不允许排除或限制的责任。你依法享有的强制性消费者权利，包括当地适用法律赋予的权利，不受影响。",
-      ] },
-      { heading: '法律适用与争议解决', body: [
-        "本条款适用新加坡法律，争议由新加坡法院管辖，但不影响你依法享有的向其他有管辖权法院（包括你居住地的法院）提出请求的强制性权利。当地强制性消费者保护仍然适用。你可以通过 support@le3eb.club 联系我们尝试协商解决，这不妨碍你行使法律权利。",
-      ] },
-      { heading: '条款变更', body: [
-        '我们可能更新本条款。如有重大变更，我们会在生效前通过应用内通知或邮件告知你。变更生效后继续使用 Le3eb，即表示你接受更新后的条款。',
-      ] },
-      { heading: '联系我们', body: [`对本条款有疑问，请联系 ${O}：${E}。`] },
     ],
   },
   ar: {
@@ -307,12 +191,12 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
         ],
       ] },
       { heading: 'مدة الاحتفاظ بالمعلومات', body: [
-        "بعد إغلاق الحساب، نحذف بيانات ملف الحساب خلال 30 يوماً. نحتفظ بسجلات الأمان ومكافحة الاحتيال لمدة سنة واحدة، وبسجلات المعاملات والسجلات المالية لمدة 5 سنوات. لا تعني هذه الاستثناءات الاحتفاظ بجميع بيانات الملف لهذه المدد. إذا ألزم القانون بالاحتفاظ بسجلات محددة مدة أطول، فنحتفظ فقط بالسجلات اللازمة للمدة المطلوبة. يجب أن تكون إجراءات الحذف والاحتفاظ جاهزة قبل الإطلاق.",
+        "بعد إغلاق الحساب، نحذف بيانات ملف الحساب خلال 30 يوماً. نحتفظ بسجلات الأمان ومكافحة الاحتيال لمدة سنة واحدة، وبسجلات المعاملات والسجلات المالية لمدة 5 سنوات. لا تعني هذه الاستثناءات الاحتفاظ بجميع بيانات الملف لهذه المدد. إذا ألزم القانون بالاحتفاظ بسجلات محددة مدة أطول، فنحتفظ فقط بالسجلات اللازمة للمدة المطلوبة.",
       ] },
       { heading: 'حقوقك وخياراتك', body: [[
         'الاطلاع: يمكنك عرض معظم معلوماتك في التطبيق أو طلب نسخة منها.',
         'التصحيح: يمكنك تعديل ملفك الشخصي في التطبيق أو طلب تصحيح معلوماتك.',
-        `الحذف: يُخطط لإتاحة حذف الحساب من الإعدادات، ويجب توفيره قبل الإطلاق؛ وهو غير متاح في هذا الإصدار. حالياً اطلب إغلاق حسابك وحذف معلوماتك بمراسلة ${E} من بريدك المسجل. ويبقى البريد بديلاً بعد إتاحة خيار الإعدادات. بعد سريان حذف الحساب، ستُزال نصوص رسائل الدردشة التي أرسلتها، وسيرى المشاركون الآخرون إشعاراً بالحذف في محادثاتهم.`,
+        `الحذف: إغلاق الحساب من الإعدادات غير متاح في هذا الإصدار. لتقديم طلب الآن، راسل ${E} من بريدك المسجل. ويبقى البريد بديلاً عند إتاحة خيار الإعدادات. للطلب الموثّق فترة تراجع مدتها 7 أيام يمكنك خلالها إلغاؤه. لا يمكن تأكيد الطلب أو إكمال الحذف مع وجود طلبات جارية أو غير مسوّاة، أو مدفوعات أو سحوبات معلّقة، أو أموال محجوزة. الحسابات المحظورة أو المقيّدة بسبب المخاطر يمكنها التقديم عبر إجراءات التحقق من الهوية والطلب نفسها؛ ولا يرفع الطلب تلك القيود. بعد سريان حذف الحساب، ستُزال نصوص رسائل الدردشة التي أرسلتها، وسيرى المشاركون الآخرون إشعاراً بالحذف في محادثاتهم.`,
         'بحسب مكان إقامتك، قد يحق لك أيضاً الاعتراض على بعض المعالجة أو تقييدها، وطلب نقل البيانات، وسحب الموافقة، وتقديم شكوى إلى سلطة حماية البيانات المحلية.',
         'سنرد على طلبك خلال المدة التي يحددها القانون المعمول به، وقد نحتاج أولاً إلى التحقق من هويتك.',
       ]] },
@@ -355,6 +239,12 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
         'يجوز لنا تصحيح أرصدة العملات الناتجة عن أخطاء أو احتيال أو استرداد أو اعتراض على الدفع. ويجب أن يحترم أي تعديل على العملات غير المستخدمة القانون المطبق وحقوقك الإلزامية.',
         'تخضع أرباح المرافقين الظاهرة في التطبيق لقواعد المرافقين المعروضة فيه، وقد يُعلّق صرفها أثناء التحقيق في احتيال أو مخالفة.',
       ]] },
+      { heading: 'إغلاق الحساب وتغيير المنطقة والسحب', body: [
+        'للطلب الموثّق لإغلاق الحساب فترة تراجع مدتها 7 أيام يمكن إلغاؤه خلالها. تمنع الطلبات الجارية أو غير المسوّاة والمدفوعات أو السحوبات المعلّقة والأموال المحجوزة تأكيد الطلب وإتمام الإغلاق. يمكن للحسابات المحظورة أو المقيّدة بسبب المخاطر استخدام إجراءات التحقق والطلب نفسها؛ ولا يرفع الطلب القيود. إغلاق الحساب من الإعدادات غير متاح في هذا الإصدار؛ ويمكنك حالياً التقديم من بريدك المسجل.',
+        'عند سريان إغلاق الحساب، يُلغى الرصيد المتبقي من جميع العملات، المشتراة والممنوحة، وجميع الألماس غير المسحوب. ولا يسقط ذلك أي استرداد أو وسيلة إنصاف يفرضها القانون المطبق.',
+        'عند الموافقة على تغيير منطقة الحساب، تُمسح العملات الممنوحة والألماس غير المسحوب، ويُحتفظ بالعملات المشتراة. يجب تسوية الألماس أو التنازل عنه صراحة أولاً، وتمنع الطلبات الجارية أو غير المسوّاة والسحوبات المعلّقة تنفيذ التغيير. اختيار لغة العرض لا يغيّر منطقة الحساب.',
+        'السحب بعملة USDT غير متاح حالياً. أرقام تحويل الألماس إلى الدولار المعروضة عروض حسابية وليست وعداً بالدفع بعملة USDT. عند إتاحة السحب، تُعرض الشبكة المدعومة ومتطلبات العنوان وسعر التحويل والحد الأدنى والزيادات والرسوم قبل التأكيد؛ ولا يضمن العرض رسوم الشبكة.',
+      ] },
       { heading: 'السلوك المحظور', body: [
         'لا يجوز لك:',
         [
@@ -429,12 +319,12 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
         ],
       ] },
       { heading: 'Bilgileri ne kadar süre saklarız', body: [
-        "Hesap kapatıldıktan sonra hesap profili bilgilerini 30 gün içinde sileriz. Güvenlik ve dolandırıcılıkla mücadele kayıtları 1 yıl, işlem ve mali kayıtlar 5 yıl saklanır. Bu istisnalar tüm profil bilgilerinin bu süreler boyunca saklanacağı anlamına gelmez. Hukuk belirli kayıtların daha uzun tutulmasını gerektirirse yalnızca gerekli kayıtları zorunlu süre boyunca saklarız. Silme ve saklama sürecinin yayına alınmadan önce işler durumda olması gerekir.",
+        "Hesap kapatıldıktan sonra hesap profili bilgilerini 30 gün içinde sileriz. Güvenlik ve dolandırıcılıkla mücadele kayıtları 1 yıl, işlem ve mali kayıtlar 5 yıl saklanır. Bu istisnalar tüm profil bilgilerinin bu süreler boyunca saklanacağı anlamına gelmez. Hukuk belirli kayıtların daha uzun tutulmasını gerektirirse yalnızca gerekli kayıtları zorunlu süre boyunca saklarız.",
       ] },
       { heading: 'Haklarınız ve seçenekleriniz', body: [[
         'Erişim: Bilgilerinizin çoğunu uygulamada görebilir veya bizden bir kopyasını isteyebilirsiniz.',
         'Düzeltme: Profilinizi uygulamada düzenleyebilir veya bilgilerinizin düzeltilmesini isteyebilirsiniz.',
-        `Silme: Ayarlar bölümünden hesap silme seçeneği planlanmaktadır ve yayından önce hazır olmalıdır; bu sürümde kullanılamaz. Şimdilik kayıtlı e-posta adresinizden ${E} adresine yazarak hesabınızın kapatılmasını ve bilgilerinizin silinmesini isteyin. Ayarlar seçeneği açıldığında e-posta alternatif yol olarak kalır. Hesap silme işlemi yürürlüğe girdiğinde sizin gönderdiğiniz sohbet mesajlarının metinleri kaldırılır ve diğer katılımcıların konuşmalarında bir silinme bildirimi gösterilir.`,
+        `Silme: Ayarlar bölümünden hesap kapatma bu sürümde kullanılamaz. Şimdi başvurmak için kayıtlı e-posta adresinizden ${E} adresine yazın. Ayarlar seçeneği kullanılabildiğinde e-posta da alternatif yoldur. Doğrulanmış taleplerde, talebi iptal edebileceğiniz 7 günlük vazgeçme süresi vardır. Devam eden veya hesaplaşması tamamlanmamış siparişler, bekleyen ödemeler veya çekimler ya da bloke tutarlar varken talep onaylanamaz veya silme tamamlanamaz. Yasaklı veya risk nedeniyle kısıtlı hesaplar aynı kimlik doğrulama ve başvuru sürecini kullanabilir; başvuru bu kısıtlamaları kaldırmaz. Hesap silme işlemi yürürlüğe girdiğinde sizin gönderdiğiniz sohbet mesajlarının metinleri kaldırılır ve diğer katılımcıların konuşmalarında bir silinme bildirimi gösterilir.`,
         'Yaşadığınız yere bağlı olarak belirli işlemelere itiraz etme veya bunları kısıtlatma, veri taşınabilirliği, rızanızı geri çekme ve yerel veri koruma otoritesine şikâyette bulunma haklarınız da olabilir.',
         'Talebinizi yürürlükteki hukukun öngördüğü süre içinde yanıtlarız; öncesinde kimliğinizi doğrulamamız gerekebilir.',
       ]] },
@@ -477,6 +367,12 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
         'Hata, dolandırıcılık, iade veya ters ibrazdan kaynaklanan jeton bakiyelerini düzeltebiliriz. Kullanılmamış jetonlara ilişkin her düzeltme, uygulanabilir hukuka ve emredici haklarınıza uygun olmalıdır.',
         'Uygulamada gösterilen oyun arkadaşı kazançları, uygulamadaki oyun arkadaşı kurallarına tabidir ve dolandırıcılık ya da ihlal incelemesi sürerken bekletilebilir.',
       ]] },
+      { heading: 'Hesap kapatma, bölge değişikliği ve çekimler', body: [
+        'Doğrulanmış hesap kapatma taleplerinde, talebin iptal edilebildiği 7 günlük vazgeçme süresi vardır. Devam eden veya hesaplaşması tamamlanmamış siparişler, bekleyen ödemeler veya çekimler ya da bloke tutarlar talebin onaylanmasını ve kapatmanın tamamlanmasını engeller. Yasaklı veya risk nedeniyle kısıtlı hesaplar aynı doğrulama ve başvuru sürecini kullanabilir; başvuru kısıtlamaları kaldırmaz. Ayarlar üzerinden hesap kapatma bu sürümde kullanılamaz; şu anda kayıtlı e-posta adresinizden başvurabilirsiniz.',
+        'Hesap kapatma yürürlüğe girdiğinde, satın alınmış ve hediye jetonlar dahil kalan tüm jetonlar ile çekilmemiş tüm elmaslar geçersiz olur. Bu, uygulanabilir hukukun zorunlu tuttuğu iade veya diğer çözüm haklarını ortadan kaldırmaz.',
+        'Onaylanmış hesap bölgesi değişikliğinde hediye jetonlar ve çekilmemiş elmaslar silinir; satın alınmış jetonlar korunur. Önce elmasların hesaplaşması tamamlanmalı veya bunlardan açıkça vazgeçilmelidir; devam eden veya hesaplaşması tamamlanmamış siparişler ve bekleyen çekimler değişikliği engeller. Görüntüleme dilini seçmek hesap bölgenizi değiştirmez.',
+        'USDT çekimleri şu anda kullanılamaz. Gösterilen elmas-dolar tutarları hesaplama teklifidir; USDT ödeme taahhüdü değildir. Çekimler kullanılabilir olduğunda desteklenen ağ, adres şartları, dönüşüm oranı, alt sınır, artış adımları ve ücretler onaydan önce gösterilir; ağ ücretleri bir teklifle garanti edilmez.',
+      ] },
       { heading: 'Yasak davranışlar', body: [
         'Şunları yapamazsınız:',
         [

@@ -8,13 +8,12 @@ test.afterAll(async () => { await app?.stop(); });
 
 const expected = {
   en: { privacy: 'Privacy Policy', terms: 'Terms of Service', effective: 'Takes effect on the official launch date', dir: 'ltr' },
-  'zh-CN': { privacy: '隐私政策', terms: '服务条款', effective: '正式上线之日起生效', dir: 'ltr' },
   ar: { privacy: 'سياسة الخصوصية', terms: 'شروط الخدمة', effective: 'تسري اعتباراً من تاريخ الإطلاق الرسمي', dir: 'rtl' },
   tr: { privacy: 'Gizlilik Politikası', terms: 'Hizmet Şartları', effective: 'Resmi yayına alındığı tarihte yürürlüğe girer', dir: 'ltr' },
 } as const;
 
 for (const kind of ['privacy', 'terms'] as const) {
-  test(`/${kind} is public, refreshable and shows the operator, contact and launch-day wording in four languages`, async ({ page }) => {
+  test(`/${kind} is public, refreshable and shows the operator, contact and launch-day wording in three languages`, async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto(app.origin + '/' + kind);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -27,7 +26,7 @@ for (const kind of ['privacy', 'terms'] as const) {
       await expect(page.locator('main')).toHaveAttribute('lang', lang);
       await expect(page.locator('html')).toHaveAttribute('dir', copy.dir);
       await expect(page.locator('main')).toHaveAttribute('dir', copy.dir);
-      await expect(page.locator('main section')).toHaveCount(11);
+      await expect(page.locator('main section')).toHaveCount(kind === 'privacy' ? 11 : 12);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
       await expect(page.locator('.legal-notice')).toBeVisible();
       await expect(page.locator('.legal-meta')).toContainText('Laeeb');
@@ -35,11 +34,11 @@ for (const kind of ['privacy', 'terms'] as const) {
       await expect(page.getByTestId('legal-effective')).toContainText(copy.effective);
       const text = await page.locator('main').innerText();
       expect(text).not.toMatch(/待填|Redis|Sentry|\bS3\b|JSON/);
-      if (lang !== 'zh-CN') expect(text.replace('简体中文', '')).not.toMatch(/[一-鿿]/);
-      const clauses = { en: ['30 days', '1 year', '5 years', 'not available in this version', 'one month', 'US$100', 'courts of Singapore'], 'zh-CN': ['30 天', '1 年', '5 年', '当前版本尚不可用', '一个月', '100 美元', '新加坡法院'], ar: ['30 يوماً', 'سنة واحدة', '5 سنوات', 'غير متاح في هذا الإصدار', 'الشهر الواحد', '100 دولار أمريكي', 'محاكم سنغافورة'], tr: ['30 gün', '1 yıl', '5 yıl', 'bu sürümde kullanılamaz', 'bir ay', '100 ABD doları', 'Singapur mahkemeleri'] }[lang as keyof typeof expected];
+      expect(text).not.toMatch(/[一-鿿]/);
+      await expect(page.getByRole('combobox').locator('option')).toHaveCount(3);
+      const clauses = { en: ['30 days', '1 year', '5 years', 'not available in this version', 'one month', 'US$100', 'courts of Singapore'], ar: ['30 يوماً', 'سنة واحدة', '5 سنوات', 'غير متاح في هذا الإصدار', 'الشهر الواحد', '100 دولار أمريكي', 'محاكم سنغافورة'], tr: ['30 gün', '1 yıl', '5 yıl', 'bu sürümde kullanılamaz', 'bir ay', '100 ABD doları', 'Singapur mahkemeleri'] }[lang as keyof typeof expected];
       for (const clause of kind === 'privacy' ? clauses.slice(0, 4) : clauses.slice(4)) expect(text).toContain(clause);
-      if (kind === 'privacy') expect(text).toContain({ en: 'deletion notice', 'zh-CN': '删除提示', ar: 'إشعاراً بالحذف', tr: 'silinme bildirimi' }[lang as keyof typeof expected]);
-      await page.screenshot({ path: `docs/acceptance/${kind}-${lang === 'zh-CN' ? 'zh' : lang}.png`, fullPage: true });
+      if (kind === 'privacy') expect(text).toContain({ en: 'deletion notice', ar: 'إشعاراً بالحذف', tr: 'silinme bildirimi' }[lang as keyof typeof expected]);
     }
   });
 }
