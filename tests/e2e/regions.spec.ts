@@ -7,6 +7,19 @@ import { BUSINESS_TOKEN_KEY } from '../../client/router/routes';
 import { welcomeCopy } from '../../client/components/auth/welcomeCopy';
 import { regionCopy } from '../../client/components/RegionChangePanel';
 
+// Explicit acceptance text, independent of the production copy lookup.
+const reviewedCopy = {
+  en: { names: ['Arabic region', 'Turkish region', 'International region'], purchased: 'Purchased coins', gifted: 'Gifted coins',
+    first: 'Gifted coins are spent first.',
+    operations: 'After approval, purchased coins are kept and gifted coins are cleared. Requests with unfinished orders cannot be approved.' },
+  ar: { names: ['المنطقة العربية', 'المنطقة التركية', 'المنطقة الدولية'], purchased: 'العملات المشتراة', gifted: 'عملات الهدايا',
+    first: 'تُستهلك عملات الهدايا أولًا.',
+    operations: 'بعد الموافقة تُحفظ العملات المشتراة وتُحذف عملات الهدايا. لا يمكن الموافقة على تغيير المنطقة مع وجود طلبات غير مكتملة.' },
+  tr: { names: ['Arapça bölgesi', 'Türkçe bölgesi', 'Uluslararası bölge'], purchased: 'Satın alınan altın', gifted: 'Hediye altın',
+    first: 'Önce hediye altınlar harcanır.',
+    operations: 'Onaydan sonra satın alınan altınlar korunur ve hediye altınlar silinir. Tamamlanmamış sipariş varsa istek onaylanamaz.' },
+} as const;
+
 test('real nationality, asset consent and operations review screens in ar/tr/en', async ({ browser }, info) => {
   test.setTimeout(240000);
   const app = await isolatedApp({ client: true, startupTimeoutMs: 45000 });
@@ -25,7 +38,7 @@ test('real nationality, asset consent and operations review screens in ar/tr/en'
       }); expect(result.ok()).toBe(true);
     }
     for (const locale of ['ar', 'en', 'tr'] as const) {
-      const copy = welcomeCopy[locale]; const c = regionCopy[locale];
+      const copy = welcomeCopy[locale]; const c = regionCopy[locale]; const reviewed = reviewedCopy[locale];
       const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
       try {
         await context.addInitScript(value => localStorage.setItem('le3eb_locale', value), locale);
@@ -50,15 +63,24 @@ test('real nationality, asset consent and operations review screens in ar/tr/en'
         await page.goto(app.origin);
         await page.getByRole('button', { name: locale === 'ar' ? 'أنا' : 'Me', exact: true }).click();
         await page.getByRole('button', { name: locale === 'ar' ? 'المحفظة' : 'Wallet', exact: true }).click();
-        await expect(page.getByText(c.purchased + ': 70', { exact: true })).toBeVisible();
-        await expect(page.getByText(c.gifted + ': 30', { exact: true })).toBeVisible();
+        await expect(page.getByText(reviewed.purchased + ': 70', { exact: true })).toBeVisible();
+        await expect(page.getByText(reviewed.gifted + ': 30', { exact: true })).toBeVisible();
+        await expect(page.getByText(reviewed.first, { exact: true })).toHaveCSS('font-size', '12px');
+        await expect(page.getByText(c.purchased, { exact: false })).toHaveCount(0);
+        await expect(page.getByText(c.gifted, { exact: false })).toHaveCount(0);
+        await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar' ? 'rtl' : 'ltr');
         await page.screenshot({ path: path.join(evidence, 'wallet-' + locale + '.png'), fullPage: true });
         await page.goto(app.origin);
         await page.getByRole('button', { name: locale === 'ar' ? 'أنا' : 'Me', exact: true }).click();
         await page.getByRole('button', { name: locale === 'ar' ? 'الإعدادات' : 'Settings', exact: true }).click();
         const panel = page.getByRole('region', { name: c.title });
         await expect(panel.getByText(c.purchased, { exact: true })).toBeVisible();
+        await expect(panel.getByText(c.gifted, { exact: true })).toBeVisible();
+        await expect(panel.getByText(c.current + ': ' + reviewed.names[0], { exact: true })).toBeVisible();
+        await expect(panel.getByLabel(c.target).locator('option')).toHaveText([reviewed.names[1], reviewed.names[2]]);
         await panel.getByLabel(c.target).selectOption('tr');
+        await expect(panel.getByLabel(c.target)).toHaveValue('tr');
+        await expect(panel).not.toContainText(/\b(?:ar|tr|en)\b/);
         await panel.getByLabel(c.reason, { exact: true }).fill('Local test: join Turkish community');
         await panel.getByLabel(c.consent).check(); await panel.getByLabel(c.waive).check();
         await panel.screenshot({ path: path.join(evidence, 'request-' + locale + '.png') });
@@ -66,16 +88,23 @@ test('real nationality, asset consent and operations review screens in ar/tr/en'
         if (locale === 'tr') {
           await panel.getByRole('button', { name: c.submit }).click();
           await expect(panel.getByRole('status')).toContainText(c.pending);
+          await expect(panel.getByRole('status')).toContainText(reviewed.names[1]);
         }
       } finally { await context.close(); }
     }
     for (const locale of ['ar', 'en', 'tr'] as const) {
-      const c = regionCopy[locale]; const context = await browser.newContext({ viewport: { width: 1280, height: 1500 } });
+      const c = regionCopy[locale]; const reviewed = reviewedCopy[locale]; const context = await browser.newContext({ viewport: { width: 1280, height: 1500 } });
       try {
         await context.addInitScript(({ key, token, language }) => { localStorage.setItem(key, token); sessionStorage.setItem('business_ui_authenticated', '1'); localStorage.setItem('le3eb_locale', language); }, { key: BUSINESS_TOKEN_KEY, token: admin, language: locale });
         const page = await context.newPage(); await page.goto(app.origin + '/admin');
         const panel = page.locator('details').filter({ has: page.getByText(c.admin, { exact: true }) });
         await expect(panel.getByText('Local test: join Turkish community', { exact: false })).toBeVisible();
+        await expect(panel.getByRole('heading', { level: 3 })).toContainText(reviewed.names[0] + ' → ' + reviewed.names[1]);
+        await expect(panel.getByLabel(c.target).locator('option')).toHaveText([c.all, ...reviewed.names, c.unplaced]);
+        await expect(panel.getByText(reviewed.operations, { exact: true })).toBeVisible();
+        await expect(panel.getByText(c.notice, { exact: true })).toHaveCount(0);
+        await expect(panel).not.toContainText(/\b(?:ar|tr|en)\b/);
+        await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar' ? 'rtl' : 'ltr');
         await panel.getByLabel(c.reviewNote).fill('Local evidence review: assets verified');
         await panel.screenshot({ path: path.join(evidence, 'approval-' + locale + '.png') });
         if (locale === 'tr') {

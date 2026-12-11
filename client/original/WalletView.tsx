@@ -250,7 +250,8 @@ export const WalletView = ({
 
                 {/* Recharge Packages */}
                 <div className="space-y-4">
-                  <div className="grid grid-cols-2 gap-3 text-sm"><p>{regionLabels.purchased}: {(wallet?.balance ?? 0) - (wallet?.giftedBalance ?? 0)}</p><p>{regionLabels.gifted}: {wallet?.giftedBalance ?? 0}</p></div>
+                  <div className="grid grid-cols-2 gap-3 text-sm"><p>{regionLabels.walletPurchased}: {(wallet?.balance ?? 0) - (wallet?.giftedBalance ?? 0)}</p><p>{regionLabels.walletGifted}: {wallet?.giftedBalance ?? 0}</p></div>
+                  <p className="text-xs text-gray-400">{regionLabels.giftedFirst}</p>
         <MoneyPolicyNotice />
                   <button className="min-h-11 px-2 text-sm font-bold text-purple-400" onClick={() => navigateTo('RECHARGE')}>{locale === 'ar' ? 'شحن العملات' : label('Recharge Coins')}</button>
                   <p className="text-gray-400 text-xs font-black uppercase tracking-widest px-2">{label('Recharge Packages')}</p>

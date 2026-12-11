@@ -6,6 +6,9 @@ import { useI18n } from '../i18n/I18nProvider';
 export const regionCopy = {
   // Keep these operation-specific labels in the same locale contract as consent.
   en: { title: 'Community region', current: 'Current region', target: 'Target region', reason: 'Reason', submit: 'Request region change',
+    names: { ar: 'Arabic region', tr: 'Turkish region', en: 'International region' },
+    walletPurchased: 'Purchased coins', walletGifted: 'Gifted coins', giftedFirst: 'Gifted coins are spent first.',
+    operationsNotice: 'After approval, purchased coins are kept and gifted coins are cleared. Requests with unfinished orders cannot be approved.',
     purchased: 'Purchased coins · kept', gifted: 'Gifted coins · cleared', diamonds: 'Diamonds', orders: 'Unfinished orders',
     notice: 'Purchased coins stay with you. Gifted coins will be permanently cleared. Finish or cancel and refund all orders first. Settle or withdraw diamonds, or explicitly waive them. Your history stays available.',
     consent: 'I understand that gifted coins will be permanently cleared when approved.', waive: 'I explicitly give up all diamonds shown above when this request is approved.',
@@ -15,6 +18,9 @@ export const regionCopy = {
     clearGifts: 'Region change · gifted coins cleared', clearDiamonds: 'Region change · waived diamonds cleared',
     status: 'Status', reviewNote: 'Review reason', requestNote: 'User reason', history: 'Request history' },
   ar: { title: 'منطقة المجتمع', current: 'المنطقة الحالية', target: 'المنطقة المطلوبة', reason: 'السبب', submit: 'طلب تغيير المنطقة',
+    names: { ar: 'المنطقة العربية', tr: 'المنطقة التركية', en: 'المنطقة الدولية' },
+    walletPurchased: 'العملات المشتراة', walletGifted: 'عملات الهدايا', giftedFirst: 'تُستهلك عملات الهدايا أولًا.',
+    operationsNotice: 'بعد الموافقة تُحفظ العملات المشتراة وتُحذف عملات الهدايا. لا يمكن الموافقة على تغيير المنطقة مع وجود طلبات غير مكتملة.',
     purchased: 'عملات مشتراة · تُحفظ', gifted: 'عملات هدية · تُحذف', diamonds: 'الألماس', orders: 'طلبات غير مكتملة',
     notice: 'تُحفظ العملات المشتراة. تُحذف عملات الهدايا نهائيًا. أكمل الطلبات أو ألغها مع استردادها أولًا. سوِّ الألماس أو اسحبه أو تنازل عنه صراحةً. يبقى سجلك محفوظًا.',
     consent: 'أفهم أن عملات الهدايا ستُحذف نهائيًا عند الموافقة.', waive: 'أتنازل صراحةً عن جميع الألماس المعروض أعلاه عند الموافقة على هذا الطلب.',
@@ -24,6 +30,9 @@ export const regionCopy = {
     clearGifts: 'تغيير المنطقة · حذف عملات الهدايا', clearDiamonds: 'تغيير المنطقة · حذف الألماس المتنازل عنه',
     status: 'الحالة', reviewNote: 'سبب القرار', requestNote: 'سبب المستخدم', history: 'سجل الطلبات' },
   tr: { title: 'Topluluk bölgesi', current: 'Mevcut bölge', target: 'Hedef bölge', reason: 'Gerekçe', submit: 'Bölge değişikliği iste',
+    names: { ar: 'Arapça bölgesi', tr: 'Türkçe bölgesi', en: 'Uluslararası bölge' },
+    walletPurchased: 'Satın alınan altın', walletGifted: 'Hediye altın', giftedFirst: 'Önce hediye altınlar harcanır.',
+    operationsNotice: 'Onaydan sonra satın alınan altınlar korunur ve hediye altınlar silinir. Tamamlanmamış sipariş varsa istek onaylanamaz.',
     purchased: 'Satın alınan altın · korunur', gifted: 'Hediye altın · silinir', diamonds: 'Elmas', orders: 'Tamamlanmamış siparişler',
     notice: 'Satın alınan altınlar korunur. Hediye altınlar kalıcı olarak silinir. Önce tüm siparişleri tamamlayın veya iptal edip iade edin. Elmasları kapatın, çekin veya açıkça vazgeçin. Geçmişiniz korunur.',
     consent: 'Onaylandığında hediye altınların kalıcı olarak silineceğini anlıyorum.', waive: 'Bu istek onaylandığında yukarıda gösterilen tüm elmaslarımdan açıkça vazgeçiyorum.',
@@ -61,21 +70,21 @@ export function RegionChangePanel({ token }: { token: string }) {
   return <section className="space-y-4 rounded-2xl border border-white/15 bg-[#180c26] p-5" aria-label={c.title}>
     <h2 className="text-lg font-bold">{c.title}</h2>
     {error && <p role="alert">{c.failed}</p>}
-    {data && <><p>{c.current}: <strong>{data.region ?? c.unplaced}</strong></p><RegionAssets assets={data.assets} />
+    {data && <><p>{c.current}: <strong>{data.region ? c.names[data.region] : c.unplaced}</strong></p><RegionAssets assets={data.assets} />
       <p className="text-sm leading-relaxed text-amber-200">{c.notice}</p>
-      {data.pendingRequest ? <p role="status">{c.pending}: {data.pendingRequest.target}</p> : <form className="space-y-4" onSubmit={event => {
+      {data.pendingRequest ? <p role="status">{c.pending}: {c.names[data.pendingRequest.target]}</p> : <form className="space-y-4" onSubmit={event => {
         event.preventDefault(); if (busy) return; setBusy(true); setError(false);
         void regionCall(token, '/api/regions/change-requests', { target, reason, waiveDiamonds: waive, acknowledgedAssetLoss: consent, expectedRevision: data.assets.revision })
           .then(load).catch(() => setError(true)).finally(() => setBusy(false));
       }}>
-        <label className="block">{c.target}<select className={regionFieldClass} value={target} onChange={event => setTarget(event.target.value as Region)}>{regions.filter(r => r !== data.region).map(r => <option key={r}>{r}</option>)}</select></label>
+        <label className="block">{c.target}<select className={regionFieldClass} value={target} onChange={event => setTarget(event.target.value as Region)}>{regions.filter(r => r !== data.region).map(r => <option key={r} value={r}>{c.names[r]}</option>)}</select></label>
         <label className="block">{c.reason}<textarea className={regionFieldClass} required maxLength={500} value={reason} onChange={event => setReason(event.target.value)} /></label>
         <label className="flex gap-3 text-sm"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} />{c.consent}</label>
         {data.assets.diamonds > 0 && <label className="flex gap-3 text-sm"><input type="checkbox" checked={waive} onChange={event => setWaive(event.target.checked)} />{c.waive}</label>}
         <button className={regionButtonClass} disabled={busy || !consent || !reason.trim()}>{c.submit}</button>
       </form>}
       <button className="min-h-11 underline" type="button" disabled={busy} onClick={() => { setError(false); void load().catch(() => setError(true)); }}>{c.refresh}</button>
-      {!!data.history.length && <div className="space-y-2"><h3>{c.history}</h3>{data.history.map(r => <p key={r.id}>{r.target} · {regionStatus(r.status, c)} {r.reviewReason}</p>)}</div>}
+      {!!data.history.length && <div className="space-y-2"><h3>{c.history}</h3>{data.history.map(r => <p key={r.id}>{c.names[r.target]} · {regionStatus(r.status, c)} {r.reviewReason}</p>)}</div>}
     </>}
   </section>;
 }

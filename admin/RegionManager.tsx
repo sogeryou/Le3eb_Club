@@ -24,8 +24,8 @@ export function RegionManager({ token }: { token: string }) {
   return <details className="rounded-2xl border border-white/15 bg-[#180c26] p-5" open>
     <summary className="cursor-pointer text-lg font-bold">{c.admin}</summary>
     <div className="mt-4 space-y-4">
-      <select aria-label={c.target} className={regionFieldClass} value={filter} onChange={e => { setFilter(e.target.value); setPage(1); }}><option value="">{c.all}</option>{regions.map(r => <option key={r}>{r}</option>)}<option value="unplaced">{c.unplaced}</option></select>
-      <p className="text-sm text-amber-200">{c.notice}</p>{error && <p role="alert">{c.failed}</p>}
+      <select aria-label={c.target} className={regionFieldClass} value={filter} onChange={e => { setFilter(e.target.value); setPage(1); }}><option value="">{c.all}</option>{regions.map(r => <option key={r} value={r}>{c.names[r]}</option>)}<option value="unplaced">{c.unplaced}</option></select>
+      <p className="text-sm text-amber-200">{c.operationsNotice}</p>{error && <p role="alert">{c.failed}</p>}
       {requests.map(r => <RequestReview key={r.id} row={r} busy={busy} onReview={(decision, reason) => run('/api/admin/regions/change-requests/' + r.id + '/decision', { decision, reason, expectedRevision: r.liveAssets?.revision ?? r.snapshot.revision })} />)}
       {queue.map(u => <PlacementReview key={u.id} row={u} busy={busy} onReview={(region, reason) => run('/api/admin/regions/users/' + u.id + (u.region ? '/dismiss' : '/placement'), { ...(u.region ? {} : { region }), reason })} />)}
       {!requests.length && !queue.length && <p>{c.none}</p>}
@@ -41,7 +41,7 @@ export function RegionManager({ token }: { token: string }) {
 function RequestReview({ row, busy, onReview }: { row: ReviewRequest; busy: boolean; onReview: (decision: 'APPROVE' | 'REJECT', reason: string) => void }) {
   const c = useRegionCopy(); const [reason, setReason] = useState('');
   return <article className="space-y-3 rounded-xl border border-white/15 p-4">
-    <h3 className="font-bold">{row.user?.username ?? row.userId} · {row.from ?? c.unplaced} → {row.target}</h3>
+    <h3 className="font-bold">{row.user?.username ?? row.userId} · {row.from ? c.names[row.from] : c.unplaced} → {c.names[row.target]}</h3>
     <p>{c.requestNote}: {row.reason}</p><p>{c.status}: {regionStatus(row.status, c)}</p>
     <h4>{c.snapshot}</h4><RegionAssets assets={row.snapshot} />
     {row.liveAssets && <><h4>{c.live}</h4><RegionAssets assets={row.liveAssets} /></>}
@@ -54,10 +54,10 @@ function RequestReview({ row, busy, onReview }: { row: ReviewRequest; busy: bool
 }
 function PlacementReview({ row, busy, onReview }: { row: QueueUser; busy: boolean; onReview: (region: Region, reason: string) => void }) {
   const c = useRegionCopy(); const [region, setRegion] = useState<Region>('ar'); const [reason, setReason] = useState('');
-  return <article className="space-y-3 rounded-xl border border-white/15 p-4"><h3>{row.username} · {row.region ?? c.unplaced} · {row.nationality}</h3>
-    <p>{row.decision?.reason} {row.streak?.candidate}</p>
+  return <article className="space-y-3 rounded-xl border border-white/15 p-4"><h3>{row.username} · {row.region ? c.names[row.region] : c.unplaced} · {row.nationality}</h3>
+    <p>{row.decision?.reason} {row.streak?.candidate ? c.names[row.streak.candidate] : ''}</p>
     <form className="space-y-3" onSubmit={e => { e.preventDefault(); onReview(region, reason); }}>
-      {!row.region && <label>{c.target}<select className={regionFieldClass} value={region} onChange={e => setRegion(e.target.value as Region)}>{regions.map(r => <option key={r}>{r}</option>)}</select></label>}
+      {!row.region && <label>{c.target}<select className={regionFieldClass} value={region} onChange={e => setRegion(e.target.value as Region)}>{regions.map(r => <option key={r} value={r}>{c.names[r]}</option>)}</select></label>}
       <label>{c.reviewNote}<textarea required maxLength={500} className={regionFieldClass} value={reason} onChange={e => setReason(e.target.value)} /></label>
       <button className={regionButtonClass} disabled={busy || !reason.trim()}>{row.region ? c.dismiss : c.place}</button>
     </form></article>;

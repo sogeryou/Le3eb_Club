@@ -11,6 +11,20 @@ These are actual browser pages against a disposable seeded JSON server. The test
 | User request and consent | [ar](request-ar.png) | [tr](request-tr.png) | [en](request-en.png) |
 | Operations approval | [ar](approval-ar.png) | [tr](approval-tr.png) | [en](approval-en.png) |
 
+## UI review acceptance path
+
+Open the ordinary wallet in each locale: purchased coins show **70**, gifted coins show **30**, with a small note that gifted coins are spent first. Ordinary balances have no transfer-outcome wording. Then open Me → Settings → Community region: the current Arabic region and both target options use localized names; selecting the Turkish region still submits internal code `tr`. Keep the existing transfer consequences, asset snapshot and both consent checkboxes.
+
+| Internal value (API only) | English display | Arabic display | Turkish display |
+| --- | --- | --- | --- |
+| `ar` | Arabic region | المنطقة العربية | Arapça bölgesi |
+| `tr` | Turkish region | المنطقة التركية | Türkçe bölgesi |
+| `en` | International region | المنطقة الدولية | Uluslararası bölge |
+
+In Admin → Region review, check the localized source → target heading and filter options. The yellow text must address operators: approval preserves purchased coins, clears gifted coins, and cannot proceed with unfinished orders. The user-facing notice remains on the request page. Arabic must keep RTL. The nine wallet/request/approval screenshots above are refreshed for this review; the nationality registration flow is unchanged.
+
+The exact UI assertions live in `tests/e2e/regions.spec.ts`, including fixed expected translations, separate 70/30 balances, 12px gifted-first note, absence of ordinary-wallet outcome labels and visible raw region codes, internal option values, operations-specific copy, consent, RTL and actual successful approval. Run the capture command below to regenerate the screenshots using disposable test data.
+
 Claude / Antigravity reproduction from the PR checkout:
 
 ```sh
