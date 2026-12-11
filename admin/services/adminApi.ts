@@ -1,6 +1,9 @@
 import type { AdminBanner, BannerSettings } from '@shared/homeBanners';
 import { apiUrl, readJsonResponse } from '@shared/apiClient';
 
+let adminRegionFilter = "";
+export function setAdminRegionFilter(region: string) { adminRegionFilter = region; }
+
 type AuthUser = {
   id: string;
   username: string;
@@ -38,6 +41,7 @@ function toQuery(params: ListQuery = {}) {
 }
 
 async function request<T>(path: string, method: Method, token: string, body?: unknown): Promise<T> {
+  if (method === "GET" && adminRegionFilter) path += (path.includes("?") ? "&" : "?") + "region=" + encodeURIComponent(adminRegionFilter);
   const response = await fetch(apiUrl(path), {
     method,
     headers: {

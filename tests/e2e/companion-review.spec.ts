@@ -5,7 +5,7 @@ test('manual companion review gates discovery and orders', async ({ request, pag
   page.setDefaultTimeout(8_000);
   const data = { email: `review-${Date.now()}@local.invalid`, password: 'local-card4-test-only' };
   const username = `Review test ${Date.now()}`;
-  expect((await request.post('/api/auth/register', { data: { ...data, username } })).status()).toBe(201);
+  expect((await request.post('/api/auth/register', { data: { nationality: 'SA', ...data, username } })).status()).toBe(201);
   const login = async (credentials: { email: string; password: string }) => {
     const result = await request.post('/api/auth/login', { data: credentials });
     expect(result.ok()).toBeTruthy();
@@ -26,7 +26,7 @@ test('manual companion review gates discovery and orders', async ({ request, pag
   const review = (action: string, reason?: string, auth = admin) => request.post(`/api/admin/companions/${id}/review`, { headers: auth, data: { action, reason } });
   const order = () => request.post('/api/orders', { headers: buyer, data: { companionId: id, quantity: 1 } });
   const mine = async () => (await request.get('/api/companions/me', { headers })).json();
-  const listed = async () => ((await (await request.get('/api/companions')).json()) as { id: string }[]).some(p => p.id === id);
+  const listed = async () => ((await (await request.get('/api/companions?region=ar')).json()) as { id: string }[]).some(p => p.id === id);
   expect(await listed()).toBe(false);
   const queue = await request.get('/api/admin/companions?status=PENDING_REVIEW', { headers: admin });
   expect((await queue.json()).items).toEqual(expect.arrayContaining([expect.objectContaining({ id, displayName: username, hourlyRate: 7 })]));

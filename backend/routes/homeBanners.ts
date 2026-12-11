@@ -28,7 +28,7 @@ const settingsSchema = z.object({
   target: targetSchema,
   startsAt: date,
   endsAt: date,
-  region: z.enum(['ar', 'tr', 'en']).nullable().optional(),
+  region: z.enum(['ar', 'tr', 'en']),
   expectedRevision: z.number().int().positive().optional(),
 }).refine(row => row.startsAt === null || row.endsAt === null || row.startsAt < row.endsAt, {
   message: 'End time must be later than start time',
@@ -99,8 +99,12 @@ export function registerHomeBannerRoutes(app: express.Application, ctx: AppConte
     });
   }
 
-  // Banners without a region are shown everywhere (pre-region banners); a regional banner only in its region.
-  const inRegion = (row: StoredBanner, req: express.Request) => !row.region || row.region === viewerRegion(authUserOf(req), req);
+  // Legacy/unassigned banners remain hidden until operations explicitly assigns a region.
+  const inRegion = (row: StoredBanner, req: express.Request) => {
+    const target = row.target;
+    return !!row.region && row.region === viewerRegion(authUserOf(req), req) &&
+      (target.type !== 'companion' || ctx.companions.find(c => c.id === target.id)?.region === row.region);
+  };
   app.get(publicPath, optionalAuth, (req, res) => {
     const now = Date.now();
     res.set('Cache-Control', 'no-store').json(banners.filter(row => visible(row, now) && targetAvailable(row.target) && inRegion(row, req)).sort(sortBanners)

@@ -58,7 +58,7 @@ it.each([false, true])('verifies email and completes a locked profile (custom av
   expect(pending.token).toBeUndefined();
   expect(app.state().users.some((user: { email: string }) => user.email === email)).toBe(false);
   expect((await call('/api/auth/session', 'GET', undefined, pending.ticket)).status).toBe(401);
-  const profile = { username: '★لَـاعب-١★', gender: 'M', country: 'SA', birthDate: '2000-01-01' };
+  const profile = { username: '★لَـاعب-١★', gender: 'M', nationality: 'SA', birthDate: '2000-01-01' };
   expect((await call('/api/auth/welcome/complete', 'POST', profile, pending.ticket)).status).toBe(422);
   const confirmed = { ...profile, genderConfirmed: true, useDefaultAvatar: !customAvatar };
   expect((await call('/api/auth/welcome/complete', 'POST', { ...confirmed, username: 'Invalid@name' }, pending.ticket)).status).toBe(422);

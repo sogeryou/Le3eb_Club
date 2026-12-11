@@ -1,3 +1,5 @@
+import { coinSplit } from "../domain/coinBuckets.js";
+import { adminRegionMatches } from "../domain/regionScope.js";
 import type express from 'express';
 import type { AppContext } from '../app/context.js';
 import { cursorPaginate, parseSortDir, sortByKey } from './listQuery.js';
@@ -31,6 +33,8 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     username: u.username,
     email: u.email,
     role: u.role,
+    region: u.region ?? null,
+    nationality: u.nationality ?? null,
     gender: u.gender ?? 'U',
     phone: u.phone || '',
     country: u.country || '',
@@ -55,13 +59,15 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
           u.username.toLowerCase().includes(q) ||
           u.email.toLowerCase().includes(q);
         const matchStatus = !status || st === status;
-        return matchQ && matchStatus;
+        return matchQ && matchStatus && adminRegionMatches(req, u.region);
       });
       const sortDir = parseSortDir(req.query.sortDir);
       const sorted = sortByKey(filtered, 'createdAt', sortDir);
       const pageItems = sorted.map(u => ({
         ...publicUserFields(u),
         coins: getWallet(u.id).balance,
+        purchasedCoins: coinSplit(ctx.wallets[u.id]).purchased,
+        giftedCoins: coinSplit(ctx.wallets[u.id]).gifted,
         diamonds: diamondWallets?.[u.id]?.balance ?? 0,
         lifetimeRechargeUsd: lifetimeRechargeUsdForUser(u.id),
         isCompanion: !!companions.find(c => c.userId === u.id && c.status === 'APPROVED')
@@ -179,7 +185,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
   });
   app.get('/api/admin/operations/withdrawals', authMiddleware, requireAdmin('FINANCE_RECON'), (req, res) => {
     const status = String(req.query.status || '');
-    const filtered = withdrawalRequests.filter(w => !status || w.status === status);
+    const filtered = withdrawalRequests.filter(w => (!status || w.status === status) && adminRegionMatches(req, ctx.getUserById(w.userId)?.region));
     const sorted = sortByKey(filtered, 'createdAt', 'desc');
     const enriched = sorted.map(w => ({
       ...w,
@@ -213,7 +219,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
   });
   app.get('/api/admin/operations/reports', authMiddleware, requireAdmin('REVIEW_MODERATE'), (req, res) => {
     const status = String(req.query.status || '');
-    const filtered = moderationReports.filter(r => !status || r.status === status);
+    const filtered = moderationReports.filter(r => (!status || r.status === status) && adminRegionMatches(req, ctx.getUserById(r.reporterUserId)?.region));
     const sorted = sortByKey(filtered, 'createdAt', 'desc');
     const enriched = sorted.map(r => ({
       ...r,

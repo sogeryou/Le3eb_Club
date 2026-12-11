@@ -57,7 +57,7 @@ test('welcomes signed-out users, sends returning users to Discover, and complete
     const gender = page.getByRole('combobox', { name: /Gender/ });
     await expect(gender.locator('option:not([disabled])')).toHaveText(['Male', 'Female']);
     await gender.selectOption('M');
-    await page.getByLabel('Region').selectOption('AE');
+    await page.getByLabel('Where are you from / nationality').selectOption('AE');
     await page.getByRole('button', { name: /Date of birth/ }).click();
     const picker = page.getByRole('dialog', { name: 'Date of birth' });
     const [year, month, day] = latestBirthDate().split('-').map(Number);
@@ -186,7 +186,7 @@ test('Arabic profile leaves room for the long region label on a narrow phone', a
     await page.getByRole('button', { name: 'إرسال رمز التحقق' }).click();
     await page.getByRole('textbox', { name: 'رمز التحقق' }).fill('123456');
     await page.getByRole('button', { name: 'تحقّق', exact: true }).click();
-    const region = page.getByRole('combobox', { name: /المنطقة/ });
+    const region = page.getByRole('combobox', { name: /الجنسية/ });
     const nickname = page.getByRole('textbox', { name: 'الاسم المستعار' });
     await expect(nickname).toHaveAttribute('placeholder', 'من ٢ إلى ٢٤ حرفًا');
     await expect(nickname).toHaveCSS('text-align', 'right');

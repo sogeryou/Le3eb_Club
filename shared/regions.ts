@@ -11,6 +11,7 @@ const timezone = z.string().max(80).refine(value => {
 /** Client observations are advisory. Never accepts IP, phone, scores or a final region. */
 export const RegionSignalsSchema = z.object({
   platform: z.enum(['web', 'android', 'ios']).default('web'),
+  originTerritory: z.string().regex(/^[a-z0-9-]{1,64}$/).optional(),
   systemLanguage: z.string().regex(/^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/).max(64).optional(),
   timezone: timezone.optional(),
   storeCountry: CountrySchema.optional(),

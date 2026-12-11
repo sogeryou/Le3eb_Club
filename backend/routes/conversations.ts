@@ -62,10 +62,10 @@ export function registerConversationRoutes(app: Application, ctx: AppContext, ex
   };
   /**
    * A conversation that predates a region split stays readable for its participants,
-   * but takes no new messages unless an order between them is still running.
+   * but takes no new messages, including when a historical order is still active.
    */
   const crossRegionReadOnly = (userId: string, peerId: string) =>
-    differentRegions(getUserById(userId), getUserById(peerId)) && !ordersBetween(userId, peerId).some(order => activeStatus(order.status));
+    differentRegions(getUserById(userId), getUserById(peerId));
   const find = (id: string) => conversations.find(c => c.id === id);
   app.use('/api/conversations', (_req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
@@ -101,8 +101,8 @@ export function registerConversationRoutes(app: Application, ctx: AppContext, ex
     if (peerId === userId) return sendError(res, 400, 'CHAT_SELF_NOT_ALLOWED', 'Cannot message yourself');
     if (!getUserById(peerId)) return sendError(res, 404, 'CHAT_PEER_NOT_FOUND', 'Participant not found');
     if (!('orderId' in body.data) && ctx.social.blocked(userId, peerId)) return sendError(res, 403, 'CHAT_ACTION_BLOCKED', 'Chat is unavailable');
-    // No new chats across regions; an order's own chat is exempt.
-    if (!('orderId' in body.data) && differentRegions(getUserById(userId), getUserById(peerId)) &&
+    // Existing threads may be opened read-only; no new cross-region threads.
+    if (differentRegions(getUserById(userId), getUserById(peerId)) &&
       !conversations.some(c => c.participants.includes(userId) && c.participants.includes(peerId))) {
       return sendError(res, 403, 'CHAT_REGION_UNAVAILABLE', 'Chat is only available within your region');
     }

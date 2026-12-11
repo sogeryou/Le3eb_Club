@@ -36,7 +36,7 @@ test('empty directory, approved real record and server-backed booking', async ({
   const email = `card1-${Date.now()}@local.invalid`;
   const password = 'local-test-only-2026';
   const player = 'Card 1 Test Player';
-  const registration = await request.post('/api/auth/register', { data: { email, password, username: player } });
+  const registration = await request.post('/api/auth/register', { data: { nationality: 'SA', email, password, username: player } });
   expect(registration.status()).toBe(201);
   const playerToken = await login(email, password);
   const application = await request.post('/api/companions/apply', {

@@ -241,6 +241,7 @@ async function startServer() {
     users.push({
       id: 'user_1',
       username: 'demo_user',
+      nationality: 'SA', region: 'ar',
       email: 'demo@le3eb.club',
       passwordHash: hashPassword('demo123'),
       role: 'USER',
@@ -511,6 +512,7 @@ async function startServer() {
     createRiskEvent,
   };
 
+  registerRegionRoutes(app, appContext);
   registerAuthRoutes(app, appContext);
   const orderFunding = createOrderFunding(appContext);
   registerBusinessRoutes(app, appContext, orderFunding);
@@ -526,7 +528,6 @@ async function startServer() {
   // --- Admin Domain API (routes live in backend/routes/admin*.ts) ---
   registerAdminAccessRoutes(app, appContext);
   registerAdminReviewRoutes(app, appContext, orderFunding);
-  registerRegionRoutes(app, appContext);
   registerAdminOperationsRoutes(app, appContext, enrichOrder);
 
   registerAdminReportRoutes(app, appContext, enrichOrder);

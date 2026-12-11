@@ -1,4 +1,4 @@
-import { profileCountries } from '@shared/personalProfile';
+import { countryCodes as profileCountries } from '@shared/regions';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, ChevronDown, Gamepad2, Plus } from 'lucide-react';
 import { DEFAULT_REGISTRATION_AVATAR, REGISTRATION_AVATAR_LIMIT, isAdultBirthDate, isValidNickname } from '@shared/registration';
@@ -31,7 +31,7 @@ function Brand() {
 
 export function WelcomeAuth() {
   const { locale, deviceId, enterFromWelcome } = useApp();
-  const language = locale === 'ar' ? 'ar' : 'en';
+  const language = locale === 'ar' || locale === 'tr' ? locale : 'en';
   const copy = welcomeCopy[language];
   const [screen, setScreen] = useState<Screen>('welcome');
   const [register, setRegister] = useState(false);
@@ -131,7 +131,7 @@ export function WelcomeAuth() {
       }
     }
     enterFromWelcome(await businessApi.completeWelcomeRegistration(
-      pending.ticket, { username, gender, country, birthDate }, !photo, deviceId || undefined,
+      pending.ticket, { username, gender, nationality: country, birthDate }, !photo, deviceId || undefined,
     ));
   };
   const choosePhoto = (file?: File) => {
@@ -185,7 +185,7 @@ export function WelcomeAuth() {
           <button className="wa-primary" disabled={busy}>{busy ? copy.waiting : copy.send}</button>
         </form>
         <div className="wa-or">{copy.or}</div>
-        <GoogleEntry language={language} unavailable={copy.googleUnavailable} busy={busy}
+        <GoogleEntry language={language === "ar" ? "ar" : "en"} unavailable={copy.googleUnavailable} busy={busy}
           onCredential={(credential, nonce) => void perform(async () => {
             await continueWith(await businessApi.confirmGoogleAuth(credential, nonce, deviceId || undefined));
           })} />
@@ -258,7 +258,7 @@ export function WelcomeAuth() {
             </label>
             <label>{copy.region} <span className="wa-required">*</span>
               <span className="wa-select-wrap">
-                <select value={country} onChange={event => setCountry(event.target.value)} autoComplete="country" required>
+                <select value={country} onChange={event => setCountry(event.target.value)} autoComplete="off" required>
                   <option value="">{copy.select}</option>
                   {countries.map(item => <option value={item} key={item}>{countryNames.of(item)}</option>)}
                   <option value="ZZ">{copy.otherRegion}</option>
@@ -290,7 +290,7 @@ export function WelcomeAuth() {
               onClick={() => genderDialog.current?.close()}>{copy.editProfile}</button>
           </div>
         </dialog>
-        {dateOpen && <BirthDatePicker copy={copy} language={language} value={birthDate} onClose={dateClose}
+        {dateOpen && <BirthDatePicker copy={copy} language={language === "ar" ? "ar" : "en"} value={birthDate} onClose={dateClose}
           onConfirm={value => { setBirthDate(value); dateClose(); }} />}
         {photoToCrop && <AvatarCropDialog file={photoToCrop} copy={copy}
           onCancel={() => setPhotoToCrop(null)}

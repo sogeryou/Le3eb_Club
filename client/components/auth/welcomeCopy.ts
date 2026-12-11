@@ -1,11 +1,11 @@
-export const welcomeCopy = {
+const baseCopy = {
   en: {
     welcome: 'Find your next teammate', tagline: 'Find companions for the games you love.',
     login: 'Log in', register: 'Create an account', back: 'Back', email: 'Email',
     send: 'Send verification code', or: 'or', newHere: 'New here?', existing: 'Already have an account?',
     verifyTitle: 'Verify your email', sent: 'We sent a 6-digit code to', edit: 'Edit', code: 'Verification code',
     verify: 'Verify', noCode: 'No code?', resend: 'Resend', profile: 'Complete your profile',
-    photo: 'Profile photo', nickname: 'Nickname', gender: 'Gender', region: 'Region', select: 'Select',
+    photo: 'Profile photo', nickname: 'Nickname', gender: 'Gender', region: 'Where are you from / nationality', select: 'Select',
     male: 'Male', female: 'Female', otherRegion: 'Other region',
     nicknameRule: 'Use 2–24 characters, including at least two letters or digits.',
     nicknameHint: '2–24 characters',
@@ -34,7 +34,7 @@ export const welcomeCopy = {
     send: 'إرسال رمز التحقق', or: 'أو', newHere: 'ليس لديك حساب؟', existing: 'لديك حساب؟',
     verifyTitle: 'تحقّق من بريدك', sent: 'أرسلنا رمزًا مكوّنًا من 6 أرقام إلى', edit: 'تعديل', code: 'رمز التحقق',
     verify: 'تحقّق', noCode: 'لم يصلك الرمز؟', resend: 'إعادة الإرسال', profile: 'أكمل ملفك الشخصي',
-    photo: 'الصورة الشخصية', nickname: 'الاسم المستعار', gender: 'الجنس', region: 'المنطقة', select: 'اختر',
+    photo: 'الصورة الشخصية', nickname: 'الاسم المستعار', gender: 'الجنس', region: 'من أين أنت / الجنسية', select: 'اختر',
     male: 'ذكر', female: 'أنثى', otherRegion: 'منطقة أخرى',
     nicknameRule: 'من ٢ إلى ٢٤ حرفًا أو رمزًا، على أن يتضمن الاسم حرفين أو رقمين على الأقل.',
     nicknameHint: 'من ٢ إلى ٢٤ حرفًا',
@@ -58,4 +58,11 @@ export const welcomeCopy = {
     failed: 'حدث خطأ. حاول مرة أخرى.',
   },
 } as const;
-export type WelcomeCopy = typeof welcomeCopy.en | typeof welcomeCopy.ar;
+export const welcomeCopy = { ...baseCopy, tr: { ...baseCopy.en,
+    welcome: "Bir sonraki takım arkadaşını bul", tagline: "Sevdiğin oyunlar için oyun arkadaşı bul.",
+    login: "Giriş yap", register: "Hesap oluştur", back: "Geri", email: "E-posta", send: "Doğrulama kodu gönder", verifyTitle: "E-postanı doğrula", code: "Doğrulama kodu", verify: "Doğrula",
+    profile: "Profilini tamamla", photo: "Profil fotoğrafı", nickname: "Takma ad", gender: "Cinsiyet", region: "Nerelisin / uyruk", select: "Seç", male: "Erkek", female: "Kadın",
+    nicknameHint: "2–24 karakter", birth: "Doğum tarihi", pickDate: "Doğum tarihini seç", adult: "18 yaşında veya daha büyük olmalısın.", finish: "Kaydı tamamla", waiting: "Lütfen bekleyin…",
+    confirmGender: "Cinsiyetini doğrula", confirmGenderNote: "Kayıttan sonra cinsiyetini değiştiremezsin.", editProfile: "Geri dön", confirmProfile: "Onayla ve kaydol",
+  } } as const;
+export type WelcomeCopy = typeof welcomeCopy[keyof typeof welcomeCopy];

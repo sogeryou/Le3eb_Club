@@ -1,4 +1,3 @@
-import { inferGiftedFromLedger } from '../domain/coinBuckets.js';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -266,13 +265,7 @@ export const migrateState = (raw: unknown, isProduction = process.env.NODE_ENV =
     for (const user of merged.users) {
       if (user.role === "ADMIN" && user.adminRoleTemplate === "SUPER_ADMIN") user.permissions = [...new Set<AdminPermission>([...(user.permissions ?? []), "REGION_REVIEW"])];
     }
-    // Split coins into purchased/gifted. Totals never change; what the ledger cannot
-    // explain stays purchased. Reversible with `scripts/coin-buckets.ts rollback`.
-    for (const [userId, wallet] of Object.entries(merged.wallets ?? {})) {
-      if (!wallet || wallet.giftedBalance !== undefined) continue;
-      const gifted = inferGiftedFromLedger(wallet.balance, (merged.walletTransactions ?? []).filter(t => t.userId === userId));
-      if (gifted > 0) wallet.giftedBalance = gifted;
-    }
+    // Unknown legacy coin provenance is entirely purchased. The offline migration never guesses gifts.
     merged.schemaVersion = 13;
   }
 
@@ -297,7 +290,7 @@ function validateStoredCollections(snapshot: Record<string, unknown>) {
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1 || version > STORAGE_SCHEMA_VERSION) {
     throw new Error('Invalid storage.json: unsupported schemaVersion.');
   }
-  if (version === STORAGE_SCHEMA_VERSION) {
+  if (version >= 12) {
     for (const key of REQUIRED_CURRENT_COLLECTIONS) {
       if (!Object.hasOwn(snapshot, key)) throw new Error(`Invalid storage.json: missing ${key}.`);
     }

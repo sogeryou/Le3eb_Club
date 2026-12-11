@@ -15,7 +15,7 @@ test('configured sandbox credit and immutable historical quotes', async ({ app, 
   };
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
   if (!restart) expect((await request.post('/api/auth/register', {
-    data: { email, password, username: `Money Buyer ${tag}` },
+    data: { nationality: 'SA', email, password, username: `Money Buyer ${tag}` },
   })).status()).toBe(201);
   const buyer = await login(email, password);
   const admin = await login(LEGACY_ADMIN.email, LEGACY_ADMIN.password);
@@ -83,7 +83,7 @@ test('configured sandbox credit and immutable historical quotes', async ({ app, 
   await page.screenshot({ path: info.outputPath('sandbox-credit.png'), animations: 'disabled' });
 
   const sellerEmail = `money-seller-${tag}@local.invalid`;
-  expect((await request.post('/api/auth/register', { data: { email: sellerEmail, password, username: `Money Seller ${tag}` } })).status()).toBe(201);
+  expect((await request.post('/api/auth/register', { data: { nationality: 'SA', email: sellerEmail, password, username: `Money Seller ${tag}` } })).status()).toBe(201);
   const seller = await login(sellerEmail, password);
   const apply = await request.post('/api/companions/apply', {
     headers: auth(seller.token), data: { gameName: 'PUBG Mobile', intro: 'Local sandbox settlement test', hourlyRate: 50 },

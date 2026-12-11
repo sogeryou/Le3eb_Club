@@ -32,7 +32,8 @@ export const languageRegion = (language?: string): Region | null => {
 
 export function classifyRegion(signals: PlacementSignals, policy = regionPolicy): RegionDecision {
   const scores: Record<Region, number> = { ar: 0, tr: 0, en: 0 };
-  const origin = signals.originTerritory && policy.territories[signals.originTerritory] || countryRegion(signals.nationality, policy);
+  const territory = (!signals.nationality || signals.nationality === 'CY') && signals.originTerritory ? policy.territories[signals.originTerritory] : undefined;
+  const origin = territory || countryRegion(signals.nationality, policy);
   const language = languageRegion(signals.systemLanguage);
   const phone = countryRegion(signals.phoneCountry, policy);
   const location: [Region | null, number][] = [[countryRegion(signals.simCountry, policy), policy.weights.sim],
@@ -90,11 +91,14 @@ export function phoneCountry(phone: string | undefined): string | undefined {
  * a provider that sets it (REGION_IP_COUNTRY_HEADER, e.g. cf-ipcountry). Tor/unknown
  * markers count as anonymised (weight 0). Without a configured provider IP is neutral.
  */
-export function ipSignal(get: (header: string) => string | undefined): Pick<PlacementSignals, 'ipCountry' | 'ipVerified' | 'ipAnonymized'> {
+export function ipSignal(get: (header: string) => string | undefined, remoteAddress?: string): Pick<PlacementSignals, 'ipCountry' | 'ipVerified' | 'ipAnonymized'> {
   const header = process.env.REGION_IP_COUNTRY_HEADER;
-  if (!header) return {};
+  const trusted = (process.env.REGION_TRUSTED_PROXY_IPS ?? "").split(",").map(s => s.trim()).filter(Boolean);
+  if (!header || !remoteAddress || !trusted.includes(remoteAddress)) return {};
   const value = get(header)?.trim().toUpperCase();
   if (!value) return {};
+  const anonymousHeader = process.env.REGION_IP_ANONYMIZED_HEADER;
+  if (anonymousHeader && get(anonymousHeader) === "true") return { ipVerified: true, ipAnonymized: true };
   if (value === 'T1' || value === 'XX' || value === 'A1' || value === 'A2') return { ipVerified: true, ipAnonymized: true };
   return CountrySchema.safeParse(value).success ? { ipCountry: value, ipVerified: true } : {};
 }
@@ -107,7 +111,7 @@ export function placementSignals(input: {
 }): PlacementSignals {
   const client = input.client;
   return {
-    nationality: input.nationality, systemLanguage: client?.systemLanguage, phoneCountry: phoneCountry(input.phone),
+    nationality: input.nationality, originTerritory: client?.originTerritory, systemLanguage: client?.systemLanguage, phoneCountry: phoneCountry(input.phone),
     simCountry: client?.simCountry, storeCountry: client?.storeCountry, timezone: client?.timezone, ...input.ip,
   };
 }
@@ -131,7 +135,7 @@ export function placeAtRegistration<T extends PlaceableUser>(user: T, signals: P
     ...user,
     ...(decision.region ? { region: decision.region } : {}),
     regionDecision: { ...decision, signals: snapshotOf(signals, platform), decidedAt: now, source: 'registration' },
-    regionReviewRequired: !decision.region,
+    regionReviewRequired: !decision.region || decision.conflict,
     ...(signals.systemLanguage ? { systemLanguage: signals.systemLanguage } : {}),
   };
 }

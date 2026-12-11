@@ -13,7 +13,7 @@ export interface BannerSettings {
   target: BannerTarget;
   startsAt: number | null;
   endsAt: number | null;
-  /** 'ar' | 'tr' | 'en'; null = shown in every region. */
+  /** 'ar' | 'tr' | 'en'; missing/null = withheld until assigned by operations. */
   region?: 'ar' | 'tr' | 'en' | null;
 }
 

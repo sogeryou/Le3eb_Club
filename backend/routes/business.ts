@@ -63,13 +63,15 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
   // Region isolation happens before ranking, search and pagination: other regions' companions never enter the pool.
   const visibleCompanions = (req: express.Request) => {
     const region = viewerRegion(authUserOf(req), req);
-    return companions.filter(row => !ctx.social.blocked(viewer(req), row.userId) &&
+    return companions.filter(row => !!region && !ctx.social.blocked(viewer(req), row.userId) &&
       companionRegion(row, getUserById(row.userId)) === region);
   };
 
   app.post('/api/companions/apply', authMiddleware, zValidate(CompanionApplySchema), (req, res) => {
     const userId = (req as any).authUserId as string;
-    const { gameName: requestedGame, intro, hourlyRate } = (req as express.Request & { validatedBody: { gameName: string; intro: string; hourlyRate: number } }).validatedBody;
+    const { gameName: requestedGame, intro, hourlyRate, serviceLanguage } = (req as express.Request & { validatedBody: { gameName: string; intro: string; hourlyRate: number; serviceLanguage?: import("../../shared/regions.js").Region } }).validatedBody;
+    const userRegion = getUserById(userId)?.region;
+    if (!userRegion || (serviceLanguage && serviceLanguage !== userRegion)) return sendError(res, 422, "COMPANION_SERVICE_REGION_INVALID", "Service language must match the approved region");
     const game = findCatalogGame(requestedGame);
     if (!game) return sendError(res, 422, 'COMPANION_GAME_INVALID', 'Select a game from the supported directory');
     const gameName = game.name;
@@ -83,6 +85,8 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       if (existing.status === 'APPROVED' && resolveStoredGame(existing.gameName)?.id === game.id && existing.intro === intro && existing.hourlyRate === hourlyRate) {
         return res.json(existing);
       }
+      existing.region = userRegion;
+      existing.serviceLanguage = serviceLanguage ?? userRegion;
       existing.gameName = gameName;
       existing.intro = intro;
       existing.hourlyRate = hourlyRate;
@@ -297,7 +301,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       return sendError(res, 409, 'ORDER_RELATION_UNAVAILABLE', 'This service is unavailable to book');
     }
     if (companion.userId === userId) return sendError(res, 409, 'ORDER_SELF_BOOKING', 'You cannot order your own service');
-    if (companionRegion(companion, getUserById(companion.userId)) !== viewerRegion(buyer, req)) {
+    if (!buyer?.region || companionRegion(companion, getUserById(companion.userId)) !== buyer.region) {
       return sendError(res, 404, 'ORDER_COMPANION_NOT_FOUND', 'Companion not found');
     }
     if (companion.status !== 'APPROVED') return sendError(res, 409, 'ORDER_COMPANION_NOT_APPROVED', 'Companion is not approved');

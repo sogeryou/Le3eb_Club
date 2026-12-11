@@ -1,3 +1,7 @@
+import { CompanionRegionControl } from "./CompanionRegionControl";
+import { setAdminRegionFilter } from "./services/adminApi";
+import { useRegionCopy } from "../client/components/RegionChangePanel";
+import { RegionManager } from "./RegionManager";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ResilientImage } from '../client/components/ResilientImage';
 import { GAME_CATALOG } from '../shared/games';
@@ -290,6 +294,8 @@ function renderRecordTitle(module: SchemaModule, record: any): string {
 export default function AdminWorkbench({ token, adminEmail, permissions, onLogout }: AdminWorkbenchProps) {
   void ADMIN_I18N_PREP_NOTE;
   const { t } = useI18n();
+  const regionLabels = useRegionCopy();
+  const [regionFilter, setRegionFilter] = useState("");
   const [status, setStatus] = useState(t('admin.status.ready'));
   const [dashboard, setDashboard] = useState<any>(null);
   const [companions, setCompanions] = useState<any[]>([]);
@@ -374,7 +380,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
     loadAll(token).catch(() => {
       setStatus(t('admin.status.sessionExpired'));
     });
-  }, [token]);
+  }, [token, regionFilter]);
 
   const setModuleFilter = (
     key: string,
@@ -426,7 +432,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
       .listOperationsUsers(token, { q: userListQ || undefined, status: userListStatus || undefined, page: 1, pageSize: 40 })
       .then(r => setOpsUsers(r.items || []))
       .catch((e: Error) => setStatus(e.message || t('admin.status.operationFailed')));
-  }, [token, activeNav, userListQ, userListStatus]);
+  }, [token, activeNav, userListQ, userListStatus, regionFilter]);
 
   useEffect(() => {
     if (!token || activeNav !== 'withdrawals') return;
@@ -434,7 +440,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
       .listWithdrawals(token, { status: wdStatusFilter || undefined, page: 1, pageSize: 40 })
       .then(r => setWithdrawalItems(r.items || []))
       .catch((e: Error) => setStatus(e.message || t('admin.status.operationFailed')));
-  }, [token, activeNav, wdStatusFilter]);
+  }, [token, activeNav, wdStatusFilter, regionFilter]);
 
   useEffect(() => {
     if (!token || activeNav !== 'reports') return;
@@ -442,7 +448,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
       .listModerationReports(token, { status: repStatusFilter || undefined, page: 1, pageSize: 40 })
       .then(r => setReportItems(r.items || []))
       .catch((e: Error) => setStatus(e.message || t('admin.status.operationFailed')));
-  }, [token, activeNav, repStatusFilter]);
+  }, [token, activeNav, repStatusFilter, regionFilter]);
 
   useEffect(() => {
     if (!token || activeNav !== 'data') return;
@@ -472,7 +478,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
       }
     };
     void load();
-  }, [token, activeNav, dataTab, dataRange.start, dataRange.end]);
+  }, [token, activeNav, dataTab, dataRange.start, dataRange.end, regionFilter]);
 
   const run = async (label: string, fn: () => Promise<unknown>) => {
     if (!token) return;
@@ -657,6 +663,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                 <p className="whitespace-pre-wrap break-all">{record.intro}</p>
               </div>}
               {module.key === 'companions' && gameResolution(record)}
+                  {module.key === 'companions' && <CompanionRegionControl token={token} row={record} onSaved={() => loadAll(token)} />}
               {module.key === 'companions' && record.status === 'PENDING_REVIEW' &&
                 module.actions.map(a => (
                   <button
@@ -725,6 +732,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                 ))}
                 <td className="border-b border-white/5 py-2 px-3 space-x-1 whitespace-nowrap">
                   {module.key === 'companions' && gameResolution(record)}
+                  {module.key === 'companions' && <CompanionRegionControl token={token} row={record} onSaved={() => loadAll(token)} />}
                   {module.key === 'companions' && record.status === 'PENDING_REVIEW' &&
                     module.actions.map(a => (
                       <button
@@ -866,6 +874,8 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
         </header>
 
         <main className="flex-1 overflow-y-auto p-4 md:p-6 space-y-5">
+          <label className="block">{regionLabels.title}<select aria-label={regionLabels.all} className={selectClass} value={regionFilter} onChange={e => { setAdminRegionFilter(e.target.value); setRegionFilter(e.target.value); }}><option value="">{regionLabels.all}</option>{["ar", "tr", "en"].map(r => <option key={r}>{r}</option>)}<option value="unplaced">{regionLabels.unplaced}</option></select></label>
+          {permissions.includes("REGION_REVIEW") && <RegionManager token={token} />}
           {activeNav === 'dashboard' && (
             <section className={cardClass}>
               <h3 className="text-lg font-bold mb-3">核心指标</h3>
@@ -950,7 +960,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                           <p className="text-[10px] text-gray-500">{u.id}</p>
                         </td>
                         <td className="border-b border-white/5 py-2 px-2">{renderCellValue(u.accountStatus)}</td>
-                        <td className="border-b border-white/5 py-2 px-2">{u.coins}</td>
+                        <td className="border-b border-white/5 py-2 px-2"><p>{u.coins}</p><p className="text-[10px] text-gray-400">{regionLabels.purchased}: {u.purchasedCoins} · {regionLabels.gifted}: {u.giftedCoins}</p></td>
                         <td className="border-b border-white/5 py-2 px-2">{u.diamonds}</td>
                         <td className="border-b border-white/5 py-2 px-2">${Number(u.lifetimeRechargeUsd || 0).toFixed(2)}</td>
                         <td className="border-b border-white/5 py-2 px-2">{u.isCompanion ? '是' : '否'}</td>

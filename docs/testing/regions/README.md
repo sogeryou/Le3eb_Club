@@ -1,0 +1,30 @@
+# Region placement and transfer evidence
+
+**Owner @sogeryou must review money, permissions and storage changes under CODEOWNERS before release. No deployment or merge is authorized by this evidence.**
+
+These are actual browser pages against a disposable seeded JSON server. The test creates purchased coins 70, gifted coins 30 and diamonds 20 through the admin API; actual approval keeps purchased coins 70 and clears only gifts and waived diamonds. No region or asset API is mocked. All accounts use `.invalid` test addresses.
+
+| Screen | Arabic | Turkish | English |
+| --- | --- | --- | --- |
+| Nationality registration | [ar](registration-ar.png) | [tr](registration-tr.png) | [en](registration-en.png) |
+| Wallet buckets | [ar](wallet-ar.png) | [tr](wallet-tr.png) | [en](wallet-en.png) |
+| User request and consent | [ar](request-ar.png) | [tr](request-tr.png) | [en](request-en.png) |
+| Operations approval | [ar](approval-ar.png) | [tr](approval-tr.png) | [en](approval-en.png) |
+
+Claude / Antigravity reproduction from the PR checkout:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm exec prisma generate
+pnpm validate
+pnpm lint
+pnpm test:unit --maxWorkers=2 --minWorkers=1
+pnpm test:integration --maxWorkers=1 --minWorkers=1
+pnpm test:e2e --workers=1
+pnpm build
+REGION_CAPTURE_EVIDENCE=1 pnpm exec playwright test tests/e2e/regions.spec.ts --workers=1
+```
+
+The browser test captures three locales, checks mobile overflow, submits a real request, makes the actual operations decision and checks final balances. PostgreSQL cases require dedicated clean test databases and run in CI's `postgres` job; v13 snapshots remain explicitly unsupported by the phase 1 v11/v12 mirror importer.
+
+For API isolation, refund buckets, failed-disk rollback, placement and pagination, run `pnpm exec vitest run tests/integration/regions.spec.ts tests/integration/region-migration-cli.spec.ts --maxWorkers=1 --minWorkers=1`. The migration CLI rejects malformed structure before creating output, defaults to dry-run, only accepts explicitly confirmed disposable temporary copies and refuses rollback after any runtime state change. See [the operational contract](../../user-regions.md) for transaction limits, product ambiguity, App phase 2 and absent activity/payout backends.

@@ -9,6 +9,10 @@ const RawEnvSchema = z.object({
   // Requests per minute per client IP. Browser tests raise it: the Vite dev server serves ~140 modules per page load.
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(600),
   PORT: z.coerce.number().default(3000),
+  REGION_POLICY_JSON: z.string().optional(),
+  REGION_IP_COUNTRY_HEADER: z.string().optional(),
+  REGION_IP_ANONYMIZED_HEADER: z.string().optional(),
+  REGION_TRUSTED_PROXY_IPS: z.string().optional(),
   DATABASE_URL: z.string().optional(),
   REDIS_URL: z.string().optional(),
   JWT_SECRET: z.string().optional(),

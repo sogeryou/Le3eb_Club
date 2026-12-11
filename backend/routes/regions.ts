@@ -33,6 +33,10 @@ const statusFor: Record<string, number> = {
  * Users cannot change their own region; they ask, and a REGION_REVIEW operator decides.
  */
 export function registerRegionRoutes(app: express.Application, ctx: AppContext) {
+  app.use('/api/admin', (req, res, next) => {
+    if (req.query.region !== undefined && !['ar', 'tr', 'en', 'unplaced'].includes(String(req.query.region))) return ctx.sendError(res, 422, 'REGION_FILTER_INVALID', 'Invalid region filter');
+    next();
+  });
   const { authMiddleware, requireAdmin, sendError, getUserById, persistState, appendAuditLog } = ctx;
   const actor = (req: express.Request) => (req as express.Request & { authUserId: string }).authUserId;
   const fail = (res: express.Response, error: unknown) => {
@@ -41,9 +45,10 @@ export function registerRegionRoutes(app: express.Application, ctx: AppContext) 
     return sendError(res, statusFor[code], code, code);
   };
   const expire = (now = Date.now()) => {
-    for (const [i, r] of ctx.regionRequests.entries()) {
-      if (r.status === 'PENDING' && r.expiresAt <= now) ctx.regionRequests[i] = { ...r, status: 'EXPIRED' };
-    }
+    const expired = ctx.regionRequests.flatMap((r, i) => r.status === 'PENDING' && r.expiresAt <= now ? [{ r, i }] : []);
+    if (!expired.length) return;
+    for (const { r, i } of expired) ctx.regionRequests[i] = { ...r, status: 'EXPIRED' };
+    try { persistState(); } catch (error) { for (const { r, i } of expired) ctx.regionRequests[i] = r; throw error; }
   };
   const describe = (r: RegionChangeRequest) => {
     const user = getUserById(r.userId);
@@ -80,7 +85,8 @@ export function registerRegionRoutes(app: express.Application, ctx: AppContext) 
     expire();
     const status = String(req.query.status || '');
     const region = byRegion(req);
-    const rows = ctx.regionRequests.filter(r => (!status || r.status === status) && (!region || r.from === region || r.target === region))
+    const rows = ctx.regionRequests.filter(r => (!status || r.status === status) &&
+      (req.query.region === 'unplaced' ? r.from === null : !region || r.from === region || r.target === region))
       .sort((a, b) => b.createdAt - a.createdAt).map(describe);
     res.json(cursorPaginate(rows, req.query.page, req.query.pageSize, req.query.cursor));
   });
@@ -97,7 +103,7 @@ export function registerRegionRoutes(app: express.Application, ctx: AppContext) 
   /** Accounts the server could not place, plus placed accounts whose signals kept pointing elsewhere. */
   app.get('/api/admin/regions/review-queue', ...review, (req, res) => {
     const region = byRegion(req);
-    const rows = ctx.users.filter(u => u.role !== 'ADMIN' && (!u.region || u.regionReviewRequired) && (!region || u.region === region ||
+    const rows = ctx.users.filter(u => u.role !== 'ADMIN' && (!u.region || u.regionReviewRequired) && (req.query.region === 'unplaced' ? !u.region : !region || u.region === region ||
       u.regionDecision?.region === region || u.regionStreak?.candidate === region))
       .sort((a, b) => (b.regionDecision?.decidedAt ?? b.createdAt) - (a.regionDecision?.decidedAt ?? a.createdAt))
       .map(u => ({ id: u.id, username: u.username, email: u.email, region: u.region ?? null, nationality: u.nationality ?? null,

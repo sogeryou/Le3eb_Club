@@ -75,7 +75,7 @@ export function reviewRegionChange(ctx: TransferContext, requestId: string, acto
     if (decision === 'APPROVE') {
       ctx.users[userIndex] = { ...user, region: request.target, regionRevision: (user.regionRevision ?? 0) + 1,
         regionReviewRequired: false, regionStreak: undefined };
-      for (const { row, i } of companionChanges) ctx.companions[i] = { ...row, region: request.target, updatedAt: now };
+      for (const { row, i } of companionChanges) ctx.companions[i] = { ...row, region: request.target, serviceLanguage: request.target, updatedAt: now };
       // Purchased coins move with the user; gifted coins and (waived) diamonds are cleared through the ledger.
       if (assets.giftedCoins > 0) {
         const wallet = walletFrom(user.id, { purchased: assets.purchasedCoins, gifted: 0 }, now, previousCoins);

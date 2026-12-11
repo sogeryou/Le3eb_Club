@@ -1,0 +1,21 @@
+import { expect, it } from 'vitest';
+import { coinSplit, debitSplit, applyDelta } from '../../backend/domain/coinBuckets.js';
+import { defaultState, migrateState } from '../../backend/state/jsonState.js';
+
+it('spends gifts first, preserves purchases, and refunds the original split', () => {
+  const current = { purchased: 70, gifted: 30 };
+  const debit = debitSplit(current, 45);
+  expect(debit).toEqual({ purchased: 15, gifted: 30 });
+  const spent = applyDelta(current, debit, -1);
+  expect(spent).toEqual({ purchased: 55, gifted: 0 });
+  expect(applyDelta(spent, debit, 1)).toEqual(current);
+});
+it('treats every unknown old balance as purchased, including ambiguous historical adjustments', () => {
+  const old = defaultState(); old.schemaVersion = 12;
+  old.wallets.u = { userId: 'u', balance: 100, lastUpdated: 1 };
+  old.walletTransactions.push({ id: 'legacy-adjustment', userId: 'u', type: 'ADMIN_ADJUST', amount: 100, timestamp: 1, description: 'Unknown old provenance' });
+  expect(coinSplit(migrateState(old).wallets.u)).toEqual({ purchased: 100, gifted: 0 });
+});
+it('preserves purchase debt after a chargeback instead of silently converting gifts into purchases', () => {
+  expect(coinSplit({ balance: 10, giftedBalance: 30 })).toEqual({ purchased: -20, gifted: 30 });
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyRegion, defaultRegionPolicy, observeRegion } from '../../backend/domain/regions.js';
+import { classifyRegion, defaultRegionPolicy, observeRegion, ipSignal } from '../../backend/domain/regions.js';
 
 describe('server region placement', () => {
   it('locks diaspora nationality despite every Turkish residence proxy', () => {
@@ -21,8 +21,24 @@ describe('server region placement', () => {
   it('requires configured Northern Cyprus evidence and supports configurable weights', () => {
     expect(classifyRegion({ nationality: 'CY' }).region).toBe('en');
     expect(classifyRegion({ nationality: 'CY', originTerritory: 'north-cyprus' }, { ...defaultRegionPolicy, territories: { 'north-cyprus': 'tr' } }).region).toBe('tr');
+    expect(classifyRegion({ nationality: 'SY', originTerritory: 'north-cyprus' }, { ...defaultRegionPolicy, territories: { 'north-cyprus': 'tr' } }).region).toBe('ar');
     expect(classifyRegion({ systemLanguage: 'ar', phoneCountry: 'TR' }, { ...defaultRegionPolicy, weights: { ...defaultRegionPolicy.weights, phone: 26 } }).region).toBe('tr');
   });
+});
+
+it('does not trust a geographic header from an unconfigured or untrusted direct peer', () => {
+  const before = { header: process.env.REGION_IP_COUNTRY_HEADER, peers: process.env.REGION_TRUSTED_PROXY_IPS, anonymous: process.env.REGION_IP_ANONYMIZED_HEADER };
+  try {
+    process.env.REGION_IP_COUNTRY_HEADER = 'x-provider-country'; process.env.REGION_TRUSTED_PROXY_IPS = '127.0.0.1';
+    expect(ipSignal(() => 'TR', '203.0.113.10')).toEqual({});
+    expect(ipSignal(() => 'TR', '127.0.0.1')).toMatchObject({ ipCountry: 'TR', ipVerified: true });
+    process.env.REGION_IP_ANONYMIZED_HEADER = 'x-provider-anonymous';
+    expect(ipSignal(header => header === 'x-provider-anonymous' ? 'true' : 'TR', '127.0.0.1')).toMatchObject({ ipAnonymized: true });
+  } finally {
+    for (const [key, value] of [['REGION_IP_COUNTRY_HEADER', before.header], ['REGION_TRUSTED_PROXY_IPS', before.peers], ['REGION_IP_ANONYMIZED_HEADER', before.anonymous]]) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
 });
 
 describe('persistent review streak', () => {

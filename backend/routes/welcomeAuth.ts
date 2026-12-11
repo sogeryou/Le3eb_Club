@@ -9,7 +9,7 @@ import { storeRegistrationAvatar } from './uploads.js';
 import { isDeviceBanned } from './ops.js';
 import { DEFAULT_REGISTRATION_AVATAR, REGISTRATION_AVATAR_LIMIT, isAdultBirthDate, isValidNickname, normalizeNickname } from '../../shared/registration.js';
 import type { AppContext } from '../app/context.js';
-import { CountrySchema } from '../../shared/regions.js';
+import { CountrySchema, RegionSignalsSchema } from '../../shared/regions.js';
 import { ipSignal, observeAtLogin, parseClientSignals, placeAtRegistration, placementSignals } from '../domain/regions.js';
 
 type User = AppContext['users'][number];
@@ -27,7 +27,7 @@ const profile = z.object({
   /** "Where are you from" — nationality, not residence. `country` is the pre-region name, still accepted from older clients. */
   nationality: CountrySchema.optional(),
   country: CountrySchema.optional(),
-  regionSignals: z.unknown().optional(),
+  regionSignals: RegionSignalsSchema.optional(),
   birthDate: z.string().refine(date => isAdultBirthDate(date)),
   deviceId: device,
 }).refine(row => row.nationality || row.country);
@@ -52,7 +52,7 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
   const login = async (res: express.Response, user: User, deviceId?: string, req?: express.Request) => {
     if (blocked(user, deviceId)) return bad(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE');
     user.lastLoginAt = Date.now();
-    if (req) observeAtLogin(user, placementSignals({ client: parseClientSignals(req.body?.regionSignals), ip: ipSignal(h => req.get(h)) }), user.lastLoginAt);
+    if (req) observeAtLogin(user, placementSignals({ client: parseClientSignals(req.body?.regionSignals), ip: ipSignal(h => req.get(h), req.socket.remoteAddress) }), user.lastLoginAt);
     if (deviceId) user.deviceId = deviceId;
     return res.json({ kind: 'session', session: await issueSession(user) });
   };
@@ -142,15 +142,15 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
     if (findEmail(proof.email) || (proof.subject && findGoogle(proof.subject))) return bad(res, 409, 'AUTH_ACCOUNT_CHANGED');
     const now = Date.now();
     const { username, birthDate, gender, deviceId } = parsed.data;
-    const nationality = parsed.data.nationality ?? parsed.data.country!;
+    const nationality = parsed.data.nationality;
     if (!username) return bad(res, 422, 'AUTH_PROFILE_INVALID');
     const client = parseClientSignals(parsed.data.regionSignals);
     // Region is decided here once and locked; residence `country` stays unset until the user edits their profile.
     const user: User = placeAtRegistration({
-      nationality, birthDate, gender, deviceId, username, id: proof.id, email: proof.email, avatarUrl, role: 'USER', passwordHash: '',
+      nationality, country: parsed.data.country, birthDate, gender, deviceId, username, id: proof.id, email: proof.email, avatarUrl, role: 'USER', passwordHash: '',
       googleSubject: proof.subject, createdAt: now, emailVerifiedAt: now, lastLoginAt: now,
       accountStatus: 'ACTIVE', followCount: 0,
-    } as User, placementSignals({ nationality, client, ip: ipSignal(h => req.get(h)) }), client?.platform, now);
+    } as User, placementSignals({ nationality, client, ip: ipSignal(h => req.get(h), req.socket.remoteAddress) }), client?.platform, now);
     ctx.users.push(user);
     ctx.wallets[user.id] = { userId: user.id, balance: 0, lastUpdated: now };
     try {
