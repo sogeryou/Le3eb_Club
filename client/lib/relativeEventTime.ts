@@ -3,12 +3,18 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const WEEK = 7 * DAY;
 
-type EventLanguage = 'en' | 'ar';
+export type EventLanguage = 'en' | 'ar' | 'tr';
 
 const relativeFormat = {
   en: new Intl.RelativeTimeFormat('en', { numeric: 'always' }),
   ar: new Intl.RelativeTimeFormat('ar', { numeric: 'always' }),
+  tr: new Intl.RelativeTimeFormat('tr-TR', { numeric: 'always' }),
 };
+const justNow: Record<EventLanguage, string> = { en: 'Just now', ar: 'الآن', tr: 'Şimdi' };
+const dateLocale: Record<EventLanguage, string> = { en: 'en-GB', ar: 'ar', tr: 'tr-TR' };
+
+/** Locales without their own relative-time copy fall back to English. */
+export const eventLanguage = (locale: string): EventLanguage => locale === 'ar' || locale === 'tr' ? locale : 'en';
 
 function elapsedUnit(age: number) {
   if (age < HOUR) return { unit: 'minute', duration: MINUTE } as const;
@@ -21,13 +27,13 @@ export function formatRelativeEventTime(timestamp: number, now: number, language
   if (!Number.isFinite(date.getTime())) return '—';
 
   const age = now - timestamp;
-  if (age < MINUTE) return language === 'ar' ? 'الآن' : 'Just now';
+  if (age < MINUTE) return justNow[language];
   if (age < WEEK) {
     const { unit, duration } = elapsedUnit(age);
     return relativeFormat[language].format(-Math.floor(age / duration), unit);
   }
 
-  const locale = language === 'ar' ? 'ar' : 'en-GB';
+  const locale = dateLocale[language];
   const calendar = 'gregory';
   const yearFormat = new Intl.DateTimeFormat(locale, { year: 'numeric', calendar, timeZone });
   const includeYear = yearFormat.format(date) !== yearFormat.format(now);

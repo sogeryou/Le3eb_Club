@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { formatRelativeEventTime, nextRelativeEventTimeUpdate } from '../lib/relativeEventTime';
+import { eventLanguage, formatRelativeEventTime, nextRelativeEventTimeUpdate } from '../lib/relativeEventTime';
+import { useI18n } from '../i18n/I18nProvider';
 
-export function RelativeEventTime({ timestamp, language, className }: {
+export function RelativeEventTime({ timestamp, className }: {
   timestamp: number;
-  language: 'en' | 'ar';
   className?: string;
 }) {
+  const language = eventLanguage(useI18n().locale);
   const [now, setNow] = useState(Date.now);
 
   useEffect(() => {

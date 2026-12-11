@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { verificationEmail } from './emailCopy.js';
 import { logger } from '../logging/logger.js';
 import type {
   AuthRateLimiter,
@@ -126,13 +127,15 @@ export class InMemoryAuthRateLimiter implements AuthRateLimiter {
 }
 
 export class ConsoleMailSender implements MailSender {
-  async sendEmailCode(input: { to: string; code: string; purpose: EmailCodePurpose; expiresInSec: number }) {
+  async sendEmailCode(input: Parameters<MailSender['sendEmailCode']>[0]) {
     logger.info(
       {
         to: input.to,
         purpose: input.purpose,
         code: input.code,
         expiresInSec: input.expiresInSec,
+        locale: input.locale,
+        subject: verificationEmail(input).subject,
       },
       'auth_email_code'
     );
@@ -154,8 +157,7 @@ export async function deliverEmailCode(input: Parameters<MailSender['sendEmailCo
     method: 'POST',
     headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      from, to: [input.to], subject: 'Laeeb verification code',
-      text: `Laeeb code / رمز التحقق: ${input.code}\nExpires in 5 minutes. / تنتهي صلاحيته بعد ٥ دقائق.`,
+      from, to: [input.to], ...verificationEmail(input),
     }),
     signal: AbortSignal.timeout(8000),
   });

@@ -100,7 +100,7 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
   });
 
   app.post('/api/auth/email-code/send', zValidate(EmailCodeSendBodySchema), async (req, res) => {
-    const body = (req as express.Request & { validatedBody: { email: string; purpose: 'login' | 'register'; deviceId?: string } }).validatedBody;
+    const body = (req as express.Request & { validatedBody: { email: string; purpose: 'login' | 'register'; deviceId?: string; locale?: string } }).validatedBody;
     const email = normalizeAuthEmail(body.email);
     if (isDeviceBanned(ctx.deviceBans, body.deviceId)) {
       return ctx.sendError(res, 403, 'DEVICE_BANNED', 'Device is banned');
@@ -124,7 +124,7 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
       meta: getAuthMeta(req, body.deviceId),
     });
     try {
-      await deliverEmailCode({ to: email, code, purpose: body.purpose, expiresInSec: EMAIL_CODE_TTL_SEC });
+      await deliverEmailCode({ to: email, code, purpose: body.purpose, expiresInSec: EMAIL_CODE_TTL_SEC, locale: body.locale });
     } catch {
       await localVerificationCodeStore.consume(record.id, Date.now());
       return ctx.sendError(res, 503, 'AUTH_MAIL_UNAVAILABLE', 'Verification email is unavailable');

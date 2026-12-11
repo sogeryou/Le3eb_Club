@@ -1,3 +1,5 @@
+import { useI18n } from '../i18n/I18nProvider';
+
 export const communityCopy = {
   English: {
     newPost: 'New post', allGames: 'All games', selectGame: 'Select a game', searchGames: 'Search games', noGames: 'No games found', close: 'Close', back: 'Back',
@@ -46,3 +48,22 @@ export const communityCopy = {
 };
 
 export type CommunityLanguage = keyof typeof communityCopy;
+
+const turkish: typeof communityCopy.English = {
+  newPost: 'Yeni gönderi', allGames: 'Tüm oyunlar', selectGame: 'Oyun seç', searchGames: 'Oyun ara', noGames: 'Oyun bulunamadı', close: 'Kapat', back: 'Geri',
+  feed: 'Gönderileri sırala', chooseCategory: 'Oyun kategorisi', empty: 'Henüz gönderi yok', gameEmpty: game => `${game} için henüz gönderi yok`,
+  emptyHint: 'Bir tartışma başlat, önemli bir anı paylaş veya yardım iste.', startPost: 'Gönderi oluştur',
+  followingEmpty: 'Takip ettiklerinden henüz gönderi yok', followingHint: 'Oyuncuları ve sohbetleri keşfetmek için son gönderilere göz at.',
+  explore: 'Son gönderileri keşfet', general: 'Genel', body: 'Gönderi metni', placeholder: 'Önemli bir anı paylaş veya bir tartışma başlat…',
+  addImages: 'Görsel ekle', removeImage: index => `${index}. görseli kaldır`,
+  imageError: 'JPEG, PNG veya WebP kullanın. En fazla 9 görsel, görsel başına 5 MB ve toplam 30 MB.',
+  publish: 'Yayımla', publishing: 'Yayımlanıyor…', publishError: 'Yayımlanamadı. Tekrar deneyin.',
+  addComment: 'Yorum yaz…', loading: 'Yükleniyor…', loadError: 'Gönderiler yüklenemedi.', commentsLoadError: 'Yorumlar yüklenemedi.', retry: 'Tekrar dene', likeError: 'Beğeni güncellenemedi. Tekrar deneyin.',
+  post: 'Gönderi', comments: 'Yorumlar', noComments: 'Henüz yorum yok', viewServices: 'Hizmetleri gör', reply: 'Yanıtla', replyTo: author => `${author} kişisine yanıtla`, send: 'Gönder',
+  replyError: 'Yanıt gönderilemedi. Tekrar deneyin.', sortByLikes: 'En çok beğenilen', sortByTime: 'En yeni', sortBy: current => `Yorum sıralaması: ${current}`,
+  commentLikes: author => `${author} yorumunun beğenileri`, likes: 'Beğeniler', viewPost: author => `${author} gönderisini gör`,
+};
+
+export function useCommunityCopy(language: CommunityLanguage) {
+  return useI18n().locale === 'tr' ? turkish : communityCopy[language];
+}

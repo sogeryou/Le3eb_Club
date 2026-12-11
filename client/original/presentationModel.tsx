@@ -1,3 +1,6 @@
+import type { Locale } from '../i18n/locale';
+import { useI18n } from '../i18n/I18nProvider';
+import { useSourceCopy } from '../i18n/sourceCopy';
 import { createContext, useContext } from 'react';
 import { useBackLabel } from './backLabel';
 
@@ -15,7 +18,7 @@ import { useApp } from '../app/AppContext';
 
 
 
-import { communityCopy } from './communityCopy';
+import { useCommunityCopy } from './communityCopy';
 
 import { useExposureBatch } from '../hooks/useExposure';
 import { orderHomeCompanions } from '../app/companionDiscovery';
@@ -38,17 +41,17 @@ import { LANGUAGES_DATA } from './languages';
  * pages never create a second copy of the bridge's local state.
  */
 export function usePresentationModel() {
+  const localizeStatic = useSourceCopy();
   const backLabel = useBackLabel();
- const { pageDirection, authUser, authToken, isAuthenticated, openAuthModal, handleLogout, myCompanion, toastMessage, currentView, wallet, transactions, rechargePackages, isRecharging, isRecording, setIsRecording, recordingTime, setRecordingTime, cacheSize, setCacheSize, handleRecharge, selectedCategory, setSelectedCategory, searchQuery, selectedGame, setSelectedGame, selectedServiceCategory, setSelectedServiceCategory, applicationDetails, setApplicationDetails, selectedEPal, selectedPost, showGiftPanel, setShowGiftPanel, selectedGiftId, setSelectedGiftId, giftQuantity, setGiftQuantity, showQuantitySelector, setShowQuantitySelector, userDiamonds, withdrawAmount, setWithdrawAmount, userRole, playerApplicationStatus, setPlayerApplicationStatus, playerApplicationStep, setPlayerApplicationStep, playerApplicationData, setPlayerApplicationData, applyGameSearchQuery, setApplyGameSearchQuery, showApplySelectionModal, setShowApplySelectionModal, showGameSelectorModal, setShowGameSelectorModal, favorites, playingEPalId, activeServiceId, setActiveServiceId, selectedVariant, setSelectedVariant, orderQuantity, setOrderQuantity, availableCoupons, selectedCoupon, setSelectedCoupon, showCouponModal, setShowCouponModal, showServiceTypeModal, setShowServiceTypeModal, profileTab, setProfileTab, selectedPlaylinkId, setSelectedPlaylinkId, showPlaylinkModal, setShowPlaylinkModal, showUnfollowModal, setShowUnfollowModal, epalToUnfollow, showServiceDetails, setShowServiceDetails, reviewSortOrder, setReviewSortOrder, selectedReviewTag, setSelectedReviewTag, selectedRatingFilter, setSelectedRatingFilter, showReviewFilterModal, setShowReviewFilterModal, imTab, setImTab, imSearchQuery, selectedApplyGameCategory, setSelectedApplyGameCategory, epalSortBy, setEpalSortBy, epalFilters, setEpalFilters, showEpalFilterModal, setShowEpalFilterModal, showRankSelectorModal, setShowRankSelectorModal, showServerSelectorModal, setShowServerSelectorModal, showPlatformSelectorModal, setShowPlatformSelectorModal, chatSessions, imOrders, setImOrders, showOngoingOrderWarning, setShowOngoingOrderWarning, currentMessages, setCurrentMessages, messageInput, setMessageInput, selectedOrder, setSelectedOrder, showOrderDetailModal, setShowOrderDetailModal, showImServiceCards, setShowImServiceCards, showReviewModal, setShowReviewModal, reviewRating, setReviewRating, reviewTags, setReviewTags, reviewFeedback, setReviewFeedback, orderTab, setOrderTab, userStatus, setUserStatus, showStatusModal, setShowStatusModal, viewHistory, contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch, fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults, copied, followedEPals, followersOfMe, mutualFollowers, filteredPosts, communityStatus, postStatus, setCommunityRefresh, setPostRefresh, publishCommunityPost, likeCommunityPost, likeCommunityComment, commentOnCommunityPost, toggleFollow, confirmUnfollow, copyToClipboard, legendEPals, navigateTo, handleBack, toggleFavorite, handlePlayToggle, groupedGames, EPALS, GAMES, POSTS, selectedLanguage, setSelectedLanguage, userProfile, playerServices, setPlayerServices, notifications, setNotifications, playerRanking, getLevelBenefits, handleExchangeDiamonds, handleWithdrawDiamonds, handleStartBind, handleSendCode, handleVerifyBind, handleUnbind, handleUpdatePassword, handleBlockUser, handleReportSubmit, processWeeklyUpdate, isInteractionBlocked, unavailable, blockedUsers, blockedAccounts, relationshipStatus, retryRelationships, newEPals, submitApplication, relationProfile, openCommunityProfile, profilesForContacts, changeRelationship, pendingRelations, profilePosts, profileReadState, retryProfileRead, communityCommentFocus } = useOriginalBridge();
+ const { pageDirection, authUser, authToken, isAuthenticated, openAuthModal, handleLogout, myCompanion, toastMessage, currentView, wallet, transactions, rechargePackages, isRecharging, isRecording, setIsRecording, recordingTime, setRecordingTime, cacheSize, setCacheSize, handleRecharge, selectedCategory, setSelectedCategory, searchQuery, selectedGame, setSelectedGame, selectedServiceCategory, setSelectedServiceCategory, applicationDetails, setApplicationDetails, selectedEPal, selectedPost, showGiftPanel, setShowGiftPanel, selectedGiftId, setSelectedGiftId, giftQuantity, setGiftQuantity, showQuantitySelector, setShowQuantitySelector, userDiamonds, withdrawAmount, setWithdrawAmount, userRole, playerApplicationStatus, setPlayerApplicationStatus, playerApplicationStep, setPlayerApplicationStep, playerApplicationData, setPlayerApplicationData, applyGameSearchQuery, setApplyGameSearchQuery, showApplySelectionModal, setShowApplySelectionModal, showGameSelectorModal, setShowGameSelectorModal, favorites, playingEPalId, activeServiceId, setActiveServiceId, selectedVariant, setSelectedVariant, orderQuantity, setOrderQuantity, availableCoupons, selectedCoupon, setSelectedCoupon, showCouponModal, setShowCouponModal, showServiceTypeModal, setShowServiceTypeModal, profileTab, setProfileTab, selectedPlaylinkId, setSelectedPlaylinkId, showPlaylinkModal, setShowPlaylinkModal, showUnfollowModal, setShowUnfollowModal, epalToUnfollow, showServiceDetails, setShowServiceDetails, reviewSortOrder, setReviewSortOrder, selectedReviewTag, setSelectedReviewTag, selectedRatingFilter, setSelectedRatingFilter, showReviewFilterModal, setShowReviewFilterModal, imTab, setImTab, imSearchQuery, selectedApplyGameCategory, setSelectedApplyGameCategory, epalSortBy, setEpalSortBy, epalFilters, setEpalFilters, showEpalFilterModal, setShowEpalFilterModal, showRankSelectorModal, setShowRankSelectorModal, showServerSelectorModal, setShowServerSelectorModal, showPlatformSelectorModal, setShowPlatformSelectorModal, chatSessions, imOrders, setImOrders, showOngoingOrderWarning, setShowOngoingOrderWarning, currentMessages, setCurrentMessages, messageInput, setMessageInput, selectedOrder, setSelectedOrder, showOrderDetailModal, setShowOrderDetailModal, showImServiceCards, setShowImServiceCards, showReviewModal, setShowReviewModal, reviewRating, setReviewRating, reviewTags, setReviewTags, reviewFeedback, setReviewFeedback, orderTab, setOrderTab, userStatus, setUserStatus, showStatusModal, setShowStatusModal, viewHistory, contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch, fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults, copied, followedEPals, followersOfMe, mutualFollowers, filteredPosts, communityStatus, postStatus, setCommunityRefresh, setPostRefresh, publishCommunityPost, likeCommunityPost, likeCommunityComment, commentOnCommunityPost, toggleFollow, confirmUnfollow, copyToClipboard, legendEPals, navigateTo, handleBack, toggleFavorite, handlePlayToggle, groupedGames, EPALS, GAMES, POSTS, selectedLanguage, userProfile, playerServices, setPlayerServices, notifications, setNotifications, playerRanking, getLevelBenefits, handleExchangeDiamonds, handleWithdrawDiamonds, handleStartBind, handleSendCode, handleVerifyBind, handleUnbind, handleUpdatePassword, handleBlockUser, handleReportSubmit, processWeeklyUpdate, isInteractionBlocked, unavailable, blockedUsers, blockedAccounts, relationshipStatus, retryRelationships, newEPals, submitApplication, relationProfile, openCommunityProfile, profilesForContacts, changeRelationship, pendingRelations, profilePosts, profileReadState, retryProfileRead, communityCommentFocus } = useOriginalBridge();
  const personal = usePersonalProfile();
  const myPlaylinks = personal.profile?.playlinks ?? [];
  const ownProfile = Boolean(authUser && selectedEPal?.userId === authUser.id);
  const profileUnavailable = profileReadState === 'unavailable' || Boolean(selectedEPal && blockedUsers.has(selectedEPal.id));
  const openMyProfile = () => { if (authUser) void openCommunityProfile(authUser.id); };
- const relationshipLabels = relationshipCopy(selectedLanguage === 'Arabic');
- const notificationLabels = selectedLanguage === 'Arabic'
-   ? { ORDER: 'الطلبات', SOCIAL: 'التفاعلات', SYSTEM: 'النظام' }
-   : { ORDER: 'Order', SOCIAL: 'Social', SYSTEM: 'System' };
+ const { locale: appLocale, setLocale } = useI18n();
+ const relationshipLabels = relationshipCopy(appLocale);
+ const notificationLabels = { ORDER: localizeStatic('Order', 'الطلبات'), SOCIAL: localizeStatic('Social', 'التفاعلات'), SYSTEM: localizeStatic('System', 'النظام') };
 
  const homeExposure = useExposureBatch(authToken, authUser?.id);
  const [homeOrderSeed, setHomeOrderSeed] = useState(() => Math.floor(Math.random() * 0x1_0000_0000));
@@ -68,8 +71,8 @@ export function usePresentationModel() {
    };
  }, [currentView]);
  const bookableHomeCompanions = currentView === 'HOME' ? orderHomeCompanions(EPALS, homeOrderSeed, myCompanion?.id) : [];
- const t = (key: keyof typeof LANGUAGES_DATA['English']) => LANGUAGES_DATA[selectedLanguage][key] || LANGUAGES_DATA.English[key];
- const [pendingLanguage, setPendingLanguage] = useState<'English' | 'Arabic' | null>(null);
+ const t = (key: keyof typeof LANGUAGES_DATA['English']) => localizeStatic(LANGUAGES_DATA.English[key], LANGUAGES_DATA.Arabic[key]);
+ const [pendingLanguage, setPendingLanguage] = useState<Locale | null>(null);
 const [showLanguageConfirm, setShowLanguageConfirm] = useState(false);
 const [serviceSort, setServiceSort] = useState<'NAME_ASC' | 'NAME_DESC' | 'ORDERS_ASC' | 'ORDERS_DESC'>('NAME_ASC');
 const [showServiceSortMenu, setShowServiceSortMenu] = useState(false);
@@ -150,7 +153,7 @@ const [showBirthdayPicker, setShowBirthdayPicker] = useState(false);
 const [showCreatePost, setShowCreatePost] = useState(false);
 const [showCommunityGames, setShowCommunityGames] = useState(false);
 const { restoreCommunityFeedScroll } = useApp();
-const community = communityCopy[selectedLanguage];
+const community = useCommunityCopy(selectedLanguage);
 const onOpenDatePicker = (id: string, value: string, title: string) => {
     let defaultValue = value;
     if (!defaultValue) {
@@ -391,7 +394,8 @@ const handleDateChange = (newDate: string) => {
     GAMES,
     POSTS,
     selectedLanguage,
-    setSelectedLanguage,
+    appLocale,
+    setLocale,
     userProfile,
     playerServices,
     setPlayerServices,

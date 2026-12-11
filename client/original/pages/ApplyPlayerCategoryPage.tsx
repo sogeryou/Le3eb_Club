@@ -22,13 +22,7 @@
 import React from 'react';
 import { ChevronRight, ArrowLeft } from 'lucide-react';
 import { motion } from 'motion/react';
-
-
-
-
-
-
-
+import { SourceLabel } from '../SourceLabel';
 import { usePresentation } from '../presentationModel';
 
 export function ApplyPlayerCategoryPage() {
@@ -49,13 +43,13 @@ export function ApplyPlayerCategoryPage() {
                 <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10">
                   <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
-                <h1 className="text-xl font-bold">Select Category</h1>
+                <h1 className="text-xl font-bold"><SourceLabel text={"Select Category"} /></h1>
               </div>
 
               <div className="space-y-4">
                 <div className="space-y-2">
-                  <h2 className="text-2xl font-black text-white">Service Category</h2>
-                  <p className="text-sm text-gray-500">What kind of service will you provide for {selectedGame?.name}?</p>
+                  <h2 className="text-2xl font-black text-white"><SourceLabel text={"Service Category"} /></h2>
+                  <p className="text-sm text-gray-500"><SourceLabel text={"What kind of service will you provide for"} /> {selectedGame?.name}?</p>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3">
@@ -72,7 +66,7 @@ export function ApplyPlayerCategoryPage() {
                           : 'bg-white/5 border-white/10 text-gray-400 hover:bg-white/10'
                       }`}
                     >
-                      <span className="font-bold text-lg">{cat}</span>
+                      <span className="font-bold text-lg"><SourceLabel text={cat} /></span>
                       <ChevronRight className="w-5 h-5 text-gray-600 group-hover:translate-x-1 transition-transform" />
                     </button>
                   ))}

@@ -29,13 +29,7 @@
 import React from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-
-
-
-
-
-
-
+import { SourceLabel } from '../SourceLabel';
 import { usePresentation } from '../presentationModel';
 
 export function OngoingOrderWarningModal() {
@@ -64,16 +58,16 @@ export function OngoingOrderWarningModal() {
                   <AlertTriangle className="w-10 h-10 text-yellow-500" />
                 </div>
                 <div className="space-y-2">
-                  <h3 className="text-xl font-bold text-white">Ongoing Order</h3>
+                  <h3 className="text-xl font-bold text-white"><SourceLabel text={"Ongoing Order"} /></h3>
                   <p className="text-sm text-gray-400 leading-relaxed">
-                    You already have an ongoing order with this EPal. Please complete or cancel it before placing a new one.
+                    <SourceLabel text={"You already have an ongoing order with this EPal. Please complete or cancel it before placing a new one."} />
                   </p>
                 </div>
                 <button
                   onClick={() => setShowOngoingOrderWarning(false)}
                   className="w-full py-4 bg-white/5 border border-white/10 rounded-2xl font-bold text-white hover:bg-white/10 active:scale-95 transition-all"
                 >
-                  Got it
+                  <SourceLabel text={"Got it"} />
                 </button>
               </motion.div>
             </>

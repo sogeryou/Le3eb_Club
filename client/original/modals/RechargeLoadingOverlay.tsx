@@ -27,14 +27,8 @@
 
 
 import React from 'react';
-
 import { motion, AnimatePresence } from 'motion/react';
-
-
-
-
-
-
+import { SourceLabel } from '../SourceLabel';
 import { CoinIcon } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
 
@@ -58,8 +52,8 @@ export function RechargeLoadingOverlay() {
                 </div>
               </div>
               <div className="text-center space-y-2">
-                <h3 className="text-xl font-bold text-white">Processing Payment</h3>
-                <p className="text-gray-400 text-sm">Please do not close the app or refresh the page...</p>
+                <h3 className="text-xl font-bold text-white"><SourceLabel text={"Processing Payment"} /></h3>
+                <p className="text-gray-400 text-sm"><SourceLabel text={"Please do not close the app or refresh the page..."} /></p>
               </div>
             </motion.div>
           )}

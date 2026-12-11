@@ -41,7 +41,7 @@ import { usePresentation } from '../presentationModel';
 export function LanguageConfirmModal() {
   const {
     handleBack,
-    setSelectedLanguage,
+    setLocale,
     t,
     pendingLanguage,
     setPendingLanguage,
@@ -79,7 +79,7 @@ export function LanguageConfirmModal() {
               <div className="flex flex-col gap-3">
                 <button
                   onClick={() => {
-                    setSelectedLanguage(pendingLanguage);
+                    setLocale(pendingLanguage);
                     setPendingLanguage(null);
                     setShowLanguageConfirm(false);
                     handleBack();

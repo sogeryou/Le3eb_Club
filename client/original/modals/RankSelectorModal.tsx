@@ -18,6 +18,8 @@
 
 
 
+import { intlLocale } from '../../i18n/format';
+import { useI18n } from '../../i18n/I18nProvider';
 import { SourceLabel } from '../SourceLabel';
 
 
@@ -41,6 +43,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { usePresentation } from '../presentationModel';
 
 export function RankSelectorModal() {
+  const { locale: displayLocale } = useI18n();
   const {
     backLabel,
     selectedGame,
@@ -81,7 +84,7 @@ export function RankSelectorModal() {
                       epalFilters.rank === 'ALL' ? 'bg-purple-600 text-white' : 'bg-white/5 text-gray-400 hover:bg-white/10'
                     }`}
                   >
-                    <span className="font-bold">All Ranks</span>
+                    <span className="font-bold"><SourceLabel text={"All Ranks"} /></span>
                     {epalFilters.rank === 'ALL' && <CheckCircle2 className="w-5 h-5" />}
                   </button>
 
@@ -98,7 +101,7 @@ export function RankSelectorModal() {
                     const sortedRanks = ranks.sort((a, b) => {
                       const aIndex = RANK_ORDER.findIndex(r => String(a).includes(r));
                       const bIndex = RANK_ORDER.findIndex(r => String(b).includes(r));
-                      if (aIndex === -1 && bIndex === -1) return String(a).localeCompare(String(b));
+                      if (aIndex === -1 && bIndex === -1) return String(a).localeCompare(String(b), intlLocale(displayLocale));
                       if (aIndex === -1) return 1;
                       if (bIndex === -1) return -1;
                       return aIndex - bIndex;

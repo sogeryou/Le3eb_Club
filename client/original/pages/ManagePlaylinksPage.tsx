@@ -20,19 +20,14 @@
 
 
 import React from 'react';
-
 import { motion } from 'motion/react';
-
-
-
+import { useSourceCopy } from '../../i18n/sourceCopy';
 import { ManagePlaylinksView } from '../PlaylinkViews';
-
-
-
 import { ProfileLoadState, SettingsSubPage } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
 
 export function ManagePlaylinksPage() {
+  const localizeStatic = useSourceCopy();
   const {
     navigateTo,
     handleBack,
@@ -59,7 +54,7 @@ export function ManagePlaylinksPage() {
                   setPlaylinkToDelete(id);
                 }}
                 onBack={handleBack}
-              /> : <SettingsSubPage title="Playlinks" onBack={handleBack}><ProfileLoadState failed={personal.failed} retry={personal.reload} /></SettingsSubPage>}
+              /> : <SettingsSubPage title={localizeStatic("Playlinks")} onBack={handleBack}><ProfileLoadState failed={personal.failed} retry={personal.reload} /></SettingsSubPage>}
             </motion.div>
   );
 }

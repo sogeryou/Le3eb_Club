@@ -65,9 +65,9 @@ export function ClearCacheModal() {
                   <Trash2 className="w-8 h-8 text-red-500" />
                 </div>
                 <div className="space-y-2">
-                  <h3 className="text-xl font-black text-white">Clear Cache?</h3>
+                  <h3 className="text-xl font-black text-white"><SourceLabel text={"Clear Cache?"} /></h3>
                   <p className="text-xs text-gray-500 leading-relaxed font-bold">
-                    This will remove temporary files and free up space. This action cannot be undone.
+                    <SourceLabel text={"This will remove temporary files and free up space. This action cannot be undone."} />
                   </p>
                 </div>
               </div>

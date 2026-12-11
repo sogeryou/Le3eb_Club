@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
+import { useI18n } from '../i18n/I18nProvider';
+import { intlLocale } from '../i18n/format';
 import { ArrowLeft, Check, Globe, Search } from 'lucide-react';
 import type { Game } from '@shared/types';
 import { ResilientImage } from '../components/ResilientImage';
-import { communityCopy, type CommunityLanguage } from './communityCopy';
+import { useCommunityCopy, type CommunityLanguage } from './communityCopy';
 
-function searchKey(text: string) {
-  return text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+export function searchKey(text: string, locale = 'en') {
+  return text.toLocaleLowerCase(intlLocale(locale)).normalize('NFKD').replace(/\p{M}/gu, '');
 }
 
 export function CommunityGamePicker({ games, selected, defaultLabel, language, onSelect, onClose }: {
@@ -16,12 +18,13 @@ export function CommunityGamePicker({ games, selected, defaultLabel, language, o
   onSelect: (game: Game | null) => void;
   onClose: () => void;
 }) {
-  const copy = communityCopy[language];
+  const copy = useCommunityCopy(language);
+  const { locale } = useI18n();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState('');
-  const words = searchKey(query).trim().split(/\s+/).filter(Boolean);
-  const matches = (name: string) => words.every(word => searchKey(name).includes(word));
-  const options = [...games].sort((left, right) => left.name.localeCompare(right.name)).filter(game => matches(game.name));
+  const words = searchKey(query, locale).trim().split(/\s+/).filter(Boolean);
+  const matches = (name: string) => words.every(word => searchKey(name, locale).includes(word));
+  const options = [...games].sort((left, right) => left.name.localeCompare(right.name, intlLocale(locale))).filter(game => matches(game.name));
   const showDefault = matches(defaultLabel);
 
   useEffect(() => {

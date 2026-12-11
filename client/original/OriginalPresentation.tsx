@@ -1,3 +1,4 @@
+import { useSourceCopy } from '../i18n/sourceCopy';
 import { FullSearchModal } from './modals/FullSearchModal';
 import { ApplySelectionModal } from './modals/ApplySelectionModal';
 import { MarkAllReadModal } from './modals/MarkAllReadModal';
@@ -80,7 +81,6 @@ import { DatePickerModal } from './DatePickerModal';
 
 
 import { LANGUAGES_DATA } from './languages';
-
 import { NavButton, ProfileLoadState, SettingsSubPage } from './presentationPrimitives';
 // Presentation extracted from supplied src/App.tsx. Original layout, not original business state.
 
@@ -89,6 +89,7 @@ import { NavButton, ProfileLoadState, SettingsSubPage } from './presentationPrim
 type View = 'HOME' | 'COMMUNITY' | 'POST_DETAIL' | 'GAME_DETAIL' | 'PROFILE' | 'ORDER_CONFIRM' | 'LEGEND_LIST' | 'ALL_REVIEWS' | 'CATEGORY_SERVICES' | 'IM' | 'IM_DETAIL' | 'NOTIFICATIONS' | 'CONTACTS' | 'ME' | 'WALLET' | 'RECHARGE' | 'WITHDRAW' | 'EXCHANGE_DIAMONDS' | 'APPLY_PLAYER' | 'APPLY_PLAYER_CATEGORY' | 'APPLY_PLAYER_DETAILS' | 'APPLY_PLAYER_SERVICE_FORM' | 'SETTINGS' | 'PURCHASE_HISTORY' | 'PLAYER_ORDERS' | 'ORDER_DETAIL' | 'SETTINGS_EDIT_PROFILE' | 'SETTINGS_CHANGE_PASSWORD' | 'SETTINGS_LINKED_ACCOUNTS' | 'SETTINGS_LANGUAGE' | 'SETTINGS_PRIVACY' | 'SETTINGS_TERMS' | 'PLAYER_CENTER' | 'RANKING_CENTER' | 'PLAYER_SERVICES' | 'COMPANION_LEVEL_DASHBOARD' | 'TASK_CENTER' | 'LEVEL_BENEFITS' | 'INCOME_REVIEW' | 'CUSTOMER_REVIEW' | 'SETTINGS_NOTIFICATIONS' | 'SETTINGS_BLACKLIST' | 'FEEDBACK' | 'MANAGE_PLAYLINKS' | 'ADD_PLAYLINK' | 'NEW_USERS' | 'NEW_EPALS_LIST';
 
 export default function OriginalPresentation() {
+  const localizeStatic = useSourceCopy();
   const model = usePresentationModel();
   const {
     backLabel,
@@ -194,10 +195,10 @@ return (
                   <button type="button" aria-label={t('search')} onClick={() => setShowFullSearch(true)} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400">
                     <Search aria-hidden="true" className="size-5" />
                   </button>
-                  <button type="button" aria-label={selectedLanguage === 'Arabic' ? 'جهات الاتصال' : 'Contacts'} onClick={() => navigateTo('CONTACTS')} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400">
+                  <button type="button" aria-label={localizeStatic("Contacts", "جهات الاتصال")} onClick={() => navigateTo('CONTACTS')} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400">
                     <Users aria-hidden="true" className="size-5" />
                   </button>
-                  <button type="button" aria-label={selectedLanguage === 'Arabic' ? 'الإشعارات' : 'Notifications'} onClick={() => navigateTo('NOTIFICATIONS')} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400">
+                  <button type="button" aria-label={localizeStatic("Notifications", "الإشعارات")} onClick={() => navigateTo('NOTIFICATIONS')} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400">
                     <Bell aria-hidden="true" className="size-5" />
                   </button>
                 </SectionTitleBar>
@@ -225,7 +226,7 @@ return (
               <button type="button" onClick={handleBack} aria-label={community.back} className="grid size-11 place-items-center rounded-xl hover:bg-white/5">
                 <ArrowLeft aria-hidden="true" className="size-5 rtl:rotate-180" />
               </button>
-              <p role="status" className="py-12 text-center text-sm text-gray-400">{selectedLanguage === 'Arabic' ? 'هذا المنشور غير متاح.' : 'This post is unavailable.'}</p>
+              <p role="status" className="py-12 text-center text-sm text-gray-400">{localizeStatic("This post is unavailable.", "هذا المنشور غير متاح.")}</p>
             </section>
           )}
           {currentView === 'POST_DETAIL' && selectedPost && <PostDetailPage />}
@@ -235,8 +236,8 @@ return (
           {currentView === 'GAME_DETAIL' && <GameDetailPage />}
 
           {currentView === 'PROFILE' && profileUnavailable && (
-            <SettingsSubPage title="Profile" onBack={handleBack}><p role="status" className="px-4 py-8 text-gray-400">
-              <SourceLabel text="This account is unavailable." />
+            <SettingsSubPage title={localizeStatic("Profile")} onBack={handleBack}><p role="status" className="px-4 py-8 text-gray-400">
+              <SourceLabel text={"This account is unavailable."} />
             </p></SettingsSubPage>
           )}
           {currentView === 'PROFILE' && selectedEPal && !profileUnavailable && <CompanionProfilePage />}
@@ -319,7 +320,7 @@ return (
           {currentView === 'SETTINGS_EDIT_PROFILE' && (
             personal.profile ? <PersonalProfileEditor profile={personal.profile} busy={personal.busy}
               onSave={personal.save} onBack={handleBack} onPlaylinks={() => navigateTo('MANAGE_PLAYLINKS')} />
-              : <SettingsSubPage title="Edit Profile" onBack={handleBack}>
+              : <SettingsSubPage title={localizeStatic("Edit Profile")} onBack={handleBack}>
                 <ProfileLoadState failed={personal.failed} retry={personal.reload} />
               </SettingsSubPage>
           )}
@@ -377,7 +378,7 @@ return (
 
         {/* Gift Panel */}
         <AnimatePresence>
-          {showGiftPanel && <motion.div key="gift-unavailable" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="fixed inset-0 z-[200] bg-black/80 backdrop-blur-md flex items-end"><div className="w-full p-8 rounded-t-[32px] bg-[#1a0b2e] border-t border-white/10 space-y-4"><button aria-label="Close gifts" onClick={()=>setShowGiftPanel(false)}><X/></button><h2 className="text-xl font-bold">{selectedLanguage==='Arabic'?'الهدايا':'Gifts'}</h2><p className="text-gray-400">{selectedLanguage==='Arabic'?'إرسال الهدايا غير متاح بعد.':'Gifting is not available yet.'}</p></div></motion.div>}
+          {showGiftPanel && <motion.div key="gift-unavailable" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="fixed inset-0 z-[200] bg-black/80 backdrop-blur-md flex items-end"><div className="w-full p-8 rounded-t-[32px] bg-[#1a0b2e] border-t border-white/10 space-y-4"><button aria-label={localizeStatic("Close gifts")} onClick={()=>setShowGiftPanel(false)}><X/></button><h2 className="text-xl font-bold">{localizeStatic('Gifts', 'الهدايا')}</h2><p className="text-gray-400">{localizeStatic('Gifting is not available yet.', 'إرسال الهدايا غير متاح بعد.')}</p></div></motion.div>}
         </AnimatePresence>
 
         {/* Game Selector Modal */}

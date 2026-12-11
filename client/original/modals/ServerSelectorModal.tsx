@@ -88,7 +88,7 @@ export function ServerSelectorModal() {
                             epalFilters.server === 'ALL' ? 'bg-purple-600 text-white' : 'bg-white/5 text-gray-400 hover:bg-white/10'
                           }`}
                         >
-                          <span className="font-bold">All Servers</span>
+                          <span className="font-bold"><SourceLabel text={"All Servers"} /></span>
                           {epalFilters.server === 'ALL' && <CheckCircle2 className="w-5 h-5" />}
                         </button>
                         {servers.map(s => (

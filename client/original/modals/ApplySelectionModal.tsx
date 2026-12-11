@@ -29,13 +29,7 @@
 import React from 'react';
 import { CheckCircle2, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-
-
-
-
-
-
-
+import { SourceLabel } from '../SourceLabel';
 import { usePresentation } from '../presentationModel';
 
 export function ApplySelectionModal() {
@@ -99,7 +93,7 @@ export function ApplySelectionModal() {
                               : 'bg-white/5 border-white/10 text-gray-400 hover:bg-white/10'
                           }`}
                         >
-                          <span className="font-bold">{option}</span>
+                          <span className="font-bold"><SourceLabel text={option} /></span>
                           {((showApplySelectionModal.type === 'RANK' && playerApplicationData.rank === option) ||
                             (showApplySelectionModal.type === 'MAIN' && playerApplicationData.mainPosition === option) ||
                             (showApplySelectionModal.type === 'SERVER' && playerApplicationData.server === option) ||

@@ -176,11 +176,11 @@ export const businessApi = {
   login(email: string, password: string, deviceId?: string) {
     return request<AuthSession>('/api/auth/login', 'POST', { email, password, deviceId });
   },
-  sendEmailCode(email: string, purpose: 'login' | 'register' = 'login', deviceId?: string) {
+  sendEmailCode(email: string, purpose: 'login' | 'register' = 'login', deviceId?: string, locale?: string) {
     return request<{ ok: boolean; purpose: 'login' | 'register'; expiresInSec: number; cooldownSec: number }>(
       '/api/auth/email-code/send',
       'POST',
-      { email, purpose, deviceId }
+      { email, purpose, deviceId, locale }
     );
   },
   loginWithEmailCode(email: string, code: string, username?: string, deviceId?: string) {

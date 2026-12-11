@@ -18,6 +18,7 @@
 
 
 
+import { useSourceCopy } from '../../i18n/sourceCopy';
 import { SourceLabel } from '../SourceLabel';
 
 
@@ -40,8 +41,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import { usePresentation } from '../presentationModel';
 
 export function MarkAllReadModal() {
+  const localizeStatic = useSourceCopy();
   const {
-    selectedLanguage,
     unavailable,
     isMarkReadConfirmOpen,
     setIsMarkReadConfirmOpen,
@@ -68,9 +69,9 @@ export function MarkAllReadModal() {
                       <CheckCheck className="w-8 h-8 text-purple-400" />
                     </div>
                     <div className="space-y-2">
-                      <h3 className="text-xl font-bold text-white text-center">{selectedLanguage === 'Arabic' ? 'تحديد كل الإشعارات كمقروءة؟' : 'Mark all as read?'}</h3>
+                      <h3 className="text-xl font-bold text-white text-center">{localizeStatic("Mark all as read?", "تحديد كل الإشعارات كمقروءة؟")}</h3>
                       <p className="text-sm text-gray-400 leading-relaxed px-4 text-center">
-                        {selectedLanguage === 'Arabic' ? 'سيتم تحديد كل إشعارات هذه الفئة كمقروءة.' : 'All notifications in this category will be marked as read.'}
+                        {localizeStatic("All notifications in this category will be marked as read.", "سيتم تحديد كل إشعارات هذه الفئة كمقروءة.")}
                       </p>
                     </div>
                   </div>

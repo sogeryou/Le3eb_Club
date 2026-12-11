@@ -22,24 +22,18 @@
 import React from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { motion } from 'motion/react';
-
-
-
-
-
+import { useSourceCopy } from '../../i18n/sourceCopy';
 import { EPalCard } from '../companionCards';
-
-
 import { usePresentation } from '../presentationModel';
 
 export function NewEpalsListPage() {
+  const localizeStatic = useSourceCopy();
   const {
     backLabel,
     playingEPalId,
     navigateTo,
     handleBack,
     handlePlayToggle,
-    selectedLanguage,
     newEPals,
     t,
   } = usePresentation();
@@ -58,7 +52,7 @@ export function NewEpalsListPage() {
 
               {/* New EPals List */}
               <div className="px-6 space-y-4 pt-6">
-                {!newEPals.length && <p className="p-6 text-sm text-gray-500">{selectedLanguage === 'Arabic' ? 'لا يوجد لاعبون جدد بعد.' : 'No new companions yet.'}</p>}
+                {!newEPals.length && <p className="p-6 text-sm text-gray-500">{localizeStatic("No new companions yet.", "لا يوجد لاعبون جدد بعد.")}</p>}
                 {newEPals.slice(0, 15).map(epal => (
                   <EPalCard
                     key={`new_epals-page-epal-${epal.id}`}

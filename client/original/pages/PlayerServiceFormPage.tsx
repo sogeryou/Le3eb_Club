@@ -1,3 +1,4 @@
+import { useSourceCopy } from '../../i18n/sourceCopy';
 
 
 import { SourceLabel } from '../SourceLabel';
@@ -11,6 +12,7 @@ import { CoinIcon } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
 
 export function PlayerServiceFormPage() {
+  const localizeStatic = useSourceCopy();
   const {
     backLabel,
     setPlayerApplicationData,
@@ -38,10 +40,10 @@ export function PlayerServiceFormPage() {
 
               <div className="space-y-6">
                 <div className="space-y-3">
-                  <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text="Service Name" /></p>
+                  <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text={"Service Name"} /></p>
                   <input
                     type="text"
-                    placeholder="e.g. Pro Carry Service"
+                    placeholder={localizeStatic("e.g. Pro Carry Service")}
                     value={serviceForm.serviceName}
                     onChange={(e) => setServiceForm(prev => ({ ...prev, serviceName: e.target.value }))}
                     className="w-full p-5 bg-white/5 border border-white/10 rounded-2xl text-white font-bold placeholder:text-gray-600 focus:border-purple-500/50 outline-none transition-all"
@@ -51,7 +53,7 @@ export function PlayerServiceFormPage() {
                 <div className="flex items-end gap-4">
                   <div className="flex-1 space-y-3">
                     <div className="flex items-center gap-1 px-2">
-                      <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text="Price" /></p>
+                      <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Price"} /></p>
                       <button
                         onClick={unavailable}
                         className="text-gray-600 hover:text-white transition-colors"
@@ -62,7 +64,7 @@ export function PlayerServiceFormPage() {
                     <div className="relative">
                       <input
                         type="number"
-                        placeholder="Hourly price in coins" min={1}
+                        placeholder={localizeStatic("Hourly price in coins")} min={1}
                         value={serviceForm.price || ''}
                         onChange={(e) => {
                           const val = Number(e.target.value);
@@ -89,14 +91,14 @@ export function PlayerServiceFormPage() {
                   <div className="pb-5 text-gray-600 font-black text-xl">/</div>
 
                   <div className="flex-1 space-y-3">
-                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text="Unit" /></p>
+                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text={"Unit"} /></p>
                     <div className="relative">
                       <select
                         value={serviceForm.unit}
                         onChange={(e) => setServiceForm(prev => ({ ...prev, unit: e.target.value }))}
                         className="w-full p-5 bg-white/5 border border-white/10 rounded-2xl text-white font-bold focus:border-purple-500/50 outline-none transition-all appearance-none"
                       >
-                        <option value="hour">hour</option>
+                        <option value="hour"><SourceLabel text={"hour"} /></option>
                       </select>
                       <ChevronDown className="absolute right-5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none" />
                     </div>
@@ -105,21 +107,21 @@ export function PlayerServiceFormPage() {
 
                 <div className="space-y-4 pt-4 border-t border-white/5">
                   <div className="flex items-center justify-between px-2">
-                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Promotion (Optional)</p>
+                    <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Promotion (Optional)"} /></p>
                     <button
                       onClick={unavailable}
                       className={`text-[10px] font-black uppercase tracking-widest transition-all ${
                         serviceForm.promotion.type !== 'NONE' ? 'text-purple-400' : 'text-gray-600'
                       }`}
                     >
-                      {serviceForm.promotion.type !== 'NONE' ? 'Remove' : 'Add'}
+                      {serviceForm.promotion.type !== 'NONE' ? <SourceLabel text={"Remove"} /> : <SourceLabel text={"Add"} />}
                     </button>
                   </div>
 
                   {serviceForm.promotion.type !== 'NONE' && (
                     <div className="space-y-6 p-6 bg-white/5 border border-white/10 rounded-[32px]">
                       <div className="space-y-3">
-                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Promotion Type</p>
+                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest"><SourceLabel text={"Promotion Type"} /></p>
                         <div className="grid grid-cols-1 gap-2">
                           {[
                             { id: 'FIRST_ORDER_DISCOUNT', label: 'First Order Discount' },
@@ -136,7 +138,7 @@ export function PlayerServiceFormPage() {
                                 serviceForm.promotion.type === type.id ? 'bg-purple-600/20 border-purple-500/50 text-white' : 'bg-white/5 border-white/10 text-gray-500'
                               }`}
                             >
-                              <p className="text-xs font-bold">{type.label}</p>
+                              <p className="text-xs font-bold"><SourceLabel text={type.label} /></p>
                             </button>
                           ))}
                         </div>
@@ -144,12 +146,12 @@ export function PlayerServiceFormPage() {
 
                       <div className="space-y-3">
                         <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">
-                          {serviceForm.promotion.type === 'BUY_X_GET_Y' ? 'Promotion Details' : 'Discount Value (1-20%)'}
+                          {serviceForm.promotion.type === 'BUY_X_GET_Y' ? <SourceLabel text={"Promotion Details"} /> : <SourceLabel text={"Discount Value (1-20%)"} />}
                         </p>
                         {serviceForm.promotion.type === 'BUY_X_GET_Y' ? (
                           <div className="flex items-center gap-4">
                             <div className="flex-1 space-y-1">
-                              <p className="text-[8px] font-black text-gray-500 uppercase px-2">Buy X</p>
+                              <p className="text-[8px] font-black text-gray-500 uppercase px-2"><SourceLabel text={"Buy X"} /></p>
                               <input
                                 type="number"
                                 placeholder="1-10"
@@ -168,9 +170,9 @@ export function PlayerServiceFormPage() {
                                 className="w-full p-4 bg-white/5 border border-white/10 rounded-2xl text-white font-bold focus:border-purple-500/50 outline-none transition-all"
                               />
                             </div>
-                            <div className="pt-6 text-gray-500 font-black">GET</div>
+                            <div className="pt-6 text-gray-500 font-black"><SourceLabel text={"GET"} /></div>
                             <div className="flex-1 space-y-1">
-                              <p className="text-[8px] font-black text-gray-500 uppercase px-2">Get Y</p>
+                              <p className="text-[8px] font-black text-gray-500 uppercase px-2"><SourceLabel text={"Get Y"} /></p>
                               <input
                                 type="number"
                                 placeholder="1-10"
@@ -212,7 +214,7 @@ export function PlayerServiceFormPage() {
                       </div>
 
                       <div className="space-y-4">
-                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Promotion Limit</p>
+                        <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest"><SourceLabel text={"Promotion Limit"} /></p>
                         <div className="flex gap-2">
                           {[
                             { id: 'NONE', label: 'None' },
@@ -236,7 +238,7 @@ export function PlayerServiceFormPage() {
                         {serviceForm.promotion.limitType === 'TIME' && (
                           <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1">
-                              <p className="text-[8px] font-black text-gray-500 uppercase px-2">Start Date</p>
+                              <p className="text-[8px] font-black text-gray-500 uppercase px-2"><SourceLabel text={"Start Date"} /></p>
                               <button
                                 onClick={() => onOpenDatePicker('PROMO_START', serviceForm.promotion.startDate || '', 'Start Date')}
                                 className="w-full p-4 bg-white/5 border border-white/10 rounded-2xl text-white font-bold text-start hover:bg-white/10 transition-all"
@@ -245,7 +247,7 @@ export function PlayerServiceFormPage() {
                               </button>
                             </div>
                             <div className="space-y-1">
-                              <p className="text-[8px] font-black text-gray-500 uppercase px-2">End Date</p>
+                              <p className="text-[8px] font-black text-gray-500 uppercase px-2"><SourceLabel text={"End Date"} /></p>
                               <button
                                 onClick={() => onOpenDatePicker('PROMO_END', serviceForm.promotion.endDate || '', 'End Date')}
                                 className="w-full p-4 bg-white/5 border border-white/10 rounded-2xl text-white font-bold text-start hover:bg-white/10 transition-all"
@@ -257,7 +259,7 @@ export function PlayerServiceFormPage() {
                         )}
                         {serviceForm.promotion.limitType === 'QUANTITY' && (
                           <div className="space-y-1">
-                            <p className="text-[8px] font-black text-gray-500 uppercase px-2">Quantity (1-10)</p>
+                            <p className="text-[8px] font-black text-gray-500 uppercase px-2"><SourceLabel text={"Quantity (1-10)"} /></p>
                             <input
                               type="number"
                               placeholder="1-10"
@@ -287,7 +289,7 @@ export function PlayerServiceFormPage() {
                 <button
                   onClick={() => {
                     if (!serviceForm.serviceName || !serviceForm.price) {
-                      alert('Please fill in all required fields');
+                      alert(localizeStatic('Please fill in all required fields'));
                       return;
                     }
                     setPlayerApplicationData(prev => {

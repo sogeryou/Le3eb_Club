@@ -1,3 +1,4 @@
+import { useSourceCopy } from '../i18n/sourceCopy';
 import { createEmptyApplicationDraft, useWalletAndApplication } from './state/useWalletAndApplication';
 
 export { createEmptyApplicationDraft };
@@ -30,6 +31,7 @@ export type OrderListSelection = {
 };
 
 export function useAppState() {
+  const localizeStatic = useSourceCopy();
   const [GAMES, setGames] = useState<Game[]>(BASE_GAMES);
   const deviceId = useDeviceId();
   const { locale, setLocale, t, supportedLocales, getLocaleLabel } = useI18n();
@@ -318,7 +320,7 @@ export function useAppState() {
     setAuthCodeSending(true);
     setAuthStatus(t('auth.sendingCode'));
     try {
-      const result = await businessApi.sendEmailCode(authEmail, 'login', deviceId || undefined);
+      const result = await businessApi.sendEmailCode(authEmail, 'login', deviceId || undefined, locale);
       setAuthCodeCooldown(result.cooldownSec);
       setAuthStatus(t('auth.codeSent'));
     } catch (error) {
@@ -388,7 +390,7 @@ export function useAppState() {
         await fetchTransactions();
         if (stillCurrent()) navigateTo('WALLET');
       } else if (result.status === 'PENDING') {
-        notify('Payment is being reviewed for risk control. Please check back later.');
+        notify(localizeStatic('Payment is being reviewed for risk control. Please check back later.'));
         navigateTo('WALLET');
       }
     } catch (err: any) {
@@ -547,11 +549,11 @@ export function useAppState() {
       return;
     }
     if (!Number.isFinite(diamondAmount) || diamondAmount <= 0) {
-      notify('Enter a valid withdrawal amount.');
+      notify(localizeStatic('Enter a valid withdrawal amount.'));
       return;
     }
     if (!withdrawAddress.trim()) {
-      notify('Enter your payout wallet address.');
+      notify(localizeStatic('Enter your payout wallet address.'));
       return;
     }
     setWithdrawSubmitting(true);
@@ -559,7 +561,7 @@ export function useAppState() {
       await businessApi.createWithdrawRequest(token, diamondAmount, `USDT_TRC20:${withdrawAddress.trim()}`);
       setWithdrawAmount('');
       setWithdrawAddress('');
-      notify('Withdrawal request submitted. Please wait for admin approval.');
+      notify(localizeStatic('Withdrawal request submitted. Please wait for admin approval.'));
       handleBack();
     } catch (error) {
       notify((error as Error).message || 'Withdrawal request failed.');
@@ -600,7 +602,7 @@ export function useAppState() {
       setCommunityRefresh(value => value + 1);
       return true;
     } catch {
-      notify(locale === 'ar' ? 'تعذر تحديث العلاقة. حاول مجددًا.' : 'Could not update this relationship. Try again.');
+      notify(localizeStatic("Could not update this relationship. Try again.", "تعذر تحديث العلاقة. حاول مجددًا."));
     }
   }
 
@@ -619,7 +621,7 @@ export function useAppState() {
         followersCount: String(person.followers), followingCount: String(person.following),
       }, {companionDetailLoaded: true});
     } catch {
-      if (authTokenRef.current === token) notify(locale === 'ar' ? 'هذا الحساب غير متاح.' : 'This account is unavailable.');
+      if (authTokenRef.current === token) notify(localizeStatic("This account is unavailable.", "هذا الحساب غير متاح."));
     }
   }
 
@@ -770,7 +772,7 @@ export function useAppState() {
         activeServiceId,
       });
       if (!orderContext) {
-        notify('This companion has no bookable services yet.');
+        notify(localizeStatic('This companion has no bookable services yet.'));
         return;
       }
 
@@ -870,9 +872,7 @@ export function useAppState() {
     }
   };
 
-  const gameDirectoryState = useGameDirectory({ GAMES, favorites, searchQuery, selectedCategory });
-
-
+  const gameDirectoryState = useGameDirectory({ GAMES, favorites, searchQuery, selectedCategory, locale });
   return {
     ...walletState,
     ...discoveryState,

@@ -1,5 +1,7 @@
+import { intlLocale } from '../i18n/format';
+import { useSourceCopy } from '../i18n/sourceCopy';
+import { LocalizedNumber } from '../i18n/LocalizedNumber';
 import { SourceLabel } from './SourceLabel';
-import { AR_SOURCE_LABELS } from './source-labels';
 import { MoneyPolicyNotice } from '../components/MoneyPolicyNotice';
 import { useMoneyPolicy } from '../hooks/useMoneyPolicy';
 import { useApp } from '../app/AppContext';
@@ -38,12 +40,13 @@ export const WalletView = ({
   endDate: string,
   onResetDates: () => void
 }) => {
+  const localizeStatic = useSourceCopy();
   const [showHistory, setShowHistory] = useState(false);
   const { locale, navigateTo, fetchTransactions } = useApp();
   const policy = useMoneyPolicy();
-  const label = (text: string) => locale === 'ar' ? (AR_SOURCE_LABELS[text] ?? text) : text;
+  const label = localizeStatic;
   const dateLabel = (date: string) => date
-    ? new Date(`${date}T00:00:00`).toLocaleDateString(locale, { calendar: 'gregory' })
+    ? new Date(`${date}T00:00:00`).toLocaleDateString(intlLocale(locale), { calendar: 'gregory' })
     : label('Select Date');
   const [walletTab, setWalletTab] = useState<'COINS' | 'DIAMONDS'>('COINS');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'EXPENSE' | 'INCOME'>('ALL');
@@ -75,7 +78,7 @@ export const WalletView = ({
     <div className="flex flex-col h-full bg-[#0a0514]">
       <div className="p-4 flex items-center justify-between border-b border-white/5">
         <div className="flex items-center gap-4">
-          <button aria-label={locale === 'ar' ? 'رجوع' : 'Back'} onClick={showHistory ? () => setShowHistory(false) : onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
+          <button aria-label={localizeStatic("Back", "رجوع")} onClick={showHistory ? () => setShowHistory(false) : onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
             <ArrowLeft className="w-6 h-6 text-white rtl:rotate-180" />
           </button>
           <h2 className="text-xl font-bold text-white">{label(showHistory ? 'History' : (userRole === 'PLAYER' ? 'My Assets' : 'Wallet'))}</h2>
@@ -238,9 +241,9 @@ export const WalletView = ({
                     <Wallet className="w-8 h-8 text-yellow-500" />
                   </div>
                   <div className="text-center">
-                    <div className="text-gray-400 text-sm font-bold uppercase tracking-widest mb-1">{locale === 'ar' ? 'العملات المتاحة' : 'Available coins'}</div>
+                    <div className="text-gray-400 text-sm font-bold uppercase tracking-widest mb-1">{localizeStatic("Available coins", "العملات المتاحة")}</div>
                     <div className="flex items-center justify-center gap-2">
-                      <span className="text-5xl font-black text-white tracking-tighter">{wallet?.balance || 0}</span>
+                      <span className="text-5xl font-black text-white tracking-tighter"><LocalizedNumber value={wallet?.balance || 0} /></span>
                       <CoinIcon className="w-6 h-6" />
                     </div>
                   </div>
@@ -249,8 +252,8 @@ export const WalletView = ({
                 {/* Recharge Packages */}
                 <div className="space-y-4">
                   <MoneyPolicyNotice />
-                  <button className="min-h-11 px-2 text-sm font-bold text-purple-400" onClick={() => navigateTo('RECHARGE')}>{locale === 'ar' ? 'شحن العملات' : 'Recharge Coins'}</button>
-                  <p className="text-gray-400 text-xs font-black uppercase tracking-widest px-2"><SourceLabel text="Recharge Packages" /></p>
+                  <button className="min-h-11 px-2 text-sm font-bold text-purple-400" onClick={() => navigateTo('RECHARGE')}>{localizeStatic("Recharge Coins", "شحن العملات")}</button>
+                  <p className="text-gray-400 text-xs font-black uppercase tracking-widest px-2"><SourceLabel text={"Recharge Packages"} /></p>
                   <div className="grid grid-cols-2 gap-4">
                     {packages.map(pkg => (
                       <button
@@ -262,14 +265,13 @@ export const WalletView = ({
                       >
                         {Number(pkg.bonus) > 0 && (
                           <div className="absolute -top-2 -right-2 bg-yellow-500 text-yellow-950 text-[10px] font-black px-2 py-1 rounded-full shadow-lg z-10">
-                            +{pkg.bonus} BONUS
-                          </div>
+                            +{pkg.bonus} <SourceLabel text={"BONUS"} /></div>
                         )}
                         <div className="flex items-center gap-2 group-hover:scale-110 transition-transform">
-                          <span className="text-3xl font-black text-white">{pkg.coins}</span>
+                          <span className="text-3xl font-black text-white"><LocalizedNumber value={pkg.coins} /></span>
                           <CoinIcon className="w-5 h-5" />
                         </div>
-                        <div className="text-purple-400 font-black text-lg">${pkg.amount}</div>
+                        <div className="text-purple-400 font-black text-lg"><LocalizedNumber value={pkg.amount} options={{ style: 'currency', currency: 'USD' }} /></div>
                       </button>
                     ))}
                   </div>
@@ -285,10 +287,10 @@ export const WalletView = ({
                   <div className="text-center">
                     <div className="text-gray-400 text-sm font-bold uppercase tracking-widest mb-1">{label('Diamond Balance')}</div>
                     <div className="flex items-center justify-center gap-2">
-                      <span className="text-5xl font-black text-white tracking-tighter">{userDiamonds}</span>
+                      <span className="text-5xl font-black text-white tracking-tighter"><LocalizedNumber value={userDiamonds} /></span>
                       <Gem className="w-6 h-6 text-purple-400" />
                     </div>
-                    <p className="text-[10px] text-gray-500 font-bold mt-2">≈ ${policy ? (userDiamonds / policy.diamondsPerUsd).toFixed(2) : '—'} USD</p>
+                    <p className="text-[10px] text-gray-500 font-bold mt-2">≈ {policy ? <LocalizedNumber value={userDiamonds / policy.diamondsPerUsd} options={{ style: 'currency', currency: 'USD' }} /> : '—'}</p>
                   </div>
                   <div className="mt-4 w-full flex gap-3">
                     <button
@@ -382,13 +384,13 @@ export const WalletView = ({
                           </div>
                         )}
                         <div className="text-gray-500 text-[10px] font-medium">
-                          <time dateTime={new Date(tx.timestamp).toISOString()}>{new Date(tx.timestamp).toLocaleString(locale)}</time>
+                          <time dateTime={new Date(tx.timestamp).toISOString()}>{new Date(tx.timestamp).toLocaleString(intlLocale(locale))}</time>
                         </div>
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5">
                       <span className={`font-bold ${tx.amount > 0 ? 'text-purple-500' : 'text-red-500'}`}>
-                        <bdi>{tx.amount > 0 ? '+' : ''}{tx.amount}</bdi>
+                        <bdi>{tx.amount > 0 ? '+' : ''}<LocalizedNumber value={tx.amount} /></bdi>
                       </span>
                       {walletTab === 'COINS' ? <CoinIcon className="w-3 h-3" /> : <Gem className="w-3.5 h-3.5 text-purple-400" />}
                     </div>

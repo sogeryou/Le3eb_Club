@@ -69,7 +69,7 @@ export function UnfollowModal() {
                     <div className="w-16 h-16 rounded-2xl overflow-hidden mx-auto border-2 border-purple-500/30">
                       <ResilientImage kind="avatar" src={epalToUnfollow.avatarUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                     </div>
-                    <h3 className="text-lg font-bold">Unfollow {epalToUnfollow.name}?</h3>
+                    <h3 className="text-lg font-bold"><SourceLabel text={"Unfollow"} /> {epalToUnfollow.name}?</h3>
                     <p className="text-xs text-gray-400">{t('unfollowConfirm')}</p>
                   </div>
 
@@ -78,7 +78,7 @@ export function UnfollowModal() {
                       onClick={confirmUnfollow}
                       className="w-full py-3 rounded-xl bg-red-500/20 border border-red-500/50 text-red-400 font-bold text-sm active:scale-95 transition-all"
                     >
-                      Unfollow
+                      <SourceLabel text={"Unfollow"} />
                     </button>
                     <button
                       onClick={() => setShowUnfollowModal(false)}

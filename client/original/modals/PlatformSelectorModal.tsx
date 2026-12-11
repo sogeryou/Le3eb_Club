@@ -24,6 +24,7 @@
 
 
 
+import { SourceLabel } from '../SourceLabel';
 import { playsGame } from '../../app/companionDiscovery';
 
 
@@ -66,7 +67,7 @@ export function PlatformSelectorModal() {
                 >
                   <ArrowLeft className="w-5 h-5" />
                 </button>
-                <h2 className="text-xl font-black text-white">Select Platform</h2>
+                <h2 className="text-xl font-black text-white"><SourceLabel text={"Select Platform"} /></h2>
               </div>
 
               <div className="flex-1 overflow-y-auto no-scrollbar px-6 py-8">
@@ -87,7 +88,7 @@ export function PlatformSelectorModal() {
                             epalFilters.platform === 'ALL' ? 'bg-purple-600 text-white' : 'bg-white/5 text-gray-400 hover:bg-white/10'
                           }`}
                         >
-                          <span className="font-bold">All Platforms</span>
+                          <span className="font-bold"><SourceLabel text={"All Platforms"} /></span>
                           {epalFilters.platform === 'ALL' && <CheckCircle2 className="w-5 h-5" />}
                         </button>
                         {platforms.map(p => (

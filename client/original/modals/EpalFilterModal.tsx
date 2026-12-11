@@ -71,14 +71,14 @@ export function EpalFilterModal() {
                 >
                   <ArrowLeft className="w-5 h-5" />
                 </button>
-                <h2 className="text-xl font-black text-white">Filters</h2>
+                <h2 className="text-xl font-black text-white"><SourceLabel text={"Filters"} /></h2>
               </div>
 
               {/* Scrollable Body */}
               <div className="flex-1 overflow-y-auto no-scrollbar px-6 py-8 space-y-10">
                 {/* Status */}
                 <div className="space-y-4">
-                  <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.2em]">Status</h3>
+                  <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.2em]"><SourceLabel text={"Status"} /></h3>
                   <div className="flex gap-3">
                     {['ALL', 'ONLINE'].map(s => (
                       <button
@@ -90,7 +90,7 @@ export function EpalFilterModal() {
                             : 'bg-white/5 border-white/10 text-gray-400'
                         }`}
                       >
-                        {s === 'ALL' ? 'All' : 'Online Only'}
+                        {s === 'ALL' ? <SourceLabel text={"All"} /> : <SourceLabel text={"Online Only"} />}
                       </button>
                     ))}
                   </div>
@@ -98,7 +98,7 @@ export function EpalFilterModal() {
 
                 {/* Gender */}
                 <div className="space-y-4">
-                  <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.2em]">Gender</h3>
+                  <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.2em]"><SourceLabel text={"Gender"} /></h3>
                   <div className="flex gap-3">
                     {['ALL', 'Male', 'Female'].map(g => (
                       <button
@@ -110,7 +110,7 @@ export function EpalFilterModal() {
                             : 'bg-white/5 border-white/10 text-gray-400'
                         }`}
                       >
-                        {g === 'ALL' ? 'All' : g}
+                        <SourceLabel text={g === 'ALL' ? 'All' : g} />
                       </button>
                     ))}
                   </div>
@@ -119,8 +119,8 @@ export function EpalFilterModal() {
                 {/* Price Range */}
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.2em]">Price Range</h3>
-                    <span className="text-xs font-bold text-white">{epalFilters.priceRange[0]} - {epalFilters.priceRange[1]} Coins</span>
+                    <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.2em]"><SourceLabel text={"Price Range"} /></h3>
+                    <span className="text-xs font-bold text-white">{epalFilters.priceRange[0]} - {epalFilters.priceRange[1]} <SourceLabel text={"Coins"} /></span>
                   </div>
                   <div className="px-2">
                     <input
@@ -152,7 +152,7 @@ export function EpalFilterModal() {
                             onClick={() => setShowServerSelectorModal(true)}
                             className="w-full flex items-center justify-between px-6 py-4 bg-white/5 border border-white/10 rounded-2xl text-sm font-bold text-white transition-all hover:bg-white/10"
                           >
-                            <span>{epalFilters.server === 'ALL' ? 'All Servers' : epalFilters.server}</span>
+                            <span>{epalFilters.server === 'ALL' ? <SourceLabel text={"All Servers"} /> : epalFilters.server}</span>
                             <ChevronRight className="w-4 h-4 text-gray-500" />
                           </button>
                         </div>
@@ -165,7 +165,7 @@ export function EpalFilterModal() {
                             onClick={() => setShowPlatformSelectorModal(true)}
                             className="w-full flex items-center justify-between px-6 py-4 bg-white/5 border border-white/10 rounded-2xl text-sm font-bold text-white transition-all hover:bg-white/10"
                           >
-                            <span>{epalFilters.platform === 'ALL' ? 'All Platforms' : epalFilters.platform}</span>
+                            <span>{epalFilters.platform === 'ALL' ? <SourceLabel text={"All Platforms"} /> : epalFilters.platform}</span>
                             <ChevronRight className="w-4 h-4 text-gray-500" />
                           </button>
                         </div>
@@ -178,7 +178,7 @@ export function EpalFilterModal() {
                             onClick={() => setShowRankSelectorModal(true)}
                             className="w-full flex items-center justify-between px-6 py-4 bg-white/5 border border-white/10 rounded-2xl text-sm font-bold text-white transition-all hover:bg-white/10"
                           >
-                            <span>{epalFilters.rank === 'ALL' ? 'All Ranks' : epalFilters.rank}</span>
+                            <span>{epalFilters.rank === 'ALL' ? <SourceLabel text={"All Ranks"} /> : epalFilters.rank}</span>
                             <ChevronRight className="w-4 h-4 text-gray-500" />
                           </button>
                         </div>
@@ -201,13 +201,13 @@ export function EpalFilterModal() {
                   })}
                   className="flex-1 py-5 bg-white/5 border border-white/10 rounded-2xl font-black text-gray-400 uppercase tracking-widest text-xs active:scale-95 transition-all"
                 >
-                  Reset All
+                  <SourceLabel text={"Reset All"} />
                 </button>
                 <button
                   onClick={() => setShowEpalFilterModal(false)}
                   className="flex-[2] py-5 bg-purple-600 rounded-2xl font-black text-white shadow-[0_0_40px_rgba(168,85,247,0.4)] active:scale-95 transition-all uppercase tracking-widest text-xs"
                 >
-                  Apply Filters
+                  <SourceLabel text={"Apply Filters"} />
                 </button>
               </div>
             </motion.div>

@@ -20,26 +20,21 @@
 
 
 
+import { IdLabel } from '../../components/IdLabel';
 import { ResilientImage } from '../../components/ResilientImage';
-
-
-
-
-
+import { intlLocale } from '../../i18n/format';
+import { useI18n } from '../../i18n/I18nProvider';
+import { useSourceCopy } from '../../i18n/sourceCopy';
+import { formatChatMessageTime } from '../../lib/chatTime';
 import React from 'react';
 import { Search, ChevronRight, ArrowLeft } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-
-
-
-
-
-
-import { formatChatMessageTime } from '../presentationChatTime';
-
+import { SourceLabel } from '../SourceLabel';
 import { usePresentation } from '../presentationModel';
 
 export function FullSearchModal() {
+  const { locale: displayLocale } = useI18n();
+  const localizeStatic = useSourceCopy();
   const {
     backLabel,
     currentView,
@@ -81,15 +76,15 @@ export function FullSearchModal() {
                 <input
                   autoFocus
                   type="text"
-                  placeholder="Search by ID or Name"
+                  placeholder={localizeStatic("Search by ID or Name")}
                   value={fullSearchQuery}
                   onChange={(e) => {
                     const query = e.target.value;
                     setFullSearchQuery(query);
                     if (query.trim()) {
                       const results = EPALS.filter(epal =>
-                        epal.id.toLowerCase().includes(query.toLowerCase()) ||
-                        epal.name.toLowerCase().includes(query.toLowerCase())
+                        epal.id.toLowerCase().includes(query.toLocaleLowerCase(intlLocale(displayLocale))) ||
+                        epal.name.toLocaleLowerCase(intlLocale(displayLocale)).includes(query.toLocaleLowerCase(intlLocale(displayLocale)))
                       );
                       setFullSearchResults(results);
                     } else {
@@ -110,16 +105,16 @@ export function FullSearchModal() {
                   </div>
                   <div className="space-y-1">
                     <p className="text-gray-400 font-bold">{t('searchForEPals')}</p>
-                    <p className="text-xs text-gray-600">Enter an ID or nickname to find someone</p>
+                    <p className="text-xs text-gray-600"><SourceLabel text={"Enter an ID or nickname to find someone"} /></p>
                   </div>
                 </div>
               ) : fullSearchResults.length === 0 ? (
                 <div className="py-20 text-center space-y-4">
-                  <p className="text-gray-500 font-bold">No results found for "{fullSearchQuery}"</p>
+                  <p className="text-gray-500 font-bold"><SourceLabel text={"No results found for \""} />{fullSearchQuery}"</p>
                 </div>
               ) : (
                 <div className="space-y-6">
-                  <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Search Results</p>
+                  <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest"><SourceLabel text={"Search Results"} /></p>
                   <div className="space-y-4">
                     {fullSearchResults.map(epal => {
                       const session = currentView === 'IM' ? chatSessions.find(s => s.participantId === epal.id) : null;
@@ -143,11 +138,11 @@ export function FullSearchModal() {
                               {session ? (
                                 <div className="flex items-center justify-between gap-2 mt-0.5">
                                   <p className="text-[11px] text-gray-500 truncate flex-1">{session.lastMessage}</p>
-                                  <span className="text-[9px] text-gray-700 shrink-0">{formatChatMessageTime(session.lastTimestamp)}</span>
+                                  <span className="text-[9px] text-gray-700 shrink-0">{formatChatMessageTime(session.lastTimestamp, undefined, intlLocale(displayLocale))}</span>
                                 </div>
                               ) : (
                                 <div className="flex items-center gap-2 mt-0.5">
-                                  <span className="text-[10px] text-gray-500 font-mono">ID: {epal.id}</span>
+                                  <span className="text-[10px] text-gray-500 font-mono"><IdLabel value={epal.id} /></span>
                                   <span className="text-gray-700 text-[10px]">•</span>
                                   <span className="text-[10px] text-purple-400 font-bold">{epal.game}</span>
                                 </div>

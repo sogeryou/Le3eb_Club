@@ -29,13 +29,7 @@ import { ResilientImage } from '../../components/ResilientImage';
 import React from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-
-
-
-
-
-
-
+import { SourceLabel } from '../SourceLabel';
 import { usePresentation } from '../presentationModel';
 
 export function GameSelectorModal() {
@@ -66,8 +60,8 @@ export function GameSelectorModal() {
                 className="fixed inset-6 bg-[#1a0b2e] rounded-[32px] border border-white/10 z-[201] max-w-md mx-auto p-6 overflow-hidden flex flex-col"
               >
                 <div className="flex justify-between items-center mb-6">
-                  <h2 className="text-xl font-bold">All Communities</h2>
-                  <button onClick={() => setShowGameSelectorModal(false)} className="text-gray-500 hover:text-white font-bold">Close</button>
+                  <h2 className="text-xl font-bold"><SourceLabel text={"All Communities"} /></h2>
+                  <button onClick={() => setShowGameSelectorModal(false)} className="text-gray-500 hover:text-white font-bold"><SourceLabel text={"Close"} /></button>
                 </div>
                 <div className="flex-1 overflow-y-auto no-scrollbar space-y-4">
                   <button
@@ -80,7 +74,7 @@ export function GameSelectorModal() {
                       selectedGame === null ? 'bg-purple-600/20 border-purple-500/50' : 'bg-white/5 border-white/10'
                     }`}
                   >
-                    <span className="font-bold">All Communities</span>
+                    <span className="font-bold"><SourceLabel text={"All Communities"} /></span>
                     {selectedGame === null && <CheckCircle2 className="w-5 h-5 text-purple-400" />}
                   </button>
                   {GAMES.map(game => (
