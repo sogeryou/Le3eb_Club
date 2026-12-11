@@ -26,8 +26,11 @@ export function DeletionCancellation({ proof, onExit }: { proof: DeletionLogin; 
   </main>;
 }
 
-export function AccountDeletion({ onBack }: { onBack: () => void }) {
+export function AccountDeletion({ onBack, token, restrictedStatus }: {
+  onBack: () => void; token?: string; restrictedStatus?: 'FROZEN' | 'RISK_HOLD';
+}) {
   const { authToken, locale, handleLogout } = useApp();
+  const activeToken = token ?? authToken;
   const copy = accountDeletionCopy(locale);
   const [preview, setPreview] = useState<Awaited<ReturnType<typeof businessApi.deletionPreview>> | null>(null);
   const [coins, setCoins] = useState(false);
@@ -40,16 +43,16 @@ export function AccountDeletion({ onBack }: { onBack: () => void }) {
   const [requested, setRequested] = useState<number | null>(null);
   useEffect(() => {
     let active = true;
-    if (authToken) void businessApi.deletionPreview(authToken).then(value => { if (active) setPreview(value); })
+    if (activeToken) void businessApi.deletionPreview(activeToken).then(value => { if (active) setPreview(value); })
       .catch(() => { if (active) setError(copy.failed); });
     return () => { active = false; };
-  }, [authToken, copy]);
+  }, [activeToken, copy]);
   const perform = async (action: () => Promise<void>) => {
     if (busy) return;
     setBusy(true); setError('');
     try { await action(); } catch (reason) {
-      if (reason instanceof Error && reason.message === 'DELETION_BALANCE_CHANGED' && authToken) {
-        setPreview(await businessApi.deletionPreview(authToken).catch(() => null));
+      if (reason instanceof Error && ['DELETION_BALANCE_CHANGED', 'DELETION_ASSETS_CHANGED', 'DELETION_MANUAL_REVIEW_REQUIRED'].includes(reason.message) && activeToken) {
+        setPreview(await businessApi.deletionPreview(activeToken).catch(() => null));
         setDiamonds(false); setCoins(false); setCode('');
       }
       setError(reason instanceof Error && reason.message === 'AUTH_EMAIL_CODE_COOLDOWN' ? copy.cooldown : copy.failed);
@@ -59,25 +62,26 @@ export function AccountDeletion({ onBack }: { onBack: () => void }) {
     {!requested && <button className={button} onClick={onBack} disabled={busy}>{copy.back}</button>}
     <h1 className="text-2xl font-bold">{requested ? copy.pending : copy.title}</h1>
     {requested ? <><p>{copy.frozen}</p><p>{copy.deadline}: {new Date(requested).toLocaleString(locale)}</p>
-      <button className={button} onClick={() => void handleLogout()}>{copy.exit}</button></> : <>
+      <button className={button} onClick={() => token ? onBack() : void handleLogout()}>{copy.exit}</button></> : <>
+      {restrictedStatus && <p role="status" className="text-amber-200">{copy.restrictedNotice}</p>}
       <p className="text-gray-200">{copy.explanation}</p><p>{copy.chat}</p><p>{copy.coins}</p><p>{copy.conditions}</p>
       <dl className="rounded-2xl border border-white/15 p-5 space-y-3">
         {(['purchasedBalance', 'giftedBalance', 'diamonds'] as const).map((key, i) => <div className="flex justify-between gap-4" key={key}>
           <dt>{[copy.purchased, copy.gifted, copy.diamonds][i]}</dt><dd>{preview ? preview[key].toLocaleString(locale) : '…'}</dd>
         </div>)}
       </dl><p className="text-sm text-gray-300">{copy.records}</p>
-      {preview?.blocker && <p role="alert" className="text-amber-300">{copy.blocked}</p>}
+      {preview?.blocker && <p role="alert" className="text-amber-300">{preview.reviewRequired ? copy.reviewRequired : copy.blocked}</p>}
       <form className="space-y-5" onSubmit={event => { event.preventDefault(); void perform(async () => {
-        if (!authToken) return;
-        const result = await businessApi.requestDeletion(authToken, code, diamonds, preview!.diamonds);
+        if (!activeToken || !preview) return;
+        const result = await businessApi.requestDeletion(activeToken, code, diamonds, preview.diamonds, preview.revision);
         setRequested(result.executeAfter);
       }); }}>
         <label className="flex gap-3 items-start"><input type="checkbox" className="mt-1 size-5 shrink-0" checked={coins} onChange={e => setCoins(e.target.checked)} />{copy.confirmCoins}</label>
         {Boolean(preview?.diamonds) && <label className="flex gap-3 items-start"><input type="checkbox" className="mt-1 size-5 shrink-0" checked={diamonds} onChange={e => setDiamonds(e.target.checked)} />{copy.confirmDiamonds}</label>}
         <button type="button" className={button} disabled={busy || !preview || Boolean(preview.blocker)} onClick={() => void perform(async () => {
-          if (!authToken) return;
+          if (!activeToken) return;
           if (Date.now() < sentUntil) { setError(copy.cooldown); return; }
-          const result = await businessApi.sendDeletionCode(authToken);
+          const result = await businessApi.sendDeletionCode(activeToken);
           setSent(true); setSentUntil(Date.now() + result.cooldownSec * 1000);
         })}>{copy.send}</button>
         {sent && <p role="status">{copy.sent}</p>}

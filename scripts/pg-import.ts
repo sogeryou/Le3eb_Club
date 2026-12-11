@@ -13,9 +13,15 @@ function identityRow(collection: Collection, value: Row): Row {
 }
 
 export function validateSnapshot(raw: unknown) {
+  if (raw && typeof raw === 'object' && 'schemaVersion' in raw) {
+    const version = (raw as { schemaVersion?: unknown }).schemaVersion;
+    if (version === 13 || version === 14) {
+      throw new Error(`Invalid schema v11/v12 snapshot: schemaVersion ${version} PG import is blocked until #47 region/bucket migration integration`);
+    }
+  }
   const result = snapshotSchema.safeParse(raw);
   // Map keys may contain tokens: do not expose validation values or paths.
-  if (!result.success) throw new Error('Invalid schema v11/v12/v13/v14 snapshot');
+  if (!result.success) throw new Error('Invalid schema v11/v12 snapshot');
   const state = result.data;
   for (const collection of ordered) {
     const config = collectionModels[collection];

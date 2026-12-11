@@ -70,7 +70,8 @@ export function registerAdminAccessRoutes(app: express.Application, ctx: AppCont
     const successfulRecharges = rechargeOrders.filter(order => order.status === 'SUCCESS' && order.timestamp >= start && order.timestamp <= end);
     const totalRechargeUsd = successfulRecharges.reduce((sum, order) => sum + order.amount, 0);
     const totalOrderCoins = completedOrders.reduce((sum, order) => sum + order.totalPrice, 0);
-    const totalRefundCoins = txRecords.filter(tx => tx.type === 'REFUND').reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
+    const totalRefundCoins = txRecords.filter(tx => tx.type === 'REFUND' || tx.type === 'STORE_REFUND').reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
+    const totalStoreRefundCoins = txRecords.filter(tx => tx.type === 'STORE_REFUND').reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
     const totalIncomeCoins = txRecords.filter(tx => tx.type === 'INCOME').reduce((sum, tx) => sum + tx.amount, 0);
     res.json({
       range: { start, end },
@@ -78,6 +79,7 @@ export function registerAdminAccessRoutes(app: express.Application, ctx: AppCont
         totalRechargeUsd,
         totalOrderCoins,
         totalRefundCoins,
+        totalStoreRefundCoins,
         totalIncomeCoins
       },
       records: txRecords.slice(0, 300)

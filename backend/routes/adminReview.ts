@@ -205,6 +205,9 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
   app.post('/api/admin/risk-events/:id/resolve', authMiddleware, requireAdmin('RISK_REVIEW'), (req, res) => {
     const event = riskEvents.find(item => item.id === req.params.id);
     if (!event) return sendError(res, 404, 'RISK_EVENT_NOT_FOUND', 'Risk event not found');
+    if (event.type === 'ACCOUNT_DELETION_CONFLICT') {
+      return sendError(res, 409, 'DELETION_CONFLICT_USE_REVIEW_QUEUE', 'Account deletion conflicts must be retried through the deletion review queue');
+    }
     event.status = 'RESOLVED';
     event.resolvedAt = Date.now();
     event.resolvedBy = (req as any).authUserId;

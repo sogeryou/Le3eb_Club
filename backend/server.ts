@@ -144,29 +144,8 @@ async function startServer() {
   const exposureLogs: ExposureLog[] = state.exposureLogs;
   const tickets: SupportTicket[] = state.tickets;
   const orders = state.orders;
-  const reviews: Array<{
-    id: string;
-    orderId: string;
-    userId: string;
-    companionId: string;
-    rating: number;
-    content: string;
-    status: 'PENDING' | 'APPROVED' | 'REJECTED';
-    moderationReason?: string;
-    createdAt: number;
-    updatedAt?: number;
-  }> = state.reviews;
-  const riskEvents: Array<{
-    id: string;
-    type: 'HIGH_FREQUENCY_RECHARGE' | 'ORDER_DISPUTE' | 'NEGATIVE_BALANCE';
-    relatedEntityId: string;
-    severity: 'LOW' | 'MEDIUM' | 'HIGH';
-    status: 'OPEN' | 'RESOLVED';
-    description: string;
-    createdAt: number;
-    resolvedAt?: number;
-    resolvedBy?: string;
-  }> = state.riskEvents || [];
+  const reviews: PersistedState['reviews'] = state.reviews;
+  const riskEvents: PersistedState['riskEvents'] = state.riskEvents || [];
   const auditLogs = state.auditLogs || [];
   const withdrawalRequests: WithdrawalRequest[] = state.withdrawalRequests || [];
   const moderationReports: ModerationReport[] = state.moderationReports || [];

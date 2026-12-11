@@ -30,6 +30,7 @@ import { PostImageGrid } from '../PostImageGrid';
 
 
 import { usePresentation } from '../presentationModel';
+import { accountDeletionCopy } from '../../components/accountDeletionCopy';
 
 export function PostDetailPage() {
   const {
@@ -44,9 +45,11 @@ export function PostDetailPage() {
     handleBack,
     EPALS,
     selectedLanguage,
+    locale,
     communityCommentFocus,
     community,
   } = usePresentation();
+  const deletionCopy = accountDeletionCopy(locale);
   if (!(selectedPost)) return null;
   return (
             <section key={`post-detail-${selectedPost.id}`} className="mx-auto min-h-dvh max-w-2xl">
@@ -61,11 +64,15 @@ export function PostDetailPage() {
                 <div className="flex flex-wrap items-center gap-3">
                   <ResilientImage src={selectedPost.userAvatar} kind="avatar" alt="" className="size-11 shrink-0 rounded-full object-cover" />
                   <div className="min-w-0 flex-1">
-                    <div className="break-words font-bold"><bdi>{selectedPost.userName}</bdi></div>
+                    <div className="break-words font-bold"><bdi>{selectedPost.accountDeleted ? deletionCopy.deletedAccount : selectedPost.userName}</bdi></div>
                     <CommunityPostMeta timestamp={selectedPost.timestamp} editedAt={selectedPost.editedAt} gameName={selectedPost.gameName} language={selectedLanguage} />
                   </div>
                 </div>
-                {selectedPost.content && <p dir="auto" className="whitespace-pre-wrap break-words leading-relaxed text-gray-100">{selectedPost.content}</p>}
+                {selectedPost.accountDeleted ? (
+                  <p dir="auto" className="text-sm italic text-gray-400">{deletionCopy.deletedPost}</p>
+                ) : (
+                  selectedPost.content && <p dir="auto" className="whitespace-pre-wrap break-words leading-relaxed text-gray-100">{selectedPost.content}</p>
+                )}
                 <PostImageGrid images={selectedPost.images || []} postId={selectedPost.id} />
                 <div className="flex flex-wrap items-center gap-4 text-sm text-gray-300">
                   <CommunityLike item={selectedPost} language={selectedLanguage} onChange={liked => likeCommunityPost(selectedPost, liked)} />

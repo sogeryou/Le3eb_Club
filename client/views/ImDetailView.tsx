@@ -165,7 +165,7 @@ export function ImDetailView() {
       <button aria-label={ar ? 'رجوع' : 'Back'} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/5" onClick={handleBack}><ArrowLeft className="w-6 h-6 rtl:rotate-180"/></button>
       {conversation && <>
         <ResilientImage kind="avatar" src={conversation.peer.avatarUrl} className="size-10 rounded-full object-cover" />
-        <h1 className="laeeb-nickname min-w-0 truncate font-bold flex-1"><bdi>{conversation.peer.displayName}</bdi></h1>
+        <h1 className="laeeb-nickname min-w-0 truncate font-bold flex-1"><bdi>{conversation.peer.deleted || conversation.deletedSenderIds?.includes(conversation.peer.id) ? accountDeletionCopy(locale).deletedAccount : conversation.peer.displayName}</bdi></h1>
         {<div className="relative">
           <button type="button" aria-label={relationshipLabels.chatOptions} aria-expanded={showPeerMenu} onClick={() => setShowPeerMenu(open => !open)} className="grid size-11 place-items-center rounded-full hover:bg-white/5"><MoreHorizontal /></button>
           {showPeerMenu && <button type="button" className="absolute end-0 top-full min-h-11 min-w-28 rounded-xl border border-white/10 bg-[#1a0b2e] px-3 text-start"

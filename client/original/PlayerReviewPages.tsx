@@ -6,6 +6,7 @@ import { businessApi, type BusinessOrder, type BusinessReview } from '../service
 import type { View } from '../router/routes';
 import { ResilientImage } from '../components/ResilientImage';
 import { CoinIcon } from '../components/ui/CoinIcon';
+import { accountDeletionCopy } from '../components/accountDeletionCopy';
 import { TrendingUp, Gift, Star, Filter, MessageCircle, ChevronRight, ArrowLeft, BarChart3, SlidersHorizontal, Gamepad2, ChevronDown, ChevronUp, ArrowUpDown, LayoutList, Gem, X } from 'lucide-react';
 
 const GlassCard = ({ children, className = "", onClick }: { children: ReactNode, className?: string, onClick?: () => void, key?: string }) => (
@@ -74,7 +75,7 @@ function buildCustomers(orders: BusinessOrder[], start: number) {
   });
 }
 
-type RatedOrder = { id: string; orderId: string; userName: string; userAvatar?: string | null; rating: number; content: string; timestamp: number; tags: string[] };
+type RatedOrder = { id: string; orderId: string; userName: string; userAvatar?: string | null; rating: number; content: string; accountDeleted?: boolean; timestamp: number; tags: string[] };
 type ServiceRating = { name: string; rating: number | null; count: number; tags: { name: string; count: number }[]; reviews: RatedOrder[] };
 
 function buildRatings(orders: BusinessOrder[], reviews: BusinessReview[], gameName?: string): ServiceRating[] {
@@ -88,7 +89,7 @@ function buildRatings(orders: BusinessOrder[], reviews: BusinessReview[], gameNa
     if (!order || review.userId !== order.userId || review.status !== 'APPROVED') continue;
     groups.get(game(order))?.push({
       id: review.id, orderId: order.id, userName: order.peer?.username ?? 'Customer', userAvatar: order.peer?.avatarUrl,
-      rating: review.rating, content: review.content, timestamp: review.createdAt, tags: [],
+      rating: review.rating, content: review.accountDeleted ? '' : review.content, accountDeleted: review.accountDeleted, timestamp: review.createdAt, tags: [],
     });
   }
   return [...groups].map(([name, reviews]) => ({
@@ -288,7 +289,8 @@ export const IncomeReview = ({ onBack }: { onBack: () => void }) => {
 };
 
 export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onNavigate: (view: View, data?: { orderId: string }) => void }) => {
-  const { myCompanion } = useApp();
+  const { myCompanion, locale } = useApp();
+  const deletionCopy = accountDeletionCopy(locale);
   const data = usePlayerInsights('reviews');
   const [timeDimension, setTimeDimension] = useState<Period>('WEEK');
   const completed = data.orders.filter(order => order.status === 'COMPLETED' && order.fundingStatus !== 'RELEASED');
@@ -896,7 +898,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                               referrerPolicy="no-referrer"
                             />
                             <div>
-                              <p className="text-sm font-bold group-hover:text-purple-400 transition-colors">{review.userName}</p>
+                              <p className="text-sm font-bold group-hover:text-purple-400 transition-colors">{review.accountDeleted ? deletionCopy.deletedAccount : review.userName}</p>
                               <div className="flex gap-0.5 mt-0.5">
                                 {[0, 1, 2, 3, 4].map((i) => (
                                   <Star key={`module-review-${review.id}-star-${i}`} className={`w-2.5 h-2.5 ${i < (review.rating || 5) ? 'text-yellow-500 fill-current' : 'text-gray-700'}`} />
@@ -908,7 +910,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                             {new Date(review.timestamp).toLocaleDateString()}
                           </span>
                         </div>
-                        <p className="text-sm text-gray-300 leading-relaxed font-medium">{review.content}</p>
+                        <p dir="auto" className={`text-sm leading-relaxed ${review.accountDeleted ? 'italic text-gray-400' : 'text-gray-300 font-medium'}`}>{review.accountDeleted ? deletionCopy.deletedReview : review.content}</p>
                       </GlassCard>
                     ))}
                   </div>

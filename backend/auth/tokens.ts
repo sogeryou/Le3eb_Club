@@ -63,6 +63,18 @@ export function verifyCancellationToken(token: string): { sub: string; requestId
   } catch { return null; }
 }
 
+export function signDeletionRequestToken(userId: string, authVersion = 0) {
+  return jwt.sign({ sub: userId, authVersion, scope: 'request-deletion' }, SECRET, { expiresIn: 600 });
+}
+
+export function verifyDeletionRequestToken(token: string): { sub: string; authVersion: number } | null {
+  try {
+    const payload = jwt.verify(token, SECRET) as { sub: string; authVersion?: number; scope: string };
+    return payload.scope === 'request-deletion' && typeof payload.sub === 'string'
+      ? { sub: payload.sub, authVersion: payload.authVersion ?? 0 } : null;
+  } catch { return null; }
+}
+
 export async function revokeRefreshToken(token: string) {
   await getCache().del(`rt:${token}`);
 }

@@ -1,4 +1,4 @@
-// Schema v11/v12/v13/v14 mirror. Epoch timestamps remain numeric milliseconds. Nested snapshots remain JSON.
+// Schema v11/v12 mirror. Epoch timestamps remain numeric milliseconds. Nested snapshots remain JSON.
 generator client {
   provider = "prisma-client-js"
 }
@@ -45,12 +45,6 @@ enum WalletTransactionType {
   WITHDRAW
   INCOME
   GIFT_PAY
-  ACCOUNT_FORFEIT
-}
-
-enum WalletTransactionCurrency {
-  COIN
-  DIAMOND
 }
 
 enum WalletTransactionBalanceSource {
@@ -296,27 +290,23 @@ model RechargeOrder {
 }
 
 model Wallet {
-  userId        String   @id
-  balance       Decimal  @db.Decimal(30, 12)
-  giftedBalance Decimal? @db.Decimal(30, 12)
-  frozenCoins   Decimal? @db.Decimal(30, 12)
-  lastUpdated   Float
-  user          User     @relation("WalletuserId", fields: [userId], references: [id], onDelete: Restrict)
+  userId      String   @id
+  balance     Decimal  @db.Decimal(30, 12)
+  frozenCoins Decimal? @db.Decimal(30, 12)
+  lastUpdated Float
+  user        User     @relation("WalletuserId", fields: [userId], references: [id], onDelete: Restrict)
 }
 
 model WalletTransaction {
-  id                 String                          @id
-  userId             String?
-  type               WalletTransactionType
-  currency           WalletTransactionCurrency?
-  giftedAmount       Decimal?                        @db.Decimal(30, 12)
-  giftedBalanceAfter Decimal?                        @db.Decimal(30, 12)
-  amount             Decimal                         @db.Decimal(30, 12)
-  balanceSource      WalletTransactionBalanceSource?
-  balanceAfter       Decimal?                        @db.Decimal(30, 12)
-  referenceId        String?
-  timestamp          Float
-  description        String
+  id            String                          @id
+  userId        String?
+  type          WalletTransactionType
+  amount        Decimal                         @db.Decimal(30, 12)
+  balanceSource WalletTransactionBalanceSource?
+  balanceAfter  Decimal?                        @db.Decimal(30, 12)
+  referenceId   String?
+  timestamp     Float
+  description   String
 }
 
 model DiamondWallet {
@@ -336,8 +326,6 @@ model DailyRechargeLimit {
 model User {
   id                 String                 @id
   username           String
-  authVersion        Float?
-  deletion           Json?
   avatarUrl          String?
   email              String                 @unique
   passwordHash       String
@@ -375,11 +363,10 @@ model User {
 }
 
 model Session {
-  token       String @id
-  userId      String
-  expiresAt   Float
-  authVersion Float?
-  user        User   @relation("SessionuserId", fields: [userId], references: [id], onDelete: Restrict)
+  token     String @id
+  userId    String
+  expiresAt Float
+  user      User   @relation("SessionuserId", fields: [userId], references: [id], onDelete: Restrict)
 
   @@index([userId])
 }

@@ -6,34 +6,21 @@ Baseline: `b95468d` (`origin/main` at dispatch). All execution used disposable l
 
 | Command | Result |
 | --- | --- |
-| `pnpm validate` | Passed; configured money validation and 11 algorithm golden cases |
+| `pnpm validate` | Passed; configured money validation (`money-v1-9ae384162951baaf7341`) and 11 algorithm golden cases |
 | `pnpm lint` | Passed; TypeScript clean, 432 existing warnings at the unchanged allowed ceiling |
-| `pnpm test:unit` | 27 files, 104 tests passed |
-| `pnpm test:integration --maxWorkers=1 --minWorkers=1 --testTimeout=30000` | 75 non-PG tests passed; PG tests verified separately below |
-| `pnpm test:e2e --workers=1` | All 19 tests passed, including both new deletion journeys |
+| `pnpm test:unit` | 28 files, 115 tests passed |
+| `pnpm test:integration --maxWorkers=1 --minWorkers=1 --testTimeout=30000` | 20 non-PG files, 79 tests passed; PG gate verified in CI native PostgreSQL job |
+| `pnpm test:e2e --workers=1` | All 20 tests passed, including 3 deletion journeys (settings/cancellation, chat redaction & peer labels, community/review redaction & admin conflict queue) |
 | `pnpm build` | Passed; existing large-chunk advisory remains |
-| Native PostgreSQL 17.7 migration deploy | Three migrations applied to a newly initialized cluster at 127.0.0.1:55449 |
-| `PG_IMPORT_TEST_URL=… PG_READY_TEST_URL=… pnpm exec vitest run tests/integration/pg-import.spec.ts tests/integration/pg-ready.spec.ts` | Four tests passed: rollback/idempotency, finalized lifecycle/ledger/chat JSON import, healthy and unhealthy readiness |
-
-Local PG evidence: `/tmp/le3eb-account-deletion-pg-45pExI`; binaries reused read-only from the earlier installed native distribution. Cluster uses its own fresh data directory and only loopback. No existing database was cleared. Source import with finalized identity proves the mirror can represent the new state; it does not synchronize an old imported identity (see operations document).
-
-Initial unbounded parallel integration runs exceeded existing five-second timeouts in unrelated seed/core tests on a busy workstation. The serial full rerun with a 30-second test timeout passed. A first new chat browser test had an unescaped regular expression for the synthetic `[LOCAL]` name; replacing it with a literal text filter made it pass, including the full E2E run. The tests now bound locator waits and always stop their disposable server even if page cleanup fails.
-
-The first remote CI attempt exposed Vite's development WebSocket reloading the entire page when the temporary server restarted, which reset navigation to Home. Trace confirmed this was not removal of the peer message. The cache-redaction test now isolates only the development WebSocket, explicitly asserts that no document navigation occurred, checks both message bodies before execution, and writes due fixtures only while the disposable writer is stopped. Product HTTP APIs remain real. The repaired test passed locally with `CI=1`, together with the two lifecycle integration tests and lint, before rerunning the final CI SHA.
 
 ## Covered behavior
 
-- Seven-day boundary, cancellation preserving module and operational bans, irrevocable deadline, no chat mutations on cancellation.
-- Ongoing buyer/seller orders, unsettled completion, held funds, pending payment and withdrawal conditions; explicit diamond waiver, stale displayed balance rejection and execution-time amount recheck.
-- Existing access/legacy/refresh sessions invalidated; old tokens stay invalid after cancellation. Cancellation proof cannot authorize normal APIs. Password and welcome email verification yield only a cancellation capability while pending. Google uses the same guarded issuance path; no live Google credential or Apple association was exercised.
-- Deletion codes are bound to account and purpose, cannot log in or affect another account, use existing resend cooldown and five-attempt redemption, and are consumed once.
-- The code input accepts Arabic-Indic digits and normalizes them to the six-digit verification format, consistent with the existing welcome screen; browser acceptance covers this.
-- Idempotent per-currency forfeiture, purchased/gifted split contract, unknown legacy provenance treated as purchased, original ledger amounts unchanged, new ledger reconciliation after identity unlink.
-- Forfeiture follows the existing newest-first ledger convention so it remains visible in the admin's newest-200 transaction stream even for accounts with long histories.
-- Request/cancel/execution persistence faults restore affected collections and rows. Startup execution survives restart, clears credentials/provider subject and releases the original email for a new UUID user.
-- Closing sender chat body and retry ID removed while peer content, sequence and timestamp remain. Last-message summaries derive the scrubbed body. Incremental polling removes already loaded bodies and shows three-language deletion hints.
-- Current avatar cleanup keeps a durable retry flag; provider failure does not report deletion complete. Existing audit hash chains and external snapshots/mirrors remain untouched and explicitly require retention review.
-- A local S3-protocol fixture verifies owned-prefix cleanup stops after ten batches when a provider keeps listing already deleted keys. Each provider call has a ten-second timeout; the durable flag schedules another attempt instead of letting a stale list monopolize the worker. No real S3 object was deleted.
+- **Frozen `moneyPolicy` rollback fix**: Live server integration test places a real order (attaching `Object.freeze(moneySnapshot())`) and immediately requests account deletion in the same run; server returns HTTP `409 DELETION_PENDING_ORDER` (no `TypeError` / `503`) with zero partial rollback across user, session, wallet, ledger, and order. Unit tests also confirm frozen policy preservation on persistence failures.
+- **Restricted (`FROZEN` / `RISK_HOLD`) account deletion**: Verified password, email-code, and welcome-email/Google flows share one guarded issuance rule producing a `request-deletion` scoped token (never an ordinary session). Normal APIs reject the token (`401`). Request and cancellation preserve `accountStatus` and `banModules`. `ADMIN` cannot request deletion or obtain a deletion capability. Admin credit/resurrection endpoints (`wallet-adjust`, `voucher`, `coupon-grants`, `account-status`, `profile`) reject pending/deleted accounts (`409`).
+- **Already executed store refunds**: `POST /api/admin/finance/store-refunds` (`FINANCE_RECON`) records a standalone `STORE_REFUND` ledger entry with `balanceEffect: 'NONE'` without changing available, purchased, gifted, or diamond balances (including during/after deletion and for frozen/risk accounts). Deduplicates `channel + eventId`, rejects cross-order reuse, links multiple deliveries for one order to one ledger row, sends ambiguous legacy `REFUNDED` orders to reconciliation, and rolls back atomically on persistence failure. Legacy `POST /api/recharge/chargeback` returns `410`.
+- **Unwithdrawn diamond forfeiture & asset conflicts**: Preview returns canonical `revision`; stale revisions or execution-time asset drift open one deduplicated `ACCOUNT_DELETION_CONFLICT` review item (`GET /api/admin/account-deletion/conflicts`, `POST /api/admin/account-deletion/conflicts/:userId/retry`) and block direct `/api/admin/risk-events/:id/resolve` (`409`). Execution forfeits remaining purchased/gifted coins and unwithdrawn diamonds once (`ACCOUNT_FORFEIT`) while keeping historical ledger amounts intact.
+- **Content redaction & three-language notices**: At execution, authored chat messages, community posts, comments, and reviews clear original bodies (`content: ''`, public image refs removed, local community media IDs queued in `communityMediaIds`) and display English, Arabic, and Turkish deletion notices in place alongside localized “Deleted account” labels while preserving peer messages and peer comments. Cancellation does not modify content.
+- **Pre-#47 fail-closed gates**: `backend/state/jsonState.ts` refuses to silently upgrade existing pre-v14 (`v1`–`v13`) files without leaving them modified. `scripts/pg-import.ts` and `prisma/schema.prisma` remain pinned to v11/v12 and explicitly reject v13/v14 snapshots and unknown deletion/bucket fields until PR #47 merges.
 
 ## Real UI screenshots
 
@@ -43,9 +30,10 @@ All screenshots came from the real browser and isolated APIs, with a real sandbo
 | --- | --- | --- | --- |
 | Settings entry | [View](screenshots/settings-en.png) | [عرض](screenshots/settings-ar.png) | [Gör](screenshots/settings-tr.png) |
 | Explanation, balances, acknowledgements and email code | [View](screenshots/deletion-en.png) | [عرض](screenshots/deletion-ar.png) | [Gör](screenshots/deletion-tr.png) |
-| Deleted sender body with peer message preserved | [View](screenshots/chat-deleted-en.png) | [عرض](screenshots/chat-deleted-ar.png) | [Gör](screenshots/chat-deleted-tr.png) |
+| Deleted sender body, peer message & localized peer label | [View](screenshots/chat-deleted-en.png) | [عرض](screenshots/chat-deleted-ar.png) | [Gör](screenshots/chat-deleted-tr.png) |
+| Deleted post & comment notices with peer reply preserved | [View](screenshots/content-deleted-en.png) | [عرض](screenshots/content-deleted-ar.png) | [Gör](screenshots/content-deleted-tr.png) |
 
-Additional real states: [request accepted](screenshots/requested-tr.png), [verified login restricted to cancellation](screenshots/cancellation-tr.png).
+Additional real states: [request accepted](screenshots/requested-tr.png), [verified login restricted to cancellation](screenshots/cancellation-tr.png), [actionable admin conflict review queue](screenshots/admin-conflict-queue.png).
 
 ## Review and release gates
 

@@ -1,4 +1,4 @@
-# Schema v11/v12/v13/v14 persistent field inventory
+# Schema v11/v12 persistent field inventory
 
 Sources: backend/domain/types.ts, backend/routes/ops.ts, shared/types.ts, shared/directMessages.ts, shared/money.ts; shared/schemas.ts contains request validation, not the persisted snapshot schema. README data/storage describes JSON as the sole business store.
 
@@ -10,12 +10,12 @@ Sources: backend/domain/types.ts, backend/routes/ops.ts, shared/types.ts, shared
 | conversations | Conversation | id | id, participants, messages, readThrough, createdAt |
 | homeBanners | HomeBanner | id | id, published, revision, title, order, target, startsAt, endsAt, imageKey, mime |
 | rechargeOrders | RechargeOrder | id | id, userId, packageId, amount, coins, paymentMethod, status, transactionId, timestamp, riskFlag, riskReason, grossCoins, channelFeeUsd, moneyPolicy, sandboxOnly |
-| wallets | Wallet | userId (map key) | userId, balance, giftedBalance, frozenCoins, lastUpdated |
-| walletTransactions | WalletTransaction | id | id, userId, type, currency, giftedAmount, giftedBalanceAfter, amount, balanceSource, balanceAfter, referenceId, timestamp, description |
+| wallets | Wallet | userId (map key) | userId, balance, frozenCoins, lastUpdated |
+| walletTransactions | WalletTransaction | id | id, userId, type, amount, balanceSource, balanceAfter, referenceId, timestamp, description |
 | diamondWallets | DiamondWallet | userId (map key) | userId, balance, lastUpdated |
 | dailyRechargeLimits | DailyRechargeLimit | userId (map key) | amount, lastReset |
-| users | User | id | id, username, authVersion, deletion, avatarUrl, email, passwordHash, password, role, adminRoleTemplate, permissions, createdAt, gender, phone, country, birthDate, profileBio, playlinks, googleSubject, emailVerifiedAt, lastLoginAt, accountStatus, followCount, deviceId, deviceModel, banModules |
-| sessions | Session | token (map key) | token, userId, expiresAt, authVersion |
+| users | User | id | id, username, avatarUrl, email, passwordHash, password, role, adminRoleTemplate, permissions, createdAt, gender, phone, country, birthDate, profileBio, playlinks, googleSubject, emailVerifiedAt, lastLoginAt, accountStatus, followCount, deviceId, deviceModel, banModules |
+| sessions | Session | token (map key) | token, userId, expiresAt |
 | companions | Companion | id | id, userId, gameName, intro, hourlyRate, status, rejectionReason, availability, createdAt, updatedAt, services |
 | orders | Order | id | id, userId, companionId, serviceName, gameName, serviceUnit, quantity, unitPrice, totalPrice, moneyPolicy, settlementDiamonds, status, createdAt, acceptedAt, startBy, buyerStartConfirmedAt, companionStartConfirmedAt, startTimedOutFor, startException, startedAt, completedAt, cancelledAt, disputeReason, serviceDisputedAt, disputeAttachments, completionProof, settlementDone, fundingStatus, acceptBy, cancellationReason, createRequestId, createRequestSignature, updatedAt |
 | reviews | Review | id | id, orderId, userId, companionId, rating, content, status, moderationReason, createdAt, updatedAt |
@@ -35,4 +35,6 @@ Numeric epoch milliseconds and day reset values retain their source units as Flo
 
 Core users/companions/orders/reviews/coupons/wallet ownership uses restrictive FKs. Audit/risk/transaction references are polymorphic or may be historical/system IDs and are intentionally scalar. Exposure viewer/companion, withdrawal reviewer, device-ban creator and ticket assignee IDs remain historical scalar references. Recharge transactionId is not globally unique: failed attempts can share a provider reference in current JSON semantics. Review orderId, user email and optional Google subject are unique.
 
-PaymentIdempotency and SettlementJob are reserved infrastructure tables with no persisted JSON collection. schemaVersion and localSeedOnly are snapshot metadata. Relationship edges acquire a deterministic id from the JSON encoding of [actorId, userId, type], without modifying the source. The four newer collections default to empty when absent, matching the current JSON loader; source v11 is retained and no runtime permission/password migration is run. Field coverage derives from the type definitions; the authorized real staging v12 daily snapshot passed isolated sanitized acceptance as recorded in postgres-phase-1-followup.md. Real historical v11 data remains unavailable; v11 compatibility has synthetic evidence only.
+PaymentIdempotency and SettlementJob are reserved infrastructure tables with no persisted JSON collection. schemaVersion and localSeedOnly are snapshot metadata. Field coverage derives from the type definitions; the authorized real staging v12 daily snapshot passed isolated sanitized acceptance as recorded in postgres-phase-1-followup.md. Real historical v11 data remains unavailable; v11 compatibility has synthetic evidence only.
+
+Current main compatibility: all 24 collections are mirrored. Relationship id is derived from JSON.stringify([actorId, userId, type]); repeated natural keys are rejected. Absent newer collections default to empty as in the JSON loader. Both v11 and v12 retain their source version; importer never runs runtime password/permission migration. New social references and nested references remain scalar/JSON and require explicit orphan checks during real-snapshot acceptance.

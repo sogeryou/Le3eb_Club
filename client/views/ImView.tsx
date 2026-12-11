@@ -89,7 +89,7 @@ export function ImView() {
             <ResilientImage kind="avatar" src={row.peer.avatarUrl} className="size-12 shrink-0 rounded-full object-cover" />
             <span className="min-w-0 flex-1 space-y-1">
               <span className="flex min-w-0 items-baseline justify-between gap-2">
-                <strong className="laeeb-nickname min-w-0 flex-1 truncate text-base font-bold"><bdi>{row.peer.displayName}</bdi></strong>
+                <strong className="laeeb-nickname min-w-0 flex-1 truncate text-base font-bold"><bdi>{row.peer.deleted || row.deletedSenderIds?.includes(row.peer.id) ? accountDeletionCopy(locale).deletedAccount : row.peer.displayName}</bdi></strong>
                 {messageTime && <time dateTime={messageTime.toISOString()} className="shrink-0 text-xs tabular-nums text-gray-400">
                   <bdi>{formatConversationTime(messageTime, now, locale)}</bdi>
                 </time>}

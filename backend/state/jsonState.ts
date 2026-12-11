@@ -101,6 +101,11 @@ export const migrateState = (raw: unknown, isProduction = process.env.NODE_ENV =
   const base = defaultState();
   const parsed = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
   const rawVersion = typeof parsed.schemaVersion === 'number' ? parsed.schemaVersion : 1;
+  if (rawVersion < STORAGE_SCHEMA_VERSION) {
+    throw new Error(
+      `Invalid storage.json: schemaVersion ${rawVersion} requires the #47 v13 region/bucket migration before upgrading to v${STORAGE_SCHEMA_VERSION}. Existing file was left unchanged.`,
+    );
+  }
 
   const merged: PersistedState = {
     ...base,
@@ -279,6 +284,11 @@ function validateStoredCollections(snapshot: Record<string, unknown>) {
   const version = Object.hasOwn(snapshot, 'schemaVersion') ? snapshot.schemaVersion : 1;
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1 || version > STORAGE_SCHEMA_VERSION) {
     throw new Error('Invalid storage.json: unsupported schemaVersion.');
+  }
+  if (version < STORAGE_SCHEMA_VERSION) {
+    throw new Error(
+      `Invalid storage.json: schemaVersion ${version} requires the #47 v13 region/bucket migration before upgrading to v${STORAGE_SCHEMA_VERSION}. Existing file was left unchanged.`,
+    );
   }
   if (version >= 12) {
     for (const key of REQUIRED_CURRENT_COLLECTIONS) {

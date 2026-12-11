@@ -33,7 +33,7 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
   const cache = () => getCache();
   const bad = (res: express.Response, status: number, code: string) => ctx.sendError(res, status, code, code);
   const blocked = (user: User | undefined, deviceId?: string) =>
-    isDeviceBanned(ctx.deviceBans, deviceId) || (user?.accountStatus === 'FROZEN' && !user.deletion) || user?.role === 'ADMIN';
+    isDeviceBanned(ctx.deviceBans, deviceId) || user?.role === 'ADMIN';
   const read = async (key: string): Promise<Proof | null> => {
     const value = await cache().get(key);
     return value ? JSON.parse(value) as Proof : null;
@@ -46,7 +46,9 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
   };
   const login = async (res: express.Response, user: User, deviceId?: string) => {
     if (blocked(user, deviceId)) return bad(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE');
-    if (user.deletion) return res.json(await issueSession(user));
+    if (user.deletion || user.accountStatus === 'FROZEN' || user.accountStatus === 'RISK_HOLD') {
+      return res.json(await issueSession(user));
+    }
     user.lastLoginAt = Date.now();
     if (deviceId) user.deviceId = deviceId;
     return res.json({ kind: 'session', session: await issueSession(user) });
@@ -67,7 +69,9 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
     const user = findEmail(email);
     if (blocked(user, deviceId)) return bad(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE');
     if (!localVerificationCodeStore.redeem(email, 'login', code)) return bad(res, 401, 'AUTH_EMAIL_CODE_INVALID');
-    if (user?.deletion) return login(res, user, deviceId);
+    if (user && (user.deletion || user.accountStatus === 'FROZEN' || user.accountStatus === 'RISK_HOLD')) {
+      return login(res, user, deviceId);
+    }
     if (googleTicket) {
       if (!google || (google.userId && user?.id !== google.userId)) return bad(res, 409, 'AUTH_ACCOUNT_CHANGED');
       await cache().del(proofKey(googleTicket));

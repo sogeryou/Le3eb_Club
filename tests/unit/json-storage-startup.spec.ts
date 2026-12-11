@@ -29,14 +29,15 @@ it('refuses to continue when an existing storage file cannot be read', () => {
 });
 
 it.each([
-  ['empty snapshot', {}, 'collections'],
-  ['missing wallet records', { schemaVersion: 12 }, 'wallets'],
+  ['empty snapshot', {}, 'schemaVersion'],
+  ['missing wallet records', { ...defaultState(), wallets: undefined }, 'wallets'],
   ['invalid wallet records', { ...defaultState(), wallets: null }, 'wallets'],
   ['invalid order records', { ...defaultState(), orders: { oldOrder: {} } }, 'orders'],
   ['future schema', { ...defaultState(), schemaVersion: 999 }, 'schemaVersion'],
 ])('refuses to rewrite a structurally invalid snapshot (%s)', (_name, snapshot, field) => {
+  const clean = Object.fromEntries(Object.entries(snapshot).filter(([, value]) => value !== undefined));
   vi.spyOn(fs, 'existsSync').mockReturnValue(true);
-  vi.spyOn(fs, 'readFileSync').mockReturnValue(JSON.stringify(snapshot));
+  vi.spyOn(fs, 'readFileSync').mockReturnValue(JSON.stringify(clean));
   const write = vi.spyOn(fs, 'writeFileSync').mockImplementation(() => {
     throw new Error('unexpected replacement write');
   });
@@ -45,15 +46,29 @@ it.each([
   expect(write).not.toHaveBeenCalled();
 });
 
-it('still migrates a legacy snapshot that predates optional collections', () => {
+it.each([1, 12, 13])('fails closed on pre-v14 storage.json (v%i) before #47 integration without modifying the file', version => {
   const legacyWallet = { userId: 'legacy', balance: 42, lastUpdated: 10 };
   vi.spyOn(fs, 'existsSync').mockReturnValue(true);
   vi.spyOn(fs, 'readFileSync').mockReturnValue(JSON.stringify({
-    schemaVersion: 1, users: [], wallets: { legacy: legacyWallet },
+    ...defaultState(), schemaVersion: version, wallets: { legacy: legacyWallet },
+  }));
+  const write = vi.spyOn(fs, 'writeFileSync').mockImplementation(() => {
+    throw new Error('unexpected replacement write');
+  });
+
+  expect(() => loadState()).toThrow(/#47 v13 region\/bucket migration/);
+  expect(write).not.toHaveBeenCalled();
+});
+
+it('loads an isolated v14 snapshot cleanly', () => {
+  const wallet = { userId: 'v14_user', balance: 42, lastUpdated: 10 };
+  vi.spyOn(fs, 'existsSync').mockReturnValue(true);
+  vi.spyOn(fs, 'readFileSync').mockReturnValue(JSON.stringify({
+    ...defaultState(), schemaVersion: 14, wallets: { v14_user: wallet },
   }));
   const write = vi.spyOn(fs, 'writeFileSync').mockImplementation(() => {});
   vi.spyOn(fs, 'renameSync').mockImplementation(() => {});
 
-  expect(loadState()).toMatchObject({ schemaVersion: 14, wallets: { legacy: legacyWallet } });
+  expect(loadState()).toMatchObject({ schemaVersion: 14, wallets: { v14_user: wallet } });
   expect(write).toHaveBeenCalledOnce();
 });

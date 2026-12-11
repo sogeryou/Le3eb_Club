@@ -299,6 +299,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
   useEffect(() => () => { if (orderProof) URL.revokeObjectURL(orderProof.url); }, [orderProof]);
   const [reviews, setReviews] = useState<any[]>([]);
   const [risks, setRisks] = useState<any[]>([]);
+  const [deletionConflicts, setDeletionConflicts] = useState<Awaited<ReturnType<typeof adminApi.listDeletionConflicts>>['items']>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [finance, setFinance] = useState<any>(null);
   const [auditReport, setAuditReport] = useState<any>(null);
@@ -391,12 +392,13 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
     const reviewFilter = moduleFilters.reviews;
     const riskFilter = moduleFilters.risks;
     const emptyPage = { items: [], nextCursor: null };
-    const [d, c, o, r, rk, a, f, ar] = await Promise.all([
+    const [d, c, o, r, rk, dc, a, f, ar] = await Promise.all([
       adminApi.dashboard(authToken),
       permissions.includes('COMPANION_REVIEW') ? adminApi.listCompanions(authToken, companionFilter) : emptyPage,
       permissions.includes('ORDER_OPERATE') ? adminApi.listOrders(authToken, orderFilter) : emptyPage,
       permissions.includes('REVIEW_MODERATE') ? adminApi.listReviews(authToken, reviewFilter) : emptyPage,
       permissions.includes('RISK_REVIEW') ? adminApi.listRiskEvents(authToken, riskFilter) : emptyPage,
+      permissions.includes('RISK_REVIEW') ? adminApi.listDeletionConflicts(authToken) : { items: [] },
       adminApi.auditLogs(authToken, auditFilter),
       permissions.includes('FINANCE_RECON') ? adminApi.reconcile(authToken, start, now) : null,
       adminApi.auditLogReport(authToken, start, now)
@@ -407,6 +409,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
     setOrders(o.items || []);
     setReviews(r.items || []);
     setRisks(rk.items || []);
+    setDeletionConflicts(dc.items || []);
     setAuditLogs(a.items || []);
     setFinance(f);
     setAuditReport(ar);
@@ -521,6 +524,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
     setOrders([]);
     setReviews([]);
     setRisks([]);
+    setDeletionConflicts([]);
     setAuditLogs([]);
     setFinance(null);
     setAuditReport(null);
@@ -683,12 +687,16 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                   </button>
                 ))}
               {module.key === 'risks' && (
-                <button
-                  className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 transition-colors text-[10px]"
-                  onClick={() => run(t('admin.ops.resolveRiskEvent'), () => adminApi.resolveRiskEvent(token!, record.id))}
-                >
-                  标记已处理
-                </button>
+                record.type === 'ACCOUNT_DELETION_CONFLICT' ? (
+                  <span className="text-[10px] text-amber-300">请在下方冲突队列复核</span>
+                ) : (
+                  <button
+                    className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 transition-colors text-[10px]"
+                    onClick={() => run(t('admin.ops.resolveRiskEvent'), () => adminApi.resolveRiskEvent(token!, record.id))}
+                  >
+                    标记已处理
+                  </button>
+                )
               )}
             </div>
           </div>
@@ -751,12 +759,16 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                       </button>
                     ))}
                   {module.key === 'risks' && (
-                    <button
-                      className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 transition-colors text-purple-200"
-                      onClick={() => run(t('admin.ops.resolveRiskEvent'), () => adminApi.resolveRiskEvent(token!, record.id))}
-                    >
-                      标记已处理
-                    </button>
+                    record.type === 'ACCOUNT_DELETION_CONFLICT' ? (
+                      <span className="text-xs text-amber-300">请在冲突队列复核</span>
+                    ) : (
+                      <button
+                        className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 transition-colors text-purple-200"
+                        onClick={() => run(t('admin.ops.resolveRiskEvent'), () => adminApi.resolveRiskEvent(token!, record.id))}
+                      >
+                        标记已处理
+                      </button>
+                    )
                   )}
                 </td>
               </tr>
@@ -1328,6 +1340,70 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
           )}
 
           {activeModule && renderModuleSection(activeModule)}
+          {activeNav === 'risks' && (
+            <section className={cardClass} aria-label="Account deletion conflict review queue">
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <div>
+                  <h3 className="text-lg font-bold">Account deletion conflict queue</h3>
+                  <p className="text-xs text-gray-400">
+                    Review asset snapshot mismatches before retrying. Execution-phase conflicts require reconciliation back to the confirmed snapshot.
+                  </p>
+                </div>
+                <button className={subtleBtnClass} onClick={() => run('刷新注销冲突队列', () => loadAll(token!))}>
+                  刷新队列
+                </button>
+              </div>
+              {deletionConflicts.length === 0 ? (
+                <p className="text-sm text-gray-400">No open account deletion conflicts.</p>
+              ) : (
+                <div className="space-y-3">
+                  {deletionConflicts.map(item => (
+                    <div key={item.userId} className="rounded-2xl border border-amber-400/25 bg-black/25 p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-sm font-bold text-white">User: {item.userId}</p>
+                          <p className="text-xs text-amber-300">
+                            Phase: {item.phase} · Reason: {item.reason} · Status: {item.accountStatus}
+                            {item.blocker ? ` · Blocker: ${item.blocker}` : ''}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={item.reconciliationRequired}
+                          className={`${primaryBtnClass} disabled:opacity-45 disabled:cursor-not-allowed`}
+                          onClick={() =>
+                            run(`复核并重试注销 (${item.userId})`, () =>
+                              adminApi.retryDeletionConflict(token!, item.userId, item.observedRevision)
+                            )
+                          }
+                        >
+                          {item.reconciliationRequired ? 'Reconciliation required' : 'Retry deletion'}
+                        </button>
+                      </div>
+                      <div className="grid gap-3 md:grid-cols-2 text-xs">
+                        <div className="rounded-xl border border-white/10 bg-white/5 p-3 space-y-1">
+                          <p className="font-bold text-gray-300">Confirmed snapshot</p>
+                          {item.confirmedSnapshot ? (
+                            <p className="text-gray-200">
+                              Purchased: {item.confirmedSnapshot.purchasedCoins} · Gifted: {item.confirmedSnapshot.giftedCoins} · Diamonds: {item.confirmedSnapshot.diamonds}
+                            </p>
+                          ) : (
+                            <p className="text-gray-400">None (request-phase conflict)</p>
+                          )}
+                        </div>
+                        <div className="rounded-xl border border-white/10 bg-white/5 p-3 space-y-1">
+                          <p className="font-bold text-gray-300">Current live snapshot</p>
+                          <p className="text-gray-200">
+                            Purchased: {item.currentSnapshot.purchasedCoins} · Gifted: {item.currentSnapshot.giftedCoins} · Diamonds: {item.currentSnapshot.diamonds}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
           {activeNav === 'banners' && canManageBanners && <HomeBannerManager token={token} />}
 
           {activeNav === 'companions' && (

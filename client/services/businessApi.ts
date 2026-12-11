@@ -22,9 +22,11 @@ export interface AuthSession {
 
 export type WelcomeResult =
   | DeletionLogin
+  | DeletionRequestLogin
   | { kind: 'session'; session: AuthSession }
   | { kind: 'profile' | 'confirm-google'; ticket: string; email: string };
 export type DeletionLogin = { kind: 'deletion'; cancellationToken: string | null; executeAfter: number };
+export type DeletionRequestLogin = { kind: 'deletion-request'; deletionToken: string; accountStatus: 'FROZEN' | 'RISK_HOLD' };
 export type RegistrationProfile = { username: string; gender: 'M' | 'F'; country: string; birthDate: string };
 
 export interface CompanionProfile {
@@ -72,7 +74,7 @@ export interface PublicCompanion {
   rating: number | null;
   completedOrderCount: number;
   services?: { id: string; name: string; unitPrice: number; unit: string }[];
-  reviews?: { id: string; rating: number; content: string; createdAt: number; displayName: string | null; avatarUrl: string | null }[];
+  reviews?: { id: string; rating: number; content: string; accountDeleted?: boolean; createdAt: number; displayName: string | null; avatarUrl: string | null }[];
 }
 
 export interface BusinessOrder {
@@ -114,6 +116,7 @@ export interface BusinessReview {
   createdAt: number;
   rating: number;
   content: string;
+  accountDeleted?: boolean;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
 }
 
@@ -145,11 +148,13 @@ async function request<T>(path: string, method: HttpMethod, body?: unknown, toke
 
 export const businessApi = {
   deletionPreview(token: string) {
-    return request<{ purchasedBalance: number; giftedBalance: number; diamonds: number; blocker: string | null }>('/api/account/deletion', 'GET', undefined, token);
+    return request<{ purchasedBalance: number; giftedBalance: number; diamonds: number; revision: string; blocker: string | null; reviewRequired?: boolean }>('/api/account/deletion', 'GET', undefined, token);
   },
   sendDeletionCode(token: string) { return request<{ cooldownSec: number }>('/api/account/deletion/code', 'POST', {}, token); },
-  requestDeletion(token: string, code: string, abandonDiamonds: boolean, diamondBalance: number) {
-    return request<{ executeAfter: number }>('/api/account/deletion', 'POST', { code, confirmCoins: true, abandonDiamonds, diamondBalance }, token);
+  requestDeletion(token: string, code: string, abandonDiamonds: boolean, diamondBalance: number, assetRevision?: string) {
+    return request<{ executeAfter: number }>('/api/account/deletion', 'POST', {
+      code, confirmCoins: true, abandonDiamonds, diamondBalance, ...(assetRevision ? { assetRevision } : {}),
+    }, token);
   },
   cancelDeletion(token: string) { return request('/api/account/deletion/cancel', 'POST', {}, token); },
   confirmWelcomeEmail(email: string, code: string, deviceId?: string, googleTicket?: string) {

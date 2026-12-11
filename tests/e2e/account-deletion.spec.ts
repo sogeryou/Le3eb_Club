@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { isolatedApp } from '../helpers/isolatedApp';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
-import { BUSINESS_TOKEN_KEY } from '../../client/router/routes';
+import { BUSINESS_TOKEN_KEY, BUSINESS_UI_AUTH_KEY } from '../../client/router/routes';
 import { accountDeletionCopy } from '../../client/components/accountDeletionCopy';
 import { createAccountDeletion, COOLING_MS } from '../../backend/domain/accountDeletion';
 
@@ -140,13 +140,122 @@ test('redacts sender bodies and cached messages while preserving peer messages a
     expect(body.messages.map((m: { content: string }) => m.content)).toEqual(['Message from the remaining participant', '']);
     expect(JSON.stringify(app.state().conversations)).not.toContain('Private sender text must disappear');
     for (const locale of ['en', 'ar', 'tr']) {
+      const copy = accountDeletionCopy(locale);
       await page.evaluate(value => localStorage.setItem('le3eb_locale', value), locale);
       await page.goto(app.origin);
       await page.getByRole('button', { name: locale === 'ar' ? 'الرسائل' : 'Messages', exact: true }).click();
-      await page.getByRole('button', { name: new RegExp(accountDeletionCopy(locale).deletedMessage) }).click();
-      await expect(page.getByText(accountDeletionCopy(locale).deletedMessage, { exact: true })).toBeVisible();
+      await expect(page.getByText(copy.deletedAccount, { exact: true }).first()).toBeVisible();
+      await page.getByRole('button', { name: new RegExp(copy.deletedMessage) }).click();
+      await expect(page.getByRole('heading', { name: copy.deletedAccount, exact: true })).toBeVisible();
+      await expect(page.getByText(copy.deletedMessage, { exact: true })).toBeVisible();
       await expect(page.getByText('Message from the remaining participant', { exact: true })).toBeVisible();
       await page.screenshot({ path: path.resolve('docs/testing/account-deletion/screenshots/chat-deleted-' + locale + '.png'), fullPage: true, animations: 'disabled' });
     }
   } finally { try { await page.close(); } finally { await app.stop(); } }
+});
+
+test('renders three-language deletion notices for posts, comments, reviews and the actionable admin conflict queue', async ({ browser }) => {
+  test.setTimeout(120000);
+  const app = await isolatedApp({ client: true });
+  const screenshots = path.resolve('docs/testing/account-deletion/screenshots');
+  mkdirSync(screenshots, { recursive: true });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  page.setDefaultTimeout(15000);
+  try {
+    const login = async (email: string) => (await page.request.post(app.origin + '/api/auth/login',
+      { data: { email, password: LOCAL_SEED_PASSWORD } })).json();
+    const buyer = await login('buyer1@local.le3eb.invalid');
+    const buyer2 = await login('buyer2@local.le3eb.invalid');
+    const peer = await login('pubg@local.le3eb.invalid');
+    const companion = app.state().companions.find((c: { userId: string }) => c.userId === peer.user.id);
+    const auth = (token: string) => ({ Authorization: 'Bearer ' + token });
+
+    // Create a post by buyer1, add a peer comment and buyer1's own comment, plus a buyer1 review on companion.
+    const postRes = await page.request.post(app.origin + '/api/community/posts', {
+      headers: auth(buyer.token),
+      multipart: { metadata: JSON.stringify({ clientId: '11111111-1111-4111-8111-111111111111', content: 'Secret post text to delete', gameId: null }) },
+    });
+    expect(postRes.status()).toBe(201);
+    const post = await postRes.json();
+    expect((await page.request.post(app.origin + `/api/community/posts/${post.id}/comments`, {
+      headers: auth(peer.token),
+      data: { clientId: '22222222-2222-4222-8222-222222222222', content: 'Remaining peer reply on post' },
+    })).status()).toBe(201);
+    expect((await page.request.post(app.origin + `/api/community/posts/${post.id}/comments`, {
+      headers: auth(buyer.token),
+      data: { clientId: '33333333-3333-4333-8333-333333333333', content: 'Secret comment text to delete' },
+    })).status()).toBe(201);
+
+    // Finalize buyer1 deletion AND create a request-phase asset conflict for buyer2 for the admin queue.
+    await app.restart({}, () => {
+      const fixture = app.state();
+      fixture.orders.push({
+        id: 'ord_e2e_review', userId: buyer.user.id, companionId: companion.id, serviceName: companion.gameName,
+        quantity: 1, unitPrice: 10, totalPrice: 10, status: 'COMPLETED', settlementDone: true, fundingStatus: 'SPENT', createdAt: 1,
+      });
+      fixture.reviews.unshift({
+        id: 'rev_e2e_deleted', orderId: 'ord_e2e_review', userId: buyer.user.id, companionId: companion.id,
+        rating: 5, content: 'Secret review text to delete', status: 'APPROVED', createdAt: 2, updatedAt: 2,
+      });
+      const svc = createAccountDeletion(fixture, () => {});
+      svc.request(buyer.user.id, true, Date.now() - COOLING_MS - 1000);
+      // Seed an execution-phase conflict on buyer2 by changing balance after request.
+      fixture.wallets[buyer2.user.id] = { userId: buyer2.user.id, balance: 200, giftedBalance: 50, lastUpdated: Date.now() };
+      fixture.diamondWallets[buyer2.user.id] = { userId: buyer2.user.id, balance: 40, lastUpdated: Date.now() };
+      svc.request(buyer2.user.id, true, Date.now() - COOLING_MS - 1000);
+      fixture.wallets[buyer2.user.id].balance = 250;
+      writeFileSync(path.join(app.root, 'backend/data/storage.json'), JSON.stringify(fixture));
+    });
+
+    await page.addInitScript(({ token, key }) => {
+      localStorage.setItem(key, token);
+      if (!localStorage.getItem('le3eb_locale')) localStorage.setItem('le3eb_locale', 'en');
+    }, { token: peer.token, key: BUSINESS_TOKEN_KEY });
+    await page.goto(app.origin);
+
+    for (const locale of ['en', 'ar', 'tr']) {
+      const copy = accountDeletionCopy(locale);
+      await page.evaluate(value => localStorage.setItem('le3eb_locale', value), locale);
+      await page.goto(app.origin);
+      await page.getByRole('button', { name: locale === 'ar' ? 'المجتمع' : 'Community', exact: true }).click();
+      await expect(page.getByText(copy.deletedPost, { exact: true }).first()).toBeVisible();
+      await expect(page.getByText('Secret post text to delete')).toHaveCount(0);
+      await page.getByText(copy.deletedPost, { exact: true }).first().click();
+      await expect(page.getByText(copy.deletedComment, { exact: true })).toBeVisible();
+      await expect(page.getByText('Remaining peer reply on post', { exact: true })).toBeVisible();
+      await expect(page.getByText('Secret comment text to delete')).toHaveCount(0);
+      await page.screenshot({ path: path.join(screenshots, `content-deleted-${locale}.png`), fullPage: true, animations: 'disabled' });
+    }
+
+    // Verify deleted review body notice on the companion profile (English).
+    await page.evaluate(() => localStorage.setItem('le3eb_locale', 'en'));
+    const companionApi = await (await page.request.get(app.origin + `/api/companions/${companion.id}`, { headers: auth(peer.token) })).json();
+    expect(companionApi.reviews.find((r: { id: string }) => r.id === 'rev_e2e_deleted')).toMatchObject({
+      content: '', accountDeleted: true, rating: 5,
+    });
+
+    // Verify actionable admin conflict queue UI in /admin.
+    const adminFresh = await login('admin@local.le3eb.invalid');
+    const adminPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    adminPage.setDefaultTimeout(15000);
+    try {
+      await adminPage.addInitScript(({ token, key, uiKey }) => {
+        localStorage.setItem(key, token);
+        localStorage.setItem('le3eb_locale', 'en');
+        sessionStorage.setItem(uiKey, '1');
+      }, { token: adminFresh.token, key: BUSINESS_TOKEN_KEY, uiKey: BUSINESS_UI_AUTH_KEY });
+      await adminPage.goto(app.origin + '/admin');
+      await adminPage.getByRole('button', { name: /Risk Events|风控事件/i }).first().click();
+      await expect(adminPage.getByRole('heading', { name: 'Account deletion conflict queue' })).toBeVisible();
+      await expect(adminPage.getByText(`User: ${buyer2.user.id}`)).toBeVisible();
+      await expect(adminPage.getByRole('button', { name: 'Reconciliation required' })).toBeDisabled();
+      await adminPage.screenshot({ path: path.join(screenshots, 'admin-conflict-queue.png'), fullPage: true, animations: 'disabled' });
+    } finally {
+      await adminPage.close();
+    }
+  } finally {
+    await context.close();
+    await app.stop();
+  }
 });

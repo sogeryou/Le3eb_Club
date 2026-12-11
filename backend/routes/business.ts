@@ -220,7 +220,9 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       ...card,
       services: bookableServices(companion, card.gameName),
       reviews: reviews.filter(r => r.companionId === companion.id && r.status === 'APPROVED').map(r => ({
-        id: r.id, rating: r.rating, content: r.content, createdAt: r.createdAt,
+        id: r.id, rating: r.rating, content: r.accountDeletedAt ? '' : r.content,
+        ...(r.accountDeletedAt ? { accountDeleted: true } : {}),
+        createdAt: r.createdAt,
         displayName: getUserById(r.userId)?.deletion ? null : getUserById(r.userId)?.username ?? null,
         avatarUrl: getUserById(r.userId)?.deletion ? null : getUserById(r.userId)?.avatarUrl ?? null,
       })),
@@ -614,7 +616,12 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
   app.get('/api/reviews', authMiddleware, (req, res) => {
     const userId = (req as any).authUserId as string;
     const companion = companions.find(c => c.userId === userId);
-    const list = reviews.filter(r => r.userId === userId || (companion && r.companionId === companion.id));
+    const list = reviews.filter(r => r.userId === userId || (companion && r.companionId === companion.id))
+      .map(r => ({
+        ...r,
+        content: r.accountDeletedAt ? '' : r.content,
+        ...(r.accountDeletedAt ? { accountDeleted: true } : {}),
+      }));
     res.json(list);
   });
 

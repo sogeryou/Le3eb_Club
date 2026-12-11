@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultState } from '../../backend/state/jsonState.js';
 import { createAccountDeletion, COOLING_MS } from '../../backend/domain/accountDeletion.js';
+import { moneyConfig, moneySnapshot } from '../../backend/policy/moneyConfig.js';
 
 function fixture(persist = () => {}) {
   const state = defaultState();
@@ -13,6 +14,62 @@ function fixture(persist = () => {}) {
 }
 
 describe('account deletion lifecycle', () => {
+  it('keeps frozen moneyPolicy references intact when refusing a live order or rolling back persistence', () => {
+    const { state, service } = fixture();
+    const policy = moneySnapshot(moneyConfig);
+    state.orders.push({ id: 'running', userId: 'u', companionId: 'other', serviceName: 's', quantity: 1,
+      unitPrice: 1, totalPrice: 1, status: 'IN_SERVICE', createdAt: 1, moneyPolicy: policy });
+    expect(() => service.request('u', true)).toThrow('DELETION_PENDING_ORDER');
+    expect(state.orders[0].moneyPolicy).toBe(policy);
+    expect(state.users[0].deletion).toBeUndefined();
+    state.orders[0].status = 'CANCELLED';
+    const failing = createAccountDeletion(state, () => { throw Error('disk failure'); });
+    expect(() => failing.request('u', true)).toThrow('disk failure');
+    expect(state.users[0].deletion).toBeUndefined();
+    expect(state.orders[0].moneyPolicy).toBe(policy);
+    expect(Object.isFrozen(policy)).toBe(true);
+  });
+  it.each(['FROZEN', 'RISK_HOLD'] as const)('allows restricted deletion for %s and preserves restrictions after cancellation', accountStatus => {
+    const { state, service } = fixture();
+    state.users[0].accountStatus = accountStatus;
+    service.request('u', true, 100);
+    service.cancel('u', state.users[0].deletion!.requestId, 101);
+    expect(state.users[0].accountStatus).toBe(accountStatus);
+    expect(state.users[0].banModules).toEqual({ POST: true });
+    state.users[0].role = 'ADMIN';
+    expect(() => service.request('u', true)).toThrow('DELETION_ACCOUNT_RESTRICTED');
+  });
+  it('records and alerts a changed asset snapshot once, requiring safe manual review before execution', () => {
+    const { state, service } = fixture();
+    service.request('u', true, 100);
+    state.wallets.u.balance += 1;
+    expect(service.executeDue(100 + COOLING_MS)).toBe(0);
+    expect(state.users[0].deletionReview?.phase).toBe('EXECUTION');
+    expect(state.riskEvents).toHaveLength(1);
+    service.executeDue(101 + COOLING_MS);
+    expect(state.riskEvents).toHaveLength(1);
+    expect(() => service.review('u', 'admin', service.preview('u').revision)).toThrow('DELETION_RECONCILIATION_REQUIRED');
+    state.wallets.u.balance -= 1;
+    service.review('u', 'admin', service.preview('u').revision);
+    expect(state.users[0].deletionReview).toBeUndefined();
+    expect(state.riskEvents[0].status).toBe('RESOLVED');
+    expect(service.executeDue(102 + COOLING_MS)).toBe(1);
+  });
+  it('removes only own post/comment/review bodies at execution and retains peer discussion', () => {
+    const { state, service } = fixture();
+    state.communityPosts.push({ id: 'p', clientId: 'retry', userId: 'u', content: 'own post', gameId: null,
+      timestamp: 1, imageMimes: [], likedBy: [], comments: [
+        { id: 'c', clientId: 'retry-c', userId: 'u', content: 'own comment', timestamp: 1 },
+        { id: 'peer-c', clientId: 'peer-retry', userId: 'peer', content: 'peer comment', timestamp: 1 },
+      ] });
+    state.reviews.push({ id: 'r', userId: 'u', companionId: 'c', orderId: 'o', rating: 5, content: 'own review', status: 'APPROVED', createdAt: 1 });
+    service.request('u', true, 100);
+    service.executeDue(100 + COOLING_MS);
+    expect(state.communityPosts[0]).toMatchObject({ content: '', accountDeletedAt: 100 + COOLING_MS });
+    expect(state.communityPosts[0].comments[0]).toMatchObject({ content: '', accountDeletedAt: 100 + COOLING_MS });
+    expect(state.communityPosts[0].comments[1].content).toBe('peer comment');
+    expect(state.reviews[0]).toMatchObject({ content: '', accountDeletedAt: 100 + COOLING_MS, rating: 5 });
+  });
   it('keeps forfeiture visible in the admin newest-200 transaction stream', () => {
     const { state, service } = fixture();
     state.walletTransactions = Array.from({ length: 210 }, (_, index) => ({
