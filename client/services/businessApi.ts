@@ -2,6 +2,12 @@ import type { RechargeOrder, RechargePackage, Wallet as WalletType, WalletTransa
 import type { ConversationSummary, DirectMessage, MessagePage } from '@shared/directMessages';
 import type { PublicMoneyPolicy } from '@shared/money';
 import type { Game } from '@shared/types';
+import {
+  TICKET_IMAGE_MAX_BYTES,
+  TICKET_IMAGE_MIMES,
+  type SupportTicketView,
+  type SystemNotification,
+} from '@shared/tickets';
 
 export interface AuthUser {
   id: string;
@@ -127,7 +133,7 @@ export interface BusinessDashboard {
 
 import { apiUrl, readJsonResponse } from '@shared/apiClient';
 
-type HttpMethod = 'GET' | 'POST' | 'PATCH';
+type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT';
 
 async function request<T>(path: string, method: HttpMethod, body?: unknown, token?: string): Promise<T> {
   if (path.startsWith("/api/auth/") && body && typeof body === "object") body = { ...body, regionSignals: { platform: "web", systemLanguage: navigator.language, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } };
@@ -137,8 +143,9 @@ async function request<T>(path: string, method: HttpMethod, body?: unknown, toke
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {})
     },
-    ...(body ? { body: JSON.stringify(body) } : {})
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {})
   });
+  if (response.status === 204) return undefined as T;
   return readJsonResponse<T>(response);
 }
 
@@ -187,11 +194,47 @@ export const businessApi = {
   loginWithEmailCode(email: string, code: string, username?: string, deviceId?: string) {
     return request<AuthSession>('/api/auth/email-code/login', 'POST', { email, code, username, deviceId });
   },
-  createTicket(token: string, subject: string, body: string) {
-    return request<{ id: string; status: string }>('/api/tickets', 'POST', { subject, body }, token);
+  createTicket(token: string, subject: string, body: string, attachments?: Array<{ key: string; name?: string }>) {
+    return request<SupportTicketView>('/api/tickets', 'POST', { subject, body, ...(attachments?.length ? { attachments } : {}) }, token);
   },
   listMyTickets(token: string) {
-    return request<Array<{ id: string; subject: string; status: string; createdAt: number }>>('/api/tickets', 'GET', undefined, token);
+    return request<SupportTicketView[]>('/api/tickets', 'GET', undefined, token);
+  },
+  getMyTicket(token: string, id: string) {
+    return request<SupportTicketView>(`/api/tickets/${encodeURIComponent(id)}`, 'GET', undefined, token);
+  },
+  replyToTicket(token: string, id: string, body: string, attachments?: Array<{ key: string; name?: string }>) {
+    return request<SupportTicketView>(`/api/tickets/${encodeURIComponent(id)}/replies`, 'POST', { body, ...(attachments?.length ? { attachments } : {}) }, token);
+  },
+  async uploadTicketAttachment(token: string, file: File) {
+    if (!(TICKET_IMAGE_MIMES as readonly string[]).includes(file.type) || !file.size || file.size > TICKET_IMAGE_MAX_BYTES) {
+      throw new Error('UPLOAD_MIME_INVALID');
+    }
+    const signed = await request<{ url: string; key: string; maxBytes: number; headers?: { 'If-None-Match'?: string } }>(
+      '/api/uploads/signed',
+      'POST',
+      { purpose: 'ticket_attachment', mime: file.type },
+      token,
+    );
+    if (file.size > signed.maxBytes) throw new Error('UPLOAD_MIME_INVALID');
+    const local = signed.url.startsWith('/api/uploads/dev-put?');
+    if (!local && !signed.url.startsWith('https://')) throw new Error('TICKET_UPLOAD_FAILED');
+    const upload = await fetch(local ? apiUrl(signed.url) : signed.url, {
+      method: 'PUT',
+      body: file,
+      redirect: 'error',
+      headers: local
+        ? { 'Content-Type': file.type, Authorization: `Bearer ${token}` }
+        : { 'Content-Type': file.type, ...(signed.headers?.['If-None-Match'] === '*' ? { 'If-None-Match': '*' } : {}) },
+    });
+    if (!upload.ok) throw new Error('TICKET_UPLOAD_FAILED');
+    return { key: signed.key, name: file.name || undefined };
+  },
+  listSystemNotifications(token: string) {
+    return request<SystemNotification[]>('/api/notifications/system', 'GET', undefined, token);
+  },
+  markSystemNotificationsRead(token: string, id?: string) {
+    return request<void>('/api/notifications/system/read', 'PUT', id ? { id } : {}, token);
   },
   getSession(token: string) {
     return request<AuthSession['user']>('/api/auth/session', 'GET', undefined, token);

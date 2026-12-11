@@ -1,7 +1,9 @@
 import type { Locale } from '../i18n/locale';
 import { useI18n } from '../i18n/I18nProvider';
 import { useSourceCopy } from '../i18n/sourceCopy';
-import { createContext, useContext } from 'react';
+import { createContext, useCallback, useContext } from 'react';
+import type { SystemNotification } from '@shared/tickets';
+import { businessApi } from '../services/businessApi';
 import { useBackLabel } from './backLabel';
 
 import { usePersonalProfile } from './usePersonalProfile';
@@ -141,8 +143,42 @@ const [userToUnblock, setUserToUnblock] = useState<string | null>(null);
 const [isProfileMoreOpen, setIsProfileMoreOpen] = useState(false);
 const [showSubmissionToast, setShowSubmissionToast] = useState<{ show: boolean; message: string; subtext?: string }>({ show: false, message: '' });
 const [showPlaylinkSelection, setShowPlaylinkSelection] = useState(false);
-const [notificationTab, setNotificationTab] = useState<'ORDER' | 'SOCIAL' | 'SYSTEM'>('SOCIAL');
-const [isMarkReadConfirmOpen, setIsMarkReadConfirmOpen] = useState(false);
+ const [notificationTab, setNotificationTab] = useState<'ORDER' | 'SOCIAL' | 'SYSTEM'>('SOCIAL');
+ const [isMarkReadConfirmOpen, setIsMarkReadConfirmOpen] = useState(false);
+ const [systemNotifications, setSystemNotifications] = useState<SystemNotification[]>([]);
+ const [systemNotificationsLoading, setSystemNotificationsLoading] = useState(false);
+ const [systemNotificationsFailed, setSystemNotificationsFailed] = useState(false);
+ const [systemNotificationsRevision, setSystemNotificationsRevision] = useState(0);
+ const reloadSystemNotifications = useCallback(() => {
+   setSystemNotificationsRevision(value => value + 1);
+ }, []);
+ useEffect(() => {
+   if (!authToken) {
+     setSystemNotifications([]);
+     setSystemNotificationsLoading(false);
+     setSystemNotificationsFailed(false);
+     return;
+   }
+   let active = true;
+   setSystemNotificationsLoading(true);
+   setSystemNotificationsFailed(false);
+   void businessApi.listSystemNotifications(authToken)
+     .then(rows => {
+       if (active) setSystemNotifications(rows);
+     })
+     .catch(() => {
+       if (active) setSystemNotificationsFailed(true);
+     })
+     .finally(() => {
+       if (active) setSystemNotificationsLoading(false);
+     });
+   return () => { active = false; };
+ }, [authToken, currentView, systemNotificationsRevision]);
+ const markSystemNotificationsRead = useCallback(async (id?: string) => {
+   if (!authToken) return;
+   await businessApi.markSystemNotificationsRead(authToken, id);
+   setSystemNotifications(rows => rows.map(row => (!id || row.id === id) ? { ...row, read: true } : row));
+ }, [authToken]);
 const [feedbackTime, setFeedbackTime] = useState('');
 const [datePickerTarget, setDatePickerTarget] = useState<{
     id: string;
@@ -152,7 +188,7 @@ const [datePickerTarget, setDatePickerTarget] = useState<{
 const [showBirthdayPicker, setShowBirthdayPicker] = useState(false);
 const [showCreatePost, setShowCreatePost] = useState(false);
 const [showCommunityGames, setShowCommunityGames] = useState(false);
-const { restoreCommunityFeedScroll } = useApp();
+const { restoreCommunityFeedScroll, feedbackRouteTarget } = useApp();
 const community = useCommunityCopy(selectedLanguage);
 const onOpenDatePicker = (id: string, value: string, title: string) => {
     let defaultValue = value;
@@ -540,6 +576,12 @@ const handleDateChange = (newDate: string) => {
     setNotificationTab,
     isMarkReadConfirmOpen,
     setIsMarkReadConfirmOpen,
+    systemNotifications,
+    systemNotificationsLoading,
+    systemNotificationsFailed,
+    reloadSystemNotifications,
+    markSystemNotificationsRead,
+    feedbackRouteTarget,
     feedbackTime,
     setFeedbackTime,
     datePickerTarget,

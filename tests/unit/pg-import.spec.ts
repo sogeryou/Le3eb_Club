@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultState } from '../../backend/state/jsonState.js';
 import { validateSnapshot } from '../../scripts/pg-import.js';
 
-function legacyState() { const { regionRequests: _regions, ...state } = defaultState(); return { ...state, schemaVersion: 12 }; }
+function legacyState() { const { regionRequests: _regions, systemNotifications: _systemNotifications, ...state } = defaultState(); return { ...state, schemaVersion: 12 }; }
 
 describe('v11/v12 PG import boundary', () => {
   it('preserves legacy v11 without introducing runtime migrations or dropping newer optional collections', () => {

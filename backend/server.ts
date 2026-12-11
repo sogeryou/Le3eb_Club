@@ -147,6 +147,7 @@ async function startServer() {
   const deviceBans: DeviceBan[] = state.deviceBans;
   const exposureLogs: ExposureLog[] = state.exposureLogs;
   const tickets: SupportTicket[] = state.tickets;
+  const systemNotifications = state.systemNotifications!;
   const orders = state.orders;
   const reviews: Array<{
     id: string;
@@ -498,6 +499,7 @@ async function startServer() {
     deviceBans,
     exposureLogs,
     tickets,
+    systemNotifications,
     exposureImpressions24h,
     exposureClicks24h,
     persistState,
@@ -549,6 +551,8 @@ async function startServer() {
     deviceBans,
     exposureLogs,
     tickets,
+    systemNotifications,
+    auditLogs,
     walletTransactions,
     persistState,
     appendAuditLog,

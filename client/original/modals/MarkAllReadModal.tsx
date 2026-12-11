@@ -44,6 +44,8 @@ export function MarkAllReadModal() {
   const localizeStatic = useSourceCopy();
   const {
     unavailable,
+    notificationTab,
+    markSystemNotificationsRead,
     isMarkReadConfirmOpen,
     setIsMarkReadConfirmOpen,
   } = usePresentation();
@@ -77,7 +79,17 @@ export function MarkAllReadModal() {
                   </div>
                   <div className="flex gap-3">
                     <button
-                      onClick={() => unavailable()}
+                      onClick={async () => {
+                        if (notificationTab === 'SYSTEM') {
+                          try {
+                            await markSystemNotificationsRead();
+                          } finally {
+                            setIsMarkReadConfirmOpen(false);
+                          }
+                          return;
+                        }
+                        unavailable();
+                      }}
                       className="flex-1 px-6 py-4 bg-purple-600 hover:bg-purple-500 text-white rounded-2xl font-black uppercase tracking-widest text-xs transition-all shadow-lg shadow-purple-900/40 active:scale-95"
                     ><SourceLabel text="Confirm" /></button>
                   </div>
