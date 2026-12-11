@@ -1,6 +1,8 @@
 import { Platform } from 'react-native';
 import * as Apple from 'expo-apple-authentication';
 import * as WebBrowser from 'expo-web-browser';
+import * as Crypto from 'expo-crypto';
+import { MOBILE_AUTH_REDIRECT, browserAuthExchange, type BrowserAuthStart } from '../../../shared/browserAuth';
 import { api } from './runtime';
 import { MobileApiError } from './client';
 import type { WelcomeResult } from '../../../shared/contracts';
@@ -18,10 +20,12 @@ export async function providerLogin(provider: 'google' | 'apple'): Promise<Welco
     // the existing profile form collects a nickname without relying on those optional fields.
     return api.request('/api/auth/welcome/apple', { method: 'POST', public: true, body: { credential: result.identityToken, nonce } });
   }
-  const flow = await api.request<{ url: string; state: string; flowToken: string }>('/api/auth/welcome/browser/start', { method: 'POST', public: true, body: { provider } });
-  const response = await WebBrowser.openAuthSessionAsync(flow.url, 'club.le3eb.mobile://oauth');
+  const verifier = Array.from(await Crypto.getRandomBytesAsync(32), byte => byte.toString(16).padStart(2, '0')).join('');
+  const challenge = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, verifier);
+  const flow = await api.request<BrowserAuthStart>('/api/auth/welcome/browser/start', { method: 'POST', public: true,
+    body: { provider, challenge, redirectUri: MOBILE_AUTH_REDIRECT } });
+  const response = await WebBrowser.openAuthSessionAsync(flow.url, MOBILE_AUTH_REDIRECT);
   if (response.type !== 'success') return;
-  const resultUrl = new URL(response.url);
-  if (resultUrl.protocol !== 'club.le3eb.mobile:' || resultUrl.hostname !== 'oauth' || resultUrl.searchParams.get('state') !== flow.state) throw new MobileApiError('AUTH_PROOF_EXPIRED');
-  return api.request('/api/auth/welcome/browser/result', { method: 'POST', public: true, body: { state: flow.state, flowToken: flow.flowToken } });
+  return api.request('/api/auth/welcome/browser/result', { method: 'POST', public: true,
+    body: browserAuthExchange(response.url, flow.state, verifier) });
 }

@@ -3,11 +3,14 @@ import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'rea
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import * as Apple from 'expo-apple-authentication';
+import * as WebBrowser from 'expo-web-browser';
 import { Host, Switch } from '@expo/ui';
 import { Action, Copy, Header, Row, styles, colors } from '../components/ui';
 import { useApp } from '../providers/app-provider';
 import { api } from '../lib/runtime';
 import { providerLogin } from '../lib/auth';
+import { webDestination } from '../lib/config';
+import { loginDestination } from '../lib/login-result';
 import type { AuthSession, WelcomeResult } from '../../../shared/contracts';
 import type { MobileMessageKey } from '../../../shared/mobileMessages';
 import { isAdultBirthDate, isValidNickname } from '../../../shared/registration';
@@ -15,6 +18,7 @@ import { isAdultBirthDate, isValidNickname } from '../../../shared/registration'
 function errorKey(error: unknown): MobileMessageKey {
   const code = error instanceof Error ? error.message : '';
   if (/AUTH_(APPLE|GOOGLE)_UNAVAILABLE/.test(code)) return 'mobile.unavailable';
+  if (/MOBILE_WEB_UNAVAILABLE/.test(code)) return 'mobile.webUnavailable';
   if (/EMAIL_CODE_INVALID/.test(code)) return 'mobile.codeInvalid';
   if (/PROOF_EXPIRED|SESSION_EXPIRED/.test(code)) return 'mobile.expired';
   if (/ACCOUNT_UNAVAILABLE/.test(code)) return 'mobile.accountBlocked';
@@ -28,7 +32,8 @@ export default function Login() {
   const { t, rtl } = useApp();
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
-  const [pending, setPending] = useState<Exclude<WelcomeResult, { kind: 'session' }>>();
+  const [pending, setPending] = useState<Extract<WelcomeResult, { ticket: string }>>();
+  const [deletion, setDeletion] = useState(false);
   const [sent, setSent] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -43,15 +48,23 @@ export default function Login() {
   useEffect(() => { if (!cooldown) return; const timer = setTimeout(() => setCooldown(value => value - 1), 1000); return () => clearTimeout(timer); }, [cooldown]);
   const run = async (action: () => Promise<void>) => { if (busy) return; setBusy(true); setError(undefined); try { await action(); } catch (failure) { setError(errorKey(failure)); } finally { setBusy(false); } };
   const accept = async (result: WelcomeResult) => {
+    if (loginDestination(result) === 'web') { setPending(undefined); setCode(''); setSent(false); setDeletion(true); return; }
     if (result.kind === 'session') { await api.accept(result.session); router.replace('/'); return; }
+    if (result.kind === 'deletion') return;
     setPending(result); setEmail(result.email); setCode('');
     if (result.kind !== 'profile') setSent(false);
   };
   const field = (value: string, setter: (value: string) => void, key: MobileMessageKey, numeric = false) => <View style={{ gap: 7 }}><Copy style={styles.muted}>{t(key)}</Copy><TextInput testID={key} accessibilityLabel={t(key)} placeholder={t(key)} placeholderTextColor={colors.muted} value={value} onChangeText={setter} autoCapitalize="none" autoCorrect={false} keyboardType={numeric ? 'number-pad' : 'default'} style={[styles.input, { textAlign: rtl ? 'right' : 'left', writingDirection: rtl ? 'rtl' : 'ltr' }]} /></View>;
   const profile = pending?.kind === 'profile';
+  const openWeb = async (path: '/' | '/privacy' | '/terms') => {
+    await WebBrowser.openBrowserAsync(webDestination(process.env.EXPO_PUBLIC_WEB_URL, __DEV__, api.origin, path));
+  };
   return <SafeAreaView edges={['top', 'bottom']} style={styles.page}><Header back /><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}><ScrollView testID="login-screen" contentContainerStyle={[styles.content, { gap: 18 }]} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
     <View style={{ paddingVertical: 20, gap: 12 }}><Copy style={{ color: colors.accent, fontSize: 12, letterSpacing: 2 }}>LE3EB CLUB</Copy><Copy style={styles.title}>{t(profile ? 'mobile.profileTitle' : 'auth.modalLogin')}</Copy><Copy style={styles.muted}>{t(profile ? 'mobile.profileHint' : 'auth.modalContinueHint')}</Copy></View>
-    {profile ? <>
+    {deletion ? <View testID="login-deletion" style={{ gap: 18 }}><Copy accessibilityRole="alert">{t('mobile.deletion')}</Copy>
+      <Action testID="login-web-cancel" label={t('mobile.openWeb')} onPress={() => { void run(() => openWeb('/')); }} />
+      <Action label={t('mobile.cancel')} secondary onPress={() => { setDeletion(false); setError(undefined); }} />
+    </View> : profile ? <>
       {field(username, setUsername, 'auth.usernamePlaceholder')}
       {field(country, value => setCountry(value.toUpperCase()), 'mobile.country')}
       {field(birthDate, setBirthDate, 'mobile.birthDate')}
@@ -83,5 +96,7 @@ export default function Login() {
     {busy && <Copy>{t('mobile.loading')}</Copy>}
     {error && <Copy accessibilityRole="alert" style={{ color: '#FFB4B4' }}>{t(error)}</Copy>}
     {pending && <Action label={t('mobile.cancel')} secondary disabled={busy} onPress={() => { setPending(undefined); setCode(''); setError(undefined); setSent(false); }} />}
+    <View style={{ gap: 8 }}><Action testID="login-privacy" label={t('mobile.privacy')} secondary onPress={() => { void run(() => openWeb('/privacy')); }} />
+      <Action testID="login-terms" label={t('mobile.terms')} secondary onPress={() => { void run(() => openWeb('/terms')); }} /></View>
   </ScrollView></KeyboardAvoidingView></SafeAreaView>;
 }

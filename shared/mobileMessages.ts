@@ -1,6 +1,9 @@
 /** Mobile's supported subset. Existing web keys stay stable; web translations are owned separately. */
 export const mobileMessages = {
   en: {
+    'mobile.deletion': 'Your account is in the deletion cooling-off period. Sign in on the website to cancel deletion; profile registration is unavailable.',
+    'mobile.openWeb': 'Open website to cancel deletion', 'mobile.privacy': 'Privacy policy', 'mobile.terms': 'Terms of service',
+    'mobile.webUnavailable': 'The website is not configured yet. Please contact support.',
     'mobile.home': 'Home', 'mobile.explore': 'Explore', 'mobile.messages': 'Messages', 'mobile.me': 'Me',
     'mobile.greeting': 'Your next great game starts here.', 'mobile.eyebrow': 'FIND YOUR PEOPLE',
     'home.trendingRealms': 'Popular games', 'home.legendEPals': 'Recommended companions', 'home.moreEPals': 'Meet your next teammate',
@@ -29,6 +32,9 @@ export const mobileMessages = {
     'mobile.language': 'Language', 'mobile.restart': 'Restart the app to apply the language direction.', 'mobile.resume': 'Could not restore your session. Retry when connected.',
   },
   ar: {
+    'mobile.deletion': 'حسابك في فترة التراجع عن الحذف. سجّل الدخول إلى الموقع لإلغاء الحذف؛ لا يمكن إكمال ملف جديد.',
+    'mobile.openWeb': 'فتح الموقع لإلغاء الحذف', 'mobile.privacy': 'سياسة الخصوصية', 'mobile.terms': 'شروط الخدمة',
+    'mobile.webUnavailable': 'لم يتم إعداد الموقع بعد. يرجى التواصل مع الدعم.',
     'mobile.home': 'الرئيسية', 'mobile.explore': 'استكشف', 'mobile.messages': 'الرسائل', 'mobile.me': 'حسابي',
     'mobile.greeting': 'مباراتك الرائعة القادمة تبدأ هنا.', 'mobile.eyebrow': 'اعثر على فريقك',
     'home.trendingRealms': 'الألعاب الرائجة', 'home.legendEPals': 'رفاق لعب مقترحون', 'home.moreEPals': 'تعرّف على زميلك القادم',
@@ -57,6 +63,9 @@ export const mobileMessages = {
     'mobile.language': 'اللغة', 'mobile.restart': 'أعد تشغيل التطبيق لتطبيق اتجاه اللغة.', 'mobile.resume': 'تعذّرت استعادة جلستك. حاول عند الاتصال.',
   },
   tr: {
+    'mobile.deletion': 'Hesabın silme bekleme süresinde. Silmeyi iptal etmek için web sitesinde giriş yap; yeni profil oluşturulamaz.',
+    'mobile.openWeb': 'Silmeyi iptal etmek için web sitesini aç', 'mobile.privacy': 'Gizlilik politikası', 'mobile.terms': 'Hizmet şartları',
+    'mobile.webUnavailable': 'Web sitesi henüz yapılandırılmadı. Destek ile iletişime geç.',
     'mobile.home': 'Ana sayfa', 'mobile.explore': 'Keşfet', 'mobile.messages': 'Mesajlar', 'mobile.me': 'Profilim',
     'mobile.greeting': 'Bir sonraki harika oyunun burada başlıyor.', 'mobile.eyebrow': 'TAKIMINI BUL',
     'home.trendingRealms': 'Popüler oyunlar', 'home.legendEPals': 'Önerilen oyun arkadaşları', 'home.moreEPals': 'Yeni takım arkadaşınla tanış',

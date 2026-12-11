@@ -22,6 +22,7 @@ const errorCopy: Record<string, ErrorLabel> = {
   AUTH_MAIL_UNAVAILABLE: 'mailUnavailable', AUTH_EMAIL_CODE_COOLDOWN: 'cooldown',
   AUTH_PROFILE_INVALID: 'invalidProfile', AUTH_AVATAR_REQUIRED: 'avatarUploadFailed',
   AUTH_ACCOUNT_UNAVAILABLE: 'accountUnavailable', AUTH_GOOGLE_INVALID: 'googleUnavailable',
+  AUTH_GOOGLE_ALREADY_LINKED: 'accountUnavailable',
   AUTH_GOOGLE_UNAVAILABLE: 'googleUnavailable', AUTH_AVATAR_INVALID: 'choosePhoto',
 };
 
@@ -95,6 +96,8 @@ export function WelcomeAuth() {
     move('code');
   };
   const continueWith = async (result: WelcomeResult) => {
+    // #46 supplies the web cancellation UI when that dependency is integrated.
+    if (result.kind === 'deletion') { setPending(null); setScreen('welcome'); setError('accountUnavailable'); return; }
     if (result.kind === 'session') { enterFromWelcome(result.session); return; }
     setEmail(result.email);
     setPending(result);

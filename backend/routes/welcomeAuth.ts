@@ -37,6 +37,9 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
   const bad = (res: express.Response, status: number, code: string) => ctx.sendError(res, status, code, code);
   const blocked = (user: User | undefined, deviceId?: string) =>
     isDeviceBanned(ctx.deviceBans, deviceId) || user?.accountStatus === 'FROZEN' || user?.role === 'ADMIN';
+  // Forward-compatible with #46, without introducing its lifecycle/storage implementation.
+  const deleting = (user: User | undefined) => user && 'deletion' in user && Boolean(user.deletion);
+  const deletionNotice = (res: express.Response) => res.json({ kind: 'deletion' });
   const read = async (key: string): Promise<Proof | null> => {
     const value = await cache().get(key);
     return value ? JSON.parse(value) as Proof : null;
@@ -48,6 +51,7 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
     return res.json({ kind, ticket, email: proof.email });
   };
   const login = async (res: express.Response, user: User, deviceId?: string) => {
+    if (deleting(user)) return deletionNotice(res);
     if (blocked(user, deviceId)) return bad(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE');
     user.lastLoginAt = Date.now();
     if (deviceId) user.deviceId = deviceId;
@@ -70,8 +74,9 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
     if (appleTicket && (!apple?.appleSubject || apple.kind !== 'confirm-apple' || apple.email !== email)) return bad(res, 401, 'AUTH_PROOF_EXPIRED');
     if (googleTicket && (!google?.subject || google.kind !== 'confirm-google' || google.email !== email)) return bad(res, 401, 'AUTH_PROOF_EXPIRED');
     const user = findEmail(email);
-    if (blocked(user, deviceId)) return bad(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE');
+    if (blocked(user, deviceId) && !deleting(user)) return bad(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE');
     if (!localVerificationCodeStore.redeem(email, 'login', code)) return bad(res, 401, 'AUTH_EMAIL_CODE_INVALID');
+    if (deleting(user)) return deletionNotice(res);
     if (appleTicket && apple) {
       if (apple.userId && user?.id !== apple.userId) return bad(res, 409, 'AUTH_ACCOUNT_CHANGED');
       if (!(await cache().del(proofKey(appleTicket)))) return bad(res, 401, 'AUTH_PROOF_EXPIRED');
@@ -115,21 +120,22 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
     if (!(await cache().get('welcome:google:' + nonce))) return bad(res, 401, 'AUTH_PROOF_EXPIRED');
     const identity = await verifyGoogleIdentity(credential, clientId, nonce).catch(() => null);
     if (!identity || !(await cache().del('welcome:google:' + nonce))) return bad(res, 401, 'AUTH_GOOGLE_INVALID');
-    const linked = findGoogle(identity.subject);
-    if (linked) return login(res, linked, deviceId);
-    const match = findEmail(identity.email);
-    if (blocked(match, deviceId)) return bad(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE');
-    return saveTicket(res, {
-      id: 'user_' + randomUUID(), email: identity.email, subject: identity.subject, userId: match?.id,
-    }, match || !identity.authoritativeEmail ? 'confirm-google' : 'profile');
+    return identityResult(res, 'google', identity, deviceId);
   }));
   const identityResult = async (res: express.Response, provider: 'google' | 'apple', identity: { subject: string; email?: string; authoritativeEmail?: boolean }, deviceId?: string) => {
     const linked = provider === 'apple' ? findApple(identity.subject) : findGoogle(identity.subject);
-    if (linked) return login(res, linked, deviceId);
+    if (linked) {
+      if (provider === 'google' && (!identity.email || normalizeAuthEmail(linked.email) !== normalizeAuthEmail(identity.email))) {
+        return bad(res, 409, 'AUTH_GOOGLE_ALREADY_LINKED');
+      }
+      return login(res, linked, deviceId);
+    }
     if (!identity.email) return bad(res, 422, 'AUTH_EMAIL_REQUIRED');
-    const match = findEmail(identity.email);
+    const email = normalizeAuthEmail(identity.email);
+    const match = findEmail(email);
+    if (deleting(match)) return deletionNotice(res);
     if (blocked(match, deviceId)) return bad(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE');
-    return saveTicket(res, { id: 'user_' + randomUUID(), email: identity.email,
+    return saveTicket(res, { id: 'user_' + randomUUID(), email,
       ...(provider === 'apple' ? { appleSubject: identity.subject } : { subject: identity.subject }), userId: match?.id,
     }, match || (provider === 'google' && !identity.authoritativeEmail) ? `confirm-${provider}` : 'profile');
   };

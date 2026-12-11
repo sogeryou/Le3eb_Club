@@ -7,3 +7,9 @@ export function resolveApiOrigin(raw: string | undefined, development: boolean, 
     (!development && (url.protocol !== 'https:' || local))) throw new Error('EXPO_PUBLIC_API_URL_INVALID');
   return url.origin;
 }
+
+export function webDestination(raw: string | undefined, development: boolean, apiOrigin: string, path: '/' | '/privacy' | '/terms') {
+  // No guessed public website or development fallback in a release build.
+  if (!raw?.trim() && !development) throw new Error('MOBILE_WEB_UNAVAILABLE');
+  return resolveApiOrigin(raw?.trim() || apiOrigin, development, 'ios') + path;
+}

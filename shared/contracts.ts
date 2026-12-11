@@ -19,6 +19,7 @@ export interface AuthSession {
 
 export type WelcomeResult =
   | { kind: 'session'; session: AuthSession }
+  | { kind: 'deletion'; executeAfter?: number }
   | { kind: 'profile' | 'confirm-google' | 'confirm-apple'; ticket: string; email: string };
 export type RegistrationProfile = { username: string; gender: 'M' | 'F'; country: string; birthDate: string };
 

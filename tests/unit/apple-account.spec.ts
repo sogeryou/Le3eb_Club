@@ -83,22 +83,3 @@ it('requires profile completion for new relay identities and rejects duplicate p
   expect(f.ctx.users[0]).toMatchObject({ appleSubject: 'relay-subject', email: 'hidden@privaterelay.appleid.com' });
   expect((await complete()).status).toBe(401);
 });
-it('binds an Android Apple browser result to its initiating secret and consumes it once', async () => {
-  const f = fixture();
-  vi.stubEnv('APPLE_AUTH_SERVICE_ID', 'club.le3eb.web');
-  vi.stubEnv('APPLE_AUTH_REDIRECT_URI', 'https://api.fixture.invalid/api/auth/welcome/browser/callback');
-  const start = await request(f.app).post('/api/auth/welcome/browser/start').send({ provider: 'apple' });
-  expect(start.status).toBe(200);
-  const url = new URL(start.body.url);
-  expect(url.origin).toBe('https://appleid.apple.com');
-  expect(url.searchParams.get('response_mode')).toBe('form_post');
-  const callback = await request(f.app).post('/api/auth/welcome/browser/callback').type('form').send({ state: start.body.state, id_token: 'signed-token' });
-  expect(callback.status).toBe(303);
-  expect(callback.headers.location).toBe('club.le3eb.mobile://oauth?state=' + start.body.state);
-  expect(verifyAppleIdentity).toHaveBeenCalledWith('signed-token', 'club.le3eb.web', url.searchParams.get('nonce'));
-  const exchange = (flowToken: string) => request(f.app).post('/api/auth/welcome/browser/result').send({ state: start.body.state, flowToken });
-  expect((await exchange('a'.repeat(43))).status).toBe(401);
-  expect((await exchange(start.body.flowToken)).body.kind).toBe('confirm-apple');
-  expect((await exchange(start.body.flowToken)).status).toBe(401);
-  expect((await request(f.app).post('/api/auth/welcome/browser/callback').type('form').send({ state: start.body.state, id_token: 'signed-token' })).status).toBe(401);
-});
