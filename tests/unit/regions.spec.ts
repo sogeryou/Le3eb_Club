@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyRegion, defaultRegionPolicy, observeRegion, ipSignal } from '../../backend/domain/regions.js';
+import { classifyRegion, defaultRegionPolicy, observeRegion, ipSignal, placeAtRegistration, registrationOriginCountry } from '../../backend/domain/regions.js';
 
 describe('server region placement', () => {
   it('locks diaspora nationality despite every Turkish residence proxy', () => {
@@ -23,6 +23,26 @@ describe('server region placement', () => {
     expect(classifyRegion({ nationality: 'CY', originTerritory: 'north-cyprus' }, { ...defaultRegionPolicy, territories: { 'north-cyprus': 'tr' } }).region).toBe('tr');
     expect(classifyRegion({ nationality: 'SY', originTerritory: 'north-cyprus' }, { ...defaultRegionPolicy, territories: { 'north-cyprus': 'tr' } }).region).toBe('ar');
     expect(classifyRegion({ systemLanguage: 'ar', phoneCountry: 'TR' }, { ...defaultRegionPolicy, weights: { ...defaultRegionPolicy.weights, phone: 26 } }).region).toBe('tr');
+  });
+  it('always assigns a region at registration using default fallback + review queue when signals are missing or tied', () => {
+    expect(registrationOriginCountry({ country: 'SY' })).toBe('SY');
+    expect(registrationOriginCountry({ country: 'ZZ' })).toBeUndefined();
+    expect(registrationOriginCountry({ country: 'TR', nationality: 'SY' })).toBe('SY');
+
+    const missing = placeAtRegistration({}, {}, 'web', 100);
+    expect(missing.region).toBe('en');
+    expect(missing.regionReviewRequired).toBe(true);
+    expect(missing.regionDecision).toMatchObject({ region: 'en', reason: 'default-fallback-review', source: 'registration' });
+
+    const tied = placeAtRegistration({}, { systemLanguage: 'ar', phoneCountry: 'TR', ipCountry: 'TR', ipVerified: true }, 'web', 100);
+    expect(tied.region).toBe('en');
+    expect(tied.regionReviewRequired).toBe(true);
+    expect(tied.regionDecision).toMatchObject({ region: 'en', reason: 'default-fallback-review', conflict: true });
+
+    const multiSignal = placeAtRegistration({}, { systemLanguage: 'tr-TR' }, 'web', 100);
+    expect(multiSignal.region).toBe('tr');
+    expect(multiSignal.regionReviewRequired).toBe(false);
+    expect(multiSignal.regionDecision?.reason).toBe('weighted-evidence');
   });
 });
 

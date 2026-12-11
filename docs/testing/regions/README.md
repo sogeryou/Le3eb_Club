@@ -6,10 +6,11 @@ These are actual browser pages against a disposable seeded JSON server. The test
 
 | Screen | Arabic | Turkish | English |
 | --- | --- | --- | --- |
-| Nationality registration | [ar](registration-ar.png) | [tr](registration-tr.png) | [en](registration-en.png) |
+| Country registration | [ar](registration-ar.png) | [tr](registration-tr.png) | [en](registration-en.png) |
 | Wallet buckets | [ar](wallet-ar.png) | [tr](wallet-tr.png) | [en](wallet-en.png) |
 | User request and consent | [ar](request-ar.png) | [tr](request-tr.png) | [en](request-en.png) |
 | Operations approval | [ar](approval-ar.png) | [tr](approval-tr.png) | [en](approval-en.png) |
+| Operations purchased debt view | — | — | [admin-debt-en](admin-debt-en.png) |
 
 ## UI review acceptance path
 
@@ -23,7 +24,7 @@ Open the ordinary wallet in each locale: purchased coins show **70**, gifted coi
 
 In Admin → Region review, check the localized source → target heading and filter options. The yellow text must address operators: approval preserves purchased coins, clears gifted coins, and cannot proceed with unfinished orders. The user-facing notice remains on the request page. Arabic must keep RTL. The nine wallet/request/approval screenshots above are refreshed for this review; the nationality registration flow is unchanged.
 
-The operator notice and both diamond snapshot labels also state that unwithdrawn diamonds are cleared on approval only with the user's explicit waiver, with existing prerequisites still applying. Confirm this label in both the submitted snapshot and live assets in all three locales; the actual diamond balance and existing consent flow are unchanged. Pending backend registration/refund decisions are documented in [the preflight proposal](registration-refund-preflight.md) and require owner confirmation before implementation.
+The operator notice and both diamond snapshot labels also state that unwithdrawn diamonds are cleared on approval only with the user's explicit waiver, with existing prerequisites still applying. Confirm this label in both the submitted snapshot and live assets in all three locales; the actual diamond balance and existing consent flow are unchanged. Registration keeps the single Country field (`Country` / `البلد` / `Ülke`) across all locales and uses server-side multi-signal scoring with default International (`en`) fallback + operations review when signals are missing or tied. Purchased-coin debt after chargeback blocks all new spending (including gifted coins) until repaid and is surfaced in Admin → Users (list & user detail modal) as shown in [admin-debt-en.png](admin-debt-en.png); see [the decision & preflight log](registration-refund-preflight.md).
 
 The exact UI assertions live in `tests/e2e/regions.spec.ts`, including fixed expected translations, separate 70/30 balances, 12px gifted-first note, absence of ordinary-wallet outcome labels and visible raw region codes, internal option values, operations-specific copy, consent, RTL and actual successful approval. Run the capture command below to regenerate the screenshots using disposable test data.
 

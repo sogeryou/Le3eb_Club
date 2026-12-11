@@ -3,7 +3,7 @@ import { regions, type Region, type RegionAssetSnapshot, type RegionChangeReques
 import { RegionAssets, regionStatus, regionButtonClass, regionCall, regionFieldClass, useRegionCopy } from '../client/components/RegionChangePanel';
 
 type ReviewRequest = RegionChangeRequest & { liveAssets?: RegionAssetSnapshot; user?: { username: string } };
-type QueueUser = { id: string; username: string; region: Region | null; nationality: string | null; kind: string; decision?: { reason: string }; streak?: { candidate: Region | null } };
+type QueueUser = { id: string; username: string; region: Region | null; nationality: string | null; country?: string | null; kind: string; decision?: { reason: string }; streak?: { candidate: Region | null } };
 export function RegionManager({ token }: { token: string }) {
   const c = useRegionCopy(); const [filter, setFilter] = useState('');
   const [requests, setRequests] = useState<ReviewRequest[]>([]); const [queue, setQueue] = useState<QueueUser[]>([]);
@@ -54,8 +54,10 @@ function RequestReview({ row, busy, onReview }: { row: ReviewRequest; busy: bool
 }
 function PlacementReview({ row, busy, onReview }: { row: QueueUser; busy: boolean; onReview: (region: Region, reason: string) => void }) {
   const c = useRegionCopy(); const [region, setRegion] = useState<Region>('ar'); const [reason, setReason] = useState('');
-  return <article className="space-y-3 rounded-xl border border-white/15 p-4"><h3>{row.username} · {row.region ? c.names[row.region] : c.unplaced} · {row.nationality}</h3>
-    <p>{row.decision?.reason} {row.streak?.candidate ? c.names[row.streak.candidate] : ''}</p>
+  const originLabel = row.country ?? row.nationality ?? '';
+  const reasonLabel = row.decision?.reason === 'default-fallback-review' ? c.defaultFallback : row.decision?.reason;
+  return <article className="space-y-3 rounded-xl border border-white/15 p-4"><h3>{row.username} · {row.region ? c.names[row.region] : c.unplaced}{originLabel ? ` · ${originLabel}` : ''}</h3>
+    <p>{reasonLabel} {row.streak?.candidate ? c.names[row.streak.candidate] : ''}</p>
     <form className="space-y-3" onSubmit={e => { e.preventDefault(); onReview(region, reason); }}>
       {!row.region && <label>{c.target}<select className={regionFieldClass} value={region} onChange={e => setRegion(e.target.value as Region)}>{regions.map(r => <option key={r} value={r}>{c.names[r]}</option>)}</select></label>}
       <label>{c.reviewNote}<textarea required maxLength={500} className={regionFieldClass} value={reason} onChange={e => setReason(e.target.value)} /></label>

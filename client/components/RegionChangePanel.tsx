@@ -8,6 +8,9 @@ export const regionCopy = {
   en: { title: 'Community region', current: 'Current region', target: 'Target region', reason: 'Reason', submit: 'Request region change',
     names: { ar: 'Arabic region', tr: 'Turkish region', en: 'International region' },
     walletPurchased: 'Purchased coins', walletGifted: 'Gifted coins', giftedFirst: 'Gifted coins are spent first.',
+    purchasedDebt: 'Purchased coin debt',
+    debtBlocked: 'Spending is blocked until the negative purchased balance is repaid (including gifted coins).',
+    defaultFallback: 'Default region assigned · awaiting review',
     operationsNotice: 'After approval, purchased coins are kept and gifted coins are cleared. Unwithdrawn diamonds are cleared on approval only with the user’s explicit waiver; existing prerequisites still apply. Requests with unfinished orders cannot be approved.',
     reviewDiamonds: 'Unwithdrawn diamonds · cleared on approval with explicit waiver',
     purchased: 'Purchased coins · kept', gifted: 'Gifted coins · cleared', diamonds: 'Diamonds', orders: 'Unfinished orders',
@@ -21,6 +24,9 @@ export const regionCopy = {
   ar: { title: 'منطقة المجتمع', current: 'المنطقة الحالية', target: 'المنطقة المطلوبة', reason: 'السبب', submit: 'طلب تغيير المنطقة',
     names: { ar: 'المنطقة العربية', tr: 'المنطقة التركية', en: 'المنطقة الدولية' },
     walletPurchased: 'العملات المشتراة', walletGifted: 'عملات الهدايا', giftedFirst: 'تُستهلك عملات الهدايا أولًا.',
+    purchasedDebt: 'مديونية العملات المشتراة',
+    debtBlocked: 'يُمنع الإنفاق حتى سداد المديونية (بما في ذلك عملات الهدايا).',
+    defaultFallback: 'تم تعيين المنطقة الافتراضية · بانتظار المراجعة',
     operationsNotice: 'بعد الموافقة تُحفظ العملات المشتراة وتُحذف عملات الهدايا. يُصفّر الألماس غير المسحوب عند الموافقة فقط بعد تنازل المستخدم الصريح، مع بقاء الشروط المسبقة الحالية. لا يمكن الموافقة على تغيير المنطقة مع وجود طلبات غير مكتملة.',
     reviewDiamonds: 'ألماس غير مسحوب · يُصفّر عند الموافقة بعد التنازل الصريح',
     purchased: 'عملات مشتراة · تُحفظ', gifted: 'عملات هدية · تُحذف', diamonds: 'الألماس', orders: 'طلبات غير مكتملة',
@@ -34,6 +40,9 @@ export const regionCopy = {
   tr: { title: 'Topluluk bölgesi', current: 'Mevcut bölge', target: 'Hedef bölge', reason: 'Gerekçe', submit: 'Bölge değişikliği iste',
     names: { ar: 'Arapça bölgesi', tr: 'Türkçe bölgesi', en: 'Uluslararası bölge' },
     walletPurchased: 'Satın alınan altın', walletGifted: 'Hediye altın', giftedFirst: 'Önce hediye altınlar harcanır.',
+    purchasedDebt: 'Satın alınan altın borcu',
+    debtBlocked: 'Borç kapatılana kadar tüm harcamalar engellidir (hediye altınlar dahil).',
+    defaultFallback: 'Varsayılan bölge atandı · inceleme bekleniyor',
     operationsNotice: 'Onaydan sonra satın alınan altınlar korunur ve hediye altınlar silinir. Çekilmemiş elmaslar onayda yalnızca kullanıcının açık feragatiyle sıfırlanır; mevcut ön koşullar geçerlidir. Tamamlanmamış sipariş varsa istek onaylanamaz.',
     reviewDiamonds: 'Çekilmemiş elmas · onayda açık feragatle sıfırlanır',
     purchased: 'Satın alınan altın · korunur', gifted: 'Hediye altın · silinir', diamonds: 'Elmas', orders: 'Tamamlanmamış siparişler',
@@ -55,10 +64,14 @@ export async function regionCall<T>(token: string, path: string, body?: object):
 }
 export function RegionAssets({ assets, operations = false }: { assets: RegionAssetSnapshot; operations?: boolean }) {
   const c = useRegionCopy();
-  return <dl className="grid grid-cols-2 gap-3 text-sm">
-    {[[c.purchased, assets.purchasedCoins], [c.gifted, assets.giftedCoins], [operations ? c.reviewDiamonds : c.diamonds, assets.diamonds], [c.orders, assets.activeOrders.length]]
-      .map(([label, value]) => <div className="rounded-xl bg-white/5 p-3" key={label}><dt className="text-gray-300">{label}</dt><dd className="mt-1 text-xl font-bold">{value}</dd></div>)}
-  </dl>;
+  const hasDebt = assets.purchasedCoins < 0;
+  return <div className="space-y-2">
+    <dl className="grid grid-cols-2 gap-3 text-sm">
+      {[[c.purchased, assets.purchasedCoins, hasDebt], [c.gifted, assets.giftedCoins, false], [operations ? c.reviewDiamonds : c.diamonds, assets.diamonds, false], [c.orders, assets.activeOrders.length, false]]
+        .map(([label, value, danger]) => <div className={`rounded-xl p-3 ${danger ? 'border border-rose-400/40 bg-rose-500/15' : 'bg-white/5'}`} key={String(label)}><dt className={danger ? 'text-rose-200' : 'text-gray-300'}>{label}</dt><dd className={`mt-1 text-xl font-bold ${danger ? 'text-rose-200' : ''}`}>{value}</dd></div>)}
+    </dl>
+    {hasDebt && <p className="rounded-xl border border-rose-400/40 bg-rose-500/15 px-3 py-2 text-xs text-rose-200">{c.purchasedDebt}: {-assets.purchasedCoins} · {c.debtBlocked}</p>}
+  </div>;
 }
 export const regionFieldClass = 'block w-full rounded-xl border border-white/20 bg-[#1a0b2e] p-3 text-white';
 export const regionButtonClass = 'min-h-11 rounded-xl bg-purple-600 px-4 py-2 font-bold disabled:opacity-40';

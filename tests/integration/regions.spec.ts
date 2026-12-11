@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { seedLocal, LOCAL_SEED_PASSWORD } from '../../scripts/seed-local.js';
+import { hashPassword } from '../../backend/auth/password.js';
 import { isolatedApp } from '../helpers/isolatedApp.js';
 
 describe.sequential('regions: isolated server contract and asset transactions', () => {
@@ -33,24 +34,73 @@ describe.sequential('regions: isolated server contract and asset transactions', 
     state.moderationReports = [{ id: 'tr-report', reporterUserId: 'local_buyer_2', targetType: 'USER', targetId: 'local_player_fc', reason: 'Fixture', status: 'PENDING', createdAt: 1 }];
     state.tickets = [{ id: 'tr-ticket', userId: 'local_buyer_2', subject: 'Fixture', body: 'Fixture only', status: 'OPEN', createdAt: 1, responses: [] }];
     state.homeBanners = ['ar', 'tr'].map((region, i) => ({ id: 'region-banner-' + i, region, title: region, order: i, target: { type: 'none' }, startsAt: null, endsAt: null, published: true, revision: 1, imageKey: randomUUID(), mime: 'image/png' }));
+    // Seed one legacy unplaced account to verify unplaced isolation and one-time operations placement.
+    state.users.push({ id: 'legacy_unplaced', username: 'Legacy unplaced', email: 'unknown@local.le3eb.invalid', passwordHash: await hashPassword(LOCAL_SEED_PASSWORD), role: 'USER', createdAt: 1, accountStatus: 'ACTIVE', gender: 'U', followCount: 0, lastLoginAt: 1 });
+    state.wallets.legacy_unplaced = { userId: 'legacy_unplaced', balance: 0, lastUpdated: 1 };
     writeFileSync(fixture, JSON.stringify(state));
     app = await isolatedApp({ seeded: false, restoreFrom: fixture });
-    [ar, tr, admin, content] = await Promise.all(['buyer1', 'buyer2', 'admin', 'content-admin'].map(login));
-    await call('POST', '/api/auth/register', undefined, { email: 'unknown@local.le3eb.invalid', username: 'Unknown fixture', password: LOCAL_SEED_PASSWORD });
-    unknown = await login('unknown');
+    [ar, tr, admin, content, unknown] = await Promise.all(['buyer1', 'buyer2', 'admin', 'content-admin', 'unknown'].map(login));
   }, 30000);
   afterAll(async () => { if (app) await app.stop(); if (temporary) rmSync(temporary, { recursive: true, force: true }); });
 
-  it('separates nationality from residence and ignores forged location and region claims', async () => {
-    const body = { email: 'diaspora@local.le3eb.invalid', username: 'Diaspora', password: LOCAL_SEED_PASSWORD, nationality: 'SY', country: 'TR', region: 'tr',
+  it('places accounts via single country field, multi-signal fallback, and default region + review without blocking registration', async () => {
+    const readCode = async (email: string) => {
+      let code = '';
+      await expect.poll(() => {
+        try {
+          const entry = readFileSync(path.join(app.root, 'logs/dev.log'), 'utf8').split('\n').find(line => line.includes('auth_email_code') && line.includes(email));
+          code = entry ? JSON.parse(entry).code : '';
+        } catch { /* wait for log flush */ }
+        return code;
+      }).toMatch(/^\d{6}$/);
+      return code;
+    };
+
+    // 1) Explicit country wins over residence proxies; forged signals rejected.
+    const body = { email: 'diaspora@local.le3eb.invalid', username: 'Diaspora', password: LOCAL_SEED_PASSWORD, country: 'SY', region: 'tr',
       regionSignals: { platform: 'android', systemLanguage: 'tr', storeCountry: 'TR', simCountry: 'TR', timezone: 'Europe/Istanbul' } };
     expect((await call('POST', '/api/auth/register', undefined, body)).status).toBe(201);
-    const token = await login('diaspora'); const info = await call('GET', '/api/regions/me', token);
-    expect(info.body.region).toBe('ar');
+    const token = await login('diaspora');
+    expect((await call('GET', '/api/regions/me', token)).body.region).toBe('ar');
     expect((await call('POST', '/api/auth/login', undefined, { email: body.email, password: LOCAL_SEED_PASSWORD, regionSignals: { platform: 'web', ipCountry: 'TR' } })).status).toBe(422);
     expect((await call('POST', '/api/auth/login', undefined, { email: body.email, password: LOCAL_SEED_PASSWORD, regionSignals: { platform: 'ios', simCountry: 'TR' } })).status).toBe(422);
     const stored = app.state().users.find((u: { email: string }) => u.email === body.email);
-    expect(stored.country).toBeUndefined(); expect(stored.regionDecision.signals).not.toHaveProperty('ip');
+    expect(stored.country).toBe('SY'); expect(stored.regionDecision.signals).not.toHaveProperty('ip');
+
+    // 2) Welcome completion with country='ZZ' + Turkish systemLanguage -> multi-signal places in 'tr'.
+    const trEmail = 'zz-signal-tr@local.le3eb.invalid';
+    await call('POST', '/api/auth/email-code/send', undefined, { email: trEmail });
+    const trProof = await call('POST', '/api/auth/welcome/email', undefined, { email: trEmail, code: await readCode(trEmail) });
+    expect(trProof.status).toBe(200);
+    const trDone = await call('POST', '/api/auth/welcome/complete', trProof.body.ticket, {
+      username: 'SignalTR', gender: 'M', genderConfirmed: true, useDefaultAvatar: true, country: 'ZZ', birthDate: '2000-01-01',
+      regionSignals: { platform: 'web', systemLanguage: 'tr-TR', timezone: 'Europe/Istanbul' },
+    });
+    expect(trDone.status).toBe(201);
+    expect((await call('GET', '/api/regions/me', trDone.body.token)).body.region).toBe('tr');
+
+    // 3) Welcome completion with country='ZZ' + neutral signals -> NEVER blocks registration; assigns default 'en' + queues ops review.
+    const fallbackEmail = 'zz-default-fallback@local.le3eb.invalid';
+    await call('POST', '/api/auth/email-code/send', undefined, { email: fallbackEmail });
+    const fbProof = await call('POST', '/api/auth/welcome/email', undefined, { email: fallbackEmail, code: await readCode(fallbackEmail) });
+    expect(fbProof.status).toBe(200);
+    const fbDone = await call('POST', '/api/auth/welcome/complete', fbProof.body.ticket, {
+      username: 'FallbackUser', gender: 'F', genderConfirmed: true, useDefaultAvatar: true, country: 'ZZ', birthDate: '2000-01-01',
+      regionSignals: { platform: 'web', systemLanguage: 'en-US', timezone: 'UTC' },
+    });
+    expect(fbDone.status).toBe(201);
+    expect((await call('GET', '/api/regions/me', fbDone.body.token)).body.region).toBe('en');
+    const fbStored = app.state().users.find((u: { email: string }) => u.email === fallbackEmail);
+    expect(fbStored).toMatchObject({ country: 'ZZ', region: 'en', regionReviewRequired: true });
+    expect(fbStored.regionDecision.reason).toBe('default-fallback-review');
+
+    // 4) Email-code login (non-prod new account) ALSO places immediately with default fallback + review.
+    const codeEmail = 'email-code-new@local.le3eb.invalid';
+    await call('POST', '/api/auth/email-code/send', undefined, { email: codeEmail });
+    const codeDone = await call('POST', '/api/auth/email-code/login', undefined, { email: codeEmail, code: await readCode(codeEmail), username: 'CodeNewUser' });
+    expect(codeDone.status).toBe(200);
+    expect((await call('GET', '/api/regions/me', codeDone.body.token)).body.region).toBe('en');
+    expect(app.state().users.find((u: { email: string }) => u.email === codeEmail)).toMatchObject({ region: 'en', regionReviewRequired: true });
   });
   it('filters companion lists, rankings, games, details, query overrides and unknown accounts', async () => {
     for (const [token, id] of [[ar, 'local_cp_pubg'], [tr, 'local_cp_fc']] as const) {
@@ -141,4 +191,70 @@ describe.sequential('regions: isolated server contract and asset transactions', 
     expect(ledger).toHaveLength(2); expect(ledger.map((t: { amount: number }) => t.amount).sort((a: number, b: number) => a - b)).toEqual([-30, -20]);
     await app.restart(); expect((await call('GET', '/api/regions/me', ar)).body.region).toBe('tr');
   }, 20000);
+
+  it('preserves chargeback purchased debt, blocks all new spending including gifts, surfaces debt in admin APIs, and unlocks after repayment', async () => {
+    const email = 'debt-buyer@local.le3eb.invalid';
+    expect((await call('POST', '/api/auth/register', undefined, { email, username: 'Debt Buyer', password: LOCAL_SEED_PASSWORD, country: 'TR' })).status).toBe(201);
+    const debtToken = await login('debt-buyer');
+    const debtUser = app.state().users.find((u: { email: string }) => u.email === email);
+
+    // Recharge via sandbox -> purchased coins added.
+    const policy = (await call('GET', '/api/money/policy')).body;
+    const packages = (await call('GET', '/api/recharge/packages')).body;
+    const pkg = packages[0];
+    const recharge = await call('POST', '/api/recharge/create', debtToken, { packageId: pkg.id, paymentMethod: 'GOOGLE_PAY', policyId: policy.policyId });
+    expect(recharge.status).toBe(200);
+    const txId = 'cb_tx_' + randomUUID();
+    const verified = await call('POST', '/api/recharge/verify', debtToken, { orderId: recharge.body.id, transactionId: txId, status: 'SUCCESS', receipt: 'sandbox-ok' });
+    expect(verified.status).toBe(200);
+    const rechargedCoins = verified.body.coins as number;
+
+    // Spend part of the purchased coins by placing an order, then grant gifted coins so total > 0 after chargeback.
+    const preOrder = await call('POST', '/api/orders', debtToken, { companionId: 'local_cp_fc', quantity: 2, requestId: 'debt-pre-spend-1' });
+    expect(preOrder.status).toBe(201);
+    expect((await call('POST', '/api/admin/operations/users/' + debtUser.id + '/wallet-adjust', admin, {
+      coinDelta: 30, diamondDelta: 0, coinBucket: 'GIFTED', reason: 'Gift fixture for chargeback debt test',
+    })).status).toBe(200);
+
+    // Chargeback the original purchase -> purchased goes negative (-14), gifted stays 30, total is +16.
+    const chargeback = await call('POST', '/api/recharge/chargeback', admin, { transactionId: txId });
+    expect(chargeback.status).toBe(200);
+    const expectedDebt = preOrder.body.totalPrice as number;
+    expect(chargeback.body).toMatchObject({
+      status: 'REFUNDED',
+      purchasedBalance: -expectedDebt,
+      giftedBalance: 30,
+      purchasedDebt: expectedDebt,
+      currentBalance: 30 - expectedDebt,
+    });
+
+    // Wallet balance API exposes debt and spending block; refund ledger & risk event are preserved.
+    const bal = await call('GET', '/api/wallet/balance', debtToken);
+    expect(bal.body).toMatchObject({ purchasedBalance: -expectedDebt, giftedBalance: 30, purchasedDebt: expectedDebt, spendingBlockedByDebt: true });
+    expect(app.state().walletTransactions.some((t: { userId: string; type: string; amount: number }) => t.userId === debtUser.id && t.type === 'REFUND' && t.amount === -rechargedCoins)).toBe(true);
+    expect(app.state().riskEvents.some((e: { type: string; relatedEntityId: string }) => e.type === 'NEGATIVE_BALANCE' && e.relatedEntityId === recharge.body.id)).toBe(true);
+
+    // New spending is blocked even though giftedCoins (30) easily covers the 7-coin order!
+    const blockedOrder = await call('POST', '/api/orders', debtToken, { companionId: 'local_cp_fc', quantity: 1, requestId: 'debt-blocked-order' });
+    expect(blockedOrder.status).toBe(409);
+    expect(blockedOrder.body.error.code).toBe('WALLET_PURCHASED_DEBT_BLOCKED');
+
+    // Admin APIs (user list, user detail, finance reconciliation) all expose the debt.
+    const adminList = await call('GET', '/api/admin/operations/users?q=' + encodeURIComponent(email), admin);
+    expect(adminList.body.items[0]).toMatchObject({ purchasedCoins: -expectedDebt, giftedCoins: 30, purchasedDebt: expectedDebt });
+    const adminDetail = await call('GET', '/api/admin/operations/users/' + debtUser.id, admin);
+    expect(adminDetail.body.wallet).toMatchObject({ purchasedBalance: -expectedDebt, giftedBalance: 30, purchasedDebt: expectedDebt });
+    const recon = await call('GET', '/api/admin/finance/reconciliation', admin);
+    expect(recon.body.summary.purchasedDebtUsers).toBeGreaterThanOrEqual(1);
+    expect(recon.body.summary.totalPurchasedDebtCoins).toBeGreaterThanOrEqual(expectedDebt);
+
+    // Repay debt via genuine purchased recharge -> history remains intact and spending unlocks (gifted coins spent first).
+    const repayOrder = await call('POST', '/api/recharge/create', debtToken, { packageId: pkg.id, paymentMethod: 'GOOGLE_PAY', policyId: policy.policyId });
+    expect((await call('POST', '/api/recharge/verify', debtToken, { orderId: repayOrder.body.id, transactionId: 'repay_' + randomUUID(), status: 'SUCCESS', receipt: 'sandbox-ok' })).status).toBe(200);
+    expect((await call('GET', '/api/wallet/balance', debtToken)).body).toMatchObject({ purchasedDebt: 0, spendingBlockedByDebt: false });
+    expect(app.state().walletTransactions.some((t: { userId: string; type: string; amount: number }) => t.userId === debtUser.id && t.type === 'REFUND' && t.amount === -rechargedCoins)).toBe(true);
+    const unlockedOrder = await call('POST', '/api/orders', debtToken, { companionId: 'local_cp_fc', quantity: 1, requestId: 'debt-unlocked-order' });
+    expect(unlockedOrder.status).toBe(201);
+    expect(unlockedOrder.body.coinSplit).toEqual({ purchased: 0, gifted: 7 });
+  });
 });

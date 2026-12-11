@@ -1,7 +1,8 @@
-import { CountrySchema, RegionSignalsSchema, RegionSchema } from "./regions.js";
+import { CountrySchema, RegistrationCountrySchema, RegionSignalsSchema, RegionSchema } from "./regions.js";
 import { z } from 'zod';
 
 export const RegisterBodySchema = z.object({
+  country: RegistrationCountrySchema.optional(),
   nationality: CountrySchema.optional(),
   username: z.string().min(2).max(32),
   email: z.string().email(),
@@ -30,6 +31,8 @@ export const EmailCodeLoginBodySchema = z.object({
   email: z.string().trim().email(),
   code: z.string().regex(/^\d{6}$/),
   username: z.string().min(2).max(32).optional(),
+  country: RegistrationCountrySchema.optional(),
+  nationality: CountrySchema.optional(),
   deviceId: z.string().max(128).optional(),
   regionSignals: RegionSignalsSchema.optional(),
 });

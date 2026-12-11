@@ -131,7 +131,7 @@ export function WelcomeAuth() {
       }
     }
     enterFromWelcome(await businessApi.completeWelcomeRegistration(
-      pending.ticket, { username, gender, nationality: country, birthDate }, !photo, deviceId || undefined,
+      pending.ticket, { username, gender, country, birthDate }, !photo, deviceId || undefined,
     ));
   };
   const choosePhoto = (file?: File) => {
@@ -258,7 +258,7 @@ export function WelcomeAuth() {
             </label>
             <label>{copy.region} <span className="wa-required">*</span>
               <span className="wa-select-wrap">
-                <select value={country} onChange={event => setCountry(event.target.value)} autoComplete="off" required>
+                <select value={country} onChange={event => setCountry(event.target.value)} autoComplete="country" required>
                   <option value="">{copy.select}</option>
                   {countries.map(item => <option value={item} key={item}>{countryNames.of(item)}</option>)}
                   <option value="ZZ">{copy.otherRegion}</option>

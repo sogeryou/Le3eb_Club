@@ -8,7 +8,7 @@ type Change = { collection: Collection; key: string; before: unknown; after: unk
 export type RegionMigrationManifest = { version: 1; sourceVersion: number; targetVersion: 13; sourceHash: string; changes: Change[] };
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
-/** Pure offline migration. Never treats residence alone as nationality. Unknown coin provenance stays purchased. */
+/** Pure offline migration. Places test accounts by their registration country (no IP guessing). Unknown coin provenance stays purchased. */
 export function migrateRegions(source: PersistedState): { state: PersistedState; manifest: RegionMigrationManifest } {
   if (![11, 12, 13].includes(source.schemaVersion)) throw new Error('MIGRATION_VERSION');
   validateRegionMigrationSource(source);
@@ -26,9 +26,9 @@ export function migrateRegions(source: PersistedState): { state: PersistedState;
     if (user.region || user.regionDecision?.source === 'migration') return user;
     const country = countryRegion(user.nationality ?? user.country);
     const language = languageRegion(user.systemLanguage) ?? (user.systemLanguage?.split('-')[0] === 'en' ? 'en' : null);
-    const region = user.nationality ? country : country && language === country ? country : null;
+    const region = country;
     const next = { ...user, ...(region ? { region } : {}), regionReviewRequired: !region, regionRevision: (user.regionRevision ?? 0) + 1,
-      regionDecision: { region, reason: user.nationality ? 'explicit-nationality' : region ? 'legacy-country-language-agree' : 'legacy-residence-ambiguous',
+      regionDecision: { region, reason: user.nationality ? 'explicit-nationality' : region ? 'registration-country' : 'missing-registration-country',
         conflict: Boolean(country && language && country !== language), scores: { ar: 0, tr: 0, en: 0 }, policyVersion: regionPolicy.version, source: 'migration' as const } };
     record('users', user.id, user, next); return next;
   });

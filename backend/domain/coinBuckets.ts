@@ -19,6 +19,15 @@ export function coinSplit(wallet: Pick<Wallet, 'balance' | 'giftedBalance'> | un
   return { purchased: balance - gifted, gifted };
 }
 
+/** Positive amount owed in the purchased coin bucket after chargebacks (0 when purchased >= 0). */
+export function purchasedDebt(split: CoinSplit): number {
+  return split.purchased < 0 ? -split.purchased : 0;
+}
+
+export function hasPurchasedDebt(wallet: Pick<Wallet, 'balance' | 'giftedBalance'> | undefined): boolean {
+  return coinSplit(wallet).purchased < 0;
+}
+
 export function walletFrom(userId: string, split: CoinSplit, now: number, previous?: Wallet): Wallet {
   const next: Wallet = { ...(previous ?? {}), userId, balance: split.purchased + split.gifted, lastUpdated: now };
   if (split.gifted > 0) next.giftedBalance = split.gifted;

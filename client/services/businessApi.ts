@@ -23,7 +23,7 @@ export interface AuthSession {
 export type WelcomeResult =
   | { kind: 'session'; session: AuthSession }
   | { kind: 'profile' | 'confirm-google'; ticket: string; email: string };
-export type RegistrationProfile = { username: string; gender: 'M' | 'F'; nationality: string; birthDate: string };
+export type RegistrationProfile = { username: string; gender: 'M' | 'F'; country: string; birthDate: string };
 
 export interface CompanionProfile {
   id: string;

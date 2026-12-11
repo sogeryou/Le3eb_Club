@@ -2,13 +2,21 @@ import { expect, it } from 'vitest';
 import { defaultState } from '../../backend/state/jsonState.js';
 import { migrateRegions, rollbackRegions } from '../../backend/domain/regionMigration.js';
 
-it('places only agreeing country/language and keeps ambiguous residence in review', () => {
+it('places test accounts directly by registration country and queues missing-country accounts for review', () => {
   const source = defaultState();
-  source.users = ['SY', 'TR', 'DE'].map((country, i) => ({ id: String(i), username: 'Test', email: i + '@example.invalid', passwordHash: '', role: 'USER', createdAt: 1, country, systemLanguage: ['ar', 'ar', 'en'][i] }));
+  source.users = [
+    { id: '0', username: 'Syria', email: '0@example.invalid', passwordHash: '', role: 'USER', createdAt: 1, country: 'SY', systemLanguage: 'tr' },
+    { id: '1', username: 'Turkey', email: '1@example.invalid', passwordHash: '', role: 'USER', createdAt: 1, country: 'TR' },
+    { id: '2', username: 'Germany', email: '2@example.invalid', passwordHash: '', role: 'USER', createdAt: 1, country: 'DE', systemLanguage: 'en' },
+    { id: '3', username: 'Unspecified', email: '3@example.invalid', passwordHash: '', role: 'USER', createdAt: 1, country: 'ZZ' },
+  ];
   source.wallets['0'] = { userId: '0', balance: 42, lastUpdated: 1 };
   const { state, manifest } = migrateRegions(source);
-  expect(state.users.map(u => u.region)).toEqual(['ar', undefined, 'en']);
-  expect(state.users[1].regionReviewRequired).toBe(true);
+  expect(state.users.map(u => u.region)).toEqual(['ar', 'tr', 'en', undefined]);
+  expect(state.users[0].regionReviewRequired).toBe(false);
+  expect(state.users[1].regionDecision?.reason).toBe('registration-country');
+  expect(state.users[3].regionReviewRequired).toBe(true);
+  expect(state.users[3].regionDecision?.reason).toBe('missing-registration-country');
   expect(state.wallets['0'].giftedBalance ?? 0).toBe(0);
   expect(source.users[0].region).toBeUndefined();
   expect(rollbackRegions(state, manifest)).toEqual(source);

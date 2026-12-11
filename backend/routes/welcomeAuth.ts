@@ -9,8 +9,8 @@ import { storeRegistrationAvatar } from './uploads.js';
 import { isDeviceBanned } from './ops.js';
 import { DEFAULT_REGISTRATION_AVATAR, REGISTRATION_AVATAR_LIMIT, isAdultBirthDate, isValidNickname, normalizeNickname } from '../../shared/registration.js';
 import type { AppContext } from '../app/context.js';
-import { CountrySchema, RegionSignalsSchema } from '../../shared/regions.js';
-import { ipSignal, observeAtLogin, parseClientSignals, placeAtRegistration, placementSignals } from '../domain/regions.js';
+import { CountrySchema, RegistrationCountrySchema, RegionSignalsSchema } from '../../shared/regions.js';
+import { ipSignal, observeAtLogin, parseClientSignals, placeAtRegistration, placementSignals, registrationOriginCountry } from '../domain/regions.js';
 
 type User = AppContext['users'][number];
 type Proof = { id: string; email: string; subject?: string; userId?: string; kind?: 'profile' | 'confirm-google' };
@@ -24,13 +24,13 @@ const profile = z.object({
   gender: z.enum(['M', 'F']),
   genderConfirmed: z.literal(true),
   useDefaultAvatar: z.boolean(),
-  /** "Where are you from" — nationality, not residence. `country` is the pre-region name, still accepted from older clients. */
+  /** Single registration country field (`ZZ` = unspecified); `nationality` also accepted as an explicit alias. */
+  country: RegistrationCountrySchema.optional(),
   nationality: CountrySchema.optional(),
-  country: CountrySchema.optional(),
   regionSignals: RegionSignalsSchema.optional(),
   birthDate: z.string().refine(date => isAdultBirthDate(date)),
   deviceId: device,
-}).refine(row => row.nationality || row.country);
+}).refine(row => Boolean(row.country || row.nationality));
 
 export function registerWelcomeAuth(app: express.Application, ctx: AppContext, issueSession: (user: User) => Promise<unknown>) {
   const findEmail = (email: string) => ctx.users.find(user => normalizeAuthEmail(user.email) === email);
@@ -138,19 +138,21 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
     const avatarUrl = parsed.data.useDefaultAvatar ? DEFAULT_REGISTRATION_AVATAR
       : await cache().get(proofKey(ticket) + ':avatar');
     if (!avatarUrl) return bad(res, 422, 'AUTH_AVATAR_REQUIRED');
-    if (!(await cache().del(proofKey(ticket)))) return bad(res, 401, 'AUTH_PROOF_EXPIRED');
-    if (findEmail(proof.email) || (proof.subject && findGoogle(proof.subject))) return bad(res, 409, 'AUTH_ACCOUNT_CHANGED');
-    const now = Date.now();
     const { username, birthDate, gender, deviceId } = parsed.data;
-    const nationality = parsed.data.nationality;
     if (!username) return bad(res, 422, 'AUTH_PROFILE_INVALID');
+    if (findEmail(proof.email) || (proof.subject && findGoogle(proof.subject))) return bad(res, 409, 'AUTH_ACCOUNT_CHANGED');
+    if (!(await cache().del(proofKey(ticket)))) return bad(res, 401, 'AUTH_PROOF_EXPIRED');
+    const now = Date.now();
+    const originCountry = registrationOriginCountry(parsed.data);
     const client = parseClientSignals(parsed.data.regionSignals);
-    // Region is decided here once and locked; residence `country` stays unset until the user edits their profile.
+    // Region is decided once via server-side multi-signal scoring (with default-region fallback + review queue).
     const user: User = placeAtRegistration({
-      nationality, country: parsed.data.country, birthDate, gender, deviceId, username, id: proof.id, email: proof.email, avatarUrl, role: 'USER', passwordHash: '',
+      ...(parsed.data.nationality ? { nationality: parsed.data.nationality } : {}),
+      country: parsed.data.country ?? parsed.data.nationality,
+      birthDate, gender, deviceId, username, id: proof.id, email: proof.email, avatarUrl, role: 'USER', passwordHash: '',
       googleSubject: proof.subject, createdAt: now, emailVerifiedAt: now, lastLoginAt: now,
       accountStatus: 'ACTIVE', followCount: 0,
-    } as User, placementSignals({ nationality, client, ip: ipSignal(h => req.get(h), req.socket.remoteAddress) }), client?.platform, now);
+    } as User, placementSignals({ nationality: originCountry, client, ip: ipSignal(h => req.get(h), req.socket.remoteAddress) }), client?.platform, now);
     ctx.users.push(user);
     ctx.wallets[user.id] = { userId: user.id, balance: 0, lastUpdated: now };
     try {

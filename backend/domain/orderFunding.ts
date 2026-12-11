@@ -96,7 +96,9 @@ export function createOrderFunding(ctx: FundingContext) {
   }
 
   function reserve(order: OrderEntity, coupon?: CouponGrant) {
-    const split = debitSplit(coinSplit(ctx.wallets[order.userId]), order.totalPrice);
+    const current = coinSplit(ctx.wallets[order.userId]);
+    if (current.purchased < 0) throw new Error('WALLET_PURCHASED_DEBT_BLOCKED');
+    const split = debitSplit(current, order.totalPrice);
     return commit({ ...order, fundingStatus: 'HELD', coinSplit: split, acceptBy: order.createdAt + ACCEPT_ORDER_WINDOW_MS },
       { purchased: -split.purchased, gifted: -split.gifted },
       { type: 'ORDER_HOLD', amount: -order.totalPrice, gifted: -split.gifted }, undefined, coupon);

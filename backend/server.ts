@@ -1,4 +1,5 @@
 import { applyDelta, coinSplit, debitSplit, walletFrom, type CoinBucket } from './domain/coinBuckets.js';
+import { countryRegion } from './domain/regions.js';
 import { createSocialState } from './domain/social.js';
 import { registerRelationshipRoutes } from './routes/relationships.js';
 import express from 'express';
@@ -241,7 +242,7 @@ async function startServer() {
     users.push({
       id: 'user_1',
       username: 'demo_user',
-      nationality: 'SA', region: 'ar',
+      country: 'SA', region: countryRegion('SA') ?? 'ar',
       email: 'demo@le3eb.club',
       passwordHash: hashPassword('demo123'),
       role: 'USER',
@@ -341,7 +342,7 @@ async function startServer() {
   const adjustCoinsDelta = (userId: string, delta: number, referenceId: string, description: string, bucket: CoinBucket = 'GIFTED') => {
     const before = getWallet(userId);
     const split = coinSplit(before);
-    if (before.balance + delta < 0) return { ok: false as const, error: '金币余额不足' };
+    if (delta < 0 && before.balance + delta < 0) return { ok: false as const, error: '金币余额不足' };
     const change = delta >= 0
       ? (bucket === 'GIFTED' ? { purchased: 0, gifted: delta } : { purchased: delta, gifted: 0 })
       : (() => { const take = debitSplit(split, -delta); return { purchased: -take.purchased, gifted: -take.gifted }; })();

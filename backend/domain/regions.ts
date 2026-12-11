@@ -1,12 +1,12 @@
 import { CountrySchema, RegionSignalsSchema, type Region, type RegionDecision, type RegionSignals, type RegionStreak } from '../../shared/regions.js';
 
 export type RegionPolicy = {
-  version: string; countries: Record<string, Region>; territories: Record<string, Region>;
+  version: string; defaultRegion: Region; countries: Record<string, Region>; territories: Record<string, Region>;
   weights: { nationality: number; language: number; phone: number; sim: number; store: number; ip: number };
   reviewDays: number; maxGapHours: number; timezoneRegions: Record<string, Region>;
 };
 export const defaultRegionPolicy: RegionPolicy = {
-  version: '1', countries: Object.fromEntries([...'AE BH KW OM QA SA DZ EG IQ JO LB LY MA MR PS SD SO SY TN YE DJ KM'.split(' ').map(code => [code, 'ar'] as [string, Region]), ['TR', 'tr'] as [string, Region]]),
+  version: '1', defaultRegion: 'en', countries: Object.fromEntries([...'AE BH KW OM QA SA DZ EG IQ JO LB LY MA MR PS SD SO SY TN YE DJ KM'.split(' ').map(code => [code, 'ar'] as [string, Region]), ['TR', 'tr'] as [string, Region]]),
   territories: {}, weights: { nationality: 30, language: 25, phone: 20, sim: 10, store: 10, ip: 5 },
   reviewDays: 30, maxGapHours: 36, timezoneRegions: {},
 };
@@ -15,7 +15,7 @@ export function loadRegionPolicy(): RegionPolicy {
   const raw = JSON.parse(process.env.REGION_POLICY_JSON) as Partial<RegionPolicy>;
   const policy = { ...defaultRegionPolicy, ...raw, countries: { ...defaultRegionPolicy.countries, ...raw.countries },
     weights: { ...defaultRegionPolicy.weights, ...raw.weights } };
-  if (!policy.version || Object.values(policy.weights).some(w => !Number.isFinite(w) || w <= 0) ||
+  if (!policy.version || !['ar', 'tr', 'en'].includes(policy.defaultRegion) || Object.values(policy.weights).some(w => !Number.isFinite(w) || w <= 0) ||
     !Number.isFinite(policy.reviewDays) || policy.reviewDays < 1 || !Number.isFinite(policy.maxGapHours) || policy.maxGapHours < 1 ||
     [...Object.values(policy.countries), ...Object.values(policy.territories), ...Object.values(policy.timezoneRegions)].some(r => !['ar', 'tr', 'en'].includes(r))) throw new Error('Invalid region policy');
   return policy;
@@ -126,16 +126,32 @@ export function parseClientSignals(raw: unknown): RegionSignals | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
+/** Single registration country field (`ZZ` = unspecified other country -> rely on other signals / default fallback). */
+export function registrationOriginCountry(input: { country?: string; nationality?: string }): string | undefined {
+  if (input.nationality && CountrySchema.safeParse(input.nationality).success) return input.nationality;
+  if (input.country && input.country !== 'ZZ' && CountrySchema.safeParse(input.country).success) return input.country;
+  return undefined;
+}
+
 type PlaceableUser = { region?: Region; regionDecision?: RegionDecision; regionReviewRequired?: boolean; regionStreak?: RegionStreak; systemLanguage?: string };
 
-/** Registration: decide once and lock. Ties or no evidence go to the operations review queue unplaced. */
+/** Registration: decide once and lock. Ties or no evidence fall back to the default region and queue operations review. */
 export function placeAtRegistration<T extends PlaceableUser>(user: T, signals: PlacementSignals, platform: string | undefined, now: number, policy = regionPolicy): T {
   const decision = classifyRegion(signals, policy);
+  const usedDefault = !decision.region;
+  const assignedRegion = decision.region ?? policy.defaultRegion;
   return {
     ...user,
-    ...(decision.region ? { region: decision.region } : {}),
-    regionDecision: { ...decision, signals: snapshotOf(signals, platform), decidedAt: now, source: 'registration' },
-    regionReviewRequired: !decision.region || decision.conflict,
+    region: assignedRegion,
+    regionDecision: {
+      ...decision,
+      region: assignedRegion,
+      reason: usedDefault ? 'default-fallback-review' : decision.reason,
+      signals: snapshotOf(signals, platform),
+      decidedAt: now,
+      source: 'registration',
+    },
+    regionReviewRequired: usedDefault || decision.conflict,
     ...(signals.systemLanguage ? { systemLanguage: signals.systemLanguage } : {}),
   };
 }

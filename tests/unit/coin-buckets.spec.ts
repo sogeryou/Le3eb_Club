@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { coinSplit, debitSplit, applyDelta } from '../../backend/domain/coinBuckets.js';
+import { coinSplit, debitSplit, applyDelta, purchasedDebt, hasPurchasedDebt } from '../../backend/domain/coinBuckets.js';
 import { defaultState, migrateState } from '../../backend/state/jsonState.js';
 
 it('spends gifts first, preserves purchases, and refunds the original split', () => {
@@ -17,5 +17,11 @@ it('treats every unknown old balance as purchased, including ambiguous historica
   expect(coinSplit(migrateState(old).wallets.u)).toEqual({ purchased: 100, gifted: 0 });
 });
 it('preserves purchase debt after a chargeback instead of silently converting gifts into purchases', () => {
-  expect(coinSplit({ balance: 10, giftedBalance: 30 })).toEqual({ purchased: -20, gifted: 30 });
+  const wallet = { balance: 10, giftedBalance: 30 };
+  const split = coinSplit(wallet);
+  expect(split).toEqual({ purchased: -20, gifted: 30 });
+  expect(purchasedDebt(split)).toBe(20);
+  expect(hasPurchasedDebt(wallet)).toBe(true);
+  expect(purchasedDebt({ purchased: 0, gifted: 30 })).toBe(0);
+  expect(hasPurchasedDebt({ balance: 30, giftedBalance: 30 })).toBe(false);
 });

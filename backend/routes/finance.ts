@@ -1,5 +1,5 @@
 import { frozenCoinsFor } from '../domain/orderFunding.js';
-import { coinSplit, walletFrom } from '../domain/coinBuckets.js';
+import { coinSplit, purchasedDebt, walletFrom } from '../domain/coinBuckets.js';
 import type express from 'express';
 import type { RechargeOrder } from '../../shared/types.js';
 import type { AppContext } from '../app/context.js';
@@ -165,8 +165,15 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
   app.get('/api/wallet/balance', authMiddleware, (req, res) => {
     const userId = (req as any).authUserId as string;
     const wallet = getWallet(userId);
-    const { purchased, gifted } = coinSplit(wallet);
-    res.json({ ...wallet, purchasedBalance: purchased, giftedBalance: gifted, frozenCoins: frozenCoinsFor(ctx.orders, userId) });
+    const split = coinSplit(wallet);
+    res.json({
+      ...wallet,
+      purchasedBalance: split.purchased,
+      giftedBalance: split.gifted,
+      purchasedDebt: purchasedDebt(split),
+      spendingBlockedByDebt: split.purchased < 0,
+      frozenCoins: frozenCoinsFor(ctx.orders, userId),
+    });
   });
 
   app.get('/api/wallet/transactions', authMiddleware, (req, res) => {
@@ -258,32 +265,59 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
       return sendError(res, 404, 'RECHARGE_SUCCESS_ORDER_NOT_FOUND', 'Successful order with this transaction ID not found');
     }
 
-    order.status = 'REFUNDED';
-    // A chargeback reverses a purchase, so it comes out of the purchased bucket (it may go negative).
+    const now = Date.now();
     const before = getWallet(order.userId);
     const split = coinSplit(before);
-    const wallet = walletFrom(order.userId, { ...split, purchased: split.purchased - order.coins }, Date.now(), before);
+    const afterSplit = { ...split, purchased: split.purchased - order.coins };
+    const wallet = walletFrom(order.userId, afterSplit, now, before);
+    const txCount = walletTransactions.length;
+    const auditCount = ctx.auditLogs.length;
+    const riskCount = ctx.riskEvents.length;
+
+    order.status = 'REFUNDED';
+    // A chargeback reverses a purchase, so it comes out of the purchased bucket (it may go negative).
     ctx.wallets[order.userId] = wallet;
-
-    walletTransactions.unshift({
-      id: `tx_cb_${Math.random().toString(36).substr(2, 9)}`,
-      userId: order.userId,
-      type: 'REFUND',
-      amount: -order.coins,
-      balanceAfter: wallet.balance,
-      giftedBalanceAfter: coinSplit(wallet).gifted,
-      referenceId: order.id,
-      timestamp: Date.now(),
-      description: `Chargeback for Transaction ${transactionId}`
-    });
-    appendAuditLog((req as any).authUserId, 'RECHARGE_CHARGEBACK', 'recharge', order.id, { transactionId });
-    persistState();
-
-    if (wallet.balance < 0) {
-      createRiskEvent('NEGATIVE_BALANCE', order.id, 'HIGH', `Negative wallet balance after chargeback: ${wallet.balance}`);
-      console.log(`User ${order.userId} account frozen due to negative balance after chargeback`);
+    try {
+      walletTransactions.unshift({
+        id: `tx_cb_${Math.random().toString(36).substr(2, 9)}`,
+        userId: order.userId,
+        type: 'REFUND',
+        amount: -order.coins,
+        balanceAfter: wallet.balance,
+        giftedBalanceAfter: afterSplit.gifted,
+        referenceId: order.id,
+        timestamp: now,
+        description: `Chargeback for Transaction ${transactionId}`
+      });
+      appendAuditLog((req as any).authUserId, 'RECHARGE_CHARGEBACK', 'recharge', order.id, {
+        transactionId,
+        purchasedBalanceAfter: afterSplit.purchased,
+        purchasedDebt: purchasedDebt(afterSplit),
+      });
+      if (afterSplit.purchased < 0 || wallet.balance < 0) {
+        createRiskEvent(
+          'NEGATIVE_BALANCE',
+          order.id,
+          'HIGH',
+          `Purchased coin debt after chargeback: purchased=${afterSplit.purchased}, gifted=${afterSplit.gifted}, total=${wallet.balance}`
+        );
+      }
+      persistState();
+    } catch (error) {
+      order.status = 'SUCCESS';
+      ctx.wallets[order.userId] = before;
+      walletTransactions.splice(0, walletTransactions.length - txCount);
+      ctx.auditLogs.splice(0, ctx.auditLogs.length - auditCount);
+      ctx.riskEvents.splice(0, ctx.riskEvents.length - riskCount);
+      throw error;
     }
 
-    res.json({ status: 'REFUNDED', currentBalance: wallet.balance });
+    res.json({
+      status: 'REFUNDED',
+      currentBalance: wallet.balance,
+      purchasedBalance: afterSplit.purchased,
+      giftedBalance: afterSplit.gifted,
+      purchasedDebt: purchasedDebt(afterSplit),
+    });
   });
 }

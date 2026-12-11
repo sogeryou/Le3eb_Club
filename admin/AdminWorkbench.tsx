@@ -195,7 +195,9 @@ const METRIC_LABELS: Record<string, string> = {
   giftCoins: '送礼金币',
   diamondIncomeApprox: '钻石收入(近似)',
   platformCoins: '平台金币余额',
-  platformDiamonds: '平台钻石余额'
+  platformDiamonds: '平台钻石余额',
+  purchasedDebtUsers: '欠额用户数',
+  totalPurchasedDebtCoins: '已购欠额总额(金币)'
 };
 
 const STATUS_LABEL_ZH: Record<string, string> = {
@@ -874,7 +876,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
         </header>
 
         <main className="flex-1 overflow-y-auto p-4 md:p-6 space-y-5">
-          <label className="block">{regionLabels.title}<select aria-label={regionLabels.all} className={selectClass} value={regionFilter} onChange={e => { setAdminRegionFilter(e.target.value); setRegionFilter(e.target.value); }}><option value="">{regionLabels.all}</option>{["ar", "tr", "en"].map(r => <option key={r}>{r}</option>)}<option value="unplaced">{regionLabels.unplaced}</option></select></label>
+          <label className="block">{regionLabels.title}<select aria-label={regionLabels.all} className={selectClass} value={regionFilter} onChange={e => { setAdminRegionFilter(e.target.value); setRegionFilter(e.target.value); }}><option value="">{regionLabels.all}</option>{(['ar', 'tr', 'en'] as const).map(r => <option key={r} value={r}>{regionLabels.names[r]}</option>)}<option value="unplaced">{regionLabels.unplaced}</option></select></label>
           {permissions.includes("REGION_REVIEW") && <RegionManager token={token} />}
           {activeNav === 'dashboard' && (
             <section className={cardClass}>
@@ -960,7 +962,15 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                           <p className="text-[10px] text-gray-500">{u.id}</p>
                         </td>
                         <td className="border-b border-white/5 py-2 px-2">{renderCellValue(u.accountStatus)}</td>
-                        <td className="border-b border-white/5 py-2 px-2"><p>{u.coins}</p><p className="text-[10px] text-gray-400">{regionLabels.purchased}: {u.purchasedCoins} · {regionLabels.gifted}: {u.giftedCoins}</p></td>
+                        <td className="border-b border-white/5 py-2 px-2">
+                          <p>{u.coins}</p>
+                          <p className="text-[10px] text-gray-400">{regionLabels.walletPurchased}: {u.purchasedCoins} · {regionLabels.walletGifted}: {u.giftedCoins}</p>
+                          {(u.purchasedDebt ?? 0) > 0 && (
+                            <p className="mt-1 inline-flex rounded-md border border-rose-400/40 bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
+                              {regionLabels.purchasedDebt}: {u.purchasedDebt}
+                            </p>
+                          )}
+                        </td>
                         <td className="border-b border-white/5 py-2 px-2">{u.diamonds}</td>
                         <td className="border-b border-white/5 py-2 px-2">${Number(u.lifetimeRechargeUsd || 0).toFixed(2)}</td>
                         <td className="border-b border-white/5 py-2 px-2">{u.isCompanion ? '是' : '否'}</td>
@@ -988,6 +998,12 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                   <div key={u.id} className="rounded-2xl border border-white/10 bg-black/20 p-3 space-y-2">
                     <p className="font-bold">{u.username}</p>
                     <p className="text-[10px] text-gray-500">{u.id}</p>
+                    <p className="text-[10px] text-gray-400">{regionLabels.walletPurchased}: {u.purchasedCoins} · {regionLabels.walletGifted}: {u.giftedCoins}</p>
+                    {(u.purchasedDebt ?? 0) > 0 && (
+                      <p className="inline-flex rounded-md border border-rose-400/40 bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
+                        {regionLabels.purchasedDebt}: {u.purchasedDebt}
+                      </p>
+                    )}
                     <button
                       type="button"
                       className={primaryBtnClass}
@@ -1509,6 +1525,9 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                       </p>
                       <p>
                         <span className="text-gray-500">金币</span> {pack.wallet?.balance}
+                        <span className="block text-[10px] text-gray-400">
+                          {regionLabels.walletPurchased}: {pack.wallet?.purchasedBalance ?? ((pack.wallet?.balance ?? 0) - (pack.wallet?.giftedBalance ?? 0))} · {regionLabels.walletGifted}: {pack.wallet?.giftedBalance ?? 0}
+                        </span>
                       </p>
                       <p>
                         <span className="text-gray-500">钻石</span> {pack.diamondWallet?.balance}
@@ -1517,6 +1536,12 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                         <span className="text-gray-500">累充 USD</span> {Number(pack.lifetimeRechargeUsd || 0).toFixed(2)}
                       </p>
                     </div>
+                    {(pack.wallet?.purchasedDebt ?? 0) > 0 && (
+                      <div className="rounded-xl border border-rose-400/40 bg-rose-500/15 p-3 text-xs text-rose-200" role="status">
+                        <p className="font-bold">{regionLabels.purchasedDebt}: {pack.wallet.purchasedDebt}</p>
+                        <p className="mt-1 text-[11px]">{regionLabels.debtBlocked}</p>
+                      </div>
+                    )}
                     <div className="border-t border-white/10 pt-3 space-y-2">
                       <p className="text-sm font-bold text-white">资产调账</p>
                       <input className={inputClass} placeholder="原因（必填）" value={walletReason} onChange={e => setWalletReason(e.target.value)} />

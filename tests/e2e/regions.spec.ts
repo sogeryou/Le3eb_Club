@@ -9,21 +9,21 @@ import { regionCopy } from '../../client/components/RegionChangePanel';
 
 // Explicit acceptance text, independent of the production copy lookup.
 const reviewedCopy = {
-  en: { names: ['Arabic region', 'Turkish region', 'International region'], purchased: 'Purchased coins', gifted: 'Gifted coins',
+  en: { country: 'Country', names: ['Arabic region', 'Turkish region', 'International region'], purchased: 'Purchased coins', gifted: 'Gifted coins',
     first: 'Gifted coins are spent first.',
     diamondLabel: 'Unwithdrawn diamonds · cleared on approval with explicit waiver',
     operations: 'After approval, purchased coins are kept and gifted coins are cleared. Unwithdrawn diamonds are cleared on approval only with the user’s explicit waiver; existing prerequisites still apply. Requests with unfinished orders cannot be approved.' },
-  ar: { names: ['المنطقة العربية', 'المنطقة التركية', 'المنطقة الدولية'], purchased: 'العملات المشتراة', gifted: 'عملات الهدايا',
+  ar: { country: 'البلد', names: ['المنطقة العربية', 'المنطقة التركية', 'المنطقة الدولية'], purchased: 'العملات المشتراة', gifted: 'عملات الهدايا',
     first: 'تُستهلك عملات الهدايا أولًا.',
     diamondLabel: 'ألماس غير مسحوب · يُصفّر عند الموافقة بعد التنازل الصريح',
     operations: 'بعد الموافقة تُحفظ العملات المشتراة وتُحذف عملات الهدايا. يُصفّر الألماس غير المسحوب عند الموافقة فقط بعد تنازل المستخدم الصريح، مع بقاء الشروط المسبقة الحالية. لا يمكن الموافقة على تغيير المنطقة مع وجود طلبات غير مكتملة.' },
-  tr: { names: ['Arapça bölgesi', 'Türkçe bölgesi', 'Uluslararası bölge'], purchased: 'Satın alınan altın', gifted: 'Hediye altın',
+  tr: { country: 'Ülke', names: ['Arapça bölgesi', 'Türkçe bölgesi', 'Uluslararası bölge'], purchased: 'Satın alınan altın', gifted: 'Hediye altın',
     first: 'Önce hediye altınlar harcanır.',
     diamondLabel: 'Çekilmemiş elmas · onayda açık feragatle sıfırlanır',
     operations: 'Onaydan sonra satın alınan altınlar korunur ve hediye altınlar silinir. Çekilmemiş elmaslar onayda yalnızca kullanıcının açık feragatiyle sıfırlanır; mevcut ön koşullar geçerlidir. Tamamlanmamış sipariş varsa istek onaylanamaz.' },
 } as const;
 
-test('real nationality, asset consent and operations review screens in ar/tr/en', async ({ browser }, info) => {
+test('real country registration, asset consent, operations review and purchased debt screens in ar/tr/en', async ({ browser }, info) => {
   test.setTimeout(240000);
   const app = await isolatedApp({ client: true, startupTimeoutMs: 45000 });
   const evidence = process.env.REGION_CAPTURE_EVIDENCE ? path.join(process.cwd(), 'docs/testing/regions') : info.outputPath('regions');
@@ -59,7 +59,8 @@ test('real nationality, asset consent and operations review screens in ar/tr/en'
         await page.getByRole('button', { name: copy.verify, exact: true }).click();
         await expect(page.getByRole('heading', { name: copy.profile })).toBeVisible();
         await page.getByRole('textbox', { name: copy.nickname }).fill('Local Syria Test');
-        await page.getByLabel(copy.region).selectOption('SY');
+        await expect(page.getByLabel(reviewed.country)).toBeVisible();
+        await page.getByLabel(reviewed.country).selectOption('SY');
         await page.screenshot({ path: path.join(evidence, 'registration-' + locale + '.png'), fullPage: true });
 
         await page.evaluate(({ key, token }) => localStorage.setItem(key, token), { key: BUSINESS_TOKEN_KEY, token: buyer });
@@ -119,5 +120,50 @@ test('real nationality, asset consent and operations review screens in ar/tr/en'
     }
     const balance = await api.request.get(app.origin + '/api/regions/me', { headers: { Authorization: 'Bearer ' + buyer } });
     expect((await balance.json()).assets).toMatchObject({ purchasedCoins: 70, giftedCoins: 0, diamonds: 0 });
+
+    // Exercise chargeback purchased debt: buyer2 spends purchased coins, keeps gifted coins, gets charged back -> blocked from spending & visible in Admin UI.
+    const buyer2 = await login('buyer2@local.le3eb.invalid');
+    const policy = await (await api.request.get(app.origin + '/api/money/policy')).json();
+    const pkgs = await (await api.request.get(app.origin + '/api/recharge/packages')).json();
+    const pkg = pkgs[0];
+    const rc = await (await api.request.post(app.origin + '/api/recharge/create', {
+      headers: { Authorization: 'Bearer ' + buyer2 }, data: { packageId: pkg.id, paymentMethod: 'GOOGLE_PAY', policyId: policy.policyId },
+    })).json();
+    const cbTx = 'e2e_cb_tx_01';
+    expect((await api.request.post(app.origin + '/api/recharge/verify', {
+      headers: { Authorization: 'Bearer ' + buyer2 }, data: { orderId: rc.id, transactionId: cbTx, status: 'SUCCESS', receipt: 'sandbox-ok' },
+    })).ok()).toBe(true);
+    const spend = await api.request.post(app.origin + '/api/orders', {
+      headers: { Authorization: 'Bearer ' + buyer2 }, data: { companionId: 'local_cp_pubg', quantity: 2, requestId: 'e2e-debt-spend-1' },
+    });
+    expect(spend.status()).toBe(201);
+    const debtAmount = (await spend.json()).totalPrice as number;
+    expect((await api.request.post(app.origin + '/api/admin/operations/users/local_buyer_2/wallet-adjust', {
+      headers: { Authorization: 'Bearer ' + admin }, data: { coinDelta: 30, diamondDelta: 0, coinBucket: 'GIFTED', reason: 'E2E gift before chargeback' },
+    })).ok()).toBe(true);
+    expect((await api.request.post(app.origin + '/api/recharge/chargeback', {
+      headers: { Authorization: 'Bearer ' + admin }, data: { transactionId: cbTx },
+    })).ok()).toBe(true);
+    const blocked = await api.request.post(app.origin + '/api/orders', {
+      headers: { Authorization: 'Bearer ' + buyer2 }, data: { companionId: 'local_cp_pubg', quantity: 1, requestId: 'e2e-debt-blocked-1' },
+    });
+    expect(blocked.status()).toBe(409);
+    expect((await blocked.json()).error.code).toBe('WALLET_PURCHASED_DEBT_BLOCKED');
+
+    const debtCtx = await browser.newContext({ viewport: { width: 1280, height: 1000 } });
+    try {
+      await debtCtx.addInitScript(({ key, token }) => {
+        localStorage.setItem(key, token); sessionStorage.setItem('business_ui_authenticated', '1'); localStorage.setItem('le3eb_locale', 'en');
+      }, { key: BUSINESS_TOKEN_KEY, token: admin });
+      const page = await debtCtx.newPage(); await page.goto(app.origin + '/admin');
+      await page.getByRole('button', { name: /User Management|用户管理/ }).first().click();
+      const row = page.locator('tr').filter({ hasText: 'local_buyer_2' });
+      await expect(row).toContainText(`Purchased coin debt: ${debtAmount}`);
+      await row.getByRole('button', { name: '详情' }).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toContainText(`Purchased coin debt: ${debtAmount}`);
+      await expect(dialog).toContainText('Spending is blocked until the negative purchased balance is repaid (including gifted coins).');
+      await page.screenshot({ path: path.join(evidence, 'admin-debt-en.png') });
+    } finally { await debtCtx.close(); }
   } finally { await api.close(); await app.stop(); }
 });

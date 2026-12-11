@@ -10,11 +10,11 @@ JSON 运行存储从 v12 升为 v13。新增用户 `nationality/region/regionDec
 
 `REGION_REVIEW` 只加入 SUPER_ADMIN 模板，旧超级管理员在 v13 迁移中补权限。内容、财务、风控管理员不默认获得改区权。审核、初次落区、关闭长期异常复核均强制原因；修改陪玩服务语言另需 `COMPANION_REVIEW`。
 
-注册表单 en/ar/tr 标为 “Where are you from / nationality”、“من أين أنت / الجنسية”、“Nerelisin / uyruk”。新网页发送 `nationality`；现有个人资料 `country` 仍是可编辑居住国，不会触发改区。旧客户端只发送 `country` 仍可注册，但该字段只作居住信息，缺少可靠原籍证据时进入运营落区复核。用户不能 PATCH nationality 或 region。
+注册表单保持单一「国家」字段（en/ar/tr 标为 “Country”、“البلد”、“Ülke”，支持“其他国家” `ZZ`），不新增单独的国籍字段。所有注册入口（邮箱验证码注册、Google 注册补全、非生产密码/验证码注册）均由服务端通过同一套多信号打分规则在注册完成时分好区；若信号不足或平局，先落默认区（`en`，可通过 `REGION_POLICY_JSON.defaultRegion` 配置）并自动进入运营复核队列，不卡住注册。用户后续编辑个人资料中的 `country` 不会改区，也不能自行修改 `region`。测试账号与离线迁移按注册时填的国家直接补区。
 
 ## 后端判定与 App 第 2 阶段字段合同
 
-`POST /api/auth/welcome/complete` 支持 `nationality`（ISO alpha-2）及可选 `country`（居住国），保留现有注册凭证、性别确认与成年校验。以下 `regionSignals` 也适用于 password/email-code/welcome email/Google 登录；网页从 `navigator.language` 与 `Intl.DateTimeFormat().resolvedOptions().timeZone` 采集，不从所选界面语言采集。
+`POST /api/auth/welcome/complete`（邮箱与 Google 新账号共用）接收单一 `country` 字段（ISO alpha-2 或 `ZZ`；同时兼容显式 `nationality` 别名），保留现有注册凭证、性别确认与成年校验，并在校验全部通过后再消费注册凭证。以下 `regionSignals` 也适用于 password/email-code/welcome email/Google 登录；网页从 `navigator.language` 与 `Intl.DateTimeFormat().resolvedOptions().timeZone` 采集，不从所选界面语言采集。
 
 ```json
 {
@@ -35,7 +35,7 @@ JSON 运行存储从 v12 升为 v13。新增用户 `nationality/region/regionDec
 
 北塞浦路斯没有足以安全把整个 CY 改为 tr 的默认信号。支持显式原籍细分 `regionSignals.originTerritory`，由配置 `territories` 精确匹配，例如 `north-cyprus → tr`，仅在国籍为 CY 或缺失时生效，不能覆盖明确的 SY 国籍。普通 CY 默认 en；仅居住在北塞或一个土耳其 SIM 都不会自动改写明确国籍。该原籍细分声明属于 App 第 2 阶段合同，网页当前不收集无法验证的设备地理信息。
 
-产品冲突的已选行为：叙利亚籍住土耳其且土语系统/土耳其号码仍 ar；无国籍时 ar 语言 25 与 TR 号码 20 加可信 TR IP 5 平局则不落区，运营复核；双国籍需用户声明本次注册使用的原国籍，后台可复核，不猜测。记录冲突不等于自动改区。
+产品冲突的已选行为：叙利亚籍住土耳其且土语系统/土耳其号码仍 ar；未选明确国家（如 `ZZ`）时按多信号打分判定，若 ar 语言 25 与 TR 号码 20 加可信 TR IP 5 平局或无可用信号，则先落默认区 `en` 并进入运营复核队列（不卡住注册）；双国籍需用户声明本次注册使用的国家，后台可复核，不猜测。记录冲突不等于自动改区。
 
 IP 默认中性。只有 socket 的直接对端在 `REGION_TRUSTED_PROXY_IPS` 精确白名单，且配置了 `REGION_IP_COUNTRY_HEADER`，才读该基础设施设置的国别头；部署必须确保该代理覆盖客户端同名头且禁止绕过代理直连。`REGION_IP_ANONYMIZED_HEADER=true` 或 T1/XX/A1/A2 使 VPN/机房信号为 0。未配置、未验证及无可用分类均不读取客户端地理位置。新落区审计不存原始 IP、号码或设备标识。
 
@@ -64,6 +64,8 @@ IP 默认中性。只有 socket 的直接对端在 `REGION_TRUSTED_PROXY_IPS` �
 审批通过前同步重读原区、余额、资金流水 revision、全部相关订单（买家与陪玩）、待结算和待提现状态。活动订单必须先完成或取消退款，完成但未标记结算的旧订单也阻止审批。未放弃的正钻石余额拒绝通过。拒绝、相反的重复决定、过期、无权限及空原因均有拒绝路径。
 
 审批函数内无 await：一次同步更新请求/用户/陪玩区、清除赠送金币/已放弃钻石、写原钱包流水 `REGION_CLEAR` 与原审计 hash 链，再单次 atomic rename 保存 JSON；保存失败恢复所有旧对象和数组长度。重复相同审批返回已存结果，不再扣除。订单预扣先用赠送，再用已购，订单保存 `coinSplit`；取消退款按原桶返还，旧订单缺拆分全部按已购退。
+
+退款/拒付（chargeback）从已购金币桶扣回，允许已购余额为负，保留全部原始退款流水与审计记录（绝不直接篡改余额抹掉历史）。在已购欠额未补上之前（`purchasedCoins < 0`），服务端拒绝一切新消费（返回 `409 WALLET_PURCHASED_DEBT_BLOCKED`，即使赠送金币足够也不可使用），同时阻止改区审批（`409 REGION_BALANCE_INVALID`）；正常充值补足已购余额后自动恢复消费，且保留全部历史流水。运营后台用户列表、用户详情与财务对账接口和页面均明确展示已购欠额（`purchasedDebt`），并生成 `NEGATIVE_BALANCE` 风控事件；同设备封禁与完整退款风控/资产账本另开卡片，不在本 PR 范围内。
 
 异步充值只增加已购桶，改区保留该桶；审批同步边界与订单/运营同步余额写入之间不会交错。充值在请求后完成会改变 revision，旧用户确认即失效；如果在同步审批之后才完成，只能增加保留的已购余额。当前提现/兑换入口本来不可用；若后续接入异步钻石 payout，必须先增加跨操作锁和持久化出款状态后才能启用，不能在此同步 JSON 边界里 await 外部调用。部署必须使用当前单个业务写入进程；多进程共享 JSON 无事务保证，禁止以水平多写方式部署此功能。
 

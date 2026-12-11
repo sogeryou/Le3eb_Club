@@ -1,6 +1,10 @@
 # Registration, storage and refund integration preflight
 
-Proposal only: backend changes require the owner's confirmation on item 17. No backend rules or real data have been changed for this investigation. Reviewed main `b95468d`, region head `6f89f36`, open Apple/mobile PR #44 `d4f5238`, and open account-deletion PR #46 `2905387` through Git objects, without using their workspaces.
+**Owner decisions confirmed and implemented in PR #47 (code still awaits owner CODEOWNERS review before merge/deploy):**
+1. **Registration placement:** Keep the single Country field on the registration screen (no separate nationality field). All registration paths (email welcome, Google welcome, nonproduction password/email-code) run the same server-side multi-signal scoring rules from `docs/user-regions.md`; when signals are insufficient or tied (e.g. `ZZ` other country with no decisive signals), assign the default region (`en`) and queue operations review without blocking registration. Test accounts and offline migration backfill regions directly from registration `country`.
+2. **Chargeback purchased debt (minimal PR #47 scope):** Allow purchased balance to go negative and preserve original `REFUND` ledger entries and audit history (never silently rewrite balance history). While `purchasedCoins < 0`, block all new spending (including gifted coins, `409 WALLET_PURCHASED_DEBT_BLOCKED`) and region-change approval (`409 REGION_BALANCE_INVALID`), and surface `purchasedDebt` in admin user list, user detail modal, finance reconciliation, and `NEGATIVE_BALANCE` risk events. Same-device banning and full refund risk/ledger controls are deferred to a separate card.
+
+Original investigation notes (reviewed main `b95468d`, region head `6f89f36`, open Apple/mobile PR #44 `d4f5238`, and open account-deletion PR #46 `2905387` through Git objects, without using their workspaces):
 
 ## Registration and authentication
 
