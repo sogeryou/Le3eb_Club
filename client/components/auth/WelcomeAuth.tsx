@@ -1,5 +1,6 @@
 import { intlLocale } from '../../i18n/format';
 import { isLocale } from '../../i18n/locale';
+import { LegalLinks } from '../../views/LegalPage';
 import { profileCountries } from '@shared/personalProfile';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, ChevronDown, Gamepad2, Plus } from 'lucide-react';
@@ -308,6 +309,7 @@ export function WelcomeAuth() {
       </>}
       {error && <p className="wa-error" role="alert">{copy[error]}</p>}
     </>}
+    <LegalLinks />
     </div>
   </main>;
 }
