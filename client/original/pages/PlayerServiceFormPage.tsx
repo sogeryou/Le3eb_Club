@@ -1,19 +1,11 @@
 
 
-
-
 import { SourceLabel } from '../SourceLabel';
-
-
-
-
 
 
 import React from 'react';
 import { ArrowLeft, ChevronDown, HelpCircle } from 'lucide-react';
 import { motion } from 'motion/react';
-
-
 
 import { CoinIcon } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
