@@ -15,7 +15,7 @@ function identityRow(collection: Collection, value: Row): Row {
 export function validateSnapshot(raw: unknown) {
   const result = snapshotSchema.safeParse(raw);
   // Map keys may contain tokens: do not expose validation values or paths.
-  if (!result.success) throw new Error('Invalid schema v11/v12 snapshot');
+  if (!result.success) throw new Error('Invalid schema v11/v12/v13/v14 snapshot');
   const state = result.data;
   for (const collection of ordered) {
     const config = collectionModels[collection];

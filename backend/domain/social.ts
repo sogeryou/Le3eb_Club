@@ -18,14 +18,14 @@ type NotificationInput = Omit<StoredSocialNotification, 'id' | 'timestamp' | 're
 export function createSocialState(state: PersistedState, persist: () => void) {
   const findUser = (id: string) => state.users.find(user => user.id === id);
   const isVisibleUser = (user: UserEntity | undefined) =>
-    Boolean(user && user.accountStatus !== 'FROZEN');
+    Boolean(user && !user.deletion && user.accountStatus !== 'FROZEN');
 
   const blocked = (a: string, b: string) => Boolean(a && b && state.relationships.some(edge =>
     edge.type === 'BLOCK' && ((edge.actorId === a && edge.userId === b) || (edge.actorId === b && edge.userId === a))));
 
   const person = (id: string): SocialPerson | undefined => {
     const user = findUser(id);
-    if (!user) return;
+    if (!user || user.deletion) return;
     const companionId = state.companions.find(row => row.userId === id && row.status === 'APPROVED')?.id;
     return { id, name: user.username, avatarUrl: user.avatarUrl ?? null, ...(companionId ? { companionId } : {}) };
   };

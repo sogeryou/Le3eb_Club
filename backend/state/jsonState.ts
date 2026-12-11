@@ -18,7 +18,7 @@ export const DATA_DIR = process.env.STORAGE_DATA_DIR
   ? path.resolve(process.env.STORAGE_DATA_DIR)
   : path.join(__dirname, '..', 'data');
 export const DATA_FILE = path.join(DATA_DIR, 'storage.json');
-export const STORAGE_SCHEMA_VERSION = 12;
+export const STORAGE_SCHEMA_VERSION = 14;
 
 export const legacyHashPassword = (password: string, salt = crypto.randomBytes(16).toString('hex')) => {
   const digest = crypto.scryptSync(password, salt, 64).toString('hex');
@@ -280,7 +280,7 @@ function validateStoredCollections(snapshot: Record<string, unknown>) {
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1 || version > STORAGE_SCHEMA_VERSION) {
     throw new Error('Invalid storage.json: unsupported schemaVersion.');
   }
-  if (version === STORAGE_SCHEMA_VERSION) {
+  if (version >= 12) {
     for (const key of REQUIRED_CURRENT_COLLECTIONS) {
       if (!Object.hasOwn(snapshot, key)) throw new Error(`Invalid storage.json: missing ${key}.`);
     }

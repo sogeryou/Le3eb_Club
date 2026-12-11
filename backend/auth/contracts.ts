@@ -1,7 +1,7 @@
 import type { AdminPermission, UserRole } from '../domain/types.js';
 
 export type AuthProvider = 'password' | 'email_code';
-export type EmailCodePurpose = 'login' | 'register';
+export type EmailCodePurpose = 'login' | 'register' | `delete:${string}`;
 
 export type AuthRequestMeta = {
   deviceId?: string;

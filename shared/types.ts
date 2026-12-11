@@ -201,7 +201,11 @@ export interface RechargeOrder {
 export interface WalletTransaction {
   id: string;
   userId?: string;
-  type: 'RECHARGE' | 'ORDER_HOLD' | 'ORDER_RELEASE' | 'ORDER_PAY' | 'REFUND' | 'ADMIN_ADJUST' | 'EXCHANGE' | 'WITHDRAW' | 'INCOME' | 'GIFT_PAY';
+  type: 'RECHARGE' | 'ORDER_HOLD' | 'ORDER_RELEASE' | 'ORDER_PAY' | 'REFUND' | 'ADMIN_ADJUST' | 'EXCHANGE' | 'WITHDRAW' | 'INCOME' | 'GIFT_PAY' | 'ACCOUNT_FORFEIT';
+  currency?: 'COIN' | 'DIAMOND';
+  /** Wallet bucket contract shared with user-region-isolation (77e71f5). */
+  giftedAmount?: number;
+  giftedBalanceAfter?: number;
   amount: number; // Coins or Diamonds
   balanceSource?: 'frozen';
   balanceAfter?: number;
@@ -213,6 +217,8 @@ export interface WalletTransaction {
 export interface Wallet {
   userId: string;
   balance: number;
+  /** Gifted subset of balance; absent historical provenance is treated as purchased. */
+  giftedBalance?: number;
   frozenCoins?: number;
   lastUpdated: number;
 }

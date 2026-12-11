@@ -7,6 +7,7 @@ import { formatChatMessageTime } from '../lib/chatTime';
 import { businessApi, type BusinessOrder } from '../services/businessApi';
 import { ArrowLeft, Send, MoreHorizontal } from 'lucide-react';
 import { ChatOrderPanel, type ChatOrderAction } from './ChatOrderPanel';
+import { accountDeletionCopy } from '../components/accountDeletionCopy';
 
 function mergeMessages(existing: DirectMessage[], incoming: DirectMessage[]) {
   return [...new Map([...existing, ...incoming].map(row => [row.sequence, row])).values()]
@@ -92,7 +93,9 @@ export function ImDetailView() {
           setServerOffset(page.serverTime - Date.now());
         }
         if (after === undefined) setHasOlder(page.hasOlder);
-        setMessages(prev => mergeMessages(prev, page.messages));
+        setMessages(prev => mergeMessages(prev, page.messages).map(message =>
+          page.conversation.deletedSenderIds?.includes(message.senderId)
+            ? { ...message, content: '', deletedAt: message.deletedAt ?? Date.now() } : message));
         after = page.messages.at(-1)?.sequence ?? after ?? 0;
         if (after && document.visibilityState === 'visible') await businessApi.markConversationRead(token, id, after);
         if (active) setLoadError(false);
@@ -219,7 +222,7 @@ export function ImDetailView() {
               </p>
             ) : <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
               <div className={`max-w-[85%] rounded-2xl px-4 py-3 ${mine ? 'bg-purple-600 rounded-tr-sm' : 'bg-white/10 rounded-tl-sm'}`}>
-                <p dir="auto" className="whitespace-pre-wrap break-words">{entry.content}</p>
+                <p dir="auto" className="whitespace-pre-wrap break-words">{entry.deletedAt ? accountDeletionCopy(locale).deletedMessage : entry.content}</p>
               </div>
             </div>}
           </React.Fragment>;

@@ -59,7 +59,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     res.set('Cache-Control', 'private, no-store');
     return req.headers.authorization?.startsWith('Bearer ') ? authMiddleware(req, res, next) : next();
   };
-  const visibleCompanions = (req: express.Request) => companions.filter(row => !ctx.social.blocked(viewer(req), row.userId));
+  const visibleCompanions = (req: express.Request) => companions.filter(row => !getUserById(row.userId)?.deletion && !ctx.social.blocked(viewer(req), row.userId));
 
   app.post('/api/companions/apply', authMiddleware, zValidate(CompanionApplySchema), (req, res) => {
     const userId = (req as any).authUserId as string;
@@ -221,8 +221,8 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       services: bookableServices(companion, card.gameName),
       reviews: reviews.filter(r => r.companionId === companion.id && r.status === 'APPROVED').map(r => ({
         id: r.id, rating: r.rating, content: r.content, createdAt: r.createdAt,
-        displayName: getUserById(r.userId)?.username ?? null,
-        avatarUrl: getUserById(r.userId)?.avatarUrl ?? null,
+        displayName: getUserById(r.userId)?.deletion ? null : getUserById(r.userId)?.username ?? null,
+        avatarUrl: getUserById(r.userId)?.deletion ? null : getUserById(r.userId)?.avatarUrl ?? null,
       })),
     });
   });
@@ -284,6 +284,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     }
     const companion = companions.find(c => c.id === body.companionId);
     if (!companion) return sendError(res, 404, 'ORDER_COMPANION_NOT_FOUND', 'Companion not found');
+    if (getUserById(companion.userId)?.deletion) return sendError(res, 409, 'ORDER_COMPANION_UNAVAILABLE', 'Companion unavailable');
     if (ctx.social.blocked(userId, companion.userId)) {
       return sendError(res, 409, 'ORDER_RELATION_UNAVAILABLE', 'This service is unavailable to book');
     }
@@ -361,7 +362,8 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       if (!buyer && companion?.userId !== userId) return [];
       const counterpart = getUserById(buyer ? companion?.userId ?? '' : order.userId);
       return [{ ...order, gameName: order.gameName || resolveStoredGame(order.serviceName)?.name || companion?.gameName, serviceUnit: order.serviceUnit || 'hour',
-        peer: { id: buyer ? order.companionId : order.userId, username: counterpart?.username ?? null, avatarUrl: counterpart?.avatarUrl ?? null },
+        peer: { id: buyer ? order.companionId : order.userId, username: counterpart?.deletion ? null : counterpart?.username ?? null,
+          avatarUrl: counterpart?.deletion ? null : counterpart?.avatarUrl ?? null },
         ...(order.status === 'ACCEPTED' ? { startBy: startConfirmationDeadline(order), serverTime }
           : order.status === 'IN_SERVICE' ? { serverTime } : {}),
       }];

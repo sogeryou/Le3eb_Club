@@ -21,8 +21,10 @@ export interface AuthSession {
 }
 
 export type WelcomeResult =
+  | DeletionLogin
   | { kind: 'session'; session: AuthSession }
   | { kind: 'profile' | 'confirm-google'; ticket: string; email: string };
+export type DeletionLogin = { kind: 'deletion'; cancellationToken: string | null; executeAfter: number };
 export type RegistrationProfile = { username: string; gender: 'M' | 'F'; country: string; birthDate: string };
 
 export interface CompanionProfile {
@@ -142,6 +144,14 @@ async function request<T>(path: string, method: HttpMethod, body?: unknown, toke
 }
 
 export const businessApi = {
+  deletionPreview(token: string) {
+    return request<{ purchasedBalance: number; giftedBalance: number; diamonds: number; blocker: string | null }>('/api/account/deletion', 'GET', undefined, token);
+  },
+  sendDeletionCode(token: string) { return request<{ cooldownSec: number }>('/api/account/deletion/code', 'POST', {}, token); },
+  requestDeletion(token: string, code: string, abandonDiamonds: boolean, diamondBalance: number) {
+    return request<{ executeAfter: number }>('/api/account/deletion', 'POST', { code, confirmCoins: true, abandonDiamonds, diamondBalance }, token);
+  },
+  cancelDeletion(token: string) { return request('/api/account/deletion/cancel', 'POST', {}, token); },
   confirmWelcomeEmail(email: string, code: string, deviceId?: string, googleTicket?: string) {
     return request<WelcomeResult>('/api/auth/welcome/email', 'POST', { email, code, deviceId, googleTicket });
   },

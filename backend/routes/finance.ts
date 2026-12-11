@@ -229,6 +229,7 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
 
     if (!order) return sendError(res, 404, 'RECHARGE_ORDER_NOT_FOUND', 'Order not found');
     if (order.sandboxOnly && !sandboxEnabled()) return sendError(res, 503, 'REAL_RECHARGE_UNAVAILABLE', 'Sandbox orders cannot be credited outside the sandbox');
+    if (getUserById(order.userId)?.deletion) return sendError(res, 409, 'DELETION_FUNDS_FROZEN', 'Account deletion freezes funds');
     if (verificationLocks.has(order.id)) return sendError(res, 409, 'RECHARGE_VERIFICATION_BUSY', 'Verification already in progress');
     if (order.status !== 'PENDING') return sendError(res, 400, 'RECHARGE_ORDER_STATE_INVALID', 'Order not in pending state');
 
@@ -250,6 +251,7 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
   app.post('/api/recharge/chargeback', authMiddleware, requireAdmin('RECHARGE_MANUAL'), (req, res) => {
     const { transactionId } = req.body;
     const order = rechargeOrders.find(o => o.transactionId === transactionId);
+    if (order && getUserById(order.userId)?.deletion) return sendError(res, 409, 'DELETION_FUNDS_FROZEN', 'Account deletion freezes funds');
 
     if (!order || order.status !== 'SUCCESS') {
       return sendError(res, 404, 'RECHARGE_SUCCESS_ORDER_NOT_FOUND', 'Successful order with this transaction ID not found');

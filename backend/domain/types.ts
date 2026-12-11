@@ -105,6 +105,17 @@ export type PersistedState = {
   users: Array<{
     id: string;
     username: string;
+    authVersion?: number;
+    deletion?: {
+      requestId: string;
+      requestedAt: number;
+      executeAfter: number;
+      confirmedDiamonds: number;
+      anonymizedAt?: number;
+      retentionReviewRequired?: boolean;
+      avatarCleanupPending?: boolean;
+      forfeited?: { purchasedCoins: number; giftedCoins: number; diamonds: number };
+    };
     avatarUrl?: string;
     email: string;
     passwordHash: string;
@@ -128,7 +139,7 @@ export type PersistedState = {
     deviceModel?: string;
     banModules?: Partial<Record<BanModuleKey, boolean>>;
   }>;
-  sessions: Record<string, { token: string; userId: string; expiresAt: number }>;
+  sessions: Record<string, { token: string; userId: string; expiresAt: number; authVersion?: number }>;
   companions: Array<{
     id: string;
     userId: string;

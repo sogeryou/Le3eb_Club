@@ -75,6 +75,7 @@ export function registerUploadRoutes(app: express.Application, ctx: AppContext) 
   app.get('/api/uploads/avatar/uploads/:owner/avatars/:file', async (req, res) => {
     if (!localEnabled()) return res.sendStatus(404);
     const { owner, file } = req.params;
+    if (ctx.getUserById(owner)?.deletion) return res.sendStatus(404);
     const key = `uploads/${owner}/avatars/${file}`;
     if (!isOwnedAvatarKey(key, owner) || ctx.getUserById(owner)?.avatarUrl !== localAvatarUrl(key)) return res.sendStatus(404);
     try {
@@ -103,6 +104,7 @@ export function registerUploadRoutes(app: express.Application, ctx: AppContext) 
         }
       } catch { /* unverified upload must not change the profile */ }
       if (!avatarUrl) return ctx.sendError(res, 422, 'AVATAR_UPLOAD_UNVERIFIED', 'Upload a valid image before saving');
+      if (user.deletion) return ctx.sendError(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE', 'Account unavailable');
       const previousAvatarUrl = user.avatarUrl;
       user.avatarUrl = avatarUrl;
       try {

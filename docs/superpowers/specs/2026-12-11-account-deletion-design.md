@@ -20,7 +20,11 @@ Personal data removal must complete within thirty days, security and fraud reten
 
 ## Dependencies and open decisions
 
-No wallet bucket fields exist in main and no wallet bucket remote branch is visible. Coordinator must identify the concurrent wallet branch and its planned schema/adapter contract before implementing forfeiture. PR must describe merge order and adaptation without stacking on that branch. Current object store has no delete operation; external backup and mirror retention are not executable from this local task, so the PR must describe operator actions and actual limitations without claiming deletion occurred. Need confirmation whether chat free text is removed or only user profile representations under the already confirmed policy.
+Coordinator confirmed wallet branch `sogeryou/user-region-isolation`, checkpoint `77e71f5`: `balance` is total, `giftedBalance` is a subset; ledger uses `currency`, `giftedAmount` and `giftedBalanceAfter`. Reuse these exact optional fields, preserve unknown provenance as purchased, merge wallet branch first, then rebase and regenerate the complete mirror. Wallet migration owns v13; deletion reserves v14. No stacking or edits to that workspace.
+
+Owner subsequently confirmed chat policy: at execution remove the closing sender body and user-visible copies; retain deletion markers, sequence, timestamp and the other participant messages. Cancellation never mutates chat data. Remove client retry identifiers from deleted messages. Incremental polling must clear previously loaded bodies, not just new pages. Display deletion hints in English, Arabic and Turkish.
+
+External backups, legacy hashed audit content and existing Postgres mirrors remain outside automatic runtime deletion. Do not rewrite hash chains or claim those copies are anonymized. Keep `retentionReviewRequired` until separately authorized operational handling; avatar cleanup has a separate durable retry flag. Policy pages remain PR #40 scope.
 
 ## Validation
 

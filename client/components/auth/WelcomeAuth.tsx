@@ -9,6 +9,8 @@ import { AvatarCropDialog } from './AvatarCropDialog';
 import { GoogleEntry } from './GoogleEntry';
 import { welcomeCopy } from './welcomeCopy';
 import './welcomeAuth.css';
+import { DeletionCancellation } from '../AccountDeletion';
+import type { DeletionLogin } from '../../services/businessApi';
 
 
 const photoTypes = new Map([['png', 'image/png'], ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'], ['webp', 'image/webp']]);
@@ -34,6 +36,7 @@ export function WelcomeAuth() {
   const language = locale === 'ar' ? 'ar' : 'en';
   const copy = welcomeCopy[language];
   const [screen, setScreen] = useState<Screen>('welcome');
+  const [deletion, setDeletion] = useState<DeletionLogin | null>(null);
   const [register, setRegister] = useState(false);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -95,6 +98,7 @@ export function WelcomeAuth() {
     move('code');
   };
   const continueWith = async (result: WelcomeResult) => {
+    if (result.kind === 'deletion') { setDeletion(result); return; }
     if (result.kind === 'session') { enterFromWelcome(result.session); return; }
     setEmail(result.email);
     setPending(result);
@@ -157,6 +161,7 @@ export function WelcomeAuth() {
     year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC',
   }).format(new Date(birthDate + 'T00:00:00Z'));
 
+  if (deletion) return <DeletionCancellation proof={deletion} onExit={() => { setDeletion(null); setCode(''); setScreen('welcome'); }} />;
   return <main className="welcome-auth" dir={language === 'ar' ? 'rtl' : 'ltr'} lang={language}>
     <div className="wa-panel">
     {screen === 'welcome' ? <>

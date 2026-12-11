@@ -54,6 +54,6 @@ it('still migrates a legacy snapshot that predates optional collections', () => 
   const write = vi.spyOn(fs, 'writeFileSync').mockImplementation(() => {});
   vi.spyOn(fs, 'renameSync').mockImplementation(() => {});
 
-  expect(loadState()).toMatchObject({ schemaVersion: 12, wallets: { legacy: legacyWallet } });
+  expect(loadState()).toMatchObject({ schemaVersion: 14, wallets: { legacy: legacyWallet } });
   expect(write).toHaveBeenCalledOnce();
 });

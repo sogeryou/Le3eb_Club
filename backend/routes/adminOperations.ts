@@ -37,6 +37,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     createdAt: u.createdAt,
     lastLoginAt: u.lastLoginAt ?? u.createdAt,
     accountStatus: u.accountStatus ?? 'ACTIVE',
+    deletion: u.deletion ?? null,
     followCount: u.followCount ?? 0,
     deviceId: u.deviceId || '',
     deviceModel: u.deviceModel || '',

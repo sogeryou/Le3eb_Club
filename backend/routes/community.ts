@@ -157,6 +157,7 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
           'COMMUNITY_IMAGE_INVALID', 'Use up to 9 JPEG, PNG or WebP images, 5 MB each and 30 MB total');
       }
       if (res.destroyed) return;
+      if (getUserById(userId(req))?.deletion) return sendError(res, 403, 'COMMUNITY_RESTRICTED', 'Account unavailable');
       const data = parseMetadata(fields.metadata?.[0]);
       const images = files.images ?? [];
       if (!data?.success || (!data.data.content && !images.length) ||

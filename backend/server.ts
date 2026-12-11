@@ -49,6 +49,9 @@ import type { AppContext } from './app/context.js';
 import { DATA_DIR, DATA_FILE, legacyHashPassword as hashPassword, loadState, normalizeUserPassword, saveState } from './state/jsonState.js';
 import { snapshotStorage } from './state/snapshots.js';
 import { registerAuthRoutes } from './routes/auth.js';
+import { createAccountDeletion } from './domain/accountDeletion.js';
+import { registerAccountDeletion } from './routes/accountDeletion.js';
+import { purgeAccountAvatars } from './storage/accountAvatars.js';
 import { registerBusinessRoutes } from './routes/business.js';
 import { registerCommunityRoutes } from './routes/community.js';
 import { registerPersonalProfileRoutes } from './routes/personalProfile.js';
@@ -131,7 +134,7 @@ async function startServer() {
   const dailyRechargeLimits: Record<string, { amount: number; lastReset: number }> = state.dailyRechargeLimits;
   const MAX_DAILY_RECHARGE = moneyConfig.maxDailyRechargeUsd;
   const users = state.users;
-  const sessions: Record<string, { token: string; userId: string; expiresAt: number }> = state.sessions;
+  const sessions = state.sessions;
   const companions = state.companions;
   const exposureImpressions24h = new Map<string, number>();
   const exposureClicks24h = new Map<string, number>();
@@ -282,6 +285,7 @@ async function startServer() {
   };
 
   const addCoins = (userId: string, amount: number, referenceId: string, description: string) => {
+    if (users.find(u => u.id === userId)?.deletion) throw Error('Account deletion freezes funds');
     const wallet = getWallet(userId);
     wallet.balance += amount;
     wallet.lastUpdated = Date.now();
@@ -317,6 +321,7 @@ async function startServer() {
 
   const getBanError = (user: (typeof users)[number] | undefined, module: BanModuleKey): string | null => {
     if (!user) return '用户不存在';
+    if (user.deletion) return 'Account deletion pending';
     if (user.accountStatus === 'FROZEN') return '账号已冻结';
     if (user.accountStatus === 'RISK_HOLD' && (module === 'RECHARGE' || module === 'WITHDRAW')) return '账号风控中，暂不可充值/提现';
     if (user.banModules?.[module]) return '该能力已被封禁';
@@ -329,6 +334,7 @@ async function startServer() {
       .reduce((s, o) => s + o.amount, 0);
 
   const adjustCoinsDelta = (userId: string, delta: number, referenceId: string, description: string) => {
+    if (getUserById(userId)?.deletion) return { ok: false as const, error: 'Account deletion freezes funds' };
     const wallet = getWallet(userId);
     const next = wallet.balance + delta;
     if (next < 0) return { ok: false as const, error: '金币余额不足' };
@@ -349,6 +355,7 @@ async function startServer() {
   };
 
   const adjustDiamondDelta = (userId: string, delta: number, referenceId: string, description: string) => {
+    if (getUserById(userId)?.deletion) return { ok: false as const, error: 'Account deletion freezes funds' };
     if (!diamondWallets[userId]) {
       diamondWallets[userId] = { userId, balance: 0, lastUpdated: Date.now() };
     }
@@ -427,6 +434,10 @@ async function startServer() {
     if (token.includes('.')) {
       const payload = await verifyAccessToken(token);
       if (payload) {
+        const user = getUserById(payload.sub);
+        if (!user || user.deletion || (user.authVersion ?? 0) !== (payload.authVersion ?? 0)) {
+          return sendError(res, 401, 'AUTH_UNAUTHORIZED', 'Unauthorized');
+        }
         (req as any).authUserId = payload.sub;
         (req as any).authUser = getUserById(payload.sub) || null;
         return next();
@@ -434,6 +445,10 @@ async function startServer() {
     }
     const session = sessions[token];
     if (!session || session.expiresAt < Date.now()) {
+      return sendError(res, 401, 'AUTH_UNAUTHORIZED', 'Unauthorized');
+    }
+    const user = getUserById(session.userId);
+    if (!user || user.deletion || (user.authVersion ?? 0) !== (session.authVersion ?? 0)) {
       return sendError(res, 401, 'AUTH_UNAUTHORIZED', 'Unauthorized');
     }
     (req as any).authUserId = session.userId;
@@ -497,6 +512,8 @@ async function startServer() {
   };
 
   registerAuthRoutes(app, appContext);
+  const accountDeletion = createAccountDeletion(state, persistState);
+  registerAccountDeletion(app, appContext, accountDeletion);
   const orderFunding = createOrderFunding(appContext);
   registerBusinessRoutes(app, appContext, orderFunding);
   registerHomeBannerRoutes(app, appContext, state.homeBanners);
@@ -577,6 +594,15 @@ async function startServer() {
   const orderExpiryTimer = setInterval(expireWaitingOrders, 10_000);
   orderExpiryTimer.unref();
 
+  const executeAccountDeletions = () => {
+    try { accountDeletion.executeDue(); }
+    catch { logger.error('account_deletion_execution_failed'); }
+    void accountDeletion.cleanupAvatars(purgeAccountAvatars).catch(() => logger.error('account_avatar_cleanup_failed'));
+  };
+  executeAccountDeletions();
+  const deletionTimer = setInterval(executeAccountDeletions, 60_000);
+  deletionTimer.unref();
+
   // One snapshot per UTC day, checked hourly so a long-running process still rotates.
   const takeSnapshot = () => {
     try {
@@ -591,6 +617,7 @@ async function startServer() {
   const gracefulShutdown = (signal: string) => {
     clearInterval(orderExpiryTimer);
     clearInterval(snapshotTimer);
+    clearInterval(deletionTimer);
     logger.info({ signal }, 'shutdown_started');
     shuttingDown = true;
     server.close(async () => {
