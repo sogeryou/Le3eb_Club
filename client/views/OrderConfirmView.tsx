@@ -22,6 +22,7 @@ import { CoinIcon } from '../components/ui/CoinIcon';
 
 
 
+import { formatPurchasedDebtNotice } from '../components/RegionChangePanel';
 import { useApp } from '../app/AppContext';
 import { useActiveSessionGuard } from '../original/useActiveSessionGuard';
 
@@ -135,6 +136,11 @@ const {
       navigateTo('IM_DETAIL', { orderId: order.id });
     } catch (error) {
       if (!stillCurrent()) return;
+      if (error instanceof ApiResponseError && error.message === 'WALLET_PURCHASED_DEBT_BLOCKED') {
+        const debt = typeof error.details?.purchasedDebt === 'number' ? error.details.purchasedDebt : undefined;
+        setSubmitError(formatPurchasedDebtNotice(locale, debt));
+        return;
+      }
       const shortfall = error instanceof ApiResponseError && error.message === 'WALLET_INSUFFICIENT_BALANCE'
         ? error.details?.shortfallCoins : undefined;
       if (typeof shortfall === 'number') {
@@ -328,7 +334,11 @@ const {
                 <p id={confirmationDescription} className="mt-3 text-center text-sm leading-relaxed text-gray-300">
                   {localizeStatic("{0} coins held until completion.", "تُجمّد {0} عملة حتى إكمال الطلب.", {0: heldCoins})}
                 </p>
-                {submitError && <p role="alert" className="mt-3 text-sm text-rose-300">{submitError}</p>}
+                {submitError && (
+                  <p role="alert" className="mt-3 rounded-xl border border-rose-400/40 bg-rose-500/15 p-3 text-sm leading-relaxed text-rose-200">
+                    {submitError}
+                  </p>
+                )}
                 {busy && <p role="status" className="mt-3 text-sm text-gray-300">{localizeStatic("Creating order…", "جارٍ إنشاء الطلب…")}</p>}
                 <div className="mt-6 grid grid-cols-2 gap-3">
                   <button type="button" disabled={busy} onClick={() => confirmation.current?.close()}

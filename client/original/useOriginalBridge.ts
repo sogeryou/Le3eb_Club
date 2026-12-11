@@ -6,6 +6,7 @@ import type { createEmptyApplicationDraft } from '../app/useAppState';
 export type ServicePromotion = ReturnType<typeof createEmptyApplicationDraft>['promotion'] & { startDate?: string; endDate?: string };
 /** One service in a companion application draft; the form edits it without an id until it is saved. */
 export type PlayerServiceDraft = { id: string; serviceName: string; price: number; unit: string; promotion: ServicePromotion };
+import { walletDisplayState } from '../components/RegionChangePanel';
 import { useApp } from '../app/AppContext';
 import { useActiveSessionGuard } from './useActiveSessionGuard';
 import { safeAvatar } from '../app/companionDiscovery';
@@ -104,7 +105,7 @@ export function useOriginalBridge() {
   return {
     ...app, EPALS, moreEPals: EPALS.filter(row => !row.isLegend), legendEPals: EPALS.filter(row => row.isLegend), newEPals: EPALS.filter(row => newIds.has(row.id)),
     selectedLanguage: (app.locale === 'ar' ? 'Arabic' : 'English') as 'English' | 'Arabic',
-    userProfile, userCoins: app.wallet?.balance ?? 0, userDiamonds: dashboard?.diamondWallet.balance ?? 0, cacheSize: '—',
+    userProfile, userCoins: walletDisplayState(app.wallet).available, userDiamonds: dashboard?.diamondWallet.balance ?? 0, cacheSize: '—',
     playerServices, setPlayerServices: unavailable,
     notifications: [] as Notification[], setNotifications: unavailable,
     playerRanking: null, getLevelBenefits: (..._args: unknown[]) => ({ priceRange: [0, Number.MAX_SAFE_INTEGER], exposure: 'Unavailable' }), getLevelConfig: () => null,

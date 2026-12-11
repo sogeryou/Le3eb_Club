@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
-import { defaultState, loadState } from '../../backend/state/jsonState.js';
+import { defaultState, loadState, STORAGE_SCHEMA_VERSION } from '../../backend/state/jsonState.js';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -30,7 +30,7 @@ it('refuses to continue when an existing storage file cannot be read', () => {
 
 it.each([
   ['empty snapshot', {}, 'collections'],
-  ['missing wallet records', { schemaVersion: 12 }, 'wallets'],
+  ['missing wallet records', { schemaVersion: STORAGE_SCHEMA_VERSION }, 'wallets'],
   ['invalid wallet records', { ...defaultState(), wallets: null }, 'wallets'],
   ['invalid order records', { ...defaultState(), orders: { oldOrder: {} } }, 'orders'],
   ['future schema', { ...defaultState(), schemaVersion: 999 }, 'schemaVersion'],
@@ -54,6 +54,6 @@ it('still migrates a legacy snapshot that predates optional collections', () => 
   const write = vi.spyOn(fs, 'writeFileSync').mockImplementation(() => {});
   vi.spyOn(fs, 'renameSync').mockImplementation(() => {});
 
-  expect(loadState()).toMatchObject({ schemaVersion: 12, wallets: { legacy: legacyWallet } });
+  expect(loadState()).toMatchObject({ schemaVersion: STORAGE_SCHEMA_VERSION, wallets: { legacy: legacyWallet } });
   expect(write).toHaveBeenCalledOnce();
 });

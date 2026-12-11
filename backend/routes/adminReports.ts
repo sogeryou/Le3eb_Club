@@ -1,3 +1,4 @@
+import { adminRegionMatches, companionRegion } from "../domain/regionScope.js";
 import type { Express } from 'express';
 import type { AppContext } from '../app/context.js';
 import { cursorPaginate, sortByKey } from './listQuery.js';
@@ -71,7 +72,7 @@ export function registerAdminReportRoutes(
     const end = Number(req.query.end || Date.now());
     const userId = String(req.query.userId || '');
     const filtered = rechargeOrders.filter(
-      o => o.timestamp >= start && o.timestamp <= end && (!userId || o.userId === userId)
+      o => adminRegionMatches(req, context.getUserById(o.userId)?.region) && o.timestamp >= start && o.timestamp <= end && (!userId || o.userId === userId)
     );
     const enriched = filtered.map(o => ({
       ...o,
@@ -86,7 +87,7 @@ export function registerAdminReportRoutes(
     const end = Number(req.query.end || Date.now());
     const filtered = orders.filter(o => {
       const ts = reportTime(o);
-      return ts >= start && ts <= end;
+      return ts >= start && ts <= end && adminRegionMatches(req, context.getUserById(o.userId)?.region);
     });
     const enriched = filtered.map(enrichOrder);
     const sorted = sortByKey(enriched, 'updatedAt', 'desc');
@@ -96,7 +97,7 @@ export function registerAdminReportRoutes(
   app.get('/api/admin/reports/withdrawals', authMiddleware, requireAdmin(), (req, res) => {
     const start = Number(req.query.start || 0);
     const end = Number(req.query.end || Date.now());
-    const filtered = withdrawalRequests.filter(w => w.createdAt >= start && w.createdAt <= end);
+    const filtered = withdrawalRequests.filter(w => adminRegionMatches(req, context.getUserById(w.userId)?.region) && w.createdAt >= start && w.createdAt <= end);
     const enriched = filtered.map(w => ({
       ...w,
       username: users.find(u => u.id === w.userId)?.username
@@ -109,7 +110,7 @@ export function registerAdminReportRoutes(
     const start = Number(req.query.start || 0);
     const end = Number(req.query.end || Date.now());
     const rows = companions
-      .filter(c => c.status === 'APPROVED')
+      .filter(c => c.status === 'APPROVED' && adminRegionMatches(req, companionRegion(c, context.getUserById(c.userId))))
       .map(c => {
         const related = orders.filter(o => o.companionId === c.id);
         const completed = related.filter(o => o.status === 'COMPLETED' && reportTime(o) >= start && reportTime(o) <= end);

@@ -7,7 +7,7 @@ describe.sequential('card 7: isolated core journey', () => {
   let admin: string, buyer: string, player: string, third: string, orderId: string;
   const call = async (method: string, path: string, token?: string, data?: object) => {
     const response = await fetch(app.origin + path, {
-      method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      method, headers: { 'Content-Type': 'application/json', 'Accept-Language': 'ar', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       ...(data ? { body: JSON.stringify(data) } : {}),
     });
     return { status: response.status, body: await response.json() };

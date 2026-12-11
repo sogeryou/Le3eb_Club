@@ -1,3 +1,5 @@
+import { applyDelta, coinSplit, debitSplit, walletFrom, type CoinBucket } from './domain/coinBuckets.js';
+import { countryRegion } from './domain/regions.js';
 import { storageConnectSources } from './config/storageCsp.js';
 import { S3Client } from '@aws-sdk/client-s3';
 import { createSnapshotBackup, validateBackupConfig } from './storage/snapshotBackup.js';
@@ -66,6 +68,7 @@ import { createOrderEnricher, registerAdminReportRoutes } from './routes/adminRe
 import { registerAdminAccessRoutes } from './routes/adminAccess.js';
 import { registerAdminOperationsRoutes } from './routes/adminOperations.js';
 import { registerAdminReviewRoutes } from './routes/adminReview.js';
+import { registerRegionRoutes } from './routes/regions.js';
 
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
@@ -243,6 +246,7 @@ async function startServer() {
     users.push({
       id: 'user_1',
       username: 'demo_user',
+      country: 'SA', region: countryRegion('SA') ?? 'ar',
       email: 'demo@le3eb.club',
       passwordHash: hashPassword('demo123'),
       role: 'USER',
@@ -285,17 +289,20 @@ async function startServer() {
     return wallets[userId];
   };
 
+  /** Verified recharge or store purchase: always the purchased bucket. */
   const addCoins = (userId: string, amount: number, referenceId: string, description: string) => {
-    const wallet = getWallet(userId);
-    wallet.balance += amount;
-    wallet.lastUpdated = Date.now();
-    
+    const before = getWallet(userId);
+    const split = coinSplit(before);
+    const wallet = walletFrom(userId, { ...split, purchased: split.purchased + amount }, Date.now(), before);
+    wallets[userId] = wallet;
+
     const transaction: WalletTransaction = {
       id: `tx_${Math.random().toString(36).substr(2, 9)}`,
       userId,
       type: 'RECHARGE',
       amount,
       balanceAfter: wallet.balance,
+      giftedBalanceAfter: coinSplit(wallet).gifted,
       referenceId,
       timestamp: Date.now(),
       description
@@ -332,18 +339,27 @@ async function startServer() {
       .filter(o => o.userId === userId && o.status === 'SUCCESS')
       .reduce((s, o) => s + o.amount, 0);
 
-  const adjustCoinsDelta = (userId: string, delta: number, referenceId: string, description: string) => {
-    const wallet = getWallet(userId);
-    const next = wallet.balance + delta;
-    if (next < 0) return { ok: false as const, error: '金币余额不足' };
-    wallet.balance = next;
-    wallet.lastUpdated = Date.now();
+  /**
+   * Operator coin adjustment. Grants go to the gifted bucket unless the operator
+   * marks them as a purchase correction; deductions take gifted coins first.
+   */
+  const adjustCoinsDelta = (userId: string, delta: number, referenceId: string, description: string, bucket: CoinBucket = 'GIFTED') => {
+    const before = getWallet(userId);
+    const split = coinSplit(before);
+    if (delta < 0 && before.balance + delta < 0) return { ok: false as const, error: '金币余额不足' };
+    const change = delta >= 0
+      ? (bucket === 'GIFTED' ? { purchased: 0, gifted: delta } : { purchased: delta, gifted: 0 })
+      : (() => { const take = debitSplit(split, -delta); return { purchased: -take.purchased, gifted: -take.gifted }; })();
+    const wallet = walletFrom(userId, applyDelta(split, change, 1), Date.now(), before);
+    wallets[userId] = wallet;
     walletTransactions.unshift({
       id: `tx_${Math.random().toString(36).slice(2, 11)}`,
       userId,
       type: 'ADMIN_ADJUST',
       amount: delta,
-      balanceAfter: next,
+      balanceAfter: wallet.balance,
+      ...(change.gifted ? { giftedAmount: change.gifted } : {}),
+      giftedBalanceAfter: coinSplit(wallet).gifted,
       referenceId,
       timestamp: Date.now(),
       description
@@ -458,6 +474,7 @@ async function startServer() {
   };
 
   const appContext: AppContext = {
+    regionRequests: state.regionRequests!,
     social: createSocialState(state, persistState),
     conversations: state.conversations,
     rechargePackages: RECHARGE_PACKAGES,
@@ -500,6 +517,7 @@ async function startServer() {
     createRiskEvent,
   };
 
+  registerRegionRoutes(app, appContext);
   registerAuthRoutes(app, appContext);
   const orderFunding = createOrderFunding(appContext);
   registerBusinessRoutes(app, appContext, orderFunding);

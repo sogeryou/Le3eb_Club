@@ -201,9 +201,13 @@ export interface RechargeOrder {
 export interface WalletTransaction {
   id: string;
   userId?: string;
-  type: 'RECHARGE' | 'ORDER_HOLD' | 'ORDER_RELEASE' | 'ORDER_PAY' | 'REFUND' | 'ADMIN_ADJUST' | 'EXCHANGE' | 'WITHDRAW' | 'INCOME' | 'GIFT_PAY';
+  type: 'RECHARGE' | 'ORDER_HOLD' | 'ORDER_RELEASE' | 'ORDER_PAY' | 'REFUND' | 'ADMIN_ADJUST' | 'EXCHANGE' | 'WITHDRAW' | 'INCOME' | 'GIFT_PAY' | 'REGION_CLEAR';
+  currency?: "COIN" | "DIAMOND";
   amount: number; // Coins or Diamonds
   balanceSource?: 'frozen';
+  /** Signed part of `amount` that moved through the gifted coin bucket; the rest is purchased. */
+  giftedAmount?: number;
+  giftedBalanceAfter?: number;
   balanceAfter?: number;
   referenceId?: string; // Order ID or Recharge ID
   timestamp: number;
@@ -212,7 +216,12 @@ export interface WalletTransaction {
 
 export interface Wallet {
   userId: string;
-  balance: number;
+  balance: number; // Total coins: purchased + gifted.
+  /** Gifted part of `balance` (campaigns, compensation, operator grants). Absent = 0. */
+  giftedBalance?: number;
+  purchasedBalance?: number;
+  purchasedDebt?: number;
+  spendingBlockedByDebt?: boolean;
   frozenCoins?: number;
   lastUpdated: number;
 }

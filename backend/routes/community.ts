@@ -14,6 +14,7 @@ import type { Post, PostComment } from '../../shared/types.js';
 import type { AppContext } from '../app/context.js';
 import type { StoredCommunityComment, StoredCommunityPost } from '../domain/types.js';
 import { imageMime } from '../storage/avatarUpload.js';
+import { viewerRegion } from '../domain/regionScope.js';
 
 const root = fileURLToPath(new URL('../data/community/', import.meta.url));
 const path = '/api/community/posts';
@@ -49,9 +50,12 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
     next();
   };
   const find = (id: string) => posts.find(post => post.id === id);
-  const visiblePost = (id: string, viewer: string) => {
+  // Community is per region: a viewer sees posts by authors placed in the region they browse.
+  const inViewerRegion = (req: express.Request, authorId: string) =>
+    viewerRegion(getUserById(userId(req)), req) === getUserById(authorId)?.region;
+  const visiblePost = (id: string, viewer: string, req?: express.Request) => {
     const post = find(id);
-    return post && !post.deletedAt && ctx.social.visible(viewer, post.userId) ? post : undefined;
+    return post && !post.deletedAt && ctx.social.visible(viewer, post.userId) && (!req || inViewerRegion(req, post.userId)) ? post : undefined;
   };
   const visibleComment = (post: StoredCommunityPost, id: string, viewer: string) =>
     post.comments.find(row => row.id === id && !row.deletedAt && ctx.social.visible(viewer, row.userId));
@@ -115,7 +119,7 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
   app.get(path, authMiddleware, (req, res) => {
     const actor = userId(req);
     res.set('Cache-Control', 'private, no-store').json(posts
-      .filter(post => !post.deletedAt && ctx.social.visible(actor, post.userId) &&
+      .filter(post => !post.deletedAt && ctx.social.visible(actor, post.userId) && inViewerRegion(req, post.userId) &&
         (req.query.feed !== 'following' || ctx.social.follows(actor, post.userId)) &&
         (typeof req.query.author !== 'string' || req.query.author === post.userId))
       .sort((a, b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id))
@@ -123,13 +127,13 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
   });
 
   app.get(path + '/:id', authMiddleware, (req, res) => {
-    const post = visiblePost(req.params.id, userId(req));
+    const post = visiblePost(req.params.id, userId(req), req);
     if (!post) return sendError(res, 404, 'COMMUNITY_NOT_FOUND', 'Post not found');
     res.set('Cache-Control', 'private, no-store').json(describe(post, userId(req), true));
   });
 
   app.get(path + '/:id/images/:index', authMiddleware, (req, res, next) => {
-    const post = visiblePost(req.params.id, userId(req));
+    const post = visiblePost(req.params.id, userId(req), req);
     const index = Number(req.params.index);
     const mime = /^(0|[1-9]\d*)$/.test(req.params.index) ? post?.imageMimes[index] : undefined;
     if (!post || !mime) return sendError(res, 404, 'COMMUNITY_IMAGE_NOT_FOUND', 'Image not found');
@@ -197,7 +201,7 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
   });
 
   app.put(path + '/:id/like', authMiddleware, writeAccess, (req, res) => {
-    const post = visiblePost(req.params.id, userId(req));
+    const post = visiblePost(req.params.id, userId(req), req);
     if (!post) return sendError(res, 404, 'COMMUNITY_NOT_FOUND', 'Post not found');
     const result = likeBody.safeParse(req.body);
     if (!result.success) return sendError(res, 400, 'COMMUNITY_LIKE_INVALID', 'Choose whether to like this post');
@@ -210,7 +214,7 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
   });
 
   app.put(path + '/:id/comments/:commentId/like', authMiddleware, writeAccess, (req, res) => {
-    const post = visiblePost(req.params.id, userId(req));
+    const post = visiblePost(req.params.id, userId(req), req);
     if (!post) return sendError(res, 404, 'COMMUNITY_NOT_FOUND', 'Post not found');
     const comment = visibleComment(post, req.params.commentId, userId(req));
     if (!comment) return sendError(res, 404, 'COMMUNITY_COMMENT_NOT_FOUND', 'Comment not found');
@@ -229,7 +233,7 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
   });
 
   app.post(path + '/:id/comments', authMiddleware, writeAccess, (req, res) => {
-    const post = visiblePost(req.params.id, userId(req));
+    const post = visiblePost(req.params.id, userId(req), req);
     if (!post) return sendError(res, 404, 'COMMUNITY_NOT_FOUND', 'Post not found');
     const result = commentBody.safeParse(req.body);
     if (!result.success) return sendError(res, 400, 'COMMUNITY_COMMENT_INVALID', 'Enter a comment of up to 500 characters');

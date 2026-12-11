@@ -1,3 +1,4 @@
+import type { Region, RegionDecision, RegionStreak, RegionChangeRequest } from "../../shared/regions.js";
 import type { RelationshipEdge, StoredSocialNotification } from './social.js';
 import type { AdminBanner, bannerImageTypes } from '../../shared/homeBanners.js';
 import type { DisputeAttachmentMime } from '../../shared/disputeAttachments.js';
@@ -10,6 +11,7 @@ export type UserRole = 'USER' | 'PLAYER' | 'ADMIN';
 export type AccountStatus = 'ACTIVE' | 'FROZEN' | 'RISK_HOLD';
 export type BanModuleKey = 'ORDER' | 'ACCEPT_ORDER' | 'RECHARGE' | 'WITHDRAW' | 'PRIVATE_CHAT' | 'GROUP_CHAT' | 'POST';
 export type AdminPermission =
+  | "REGION_REVIEW"
   | 'BANNER_MANAGE'
   | 'COMPANION_REVIEW'
   | 'ORDER_OPERATE'
@@ -20,7 +22,7 @@ export type AdminPermission =
 export type AdminRoleTemplate = 'SUPER_ADMIN' | 'FINANCE_ADMIN' | 'RISK_ADMIN' | 'CONTENT_ADMIN';
 
 export const ROLE_TEMPLATES: Record<AdminRoleTemplate, AdminPermission[]> = {
-  SUPER_ADMIN: ['BANNER_MANAGE', 'COMPANION_REVIEW', 'ORDER_OPERATE', 'REVIEW_MODERATE', 'RISK_REVIEW', 'FINANCE_RECON', 'RECHARGE_MANUAL'],
+  SUPER_ADMIN: ["REGION_REVIEW", 'BANNER_MANAGE', 'COMPANION_REVIEW', 'ORDER_OPERATE', 'REVIEW_MODERATE', 'RISK_REVIEW', 'FINANCE_RECON', 'RECHARGE_MANUAL'],
   FINANCE_ADMIN: ['FINANCE_RECON', 'RECHARGE_MANUAL'],
   RISK_ADMIN: ['RISK_REVIEW', 'ORDER_OPERATE'],
   CONTENT_ADMIN: ['BANNER_MANAGE', 'COMPANION_REVIEW', 'REVIEW_MODERATE']
@@ -53,6 +55,7 @@ export type ModerationReport = {
 };
 
 export type StoredBanner = AdminBanner & {
+  region?: Region;
   imageKey: string;
   mime: typeof bannerImageTypes[number];
 };
@@ -85,6 +88,7 @@ export type StoredCommunityPost = {
 };
 
 export type PersistedState = {
+  regionRequests?: RegionChangeRequest[];
   communityPosts: StoredCommunityPost[];
   relationships: RelationshipEdge[];
   socialNotifications: StoredSocialNotification[];
@@ -115,7 +119,14 @@ export type PersistedState = {
     createdAt: number;
     gender?: 'M' | 'F' | 'U';
     phone?: string;
-    country?: string;
+    country?: string; // Residence; never used as declared nationality.
+    nationality?: string;
+    region?: Region;
+    regionDecision?: RegionDecision;
+    regionStreak?: RegionStreak;
+    regionReviewRequired?: boolean;
+    regionRevision?: number;
+    systemLanguage?: string;
     birthDate?: string;
     profileBio?: string;
     playlinks?: Playlink[];
@@ -132,6 +143,8 @@ export type PersistedState = {
   companions: Array<{
     id: string;
     userId: string;
+    region?: Region;
+    serviceLanguage?: string;
     gameName: string;
     intro: string;
     hourlyRate: number;
@@ -171,6 +184,8 @@ export type PersistedState = {
     completionProof?: { id: string; mime: 'image/jpeg' | 'image/png' | 'image/webp'; submittedAt: number };
     settlementDone?: boolean;
     fundingStatus?: 'HELD' | 'SPENT' | 'RELEASED';
+    /** Which coin buckets paid for the hold; a release returns coins to the same buckets. Absent = all purchased. */
+    coinSplit?: { purchased: number; gifted: number };
     acceptBy?: number;
     cancellationReason?: 'CANCELLED' | 'REJECTED' | 'ACCEPT_TIMEOUT' | 'START_TIMEOUT' | 'COMPANION_STOPPED' | 'ADMIN_CANCELLED';
     createRequestId?: string;

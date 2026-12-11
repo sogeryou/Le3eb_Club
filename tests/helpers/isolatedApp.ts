@@ -14,6 +14,8 @@ export async function isolatedApp(options: {
   env?: NodeJS.ProcessEnv;
   /** Serve the web client (Vite). Only browser tests need it; API-only servers start faster. */
   client?: boolean;
+  /** Extra startup budget for browser evidence on a machine with concurrent workspaces. */
+  startupTimeoutMs?: number;
 } = {}) {
   if (options.restoreFrom && options.seeded !== false) {
     throw new Error('A restored fixture must start without seed data.');
@@ -102,7 +104,7 @@ export async function isolatedApp(options: {
     child = spawn(process.execPath, ['--import', 'tsx', 'backend/server.ts'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     child.stdout!.on('data', chunk => { log = (log + chunk).slice(-20_000); });
     child.stderr!.on('data', chunk => { log = (log + chunk).slice(-20_000); });
-    for (let tries = 0; tries < 150; tries++) {
+    for (let tries = 0; tries < Math.ceil((options.startupTimeoutMs ?? 15000) / 100); tries++) {
       if (!isRunning()) return false;
       try { if ((await fetch(origin + '/healthz')).ok) return true; } catch { /* start pending */ }
       await new Promise(resolve => setTimeout(resolve, 100));

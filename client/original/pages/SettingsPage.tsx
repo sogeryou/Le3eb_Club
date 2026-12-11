@@ -1,3 +1,5 @@
+import { RegionChangePanel } from "../../components/RegionChangePanel";
+import { useApp } from "../../app/AppContext";
 
 
 
@@ -29,6 +31,7 @@ import { motion } from 'motion/react';
 import { usePresentation } from '../presentationModel';
 
 export function SettingsPage() {
+  const { authToken } = useApp();
   const {
     backLabel,
     handleLogout,
@@ -52,6 +55,7 @@ export function SettingsPage() {
                 <div className="w-10" />
               </div>
 
+              {authToken && <RegionChangePanel token={authToken} />}
               <div className="space-y-8">
                 <div className="space-y-4">
                   <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] px-2"><SourceLabel text={"Account"} /></p>

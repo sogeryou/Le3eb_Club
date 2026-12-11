@@ -1,7 +1,7 @@
 import { intlLocale } from '../../i18n/format';
 import { isLocale } from '../../i18n/locale';
 import { LegalLinks } from '../../views/LegalPage';
-import { profileCountries } from '@shared/personalProfile';
+import { countryCodes as profileCountries } from '@shared/regions';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, ChevronDown, Gamepad2, Plus } from 'lucide-react';
 import { DEFAULT_REGISTRATION_AVATAR, REGISTRATION_AVATAR_LIMIT, isAdultBirthDate, isValidNickname } from '@shared/registration';

@@ -27,4 +27,7 @@ export const test = base.extend<LegacyFixtures & { appEnv: NodeJS.ProcessEnv }>(
   baseURL: async ({ app }, provide) => { await provide(app.origin); },
 });
 
+// Public API assertions in these legacy journeys intentionally preview the Arabic ecosystem.
+test.use({ extraHTTPHeaders: { 'Accept-Language': 'ar' } });
+
 export { expect } from '@playwright/test';
