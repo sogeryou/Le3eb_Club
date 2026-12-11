@@ -131,7 +131,7 @@ export function PlayerServicesPage() {
                       <div key={gameName} className="space-y-4">
                         <div className="flex items-center gap-2 px-2">
                           <div className="w-1 h-4 bg-purple-500 rounded-full" />
-                          <h3 className="text-xs font-black text-white uppercase tracking-widest">{gameName}</h3>
+                          <h3 className="text-xs font-black text-white normal-case tracking-widest">{gameName}</h3>
                         </div>
                         <div className="grid grid-cols-1 gap-4">
                           {services.map((service) => (
