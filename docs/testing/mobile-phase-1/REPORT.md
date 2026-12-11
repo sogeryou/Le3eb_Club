@@ -1,6 +1,6 @@
 # Mobile phase 1 evidence
 
-Status: implementation and automated validation in progress; native visual acceptance is blocked by this machine's missing Xcode installation. No native screenshot or Apple/Google provider sign-in is claimed as passing.
+Status: implementation and automated validation are recorded below. On 2026-12-11 the owner deferred both platforms' simulator screenshots, Arabic native RTL reload and SecureStore simulator acceptance until before store release; these are not phase 1 delivery gates. No native screenshot, native runtime acceptance or Apple/Google provider sign-in is claimed as passing. This documentation-only follow-up does not restore Xcode or change application code.
 
 ## Scope
 
@@ -32,20 +32,20 @@ The real HTTP mobile test starts `tests/helpers/isolatedApp({ client: true })`, 
 
 ## Native screenshot matrix
 
-The owner's updated delivery requirement is 12 iOS screenshots. Android's equivalent 12 shots are deferred until before store release and are not a merge gate; no Android SDK will be installed for this card.
+The owner's latest decision defers all 12 iOS screenshots and the equivalent 12 Android screenshots until before store release. Neither platform's screenshots, Arabic native RTL reload nor SecureStore simulator acceptance is a phase 1 delivery gate. All slots below remain unverified; deferral is not a passing result. No Xcode restoration or Android SDK installation is part of this follow-up.
 
 | Platform | Locale | Login | Home | Game | Companion detail |
 | --- | --- | --- | --- | --- | --- |
-| iOS | English | Missing: Xcode unavailable | Missing: Xcode unavailable | Missing: Xcode unavailable | Missing: Xcode unavailable |
-| iOS | Arabic | Missing: Xcode unavailable | Missing: Xcode unavailable | Missing: Xcode unavailable | Missing: Xcode unavailable |
-| iOS | Turkish | Missing: Xcode unavailable | Missing: Xcode unavailable | Missing: Xcode unavailable | Missing: Xcode unavailable |
+| iOS | English | Deferred by owner | Deferred by owner | Deferred by owner | Deferred by owner |
+| iOS | Arabic | Deferred by owner | Deferred by owner | Deferred by owner | Deferred by owner |
+| iOS | Turkish | Deferred by owner | Deferred by owner | Deferred by owner | Deferred by owner |
 | Android | English | Deferred by owner | Deferred by owner | Deferred by owner | Deferred by owner |
 | Android | Arabic | Deferred by owner | Deferred by owner | Deferred by owner | Deferred by owner |
 | Android | Turkish | Deferred by owner | Deferred by owner | Deferred by owner | Deferred by owner |
 
-Current local evidence: `xcode-select -p` returns `/Library/Developer/CommandLineTools`; `/Applications/Xcode.app` is absent; `xcrun simctl list devices` exits 72. Orca device inventory is empty and `orca emulator attach` reports `emulator_simctl_unavailable`. Expo's required `dev --ios --detach --wait-ready` attempt fails with `XCRUN_NOT_RUNNABLE`; `dev:logs` confirms no simulator could be inspected. `navigate / --ios` cannot resolve a dev-server URL after that failed launch. An indexed Xcode application search found no installation. These checks distinguish missing native tooling from an app that merely failed to attach. No browser/platform substitute images were generated.
+Previously recorded local evidence: `xcode-select -p` returns `/Library/Developer/CommandLineTools`; `/Applications/Xcode.app` is absent; `xcrun simctl list devices` exits 72. Orca device inventory is empty and `orca emulator attach` reports `emulator_simctl_unavailable`. Expo's required `dev --ios --detach --wait-ready` attempt fails with `XCRUN_NOT_RUNNABLE`; `dev:logs` confirms no simulator could be inspected. `navigate / --ios` cannot resolve a dev-server URL after that failed launch. An indexed Xcode application search found no installation. These checks distinguish missing native tooling from an app that merely failed to attach. No browser/platform substitute images were generated.
 
-Native acceptance must still verify actual language persistence, native forceRTL/reload in both directions, navigation/icons/forms/keyboard, real SecureStore and the 12 captures. Restore full Xcode plus an iOS runtime on this machine before continuing. The task is local; no billed cloud simulator, remote upload or developer registration was started.
+Before store release, native acceptance must still verify actual language persistence, native forceRTL/reload in both directions, navigation/icons/forms/keyboard, real SecureStore and all 24 captures across both platforms. That later acceptance requires working native tooling; Xcode will not be restored in this phase 1 follow-up. The task is local; no billed cloud simulator, remote upload or developer registration was started.
 
 ## Provider/platform configuration still required
 

@@ -11,6 +11,6 @@ Architecture: Expo Router screens call the existing Express APIs through a typed
 - [x] Implement API/session and persistent en/ar/tr locale state; native RTL changes require reload before navigation renders.
 - [x] Implement four tabs and home/game/companion/login screens with real API calls and loading/error/empty states. No purchase, wallet or chat functionality.
 - [x] Add mobile checks to CI; run existing validate, lint, unit, integration, E2E and build gates plus mobile typecheck/lint/tests and platform bundles.
-- [ ] Capture the 12 actual iOS screenshots. Native launch and Orca attach were attempted; full Xcode is now absent. Every missing slot is recorded in `docs/testing/mobile-phase-1/REPORT.md`. The owner deferred Android screenshots until before store release and prohibited installing its SDK for this card.
+- [ ] Deferred by owner until before store release: 12 iOS screenshots, 12 Android screenshots, Arabic native RTL reload and SecureStore simulator acceptance. These are not phase 1 delivery gates and remain unverified in `docs/testing/mobile-phase-1/REPORT.md`. Do not restore Xcode or install the Android SDK for this follow-up.
 - [x] Document platform credentials, LAN development, release URL validation, Claude visual review and Antigravity QA procedure. Open one PR with owner CODEOWNERS review, validation results and evidence.
-- [ ] Follow PR #44 through final CI and owner review without merging or deploying; native acceptance remains blocked until Xcode/runtime are restored or the owner changes the screenshot gate.
+- [ ] Follow PR #44 through final CI and owner review without merging or deploying; the owner has deferred simulator evidence until before store release, without claiming native acceptance passed.
