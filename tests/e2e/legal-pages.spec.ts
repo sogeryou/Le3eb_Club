@@ -38,6 +38,7 @@ for (const kind of ['privacy', 'terms'] as const) {
       if (lang !== 'zh-CN') expect(text.replace('简体中文', '')).not.toMatch(/[一-鿿]/);
       const clauses = { en: ['30 days', '1 year', '5 years', 'not available in this version', 'one month', 'US$100', 'courts of Singapore'], 'zh-CN': ['30 天', '1 年', '5 年', '当前版本尚不可用', '一个月', '100 美元', '新加坡法院'], ar: ['30 يوماً', 'سنة واحدة', '5 سنوات', 'غير متاح في هذا الإصدار', 'الشهر الواحد', '100 دولار أمريكي', 'محاكم سنغافورة'], tr: ['30 gün', '1 yıl', '5 yıl', 'bu sürümde kullanılamaz', 'bir ay', '100 ABD doları', 'Singapur mahkemeleri'] }[lang as keyof typeof expected];
       for (const clause of kind === 'privacy' ? clauses.slice(0, 4) : clauses.slice(4)) expect(text).toContain(clause);
+      if (kind === 'privacy') expect(text).toContain({ en: 'deletion notice', 'zh-CN': '删除提示', ar: 'إشعاراً بالحذف', tr: 'silinme bildirimi' }[lang as keyof typeof expected]);
       await page.screenshot({ path: `docs/acceptance/${kind}-${lang === 'zh-CN' ? 'zh' : lang}.png`, fullPage: true });
     }
   });

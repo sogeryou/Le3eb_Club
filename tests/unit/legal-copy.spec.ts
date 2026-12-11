@@ -68,3 +68,13 @@ it('keeps the liability floor comparison and mandatory rights in every language'
     expect(text).toContain(greater); expect(text).toContain(consumer);
   }
 });
+
+it('describes removal of the departing user’s own chat bodies and a deletion notice without claiming the feature is available', () => {
+  const cases = {
+    en: ['chat messages you sent', 'deletion notice', 'not available in this version'],
+    'zh-CN': ['你本人发出的聊天正文', '删除提示', '当前版本尚不可用'],
+    ar: ['نصوص رسائل الدردشة التي أرسلتها', 'إشعاراً بالحذف', 'غير متاح في هذا الإصدار'],
+    tr: ['sizin gönderdiğiniz sohbet mesajlarının metinleri', 'silinme bildirimi', 'bu sürümde kullanılamaz'],
+  };
+  for (const lang of languages) for (const fragment of cases[lang]) expect(JSON.stringify(legalCopy[lang].privacySections)).toContain(fragment);
+});

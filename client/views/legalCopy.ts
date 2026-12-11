@@ -66,7 +66,7 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
       { heading: 'Your rights and choices', body: [[
         'Access: you can view most of your information in the app, or ask us for a copy.',
         'Correction: you can edit your profile in the app, or ask us to correct information.',
-        `Deletion: account deletion in Settings is planned and must be available before launch; it is not available in this version. For now, request account closure and deletion by emailing ${E} from your registered email address. Email remains an alternative when the Settings option becomes available.`,
+        `Deletion: account deletion in Settings is planned and must be available before launch; it is not available in this version. For now, request account closure and deletion by emailing ${E} from your registered email address. Email remains an alternative when the Settings option becomes available. Once account deletion takes effect, the bodies of chat messages you sent will be removed, and the other participants will see a deletion notice in their conversations.`,
         'Depending on where you live, you may also have the right to object to or restrict certain processing, to data portability, to withdraw consent, and to complain to your local data protection authority.',
         'We will respond to your request within the time required by applicable law and may need to verify your identity first.',
       ]] },
@@ -190,7 +190,7 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
       { heading: '你的权利与选择', body: [[
         '查看：你可以在应用中查看大部分信息，也可以向我们索取副本。',
         '更正：你可以在应用中编辑个人资料，也可以请我们更正信息。',
-        `删除：计划在设置中提供注销账号入口，并须在上线前完成；该入口在当前版本尚不可用。目前请用注册邮箱发送邮件至 ${E} 申请注销账号和删除信息。设置入口可用后，邮件仍是备选途径。`,
+        `删除：计划在设置中提供注销账号入口，并须在上线前完成；该入口在当前版本尚不可用。目前请用注册邮箱发送邮件至 ${E} 申请注销账号和删除信息。设置入口可用后，邮件仍是备选途径。账号注销生效后，将移除你本人发出的聊天正文，并在对方会话中显示删除提示。`,
         '根据你所在地的法律，你还可能有权反对或限制某些处理、要求数据可携、撤回同意，以及向当地数据保护机构投诉。',
         '我们会在适用法律要求的期限内答复，答复前可能需要核实你的身份。',
       ]] },
@@ -312,7 +312,7 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
       { heading: 'حقوقك وخياراتك', body: [[
         'الاطلاع: يمكنك عرض معظم معلوماتك في التطبيق أو طلب نسخة منها.',
         'التصحيح: يمكنك تعديل ملفك الشخصي في التطبيق أو طلب تصحيح معلوماتك.',
-        `الحذف: يُخطط لإتاحة حذف الحساب من الإعدادات، ويجب توفيره قبل الإطلاق؛ وهو غير متاح في هذا الإصدار. حالياً اطلب إغلاق حسابك وحذف معلوماتك بمراسلة ${E} من بريدك المسجل. ويبقى البريد بديلاً بعد إتاحة خيار الإعدادات.`,
+        `الحذف: يُخطط لإتاحة حذف الحساب من الإعدادات، ويجب توفيره قبل الإطلاق؛ وهو غير متاح في هذا الإصدار. حالياً اطلب إغلاق حسابك وحذف معلوماتك بمراسلة ${E} من بريدك المسجل. ويبقى البريد بديلاً بعد إتاحة خيار الإعدادات. بعد سريان حذف الحساب، ستُزال نصوص رسائل الدردشة التي أرسلتها، وسيرى المشاركون الآخرون إشعاراً بالحذف في محادثاتهم.`,
         'بحسب مكان إقامتك، قد يحق لك أيضاً الاعتراض على بعض المعالجة أو تقييدها، وطلب نقل البيانات، وسحب الموافقة، وتقديم شكوى إلى سلطة حماية البيانات المحلية.',
         'سنرد على طلبك خلال المدة التي يحددها القانون المعمول به، وقد نحتاج أولاً إلى التحقق من هويتك.',
       ]] },
@@ -434,7 +434,7 @@ export const legalCopy: Record<LegalLanguage, LegalCopy> = {
       { heading: 'Haklarınız ve seçenekleriniz', body: [[
         'Erişim: Bilgilerinizin çoğunu uygulamada görebilir veya bizden bir kopyasını isteyebilirsiniz.',
         'Düzeltme: Profilinizi uygulamada düzenleyebilir veya bilgilerinizin düzeltilmesini isteyebilirsiniz.',
-        `Silme: Ayarlar bölümünden hesap silme seçeneği planlanmaktadır ve yayından önce hazır olmalıdır; bu sürümde kullanılamaz. Şimdilik kayıtlı e-posta adresinizden ${E} adresine yazarak hesabınızın kapatılmasını ve bilgilerinizin silinmesini isteyin. Ayarlar seçeneği açıldığında e-posta alternatif yol olarak kalır.`,
+        `Silme: Ayarlar bölümünden hesap silme seçeneği planlanmaktadır ve yayından önce hazır olmalıdır; bu sürümde kullanılamaz. Şimdilik kayıtlı e-posta adresinizden ${E} adresine yazarak hesabınızın kapatılmasını ve bilgilerinizin silinmesini isteyin. Ayarlar seçeneği açıldığında e-posta alternatif yol olarak kalır. Hesap silme işlemi yürürlüğe girdiğinde sizin gönderdiğiniz sohbet mesajlarının metinleri kaldırılır ve diğer katılımcıların konuşmalarında bir silinme bildirimi gösterilir.`,
         'Yaşadığınız yere bağlı olarak belirli işlemelere itiraz etme veya bunları kısıtlatma, veri taşınabilirliği, rızanızı geri çekme ve yerel veri koruma otoritesine şikâyette bulunma haklarınız da olabilir.',
         'Talebinizi yürürlükteki hukukun öngördüğü süre içinde yanıtlarız; öncesinde kimliğinizi doğrulamamız gerekebilir.',
       ]] },
