@@ -8,7 +8,7 @@ Baseline: `b95468d` (`origin/main` at dispatch). All execution used disposable l
 | --- | --- |
 | `pnpm validate` | Passed; configured money validation and 11 algorithm golden cases |
 | `pnpm lint` | Passed; TypeScript clean, 432 existing warnings at the unchanged allowed ceiling |
-| `pnpm test:unit` | 27 files, 103 tests passed |
+| `pnpm test:unit` | 27 files, 104 tests passed |
 | `pnpm test:integration --maxWorkers=1 --minWorkers=1 --testTimeout=30000` | 75 non-PG tests passed; PG tests verified separately below |
 | `pnpm test:e2e --workers=1` | All 19 tests passed, including both new deletion journeys |
 | `pnpm build` | Passed; existing large-chunk advisory remains |
@@ -29,6 +29,7 @@ The first remote CI attempt exposed Vite's development WebSocket reloading the e
 - Deletion codes are bound to account and purpose, cannot log in or affect another account, use existing resend cooldown and five-attempt redemption, and are consumed once.
 - The code input accepts Arabic-Indic digits and normalizes them to the six-digit verification format, consistent with the existing welcome screen; browser acceptance covers this.
 - Idempotent per-currency forfeiture, purchased/gifted split contract, unknown legacy provenance treated as purchased, original ledger amounts unchanged, new ledger reconciliation after identity unlink.
+- Forfeiture follows the existing newest-first ledger convention so it remains visible in the admin's newest-200 transaction stream even for accounts with long histories.
 - Request/cancel/execution persistence faults restore affected collections and rows. Startup execution survives restart, clears credentials/provider subject and releases the original email for a new UUID user.
 - Closing sender chat body and retry ID removed while peer content, sequence and timestamp remain. Last-message summaries derive the scrubbed body. Incremental polling removes already loaded bodies and shows three-language deletion hints.
 - Current avatar cleanup keeps a durable retry flag; provider failure does not report deletion complete. Existing audit hash chains and external snapshots/mirrors remain untouched and explicitly require retention review.

@@ -87,7 +87,7 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
       atomic(() => {
         const balances = check(user.id);
         for (const [currency, amount] of [['COIN', state.wallets[user.id]?.balance ?? 0], ['DIAMOND', balances.diamonds]] as const) {
-          if (amount > 0) state.walletTransactions.push({ id: `forfeit_${deletion.requestId}_${currency}`, userId: user.id,
+          if (amount > 0) state.walletTransactions.unshift({ id: `forfeit_${deletion.requestId}_${currency}`, userId: user.id,
             type: 'ACCOUNT_FORFEIT', currency, amount: -amount, balanceAfter: 0,
             ...(currency === 'COIN' ? { giftedAmount: -balances.giftedBalance, giftedBalanceAfter: 0 } : {}),
             referenceId: deletion.requestId, timestamp: now, description: 'Account closure forfeiture' });

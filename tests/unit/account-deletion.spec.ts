@@ -13,6 +13,17 @@ function fixture(persist = () => {}) {
 }
 
 describe('account deletion lifecycle', () => {
+  it('keeps forfeiture visible in the admin newest-200 transaction stream', () => {
+    const { state, service } = fixture();
+    state.walletTransactions = Array.from({ length: 210 }, (_, index) => ({
+      id: 'history-' + index, userId: 'u', type: 'RECHARGE', amount: 1, timestamp: 1, description: 'Historical row',
+    }));
+    service.request('u', true, 100);
+    service.executeDue(100 + COOLING_MS);
+    expect(state.walletTransactions.filter(row => row.userId === 'u').slice(0, 200)
+      .filter(row => row.type === 'ACCOUNT_FORFEIT')).toHaveLength(2);
+    expect(state.walletTransactions.filter(row => row.id.startsWith('history-'))).toHaveLength(210);
+  });
   it('removes only the closing sender body at execution, retaining message sequence and peer text', () => {
     const { state, service } = fixture();
     state.conversations.push({ id: 'chat', participants: ['u', 'other'], readThrough: {}, createdAt: 1, messages: [
@@ -84,7 +95,7 @@ describe('account deletion lifecycle', () => {
     expect(state.users[0].email).not.toBe('person@example.test');
     expect(state.wallets.u.balance).toBe(0);
     expect(state.diamondWallets.u.balance).toBe(0);
-    expect(state.walletTransactions[0].amount).toBe(100);
+    expect(state.walletTransactions.find(row => row.id === 'old')?.amount).toBe(100);
     expect(state.walletTransactions.filter(t => t.type === 'ACCOUNT_FORFEIT')).toHaveLength(2);
     expect(service.preview('u').purchasedBalance).toBe(0);
     expect(state.users[0].deletion?.forfeited).toEqual({ purchasedCoins: 100, giftedCoins: 0, diamonds: 20 });
