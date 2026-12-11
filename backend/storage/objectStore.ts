@@ -73,14 +73,17 @@ export class S3ObjectStore implements IObjectStore {
   async deleteAccountAvatars(userId: string) {
     if (!/^[a-zA-Z0-9_-]+$/.test(userId)) throw Error('Invalid avatar owner');
     const prefix = `uploads/${userId}/avatars/`;
-    // Repeat from the beginning after deletes; failed batches remain retryable.
-    for (;;) {
-      const listed = await this.client.send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, MaxKeys: 1000 }));
+    // A stale listing or a huge prefix must not monopolize this retry worker.
+    for (let batch = 0; batch < 10; batch++) {
+      const listed = await this.client.send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, MaxKeys: 1000 }),
+        { abortSignal: AbortSignal.timeout(10_000) });
       const keys = (listed.Contents ?? []).flatMap(object => object.Key?.startsWith(prefix) ? [{ Key: object.Key }] : []);
       if (!keys.length) return;
-      const result = await this.client.send(new DeleteObjectsCommand({ Bucket: this.bucket, Delete: { Objects: keys } }));
+      const result = await this.client.send(new DeleteObjectsCommand({ Bucket: this.bucket, Delete: { Objects: keys } }),
+        { abortSignal: AbortSignal.timeout(10_000) });
       if (result.Errors?.length) throw Error('Avatar cleanup incomplete');
     }
+    throw Error('Avatar cleanup requires another batch');
   }
 }
 

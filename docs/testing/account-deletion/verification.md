@@ -8,7 +8,7 @@ Baseline: `b95468d` (`origin/main` at dispatch). All execution used disposable l
 | --- | --- |
 | `pnpm validate` | Passed; configured money validation and 11 algorithm golden cases |
 | `pnpm lint` | Passed; TypeScript clean, 432 existing warnings at the unchanged allowed ceiling |
-| `pnpm test:unit` | 26 files, 102 tests passed |
+| `pnpm test:unit` | 27 files, 103 tests passed |
 | `pnpm test:integration --maxWorkers=1 --minWorkers=1 --testTimeout=30000` | 75 non-PG tests passed; PG tests verified separately below |
 | `pnpm test:e2e --workers=1` | All 19 tests passed, including both new deletion journeys |
 | `pnpm build` | Passed; existing large-chunk advisory remains |
@@ -29,6 +29,7 @@ Initial unbounded parallel integration runs exceeded existing five-second timeou
 - Request/cancel/execution persistence faults restore affected collections and rows. Startup execution survives restart, clears credentials/provider subject and releases the original email for a new UUID user.
 - Closing sender chat body and retry ID removed while peer content, sequence and timestamp remain. Last-message summaries derive the scrubbed body. Incremental polling removes already loaded bodies and shows three-language deletion hints.
 - Current avatar cleanup keeps a durable retry flag; provider failure does not report deletion complete. Existing audit hash chains and external snapshots/mirrors remain untouched and explicitly require retention review.
+- A local S3-protocol fixture verifies owned-prefix cleanup stops after ten batches when a provider keeps listing already deleted keys. Each provider call has a ten-second timeout; the durable flag schedules another attempt instead of letting a stale list monopolize the worker. No real S3 object was deleted.
 
 ## Real UI screenshots
 
