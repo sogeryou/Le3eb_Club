@@ -1,4 +1,4 @@
-import { useRegionCopy } from "../components/RegionChangePanel";
+import { formatPurchasedDebtNotice, useRegionCopy, walletDisplayState } from "../components/RegionChangePanel";
 import { TR_WALLET_LABELS } from './wallet-labels';
 import { AR_SOURCE_LABELS } from './source-labels';
 import { MoneyPolicyNotice } from '../components/MoneyPolicyNotice';
@@ -40,6 +40,7 @@ export const WalletView = ({
   onResetDates: () => void
 }) => {
   const regionLabels = useRegionCopy();
+  const displayWallet = walletDisplayState(wallet);
   const [showHistory, setShowHistory] = useState(false);
   const { locale, navigateTo, fetchTransactions } = useApp();
   const policy = useMoneyPolicy();
@@ -234,6 +235,16 @@ export const WalletView = ({
 
             {walletTab === 'COINS' ? (
               <>
+                {displayWallet.blocked && (
+                  <div
+                    role="alert"
+                    className="rounded-2xl border border-rose-400/40 bg-rose-500/15 p-4 text-sm text-rose-100 space-y-1"
+                  >
+                    <p className="font-bold text-rose-200">{regionLabels.purchasedDebt}: {displayWallet.debt}</p>
+                    <p className="text-xs leading-relaxed text-rose-100/95">{formatPurchasedDebtNotice(locale, displayWallet.debt)}</p>
+                  </div>
+                )}
+
                 {/* Coin Balance Card */}
                 <GlassCard className="p-8 flex flex-col items-center justify-center gap-4 bg-gradient-to-br from-purple-600/20 to-blue-600/20 border-purple-500/30">
                   <div className="w-16 h-16 rounded-full bg-yellow-500/20 flex items-center justify-center border border-yellow-500/30">
@@ -242,15 +253,23 @@ export const WalletView = ({
                   <div className="text-center">
                     <div className="text-gray-400 text-sm font-bold uppercase tracking-widest mb-1">{locale === 'ar' ? 'العملات المتاحة' : label('Available Coins')}</div>
                     <div className="flex items-center justify-center gap-2">
-                      <span className="text-5xl font-black text-white tracking-tighter">{wallet?.balance || 0}</span>
+                      <span className="text-5xl font-black text-white tracking-tighter">{displayWallet.available}</span>
                       <CoinIcon className="w-6 h-6" />
                     </div>
+                    {displayWallet.blocked && (
+                      <p className="mt-2 inline-flex rounded-full border border-rose-400/40 bg-rose-500/15 px-3 py-1 text-xs font-bold text-rose-200">
+                        {regionLabels.spendingPaused}
+                      </p>
+                    )}
                   </div>
                 </GlassCard>
 
                 {/* Recharge Packages */}
                 <div className="space-y-4">
-                  <div className="grid grid-cols-2 gap-3 text-sm"><p>{regionLabels.walletPurchased}: {(wallet?.balance ?? 0) - (wallet?.giftedBalance ?? 0)}</p><p>{regionLabels.walletGifted}: {wallet?.giftedBalance ?? 0}</p></div>
+                  <div className="grid grid-cols-2 gap-3 text-sm">
+                    <p className={displayWallet.blocked ? 'font-bold text-rose-300' : ''}>{regionLabels.walletPurchased}: <bdi dir="ltr">{displayWallet.purchased}</bdi></p>
+                    <p>{regionLabels.walletGifted}: <bdi dir="ltr">{displayWallet.gifted}</bdi></p>
+                  </div>
                   <p className="text-xs text-gray-400">{regionLabels.giftedFirst}</p>
         <MoneyPolicyNotice />
                   <button className="min-h-11 px-2 text-sm font-bold text-purple-400" onClick={() => navigateTo('RECHARGE')}>{locale === 'ar' ? 'شحن العملات' : label('Recharge Coins')}</button>

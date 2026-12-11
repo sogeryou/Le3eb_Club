@@ -964,10 +964,10 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                         <td className="border-b border-white/5 py-2 px-2">{renderCellValue(u.accountStatus)}</td>
                         <td className="border-b border-white/5 py-2 px-2">
                           <p>{u.coins}</p>
-                          <p className="text-[10px] text-gray-400">{regionLabels.walletPurchased}: {u.purchasedCoins} · {regionLabels.walletGifted}: {u.giftedCoins}</p>
+                          <p className="text-[10px] text-gray-400">已购金币 {u.purchasedCoins} · 赠送金币 {u.giftedCoins}</p>
                           {(u.purchasedDebt ?? 0) > 0 && (
                             <p className="mt-1 inline-flex rounded-md border border-rose-400/40 bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
-                              {regionLabels.purchasedDebt}: {u.purchasedDebt}
+                              已购金币欠额 {u.purchasedDebt}
                             </p>
                           )}
                         </td>
@@ -998,10 +998,10 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                   <div key={u.id} className="rounded-2xl border border-white/10 bg-black/20 p-3 space-y-2">
                     <p className="font-bold">{u.username}</p>
                     <p className="text-[10px] text-gray-500">{u.id}</p>
-                    <p className="text-[10px] text-gray-400">{regionLabels.walletPurchased}: {u.purchasedCoins} · {regionLabels.walletGifted}: {u.giftedCoins}</p>
+                    <p className="text-[10px] text-gray-400">已购金币 {u.purchasedCoins} · 赠送金币 {u.giftedCoins}</p>
                     {(u.purchasedDebt ?? 0) > 0 && (
                       <p className="inline-flex rounded-md border border-rose-400/40 bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
-                        {regionLabels.purchasedDebt}: {u.purchasedDebt}
+                        已购金币欠额 {u.purchasedDebt}
                       </p>
                     )}
                     <button
@@ -1526,7 +1526,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                       <p>
                         <span className="text-gray-500">金币</span> {pack.wallet?.balance}
                         <span className="block text-[10px] text-gray-400">
-                          {regionLabels.walletPurchased}: {pack.wallet?.purchasedBalance ?? ((pack.wallet?.balance ?? 0) - (pack.wallet?.giftedBalance ?? 0))} · {regionLabels.walletGifted}: {pack.wallet?.giftedBalance ?? 0}
+                          已购金币 {pack.wallet?.purchasedBalance ?? ((pack.wallet?.balance ?? 0) - (pack.wallet?.giftedBalance ?? 0))} · 赠送金币 {pack.wallet?.giftedBalance ?? 0}
                         </span>
                       </p>
                       <p>
@@ -1538,8 +1538,8 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                     </div>
                     {(pack.wallet?.purchasedDebt ?? 0) > 0 && (
                       <div className="rounded-xl border border-rose-400/40 bg-rose-500/15 p-3 text-xs text-rose-200" role="status">
-                        <p className="font-bold">{regionLabels.purchasedDebt}: {pack.wallet.purchasedDebt}</p>
-                        <p className="mt-1 text-[11px]">{regionLabels.debtBlocked}</p>
+                        <p className="font-bold">已购金币欠额 {pack.wallet.purchasedDebt}</p>
+                        <p className="mt-1 text-[11px]">欠额补足前禁止一切消费（包括赠送金币）</p>
                       </div>
                     )}
                     <div className="border-t border-white/10 pt-3 space-y-2">

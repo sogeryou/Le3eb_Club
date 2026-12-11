@@ -9,6 +9,7 @@ export const regionCopy = {
     names: { ar: 'Arabic region', tr: 'Turkish region', en: 'International region' },
     walletPurchased: 'Purchased coins', walletGifted: 'Gifted coins', giftedFirst: 'Gifted coins are spent first.',
     purchasedDebt: 'Purchased coin debt',
+    spendingPaused: 'Spending paused',
     debtBlocked: 'Spending is blocked until the negative purchased balance is repaid (including gifted coins).',
     defaultFallback: 'Default region assigned · awaiting review',
     operationsNotice: 'After approval, purchased coins are kept and gifted coins are cleared. Unwithdrawn diamonds are cleared on approval only with the user’s explicit waiver; existing prerequisites still apply. Requests with unfinished orders cannot be approved.',
@@ -25,6 +26,7 @@ export const regionCopy = {
     names: { ar: 'المنطقة العربية', tr: 'المنطقة التركية', en: 'المنطقة الدولية' },
     walletPurchased: 'العملات المشتراة', walletGifted: 'عملات الهدايا', giftedFirst: 'تُستهلك عملات الهدايا أولًا.',
     purchasedDebt: 'مديونية العملات المشتراة',
+    spendingPaused: 'تم إيقاف الإنفاق',
     debtBlocked: 'يُمنع الإنفاق حتى سداد المديونية (بما في ذلك عملات الهدايا).',
     defaultFallback: 'تم تعيين المنطقة الافتراضية · بانتظار المراجعة',
     operationsNotice: 'بعد الموافقة تُحفظ العملات المشتراة وتُحذف عملات الهدايا. يُصفّر الألماس غير المسحوب عند الموافقة فقط بعد تنازل المستخدم الصريح، مع بقاء الشروط المسبقة الحالية. لا يمكن الموافقة على تغيير المنطقة مع وجود طلبات غير مكتملة.',
@@ -41,6 +43,7 @@ export const regionCopy = {
     names: { ar: 'Arapça bölgesi', tr: 'Türkçe bölgesi', en: 'Uluslararası bölge' },
     walletPurchased: 'Satın alınan altın', walletGifted: 'Hediye altın', giftedFirst: 'Önce hediye altınlar harcanır.',
     purchasedDebt: 'Satın alınan altın borcu',
+    spendingPaused: 'Harcama durduruldu',
     debtBlocked: 'Borç kapatılana kadar tüm harcamalar engellidir (hediye altınlar dahil).',
     defaultFallback: 'Varsayılan bölge atandı · inceleme bekleniyor',
     operationsNotice: 'Onaydan sonra satın alınan altınlar korunur ve hediye altınlar silinir. Çekilmemiş elmaslar onayda yalnızca kullanıcının açık feragatiyle sıfırlanır; mevcut ön koşullar geçerlidir. Tamamlanmamış sipariş varsa istek onaylanamaz.',
@@ -55,6 +58,29 @@ export const regionCopy = {
     status: 'Durum', reviewNote: 'Karar gerekçesi', requestNote: 'Kullanıcı gerekçesi', history: 'İstek geçmişi' },
 } as const;
 export function useRegionCopy() { const { locale } = useI18n(); return regionCopy[locale === 'ar' || locale === 'tr' ? locale : 'en']; }
+export function walletDisplayState(wallet: { balance?: number; giftedBalance?: number; purchasedBalance?: number; purchasedDebt?: number } | null | undefined) {
+  const gifted = Math.max(0, wallet?.giftedBalance ?? 0);
+  const purchased = wallet?.purchasedBalance ?? ((wallet?.balance ?? 0) - gifted);
+  const debt = wallet?.purchasedDebt ?? (purchased < 0 ? -purchased : 0);
+  const available = debt > 0 ? 0 : (wallet?.balance ?? 0);
+  return { available, purchased, gifted, debt, blocked: debt > 0 };
+}
+export function formatPurchasedDebtNotice(locale: string, debt?: number): string {
+  const amount = typeof debt === 'number' && Number.isFinite(debt) && debt > 0 ? debt : undefined;
+  if (locale === 'ar') {
+    return amount !== undefined
+      ? `بسبب الاسترداد، يوجد عجز قدره ${amount} في العملات المشتراة. تم إيقاف جميع عمليات الإنفاق (بما في ذلك عملات الهدايا) حتى سداد العجز.`
+      : 'بسبب الاسترداد، رصيد العملات المشتراة بالسالب. تم إيقاف جميع عمليات الإنفاق (بما في ذلك عملات الهدايا) حتى سداد العجز.';
+  }
+  if (locale === 'tr') {
+    return amount !== undefined
+      ? `İade nedeniyle satın alınan altın bakiyenizde ${amount} açık var. Açık kapatılana kadar tüm harcamalar (hediye altınlar dahil) durduruldu.`
+      : 'İade nedeniyle satın alınan altın bakiyeniz eksiye düştü. Açık kapatılana kadar tüm harcamalar (hediye altınlar dahil) durduruldu.';
+  }
+  return amount !== undefined
+    ? `Due to a refund, your purchased coins are short by ${amount}. All spending (including gifted coins) is paused until repaid.`
+    : 'Due to a refund, your purchased coin balance is negative. All spending (including gifted coins) is paused until repaid.';
+}
 export function regionStatus(status: RegionChangeRequest["status"], c: ReturnType<typeof useRegionCopy>) {
   return ({ PENDING: c.pending, APPROVED: c.approved, REJECTED: c.rejected, EXPIRED: c.expired })[status];
 }

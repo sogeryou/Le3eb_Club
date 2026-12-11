@@ -26,6 +26,7 @@ import { motion, AnimatePresence } from 'motion/react';
 
 
 
+import { useRegionCopy, walletDisplayState } from '../../components/RegionChangePanel';
 import { CoinIcon, GlassCard } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
 
@@ -49,6 +50,8 @@ export function MePage() {
     userProfile,
     openMyProfile,
   } = usePresentation();
+  const regionLabels = useRegionCopy();
+  const displayWallet = walletDisplayState(wallet);
   return (
             <motion.div
               key="me"
@@ -117,8 +120,13 @@ export function MePage() {
                       <div className="flex items-center gap-3">
                         <div className="flex items-center gap-2">
                           <CoinIcon className="w-6 h-6" />
-                          <span className="text-3xl font-black text-white tracking-tight">{wallet?.balance ?? 0}</span>
+                          <span className="text-3xl font-black text-white tracking-tight">{displayWallet.available}</span>
                         </div>
+                        {displayWallet.blocked && (
+                          <span className="rounded-full border border-rose-400/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-200">
+                            {regionLabels.purchasedDebt}: {displayWallet.debt}
+                          </span>
+                        )}
                         {userRole === 'PLAYER' && (
                           <>
                             <div className="w-px h-8 bg-white/10 mx-2" />

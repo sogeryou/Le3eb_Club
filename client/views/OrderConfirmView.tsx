@@ -19,6 +19,7 @@ import { CoinIcon } from '../components/ui/CoinIcon';
 
 
 
+import { formatPurchasedDebtNotice } from '../components/RegionChangePanel';
 import { useApp } from '../app/AppContext';
 import { useActiveSessionGuard } from '../original/useActiveSessionGuard';
 
@@ -82,6 +83,7 @@ const {
   const confirmationTitle = React.useId();
   const confirmationDescription = React.useId();
   const ar = locale === 'ar';
+  const tr = locale === 'tr';
   const displayUnit = localizeServiceUnit(selectedVariant.unit, locale);
   const heldCoins = Math.floor(selectedVariant.price * orderQuantity);
   const matchesVariant = (variant: typeof selectedVariant) =>
@@ -131,14 +133,31 @@ const {
       navigateTo('IM_DETAIL', { orderId: order.id });
     } catch (error) {
       if (!stillCurrent()) return;
+      if (error instanceof ApiResponseError && error.message === 'WALLET_PURCHASED_DEBT_BLOCKED') {
+        const debt = typeof error.details?.purchasedDebt === 'number' ? error.details.purchasedDebt : undefined;
+        setSubmitError(formatPurchasedDebtNotice(locale, debt));
+        return;
+      }
       const shortfall = error instanceof ApiResponseError && error.message === 'WALLET_INSUFFICIENT_BALANCE'
         ? error.details?.shortfallCoins : undefined;
       if (typeof shortfall === 'number') {
-        setSubmitError(ar ? `تحتاج إلى ${shortfall} عملة إضافية لتأكيد الطلب.` : `You need ${shortfall} more coins to confirm this order.`);
+        setSubmitError(
+          ar ? `تحتاج إلى ${shortfall} عملة إضافية لتأكيد الطلب.`
+            : tr ? `Bu siparişi onaylamak için ${shortfall} altın daha gerekiyor.`
+            : `You need ${shortfall} more coins to confirm this order.`
+        );
       } else if (error instanceof ApiResponseError && error.message === 'ORDER_RELATION_UNAVAILABLE') {
-        setSubmitError(ar ? 'هذا الرفيق غير متاح للطلبات الجديدة.' : 'This companion is unavailable for new orders.');
+        setSubmitError(
+          ar ? 'هذا الرفيق غير متاح للطلبات الجديدة.'
+            : tr ? 'Bu oyun arkadaşı yeni siparişler için uygun değil.'
+            : 'This companion is unavailable for new orders.'
+        );
       } else {
-        setSubmitError(ar ? 'تعذر إنشاء الطلب. تحقق من الرصيد وتوفر الرفيق وحاول مجدداً.' : 'Could not create the order. Check your balance and companion availability before retrying.');
+        setSubmitError(
+          ar ? 'تعذر إنشاء الطلب. تحقق من الرصيد وتوفر الرفيق وحاول مجدداً.'
+            : tr ? 'Sipariş oluşturulamadı. Bakiyenizi ve uygunluk durumunu kontrol edip tekrar deneyin.'
+            : 'Could not create the order. Check your balance and companion availability before retrying.'
+        );
       }
     } finally {
       submitting.current = false;
@@ -307,7 +326,7 @@ const {
                     onClick={openConfirmation}
                     className="w-full py-4 rounded-2xl bg-purple-600 font-bold text-lg shadow-[0_0_30px_rgba(168,85,247,0.4)] active:scale-95 transition-all text-white"
                   >
-                    {locale === 'ar' ? 'تأكيد الطلب' : 'Confirm order'}
+                    {ar ? 'تأكيد الطلب' : tr ? 'Siparişi onayla' : 'Confirm order'}
                   </button>
                 </div>
               </div>
@@ -320,22 +339,27 @@ const {
                 onCancel={event => { if (submitting.current) event.preventDefault(); }}
                 className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-[28px] border border-white/10 bg-[#1a0b2e] p-6 text-white shadow-2xl backdrop:bg-black/65 backdrop:backdrop-blur-sm"
               >
-                <h2 id={confirmationTitle} className="text-center text-xl font-bold">{ar ? 'تأكيد هذا الطلب' : 'Confirm this order'}</h2>
+                <h2 id={confirmationTitle} className="text-center text-xl font-bold">{ar ? 'تأكيد هذا الطلب' : tr ? 'Bu siparişi onayla' : 'Confirm this order'}</h2>
                 <p id={confirmationDescription} className="mt-3 text-center text-sm leading-relaxed text-gray-300">
                   {ar
                     ? `تُجمّد ${heldCoins} عملة حتى إكمال الطلب.`
+                    : tr ? `Sipariş tamamlanana kadar ${heldCoins} altın bloke edilir.`
                     : `${heldCoins} coins held until completion.`}
                 </p>
-                {submitError && <p role="alert" className="mt-3 text-sm text-rose-300">{submitError}</p>}
-                {busy && <p role="status" className="mt-3 text-sm text-gray-300">{ar ? 'جارٍ إنشاء الطلب…' : 'Creating order…'}</p>}
+                {submitError && (
+                  <p role="alert" className="mt-3 rounded-xl border border-rose-400/40 bg-rose-500/15 p-3 text-sm leading-relaxed text-rose-200">
+                    {submitError}
+                  </p>
+                )}
+                {busy && <p role="status" className="mt-3 text-sm text-gray-300">{ar ? 'جارٍ إنشاء الطلب…' : tr ? 'Sipariş oluşturuluyor…' : 'Creating order…'}</p>}
                 <div className="mt-6 grid grid-cols-2 gap-3">
                   <button type="button" disabled={busy} onClick={() => confirmation.current?.close()}
                     className="rounded-2xl border border-white/10 bg-white/5 px-3 py-3 font-bold disabled:opacity-60">
-                    {ar ? 'رجوع' : 'Back'}
+                    {ar ? 'رجوع' : tr ? 'Geri' : 'Back'}
                   </button>
                   <button type="button" disabled={busy || !!createdOrderId} onClick={placeOrder}
                     className="rounded-2xl bg-purple-600 px-3 py-3 font-bold disabled:opacity-60">
-                    {ar ? 'إرسال الطلب' : 'Place order'}
+                    {ar ? 'إرسال الطلب' : tr ? 'Sipariş ver' : 'Place order'}
                   </button>
                 </div>
               </dialog>

@@ -219,6 +219,9 @@ export interface Wallet {
   balance: number; // Total coins: purchased + gifted.
   /** Gifted part of `balance` (campaigns, compensation, operator grants). Absent = 0. */
   giftedBalance?: number;
+  purchasedBalance?: number;
+  purchasedDebt?: number;
+  spendingBlockedByDebt?: boolean;
   frozenCoins?: number;
   lastUpdated: number;
 }

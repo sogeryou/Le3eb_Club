@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { coinSplit, debitSplit, applyDelta, purchasedDebt, hasPurchasedDebt } from '../../backend/domain/coinBuckets.js';
 import { defaultState, migrateState } from '../../backend/state/jsonState.js';
+import { formatPurchasedDebtNotice, walletDisplayState } from '../../client/components/RegionChangePanel.js';
 
 it('spends gifts first, preserves purchases, and refunds the original split', () => {
   const current = { purchased: 70, gifted: 30 };
@@ -24,4 +25,22 @@ it('preserves purchase debt after a chargeback instead of silently converting gi
   expect(hasPurchasedDebt(wallet)).toBe(true);
   expect(purchasedDebt({ purchased: 0, gifted: 30 })).toBe(0);
   expect(hasPurchasedDebt({ balance: 30, giftedBalance: 30 })).toBe(false);
+});
+
+it('shows 0 available coins and localized refund-debt notices in en/ar/tr when purchased balance is negative', () => {
+  expect(walletDisplayState({ balance: 16, giftedBalance: 30 })).toEqual({
+    available: 0, purchased: -14, gifted: 30, debt: 14, blocked: true,
+  });
+  expect(walletDisplayState({ balance: 100, giftedBalance: 30 })).toEqual({
+    available: 100, purchased: 70, gifted: 30, debt: 0, blocked: false,
+  });
+  for (const [locale, expected] of [
+    ['en', 'short by 14'],
+    ['ar', '14'],
+    ['tr', '14 açık'],
+  ] as const) {
+    const notice = formatPurchasedDebtNotice(locale, 14);
+    expect(notice).toContain(expected);
+    expect(notice).not.toContain('WALLET_PURCHASED_DEBT_BLOCKED');
+  }
 });
