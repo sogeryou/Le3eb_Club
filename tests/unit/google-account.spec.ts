@@ -19,7 +19,7 @@ function fixture() {
   const app = express(); app.use(express.json()); registerWelcomeAuth(app, ctx, issue);
   vi.mocked(verifyGoogleIdentity).mockResolvedValue({ subject: 'fixture-subject', email: user.email, authoritativeEmail: true });
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ id_token: 'fixture-identity' }) })));
-  const native = async () => {
+  const web = async () => {
     const start = await request(app).post('/api/auth/welcome/google/start').send({});
     return request(app).post('/api/auth/welcome/google').send({ nonce: start.body.nonce, credential: 'fixture-identity' });
   };
@@ -31,9 +31,9 @@ function fixture() {
     return request(app).post('/api/auth/welcome/browser/result').send({ state: start.body.state, verifier, redirectUri: MOBILE_AUTH_REDIRECT,
       code: new URL(callback.headers.location).searchParams.get('code') });
   };
-  return { app, user, ctx, issue, native, browser };
+  return { app, user, ctx, issue, web, browser };
 }
-it.each(['native', 'browser'] as const)('%s Google sign-in requires the already-linked email to match and preserves data', async channel => {
+it.each(['web', 'browser'] as const)('%s Google sign-in requires the already-linked email to match and preserves data', async channel => {
   const f = fixture();
   vi.mocked(verifyGoogleIdentity).mockResolvedValueOnce({ subject: f.user.googleSubject, email: 'changed@local.invalid', authoritativeEmail: true });
   const rejected = await f[channel]();
@@ -43,7 +43,7 @@ it.each(['native', 'browser'] as const)('%s Google sign-in requires the already-
   expect((await f[channel]()).body.kind).toBe('session');
   expect(f.ctx.wallets[f.user.id].balance).toBe(10); expect(f.ctx.users).toHaveLength(1);
 });
-it.each(['native', 'browser'] as const)('%s Google sign-in stops a pending deletion before session or profile issuance', async channel => {
+it.each(['web', 'browser'] as const)('%s Google sign-in stops a pending deletion before session or profile issuance', async channel => {
   const f = fixture(); Object.assign(f.user, { deletion: { requestId: 'fixture-deletion', executeAfter: Date.now() + 60000 }, accountStatus: 'FROZEN' });
   expect((await f[channel]()).body).toEqual({ kind: 'deletion' });
   vi.mocked(verifyGoogleIdentity).mockResolvedValueOnce({ subject: 'unlinked-subject', email: f.user.email, authoritativeEmail: true });
@@ -57,7 +57,7 @@ it('requires valid email proof before returning a deletion notice and never link
   await localVerificationCodeStore.create({ email: f.user.email, purpose: 'login', codeHash: hashEmailCode('123456'), ttlSec: 60 });
   expect((await login()).body).toEqual({ kind: 'deletion' }); expect(f.issue).not.toHaveBeenCalled();
 });
-it.each(['native', 'browser'] as const)('%s Google sign-in retains same-email confirmation and blocks frozen accounts', async channel => {
+it.each(['web', 'browser'] as const)('%s Google sign-in retains same-email confirmation and blocks frozen accounts', async channel => {
   const f = fixture(); vi.mocked(verifyGoogleIdentity).mockResolvedValue({ subject: 'new-subject', email: f.user.email, authoritativeEmail: true });
   expect((await f[channel]()).body.kind).toBe('confirm-google');
   f.user.accountStatus = 'FROZEN';

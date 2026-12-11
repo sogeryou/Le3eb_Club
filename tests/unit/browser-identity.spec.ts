@@ -39,6 +39,10 @@ it('requires an app challenge and exact allowlisted destination before starting'
 it('returns only state and a 60-second one-time code in the callback and never permits result polling', async () => {
   const f = fixture(); const { started, returned, proof } = await f.completed();
   expect(Object.keys(started.body).sort()).toEqual(['state', 'url']);
+  const providerUrl = new URL(started.body.url);
+  expect(providerUrl.origin).toBe('https://appleid.apple.com');
+  expect(providerUrl.searchParams.get('response_mode')).toBe('form_post');
+  expect(verifyAppleIdentity).toHaveBeenCalledWith('fixture-signed-identity', 'fixture.service', providerUrl.searchParams.get('nonce'));
   expect(returned.status).toBe(303);
   expect(returned.headers['cache-control']).toBe('no-store');
   expect(returned.headers['referrer-policy']).toBe('no-referrer');
