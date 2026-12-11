@@ -63,3 +63,15 @@ it.each(['web', 'browser'] as const)('%s Google sign-in retains same-email confi
   f.user.accountStatus = 'FROZEN';
   expect((await f[channel]()).status).toBe(403); expect(f.issue).not.toHaveBeenCalled();
 });
+it('keeps banned devices blocked even when the account has a pending deletion marker', async () => {
+  const f = fixture();
+  Object.assign(f.user, { deletion: { requestId: 'fixture-deletion' }, accountStatus: 'FROZEN' });
+  f.ctx.deviceBans.push({ id: 'ban-1', deviceId: 'banned-device', reason: 'test', createdAt: Date.now(), createdBy: 'admin' });
+  await localVerificationCodeStore.create({ email: f.user.email, purpose: 'login', codeHash: hashEmailCode('123456'), ttlSec: 60 });
+  const emailRes = await request(f.app).post('/api/auth/welcome/email').send({ email: f.user.email, code: '123456', deviceId: 'banned-device' });
+  expect(emailRes.status).toBe(403); expect(emailRes.body.error.code).toBe('AUTH_ACCOUNT_UNAVAILABLE');
+  const start = await request(f.app).post('/api/auth/welcome/google/start').send({});
+  const googleRes = await request(f.app).post('/api/auth/welcome/google').send({ nonce: start.body.nonce, credential: 'fixture-identity', deviceId: 'banned-device' });
+  expect(googleRes.status).toBe(403); expect(googleRes.body.error.code).toBe('AUTH_ACCOUNT_UNAVAILABLE');
+  expect(f.issue).not.toHaveBeenCalled();
+});

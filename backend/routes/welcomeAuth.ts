@@ -35,10 +35,10 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
   const findApple = (subject: string) => ctx.users.find(user => user.appleSubject === subject);
   const cache = () => getCache();
   const bad = (res: express.Response, status: number, code: string) => ctx.sendError(res, status, code, code);
-  const blocked = (user: User | undefined, deviceId?: string) =>
-    isDeviceBanned(ctx.deviceBans, deviceId) || user?.accountStatus === 'FROZEN' || user?.role === 'ADMIN';
   // Forward-compatible with #46, without introducing its lifecycle/storage implementation.
-  const deleting = (user: User | undefined) => user && 'deletion' in user && Boolean(user.deletion);
+  const deleting = (user: User | undefined) => Boolean(user && 'deletion' in user && user.deletion);
+  const blocked = (user: User | undefined, deviceId?: string) =>
+    isDeviceBanned(ctx.deviceBans, deviceId) || (user?.accountStatus === 'FROZEN' && !deleting(user)) || user?.role === 'ADMIN';
   const deletionNotice = (res: express.Response) => res.json({ kind: 'deletion' });
   const read = async (key: string): Promise<Proof | null> => {
     const value = await cache().get(key);
@@ -51,8 +51,8 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
     return res.json({ kind, ticket, email: proof.email });
   };
   const login = async (res: express.Response, user: User, deviceId?: string) => {
-    if (deleting(user)) return deletionNotice(res);
     if (blocked(user, deviceId)) return bad(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE');
+    if (deleting(user)) return deletionNotice(res);
     user.lastLoginAt = Date.now();
     if (deviceId) user.deviceId = deviceId;
     return res.json({ kind: 'session', session: await issueSession(user) });
@@ -74,7 +74,7 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
     if (appleTicket && (!apple?.appleSubject || apple.kind !== 'confirm-apple' || apple.email !== email)) return bad(res, 401, 'AUTH_PROOF_EXPIRED');
     if (googleTicket && (!google?.subject || google.kind !== 'confirm-google' || google.email !== email)) return bad(res, 401, 'AUTH_PROOF_EXPIRED');
     const user = findEmail(email);
-    if (blocked(user, deviceId) && !deleting(user)) return bad(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE');
+    if (blocked(user, deviceId)) return bad(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE');
     if (!localVerificationCodeStore.redeem(email, 'login', code)) return bad(res, 401, 'AUTH_EMAIL_CODE_INVALID');
     if (deleting(user)) return deletionNotice(res);
     if (appleTicket && apple) {
@@ -88,7 +88,7 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
     }
     if (googleTicket) {
       if (!google || (google.userId && user?.id !== google.userId)) return bad(res, 409, 'AUTH_ACCOUNT_CHANGED');
-      await cache().del(proofKey(googleTicket));
+      if (!(await cache().del(proofKey(googleTicket)))) return bad(res, 401, 'AUTH_PROOF_EXPIRED');
       if (user && google.subject) {
         const other = findGoogle(google.subject);
         if ((other && other.id !== user.id) || (user.googleSubject && user.googleSubject !== google.subject)) {
@@ -133,8 +133,8 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
     if (!identity.email) return bad(res, 422, 'AUTH_EMAIL_REQUIRED');
     const email = normalizeAuthEmail(identity.email);
     const match = findEmail(email);
-    if (deleting(match)) return deletionNotice(res);
     if (blocked(match, deviceId)) return bad(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE');
+    if (deleting(match)) return deletionNotice(res);
     return saveTicket(res, { id: 'user_' + randomUUID(), email,
       ...(provider === 'apple' ? { appleSubject: identity.subject } : { subject: identity.subject }), userId: match?.id,
     }, match || (provider === 'google' && !identity.authoritativeEmail) ? `confirm-${provider}` : 'profile');

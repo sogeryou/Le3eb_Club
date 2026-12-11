@@ -14,18 +14,23 @@ it('only exchanges the exact callback with the locally-held verifier and matchin
 });
 it('routes restricted deletion results to the website without session storage or profile continuation', () => {
   expect(loginDestination({ kind: 'deletion' })).toBe('web');
+  expect(loginDestination({ kind: 'deletion', executeAfter: Date.now() + 86_400_000, cancellationToken: 'fixture-cancel' } as never)).toBe('web');
   expect(loginDestination({ kind: 'profile', ticket: 'fixture', email: 'fixture@local.invalid' })).toBe('profile');
   expect(loginDestination({ kind: 'confirm-google', ticket: 'fixture', email: 'fixture@local.invalid' })).toBe('email');
 });
 it('uses configured legal/web routes and never falls back to a development website in release', () => {
   for (const path of ['/', '/privacy', '/terms'] as const) {
     expect(webDestination('https://web.fixture.invalid', false, 'http://localhost:3000', path)).toBe('https://web.fixture.invalid' + path);
+    expect(webDestination(undefined, true, 'http://localhost:3000', path)).toBe('http://localhost:3000' + path);
     expect(() => webDestination(undefined, false, 'http://localhost:3000', path)).toThrow('MOBILE_WEB_UNAVAILABLE');
     expect(() => webDestination('http://localhost:3000', false, 'http://localhost:3000', path)).toThrow();
+    expect(() => webDestination('https://web.fixture.invalid/extra', false, 'http://localhost:3000', path)).toThrow();
   }
   for (const locale of ['en', 'ar', 'tr'] as const) {
     for (const key of ['mobile.deletion', 'mobile.openWeb', 'mobile.privacy', 'mobile.terms', 'mobile.webUnavailable'] as const) {
       expect(mobileDictionary[locale][key].length).toBeGreaterThan(4);
     }
   }
+  expect(new Set(['en', 'ar', 'tr'].map(l => mobileDictionary[l as 'en' | 'ar' | 'tr']['mobile.privacy'])).size).toBe(3);
+  expect(new Set(['en', 'ar', 'tr'].map(l => mobileDictionary[l as 'en' | 'ar' | 'tr']['mobile.terms'])).size).toBe(3);
 });
