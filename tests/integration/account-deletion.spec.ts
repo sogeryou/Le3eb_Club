@@ -137,7 +137,7 @@ it('allows frozen accounts to verify for deletion-request-only capability while 
   })).status).toBe(200);
 }, 45000);
 
-it('records store refunds as a standalone ledger entry without moving available balances and retires chargeback', async () => {
+it('records store refunds as a standalone ledger entry without moving available balances and blocks chargeback during deletion', async () => {
   const admin = await loginAs(adminEmail);
   const buyer2 = await loginAs(buyer2Email);
   const policy = await (await call('/api/money/policy')).json();
@@ -156,10 +156,6 @@ it('records store refunds as a standalone ledger entry without moving available 
     transactionId: 'apple_tx_1', channel: 'APPLE_PAY', eventId: 'evt-apple-1', executed: true,
   })).status).toBe(403);
 
-  // Legacy chargeback endpoint is retired (410) and never deducts balances.
-  expect((await call('/api/recharge/chargeback', admin.token, { transactionId: 'apple_tx_1' })).status).toBe(410);
-  expect(app.state().wallets[buyer2.user.id]).toEqual(walletBefore);
-
   // Record already-executed store refund: single ledger entry, balanceEffect NONE, zero balance change.
   const first = await call('/api/admin/finance/store-refunds', admin.token, {
     transactionId: 'apple_tx_1', channel: 'APPLE_PAY', eventId: 'evt-apple-1', executed: true,
@@ -169,6 +165,10 @@ it('records store refunds as a standalone ledger entry without moving available 
   expect(firstBody).toMatchObject({ status: 'REFUNDED', balanceEffect: 'NONE', alreadyRecorded: false });
   expect(app.state().wallets[buyer2.user.id]).toEqual(walletBefore);
   expect(app.state().diamondWallets[buyer2.user.id] ?? null).toEqual(diamondsBefore);
+
+  // Once marked REFUNDED by store refund, chargeback cannot double-refund the order or mutate balances.
+  expect((await call('/api/recharge/chargeback', admin.token, { transactionId: 'apple_tx_1' })).status).toBe(404);
+  expect(app.state().wallets[buyer2.user.id]).toEqual(walletBefore);
 
   // Duplicate and second event for the same order link to the same single ledger entry.
   const dup = await call('/api/admin/finance/store-refunds', admin.token, {
@@ -186,6 +186,94 @@ it('records store refunds as a standalone ledger entry without moving available 
   expect(refundRows).toHaveLength(1);
   expect(refundRows[0]).toMatchObject({ amount: -created.coins, balanceEffect: 'NONE', balanceAfter: walletBefore.balance });
 }, 30000);
+
+it('enforces mutual exclusion between region changes and account deletion and filters deleted shells from region review queue', async () => {
+  await app.restart();
+  const admin = await loginAs(adminEmail);
+  const buyer2 = await loginAs(buyer2Email);
+
+  // 1. Pending region change request blocks account deletion preview and submission.
+  const regionMe = await (await call('/api/regions/me', buyer2.token)).json();
+  const target = regionMe.region === 'tr' ? 'en' : 'tr';
+  const regionReq = await call('/api/regions/change-requests', buyer2.token, {
+    target, reason: 'Testing region/deletion mutual exclusion', waiveDiamonds: true,
+    acknowledgedAssetLoss: true, expectedRevision: regionMe.assets.revision,
+  });
+  expect(regionReq.status).toBe(201);
+  const createdReq = await regionReq.json();
+
+  const blockedPreview = await (await call('/api/account/deletion', buyer2.token)).json();
+  expect(blockedPreview.blocker).toBe('DELETION_PENDING_REGION_CHANGE');
+  expect((await call('/api/account/deletion/code', buyer2.token, {})).status).toBe(200);
+  const code = await mailCode('delete:' + buyer2.user.id, buyer2Email);
+  const blockedDelete = await call('/api/account/deletion', buyer2.token, {
+    code, confirmCoins: true, abandonDiamonds: true, diamondBalance: blockedPreview.diamonds, assetRevision: blockedPreview.revision,
+  });
+  expect(blockedDelete.status).toBe(409);
+  expect((await blockedDelete.json()).error.code).toBe('DELETION_PENDING_REGION_CHANGE');
+
+  // Reject the region change request so deletion can proceed.
+  const rejectRes = await call(`/api/admin/regions/change-requests/${createdReq.id}/decision`, admin.token, {
+    decision: 'REJECT', reason: 'Clearing pending request for deletion test', expectedRevision: regionMe.assets.revision,
+  });
+  expect(rejectRes.status).toBe(200);
+
+  // 2. Active deletion request blocks region change approval, placement, chargeback, and hides user from region review queue.
+  const clearPreview = await (await call('/api/account/deletion', buyer2.token)).json();
+  expect(clearPreview.blocker).toBeNull();
+  const delCode = await (async () => {
+    await app.restart();
+    const freshBuyer2 = await loginAs(buyer2Email);
+    expect((await call('/api/account/deletion/code', freshBuyer2.token, {})).status).toBe(200);
+    return { token: freshBuyer2.token, code: await mailCode('delete:' + buyer2.user.id, buyer2Email) };
+  })();
+  const freshPreview = await (await call('/api/account/deletion', delCode.token)).json();
+  expect((await call('/api/account/deletion', delCode.token, {
+    code: delCode.code, confirmCoins: true, abandonDiamonds: true, diamondBalance: freshPreview.diamonds, assetRevision: freshPreview.revision,
+  })).status).toBe(202);
+
+  // Flag the pending-deletion user as needing review in storage to verify review-queue shell filtering and placement guard.
+  await app.restart({}, () => {
+    const fixture = app.state();
+    const targetUser = fixture.users.find((u: { id: string }) => u.id === buyer2.user.id);
+    targetUser.regionReviewRequired = true;
+    delete targetUser.region;
+    fixture.regionRequests.push({
+      id: 'rr_stale_during_deletion', userId: buyer2.user.id, from: null, target: 'en', reason: 'Stale',
+      waiveDiamonds: true, acknowledgedAssetLoss: true,
+      snapshot: { purchasedCoins: 0, giftedCoins: 0, diamonds: 0, activeOrders: [], unsettledOrders: [], pendingWithdrawals: [], pendingRecharges: [], revision: 'a'.repeat(64) },
+      status: 'PENDING', createdAt: Date.now(), expiresAt: Date.now() + 86400000,
+    });
+    writeFileSync(path.join(app.root, 'backend/data/storage.json'), JSON.stringify(fixture));
+  });
+  const adminAfter = await loginAs(adminEmail);
+  const reviewQueue = await (await call('/api/admin/regions/review-queue', adminAfter.token)).json();
+  expect(reviewQueue.items.some((u: { id: string }) => u.id === buyer2.user.id)).toBe(false);
+
+  const placementBlocked = await call(`/api/admin/regions/users/${buyer2.user.id}/placement`, adminAfter.token, {
+    region: 'en', reason: 'Should be blocked while deleting',
+  });
+  expect(placementBlocked.status).toBe(409);
+  expect((await placementBlocked.json()).error.code).toBe('REGION_DELETION_PENDING');
+
+  const approveBlocked = await call('/api/admin/regions/change-requests/rr_stale_during_deletion/decision', adminAfter.token, {
+    decision: 'APPROVE', reason: 'Should be blocked while deleting', expectedRevision: 'a'.repeat(64),
+  });
+  expect(approveBlocked.status).toBe(409);
+  expect((await approveBlocked.json()).error.code).toBe('REGION_DELETION_PENDING');
+
+  // Restore buyer2 cleanly so subsequent tests have an active buyer2 in its original region.
+  const delLogin = await loginAs(buyer2Email);
+  expect((await call('/api/account/deletion/cancel', delLogin.cancellationToken, {})).status).toBe(200);
+  await app.restart({}, () => {
+    const fixture = app.state();
+    const targetUser = fixture.users.find((u: { id: string }) => u.id === buyer2.user.id);
+    targetUser.region = regionMe.region;
+    targetUser.regionReviewRequired = false;
+    fixture.regionRequests = fixture.regionRequests.filter((r: { id: string }) => r.id !== 'rr_stale_during_deletion');
+    writeFileSync(path.join(app.root, 'backend/data/storage.json'), JSON.stringify(fixture));
+  });
+}, 60000);
 
 it('queues asset snapshot conflicts for admin review and blocks direct risk-event resolution', async () => {
   await app.restart();

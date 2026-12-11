@@ -118,6 +118,7 @@ export interface MailSender {
     code: string;
     purpose: EmailCodePurpose;
     expiresInSec: number;
+    locale?: string;
   }): Promise<void>;
 }
 

@@ -1,3 +1,4 @@
+import { useSourceCopy } from '../i18n/sourceCopy';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { apiUrl, readJsonResponse } from '@shared/apiClient';
@@ -8,6 +9,7 @@ import { toEPal } from '../app/companionDiscovery';
 import { businessApi } from '../services/businessApi';
 
 export function HomeBanners({ refreshKey }: { refreshKey: number }) {
+  const localizeStatic = useSourceCopy();
   const { authToken, locale, GAMES, navigateTo, setSelectedCategory, notify } = useApp();
   const ar = locale === 'ar';
   const [banners, setBanners] = useState<PublicBanner[]>([]);
@@ -77,12 +79,12 @@ export function HomeBanners({ refreshKey }: { refreshKey: number }) {
       const companion = toEPal(await businessApi.getCompanion(target.id, authToken ?? undefined));
       if (!controller.signal.aborted) navigateTo('PROFILE', companion, { companionDetailLoaded: true });
     } catch {
-      if (!controller.signal.aborted) notify(ar ? 'هذا الرفيق غير متاح.' : 'This companion is unavailable.');
+      if (!controller.signal.aborted) notify(localizeStatic("This companion is unavailable.", "هذا الرفيق غير متاح."));
     }
   }
 
   return (
-    <section aria-label={ar ? 'عروض الصفحة الرئيسية' : 'Home banners'} className="relative">
+    <section aria-label={localizeStatic("Home banners", "عروض الصفحة الرئيسية")} className="relative">
       <div
         ref={track}
         dir={ar ? 'rtl' : 'ltr'}
@@ -120,8 +122,8 @@ export function HomeBanners({ refreshKey }: { refreshKey: number }) {
       </div>
       {slides.length > 1 && <>
         {[
-          { offset: -1, label: ar ? 'البانر السابق' : 'Previous banner', icon: ar ? ChevronRight : ChevronLeft, side: 'start-3' },
-          { offset: 1, label: ar ? 'البانر التالي' : 'Next banner', icon: ar ? ChevronLeft : ChevronRight, side: 'end-3' },
+          { offset: -1, label: localizeStatic("Previous banner", "البانر السابق"), icon: ar ? ChevronRight : ChevronLeft, side: 'start-3' },
+          { offset: 1, label: localizeStatic("Next banner", "البانر التالي"), icon: ar ? ChevronLeft : ChevronRight, side: 'end-3' },
         ].map(({ offset, label, icon: Icon, side }) => (
           <button
             key={offset}

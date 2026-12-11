@@ -1,3 +1,4 @@
+import { useSourceCopy } from '../i18n/sourceCopy';
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import type { Notification, Post } from '@shared/types';
 import type { createEmptyApplicationDraft } from '../app/useAppState';
@@ -5,6 +6,7 @@ import type { createEmptyApplicationDraft } from '../app/useAppState';
 export type ServicePromotion = ReturnType<typeof createEmptyApplicationDraft>['promotion'] & { startDate?: string; endDate?: string };
 /** One service in a companion application draft; the form edits it without an id until it is saved. */
 export type PlayerServiceDraft = { id: string; serviceName: string; price: number; unit: string; promotion: ServicePromotion };
+import { walletDisplayState } from '../components/RegionChangePanel';
 import { useApp } from '../app/AppContext';
 import { useActiveSessionGuard } from './useActiveSessionGuard';
 import { safeAvatar } from '../app/companionDiscovery';
@@ -12,6 +14,7 @@ import { businessApi, type BusinessDashboard, type CompanionRanking, type Public
 
 /** The supplied source owns presentation; only the existing backend owns domain state. */
 export function useOriginalBridge() {
+ const localizeStatic = useSourceCopy();
   const app = useApp();
   const captureSession = useActiveSessionGuard();
   const [dashboard, setDashboard] = useState<BusinessDashboard | null>(null);
@@ -37,11 +40,12 @@ export function useOriginalBridge() {
       .then(value => { if (active) setDashboard(value); }).catch(() => { if (active) setDashboard(null); });
     return () => { active = false; };
   }, [app.authToken, app.currentView, app.wallet?.balance]);
-  const unavailable = (..._args: unknown[]) => app.notify(app.locale === 'ar' ? 'هذه الميزة غير متاحة بعد. لم يتم حفظ أي تغييرات.' : 'This feature is not available yet. No changes were saved.');
+  const unavailable = (..._args: unknown[]) => app.notify(localizeStatic("This feature is not available yet. No changes were saved.", "هذه الميزة غير متاحة بعد. لم يتم حفظ أي تغييرات."));
   const userProfile = useMemo(() => ({
-    avatarUrl: safeAvatar(app.authUser?.avatarUrl ?? null), name: app.authUser?.username ?? (app.locale === 'ar' ? 'زائر' : 'Guest'),
+    avatarUrl: safeAvatar(app.authUser?.avatarUrl ?? null), name: app.authUser?.username ?? (localizeStatic("Guest", "زائر")),
     gender: '', birthday: '', region: '', bio: app.myCompanion?.intro ?? '', email: app.authUser?.email ?? '', phone: '',
     linkedAccounts: { Discord: false, Google: false, Facebook: false, Apple: false },
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- localizeStatic is derived from app.locale
   }), [app.authUser, app.myCompanion, app.locale]);
   const playerServices = app.myCompanion ? [{
     id: app.myCompanion.id, name: app.myCompanion.gameName, coverName: app.myCompanion.intro,
@@ -55,13 +59,13 @@ export function useOriginalBridge() {
   const submitApplication = async () => {
     if (!app.requireAuthAction() || !app.authToken || submitting) return;
     if (playerApplicationData.services.length !== 1 || playerApplicationData.services[0].promotion?.type !== 'NONE') {
-      app.notify(app.locale === 'ar' ? 'يُدعم حاليًا سعر خدمة واحدة دون عروض ترويجية.' : 'Only one hourly service without promotions is supported currently.'); return;
+      app.notify(localizeStatic("Only one hourly service without promotions is supported currently.", "يُدعم حاليًا سعر خدمة واحدة دون عروض ترويجية.")); return;
     }
     const game = app.GAMES.find(row => row.id === playerApplicationData.gameId) ?? app.selectedGame;
     const intro = playerApplicationData.intro.trim() || app.applicationDetails.style.trim();
     const price = Number(playerApplicationData.services[0]?.price || playerApplicationData.price || app.applicationDetails.price);
     if (!game || !intro || !Number.isFinite(price) || price <= 0) {
-      app.notify(app.locale === 'ar' ? 'اختر لعبة وأدخل نبذة وسعرًا صالحًا.' : 'Choose a game and enter an introduction and a valid hourly price.'); return;
+      app.notify(localizeStatic("Choose a game and enter an introduction and a valid hourly price.", "اختر لعبة وأدخل نبذة وسعرًا صالحًا.")); return;
     }
     setSubmitting(true);
     const stillCurrent = captureSession();
@@ -69,20 +73,20 @@ export function useOriginalBridge() {
       const record = await businessApi.applyCompanion(app.authToken, game.name, intro, price);
       if (!stillCurrent()) return;
       app.recordCompanionApplication(record);
-      app.notify(app.locale === 'ar' ? 'تم إرسال الطلب للمراجعة.' : 'Application submitted for review.');
+      app.notify(localizeStatic("Application submitted for review.", "تم إرسال الطلب للمراجعة."));
       app.navigateTo('APPLY_PLAYER');
     } catch (error) { if (stillCurrent()) app.notify((error as Error).message); }
     finally { if (stillCurrent()) setSubmitting(false); }
   };
   const handleReportSubmit = async (report: { type: string; description: string; images: string[] }) => {
     if (!app.requireAuthAction() || !app.authToken || !app.selectedEPal) return false;
-    if (report.images.length) { app.notify('Report attachments are not supported yet. Remove attachments to send your report.'); return false; }
+    if (report.images.length) { app.notify(localizeStatic('Report attachments are not supported yet. Remove attachments to send your report.')); return false; }
     const stillCurrent = captureSession();
     try {
       const target = app.selectedEPal;
       await businessApi.submitReport(app.authToken, target.userId ? 'USER' : 'COMPANION', target.userId ?? target.id, `${report.type}: ${report.description}`);
       if (!stillCurrent()) return false;
-      app.notify(app.locale === 'ar' ? 'تم إرسال البلاغ للمراجعة.' : 'Report submitted for review.');
+      app.notify(localizeStatic("Report submitted for review.", "تم إرسال البلاغ للمراجعة."));
       return true;
     } catch (error) { if (stillCurrent()) app.notify((error as Error).message); return false; }
   };
@@ -101,8 +105,7 @@ export function useOriginalBridge() {
   return {
     ...app, EPALS, moreEPals: EPALS.filter(row => !row.isLegend), legendEPals: EPALS.filter(row => row.isLegend), newEPals: EPALS.filter(row => newIds.has(row.id)),
     selectedLanguage: (app.locale === 'ar' ? 'Arabic' : 'English') as 'English' | 'Arabic',
-    setSelectedLanguage: (language: 'English' | 'Arabic') => app.setLocale(language === 'Arabic' ? 'ar' : 'en'),
-    userProfile, userCoins: app.wallet?.balance ?? 0, userDiamonds: dashboard?.diamondWallet.balance ?? 0, cacheSize: '—',
+    userProfile, userCoins: walletDisplayState(app.wallet).available, userDiamonds: dashboard?.diamondWallet.balance ?? 0, cacheSize: '—',
     playerServices, setPlayerServices: unavailable,
     notifications: [] as Notification[], setNotifications: unavailable,
     playerRanking: null, getLevelBenefits: (..._args: unknown[]) => ({ priceRange: [0, Number.MAX_SAFE_INTEGER], exposure: 'Unavailable' }), getLevelConfig: () => null,

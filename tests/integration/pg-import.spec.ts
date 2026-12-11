@@ -37,21 +37,31 @@ describe.skipIf(!process.env.PG_IMPORT_TEST_URL)('isolated PG import transaction
       await expect(importSnapshot(client, fixture)).rejects.toThrow('Stored field conflict');
     } finally { await probe.close(); await client.$disconnect(); }
   }, 30_000);
-  it('rejects v13 and v14 snapshots before writing to PG until #47 integration', async () => {
+  it('imports v14 region, coin-bucket, and finalized account-deletion snapshots strictly and rejects tampered fields', async () => {
     const client = new PrismaClient({ datasources: { db: { url: process.env.PG_IMPORT_TEST_URL! } }, log: [] });
     try {
-      const beforeUsers = await client.user.count();
       const state = defaultState();
       const userId = 'account-deletion-mirror-user';
-      state.users.push({ id: userId, username: 'Before Name', email: 'before@fixture.invalid', passwordHash: 'before-hash', role: 'USER', createdAt: 1 });
+      state.users.push({
+        id: userId, username: 'Before Name', email: 'before@fixture.invalid', passwordHash: 'before-hash',
+        role: 'USER', region: 'tr', regionRevision: 1, createdAt: 1,
+      });
       state.wallets[userId] = { userId, balance: 100, giftedBalance: 30, lastUpdated: 1 };
       const lifecycle = createAccountDeletion(state, () => {});
       lifecycle.request(userId, true, 1);
       lifecycle.executeDue(1 + COOLING_MS);
-      await expect(importSnapshot(client, state)).rejects.toThrow(/schemaVersion 14.*#47/);
-      await expect(importSnapshot(client, { ...state, schemaVersion: 13 })).rejects.toThrow(/schemaVersion 13.*#47/);
-      await expect(importSnapshot(client, { ...state, schemaVersion: 12 })).rejects.toThrow(/Invalid schema v11\/v12 snapshot/);
-      expect(await client.user.count()).toBe(beforeUsers);
+
+      const first = await importSnapshot(client, state);
+      expect(first.users.inserted).toBe(1);
+      expect(first.wallets.inserted).toBe(1);
+      expect(first.walletTransactions.inserted).toBe(1);
+
+      const second = await importSnapshot(client, state);
+      expect(second.users.inserted).toBe(0);
+
+      const tampered = structuredClone(state) as Record<string, unknown>;
+      (tampered.users as Record<string, unknown>[])[0].extraUnknown = true;
+      await expect(importSnapshot(client, tampered)).rejects.toThrow(/Invalid schema v11-v14 snapshot/);
     } finally { await client.$disconnect(); }
   }, 30000);
 

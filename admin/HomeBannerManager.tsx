@@ -46,7 +46,7 @@ const button = 'rounded-lg border border-white/10 px-3 py-2 text-sm font-semibol
 const primary = `${button} bg-purple-600 hover:bg-purple-500`;
 const input = 'mt-1 block w-full rounded-lg border border-white/15 bg-[#1a1028] px-3 py-2 text-sm text-white [color-scheme:dark]';
 const panel = 'rounded-2xl border border-white/10 bg-white/5 p-4 sm:p-5';
-const empty = { title: '', order: 0, targetType: 'none' as BannerTarget['type'], targetId: '', starts: '', ends: '' };
+const empty = { region: 'ar' as 'ar' | 'tr' | 'en', title: '', order: 0, targetType: 'none' as BannerTarget['type'], targetId: '', starts: '', ends: '' };
 
 function dateInput(timestamp: number | null) {
   if (timestamp === null) return '';
@@ -57,8 +57,7 @@ function dateInput(timestamp: number | null) {
 
 export function HomeBannerManager({ token }: { token: string }) {
   const { locale } = useI18n();
-  // The locale is 'zh-CN', never 'zh', so Chinese labels were never shown.
-  const copy = labels[locale === 'zh-CN' ? 'zh' : locale === 'ar' ? 'ar' : 'en'];
+  const copy = labels[locale === 'ar' ? 'ar' : 'en'];
   const [rows, setRows] = useState<AdminBanner[] | null>(null);
   const [reload, setReload] = useState(0);
   const [failure, setFailure] = useState('');
@@ -112,7 +111,7 @@ export function HomeBannerManager({ token }: { token: string }) {
     setFileError(false);
     setFailure('');
     setForm(row && row !== 'new' ? {
-      title: row.title, order: row.order, targetType: row.target.type, targetId: row.target.type === 'none' ? '' : row.target.id,
+      region: row.region ?? 'ar', title: row.title, order: row.order, targetType: row.target.type, targetId: row.target.type === 'none' ? '' : row.target.id,
       starts: dateInput(row.startsAt), ends: dateInput(row.endsAt),
     } : empty);
   }
@@ -144,7 +143,7 @@ export function HomeBannerManager({ token }: { token: string }) {
       return;
     }
     const target = (form.targetType === 'none' ? { type: 'none' } : { type: form.targetType, id: form.targetId }) as BannerTarget;
-    const settings: BannerSettings = { title: form.title, order: form.order, startsAt, endsAt, target };
+    const settings: BannerSettings = { region: form.region, title: form.title, order: form.order, startsAt, endsAt, target };
     void change(() => adminApi.saveHomeBanner(token, settings, file, edit && edit !== 'new' ? edit : undefined), () => open(null));
   }
 
@@ -165,6 +164,7 @@ export function HomeBannerManager({ token }: { token: string }) {
       {edit && <form className={`${panel} space-y-4`} onSubmit={submit}>
         <fieldset disabled={busy} className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div className="grid content-start gap-3 sm:grid-cols-2">
+            <label className="text-sm">{locale === 'ar' ? 'المنطقة' : locale === 'tr' ? 'Bölge' : 'Region'}<select className={input} value={form.region} onChange={event => setForm({ ...form, region: event.target.value as 'ar' | 'tr' | 'en' })}>{['ar', 'tr', 'en'].map(r => <option key={r}>{r}</option>)}</select></label>
             <label className="text-sm sm:col-span-2">{copy.title}
               <input className={input} required maxLength={120} value={form.title} onChange={event => setForm({ ...form, title: event.target.value })} />
             </label>

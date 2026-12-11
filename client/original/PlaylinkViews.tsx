@@ -27,13 +27,13 @@ export const ManagePlaylinksView = ({
           <button aria-label={backLabel} onClick={onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors">
             <ArrowLeft className="w-6 h-6 text-white rtl:rotate-180" />
           </button>
-          <h2 className="text-xl font-bold text-white"><SourceLabel text="Playlinks" /></h2>
+          <h2 className="text-xl font-bold text-white"><SourceLabel text={"Playlinks"} /></h2>
         </div>
         <button
           onClick={onAdd}
           className="min-h-11 min-w-11 grid place-items-center p-2 bg-purple-600 rounded-xl text-white active:scale-95 transition-all shadow-[0_0_15px_rgba(168,85,247,0.4)]"
         >
-          <Plus aria-hidden="true" className="w-6 h-6" /><span className="sr-only"><SourceLabel text="Add Playlink" /></span>
+          <Plus aria-hidden="true" className="w-6 h-6" /><span className="sr-only"><SourceLabel text={"Add Playlink"} /></span>
         </button>
       </div>
 
@@ -44,13 +44,13 @@ export const ManagePlaylinksView = ({
               <Gamepad2 className="w-10 h-10 text-gray-700" />
             </div>
             <div className="space-y-1">
-              <p className="text-white font-bold"><SourceLabel text="No Playlinks Found" /></p>
+              <p className="text-white font-bold"><SourceLabel text={"No Playlinks Found"} /></p>
             </div>
             <button
               onClick={onAdd}
               className="px-8 py-3 bg-white/5 border border-white/10 rounded-2xl text-xs font-black uppercase tracking-widest text-purple-400 hover:bg-white/10 transition-all"
             >
-              <SourceLabel text="Add First Playlink" />
+              <SourceLabel text={"Add First Playlink"} />
             </button>
           </div>
         ) : (
@@ -70,13 +70,13 @@ export const ManagePlaylinksView = ({
                       onClick={() => onEdit(link.id)}
                       className="p-3 text-gray-600 hover:text-purple-400 hover:bg-purple-500/10 rounded-2xl transition-all active:scale-90"
                     >
-                      <Edit2 aria-hidden="true" className="w-5 h-5" /><span className="sr-only"><SourceLabel text="Edit Playlink" /></span>
+                      <Edit2 aria-hidden="true" className="w-5 h-5" /><span className="sr-only"><SourceLabel text={"Edit Playlink"} /></span>
                     </button>
                     <button
                       onClick={() => onDelete(link.id)}
                       className="p-3 text-gray-600 hover:text-red-400 hover:bg-red-500/10 rounded-2xl transition-all active:scale-90"
                     >
-                      <Trash2 aria-hidden="true" className="w-5 h-5" /><span className="sr-only"><SourceLabel text="Delete Playlink" /></span>
+                      <Trash2 aria-hidden="true" className="w-5 h-5" /><span className="sr-only"><SourceLabel text={"Delete Playlink"} /></span>
                     </button>
                   </div>
                 </div>
@@ -158,7 +158,7 @@ export const AddPlaylinkView = ({
       <div className="p-6">
         {step === 'GAME' ? (
           <div className="grid grid-cols-2 gap-4">
-            {!games.length && <p className="col-span-2 py-6 text-center text-gray-400"><SourceLabel text="All games already have a Playlink." /></p>}
+            {!games.length && <p className="col-span-2 py-6 text-center text-gray-400"><SourceLabel text={"All games already have a Playlink."} /></p>}
             {games.map(game => (
               <button
                 key={game.id}
@@ -176,7 +176,7 @@ export const AddPlaylinkView = ({
           <div className="space-y-6">
             <div className="space-y-4">
               <div className="space-y-2">
-                <label htmlFor="playlink-nickname" className="text-xs font-semibold text-gray-400"><SourceLabel text="Game Nickname/ID (Required)" /></label>
+                <label htmlFor="playlink-nickname" className="text-xs font-semibold text-gray-400"><SourceLabel text={"Game Nickname/ID (Required)"} /></label>
                 <input
                   type="text"
                   disabled={busy}
@@ -190,14 +190,14 @@ export const AddPlaylinkView = ({
               </div>
 
               {selectedGame?.hasRank && <div className="space-y-2">
-                <label htmlFor="playlink-rank" className="text-xs font-semibold text-gray-400"><SourceLabel text="Current Ranking" /></label>
+                <label htmlFor="playlink-rank" className="text-xs font-semibold text-gray-400"><SourceLabel text={"Current Ranking"} /></label>
                 <select
                     disabled={busy}
                   id="playlink-rank" value={form.rank}
                   onChange={(e) => setForm(prev => ({ ...prev, rank: e.target.value }))}
                   className="w-full p-4 bg-white/5 border border-white/10 rounded-2xl text-white font-bold appearance-none outline-none focus:border-purple-500/50"
                 >
-                  <option value=""><SourceLabel text="Select Ranking" /></option>
+                  <option value=""><SourceLabel text={"Select Ranking"} /></option>
                   {formOptions.ranks.map(r => <option key={r} value={r}><SourceLabel text={r} /></option>)}
                 </select>
               </div>}
@@ -205,54 +205,54 @@ export const AddPlaylinkView = ({
               <div className="grid grid-cols-1 gap-4">
                 {/* Platform */}
                 <div className="space-y-2">
-                  <label htmlFor="playlink-platform" className="text-xs font-semibold text-gray-400"><SourceLabel text="Platform" /></label>
+                  <label htmlFor="playlink-platform" className="text-xs font-semibold text-gray-400"><SourceLabel text={"Platform"} /></label>
                   <select
                     disabled={busy}
                     id="playlink-platform" value={form.platform}
                     onChange={(e) => setForm(prev => ({ ...prev, platform: e.target.value }))}
                     className="w-full p-4 bg-white/5 border border-white/10 rounded-2xl text-white font-bold appearance-none outline-none focus:border-purple-500/50"
                   >
-                    <option value=""><SourceLabel text="Select Platform" /></option>
+                    <option value=""><SourceLabel text={"Select Platform"} /></option>
                     {formOptions.platforms.map(p => <option key={p} value={p}><SourceLabel text={p} /></option>)}
                   </select>
                 </div>
 
                 {/* Server */}
                 {selectedGame?.hasServer && <div className="space-y-2">
-                  <label htmlFor="playlink-server" className="text-xs font-semibold text-gray-400"><SourceLabel text="Server" /></label>
+                  <label htmlFor="playlink-server" className="text-xs font-semibold text-gray-400"><SourceLabel text={"Server"} /></label>
                   <select
                     disabled={busy}
                     id="playlink-server" value={form.server}
                     onChange={(e) => setForm(prev => ({ ...prev, server: e.target.value }))}
                     className="w-full p-4 bg-white/5 border border-white/10 rounded-2xl text-white font-bold appearance-none outline-none focus:border-purple-500/50"
                   >
-                    <option value=""><SourceLabel text="Select Server" /></option>
+                    <option value=""><SourceLabel text={"Select Server"} /></option>
                     {formOptions.servers.map(s => <option key={s} value={s}><SourceLabel text={s} /></option>)}
                   </select>
                 </div>}
 
                 <div className="grid grid-cols-2 gap-4">
                    {selectedGame?.hasMain && <div className="space-y-2">
-                      <label htmlFor="playlink-role" className="text-xs font-semibold text-gray-400"><SourceLabel text="Position/Role" /></label>
+                      <label htmlFor="playlink-role" className="text-xs font-semibold text-gray-400"><SourceLabel text={"Position/Role"} /></label>
                       <select
                     disabled={busy}
                         id="playlink-role" value={form.role}
                         onChange={(e) => setForm(prev => ({ ...prev, role: e.target.value }))}
                         className="w-full p-4 bg-white/5 border border-white/10 rounded-2xl text-white font-bold appearance-none outline-none focus:border-purple-500/50"
                       >
-                        <option value=""><SourceLabel text="Select Role" /></option>
+                        <option value=""><SourceLabel text={"Select Role"} /></option>
                         {formOptions.positions.map(p => <option key={p} value={p}><SourceLabel text={p} /></option>)}
                       </select>
                    </div>}
                    <div className="space-y-2">
-                      <label htmlFor="playlink-style" className="text-xs font-semibold text-gray-400"><SourceLabel text="Play Style" /></label>
+                      <label htmlFor="playlink-style" className="text-xs font-semibold text-gray-400"><SourceLabel text={"Play Style"} /></label>
                       <select
                     disabled={busy}
                         id="playlink-style" value={form.style}
                         onChange={(e) => setForm(prev => ({ ...prev, style: e.target.value }))}
                         className="w-full p-4 bg-white/5 border border-white/10 rounded-2xl text-white font-bold appearance-none outline-none focus:border-purple-500/50"
                       >
-                        <option value=""><SourceLabel text="Select Style" /></option>
+                        <option value=""><SourceLabel text={"Select Style"} /></option>
                         {formOptions.styles.map(p => <option key={p} value={p}><SourceLabel text={p} /></option>)}
                       </select>
                    </div>

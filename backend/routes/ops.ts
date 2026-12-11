@@ -1,3 +1,4 @@
+import { adminRegionMatches } from "../domain/regionScope.js";
 import type express from 'express';
 import crypto from 'crypto';
 import { z } from 'zod';
@@ -83,7 +84,7 @@ type OpsCtx = {
   ) => unknown;
   authMiddleware: express.RequestHandler;
   requireAdmin: (permission?: string) => express.RequestHandler;
-  getUserById: (id: string) => { id: string; role?: string; deletion?: unknown } | undefined;
+  getUserById: (id: string) => { id: string; role?: string; region?: import('../../shared/regions.js').Region; deletion?: unknown } | undefined;
   couponTemplates: CouponTemplate[];
   couponGrants: CouponGrant[];
   deviceBans: DeviceBan[];
@@ -202,13 +203,13 @@ export function registerOpsRoutes(app: express.Application, ctx: OpsCtx) {
     const userId = (req as express.Request & { authUserId?: string }).authUserId!;
     const user = ctx.getUserById(userId);
     if (user?.role === 'ADMIN') {
-      return res.json(ctx.tickets);
+      return res.json(ctx.tickets.filter(t => adminRegionMatches(req, ctx.getUserById(t.userId)?.region)));
     }
     res.json(ctx.tickets.filter(t => t.userId === userId));
   });
 
-  app.get('/api/admin/tickets', ctx.authMiddleware, ctx.requireAdmin(), (_req, res) => {
-    res.json(ctx.tickets);
+  app.get('/api/admin/tickets', ctx.authMiddleware, ctx.requireAdmin(), (req, res) => {
+    res.json(ctx.tickets.filter(t => adminRegionMatches(req, ctx.getUserById(t.userId)?.region)));
   });
 
   app.post('/api/admin/tickets/:id/assign', ctx.authMiddleware, ctx.requireAdmin(), (req, res) => {

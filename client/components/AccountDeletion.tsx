@@ -70,7 +70,7 @@ export function AccountDeletion({ onBack, token, restrictedStatus }: {
           <dt>{[copy.purchased, copy.gifted, copy.diamonds][i]}</dt><dd>{preview ? preview[key].toLocaleString(locale) : '…'}</dd>
         </div>)}
       </dl><p className="text-sm text-gray-300">{copy.records}</p>
-      {preview?.blocker && <p role="alert" className="text-amber-300">{preview.reviewRequired ? copy.reviewRequired : copy.blocked}</p>}
+      {preview?.blocker && <p role="alert" className="text-amber-300">{preview.reviewRequired ? copy.reviewRequired : preview.blocker === 'DELETION_PENDING_REGION_CHANGE' ? copy.pendingRegionChange : copy.blocked}</p>}
       <form className="space-y-5" onSubmit={event => { event.preventDefault(); void perform(async () => {
         if (!activeToken || !preview) return;
         const result = await businessApi.requestDeletion(activeToken, code, diamonds, preview.diamonds, preview.revision);

@@ -1,3 +1,6 @@
+import { CountLabel } from '../../i18n/count';
+import { LocalizedNumber } from '../../i18n/LocalizedNumber';
+import { SourceLabel } from '../SourceLabel';
 
 
 
@@ -57,7 +60,7 @@ export function AllReviewsPage() {
                 <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
                   <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                 </button>
-                <h2 className="text-lg font-bold">All Reviews</h2>
+                <h2 className="text-lg font-bold"><SourceLabel text={"All Reviews"} /></h2>
               </div>
 
               <div className="px-6 space-y-6">
@@ -67,7 +70,7 @@ export function AllReviewsPage() {
                   <div className="relative z-10 flex flex-col gap-3">
                     <div className="flex items-baseline">
                       <span className="text-7xl font-bold text-white tracking-tighter">
-                        {selectedEPal.rating.toFixed(1)}
+                        {<LocalizedNumber value={selectedEPal.rating} options={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} />}
                       </span>
                     </div>
                     <div className="flex gap-1.5 px-0.5">
@@ -78,15 +81,14 @@ export function AllReviewsPage() {
                   </div>
                   <div className="relative z-10 text-end">
                     <div className="text-white/30 text-lg font-medium tracking-tight">
-                      {selectedEPal.orderCount.toLocaleString()} reviews
-                    </div>
+                      <LocalizedNumber value={selectedEPal.orderCount} /> <CountLabel noun="reviews" /></div>
                   </div>
                 </GlassCard>
 
               {/* Tags & Filters */}
               <div className="space-y-4">
                 <div className="flex justify-between items-center px-1">
-                  <h3 className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Filter by Tag</h3>
+                  <h3 className="text-[10px] font-bold text-gray-500 uppercase tracking-widest"><SourceLabel text={"Filter by Tag"} /></h3>
                   <div className="flex items-center gap-3">
                     {(selectedReviewTag || selectedRatingFilter || reviewSortOrder !== 'DEFAULT') && (
                       <button
@@ -97,8 +99,7 @@ export function AllReviewsPage() {
                         }}
                         className="text-[10px] font-bold text-purple-400 uppercase tracking-widest hover:text-purple-300 transition-colors"
                       >
-                        Reset
-                      </button>
+                        <SourceLabel text={"Reset"} /></button>
                     )}
                     <button
                       onClick={() => setShowReviewFilterModal(true)}
@@ -109,7 +110,7 @@ export function AllReviewsPage() {
                       }`}
                     >
                       <SlidersHorizontal className="w-3 h-3" />
-                      <span className="text-[10px] font-bold uppercase tracking-wider">Filter</span>
+                      <span className="text-[10px] font-bold uppercase tracking-wider"><SourceLabel text={"Filter"} /></span>
                     </button>
                   </div>
                 </div>
@@ -141,15 +142,15 @@ export function AllReviewsPage() {
                   {selectedRatingFilter && (
                     <div className="px-3 py-1 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center gap-1.5">
                       <Star className="w-2.5 h-2.5 text-yellow-500 fill-current" />
-                      <span className="text-[10px] font-bold text-purple-400">{selectedRatingFilter} Stars</span>
+                      <span className="text-[10px] font-bold text-purple-400">{selectedRatingFilter} <SourceLabel text={"Stars"} /></span>
                     </div>
                   )}
                   {reviewSortOrder !== 'DEFAULT' && (
                     <div className="px-3 py-1 rounded-lg bg-purple-500/10 border border-purple-500/20">
                       <span className="text-[10px] font-bold text-purple-400">
-                        {reviewSortOrder === 'NEWEST' ? 'Newest' :
-                         reviewSortOrder === 'OLDEST' ? 'Oldest' :
-                         reviewSortOrder === 'RATING_HIGH' ? 'Highest Rating' : 'Lowest Rating'}
+                        {reviewSortOrder === 'NEWEST' ? <SourceLabel text={"Newest"} /> :
+                         reviewSortOrder === 'OLDEST' ? <SourceLabel text={"Oldest"} /> :
+                         reviewSortOrder === 'RATING_HIGH' ? <SourceLabel text={"Highest Rating"} /> : <SourceLabel text={"Lowest Rating"} />}
                       </span>
                     </div>
                   )}
@@ -189,8 +190,8 @@ export function AllReviewsPage() {
                           <MessageSquare className="w-8 h-8 text-gray-700" />
                         </div>
                         <div className="space-y-1">
-                          <p className="text-white font-bold">No reviews found</p>
-                          <p className="text-xs text-gray-500">Try selecting a different filter or tag</p>
+                          <p className="text-white font-bold"><SourceLabel text={"No reviews found"} /></p>
+                          <p className="text-xs text-gray-500"><SourceLabel text={"Try selecting a different filter or tag"} /></p>
                         </div>
                         <button
                           onClick={() => {
@@ -200,8 +201,7 @@ export function AllReviewsPage() {
                           }}
                           className="text-xs font-bold text-purple-400"
                         >
-                          Reset all filters
-                        </button>
+                          <SourceLabel text={"Reset all filters"} /></button>
                       </div>
                     );
                   }

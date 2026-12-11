@@ -1,3 +1,7 @@
+import { IdLabel } from '../../components/IdLabel';
+import { CountLabel } from '../../i18n/count';
+import { LocalizedNumber } from '../../i18n/LocalizedNumber';
+import { useSourceCopy } from '../../i18n/sourceCopy';
 
 
 
@@ -26,10 +30,12 @@ import { motion, AnimatePresence } from 'motion/react';
 
 
 
+import { useRegionCopy, walletDisplayState } from '../../components/RegionChangePanel';
 import { CoinIcon, GlassCard } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
 
 export function MePage() {
+  const localizeStatic = useSourceCopy();
   const {
     authUser,
     isAuthenticated,
@@ -45,10 +51,11 @@ export function MePage() {
     followedEPals,
     followersOfMe,
     navigateTo,
-    selectedLanguage,
     userProfile,
     openMyProfile,
   } = usePresentation();
+  const regionLabels = useRegionCopy();
+  const displayWallet = walletDisplayState(wallet);
   return (
             <motion.div
               key="me"
@@ -58,7 +65,7 @@ export function MePage() {
                 {/* User Info Card */}
                 <div className="flex items-center gap-3 px-2 sm:gap-4">
                   <button type="button" className="relative shrink-0 rounded-[28px]" onClick={openMyProfile}
-                    aria-label={selectedLanguage === 'Arabic' ? 'ملفي الشخصي' : 'My profile'}>
+                    aria-label={localizeStatic("My profile", "ملفي الشخصي")}>
                     <div className="size-16 min-[400px]:size-20 rounded-[28px] border-4 border-[#0f071a] overflow-hidden shadow-2xl hover:border-purple-500/50 transition-all">
                       <ResilientImage kind="avatar" src={userProfile.avatarUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                     </div>
@@ -68,12 +75,12 @@ export function MePage() {
                       <h1 className="laeeb-nickname min-w-0 text-xl font-black text-white">
                         <button type="button" onClick={openMyProfile} className="block min-h-11 max-w-full truncate text-start"><bdi>{userProfile.name}</bdi></button>
                       </h1>
-                      {!isAuthenticated && <button className="text-sm font-bold text-purple-400" onClick={() => openAuthModal()}>{selectedLanguage === 'Arabic' ? 'تسجيل الدخول / إنشاء حساب' : 'Login / Sign up'}</button>}
+                      {!isAuthenticated && <button className="text-sm font-bold text-purple-400" onClick={() => openAuthModal()}>{localizeStatic("Login / Sign up", "تسجيل الدخول / إنشاء حساب")}</button>}
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-2">
                       <span className="max-w-full min-w-0 truncate rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-bold text-gray-300"
                         title={authUser?.id}>
-                        ID: <bdi>{authUser?.id ?? '—'}</bdi>
+                        <IdLabel value={authUser?.id ?? '—'} />
                       </span>
                       <button type="button" onClick={() => setShowStatusModal(true)} aria-expanded={showStatusModal}
                         className="inline-flex min-h-11 min-w-11 shrink-0 items-center rounded-lg focus-visible:outline-2 focus-visible:outline-purple-400">
@@ -84,10 +91,10 @@ export function MePage() {
                           'border-white/10 bg-white/5 text-gray-300'
                         }`}>
                           <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
-                          {userStatus === 'ONLINE' ? (selectedLanguage === 'Arabic' ? 'متصل' : 'Online') :
-                            userStatus === 'PLAYING' ? (selectedLanguage === 'Arabic' ? 'يلعب الآن' : 'Playing') :
-                            userStatus === 'RESTING' ? (selectedLanguage === 'Arabic' ? 'في استراحة' : 'Resting') :
-                            (selectedLanguage === 'Arabic' ? 'غير متصل' : 'Offline')}
+                          {userStatus === 'ONLINE' ? (localizeStatic("Online", "متصل")) :
+                            userStatus === 'PLAYING' ? (localizeStatic("Playing", "يلعب الآن")) :
+                            userStatus === 'RESTING' ? (localizeStatic("Resting", "في استراحة")) :
+                            (localizeStatic("Offline", "غير متصل"))}
                           <ChevronDown aria-hidden="true" className="size-3 shrink-0" />
                         </span>
                       </button>
@@ -97,28 +104,33 @@ export function MePage() {
 
                 {isAuthenticated && <div className="flex flex-wrap gap-x-5 text-sm text-gray-300">
                   <button type="button" className="min-h-11" onClick={() => { setContactsTab('FOLLOWERS'); navigateTo('CONTACTS'); }}>
-                    <strong>{followersOfMe.size}</strong> {selectedLanguage === 'Arabic' ? 'متابعون' : 'Followers'}
+                    <strong><LocalizedNumber value={followersOfMe.size} /></strong> <CountLabel noun="Followers" arabic="متابعون" />
                   </button>
                   <button type="button" className="min-h-11" onClick={() => { setContactsTab('FOLLOWING'); navigateTo('CONTACTS'); }}>
-                    <strong>{followedEPals.size}</strong> {selectedLanguage === 'Arabic' ? 'يتابع' : 'Following'}
+                    <strong><LocalizedNumber value={followedEPals.size} /></strong> <CountLabel noun="Following" arabic="يتابع" />
                   </button>
                 </div>}
                 {/* Wallet Card */}
                 <GlassCard
                   className="p-6 bg-gradient-to-br from-purple-600/20 to-blue-600/20 border-purple-500/30 overflow-hidden relative group cursor-pointer"
-                  role="button" tabIndex={0} aria-label={selectedLanguage === 'Arabic' ? 'المحفظة' : 'Wallet'}
+                  role="button" tabIndex={0} aria-label={localizeStatic("Wallet", "المحفظة")}
                   onKeyDown={(event: React.KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); navigateTo('WALLET'); } }}
                   onClick={() => navigateTo('WALLET')}
                 >
                   <div className="absolute -top-12 -right-12 w-32 h-32 bg-purple-500/10 rounded-full blur-3xl group-hover:bg-purple-500/20 transition-all" />
                   <div className="flex items-center justify-between relative z-10">
                     <div className="space-y-1">
-                      <p className="text-[10px] font-black text-purple-400 uppercase tracking-widest"><SourceLabel text="Wallet Balance" /></p>
+                      <p className="text-[10px] font-black text-purple-400 uppercase tracking-widest"><SourceLabel text={"Wallet Balance"} /></p>
                       <div className="flex items-center gap-3">
                         <div className="flex items-center gap-2">
                           <CoinIcon className="w-6 h-6" />
-                          <span className="text-3xl font-black text-white tracking-tight">{wallet?.balance ?? 0}</span>
+                          <span className="text-3xl font-black text-white tracking-tight">{displayWallet.available}</span>
                         </div>
+                        {displayWallet.blocked && (
+                          <span className="rounded-full border border-rose-400/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-200">
+                            {regionLabels.purchasedDebt}: {displayWallet.debt}
+                          </span>
+                        )}
                         {userRole === 'PLAYER' && (
                           <>
                             <div className="w-px h-8 bg-white/10 mx-2" />
@@ -147,7 +159,7 @@ export function MePage() {
                           <FileText className="w-6 h-6" />
                         </div>
                         <div className="text-start">
-                          <p className="font-bold text-white"><SourceLabel text="Purchase History" /></p>
+                          <p className="font-bold text-white"><SourceLabel text={"Purchase History"} /></p>
                         </div>
                       </div>
                       <ChevronRight className="w-5 h-5 text-gray-600 group-hover:translate-x-1 transition-transform" />
@@ -163,7 +175,7 @@ export function MePage() {
                             <BarChart3 className="w-6 h-6" />
                           </div>
                           <div className="text-start">
-                            <p className="font-bold text-white"><SourceLabel text="Player Center" /></p>
+                            <p className="font-bold text-white"><SourceLabel text={"Player Center"} /></p>
                           </div>
                         </div>
                         <ChevronRight className="w-5 h-5 text-purple-400 group-hover:translate-x-1 transition-transform" />
@@ -178,8 +190,8 @@ export function MePage() {
                             <Zap className="w-6 h-6 fill-current" />
                           </div>
                           <div className="text-start">
-                            <p className="font-bold text-white"><SourceLabel text="Become a Player" /></p>
-                            <p className="text-[10px] text-purple-400 font-black uppercase tracking-widest"><SourceLabel text="Earn Diamonds Now" /></p>
+                            <p className="font-bold text-white"><SourceLabel text={"Become a Player"} /></p>
+                            <p className="text-[10px] text-purple-400 font-black uppercase tracking-widest"><SourceLabel text={"Earn Diamonds Now"} /></p>
                           </div>
                         </div>
                         <ChevronRight className="w-5 h-5 text-purple-400 group-hover:translate-x-1 transition-transform" />
@@ -231,7 +243,7 @@ export function MePage() {
                       className="w-full max-w-md bg-[#1a1225] rounded-[32px] p-6 relative z-10 border border-white/10 shadow-2xl"
                     >
                       <div className="w-12 h-1.5 bg-white/10 rounded-full mx-auto mb-6" />
-                      <h3 className="text-lg font-bold text-white mb-6 text-center">Adjust Status</h3>
+                      <h3 className="text-lg font-bold text-white mb-6 text-center"><SourceLabel text={"Adjust Status"} /></h3>
                       <div className="grid grid-cols-1 gap-3">
                         {[
                           { id: 'ONLINE', label: 'Online', color: 'bg-purple-500', icon: <div className="w-2 h-2 rounded-full bg-purple-500" /> },
@@ -253,7 +265,7 @@ export function MePage() {
                           >
                             <div className="flex items-center gap-3">
                               {status.icon}
-                              <span className="font-bold">{status.label}</span>
+                              <span className="font-bold"><SourceLabel text={status.label} /></span>
                             </div>
                             {userStatus === status.id && <CheckCircle2 className="w-5 h-5 text-purple-400" />}
                           </button>
@@ -262,7 +274,7 @@ export function MePage() {
                       <button
                         onClick={() => setShowStatusModal(false)}
                         className="w-full py-4 mt-6 bg-white/5 rounded-2xl text-sm font-bold text-gray-400 hover:bg-white/10 transition-all"
-                      ><SourceLabel text="Cancel" /></button>
+                      ><SourceLabel text={"Cancel"} /></button>
                     </motion.div>
                   </div>
                 )}

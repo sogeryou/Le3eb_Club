@@ -192,4 +192,26 @@ describe('account deletion lifecycle', () => {
     expect(wallets.u.balance).toBe(100);
     expect(state.walletTransactions).toHaveLength(0);
   });
+  it('blocks deletion while a region change request is pending and preserves marketplace region on tombstone', () => {
+    const { state, service } = fixture();
+    state.users[0].region = 'tr';
+    state.users[0].country = 'TR';
+    state.users[0].nationality = 'TR';
+    state.regionRequests = [{
+      id: 'rr_pending', userId: 'u', from: 'tr', target: 'en', reason: 'Move', waiveDiamonds: false,
+      acknowledgedAssetLoss: true,
+      snapshot: { purchasedCoins: 70, giftedCoins: 30, diamonds: 20, activeOrders: [], unsettledOrders: [], pendingWithdrawals: [], pendingRecharges: [], revision: 'a'.repeat(64) },
+      status: 'PENDING', createdAt: 50, expiresAt: 1000,
+    }];
+    expect(() => service.check('u', 100)).toThrow('DELETION_PENDING_REGION_CHANGE');
+    expect(() => service.request('u', true, 100)).toThrow('DELETION_PENDING_REGION_CHANGE');
+
+    // Once resolved or expired, deletion succeeds and tombstone strips PII while keeping non-PII region partition.
+    state.regionRequests[0].status = 'REJECTED';
+    service.request('u', true, 100);
+    expect(service.executeDue(100 + COOLING_MS)).toBe(1);
+    expect(state.users[0].region).toBe('tr');
+    expect(state.users[0].country).toBeUndefined();
+    expect(state.users[0].nationality).toBeUndefined();
+  });
 });

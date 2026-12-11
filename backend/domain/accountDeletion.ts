@@ -34,29 +34,37 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
     if (!user) throw Error('DELETION_USER_NOT_FOUND');
     return user;
   };
-  const preview = (id: string) => {
+  const preview = (id: string, now = Date.now()) => {
     const wallet = state.wallets[id];
     // Contract from wallet branch 77e71f5; no invented historical provenance.
     const balance = wallet?.balance ?? 0;
     const giftedBalance = wallet?.giftedBalance ?? 0;
     const diamonds = state.diamondWallets[id]?.balance ?? 0;
+    const pendingRegionRequests = (state.regionRequests ?? [])
+      .filter(r => r.userId === id && r.status === 'PENDING' && r.expiresAt > now)
+      .map(r => r.id)
+      .sort();
     const revision = createHash('sha256').update(JSON.stringify({ wallet, diamonds: state.diamondWallets[id],
       orders: state.orders.filter(o => o.userId === id || state.companions.some(c => c.id === o.companionId && c.userId === id))
         .map(o => [o.id, o.status, o.settlementDone, o.fundingStatus]),
       pendingWithdrawals: state.withdrawalRequests.filter(w => w.userId === id && w.status === 'PENDING').map(w => w.id),
       pendingRecharges: state.rechargeOrders.filter(r => r.userId === id && ['PENDING', 'PAID'].includes(r.status)).map(r => r.id),
+      ...(pendingRegionRequests.length ? { pendingRegionRequests } : {}),
     })).digest('hex');
     return { purchasedBalance: balance - giftedBalance, giftedBalance, diamonds, revision,
       frozenCoins: wallet?.frozenCoins ?? 0 };
   };
-  const check = (id: string) => {
+  const check = (id: string, now = Date.now()) => {
     const companionIds = new Set(state.companions.filter(c => c.userId === id).map(c => c.id));
     if (state.orders.some(o => (o.userId === id || companionIds.has(o.companionId)) &&
       (!['COMPLETED', 'CANCELLED'].includes(o.status) || o.fundingStatus === 'HELD' ||
         (o.status === 'COMPLETED' && !o.settlementDone)))) throw Error('DELETION_PENDING_ORDER');
     if (state.withdrawalRequests.some(w => w.userId === id && w.status === 'PENDING')) throw Error('DELETION_PENDING_WITHDRAWAL');
     if (state.rechargeOrders.some(r => r.userId === id && ['PENDING', 'PAID'].includes(r.status))) throw Error('DELETION_PENDING_PAYMENT');
-    const balances = preview(id);
+    if ((state.regionRequests ?? []).some(r => r.userId === id && r.status === 'PENDING' && r.expiresAt > now)) {
+      throw Error('DELETION_PENDING_REGION_CHANGE');
+    }
+    const balances = preview(id, now);
     if (balances.frozenCoins !== 0) throw Error('DELETION_HELD_FUNDS');
     if ([balances.purchasedBalance, balances.giftedBalance, balances.diamonds, balances.frozenCoins]
       .some(value => !Number.isFinite(value) || value < 0)) throw Error('DELETION_INVALID_FUNDS');
@@ -70,8 +78,8 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
   const audit = (id: string, action: string, requestId: string, now: number) => {
     appendLifecycleAudit(state, id, action, 'user', id, { requestId }, now);
   };
-  const snapshotFor = (id: string) => {
-    const balances = preview(id);
+  const snapshotFor = (id: string, now = Date.now()) => {
+    const balances = preview(id, now);
     return { purchasedCoins: balances.purchasedBalance, giftedCoins: balances.giftedBalance,
       diamonds: balances.diamonds, revision: balances.revision };
   };
@@ -80,7 +88,7 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
     if (user.deletionReview) return;
     atomic(() => {
       const riskEventId = 'risk_' + randomUUID();
-      const observedRevision = preview(id).revision;
+      const observedRevision = preview(id, now).revision;
       user.deletionReview = { phase, reason, expectedRevision, observedRevision, createdAt: now, riskEventId,
         ...(user.deletion ? { requestId: user.deletion.requestId } : {}) };
       state.riskEvents.unshift({ id: riskEventId, type: 'ACCOUNT_DELETION_CONFLICT', relatedEntityId: id,
@@ -96,12 +104,12 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
     if (user.deletion) throw Error('DELETION_ALREADY_REQUESTED');
     if (user.role === 'ADMIN') throw Error('DELETION_ACCOUNT_RESTRICTED');
     if (user.deletionReview) throw Error('DELETION_MANUAL_REVIEW_REQUIRED');
-    const balances = check(id);
+    const balances = check(id, now);
     if (expectedRevision !== undefined && expectedRevision !== balances.revision) throw Error('DELETION_ASSETS_CHANGED');
     if (expectedDiamonds !== undefined && expectedDiamonds !== balances.diamonds) throw Error('DELETION_BALANCE_CHANGED');
     if (balances.diamonds > 0 && !abandonDiamonds) throw Error('DELETION_DIAMOND_CONFIRMATION');
     user.deletion = { requestId: randomUUID(), requestedAt: now, executeAfter: now + COOLING_MS,
-      confirmedDiamonds: balances.diamonds, assetSnapshot: snapshotFor(id) };
+      confirmedDiamonds: balances.diamonds, assetSnapshot: snapshotFor(id, now) };
     user.authVersion = (user.authVersion ?? 0) + 1;
     for (const [token, session] of Object.entries(state.sessions)) if (session.userId === id) delete state.sessions[token];
     audit(id, 'ACCOUNT_DELETION_REQUESTED', user.deletion.requestId, now);
@@ -130,7 +138,7 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
       const deletion = user.deletion;
       if (!deletion || deletion.anonymizedAt || deletion.executeAfter > now || user.deletionReview) continue;
       try {
-        const balances = check(user.id);
+        const balances = check(user.id, now);
         if (!deletion.assetSnapshot || balances.revision !== deletion.assetSnapshot.revision || balances.diamonds !== deletion.confirmedDiamonds) {
           conflict(user.id, 'EXECUTION', 'DELETION_ASSETS_CHANGED', deletion.assetSnapshot?.revision ?? 'missing', now); continue;
         }
@@ -138,7 +146,7 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
         conflict(user.id, 'EXECUTION', (error as Error).message, deletion.assetSnapshot?.revision ?? 'missing', now); continue;
       }
       atomic(() => {
-        const balances = check(user.id);
+        const balances = check(user.id, now);
         for (const [currency, amount] of [['COIN', state.wallets[user.id]?.balance ?? 0], ['DIAMOND', balances.diamonds]] as const) {
           if (amount > 0) state.walletTransactions.unshift({ id: `forfeit_${deletion.requestId}_${currency}`, userId: user.id,
             type: 'ACCOUNT_FORFEIT', currency, amount: -amount, balanceAfter: 0,
@@ -158,7 +166,8 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
         deletion.retentionReviewRequired = true;
         deletion.avatarCleanupPending = true;
         const tombstone: UserEntity = { id: user.id, username: 'Deleted account', email: `deleted-${randomUUID()}@deleted.invalid`,
-          passwordHash: '', role: 'USER', createdAt: user.createdAt, accountStatus: 'FROZEN', authVersion: user.authVersion, deletion };
+          passwordHash: '', role: 'USER', createdAt: user.createdAt, accountStatus: 'FROZEN', authVersion: user.authVersion,
+          ...(user.region ? { region: user.region } : {}), deletion };
         for (const key of Object.keys(user)) Reflect.deleteProperty(user, key);
         Object.assign(user, tombstone);
         for (const companion of state.companions.filter(c => c.userId === user.id)) {
@@ -191,10 +200,10 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
   const review = (id: string, actor: string, observedRevision: string, now = Date.now()) => atomic(() => {
     const user = userFor(id), item = user.deletionReview;
     if (!item || user.deletion?.anonymizedAt) throw Error('DELETION_REVIEW_NOT_FOUND');
-    if (preview(id).revision !== observedRevision) throw Error('DELETION_REVIEW_STALE');
+    if (preview(id, now).revision !== observedRevision) throw Error('DELETION_REVIEW_STALE');
     if (item.phase === 'EXECUTION') {
-      check(id);
-      if (snapshotFor(id).revision !== user.deletion?.assetSnapshot.revision) throw Error('DELETION_RECONCILIATION_REQUIRED');
+      check(id, now);
+      if (snapshotFor(id, now).revision !== user.deletion?.assetSnapshot.revision) throw Error('DELETION_RECONCILIATION_REQUIRED');
     }
     const event = state.riskEvents.find(row => row.id === item.riskEventId);
     if (event) Object.assign(event, { status: 'RESOLVED', resolvedAt: now, resolvedBy: actor });

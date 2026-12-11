@@ -1,3 +1,4 @@
+import { sameRegion } from "./regions.js";
 import { randomUUID } from 'node:crypto';
 import type { RelationshipAction, RelationshipSnapshot, SocialNotificationKind, SocialPerson } from '../../shared/social.js';
 import type { PersistedState, UserEntity } from './types.js';
@@ -30,7 +31,7 @@ export function createSocialState(state: PersistedState, persist: () => void) {
     return { id, name: user.username, avatarUrl: user.avatarUrl ?? null, ...(companionId ? { companionId } : {}) };
   };
 
-  const visible = (viewer: string, id: string) => !blocked(viewer, id) && isVisibleUser(findUser(id));
+  const visible = (viewer: string, id: string) => !blocked(viewer, id) && isVisibleUser(findUser(id)) && (viewer === id || sameRegion(findUser(viewer), findUser(id)));
   const follows = (actor: string, other: string) => state.relationships.some(edge =>
     edge.type === 'FOLLOW' && edge.actorId === actor && edge.userId === other);
 

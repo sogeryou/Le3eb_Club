@@ -1,3 +1,5 @@
+import { SourceLabel } from '../SourceLabel';
+import { useSourceCopy } from '../../i18n/sourceCopy';
 
 
 
@@ -28,6 +30,7 @@ import { SettingsSubPage } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
 
 export function LinkedAccountsPage() {
+  const localizeStatic = useSourceCopy();
   const {
     handleBack,
     userProfile,
@@ -37,7 +40,7 @@ export function LinkedAccountsPage() {
             <motion.div
               key="settings_linked_accounts"
             >
-              <SettingsSubPage title="Linked Accounts" onBack={handleBack}>
+              <SettingsSubPage title={localizeStatic("Linked Accounts")} onBack={handleBack}>
                 <div className="space-y-2 pt-4">
                   {/* Critical Bindings: Phone & Email */}
                   <div className="space-y-2">
@@ -68,8 +71,7 @@ export function LinkedAccountsPage() {
                             <button
                               className="px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest bg-purple-600 text-white shadow-lg shadow-purple-600/20 hover:scale-105 active:scale-95 transition-all"
                             >
-                              Bind
-                            </button>
+                              <SourceLabel text={"Bind"} /></button>
                           )}
                         </div>
                       </div>
@@ -100,7 +102,7 @@ export function LinkedAccountsPage() {
                             acc.linked ? 'bg-white/5 text-gray-700 border border-white/10 cursor-not-allowed' : 'bg-purple-600 text-white shadow-lg'
                           }`}
                         >
-                          {acc.linked ? 'Linked' : 'Link'}
+                          {acc.linked ? <SourceLabel text={"Linked"} /> : <SourceLabel text={"Link"} />}
                         </button>
                       </div>
                     ))}

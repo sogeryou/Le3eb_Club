@@ -1,3 +1,5 @@
+import { coinSplit, purchasedDebt } from "../domain/coinBuckets.js";
+import { adminRegionMatches } from "../domain/regionScope.js";
 import type express from 'express';
 import type { AppContext } from '../app/context.js';
 import { cursorPaginate, parseSortDir, sortByKey } from './listQuery.js';
@@ -31,6 +33,8 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     username: u.username,
     email: u.email,
     role: u.role,
+    region: u.region ?? null,
+    nationality: u.nationality ?? null,
     gender: u.gender ?? 'U',
     phone: u.phone || '',
     country: u.country || '',
@@ -56,17 +60,23 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
           u.username.toLowerCase().includes(q) ||
           u.email.toLowerCase().includes(q);
         const matchStatus = !status || st === status;
-        return matchQ && matchStatus;
+        return matchQ && matchStatus && adminRegionMatches(req, u.region);
       });
       const sortDir = parseSortDir(req.query.sortDir);
       const sorted = sortByKey(filtered, 'createdAt', sortDir);
-      const pageItems = sorted.map(u => ({
-        ...publicUserFields(u),
-        coins: getWallet(u.id).balance,
-        diamonds: diamondWallets?.[u.id]?.balance ?? 0,
-        lifetimeRechargeUsd: lifetimeRechargeUsdForUser(u.id),
-        isCompanion: !!companions.find(c => c.userId === u.id && c.status === 'APPROVED')
-      }));
+      const pageItems = sorted.map(u => {
+        const split = coinSplit(ctx.wallets[u.id]);
+        return {
+          ...publicUserFields(u),
+          coins: getWallet(u.id).balance,
+          purchasedCoins: split.purchased,
+          giftedCoins: split.gifted,
+          purchasedDebt: purchasedDebt(split),
+          diamonds: diamondWallets?.[u.id]?.balance ?? 0,
+          lifetimeRechargeUsd: lifetimeRechargeUsdForUser(u.id),
+          isCompanion: !!companions.find(c => c.userId === u.id && c.status === 'APPROVED')
+        };
+      });
       res.json(cursorPaginate(pageItems, req.query.page, req.query.pageSize, req.query.cursor));
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
@@ -82,9 +92,11 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     const ordersAsCompanion = cp ? orders.filter(o => o.companionId === cp.id).map(enrichOrder) : [];
     const txs = walletTransactions.filter(t => t.userId === u.id).slice(0, 200);
     const recharges = rechargeOrders.filter(r => r.userId === u.id).slice(0, 150);
+    const wallet = getWallet(u.id);
+    const split = coinSplit(wallet);
     res.json({
       user: publicUserFields(u),
-      wallet: getWallet(u.id),
+      wallet: { ...wallet, purchasedBalance: split.purchased, giftedBalance: split.gifted, purchasedDebt: purchasedDebt(split) },
       diamondWallet: diamondWallets[u.id] || { userId: u.id, balance: 0, lastUpdated: Date.now() },
       lifetimeRechargeUsd: lifetimeRechargeUsdForUser(u.id),
       companion: cp || null,
@@ -113,17 +125,17 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     if (coinDelta === 0 && diamondDelta === 0) return sendError(res, 400, 'ADMIN_WALLET_DELTA_REQUIRED', 'coinDelta or diamondDelta required');
     // Check both balances before touching either, so a failed diamond change
     // cannot leave a coin change already applied.
-    if (getWallet(u.id).balance + coinDelta < 0) return sendError(res, 400, 'WALLET_ADJUST_FAILED', '金币余额不足');
-    if ((diamondWallets[u.id]?.balance ?? 0) + diamondDelta < 0) return sendError(res, 400, 'WALLET_ADJUST_FAILED', '钻石余额不足');
+    if (coinDelta < 0 && getWallet(u.id).balance + coinDelta < 0) return sendError(res, 400, 'WALLET_ADJUST_FAILED', '金币余额不足');
+    if (diamondDelta < 0 && (diamondWallets[u.id]?.balance ?? 0) + diamondDelta < 0) return sendError(res, 400, 'WALLET_ADJUST_FAILED', '钻石余额不足');
     if (coinDelta !== 0) {
-      const r = adjustCoinsDelta(u.id, coinDelta, `adm_${Date.now()}`, `[后台调账] ${reason}`);
+      const r = adjustCoinsDelta(u.id, coinDelta, `adm_${Date.now()}`, `[后台调账] ${reason}`, body.coinBucket ?? 'GIFTED');
       if (r.ok === false) return sendError(res, 400, 'WALLET_ADJUST_FAILED', r.error);
     }
     if (diamondDelta !== 0) {
       const r = adjustDiamondDelta(u.id, diamondDelta, `adm_d_${Date.now()}`, `[后台调账-钻石] ${reason}`);
       if (r.ok === false) return sendError(res, 400, 'WALLET_ADJUST_FAILED', r.error);
     }
-    appendAuditLog((req as any).authUserId, 'USER_WALLET_ADJUST', 'user', u.id, { coinDelta, diamondDelta, reason });
+    appendAuditLog((req as any).authUserId, 'USER_WALLET_ADJUST', 'user', u.id, { coinDelta, diamondDelta, reason, coinBucket: body.coinBucket ?? 'GIFTED' });
     persistState();
     res.json({ ok: true, wallet: getWallet(u.id), diamondWallet: diamondWallets[u.id] || { userId: u.id, balance: 0, lastUpdated: Date.now() } });
   });
@@ -184,7 +196,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
   });
   app.get('/api/admin/operations/withdrawals', authMiddleware, requireAdmin('FINANCE_RECON'), (req, res) => {
     const status = String(req.query.status || '');
-    const filtered = withdrawalRequests.filter(w => !status || w.status === status);
+    const filtered = withdrawalRequests.filter(w => (!status || w.status === status) && adminRegionMatches(req, ctx.getUserById(w.userId)?.region));
     const sorted = sortByKey(filtered, 'createdAt', 'desc');
     const enriched = sorted.map(w => ({
       ...w,
@@ -218,7 +230,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
   });
   app.get('/api/admin/operations/reports', authMiddleware, requireAdmin('REVIEW_MODERATE'), (req, res) => {
     const status = String(req.query.status || '');
-    const filtered = moderationReports.filter(r => !status || r.status === status);
+    const filtered = moderationReports.filter(r => (!status || r.status === status) && adminRegionMatches(req, ctx.getUserById(r.reporterUserId)?.region));
     const sorted = sortByKey(filtered, 'createdAt', 'desc');
     const enriched = sorted.map(r => ({
       ...r,

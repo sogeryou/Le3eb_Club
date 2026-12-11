@@ -1,3 +1,9 @@
+import { IdLabel } from '../../components/IdLabel';
+import { CountLabel } from '../../i18n/count';
+import { localizeServiceUnit } from '../../i18n/serviceUnit';
+import { useI18n } from '../../i18n/I18nProvider';
+import { LocalizedNumber } from '../../i18n/LocalizedNumber';
+import { useSourceCopy } from '../../i18n/sourceCopy';
 
 
 
@@ -32,6 +38,8 @@ import { usePresentation } from '../presentationModel';
 import { accountDeletionCopy } from '../../components/accountDeletionCopy';
 
 export function CompanionProfilePage() {
+ const { locale: displayLocale } = useI18n();
+  const localizeStatic = useSourceCopy();
   const {
     backLabel,
     authUser,
@@ -54,7 +62,6 @@ export function CompanionProfilePage() {
     navigateTo,
     handleBack,
     handlePlayToggle,
-    selectedLanguage,
     locale,
     isInteractionBlocked,
     blockedUsers,
@@ -154,7 +161,7 @@ export function CompanionProfilePage() {
                     {ownProfile && (
                       <button
                         onClick={() => navigateTo('SETTINGS_EDIT_PROFILE')}
-                        aria-label={selectedLanguage === 'Arabic' ? 'تعديل الملف الشخصي' : 'Edit Profile'}
+                        aria-label={localizeStatic("Edit Profile", "تعديل الملف الشخصي")}
                         className="grid size-11 place-items-center rounded-full border border-white/10 bg-black/20 text-white hover:bg-black/40"
                       >
                         <Edit2 className="size-5" />
@@ -195,8 +202,8 @@ export function CompanionProfilePage() {
                             selectedEPal && followedEPals.has(selectedEPal.id) ? 'fill-current' : ''
                           }`}
                         />
-                        <span className="text-[10px] font-bold text-white uppercase tracking-widest">
-                          {selectedEPal && followedEPals.has(selectedEPal.id) ? (followersOfMe.has(selectedEPal.id) ? (selectedLanguage === 'Arabic' ? 'متابعة متبادلة' : 'Mutual') : (selectedLanguage === 'Arabic' ? 'تتابعه' : 'Following')) : (followersOfMe.has(selectedEPal.id) ? (selectedLanguage === 'Arabic' ? 'رد المتابعة' : 'Follow back') : (selectedLanguage === 'Arabic' ? 'متابعة' : 'Follow'))}
+                        <span className="text-[10px] font-bold text-white normal-case tracking-widest">
+                          {selectedEPal && followedEPals.has(selectedEPal.id) ? (followersOfMe.has(selectedEPal.id) ? (localizeStatic("Mutual", "متابعة متبادلة")) : (localizeStatic("Following", "تتابعه"))) : (followersOfMe.has(selectedEPal.id) ? (localizeStatic("Follow back", "رد المتابعة")) : (localizeStatic("Follow", "متابعة")))}
                         </span>
                       </button>
                     )}
@@ -205,7 +212,7 @@ export function CompanionProfilePage() {
                   <div className="space-y-2.5">
                     <div className="flex flex-col gap-1.5 pt-1">
                       <div className="flex items-center gap-1 text-[10px] text-gray-500 font-bold">
-                        <span className="bg-white/5 px-1.5 py-0.5 rounded border border-white/10 uppercase tracking-tight">ID: {selectedEPal.id.slice(0, 8)}</span>
+                        <span className="bg-white/5 px-1.5 py-0.5 rounded border border-white/10 normal-case tracking-tight"><IdLabel value={selectedEPal.id.slice(0, 8)} /></span>
                         <button
                           onClick={() => copyToClipboard(selectedEPal.id)}
                           className="p-1 hover:bg-white/10 rounded-md transition-colors"
@@ -216,12 +223,12 @@ export function CompanionProfilePage() {
 
                       <div className="flex items-center gap-3 text-[10px] font-bold text-gray-500">
                         <div className="flex items-center gap-1">
-                          <span>{selectedEPal.followersCount ?? '—'}</span>
-                          <span className="font-medium opacity-60"><SourceLabel text="Followers" /></span>
+                          <span><LocalizedNumber value={selectedEPal.followersCount ?? '—'} /></span>{' '}
+                          <span className="font-medium opacity-60"><CountLabel noun="Followers" /></span>
                         </div>
                         <div className="flex items-center gap-1">
-                          <span>{selectedEPal.followingCount ?? '—'}</span>
-                          <span className="font-medium opacity-60"><SourceLabel text="Following" /></span>
+                          <span><LocalizedNumber value={selectedEPal.followingCount ?? '—'} /></span>{' '}
+                          <span className="font-medium opacity-60"><CountLabel noun="Following" /></span>
                         </div>
                       </div>
                     </div>
@@ -240,7 +247,7 @@ export function CompanionProfilePage() {
                         {selectedEPal.region && (
                           <div className="flex items-center gap-1 bg-white/5 border border-white/10 px-2 py-1 rounded-lg text-gray-400">
                             <MapPin className="w-3 h-3" />
-                            <span className="text-[10px] font-bold uppercase">{selectedEPal.region}</span>
+                            <span className="text-[10px] font-bold normal-case">{selectedEPal.region}</span>
                           </div>
                         )}
                       </div>
@@ -256,9 +263,9 @@ export function CompanionProfilePage() {
                 {/* Profile Tabs */}
                 <div className="flex justify-between items-center px-2 py-4 border-b border-white/5 sticky top-0 bg-[#0f071a]/80 backdrop-blur-xl z-40 -mx-6 px-8">
                   {[
-                    { id: 'Playlink', icon: Play, label: selectedLanguage === 'Arabic' ? 'روابط اللعب' : 'Playlink' },
-                    { id: 'Service', icon: Gamepad2, label: selectedLanguage === 'Arabic' ? 'الخدمات' : 'Service', hidden: !selectedEPal.services || selectedEPal.services.length === 0 },
-                    { id: 'Post', icon: Layout, label: selectedLanguage === 'Arabic' ? 'المنشورات' : 'Post' }
+                    { id: 'Playlink', icon: Play, label: localizeStatic("Playlink", "روابط اللعب") },
+                    { id: 'Service', icon: Gamepad2, label: localizeStatic("Service", "الخدمات"), hidden: !selectedEPal.services || selectedEPal.services.length === 0 },
+                    { id: 'Post', icon: Layout, label: localizeStatic("Post", "المنشورات") }
                   ].filter(tab => !tab.hidden).map((tab) => (
                     <button
                       key={tab.id}
@@ -267,7 +274,7 @@ export function CompanionProfilePage() {
                       className={`relative flex min-h-11 min-w-11 flex-col items-center justify-center gap-1.5 transition-all duration-300 ${profileTab === tab.id ? 'text-purple-400' : 'text-gray-500 hover:text-gray-300'}`}
                     >
                       <tab.icon className={`w-5 h-5 ${profileTab === tab.id ? 'fill-current' : ''}`} />
-                      <span className="text-[10px] font-bold uppercase tracking-widest">{tab.label}</span>
+                      <span className="text-[10px] font-bold uppercase tracking-widest"><SourceLabel text={tab.label} /></span>
                       {profileTab === tab.id && (
                         <motion.div
                           layoutId="activeTab"
@@ -296,7 +303,7 @@ export function CompanionProfilePage() {
                                 referrerPolicy="no-referrer"
                               />
                             </div>
-                            <span className={`text-[10px] font-bold uppercase tracking-tighter ${activeServiceId === service.id ? 'text-white' : 'text-gray-500'}`}>{service.name}</span>
+                            <span className={`text-[10px] font-bold normal-case tracking-tighter ${activeServiceId === service.id ? 'text-white' : 'text-gray-500'}`}>{service.name}</span>
                           </button>
                         );
                       })}
@@ -317,11 +324,11 @@ export function CompanionProfilePage() {
                                       <div className="flex items-center gap-4">
                                         <div className="flex items-center gap-1">
                                           <Star className="w-4 h-4 text-yellow-500 fill-current" />
-                                          <span className="text-sm font-bold">{service.rating.toFixed(1)}</span>
+                                          <span className="text-sm font-bold">{<LocalizedNumber value={service.rating} options={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} />}</span>
                                         </div>
                                         <div className="flex items-center gap-1">
                                           <CheckCircle2 className="w-4 h-4 text-purple-400" />
-                                          <span className="text-sm font-bold">{service.orderCount} Orders</span>
+                                          <span className="text-sm font-bold"><LocalizedNumber value={service.orderCount} /> <CountLabel noun="Orders" /></span>
                                         </div>
                                       </div>
                                     </div>
@@ -358,13 +365,11 @@ export function CompanionProfilePage() {
                                         {showServiceDetails ? (
                                           <>
                                             <ChevronUp className="w-3 h-3" />
-                                            View Less
-                                          </>
+                                            <SourceLabel text={"View Less"} /></>
                                         ) : (
                                           <>
                                             <ChevronDown className="w-3 h-3" />
-                                            View More
-                                          </>
+                                            <SourceLabel text={"View More"} /></>
                                         )}
                                       </button>
 
@@ -379,31 +384,31 @@ export function CompanionProfilePage() {
                                             <div className="space-y-1.5 pt-1">
                                               {service.details.rank && (
                                                 <div className="flex justify-between items-center p-2 bg-white/5 rounded-xl border border-white/10">
-                                                  <p className="text-[9px] text-gray-500 font-bold uppercase tracking-widest"><SourceLabel text="Rank" /></p>
+                                                  <p className="text-[9px] text-gray-500 font-bold uppercase tracking-widest"><SourceLabel text={"Rank"} /></p>
                                                   <p className="text-xs font-bold text-purple-400">{service.details.rank}</p>
                                                 </div>
                                               )}
                                               {service.details.server && (
                                                 <div className="flex justify-between items-center p-2 bg-white/5 rounded-xl border border-white/10">
-                                                  <p className="text-[9px] text-gray-500 font-bold uppercase tracking-widest"><SourceLabel text="Server" /></p>
+                                                  <p className="text-[9px] text-gray-500 font-bold uppercase tracking-widest"><SourceLabel text={"Server"} /></p>
                                                   <p className="text-xs font-bold text-purple-400">{service.details.server}</p>
                                                 </div>
                                               )}
                                               {service.details.main && (
                                                 <div className="flex justify-between items-center p-2 bg-white/5 rounded-xl border border-white/10">
-                                                  <p className="text-[9px] text-gray-500 font-bold uppercase tracking-widest">Main</p>
+                                                  <p className="text-[9px] text-gray-500 font-bold uppercase tracking-widest"><SourceLabel text={"Main"} /></p>
                                                   <p className="text-xs font-bold text-purple-400">{service.details.main}</p>
                                                 </div>
                                               )}
                                               {service.details.style && (
                                                 <div className="flex justify-between items-center p-2 bg-white/5 rounded-xl border border-white/10">
-                                                  <p className="text-[9px] text-gray-500 font-bold uppercase tracking-widest"><SourceLabel text="Style" /></p>
+                                                  <p className="text-[9px] text-gray-500 font-bold uppercase tracking-widest"><SourceLabel text={"Style"} /></p>
                                                   <p className="text-xs font-bold text-purple-400">{service.details.style}</p>
                                                 </div>
                                               )}
                                               {service.details.platform && (
                                                 <div className="flex justify-between items-center p-2 bg-white/5 rounded-xl border border-white/10">
-                                                  <p className="text-[9px] text-gray-500 font-bold uppercase tracking-widest"><SourceLabel text="Platform" /></p>
+                                                  <p className="text-[9px] text-gray-500 font-bold uppercase tracking-widest"><SourceLabel text={"Platform"} /></p>
                                                   <p className="text-xs font-bold text-purple-400">{service.details.platform}</p>
                                                 </div>
                                               )}
@@ -417,7 +422,7 @@ export function CompanionProfilePage() {
 
                                 {/* Variants */}
                                 <div className="space-y-3 pt-2">
-                                  <h4 className="text-xs font-bold text-white uppercase tracking-widest"><SourceLabel text="Service Types" /></h4>
+                                  <h4 className="text-xs font-bold text-white uppercase tracking-widest"><SourceLabel text={"Service Types"} /></h4>
                                   <div className="grid grid-cols-1 gap-2">
                                     {service.variants.map((v) => (
                                       <button
@@ -427,8 +432,8 @@ export function CompanionProfilePage() {
                                       >
                                         <span className="text-sm font-bold">{v.name}</span>
                                         <span className="text-white font-bold flex items-center gap-1">
-                                          {v.price} <CoinIcon />
-                                          <span className="text-[10px] text-gray-500 uppercase">/ {v.unit}</span>
+                                          {<LocalizedNumber value={v.price} />} <CoinIcon />
+                                          <span className="text-[10px] text-gray-500 uppercase">/ {localizeServiceUnit(v.unit, displayLocale)}</span>
                                         </span>
                                       </button>
                                     ))}
@@ -440,19 +445,19 @@ export function CompanionProfilePage() {
                               <div className="space-y-6">
                                 <div className="flex justify-between items-end px-1">
                                   <div className="space-y-1">
-                                    <h3 className="text-lg font-bold"><SourceLabel text="User Reviews" /></h3>
+                                    <h3 className="text-lg font-bold"><SourceLabel text={"User Reviews"} /></h3>
                                     <div className="flex items-center gap-2">
                                       <div className="flex items-center gap-1 bg-purple-500/20 px-2 py-0.5 rounded-lg border border-purple-500/30">
                                         <Star className="w-3 h-3 text-yellow-500 fill-current" />
-                                        <span className="text-sm font-bold text-purple-400">{selectedEPal.rating.toFixed(1)}</span>
+                                        <span className="text-sm font-bold text-purple-400">{<LocalizedNumber value={selectedEPal.rating} options={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} />}</span>
                                       </div>
-                                      <span className="text-xs text-gray-500 font-bold">{selectedEPal.orderCount} Ratings</span>
+                                      <span className="text-xs text-gray-500 font-bold"><LocalizedNumber value={selectedEPal.orderCount} /> <CountLabel noun="Ratings" /></span>
                                     </div>
                                   </div>
                                   <button
                                     onClick={() => navigateTo('ALL_REVIEWS', { epal: selectedEPal })}
                                     className="flex items-center gap-1 text-xs font-bold text-purple-400 hover:text-purple-300 transition-colors"
-                                  ><SourceLabel text="View All" /><ChevronRight className="w-3 h-3" />
+                                  ><SourceLabel text={"View All"} /><ChevronRight className="w-3 h-3" />
                                   </button>
                                 </div>
 
@@ -507,10 +512,10 @@ export function CompanionProfilePage() {
                   <div className="grid grid-cols-1 gap-4 pt-4">
                     {ownProfile && <button type="button" onClick={() => navigateTo('MANAGE_PLAYLINKS')}
                       className="min-h-11 justify-self-end rounded-xl border border-purple-400/40 px-4 text-sm font-semibold text-purple-200">
-                      <SourceLabel text="Manage Playlinks" />
+                      <SourceLabel text={"Manage Playlinks"} />
                     </button>}
                     {!selectedEPal.playlinks && <ProfileLoadState failed={profileReadState === 'error'} retry={retryProfileRead} />}
-                    {selectedEPal.playlinks?.length === 0 && <p className="py-8 text-center text-sm text-gray-400"><SourceLabel text="No Playlinks Found" /></p>}
+                    {selectedEPal.playlinks?.length === 0 && <p className="py-8 text-center text-sm text-gray-400"><SourceLabel text={"No Playlinks Found"} /></p>}
                     {selectedEPal.playlinks?.map((pl) => (
                       <button
                         key={pl.id}
@@ -530,10 +535,10 @@ export function CompanionProfilePage() {
 
                         <div className="absolute top-4 left-4 right-4 flex justify-between items-start">
                           <div className="space-y-1 text-start">
-                            <span className="text-[10px] font-bold text-purple-400 uppercase tracking-widest bg-purple-500/10 backdrop-blur-md px-2 py-0.5 rounded border border-purple-500/20">
+                            <span className="text-[10px] font-bold text-purple-400 normal-case tracking-widest bg-purple-500/10 backdrop-blur-md px-2 py-0.5 rounded border border-purple-500/20">
                               {pl.gameName}
                             </span>
-                            <h3 className="text-lg font-black text-white tracking-tight uppercase">{pl.nickname}</h3>
+                            <h3 className="text-lg font-black text-white tracking-tight normal-case">{pl.nickname}</h3>
                           </div>
                           {pl.platform && (
                             <div className="w-8 h-8 bg-black/40 backdrop-blur-md rounded-xl border border-white/10 flex items-center justify-center">
@@ -546,7 +551,7 @@ export function CompanionProfilePage() {
 
                         <div className="absolute bottom-4 left-4 right-4 flex flex-nowrap gap-2 overflow-hidden">
                           {[pl.rank, pl.server, pl.role, pl.style].filter(Boolean).map((tag, idx) => (
-                            <span key={`playlink-tag-${pl.id}-${idx}`} className="text-[9px] font-bold text-white/90 uppercase tracking-wider bg-white/10 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10 whitespace-nowrap shrink-0">
+                            <span key={`playlink-tag-${pl.id}-${idx}`} className="text-[9px] font-bold text-white/90 normal-case tracking-wider bg-white/10 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10 whitespace-nowrap shrink-0">
                               {tag}
                             </span>
                           ))}
@@ -566,7 +571,7 @@ export function CompanionProfilePage() {
                             <div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center mx-auto">
                               <Layout className="w-8 h-8 text-gray-600" />
                             </div>
-                            <p className="text-gray-500 font-bold">{selectedLanguage === 'Arabic' ? 'لا توجد منشورات بعد' : 'No posts yet'}</p>
+                            <p className="text-gray-500 font-bold">{localizeStatic("No posts yet", "لا توجد منشورات بعد")}</p>
                           </div>
                         );
                       }
@@ -581,7 +586,7 @@ export function CompanionProfilePage() {
                               <ResilientImage kind="avatar" src={post.userAvatar} className="w-8 h-8 rounded-full object-cover" />
                               <div>
                                 <p className="text-xs font-bold">{post.userName}</p>
-                                <RelativeEventTime timestamp={post.timestamp} language={selectedLanguage === 'Arabic' ? 'ar' : 'en'}
+                                <RelativeEventTime timestamp={post.timestamp}
                                   className="block text-xs text-gray-400" />
                               </div>
                             </div>
@@ -614,7 +619,7 @@ export function CompanionProfilePage() {
                     }}
                     className="flex-1 py-4 rounded-2xl bg-[#1a0b2e]/90 backdrop-blur-xl border border-white/10 font-bold flex items-center justify-center gap-3 text-white shadow-2xl active:scale-95 transition-all"
                   >
-                    <MessageSquare className="w-5 h-5 text-purple-400" /><SourceLabel text="Chat" /></button>
+                    <MessageSquare className="w-5 h-5 text-purple-400" /><SourceLabel text={"Chat"} /></button>
                   {selectedEPal.services?.some(service => service.variants.length > 0) && <button
                     onClick={() => {
                       if (selectedEPal && activeServiceId) {
@@ -627,7 +632,7 @@ export function CompanionProfilePage() {
                     }}
                     className="flex-1 py-4 rounded-2xl bg-purple-600 font-bold shadow-[0_0_30px_rgba(168,85,247,0.4)] active:scale-95 transition-all flex items-center justify-center gap-3 text-white"
                   >
-                    <Play className="w-5 h-5 fill-current" /><SourceLabel text="Play" /></button>}
+                    <Play className="w-5 h-5 fill-current" /><SourceLabel text={"Play"} /></button>}
                 </div>
               </div>}
             </motion.div>

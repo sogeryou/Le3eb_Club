@@ -1,34 +1,45 @@
+import { CountrySchema, RegistrationCountrySchema, RegionSignalsSchema, RegionSchema } from "./regions.js";
 import { z } from 'zod';
 
 export const RegisterBodySchema = z.object({
+  country: RegistrationCountrySchema.optional(),
+  nationality: CountrySchema.optional(),
   username: z.string().min(2).max(32),
   email: z.string().email(),
   password: z.string().min(8).max(128),
   deviceId: z.string().max(128).optional(),
+  regionSignals: RegionSignalsSchema.optional(),
 });
 
 export const LoginBodySchema = z.object({
   email: z.string().email(),
   password: z.string().min(1).max(128),
   deviceId: z.string().max(128).optional(),
+  regionSignals: RegionSignalsSchema.optional(),
 });
 
 export const EmailCodePurposeSchema = z.enum(['login', 'register']);
 
 export const EmailCodeSendBodySchema = z.object({
   email: z.string().trim().email(),
+  locale: z.string().max(20).optional(),
   purpose: EmailCodePurposeSchema.default('login'),
   deviceId: z.string().max(128).optional(),
+  regionSignals: RegionSignalsSchema.optional(),
 });
 
 export const EmailCodeLoginBodySchema = z.object({
   email: z.string().trim().email(),
   code: z.string().regex(/^\d{6}$/),
   username: z.string().min(2).max(32).optional(),
+  country: RegistrationCountrySchema.optional(),
+  nationality: CountrySchema.optional(),
   deviceId: z.string().max(128).optional(),
+  regionSignals: RegionSignalsSchema.optional(),
 });
 
 export const CompanionApplySchema = z.object({
+  serviceLanguage: RegionSchema.optional(),
   gameName: z.string().min(1).max(80),
   intro: z.string().min(1).max(2000),
   hourlyRate: z.number().positive().max(500),

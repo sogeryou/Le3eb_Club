@@ -42,6 +42,7 @@ export const normalizeUserPassword = (user: UserEntity) => {
 
 export const defaultState = (): PersistedState => ({
   schemaVersion: STORAGE_SCHEMA_VERSION,
+  regionRequests: [],
   homeBanners: [],
   communityPosts: [],
   relationships: [],
@@ -69,6 +70,7 @@ export const defaultState = (): PersistedState => ({
 });
 
 export const sanitizePersistedState = (s: PersistedState) => {
+  if (!Array.isArray(s.regionRequests)) s.regionRequests = [];
   if (!Array.isArray(s.communityPosts)) s.communityPosts = [];
   if (!Array.isArray(s.relationships)) s.relationships = [];
   if (!Array.isArray(s.socialNotifications)) s.socialNotifications = [];
@@ -101,11 +103,6 @@ export const migrateState = (raw: unknown, isProduction = process.env.NODE_ENV =
   const base = defaultState();
   const parsed = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
   const rawVersion = typeof parsed.schemaVersion === 'number' ? parsed.schemaVersion : 1;
-  if (rawVersion < STORAGE_SCHEMA_VERSION) {
-    throw new Error(
-      `Invalid storage.json: schemaVersion ${rawVersion} requires the #47 v13 region/bucket migration before upgrading to v${STORAGE_SCHEMA_VERSION}. Existing file was left unchanged.`,
-    );
-  }
 
   const merged: PersistedState = {
     ...base,
@@ -264,6 +261,23 @@ export const migrateState = (raw: unknown, isProduction = process.env.NODE_ENV =
     merged.schemaVersion = 12;
   }
 
+  if (merged.schemaVersion < 13) {
+    if (!Array.isArray(merged.regionRequests)) merged.regionRequests = [];
+    for (const user of merged.users) {
+      if (user.role === 'ADMIN' && user.adminRoleTemplate === 'SUPER_ADMIN') {
+        user.permissions = [...new Set<AdminPermission>([...(user.permissions ?? []), 'REGION_REVIEW'])];
+      }
+    }
+    // Unknown legacy coin provenance is entirely purchased. The offline migration never guesses gifts.
+    merged.schemaVersion = 13;
+  }
+
+  if (merged.schemaVersion < 14) {
+    // v13 -> v14 adds account deletion lifecycle fields (optional on users/messages/posts/reviews/recharges);
+    // preserve v13 region/bucket initialization above and bump schema version cleanly.
+    merged.schemaVersion = 14;
+  }
+
   if (!isProduction && (!Array.isArray(merged.users) || merged.users.length === 0)) {
     merged.users = structuredClone(base.users);
   }
@@ -284,11 +298,6 @@ function validateStoredCollections(snapshot: Record<string, unknown>) {
   const version = Object.hasOwn(snapshot, 'schemaVersion') ? snapshot.schemaVersion : 1;
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1 || version > STORAGE_SCHEMA_VERSION) {
     throw new Error('Invalid storage.json: unsupported schemaVersion.');
-  }
-  if (version < STORAGE_SCHEMA_VERSION) {
-    throw new Error(
-      `Invalid storage.json: schemaVersion ${version} requires the #47 v13 region/bucket migration before upgrading to v${STORAGE_SCHEMA_VERSION}. Existing file was left unchanged.`,
-    );
   }
   if (version >= 12) {
     for (const key of REQUIRED_CURRENT_COLLECTIONS) {

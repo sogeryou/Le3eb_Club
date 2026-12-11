@@ -1,3 +1,4 @@
+import { useSourceCopy } from '../../i18n/sourceCopy';
 
 
 
@@ -31,11 +32,11 @@ import { motion } from 'motion/react';
 import { usePresentation } from '../presentationModel';
 
 export function NotificationsPage() {
+  const localizeStatic = useSourceCopy();
   const {
     backLabel,
     authToken,
     handleBack,
-    selectedLanguage,
     notifications,
     unavailable,
     notificationLabels,
@@ -54,12 +55,12 @@ export function NotificationsPage() {
                   <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
                     <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                   </button>
-                  <h1 className="text-xl font-bold"><SourceLabel text="Notifications" /></h1>
+                  <h1 className="text-xl font-bold"><SourceLabel text={"Notifications"} /></h1>
                 </div>
                 {notificationTab !== 'SOCIAL' && <button
                   onClick={() => setIsMarkReadConfirmOpen(true)}
                   className="p-2 text-gray-500 hover:text-purple-400 transition-colors"
-                  title={selectedLanguage === 'Arabic' ? 'تحديد الكل كمقروء' : 'Mark all as read'}
+                  title={localizeStatic("Mark all as read", "تحديد الكل كمقروء")}
                 >
                   <CheckCheck className="w-6 h-6" />
                 </button>}
@@ -103,7 +104,7 @@ export function NotificationsPage() {
                         <div className="flex items-center justify-between">
                           <h3 className={`font-bold transition-colors ${notif.unread ? 'text-white' : 'text-gray-400'}`}>{notif.title}</h3>
                           {notif.type === 'SOCIAL'
-                            ? <RelativeEventTime timestamp={notif.timestamp} language={selectedLanguage === 'Arabic' ? 'ar' : 'en'}
+                            ? <RelativeEventTime timestamp={notif.timestamp}
                                 className="text-xs text-gray-400" />
                             : <span className="text-[10px] font-bold text-gray-600">{notif.time}</span>}
                         </div>
@@ -121,7 +122,7 @@ export function NotificationsPage() {
                     <div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center">
                       <Bell className="w-8 h-8 text-gray-600" />
                     </div>
-                    <p className="text-gray-500 font-bold uppercase tracking-widest text-xs">{selectedLanguage === 'Arabic' ? 'لا توجد إشعارات بعد' : 'No notifications yet'}</p>
+                    <p className="text-gray-500 font-bold uppercase tracking-widest text-xs">{localizeStatic("No notifications yet", "لا توجد إشعارات بعد")}</p>
                   </div>
                 )}
               </div>}

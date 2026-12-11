@@ -26,6 +26,8 @@ export const adminBodies = {
     coinDelta: z.unknown(),
     diamondDelta: z.unknown(),
     reason: z.string().max(500).optional(),
+    /** Grants default to gifted coins; PURCHASED is only for correcting a missed recharge credit. */
+    coinBucket: z.enum(['GIFTED', 'PURCHASED']).optional(),
   }),
   voucher: z.object({
     coins: z.number().int().positive().max(1_000_000),

@@ -35,7 +35,7 @@ it('saves owner profile and game cards, protects private fields, and applies blo
   const [owner, visitor, other] = await Promise.all([login('buyer1'), login('pubg'), login('buyer2')]);
   const read = () => request(me, owner).then(response => response.json());
   expect((await request(me)).status).toBe(401);
-  expect(await read()).toMatchObject({ id: ownerId, bio: '', country: null, birthDate: null, gender: null, playlinks: [] });
+  expect(await read()).toMatchObject({ id: ownerId, bio: '', country: 'SA', birthDate: null, gender: null, playlinks: [] });
   expect((await request(me, owner, 'PATCH', { username: 'bad 🌟' })).status).toBe(422);
   expect((await request(me, visitor, 'PATCH', { id: ownerId, username: 'Wrong Owner' })).status).toBe(422);
   expect((await request(me, owner, 'PATCH', { birthDate: '2000-01-01' })).status).toBe(422);
@@ -45,7 +45,7 @@ it('saves owner profile and game cards, protects private fields, and applies blo
   expect(await (await request(me, visitor)).json()).toMatchObject({ bio: legacy.bio });
   expect((await request(me, visitor, 'PATCH', { bio: '' })).status).toBe(200);
   expect(await (await request(legacyPublic, owner)).json()).toMatchObject({ bio: '' });
-  const draft = { username: 'لُعبة ١٢', country: 'SA', bio: 'Squad games' };
+  const draft = { username: 'لُعبة ١٢', country: 'AE', bio: 'Squad games' };
   expect((await request(me, owner, 'PATCH', draft)).status).toBe(200);
   expect(await read()).toMatchObject(draft);
   const viewed = await request(publicProfile, visitor).then(response => response.json());

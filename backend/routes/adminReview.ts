@@ -1,3 +1,4 @@
+import { adminRegionMatches, companionRegion } from "../domain/regionScope.js";
 import type express from 'express';
 import type { AppContext } from '../app/context.js';
 import { findCatalogGame, resolveStoredGame } from '../../shared/games.js';
@@ -8,6 +9,8 @@ import { levelFromHourlyRate } from '../policy/leveling.js';
 import { assertRateInLevelBand } from '../policy/index.js';
 import { adminBodies, parseAdminBody } from './adminSchemas.js';
 import type { createOrderFunding } from '../domain/orderFunding.js';
+import { z } from 'zod';
+import { RegionSchema } from '../../shared/regions.js';
 
 /** Admin review queues: companion applications, orders, reviews and risk events. */
 export function registerAdminReviewRoutes(app: express.Application, ctx: AppContext, orderFunding: ReturnType<typeof createOrderFunding>) {
@@ -24,6 +27,23 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
     appendAuditLog,
   } = ctx;
 
+  app.post('/api/admin/companions/:id/service-region', authMiddleware, requireAdmin('COMPANION_REVIEW'), (req, res) => {
+    const parsed = z.object({ serviceLanguage: RegionSchema, reason: z.string().trim().min(1).max(500), expectedUpdatedAt: z.number() }).strict().safeParse(req.body);
+    if (!parsed.success) return sendError(res, 422, 'COMPANION_SERVICE_REGION_INVALID', 'Choose the service language and a review reason');
+    const index = companions.findIndex(c => c.id === req.params.id); const row = companions[index];
+    if (!row) return sendError(res, 404, 'COMPANION_NOT_FOUND', 'Companion not found');
+    // Changing discovery regions cannot bypass the owner's asset-clearing approval flow.
+    if (getUserById(row.userId)?.region !== parsed.data.serviceLanguage) return sendError(res, 409, 'COMPANION_OWNER_REGION_REQUIRED', 'Approve the account region before changing the service region');
+    if (row.updatedAt !== parsed.data.expectedUpdatedAt || orders.some(o => o.companionId === row.id && !['COMPLETED', 'CANCELLED'].includes(o.status))) return sendError(res, 409, 'COMPANION_SERVICE_REGION_BUSY', 'Reload the application and finish active orders first');
+    const audits = ctx.auditLogs.length;
+    companions[index] = { ...row, serviceLanguage: parsed.data.serviceLanguage, region: parsed.data.serviceLanguage, updatedAt: Date.now() };
+    try {
+      appendAuditLog((req as express.Request & { authUserId: string }).authUserId, 'COMPANION_SERVICE_REGION', 'companion', row.id, { region: parsed.data.serviceLanguage, reason: parsed.data.reason });
+      persistState();
+    } catch (error) { companions[index] = row; ctx.auditLogs.splice(0, ctx.auditLogs.length - audits); throw error; }
+    res.json(companions[index]);
+  });
+
   app.get('/api/admin/companions', authMiddleware, requireAdmin('COMPANION_REVIEW'), (req, res) => {
     const q = String(req.query.q || '').toLowerCase();
     const status = String(req.query.status || '');
@@ -32,7 +52,7 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
     const filtered = companions.filter(item => {
       const matchQ = !q || item.id.toLowerCase().includes(q) || item.gameName.toLowerCase().includes(q);
       const matchStatus = !status || item.status === status || (status === 'PENDING_REVIEW' && (item.status === 'PENDING' || !resolveStoredGame(item.gameName)));
-      return matchQ && matchStatus;
+      return matchQ && matchStatus && adminRegionMatches(req, companionRegion(item, getUserById(item.userId)));
     });
     const sorted = sortByKey(filtered, sortBy, sortDir);
     res.json(cursorPaginate(sorted.map(companion => ({
@@ -117,9 +137,10 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
     const sortBy = String(req.query.sortBy || 'updatedAt') as 'updatedAt' | 'createdAt' | 'totalPrice' | 'status' | 'id';
     const sortDir = parseSortDir(req.query.sortDir);
     const filtered = orders.filter(item => {
+      if (!adminRegionMatches(req, getUserById(item.userId)?.region)) return false;
       const matchQ = !q || item.id.toLowerCase().includes(q) || item.serviceName.toLowerCase().includes(q);
       const matchStatus = !status || item.status === status;
-      return matchQ && matchStatus;
+      return matchQ && matchStatus && adminRegionMatches(req, getUserById(item.userId)?.region);
     });
     const sorted = sortByKey(filtered, sortBy, sortDir);
     res.json(cursorPaginate(sorted, req.query.page, req.query.pageSize, req.query.cursor));
@@ -169,9 +190,10 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
     const sortBy = String(req.query.sortBy || 'updatedAt') as 'updatedAt' | 'createdAt' | 'rating' | 'status' | 'id';
     const sortDir = parseSortDir(req.query.sortDir);
     const filtered = reviews.filter(item => {
+      if (!adminRegionMatches(req, companionRegion(companions.find(c => c.id === item.companionId) ?? { userId: item.userId }, getUserById(item.userId)))) return false;
       const matchQ = !q || item.id.toLowerCase().includes(q) || item.content.toLowerCase().includes(q);
       const matchStatus = !status || item.status === status;
-      return matchQ && matchStatus;
+      return matchQ && matchStatus && adminRegionMatches(req, ctx.companions.find(c => c.id === item.companionId)?.region ?? getUserById(item.userId)?.region);
     });
     const sorted = sortByKey(filtered, sortBy, sortDir);
     res.json(cursorPaginate(sorted, req.query.page, req.query.pageSize, req.query.cursor));

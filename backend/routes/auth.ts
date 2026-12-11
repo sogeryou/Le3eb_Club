@@ -1,3 +1,5 @@
+import { RegionSignalsSchema } from "../../shared/regions.js";
+import { ipSignal, observeAtLogin, parseClientSignals, placeAtRegistration, placementSignals, registrationOriginCountry } from '../domain/regions.js';
 import type express from 'express';
 import { randomUUID } from 'node:crypto';
 import { EmailCodeLoginBodySchema, EmailCodeSendBodySchema, LoginBodySchema, RegisterBodySchema } from '../../shared/schemas.js';
@@ -20,6 +22,10 @@ import { isDeviceBanned } from './ops.js';
 import { registerWelcomeAuth } from './welcomeAuth.js';
 
 export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
+  app.use("/api/auth", (req, res, next) => {
+    if (req.body?.regionSignals !== undefined && !RegionSignalsSchema.safeParse(req.body.regionSignals).success) return ctx.sendError(res, 422, "REGION_SIGNALS_INVALID", "Invalid signal contract");
+    next();
+  });
   const getAuthMeta = (req: express.Request, deviceId?: string) => ({
     deviceId,
     ip: req.ip,
@@ -62,7 +68,7 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
     if (process.env.NODE_ENV === 'production') {
       return ctx.sendError(res, 410, 'AUTH_USE_WELCOME', 'Register from the welcome screen');
     }
-    const body = (req as express.Request & { validatedBody: { username: string; email: string; password: string; deviceId?: string } }).validatedBody;
+    const body = (req as express.Request & { validatedBody: { username: string; email: string; password: string; country?: string; nationality?: string; deviceId?: string } }).validatedBody;
     const email = normalizeAuthEmail(body.email);
     if (isDeviceBanned(ctx.deviceBans, body.deviceId)) {
       return ctx.sendError(res, 403, 'DEVICE_BANNED', 'Device is banned');
@@ -70,23 +76,34 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
     if (ctx.users.some(u => normalizeAuthEmail(u.email) === email)) {
       return ctx.sendError(res, 409, 'AUTH_EMAIL_EXISTS', 'Email already exists');
     }
-    const user = {
+    const now = Date.now();
+    const client = parseClientSignals(req.body?.regionSignals);
+    const originCountry = registrationOriginCountry(body);
+    const baseUser: AppContext['users'][number] = {
       id: 'user_' + randomUUID(),
       username: body.username,
       email,
       passwordHash: await hashPasswordArgon(body.password),
       role: 'USER' as const,
-      createdAt: Date.now(),
+      createdAt: now,
       gender: 'U' as const,
       accountStatus: 'ACTIVE' as const,
       followCount: 0,
-      lastLoginAt: Date.now(),
-      deviceId: body.deviceId
+      lastLoginAt: now,
+      deviceId: body.deviceId,
+      ...(body.country ? { country: body.country } : {}),
+      ...(body.nationality ? { nationality: body.nationality } : {}),
     };
+    const user = placeAtRegistration(
+      baseUser,
+      placementSignals({ nationality: originCountry, client, ip: ipSignal(h => req.get(h), req.socket.remoteAddress) }),
+      client?.platform,
+      now,
+    );
     ctx.users.push(user);
-    ctx.wallets[user.id] = { userId: user.id, balance: 0, lastUpdated: Date.now() };
+    ctx.wallets[user.id] = { userId: user.id, balance: 0, lastUpdated: now };
     ctx.persistState();
-    res.status(201).json({ id: user.id, username: user.username, email: user.email, role: user.role });
+    res.status(201).json({ id: user.id, username: user.username, email: user.email, role: user.role, region: user.region });
   });
 
   app.post('/api/auth/login', zValidate(LoginBodySchema), async (req, res) => {
@@ -118,12 +135,13 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
     }
     if (body.deviceId) user.deviceId = body.deviceId;
     user.lastLoginAt = Date.now();
+    observeAtLogin(user, placementSignals({ phone: user.phone, client: parseClientSignals(req.body?.regionSignals), ip: ipSignal(h => req.get(h), req.socket.remoteAddress) }), Date.now());
     ctx.persistState();
     res.json(await issueSessionForUser(user));
   });
 
   app.post('/api/auth/email-code/send', zValidate(EmailCodeSendBodySchema), async (req, res) => {
-    const body = (req as express.Request & { validatedBody: { email: string; purpose: 'login' | 'register'; deviceId?: string } }).validatedBody;
+    const body = (req as express.Request & { validatedBody: { email: string; purpose: 'login' | 'register'; deviceId?: string; locale?: string } }).validatedBody;
     const email = normalizeAuthEmail(body.email);
     if (isDeviceBanned(ctx.deviceBans, body.deviceId)) {
       return ctx.sendError(res, 403, 'DEVICE_BANNED', 'Device is banned');
@@ -147,7 +165,7 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
       meta: getAuthMeta(req, body.deviceId),
     });
     try {
-      await deliverEmailCode({ to: email, code, purpose: body.purpose, expiresInSec: EMAIL_CODE_TTL_SEC });
+      await deliverEmailCode({ to: email, code, purpose: body.purpose, expiresInSec: EMAIL_CODE_TTL_SEC, locale: body.locale });
     } catch {
       await localVerificationCodeStore.consume(record.id, Date.now());
       return ctx.sendError(res, 503, 'AUTH_MAIL_UNAVAILABLE', 'Verification email is unavailable');
@@ -161,7 +179,7 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
   });
 
   app.post('/api/auth/email-code/login', zValidate(EmailCodeLoginBodySchema), async (req, res) => {
-    const body = (req as express.Request & { validatedBody: { email: string; code: string; username?: string; deviceId?: string } }).validatedBody;
+    const body = (req as express.Request & { validatedBody: { email: string; code: string; username?: string; country?: string; nationality?: string; deviceId?: string } }).validatedBody;
     const email = normalizeAuthEmail(body.email);
     if (isDeviceBanned(ctx.deviceBans, body.deviceId)) {
       return ctx.sendError(res, 403, 'DEVICE_BANNED', 'Device is banned');
@@ -192,9 +210,12 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
     }
 
     const now = Date.now();
+    const client = parseClientSignals(req.body?.regionSignals);
+    const ip = ipSignal(h => req.get(h), req.socket.remoteAddress);
     if (!user) {
       const username = body.username?.trim() || `user_${Math.random().toString(36).slice(2, 8)}`;
-      user = {
+      const originCountry = registrationOriginCountry(body);
+      const newUser: AppContext['users'][number] = {
         id: 'user_' + randomUUID(),
         username,
         email,
@@ -207,13 +228,17 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
         lastLoginAt: now,
         emailVerifiedAt: now,
         deviceId: body.deviceId,
+        ...(body.country ? { country: body.country } : {}),
+        ...(body.nationality ? { nationality: body.nationality } : {}),
       };
+      user = placeAtRegistration(newUser, placementSignals({ nationality: originCountry, client, ip }), client?.platform, now);
       ctx.users.push(user);
       ctx.wallets[user.id] = { userId: user.id, balance: 0, lastUpdated: now };
     } else {
       if (body.deviceId) user.deviceId = body.deviceId;
       user.lastLoginAt = now;
       user.emailVerifiedAt = user.emailVerifiedAt || now;
+      observeAtLogin(user, placementSignals({ phone: user.phone, client, ip }), now);
     }
     ctx.persistState();
     res.json(await issueSessionForUser(user));

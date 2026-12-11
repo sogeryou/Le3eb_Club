@@ -23,7 +23,7 @@ test('real catalog, zero/one online companion and game-scoped listing', async ({
     expect(result.ok()).toBeTruthy();
     return (await result.json()).token as string;
   };
-  const readGames = async () => (await (await request.get('/api/games')).json()) as { id: string; name: string; onlineCompanions: number }[];
+  const readGames = async () => (await (await request.get('/api/games?region=ar')).json()) as { id: string; name: string; onlineCompanions: number }[];
   expect(await (await request.get('/api/companions')).json()).toEqual([]);
   const initial = await readGames();
   expect(initial).toHaveLength(7);
@@ -36,7 +36,7 @@ test('real catalog, zero/one online companion and game-scoped listing', async ({
   const password = 'card6-local-only-password';
   const email = `catalog-${Date.now()}@local.invalid`;
   const username = 'Catalog PUBG Player';
-  expect((await request.post('/api/auth/register', { data: { email, password, username } })).status()).toBe(201);
+  expect((await request.post('/api/auth/register', { data: { nationality: 'SA', email, password, username } })).status()).toBe(201);
   const token = await login(email, password);
   const admin = await login(LEGACY_ADMIN.email, LEGACY_ADMIN.password);
   await page.addInitScript(token => {

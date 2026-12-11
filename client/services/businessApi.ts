@@ -135,6 +135,7 @@ import { apiUrl, readJsonResponse } from '@shared/apiClient';
 type HttpMethod = 'GET' | 'POST' | 'PATCH';
 
 async function request<T>(path: string, method: HttpMethod, body?: unknown, token?: string): Promise<T> {
+  if (path.startsWith("/api/auth/") && body && typeof body === "object") body = { ...body, regionSignals: { platform: "web", systemLanguage: navigator.language, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } };
   const response = await fetch(apiUrl(path), {
     method,
     headers: {
@@ -174,7 +175,7 @@ export const businessApi = {
     if (!response.ok) await readJsonResponse<never>(response);
   },
   completeWelcomeRegistration(ticket: string, profile: RegistrationProfile, useDefaultAvatar: boolean, deviceId?: string) {
-    return request<AuthSession>('/api/auth/welcome/complete', 'POST', { ...profile, genderConfirmed: true, useDefaultAvatar, deviceId }, ticket);
+    return request<AuthSession>('/api/auth/welcome/complete', 'POST', { ...profile, genderConfirmed: true, useDefaultAvatar, deviceId, regionSignals: { platform: "web", systemLanguage: navigator.language, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } }, ticket);
   },
   getDashboard(token: string) {
     return request<BusinessDashboard>('/api/dashboard/business', 'GET', undefined, token);
@@ -191,11 +192,11 @@ export const businessApi = {
   login(email: string, password: string, deviceId?: string) {
     return request<AuthSession>('/api/auth/login', 'POST', { email, password, deviceId });
   },
-  sendEmailCode(email: string, purpose: 'login' | 'register' = 'login', deviceId?: string) {
+  sendEmailCode(email: string, purpose: 'login' | 'register' = 'login', deviceId?: string, locale?: string) {
     return request<{ ok: boolean; purpose: 'login' | 'register'; expiresInSec: number; cooldownSec: number }>(
       '/api/auth/email-code/send',
       'POST',
-      { email, purpose, deviceId }
+      { email, purpose, deviceId, locale }
     );
   },
   loginWithEmailCode(email: string, code: string, username?: string, deviceId?: string) {

@@ -3,12 +3,12 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AppContext } from '../app/context.js';
-import { DevObjectStore, S3ObjectStore, resolveObjectStore, validateUploadMime } from '../storage/objectStore.js';
+import { DevObjectStore, S3ObjectStore, resolveObjectStore, validateUploadMime, applicationAvatarUrl } from '../storage/objectStore.js';
 import { loadEnv } from '../config/env.js';
 import { AVATAR_MAX_BYTES, avatarKey, imageMime, isAvatarMime, isOwnedAvatarKey, matchesAvatarMime } from '../storage/avatarUpload.js';
 
 const avatarDirectory = fileURLToPath(new URL('../data/avatars/', import.meta.url));
-const localAvatarUrl = (key: string) => '/api/uploads/avatar/' + key.split('/').map(encodeURIComponent).join('/');
+const localAvatarUrl = applicationAvatarUrl;
 const localEnabled = () => (loadEnv().NODE_ENV !== 'production' || loadEnv().STAGING_MODE === 'true') && resolveObjectStore() instanceof DevObjectStore;
 
 export async function storeRegistrationAvatar(owner: string, bytes: Buffer) {
@@ -32,7 +32,7 @@ export function registerUploadRoutes(app: express.Application, ctx: AppContext) 
       if (!isAvatarMime(mime)) return ctx.sendError(res, 400, 'UPLOAD_MIME_INVALID', 'Use JPEG, PNG or WebP');
       try {
         const store = resolveObjectStore();
-        if (!localEnabled() && (!(store instanceof S3ObjectStore) || !loadEnv().S3_PUBLIC_BASE_URL)) {
+        if (!localEnabled() && (!(store instanceof S3ObjectStore) || (!loadEnv().S3_PUBLIC_BASE_URL && loadEnv().S3_BUCKET_VISIBILITY !== 'private'))) {
           return ctx.sendError(res, 503, 'AVATAR_STORAGE_UNAVAILABLE', 'Avatar storage is not configured');
         }
         const key = avatarKey(userId, mime);
@@ -73,12 +73,19 @@ export function registerUploadRoutes(app: express.Application, ctx: AppContext) 
   });
 
   app.get('/api/uploads/avatar/uploads/:owner/avatars/:file', async (req, res) => {
-    if (!localEnabled()) return res.sendStatus(404);
     const { owner, file } = req.params;
     if (ctx.getUserById(owner)?.deletion) return res.sendStatus(404);
     const key = `uploads/${owner}/avatars/${file}`;
     if (!isOwnedAvatarKey(key, owner) || ctx.getUserById(owner)?.avatarUrl !== localAvatarUrl(key)) return res.sendStatus(404);
     try {
+      const store = resolveObjectStore();
+      if (store instanceof S3ObjectStore) {
+        if (loadEnv().S3_BUCKET_VISIBILITY !== 'private' || loadEnv().S3_PUBLIC_BASE_URL) return res.sendStatus(404);
+        const avatar = await store.readAvatar(key);
+        if (!avatar) return res.sendStatus(404);
+        return res.set('X-Content-Type-Options', 'nosniff').type(avatar.mime).send(avatar.bytes);
+      }
+      if (!localEnabled()) return res.sendStatus(404);
       const bytes = await readFile(path.join(avatarDirectory, key));
       const mime = imageMime(bytes);
       if (!matchesAvatarMime(key, mime)) return res.sendStatus(404);

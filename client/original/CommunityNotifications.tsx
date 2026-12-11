@@ -1,3 +1,4 @@
+import { useSourceCopy } from '../i18n/sourceCopy';
 import { useEffect, useState } from 'react';
 import { CheckCheck, Flag } from 'lucide-react';
 import type { CommunityReport, SocialNotification } from '@shared/social';
@@ -18,16 +19,15 @@ const actions = {
 const reportStatus = { PENDING: ['Pending', 'قيد المراجعة'], RESOLVED: ['Resolved', 'تمت المعالجة'], DISMISSED: ['Dismissed', 'مرفوض'] };
 
 export function CommunityNotifications() {
-  const { authToken, locale, navigateTo, openCommunityProfile, notify } = useApp();
-  const ar = locale === 'ar';
-  const column = ar ? 1 : 0;
+  const localizeStatic = useSourceCopy();
+  const { authToken, navigateTo, openCommunityProfile, notify } = useApp();
   const [events, setEvents] = useState<SocialNotification[]>();
   const [reports, setReports] = useState<CommunityReport[]>([]);
   const [showReports, setShowReports] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [revision, setRevision] = useState(0);
-  const genericError = ar ? 'تعذر إكمال الإجراء. حاول مجددًا.' : 'Could not complete the action. Try again.';
+  const genericError = localizeStatic("Could not complete the action. Try again.", "تعذر إكمال الإجراء. حاول مجددًا.");
 
   useEffect(() => {
     if (!authToken) return;
@@ -68,32 +68,32 @@ export function CommunityNotifications() {
     }
   }
 
-  return <section aria-label={ar ? 'الإشعارات الاجتماعية' : 'Social notifications'} className="px-4">
+  return <section aria-label={localizeStatic("Social notifications", "الإشعارات الاجتماعية")} className="px-4">
     <div className="flex flex-wrap justify-end gap-2 py-2 text-sm text-purple-200">
       <button type="button" disabled={busy || !events?.some(row => !row.read)} onClick={() => void markRead()}
-        className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 disabled:opacity-40"><CheckCheck size={17} />{ar ? 'قراءة الكل' : 'Mark all as read'}</button>
-      <button type="button" disabled={busy} onClick={() => void openReports()} className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2"><Flag size={16} />{ar ? 'بلاغاتي' : 'My reports'}</button>
+        className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 disabled:opacity-40"><CheckCheck size={17} />{localizeStatic("Mark all as read", "قراءة الكل")}</button>
+      <button type="button" disabled={busy} onClick={() => void openReports()} className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2"><Flag size={16} />{localizeStatic("My reports", "بلاغاتي")}</button>
     </div>
-    {failed ? <p role="alert" className="px-2 py-4">{genericError} <button type="button" className="min-h-11 underline" onClick={() => setRevision(value => value + 1)}>{ar ? 'إعادة المحاولة' : 'Retry'}</button></p>
-      : !events ? <p role="status" className="px-2 py-6 text-gray-400">{ar ? 'جارٍ التحميل…' : 'Loading notifications…'}</p>
-      : events.length === 0 ? <p className="px-2 py-10 text-center text-gray-400">{ar ? 'لا توجد إشعارات بعد.' : 'No social notifications yet.'}</p>
+    {failed ? <p role="alert" className="px-2 py-4">{genericError} <button type="button" className="min-h-11 underline" onClick={() => setRevision(value => value + 1)}>{localizeStatic("Retry", "إعادة المحاولة")}</button></p>
+      : !events ? <p role="status" className="px-2 py-6 text-gray-400">{localizeStatic("Loading notifications…", "جارٍ التحميل…")}</p>
+      : events.length === 0 ? <p className="px-2 py-10 text-center text-gray-400">{localizeStatic("No social notifications yet.", "لا توجد إشعارات بعد.")}</p>
       : <ul className="divide-y divide-white/5">{events.map(event => <li key={event.id}>
         <button type="button" disabled={busy} onClick={() => void markRead(event)} className="flex min-h-16 w-full items-center gap-3 rounded-lg px-2 py-3 text-start hover:bg-white/5">
           <ResilientImage kind="avatar" src={event.actor?.avatarUrl ?? ''} className="size-10 shrink-0 rounded-full object-cover" alt="" />
-          <span className="min-w-0 flex-1 text-sm">{event.actor ? <><bdi className="font-semibold">{event.actor.name}</bdi>{' '}{actions[event.kind][column]}</> : (ar ? 'هذا النشاط غير متاح.' : 'This activity is unavailable.')}
-            <RelativeEventTime timestamp={event.timestamp} language={ar ? 'ar' : 'en'} className="block text-xs text-gray-400" />
+          <span className="min-w-0 flex-1 text-sm">{event.actor ? <><bdi className="font-semibold">{event.actor.name}</bdi>{' '}{localizeStatic(actions[event.kind][0], actions[event.kind][1])}</> : (localizeStatic("This activity is unavailable.", "هذا النشاط غير متاح."))}
+            <RelativeEventTime timestamp={event.timestamp} className="block text-xs text-gray-400" />
           </span>
-          {!event.read && <span aria-label={ar ? 'غير مقروء' : 'Unread'} className="size-2 shrink-0 rounded-full bg-purple-400" />}
+          {!event.read && <span aria-label={localizeStatic("Unread", "غير مقروء")} className="size-2 shrink-0 rounded-full bg-purple-400" />}
         </button>
       </li>)}</ul>}
-    {showReports && <CommunityDialog title={ar ? 'بلاغاتي' : 'My reports'} onClose={() => setShowReports(false)}>
-      {reports.length === 0 ? <p className="text-sm text-gray-400">{ar ? 'لا توجد بلاغات بعد.' : 'No reports submitted yet.'}</p>
+    {showReports && <CommunityDialog title={localizeStatic("My reports", "بلاغاتي")} onClose={() => setShowReports(false)}>
+      {reports.length === 0 ? <p className="text-sm text-gray-400">{localizeStatic("No reports submitted yet.", "لا توجد بلاغات بعد.")}</p>
         : <ul className="divide-y divide-white/10">{reports.map(report => <li key={report.id} className="flex justify-between gap-3 py-3 text-sm">
-          <div>{report.targetType === 'COMMUNITY_POST' ? (ar ? 'منشور' : 'Post') : report.targetType === 'COMMUNITY_COMMENT' ? (ar ? 'تعليق' : 'Comment') : (ar ? 'حساب' : 'Account')}
-            <RelativeEventTime timestamp={report.createdAt} language={ar ? 'ar' : 'en'} className="block text-xs text-gray-400" /></div>
-          <span className="text-purple-200">{reportStatus[report.status]?.[column] ?? report.status}</span>
+          <div>{report.targetType === 'COMMUNITY_POST' ? (localizeStatic("Post", "منشور")) : report.targetType === 'COMMUNITY_COMMENT' ? (localizeStatic("Comment", "تعليق")) : (localizeStatic("Account", "حساب"))}
+            <RelativeEventTime timestamp={report.createdAt} className="block text-xs text-gray-400" /></div>
+          <span className="text-purple-200">{reportStatus[report.status] ? localizeStatic(reportStatus[report.status][0], reportStatus[report.status][1]) : report.status}</span>
         </li>)}</ul>}
-      <button type="button" className="mt-3 min-h-11 w-full rounded-xl border border-white/15" onClick={() => setShowReports(false)}>{ar ? 'إغلاق' : 'Close'}</button>
+      <button type="button" className="mt-3 min-h-11 w-full rounded-xl border border-white/15" onClick={() => setShowReports(false)}>{localizeStatic("Close", "إغلاق")}</button>
     </CommunityDialog>}
   </section>;
 }

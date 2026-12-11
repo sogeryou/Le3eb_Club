@@ -1,3 +1,4 @@
+import { useSourceCopy } from '../i18n/sourceCopy';
 import { CommunityContentMenu } from './CommunityPostMenu';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -7,7 +8,7 @@ import type { Post, PostComment } from '@shared/types';
 import { CommunityLike } from './CommunityLike';
 import { ResilientImage } from '../components/ResilientImage';
 import { RelativeEventTime } from '../components/RelativeEventTime';
-import { communityCopy, type CommunityLanguage } from './communityCopy';
+import { useCommunityCopy, type CommunityLanguage } from './communityCopy';
 import { useApp } from '../app/AppContext';
 import { accountDeletionCopy } from '../components/accountDeletionCopy';
 
@@ -21,9 +22,10 @@ export function CommunityComments({ post, language, status, authUserId, focusCom
   onLike: (commentId: string, liked: boolean) => Promise<void>;
   onComment: (clientId: string, content: string, replyToId?: string) => Promise<void>;
 }) {
+  const localizeStatic = useSourceCopy();
   const { locale } = useApp();
   const deletionCopy = accountDeletionCopy(locale);
-  const copy = communityCopy[language];
+  const copy = useCommunityCopy(language);
   const [sort, setSort] = useState<'likes' | 'time'>('likes');
   const sortLabel = sort === 'likes' ? copy.sortByLikes : copy.sortByTime;
   const comments = [...(post.commentsList ?? [])].sort((a, b) =>
@@ -85,7 +87,7 @@ export function CommunityComments({ post, language, status, authUserId, focusCom
   }
 
   function commentRow(comment: PostComment, nested = false) {
-    if (comment.deleted) return <p className="ms-12 py-2 text-sm text-gray-400">{language === 'Arabic' ? 'تم حذف التعليق' : 'Comment deleted'}</p>;
+    if (comment.deleted) return <p className="ms-12 py-2 text-sm text-gray-400">{localizeStatic('Comment deleted', 'تم حذف التعليق')}</p>;
     if (comment.accountDeleted) {
       return (
         <div id={'community-comment-' + comment.id} className="flex items-start gap-3 py-1.5">
@@ -93,8 +95,7 @@ export function CommunityComments({ post, language, status, authUserId, focusCom
           <span className="min-w-0 flex-1">
             <bdi className="block break-words text-sm font-semibold text-gray-400">{deletionCopy.deletedAccount}</bdi>
             <span className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-gray-400">
-              <RelativeEventTime timestamp={comment.timestamp} language={language === 'Arabic' ? 'ar' : 'en'}
-                className="whitespace-nowrap" />
+              <RelativeEventTime timestamp={comment.timestamp} className="whitespace-nowrap" />
             </span>
             <span dir="auto" className="mt-1 block text-sm italic text-gray-400">{deletionCopy.deletedComment}</span>
           </span>
@@ -122,7 +123,7 @@ export function CommunityComments({ post, language, status, authUserId, focusCom
           <span className="min-w-0 flex-1">
             <bdi className="block break-words text-sm font-semibold">{comment.userName}</bdi>
             <span className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-gray-400">
-              <RelativeEventTime timestamp={comment.timestamp} language={language === 'Arabic' ? 'ar' : 'en'}
+              <RelativeEventTime timestamp={comment.timestamp}
                 className="whitespace-nowrap" />
               {comment.replyToUserName && <>
                 <span aria-hidden="true">·</span>

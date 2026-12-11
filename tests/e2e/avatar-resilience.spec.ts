@@ -24,7 +24,7 @@ test('avatar upload, fallback and persisted companion image', async ({ app, brow
     await app.restart();
   }
   if (!restartCheck) {
-    const registration = await request.post('/api/auth/register', { data: { email, password, username: name } });
+    const registration = await request.post('/api/auth/register', { data: { nationality: 'SA', email, password, username: name } });
     expect(registration.status()).toBe(201);
   }
   const login = await request.post('/api/auth/login', { data: { email, password } });

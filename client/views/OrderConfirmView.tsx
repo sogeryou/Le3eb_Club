@@ -1,3 +1,6 @@
+import { IdLabel } from '../components/IdLabel';
+import { LocalizedNumber } from '../i18n/LocalizedNumber';
+import { useSourceCopy } from '../i18n/sourceCopy';
 import { localizeServiceUnit } from '../i18n/serviceUnit';
 import { ApiResponseError } from '@shared/apiClient';
 import { ResilientImage } from '../components/ResilientImage';
@@ -19,10 +22,12 @@ import { CoinIcon } from '../components/ui/CoinIcon';
 
 
 
+import { formatPurchasedDebtNotice, walletDisplayState } from '../components/RegionChangePanel';
 import { useApp } from '../app/AppContext';
 import { useActiveSessionGuard } from '../original/useActiveSessionGuard';
 
 export function OrderConfirmView() {
+  const localizeStatic = useSourceCopy();
 const captureSession = useActiveSessionGuard();
 const {
     deviceId, locale, setLocale, t, supportedLocales, getLocaleLabel,
@@ -77,11 +82,16 @@ const {
   const pendingOrder = React.useRef<{ token: string; signature: string; requestId: string } | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [submitError, setSubmitError] = React.useState('');
+  const [debtNoticeOverride, setDebtNoticeOverride] = React.useState('');
   const [createdOrderId, setCreatedOrderId] = React.useState('');
   const confirmation = React.useRef<HTMLDialogElement>(null);
   const confirmationTitle = React.useId();
   const confirmationDescription = React.useId();
   const ar = locale === 'ar';
+  const displayWallet = walletDisplayState(wallet);
+  const debtNotice = displayWallet.blocked ? formatPurchasedDebtNotice(locale, displayWallet.debt) : debtNoticeOverride;
+  const isDebtBlocked = Boolean(debtNotice);
+  const dialogAlert = debtNotice || submitError;
   const displayUnit = localizeServiceUnit(selectedVariant.unit, locale);
   const heldCoins = Math.floor(selectedVariant.price * orderQuantity);
   const matchesVariant = (variant: typeof selectedVariant) =>
@@ -97,11 +107,12 @@ const {
     if (!selectedEPal || !selectedVariant || submitting.current || selectedCoupon || createdOrderId) return;
     if (!authToken) { openAuthModal(t('auth.loginRequiredFeature')); return; }
     setSubmitError('');
+    setDebtNoticeOverride('');
     confirmation.current?.showModal();
   }
 
   async function placeOrder() {
-    if (!confirmation.current?.open || !authToken || !selectedEPal || !selectedVariant || submitting.current || selectedCoupon || createdOrderId) return;
+    if (!confirmation.current?.open || !authToken || !selectedEPal || !selectedVariant || submitting.current || selectedCoupon || createdOrderId || isDebtBlocked) return;
     submitting.current = true;
     setBusy(true);
     setSubmitError('');
@@ -131,14 +142,20 @@ const {
       navigateTo('IM_DETAIL', { orderId: order.id });
     } catch (error) {
       if (!stillCurrent()) return;
+      if (error instanceof ApiResponseError && error.message === 'WALLET_PURCHASED_DEBT_BLOCKED') {
+        const debt = typeof error.details?.purchasedDebt === 'number' ? error.details.purchasedDebt : undefined;
+        setDebtNoticeOverride(formatPurchasedDebtNotice(locale, debt));
+        void fetchWallet();
+        return;
+      }
       const shortfall = error instanceof ApiResponseError && error.message === 'WALLET_INSUFFICIENT_BALANCE'
         ? error.details?.shortfallCoins : undefined;
       if (typeof shortfall === 'number') {
-        setSubmitError(ar ? `تحتاج إلى ${shortfall} عملة إضافية لتأكيد الطلب.` : `You need ${shortfall} more coins to confirm this order.`);
+        setSubmitError(localizeStatic("You need {0} more coins to confirm this order.", "تحتاج إلى {0} عملة إضافية لتأكيد الطلب.", {0: shortfall}));
       } else if (error instanceof ApiResponseError && error.message === 'ORDER_RELATION_UNAVAILABLE') {
-        setSubmitError(ar ? 'هذا الرفيق غير متاح للطلبات الجديدة.' : 'This companion is unavailable for new orders.');
+        setSubmitError(localizeStatic("This companion is unavailable for new orders.", "هذا الرفيق غير متاح للطلبات الجديدة."));
       } else {
-        setSubmitError(ar ? 'تعذر إنشاء الطلب. تحقق من الرصيد وتوفر الرفيق وحاول مجدداً.' : 'Could not create the order. Check your balance and companion availability before retrying.');
+        setSubmitError(localizeStatic("Could not create the order. Check your balance and companion availability before retrying.", "تعذر إنشاء الطلب. تحقق من الرصيد وتوفر الرفيق وحاول مجدداً."));
       }
     } finally {
       submitting.current = false;
@@ -153,7 +170,7 @@ const {
             >
               {/* Header */}
               <div className="flex items-center gap-4">
-                <button aria-label={ar ? 'رجوع' : 'Back'} onClick={handleBack} className="grid size-11 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/5">
+                <button aria-label={localizeStatic("Back", "رجوع")} onClick={handleBack} className="grid size-11 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/5">
                   <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
                 </button>
                 <h1 className="text-xl font-bold">{t('order.confirmTitle')}</h1>
@@ -173,7 +190,7 @@ const {
                   <div className="space-y-0.5">
                     <p className="text-sm font-bold text-white leading-tight">{selectedEPal.name}</p>
                     <p className="text-sm font-bold text-white opacity-60 leading-tight">
-                      {t('search.epalIdPrefix')} {selectedEPal.id.slice(0, 8)}
+                      <IdLabel value={selectedEPal.id.slice(0, 8)} />
                     </p>
                   </div>
                 </div>
@@ -221,15 +238,15 @@ const {
                   <span className="text-sm font-bold text-gray-300">{t('order.selectUnits')}</span>
                   <div className="flex shrink-0 items-center gap-3">
                     <button 
-                      aria-label={ar ? 'تقليل الكمية' : 'Decrease quantity'}
+                      aria-label={localizeStatic("Decrease quantity", "تقليل الكمية")}
                       onClick={() => setOrderQuantity(Math.max(1, orderQuantity - 1))}
                       className="size-11 shrink-0 rounded-full bg-white/5 border border-white/10 flex items-center justify-center active:scale-90 transition-all"
                     >
                       <Minus className="w-4 h-4" />
                     </button>
-                    <span className="text-lg font-bold w-4 text-center">{orderQuantity}</span>
+                    <span className="text-lg font-bold w-4 text-center">{<LocalizedNumber value={orderQuantity} />}</span>
                     <button 
-                      aria-label={ar ? 'زيادة الكمية' : 'Increase quantity'}
+                      aria-label={localizeStatic("Increase quantity", "زيادة الكمية")}
                       onClick={() => setOrderQuantity(orderQuantity + 1)}
                       className="size-11 shrink-0 rounded-full bg-purple-600 flex items-center justify-center active:scale-90 transition-all"
                     >
@@ -298,8 +315,8 @@ const {
               {/* Action Buttons */}
               <div className="fixed bottom-0 left-0 right-0 z-50 px-6 pb-8 pt-4 bg-gradient-to-t from-[#0f071a] to-transparent">
                 <div className="max-w-md mx-auto">
-                  {selectedCoupon && <p role="status">{locale === 'ar' ? 'أزل القسيمة للمتابعة.' : 'Remove the preview coupon to continue.'}</p>}
-                  {createdOrderId && <p role="status">{locale === 'ar' ? 'تم إنشاء الطلب' : 'Order created'}: <bdi>{createdOrderId}</bdi></p>}
+                  {selectedCoupon && <p role="status">{localizeStatic("Remove the preview coupon to continue.", "أزل القسيمة للمتابعة.")}</p>}
+                  {createdOrderId && <p role="status">{localizeStatic("Order created", "تم إنشاء الطلب")}: <bdi>{createdOrderId}</bdi></p>}
                   <button
                     type="button"
                     aria-haspopup="dialog"
@@ -307,7 +324,7 @@ const {
                     onClick={openConfirmation}
                     className="w-full py-4 rounded-2xl bg-purple-600 font-bold text-lg shadow-[0_0_30px_rgba(168,85,247,0.4)] active:scale-95 transition-all text-white"
                   >
-                    {locale === 'ar' ? 'تأكيد الطلب' : 'Confirm order'}
+                    {localizeStatic("Confirm order", "تأكيد الطلب")}
                   </button>
                 </div>
               </div>
@@ -320,22 +337,24 @@ const {
                 onCancel={event => { if (submitting.current) event.preventDefault(); }}
                 className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-[28px] border border-white/10 bg-[#1a0b2e] p-6 text-white shadow-2xl backdrop:bg-black/65 backdrop:backdrop-blur-sm"
               >
-                <h2 id={confirmationTitle} className="text-center text-xl font-bold">{ar ? 'تأكيد هذا الطلب' : 'Confirm this order'}</h2>
+                <h2 id={confirmationTitle} className="text-center text-xl font-bold">{localizeStatic("Confirm this order", "تأكيد هذا الطلب")}</h2>
                 <p id={confirmationDescription} className="mt-3 text-center text-sm leading-relaxed text-gray-300">
-                  {ar
-                    ? `تُجمّد ${heldCoins} عملة حتى إكمال الطلب.`
-                    : `${heldCoins} coins held until completion.`}
+                  {localizeStatic("{0} coins held until completion.", "تُجمّد {0} عملة حتى إكمال الطلب.", {0: heldCoins})}
                 </p>
-                {submitError && <p role="alert" className="mt-3 text-sm text-rose-300">{submitError}</p>}
-                {busy && <p role="status" className="mt-3 text-sm text-gray-300">{ar ? 'جارٍ إنشاء الطلب…' : 'Creating order…'}</p>}
+                {dialogAlert && (
+                  <p role="alert" className="mt-3 rounded-xl border border-rose-400/40 bg-rose-500/15 p-3 text-sm leading-relaxed text-rose-200">
+                    {dialogAlert}
+                  </p>
+                )}
+                {busy && <p role="status" className="mt-3 text-sm text-gray-300">{localizeStatic("Creating order…", "جارٍ إنشاء الطلب…")}</p>}
                 <div className="mt-6 grid grid-cols-2 gap-3">
                   <button type="button" disabled={busy} onClick={() => confirmation.current?.close()}
                     className="rounded-2xl border border-white/10 bg-white/5 px-3 py-3 font-bold disabled:opacity-60">
-                    {ar ? 'رجوع' : 'Back'}
+                    {localizeStatic("Back", "رجوع")}
                   </button>
-                  <button type="button" disabled={busy || !!createdOrderId} onClick={placeOrder}
-                    className="rounded-2xl bg-purple-600 px-3 py-3 font-bold disabled:opacity-60">
-                    {ar ? 'إرسال الطلب' : 'Place order'}
+                  <button type="button" disabled={busy || !!createdOrderId || isDebtBlocked} onClick={placeOrder}
+                    className="rounded-2xl bg-purple-600 px-3 py-3 font-bold disabled:opacity-45 disabled:cursor-not-allowed">
+                    {localizeStatic("Place order", "إرسال الطلب")}
                   </button>
                 </div>
               </dialog>
@@ -405,8 +424,8 @@ const {
                               <div className="space-y-1">
                                 <p className="font-bold">{coupon.name}</p>
                                 <p className="text-xs text-gray-500 flex items-center gap-1">
-                                  {coupon.type === 'FIXED' ? <>{coupon.discount} <CoinIcon /> {ar ? 'خصم' : 'OFF'}</> : (ar ? `خصم ${coupon.discount}٪` : `${coupon.discount}% OFF`)}
-                                  {coupon.minSpend && <> · {ar ? 'الحد الأدنى للشراء' : 'Min spend'} {coupon.minSpend} <CoinIcon /></>}
+                                  {coupon.type === 'FIXED' ? <>{coupon.discount} <CoinIcon /> {localizeStatic("OFF", "خصم")}</> : (localizeStatic("{0}% OFF", "خصم {0}٪", {0: coupon.discount}))}
+                                  {coupon.minSpend && <> · {localizeStatic("Min spend", "الحد الأدنى للشراء")} {<LocalizedNumber value={coupon.minSpend} />} <CoinIcon /></>}
                                 </p>
                               </div>
                               {selectedCoupon?.id === coupon.id && <CheckCircle2 className="w-5 h-5 text-purple-400" />}
@@ -438,12 +457,12 @@ const {
                       className="fixed bottom-0 left-0 right-0 bg-[#1a0b2e] rounded-t-[32px] border-t border-white/10 z-[101] max-w-md mx-auto p-6 pb-12 space-y-6"
                     >
                       <div className="flex justify-between items-center">
-                        <h2 className="text-xl font-bold">{ar ? 'اختر نوع الخدمة' : 'Select Service Type'}</h2>
+                        <h2 className="text-xl font-bold">{localizeStatic("Select Service Type", "اختر نوع الخدمة")}</h2>
                         <button 
                           onClick={() => setShowServiceTypeModal(false)}
                           className="text-gray-500 hover:text-white font-bold"
                         >
-                          {ar ? 'إغلاق' : 'Close'}
+                          {localizeStatic("Close", "إغلاق")}
                         </button>
                       </div>
 
@@ -468,7 +487,7 @@ const {
                               <p className="font-bold">{v.name}</p>
                               <p className="text-xs text-purple-400 font-bold uppercase tracking-tight">
                                 <span className="flex items-center gap-1">
-                                  {v.price} <CoinIcon /> / {localizeServiceUnit(v.unit, locale)}
+                                  {<LocalizedNumber value={v.price} />} <CoinIcon /> / {localizeServiceUnit(v.unit, locale)}
                                 </span>
                               </p>
                             </div>

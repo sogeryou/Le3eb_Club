@@ -2,6 +2,7 @@ import type express from 'express';
 import type { AppContext } from '../app/context.js';
 import { cursorPaginate, parseSortDir, sortByKey } from './listQuery.js';
 import { ROLE_TEMPLATES, type AdminRoleTemplate } from '../domain/types.js';
+import { coinSplit, purchasedDebt } from '../domain/coinBuckets.js';
 
 /** Admin dashboard, role templates, audit logs and finance reconciliation. */
 export function registerAdminAccessRoutes(app: express.Application, ctx: AppContext) {
@@ -73,6 +74,9 @@ export function registerAdminAccessRoutes(app: express.Application, ctx: AppCont
     const totalRefundCoins = txRecords.filter(tx => tx.type === 'REFUND' || tx.type === 'STORE_REFUND').reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
     const totalStoreRefundCoins = txRecords.filter(tx => tx.type === 'STORE_REFUND').reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
     const totalIncomeCoins = txRecords.filter(tx => tx.type === 'INCOME').reduce((sum, tx) => sum + tx.amount, 0);
+    const debtSplits = Object.values(ctx.wallets).map(w => purchasedDebt(coinSplit(w))).filter(debt => debt > 0);
+    const purchasedDebtUsers = debtSplits.length;
+    const totalPurchasedDebtCoins = debtSplits.reduce((sum, debt) => sum + debt, 0);
     res.json({
       range: { start, end },
       summary: {
@@ -80,7 +84,9 @@ export function registerAdminAccessRoutes(app: express.Application, ctx: AppCont
         totalOrderCoins,
         totalRefundCoins,
         totalStoreRefundCoins,
-        totalIncomeCoins
+        totalIncomeCoins,
+        purchasedDebtUsers,
+        totalPurchasedDebtCoins,
       },
       records: txRecords.slice(0, 300)
     });

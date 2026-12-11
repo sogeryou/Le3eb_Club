@@ -36,8 +36,13 @@ test('shows real balances in three languages and completes request and verified 
       const copy = accountDeletionCopy(locale);
       await page.evaluate(value => localStorage.setItem('le3eb_locale', value), locale);
       await page.goto(app.origin);
-      await page.getByRole('button', { name: locale === 'ar' ? 'أنا' : 'Me', exact: true }).click();
-      await page.getByRole('button', { name: locale === 'ar' ? 'الإعدادات' : 'Settings', exact: true }).click();
+      await page.getByRole('button', { name: locale === 'ar' ? 'أنا' : locale === 'tr' ? 'Profilim' : 'Me', exact: true }).click();
+      await page.getByRole('button', { name: locale === 'ar' ? 'الإعدادات' : locale === 'tr' ? 'Ayarlar' : 'Settings', exact: true }).click();
+      if (locale === 'tr') {
+        await expect(page.getByRole('heading', { name: 'Ayarlar', exact: true })).toBeVisible();
+        await expect(page.getByText('Profili Düzenle', { exact: true })).toBeVisible();
+        await expect(page.getByText('Edit Profile', { exact: true })).toHaveCount(0);
+      }
       await expect(page.getByRole('button', { name: copy.title, exact: true })).toBeVisible();
       await page.screenshot({ path: path.join(screenshots, 'settings-' + locale + '.png'), fullPage: true, animations: 'disabled' });
       await page.getByRole('button', { name: copy.title, exact: true }).click();
@@ -72,17 +77,17 @@ test('shows real balances in three languages and completes request and verified 
     await expect(page.getByRole('heading', { name: copy.pending })).toBeVisible();
     await page.screenshot({ path: path.join(screenshots, 'requested-tr.png'), fullPage: true, animations: 'disabled' });
     await page.getByRole('button', { name: copy.exit }).click();
-    // Welcome email flow verifies credentials again and offers only cancellation.
-    await page.getByRole('button', { name: 'Log in', exact: true }).click();
-    await page.getByRole('textbox', { name: 'Email' }).fill('buyer1@local.le3eb.invalid');
-    await page.getByRole('button', { name: 'Send verification code', exact: true }).click();
+    // Welcome email flow verifies credentials again in Turkish and offers only cancellation.
+    await page.getByRole('button', { name: 'Giriş yap', exact: true }).click();
+    await page.getByRole('textbox', { name: 'E-posta' }).fill('buyer1@local.le3eb.invalid');
+    await page.getByRole('button', { name: 'Doğrulama kodu gönder', exact: true }).click();
     await expect.poll(() => {
       const row = readFileSync(path.join(app.root, 'logs/dev.log'), 'utf8').split('\n').reverse()
         .find(line => line.includes('auth_email_code') && line.includes('buyer1@local.le3eb.invalid') && JSON.parse(line).purpose === 'login');
       code = row ? JSON.parse(row).code : ''; return code;
     }).toMatch(/^\d{6}$/);
-    await page.getByRole('textbox', { name: 'Verification code' }).fill(code);
-    await page.getByRole('button', { name: 'Verify', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Doğrulama kodu' }).fill(code);
+    await page.getByRole('button', { name: 'Doğrula', exact: true }).click();
     await expect(page.getByRole('heading', { name: copy.pending })).toBeVisible();
     expect(await page.evaluate(key => localStorage.getItem(key), BUSINESS_TOKEN_KEY)).toBeNull();
     await page.screenshot({ path: path.join(screenshots, 'cancellation-tr.png'), fullPage: true, animations: 'disabled' });
@@ -143,12 +148,15 @@ test('redacts sender bodies and cached messages while preserving peer messages a
       const copy = accountDeletionCopy(locale);
       await page.evaluate(value => localStorage.setItem('le3eb_locale', value), locale);
       await page.goto(app.origin);
-      await page.getByRole('button', { name: locale === 'ar' ? 'الرسائل' : 'Messages', exact: true }).click();
+      await page.getByRole('button', { name: locale === 'ar' ? 'الرسائل' : locale === 'tr' ? 'Mesajlar' : 'Messages', exact: true }).click();
       await expect(page.getByText(copy.deletedAccount, { exact: true }).first()).toBeVisible();
       await page.getByRole('button', { name: new RegExp(copy.deletedMessage) }).click();
       await expect(page.getByRole('heading', { name: copy.deletedAccount, exact: true })).toBeVisible();
       await expect(page.getByText(copy.deletedMessage, { exact: true })).toBeVisible();
       await expect(page.getByText('Message from the remaining participant', { exact: true })).toBeVisible();
+      const unavailableHint = locale === 'tr' ? 'Mesajlaşma kullanılamıyor.' : locale === 'ar' ? 'المراسلة غير متاحة.' : 'Messaging is unavailable.';
+      await expect(page.getByText(unavailableHint, { exact: true })).toBeVisible();
+      if (locale === 'tr') await expect(page.getByText('Messaging is unavailable.')).toHaveCount(0);
       await page.screenshot({ path: path.resolve('docs/testing/account-deletion/screenshots/chat-deleted-' + locale + '.png'), fullPage: true, animations: 'disabled' });
     }
   } finally { try { await page.close(); } finally { await app.stop(); } }
@@ -218,7 +226,7 @@ test('renders three-language deletion notices for posts, comments, reviews and t
       const copy = accountDeletionCopy(locale);
       await page.evaluate(value => localStorage.setItem('le3eb_locale', value), locale);
       await page.goto(app.origin);
-      await page.getByRole('button', { name: locale === 'ar' ? 'المجتمع' : 'Community', exact: true }).click();
+      await page.getByRole('button', { name: locale === 'ar' ? 'المجتمع' : locale === 'tr' ? 'Topluluk' : 'Community', exact: true }).click();
       await expect(page.getByText(copy.deletedPost, { exact: true }).first()).toBeVisible();
       await expect(page.getByText('Secret post text to delete')).toHaveCount(0);
       await page.getByText(copy.deletedPost, { exact: true }).first().click();
@@ -242,15 +250,27 @@ test('renders three-language deletion notices for posts, comments, reviews and t
     try {
       await adminPage.addInitScript(({ token, key, uiKey }) => {
         localStorage.setItem(key, token);
-        localStorage.setItem('le3eb_locale', 'en');
+        localStorage.setItem('le3eb_locale', 'zh-CN');
         sessionStorage.setItem(uiKey, '1');
       }, { token: adminFresh.token, key: BUSINESS_TOKEN_KEY, uiKey: BUSINESS_UI_AUTH_KEY });
       await adminPage.goto(app.origin + '/admin');
       await adminPage.getByRole('button', { name: /Risk Events|风控事件/i }).first().click();
-      await expect(adminPage.getByRole('heading', { name: 'Account deletion conflict queue' })).toBeVisible();
-      await expect(adminPage.getByText(`User: ${buyer2.user.id}`)).toBeVisible();
-      await expect(adminPage.getByRole('button', { name: 'Reconciliation required' })).toBeDisabled();
+      const conflictQueue = adminPage.getByRole('region', { name: '账号注销冲突审核队列' });
+      await expect(conflictQueue.getByRole('heading', { name: '账号注销冲突审核队列' })).toBeVisible();
+      await expect(conflictQueue).toContainText(`用户 ID：${buyer2.user.id}`);
+      await expect(conflictQueue).toContainText('阶段：执行阶段');
+      await expect(conflictQueue).toContainText('原因：申请后资产有变动');
+      await expect(conflictQueue).toContainText('下一步处理指引');
+      await expect(conflictQueue).not.toContainText(/Phase:|DELETION_ASSETS_CHANGED|Reconciliation required/);
+      await expect(conflictQueue.getByRole('button', { name: '待对账后重试' })).toBeDisabled();
+      await expect(conflictQueue.getByRole('button', { name: '核对用户资产' })).toBeEnabled();
+      await expect(conflictQueue.getByRole('button', { name: '前往财务对账' })).toBeEnabled();
       await adminPage.screenshot({ path: path.join(screenshots, 'admin-conflict-queue.png'), fullPage: true, animations: 'disabled' });
+      // Clickable reconciliation entry opens the user asset detail modal.
+      await conflictQueue.getByRole('button', { name: '核对用户资产' }).click();
+      await expect(adminPage.getByRole('dialog')).toBeVisible();
+      await expect(adminPage.getByRole('dialog')).toContainText(buyer2.user.email);
+      await expect(adminPage.getByRole('dialog')).toContainText('已购金币 200 · 赠送金币 50');
     } finally {
       await adminPage.close();
     }
