@@ -118,14 +118,14 @@ export function SettingsPage() {
                   <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] px-2"><SourceLabel text="About" /></p>
                   <div className="space-y-1">
                     <button
-                      onClick={() => navigateTo('SETTINGS_PRIVACY')}
+                      onClick={() => { window.location.href = '/privacy'; }}
                       className="w-full flex items-center justify-between p-5 hover:bg-white/5 rounded-2xl transition-all group"
                     >
                       <span className="font-bold text-gray-300"><SourceLabel text="Privacy Policy" /></span>
                       <ChevronRight className="w-4 h-4 text-gray-600 group-hover:translate-x-1 transition-transform" />
                     </button>
                     <button
-                      onClick={() => navigateTo('SETTINGS_TERMS')}
+                      onClick={() => { window.location.href = '/terms'; }}
                       className="w-full flex items-center justify-between p-5 hover:bg-white/5 rounded-2xl transition-all group"
                     >
                       <span className="font-bold text-gray-300"><SourceLabel text="Terms of Service" /></span>

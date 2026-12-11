@@ -1,3 +1,6 @@
+import { storageConnectSources } from './config/storageCsp.js';
+import { S3Client } from '@aws-sdk/client-s3';
+import { createSnapshotBackup, validateBackupConfig } from './storage/snapshotBackup.js';
 import { createSocialState } from './domain/social.js';
 import { registerRelationshipRoutes } from './routes/relationships.js';
 import express from 'express';
@@ -85,11 +88,12 @@ async function startServer() {
     contentSecurityPolicy: env.NODE_ENV !== 'production' ? false : {
       directives: {
         mediaSrc: ["'self'", 'blob:'],
+        connectSrc: ["'self'", ...storageConnectSources(env.S3_ENDPOINT, env.S3_BUCKET, env.S3_FORCE_PATH_STYLE),
+          ...(googleEnabled ? ['https://accounts.google.com/gsi/'] : [])],
         imgSrc: ["'self'", 'data:', 'blob:', ...(avatarOrigin?.protocol === 'https:' ? [avatarOrigin.origin] : [])],
         ...(googleEnabled ? {
           scriptSrc: ["'self'", 'https://accounts.google.com/gsi/client'],
           frameSrc: ['https://accounts.google.com/gsi/'],
-          connectSrc: ["'self'", 'https://accounts.google.com/gsi/'],
           styleSrc: ["'self'", "'unsafe-inline'", 'https://accounts.google.com/gsi/style'],
         } : {}),
       },
@@ -560,6 +564,17 @@ async function startServer() {
   }
   app.use(jsonErrorHandler);
 
+  // Backup configuration is opt-in; the default path creates no S3 client or network calls.
+  const backupConfig = { enabled: env.STORAGE_BACKUP_ENABLED === 'true', bucketVisibility: env.S3_BUCKET_VISIBILITY,
+    publicBaseUrl: env.S3_PUBLIC_BASE_URL, prefix: env.STORAGE_BACKUP_PREFIX, bucket: env.S3_BUCKET,
+    accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY };
+  validateBackupConfig(backupConfig);
+  const backup = backupConfig.enabled ? createSnapshotBackup(backupConfig, new S3Client({
+    endpoint: env.S3_ENDPOINT, region: env.S3_REGION, forcePathStyle: env.S3_FORCE_PATH_STYLE, maxAttempts: 3,
+    requestHandler: { connectionTimeout: 3000, requestTimeout: 10000 },
+    credentials: { accessKeyId: env.S3_ACCESS_KEY_ID!, secretAccessKey: env.S3_SECRET_ACCESS_KEY! },
+  })) : null;
+
   const server = app.listen(PORT, '0.0.0.0', () => {
     logger.info({ port: PORT }, 'server_started');
     if (env.STAGING_MODE === 'true') {
@@ -583,6 +598,9 @@ async function startServer() {
       const written = snapshotStorage(DATA_FILE, path.join(DATA_DIR, 'snapshots'), Date.now(), env.STORAGE_SNAPSHOT_KEEP);
       if (written) logger.info({ path: written }, 'storage_snapshot_written');
     } catch (error) { logger.error({ err: error }, 'storage_snapshot_failed'); }
+    if (backup) void backup.sync(path.join(DATA_DIR, 'snapshots'))
+      .then(result => { if (result.uploaded || result.failed) logger.info(result, 'storage_backup_result'); })
+      .catch(() => logger.error('storage_backup_failed'));
   };
   takeSnapshot();
   const snapshotTimer = setInterval(takeSnapshot, 3600_000);

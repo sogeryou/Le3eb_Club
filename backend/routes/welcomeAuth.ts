@@ -101,7 +101,10 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
     const identity = await verifyGoogleIdentity(credential, clientId, nonce).catch(() => null);
     if (!identity || !(await cache().del('welcome:google:' + nonce))) return bad(res, 401, 'AUTH_GOOGLE_INVALID');
     const linked = findGoogle(identity.subject);
-    if (linked) return login(res, linked, deviceId);
+    if (linked) {
+      if (normalizeAuthEmail(linked.email) !== identity.email) return bad(res, 409, 'AUTH_GOOGLE_ALREADY_LINKED');
+      return login(res, linked, deviceId);
+    }
     const match = findEmail(identity.email);
     if (blocked(match, deviceId)) return bad(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE');
     return saveTicket(res, {
