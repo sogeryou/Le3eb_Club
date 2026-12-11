@@ -297,7 +297,7 @@ export function PlayerServiceFormPage() {
                 <button
                   onClick={() => {
                     if (!serviceForm.serviceName || !serviceForm.price) {
-                      alert('Please fill in all required fields');
+                      alert(localizeStatic('Please fill in all required fields'));
                       return;
                     }
                     setPlayerApplicationData(prev => {

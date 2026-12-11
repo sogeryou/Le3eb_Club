@@ -1,3 +1,5 @@
+import { localizeServiceUnit } from '../../i18n/serviceUnit';
+import { useI18n } from '../../i18n/I18nProvider';
 import { LocalizedNumber } from '../../i18n/LocalizedNumber';
 import { useSourceCopy } from '../../i18n/sourceCopy';
 
@@ -32,6 +34,7 @@ import { CoinIcon, GlassCard, WaveAnimation } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
 
 export function PlayerServicesPage() {
+ const { locale: displayLocale } = useI18n();
   const localizeStatic = useSourceCopy();
   const {
     backLabel,
@@ -174,7 +177,7 @@ export function PlayerServicesPage() {
                                       <div className="flex items-center gap-1">
                                         <span className="text-xl font-black text-white">{<LocalizedNumber value={service.price} />}</span>
                                         <CoinIcon className="w-3.5 h-3.5" />
-                                        <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest ml-1">/ {service.unit}</span>
+                                        <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest ml-1">/ {localizeServiceUnit(service.unit, displayLocale)}</span>
                                       </div>
 
                                       {/* Toggle Switch */}

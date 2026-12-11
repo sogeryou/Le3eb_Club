@@ -79,7 +79,7 @@ export function useOriginalBridge() {
   };
   const handleReportSubmit = async (report: { type: string; description: string; images: string[] }) => {
     if (!app.requireAuthAction() || !app.authToken || !app.selectedEPal) return false;
-    if (report.images.length) { app.notify('Report attachments are not supported yet. Remove attachments to send your report.'); return false; }
+    if (report.images.length) { app.notify(localizeStatic('Report attachments are not supported yet. Remove attachments to send your report.')); return false; }
     const stillCurrent = captureSession();
     try {
       const target = app.selectedEPal;

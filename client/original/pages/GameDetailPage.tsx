@@ -82,8 +82,8 @@ export function GameDetailPage() {
 
               <div className="px-6 mt-6 space-y-4">
                 {/* Sort & Filter Controls */}
-                <div className="flex items-center justify-between gap-4 py-2">
-                  <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                <div className="flex flex-wrap items-center justify-between gap-3 py-2">
+                  <div className="flex flex-wrap items-center gap-2 pb-1">
                     {[
                       { id: 'DEFAULT', label: 'Default' },
                       { id: 'ORDERS', label: 'Orders' },

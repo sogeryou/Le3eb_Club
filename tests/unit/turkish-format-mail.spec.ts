@@ -20,6 +20,7 @@ describe('Turkish display and verification mail', () => {
     expect(localizeServiceUnit('hour', 'tr')).toBe('saat');
     expect(localizeServiceUnit('30 min', 'tr')).toBe('30 dakika');
     expect(formatNumber(1234.5, 'tr')).toBe('1.234,5');
+    expect(formatNumber(1200, 'tr', { notation: 'compact', maximumFractionDigits: 1 })).toMatch(/^1,2\sB$/);
     expect(formatCurrency(1234.5, 'USD', 'tr')).toContain('1.234,50');
     expect(new Intl.DateTimeFormat(intlLocale('tr'), { dateStyle: 'long', timeZone: 'UTC' }).format(new Date('2026-12-11'))).toBe('11 Aralık 2026');
   });
@@ -32,6 +33,7 @@ describe('Turkish display and verification mail', () => {
     expect(formatRelativeEventTime(Date.UTC(2026, 10, 1), now, 'tr', 'UTC')).toBe('1 Kas');
     expect(relationshipCopy('tr').block).toBe('Engelle');
     expect(sourceCopy('tr', 'Order completed', 'اكتمل الطلب')).toBe('Sipariş tamamlandı');
+    expect(sourceCopy('tr', 'This companion has no bookable services yet.')).toBe('Bu oyun arkadaşının henüz rezervasyona açık hizmeti yok.');
     expect(sourceCopy('ar', 'Order completed', 'اكتمل الطلب')).toBe('اكتمل الطلب');
     expect(sourceCopy('en', 'Order completed', 'اكتمل الطلب')).toBe('Order completed');
   });

@@ -59,13 +59,13 @@ export const EPalCard: React.FC<{
         <Star className="w-3.5 h-3.5 text-yellow-500 fill-current" />
         <span className="text-sm text-white font-bold">{<LocalizedNumber value={epal.rating} options={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} />}</span>
         <span className="text-[10px] text-gray-500 font-medium">
-          ({Number(epal.orderCount) >= 1000 ? `${(Number(epal.orderCount) / 1000).toFixed(1)}k` : epal.orderCount})
+          (<LocalizedNumber value={epal.orderCount} options={{ notation: 'compact', maximumFractionDigits: 1 }} />)
         </span>
       </div>
 
       {badgeText && (
         <div className="mt-0.5 flex">
-          <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest bg-white/5 px-2 py-0.5 rounded border border-white/5 truncate max-w-full">
+          <span className="text-[10px] font-bold text-gray-400 normal-case tracking-widest bg-white/5 px-2 py-0.5 rounded border border-white/5 truncate max-w-full">
             {badgeText}
           </span>
         </div>

@@ -30,7 +30,7 @@ export function ImDetailView() {
   const localizeStatic = useSourceCopy();
   const { authToken, authUser, chatTarget, handleBack, locale, navigateTo, setSelectedOrder, fetchWallet, fetchTransactions, changeRelationship, blockedUsers, relationProfile } = useApp();
   const ar = locale === 'ar';
-  const relationshipLabels = relationshipCopy(ar);
+  const relationshipLabels = relationshipCopy(locale);
   const [conversation, setConversation] = useState<ConversationSummary | null>(null);
   const [showPeerMenu, setShowPeerMenu] = useState(false);
   const confirmBlock = useRef<HTMLDialogElement>(null);

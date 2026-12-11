@@ -40,13 +40,20 @@ test('Turkish seven-page walkthrough, locale switching and mocked Google entry',
     await expect(page.getByRole('heading', { name: 'Popüler Oyunlar' })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
     await expect(page.locator('html')).toHaveAttribute('lang', 'tr');
+    await expect(page.getByText('Free Fire', { exact: true }).last()).toHaveCSS('text-transform', 'none');
     await shot('01-home');
     await page.getByText('PUBG Mobile', { exact: true }).first().click();
     await expect(page.getByRole('heading', { name: 'PUBG Mobile', level: 1 })).toBeVisible();
     await shot('02-game');
     await page.getByRole('heading', { name: '[LOCAL] PUBG Player', exact: true }).first().click();
     await expect(page.getByRole('button', { name: 'Oyna', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Hizmet', exact: true }).click();
+    await expect(page.getByText('/ saat', { exact: true }).first()).toBeVisible();
     await shot('03-companion');
+    await page.getByRole('button', { name: 'Sohbet', exact: true }).click();
+    await page.getByRole('button', { name: 'Sohbet seçenekleri', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Engelle', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Geri', exact: true }).first().click();
     await page.getByRole('button', { name: 'Oyna', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Siparişi onayla', exact: true })).toBeVisible();
     await shot('04-order');
@@ -75,11 +82,11 @@ test('Turkish seven-page walkthrough, locale switching and mocked Google entry',
     await page.evaluate(() => { localStorage.removeItem('business_workbench_token'); sessionStorage.clear(); });
     // New context avoids the authenticated init script when collecting login.
     const loginContext = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'tr-TR' });
-    await loginContext.addInitScript(() => localStorage.setItem('le3eb_locale', 'tr'));
     await loginContext.route('https://accounts.google.com/**', route => route.fulfill({ contentType: 'application/javascript', body: `window.google={accounts:{id:{initialize(){},renderButton(host,options){host.dataset.googleLocale=options.locale;const button=document.createElement('button');button.textContent='Google ile devam et';button.type='button';host.append(button)}}}};` }));
     const login = await loginContext.newPage();
     login.setDefaultTimeout(15_000);
     await login.goto(app.origin);
+    await login.getByRole('combobox', { name: 'اللغة', exact: true }).selectOption('tr');
     await expect(login.getByRole('heading', { name: 'Bir sonraki takım arkadaşını bul' })).toBeVisible();
     await login.getByRole('button', { name: 'Giriş yap', exact: true }).click();
     await expect(login.locator('[data-google-locale="tr"]')).toBeVisible();

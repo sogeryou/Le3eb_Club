@@ -443,7 +443,7 @@ export function useAppState() {
         await fetchTransactions();
         if (stillCurrent()) navigateTo('WALLET');
       } else if (result.status === 'PENDING') {
-        notify('Payment is being reviewed for risk control. Please check back later.');
+        notify(localizeStatic('Payment is being reviewed for risk control. Please check back later.'));
         navigateTo('WALLET');
       }
     } catch (err: any) {
@@ -661,11 +661,11 @@ export function useAppState() {
       return;
     }
     if (!Number.isFinite(diamondAmount) || diamondAmount <= 0) {
-      notify('Enter a valid withdrawal amount.');
+      notify(localizeStatic('Enter a valid withdrawal amount.'));
       return;
     }
     if (!withdrawAddress.trim()) {
-      notify('Enter your payout wallet address.');
+      notify(localizeStatic('Enter your payout wallet address.'));
       return;
     }
     setWithdrawSubmitting(true);
@@ -673,7 +673,7 @@ export function useAppState() {
       await businessApi.createWithdrawRequest(token, diamondAmount, `USDT_TRC20:${withdrawAddress.trim()}`);
       setWithdrawAmount('');
       setWithdrawAddress('');
-      notify('Withdrawal request submitted. Please wait for admin approval.');
+      notify(localizeStatic('Withdrawal request submitted. Please wait for admin approval.'));
       handleBack();
     } catch (error) {
       notify((error as Error).message || 'Withdrawal request failed.');
@@ -996,7 +996,7 @@ export function useAppState() {
         activeServiceId,
       });
       if (!orderContext) {
-        notify('This companion has no bookable services yet.');
+        notify(localizeStatic('This companion has no bookable services yet.'));
         return;
       }
 

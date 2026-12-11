@@ -34,7 +34,7 @@ import { GameGridItem } from '../companionCards';
 import { usePresentation } from '../presentationModel';
 
 export function CategoryServicesPage() {
- const { locale: displayLocale } = useI18n();
+ const { locale: displayLocale, t: translate } = useI18n();
   const localizeStatic = useSourceCopy();
   const {
     backLabel,
@@ -47,7 +47,6 @@ export function CategoryServicesPage() {
     toggleFavorite,
     groupedGames,
     GAMES,
-    t,
   } = usePresentation();
   return (
             <motion.div
@@ -60,7 +59,7 @@ export function CategoryServicesPage() {
                   <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
                     <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                   </button>
-                  <h2 className="text-lg font-bold">{t('service')}s</h2>
+                  <h2 className="text-lg font-bold">{translate('category.servicesTitle')}</h2>
                 </div>
 
                 <div className="flex px-6 border-b border-white/5">
@@ -142,7 +141,7 @@ export function CategoryServicesPage() {
                           ) : (
                             <>
                               <Search className="w-12 h-12 opacity-20" />
-                              <p className="font-bold"><SourceLabel text={"No results found"} />{searchQuery && `for "${searchQuery}"`}</p>
+                              <p className="font-bold">{searchQuery ? translate('search.noResultsForQuery', { query: searchQuery }) : translate('category.noResultsForSearch')}</p>
                             </>
                           )}
                         </div>

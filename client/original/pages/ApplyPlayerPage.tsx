@@ -1,3 +1,4 @@
+import { localizeServiceUnit } from '../../i18n/serviceUnit';
 import { LocalizedNumber } from '../../i18n/LocalizedNumber';
 import { intlLocale } from '../../i18n/format';
 import { useI18n } from '../../i18n/I18nProvider';
@@ -509,11 +510,11 @@ export function ApplyPlayerPage() {
                                   <Gamepad2 className="w-6 h-6" />
                                 </div>
                                 <div className="space-y-1">
-                                  <p className="text-white font-black text-sm uppercase tracking-tight">{service.serviceName}</p>
+                                  <p className="text-white font-black text-sm normal-case tracking-tight">{service.serviceName}</p>
                                   <div className="flex items-center gap-1">
                                     <span className="text-lg font-black text-white">{<LocalizedNumber value={service.price} />}</span>
                                     <CoinIcon className="w-3.5 h-3.5" />
-                                    <span className="text-[10px] text-gray-500 font-bold uppercase tracking-widest ml-1">/ {service.unit}</span>
+                                    <span className="text-[10px] text-gray-500 font-bold uppercase tracking-widest ml-1">/ {localizeServiceUnit(service.unit, displayLocale)}</span>
                                   </div>
                                 </div>
                               </div>

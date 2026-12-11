@@ -41,7 +41,7 @@ export const FeedbackView = ({
     if (!feedbackType || !description || !authToken) return;
     setIsSubmitting(true);
     const stillCurrent = captureSession();
-    try { await businessApi.createTicket(authToken, feedbackType, description + (selectedTime ? '\n' + selectedTime : '')); if (stillCurrent()) { notify('Feedback submitted'); onBack(); } } catch (error) { if (stillCurrent()) notify((error as Error).message); } finally { if (stillCurrent()) setIsSubmitting(false); }
+    try { await businessApi.createTicket(authToken, feedbackType, description + (selectedTime ? '\n' + selectedTime : '')); if (stillCurrent()) { notify(localizeStatic('Feedback submitted')); onBack(); } } catch (error) { if (stillCurrent()) notify((error as Error).message); } finally { if (stillCurrent()) setIsSubmitting(false); }
   };
 
   return (
@@ -124,7 +124,7 @@ export const FeedbackView = ({
               </div>
             ) : (
               <button
-                onClick={() => notify('Feedback attachments are not supported yet.')}
+                onClick={() => notify(localizeStatic('Feedback attachments are not supported yet.'))}
                 className="w-full h-[200px] md:h-[240px] rounded-2xl bg-white/5 border-2 border-dashed border-white/10 flex flex-col items-center justify-center gap-3 text-gray-500 hover:bg-white/10 hover:border-purple-500/30 transition-all group"
               >
                 <Camera className="w-10 h-10 group-hover:text-purple-400 transition-colors" />

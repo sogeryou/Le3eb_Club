@@ -1,3 +1,5 @@
+import { localizeServiceUnit } from '../../i18n/serviceUnit';
+import { useI18n } from '../../i18n/I18nProvider';
 import { LocalizedNumber } from '../../i18n/LocalizedNumber';
 import { useSourceCopy } from '../../i18n/sourceCopy';
 
@@ -33,6 +35,7 @@ import { CoinIcon, GlassCard, ProfileLoadState, WaveAnimation } from '../present
 import { usePresentation } from '../presentationModel';
 
 export function CompanionProfilePage() {
+ const { locale: displayLocale } = useI18n();
   const localizeStatic = useSourceCopy();
   const {
     backLabel,
@@ -194,7 +197,7 @@ export function CompanionProfilePage() {
                             selectedEPal && followedEPals.has(selectedEPal.id) ? 'fill-current' : ''
                           }`}
                         />
-                        <span className="text-[10px] font-bold text-white uppercase tracking-widest">
+                        <span className="text-[10px] font-bold text-white normal-case tracking-widest">
                           {selectedEPal && followedEPals.has(selectedEPal.id) ? (followersOfMe.has(selectedEPal.id) ? (localizeStatic("Mutual", "متابعة متبادلة")) : (localizeStatic("Following", "تتابعه"))) : (followersOfMe.has(selectedEPal.id) ? (localizeStatic("Follow back", "رد المتابعة")) : (localizeStatic("Follow", "متابعة")))}
                         </span>
                       </button>
@@ -204,7 +207,7 @@ export function CompanionProfilePage() {
                   <div className="space-y-2.5">
                     <div className="flex flex-col gap-1.5 pt-1">
                       <div className="flex items-center gap-1 text-[10px] text-gray-500 font-bold">
-                        <span className="bg-white/5 px-1.5 py-0.5 rounded border border-white/10 uppercase tracking-tight"><SourceLabel text={"ID:"} />{selectedEPal.id.slice(0, 8)}</span>
+                        <span className="bg-white/5 px-1.5 py-0.5 rounded border border-white/10 normal-case tracking-tight"><SourceLabel text={"ID:"} />{selectedEPal.id.slice(0, 8)}</span>
                         <button
                           onClick={() => copyToClipboard(selectedEPal.id)}
                           className="p-1 hover:bg-white/10 rounded-md transition-colors"
@@ -239,7 +242,7 @@ export function CompanionProfilePage() {
                         {selectedEPal.region && (
                           <div className="flex items-center gap-1 bg-white/5 border border-white/10 px-2 py-1 rounded-lg text-gray-400">
                             <MapPin className="w-3 h-3" />
-                            <span className="text-[10px] font-bold uppercase">{selectedEPal.region}</span>
+                            <span className="text-[10px] font-bold normal-case">{selectedEPal.region}</span>
                           </div>
                         )}
                       </div>
@@ -295,7 +298,7 @@ export function CompanionProfilePage() {
                                 referrerPolicy="no-referrer"
                               />
                             </div>
-                            <span className={`text-[10px] font-bold uppercase tracking-tighter ${activeServiceId === service.id ? 'text-white' : 'text-gray-500'}`}>{service.name}</span>
+                            <span className={`text-[10px] font-bold normal-case tracking-tighter ${activeServiceId === service.id ? 'text-white' : 'text-gray-500'}`}>{service.name}</span>
                           </button>
                         );
                       })}
@@ -425,7 +428,7 @@ export function CompanionProfilePage() {
                                         <span className="text-sm font-bold">{v.name}</span>
                                         <span className="text-white font-bold flex items-center gap-1">
                                           {<LocalizedNumber value={v.price} />} <CoinIcon />
-                                          <span className="text-[10px] text-gray-500 uppercase">/ {v.unit}</span>
+                                          <span className="text-[10px] text-gray-500 uppercase">/ {localizeServiceUnit(v.unit, displayLocale)}</span>
                                         </span>
                                       </button>
                                     ))}
@@ -530,7 +533,7 @@ export function CompanionProfilePage() {
                             <span className="text-[10px] font-bold text-purple-400 uppercase tracking-widest bg-purple-500/10 backdrop-blur-md px-2 py-0.5 rounded border border-purple-500/20">
                               {pl.gameName}
                             </span>
-                            <h3 className="text-lg font-black text-white tracking-tight uppercase">{pl.nickname}</h3>
+                            <h3 className="text-lg font-black text-white tracking-tight normal-case">{pl.nickname}</h3>
                           </div>
                           {pl.platform && (
                             <div className="w-8 h-8 bg-black/40 backdrop-blur-md rounded-xl border border-white/10 flex items-center justify-center">
@@ -543,7 +546,7 @@ export function CompanionProfilePage() {
 
                         <div className="absolute bottom-4 left-4 right-4 flex flex-nowrap gap-2 overflow-hidden">
                           {[pl.rank, pl.server, pl.role, pl.style].filter(Boolean).map((tag, idx) => (
-                            <span key={`playlink-tag-${pl.id}-${idx}`} className="text-[9px] font-bold text-white/90 uppercase tracking-wider bg-white/10 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10 whitespace-nowrap shrink-0">
+                            <span key={`playlink-tag-${pl.id}-${idx}`} className="text-[9px] font-bold text-white/90 normal-case tracking-wider bg-white/10 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10 whitespace-nowrap shrink-0">
                               {tag}
                             </span>
                           ))}

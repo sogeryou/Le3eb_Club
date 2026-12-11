@@ -6,6 +6,6 @@ export function intlLocale(locale: string): string {
 /** For display and local search only; account identifiers keep their existing normalization. */
 export const displayLower = (value: string, locale: Locale) => value.toLocaleLowerCase(intlLocale(locale));
 export const displayUpper = (value: string, locale: Locale) => value.toLocaleUpperCase(intlLocale(locale));
-export const formatNumber = (value: number, locale: Locale) => new Intl.NumberFormat(intlLocale(locale)).format(value);
+export const formatNumber = (value: number, locale: Locale, options?: Intl.NumberFormatOptions) => new Intl.NumberFormat(intlLocale(locale), options).format(value);
 export const formatCurrency = (value: number, currency: string, locale: Locale) =>
   new Intl.NumberFormat(intlLocale(locale), { style: 'currency', currency }).format(value);

@@ -117,7 +117,7 @@ export const DecayExplainerModal = ({
               <div className="space-y-2">
                 {[1, 2, 3, 4].map(w => (
                   <div key={`inactivity-penalty-week-${w}`} className="flex items-center justify-between text-[10px]">
-                    <span className="text-gray-500 font-bold">{w} <SourceLabel text={"Week"} />{w > 1 ? 's' : ''}</span>
+                    <span className="text-gray-500 font-bold"><LocalizedNumber value={w} /> <SourceLabel text={w > 1 ? 'Weeks' : 'Week'} /></span>
                     <span className="text-red-400 font-black">-{w * 50} <SourceLabel text={"pts"} /></span>
                   </div>
                 ))}
@@ -421,7 +421,7 @@ export const CompanionLevelDashboard = ({
             </div>
 
             <div className="space-y-1">
-              <h2 className="text-2xl font-black text-white tracking-tight">{currentLevelInfo ? currentLevelInfo.name + ' Companion' : <SourceLabel text={"Companion Level"} />}</h2>
+              <h2 className="text-2xl font-black text-white tracking-tight">{currentLevelInfo ? localizeStatic('{level} Companion', undefined, { level: localizeStatic(currentLevelInfo.name) }) : <SourceLabel text={"Companion Level"} />}</h2>
             </div>
 
             {/* Progress Bar */}
@@ -617,12 +617,12 @@ export const TaskCenter = ({
         <div className="flex items-center justify-between">
           <div className="space-y-0.5">
             <p className="text-[8px] font-black text-purple-400 uppercase tracking-widest"><SourceLabel text={"This Week Progress"} /></p>
-            <p className="text-sm font-black text-white">{totalEarned === null ? '—' : totalEarned + ' pts earned'}</p>
+            <p className="text-sm font-black text-white">{totalEarned === null ? '—' : <><LocalizedNumber value={totalEarned} /> <SourceLabel text="Points earned" /></>}</p>
           </div>
           {activeTab === 'ACTIVITY' && (
             <div className="text-right">
               <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Cap Remaining"} /></p>
-              <p className="text-sm font-black text-purple-400">{totalEarned === null ? '—' : Math.max(0, totalCap - totalEarned) + ' pts'}</p>
+              <p className="text-sm font-black text-purple-400">{totalEarned === null ? '—' : <><LocalizedNumber value={Math.max(0, totalCap - totalEarned)} /> <SourceLabel text="pts" /></>}</p>
             </div>
           )}
         </div>
@@ -662,7 +662,7 @@ export const TaskCenter = ({
                 <p className="text-[10px] text-gray-500 font-medium"><SourceLabel text={task.description} /></p>
               </div>
               <div className="text-right">
-                <p className="text-xs font-black text-purple-400">{task.earnedPts === null ? '—' : '+' + task.earnedPts + ' pts'}</p>
+                <p className="text-xs font-black text-purple-400">{task.earnedPts === null ? '—' : <>+<LocalizedNumber value={task.earnedPts} /> <SourceLabel text="pts" /></>}</p>
                 <p className="text-[8px] font-bold text-gray-600 uppercase tracking-widest"><SourceLabel text={"earned"} /></p>
               </div>
             </div>
