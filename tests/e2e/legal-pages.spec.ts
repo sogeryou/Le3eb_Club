@@ -38,7 +38,12 @@ for (const kind of ['privacy', 'terms'] as const) {
       await expect(page.getByRole('combobox').locator('option')).toHaveCount(3);
       const clauses = { en: ['30 days', '1 year', '5 years', 'not available in this version', 'one month', 'US$100', 'courts of Singapore'], ar: ['30 يوماً', 'سنة واحدة', '5 سنوات', 'غير متاح في هذا الإصدار', 'الشهر الواحد', '100 دولار أمريكي', 'محاكم سنغافورة'], tr: ['30 gün', '1 yıl', '5 yıl', 'bu sürümde kullanılamaz', 'bir ay', '100 ABD doları', 'Singapur mahkemeleri'] }[lang as keyof typeof expected];
       for (const clause of kind === 'privacy' ? clauses.slice(0, 4) : clauses.slice(4)) expect(text).toContain(clause);
-      if (kind === 'privacy') expect(text).toContain({ en: 'deletion notice', ar: 'إشعاراً بالحذف', tr: 'silinme bildirimi' }[lang as keyof typeof expected]);
+      const deletionPhrases = {
+        en: ['posts, comments and reviews you published', 'deletion notice'],
+        ar: ['نصوص المنشورات والتعليقات والتقييمات التي نشرتها', 'إشعاراً بالحذف'],
+        tr: ['yayımladığınız gönderilerin, yorumların ve değerlendirmelerin metinleri', 'silinme bildirimi'],
+      }[lang as keyof typeof expected];
+      for (const phrase of deletionPhrases) expect(text).toContain(phrase);
     }
   });
 }

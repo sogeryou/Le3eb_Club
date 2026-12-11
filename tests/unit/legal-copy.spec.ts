@@ -67,13 +67,18 @@ it('keeps the liability floor comparison and mandatory rights in every language'
   }
 });
 
-it('describes removal of the departing user’s own chat bodies and a deletion notice without claiming the feature is available', () => {
+it('describes removal of the departing user’s posts, comments, reviews and chat bodies plus a deletion notice in both privacy and terms', () => {
   const cases = {
-    en: ['chat messages you sent', 'deletion notice', 'not available in this version'],
-    ar: ['نصوص رسائل الدردشة التي أرسلتها', 'إشعاراً بالحذف', 'غير متاح في هذا الإصدار'],
-    tr: ['sizin gönderdiğiniz sohbet mesajlarının metinleri', 'silinme bildirimi', 'bu sürümde kullanılamaz'],
+    en: ['posts, comments and reviews you published', 'chat messages you sent', 'deletion notice', 'not available in this version'],
+    ar: ['نصوص المنشورات والتعليقات والتقييمات التي نشرتها', 'نصوص رسائل الدردشة التي أرسلتها', 'إشعاراً بالحذف', 'غير متاح في هذا الإصدار'],
+    tr: ['yayımladığınız gönderilerin, yorumların ve değerlendirmelerin metinleri', 'sizin gönderdiğiniz sohbet mesajlarının metinleri', 'silinme bildirimi', 'bu sürümde kullanılamaz'],
   };
-  for (const lang of languages) for (const fragment of cases[lang]) expect(JSON.stringify(legalCopy[lang].privacySections)).toContain(fragment);
+  for (const lang of languages) {
+    for (const kind of ['privacySections', 'termsSections'] as const) {
+      const text = JSON.stringify(legalCopy[lang][kind]);
+      for (const fragment of cases[lang]) expect(text).toContain(fragment);
+    }
+  }
 });
 
 it('only exposes en, ar and tr legal dictionaries and the uniform Turkish terms title', () => {

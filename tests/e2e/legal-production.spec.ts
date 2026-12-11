@@ -30,6 +30,12 @@ for (const kind of ['privacy', 'terms']) {
       expect(text).not.toMatch(/Redis|\bS3\b|Sentry|JSON|must be operational before launch|planned and must|يجب.*قبل الإطلاق|yayına alınmadan önce işler/);
       expect(text).not.toMatch(/[一-鿿]/);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+      const deletionPhrases = {
+        en: ['posts, comments and reviews you published', 'deletion notice'],
+        ar: ['نصوص المنشورات والتعليقات والتقييمات التي نشرتها', 'إشعاراً بالحذف'],
+        tr: ['yayımladığınız gönderilerin, yorumların ve değerlendirmelerin metinleri', 'silinme bildirimi'],
+      }[lang as 'en' | 'ar' | 'tr'];
+      for (const phrase of deletionPhrases) expect(text).toContain(phrase);
       if (kind === 'terms' && lang === 'tr') await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hizmet Şartları');
       await page.screenshot({ path: `docs/acceptance/${kind}-${lang}.png`, fullPage: true });
     }
