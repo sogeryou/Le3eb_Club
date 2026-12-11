@@ -16,6 +16,8 @@ import { GAMES as BASE_GAMES } from '../constants';
 import { safeAvatar, toEPal } from './companionDiscovery';
 import { ApiResponseError } from '@shared/apiClient';
 import { communityApi } from '../services/communityApi';
+import type { ModerationTargetType } from '@shared/moderation';
+import { moderationCopy } from '../original/moderationCopy';
 import { businessApi, type AuthUser } from '../services/businessApi';
 import { useI18n } from '../i18n/I18nProvider';
 import { useDeviceId } from '../hooks/useDeviceId';
@@ -537,6 +539,20 @@ export function useAppState() {
     await applyCommunityWrite(postId, token => communityApi.comment(token, postId, clientId, content, replyToId));
   }
 
+  async function submitModerationAppeal(input: { targetType: ModerationTargetType; targetId: string; postId: string; reason: string }) {
+    const token = authTokenRef.current;
+    if (!token) throw new Error('Missing session');
+    await socialApi.submitAppeal(token, input);
+    if (authTokenRef.current !== token) return;
+    const updated = await communityApi.detail(token, input.postId);
+    if (authTokenRef.current !== token) return;
+    communityRevision.current++;
+    setPosts(rows => rows.map(row => row.id === updated.id ? updated : row));
+    setProfilePosts(rows => rows.map(row => row.id === updated.id ? updated : row));
+    setSelectedPost(current => current?.id === updated.id ? updated : current);
+    notify(moderationCopy(locale).appealSubmittedToast);
+  }
+
   const walletState = useWalletAndApplication({ authToken, authUser, currentView, selectedPost });
   const { setFocusCommentInput, setPlayerApplicationData, setPlayerApplicationStep, setWithdrawAddress, setWithdrawAmount, setWithdrawSubmitting, withdrawAddress, withdrawAmount } = walletState;
 
@@ -903,7 +919,7 @@ export function useAppState() {
     copied, setCopied, followedEPals, followersOfMe, mutualFollowers, blockedUsers, profilesForContacts, blockedAccounts: relationships.blocked, relationshipStatus, retryRelationships,
     relationProfile, openCommunityProfile, changeRelationship, pendingRelations, profilePosts, profileReadState, retryProfileRead, communityCommentFocus,
     communityStatus, postStatus, setCommunityRefresh, setPostRefresh, restoreCommunityFeedScroll,
-    publishCommunityPost, deleteCommunityPost, deleteCommunityComment, likeCommunityPost, likeCommunityComment, commentOnCommunityPost,
+    publishCommunityPost, deleteCommunityPost, deleteCommunityComment, likeCommunityPost, likeCommunityComment, commentOnCommunityPost, submitModerationAppeal,
     filteredPosts, toggleFollow, confirmUnfollow, copyToClipboard, observer, lastElementRef, legendEPals,
     navigateTo, handleBack, loadMore, toggleFavorite, handlePlayToggle, 
     GAMES, POSTS, 

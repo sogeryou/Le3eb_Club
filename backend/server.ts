@@ -493,6 +493,8 @@ async function startServer() {
     auditLogs,
     withdrawalRequests,
     moderationReports,
+    communityPosts: state.communityPosts,
+    moderationAppeals: state.moderationAppeals!,
     couponTemplates,
     couponGrants,
     deviceBans,

@@ -62,6 +62,7 @@ export const defaultState = (): PersistedState => ({
   auditLogs: [],
   withdrawalRequests: [],
   moderationReports: [],
+  moderationAppeals: [],
   couponTemplates: [],
   couponGrants: [],
   deviceBans: [],
@@ -91,6 +92,7 @@ export const sanitizePersistedState = (s: PersistedState) => {
   if (!Array.isArray(s.auditLogs)) (s as any).auditLogs = [];
   if (!Array.isArray((s as any).withdrawalRequests)) (s as any).withdrawalRequests = [];
   if (!Array.isArray((s as any).moderationReports)) (s as any).moderationReports = [];
+  if (!Array.isArray((s as any).moderationAppeals)) (s as any).moderationAppeals = [];
   if (!Array.isArray((s as any).couponTemplates)) (s as any).couponTemplates = [];
   if (!Array.isArray((s as any).couponGrants)) (s as any).couponGrants = [];
   if (!Array.isArray((s as any).deviceBans)) (s as any).deviceBans = [];

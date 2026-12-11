@@ -36,8 +36,10 @@ export type AppContext = {
   reviews: PersistedState['reviews'];
   riskEvents: PersistedState['riskEvents'];
   auditLogs: PersistedState['auditLogs'];
+  communityPosts: PersistedState['communityPosts'];
   withdrawalRequests: PersistedState['withdrawalRequests'];
   moderationReports: PersistedState['moderationReports'];
+  moderationAppeals: NonNullable<PersistedState['moderationAppeals']>;
   couponTemplates: CouponTemplate[];
   couponGrants: CouponGrant[];
   deviceBans: DeviceBan[];

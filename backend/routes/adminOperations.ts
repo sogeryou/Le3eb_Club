@@ -1,5 +1,13 @@
 import { coinSplit, purchasedDebt } from "../domain/coinBuckets.js";
 import { adminRegionMatches } from "../domain/regionScope.js";
+import {
+  applyContentRestore,
+  applyContentTakedown,
+  findModerationTarget,
+  isContentTakenDown,
+  serializeModerationReport,
+  serveReportAttachment,
+} from '../domain/moderation.js';
 import type express from 'express';
 import type { AppContext } from '../app/context.js';
 import { cursorPaginate, parseSortDir, sortByKey } from './listQuery.js';
@@ -17,6 +25,9 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     diamondWallets,
     withdrawalRequests,
     moderationReports,
+    moderationAppeals,
+    communityPosts,
+    auditLogs,
     persistState,
     authMiddleware,
     requireAdmin,
@@ -223,25 +234,345 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     persistState();
     res.json(w);
   });
+  const reqUserId = (req: express.Request) => (req as express.Request & { authUserId: string }).authUserId;
+  const auditTargetTypeFor = (targetType: 'COMMUNITY_POST' | 'COMMUNITY_COMMENT') =>
+    targetType === 'COMMUNITY_POST' ? 'community_post' as const : 'community_comment' as const;
+
+  const approvePendingAppealForTarget = (
+    targetType: 'COMMUNITY_POST' | 'COMMUNITY_COMMENT',
+    targetId: string,
+    adminId: string,
+    now: number,
+    note?: string,
+  ) => {
+    const pending = moderationAppeals.find(
+      item => item.targetType === targetType && item.targetId === targetId && item.status === 'PENDING',
+    );
+    if (!pending) return null;
+    const prev = { status: pending.status, reviewedAt: pending.reviewedAt, reviewedBy: pending.reviewedBy, reviewNote: pending.reviewNote };
+    pending.status = 'APPROVED';
+    pending.reviewedAt = now;
+    pending.reviewedBy = adminId;
+    if (note) pending.reviewNote = note;
+    return {
+      appeal: pending,
+      rollback: () => {
+        pending.status = prev.status;
+        pending.reviewedAt = prev.reviewedAt;
+        pending.reviewedBy = prev.reviewedBy;
+        pending.reviewNote = prev.reviewNote;
+      },
+    };
+  };
+
   app.get('/api/admin/operations/reports', authMiddleware, requireAdmin('REVIEW_MODERATE'), (req, res) => {
     const status = String(req.query.status || '');
     const filtered = moderationReports.filter(r => (!status || r.status === status) && adminRegionMatches(req, ctx.getUserById(r.reporterUserId)?.region));
     const sorted = sortByKey(filtered, 'createdAt', 'desc');
-    const enriched = sorted.map(r => ({
-      ...r,
-      reporterUsername: users.find(u => u.id === r.reporterUserId)?.username
-    }));
-    res.json(cursorPaginate(enriched, req.query.page, req.query.pageSize, req.query.cursor));
+    const enriched = sorted.map(r => {
+      const target = r.targetType === 'COMMUNITY_POST' || r.targetType === 'COMMUNITY_COMMENT'
+        ? findModerationTarget(communityPosts, r.targetType, r.targetId, r.targetPostId)
+        : null;
+      const targetEntity = target ? (target.kind === 'COMMUNITY_POST' ? target.post : target.comment) : null;
+      return {
+        ...serializeModerationReport(r, 'admin'),
+        reporterUsername: users.find(u => u.id === r.reporterUserId)?.username,
+        ...(r.targetType === 'COMMUNITY_POST' || r.targetType === 'COMMUNITY_COMMENT'
+          ? {
+              targetModerationStatus: !targetEntity ? 'MISSING'
+                : targetEntity.deletedAt ? 'DELETED'
+                : isContentTakenDown(targetEntity) ? 'TAKEN_DOWN'
+                : 'ACTIVE',
+              targetAccountDeleted: Boolean(targetEntity?.accountDeletedAt),
+            }
+          : {}),
+      };
+    });
+    res.set('Cache-Control', 'private, no-store').json(cursorPaginate(enriched, req.query.page, req.query.pageSize, req.query.cursor));
   });
+
+  app.get('/api/admin/operations/reports/:reportId/attachments/:attachmentId', authMiddleware, requireAdmin('REVIEW_MODERATE'), async (req, res) => {
+    const r = moderationReports.find(x => x.id === req.params.reportId);
+    if (!r || !adminRegionMatches(req, ctx.getUserById(r.reporterUserId)?.region)) {
+      return sendError(res, 404, 'REPORT_NOT_FOUND', 'Report not found');
+    }
+    await serveReportAttachment(r, req.params.attachmentId, sendError, res);
+  });
+
   app.post('/api/admin/operations/reports/:id/resolve', authMiddleware, requireAdmin('REVIEW_MODERATE'), (req, res) => {
     const r = moderationReports.find(x => x.id === req.params.id);
     if (!r) return sendError(res, 404, 'REPORT_NOT_FOUND', 'Report not found');
     const body = parseAdminBody(adminBodies.reportResolve, req, res, sendError, 'REPORT_STATUS_INVALID', 'status RESOLVED|DISMISSED required; note at most 1000 characters');
     if (!body) return;
+    const action = body.action ?? 'NONE';
+    if (body.status === 'DISMISSED' && action === 'TAKEDOWN') {
+      return sendError(res, 400, 'REPORT_ACTION_INVALID', 'Dismissed reports cannot take down content');
+    }
+    const adminId = reqUserId(req);
+    const now = Date.now();
+    const rollbacks: Array<() => void> = [];
+    const auditBefore = auditLogs.length;
+
+    if (action === 'TAKEDOWN' || action === 'RESTORE') {
+      if (r.targetType !== 'COMMUNITY_POST' && r.targetType !== 'COMMUNITY_COMMENT') {
+        return sendError(res, 400, 'REPORT_TARGET_NOT_MODERATION_CONTENT', 'Takedown and restore only apply to community posts and comments');
+      }
+      const found = findModerationTarget(communityPosts, r.targetType, r.targetId, r.targetPostId);
+      const target = found ? (found.kind === 'COMMUNITY_POST' ? found.post : found.comment) : null;
+      if (!found || !target || target.deletedAt) {
+        return sendError(res, 404, 'MODERATION_TARGET_NOT_FOUND', 'Target content not found');
+      }
+      const prevModeration = target.moderation ? { ...target.moderation } : undefined;
+      rollbacks.push(() => { target.moderation = prevModeration; });
+
+      if (action === 'TAKEDOWN') {
+        const reason = body.reason || body.note?.trim() || r.reason;
+        applyContentTakedown(target, { reason, adminId, now, reportId: r.id });
+        appendAuditLog(adminId, 'CONTENT_TAKEDOWN', auditTargetTypeFor(r.targetType), target.id, {
+          reportId: r.id,
+          postId: found.post.id,
+          authorUserId: target.userId,
+          reason,
+        });
+      } else {
+        if (!isContentTakenDown(target)) {
+          return sendError(res, 409, 'CONTENT_NOT_TAKEN_DOWN', 'Target content is not currently taken down');
+        }
+        const approved = approvePendingAppealForTarget(r.targetType, target.id, adminId, now, body.note?.trim());
+        if (approved) rollbacks.push(approved.rollback);
+        applyContentRestore(target, { adminId, now, latestAppealId: approved?.appeal.id });
+        appendAuditLog(adminId, 'CONTENT_RESTORE', auditTargetTypeFor(r.targetType), target.id, {
+          reportId: r.id,
+          postId: found.post.id,
+          authorUserId: target.userId,
+          note: body.note ?? '',
+          ...(approved ? { appealId: approved.appeal.id } : {}),
+        });
+      }
+    }
+
+    const prevReport = {
+      status: r.status,
+      resolutionNote: r.resolutionNote,
+      actionTaken: r.actionTaken,
+      resolvedBy: r.resolvedBy,
+      resolvedAt: r.resolvedAt,
+    };
     r.status = body.status;
     r.resolutionNote = body.note ?? '';
-    appendAuditLog((req as any).authUserId, 'REPORT_RESOLVE', 'report', r.id, { status: r.status });
-    persistState();
-    res.json(r);
+    r.actionTaken = action;
+    r.resolvedBy = adminId;
+    r.resolvedAt = now;
+    try {
+      appendAuditLog(adminId, 'REPORT_RESOLVE', 'report', r.id, { status: r.status, action, note: r.resolutionNote });
+      persistState();
+    } catch (error) {
+      r.status = prevReport.status;
+      r.resolutionNote = prevReport.resolutionNote;
+      r.actionTaken = prevReport.actionTaken;
+      r.resolvedBy = prevReport.resolvedBy;
+      r.resolvedAt = prevReport.resolvedAt;
+      for (const undo of rollbacks.reverse()) undo();
+      if (auditLogs.length > auditBefore) auditLogs.splice(0, auditLogs.length - auditBefore);
+      throw error;
+    }
+    res.set('Cache-Control', 'private, no-store').json(serializeModerationReport(r, 'admin'));
+  });
+
+  const handleDirectTakedown = (
+    targetType: 'COMMUNITY_POST' | 'COMMUNITY_COMMENT',
+    req: express.Request,
+    res: express.Response,
+  ) => {
+    const body = parseAdminBody(adminBodies.contentTakedown, req, res, sendError, 'MODERATION_REASON_INVALID', 'Provide a takedown reason (1-500 characters)');
+    if (!body) return;
+    const targetId = targetType === 'COMMUNITY_POST' ? req.params.id : req.params.commentId;
+    const postId = targetType === 'COMMUNITY_POST' ? req.params.id : req.params.postId;
+    const found = findModerationTarget(communityPosts, targetType, targetId, postId);
+    const target = found ? (found.kind === 'COMMUNITY_POST' ? found.post : found.comment) : null;
+    if (!found || !target || target.deletedAt) {
+      return sendError(res, 404, 'MODERATION_TARGET_NOT_FOUND', 'Target content not found');
+    }
+    const adminId = reqUserId(req);
+    const now = Date.now();
+    const prevModeration = target.moderation ? { ...target.moderation } : undefined;
+    const auditBefore = auditLogs.length;
+    const moderation = applyContentTakedown(target, { reason: body.reason, adminId, now, reportId: body.reportId });
+    try {
+      appendAuditLog(adminId, 'CONTENT_TAKEDOWN', auditTargetTypeFor(targetType), target.id, {
+        postId: found.post.id,
+        authorUserId: target.userId,
+        reason: body.reason,
+        ...(body.reportId ? { reportId: body.reportId } : {}),
+      });
+      persistState();
+    } catch (error) {
+      target.moderation = prevModeration;
+      if (auditLogs.length > auditBefore) auditLogs.splice(0, auditLogs.length - auditBefore);
+      throw error;
+    }
+    res.set('Cache-Control', 'private, no-store').json({
+      targetType,
+      targetId: target.id,
+      postId: found.post.id,
+      moderation,
+      accountDeleted: Boolean(target.accountDeletedAt),
+    });
+  };
+
+  const handleDirectRestore = (
+    targetType: 'COMMUNITY_POST' | 'COMMUNITY_COMMENT',
+    req: express.Request,
+    res: express.Response,
+  ) => {
+    const body = parseAdminBody(adminBodies.contentRestore, req, res, sendError, 'MODERATION_NOTE_INVALID', 'note at most 1000 characters');
+    if (!body) return;
+    const targetId = targetType === 'COMMUNITY_POST' ? req.params.id : req.params.commentId;
+    const postId = targetType === 'COMMUNITY_POST' ? req.params.id : req.params.postId;
+    const found = findModerationTarget(communityPosts, targetType, targetId, postId);
+    const target = found ? (found.kind === 'COMMUNITY_POST' ? found.post : found.comment) : null;
+    if (!found || !target || target.deletedAt) {
+      return sendError(res, 404, 'MODERATION_TARGET_NOT_FOUND', 'Target content not found');
+    }
+    if (!isContentTakenDown(target)) {
+      return sendError(res, 409, 'CONTENT_NOT_TAKEN_DOWN', 'Target content is not currently taken down');
+    }
+    const adminId = reqUserId(req);
+    const now = Date.now();
+    const prevModeration = target.moderation ? { ...target.moderation } : undefined;
+    const approved = approvePendingAppealForTarget(targetType, target.id, adminId, now, body.note?.trim());
+    const auditBefore = auditLogs.length;
+    const moderation = applyContentRestore(target, { adminId, now, latestAppealId: approved?.appeal.id });
+    try {
+      appendAuditLog(adminId, 'CONTENT_RESTORE', auditTargetTypeFor(targetType), target.id, {
+        postId: found.post.id,
+        authorUserId: target.userId,
+        note: body.note ?? '',
+        ...(approved ? { appealId: approved.appeal.id } : {}),
+      });
+      persistState();
+    } catch (error) {
+      target.moderation = prevModeration;
+      approved?.rollback();
+      if (auditLogs.length > auditBefore) auditLogs.splice(0, auditLogs.length - auditBefore);
+      throw error;
+    }
+    res.set('Cache-Control', 'private, no-store').json({
+      targetType,
+      targetId: target.id,
+      postId: found.post.id,
+      moderation,
+      accountDeleted: Boolean(target.accountDeletedAt),
+      ...(approved ? { resolvedAppealId: approved.appeal.id } : {}),
+    });
+  };
+
+  app.post('/api/admin/moderation/posts/:id/takedown', authMiddleware, requireAdmin('REVIEW_MODERATE'), (req, res) => {
+    handleDirectTakedown('COMMUNITY_POST', req, res);
+  });
+  app.post('/api/admin/moderation/posts/:id/restore', authMiddleware, requireAdmin('REVIEW_MODERATE'), (req, res) => {
+    handleDirectRestore('COMMUNITY_POST', req, res);
+  });
+  app.post('/api/admin/moderation/posts/:postId/comments/:commentId/takedown', authMiddleware, requireAdmin('REVIEW_MODERATE'), (req, res) => {
+    handleDirectTakedown('COMMUNITY_COMMENT', req, res);
+  });
+  app.post('/api/admin/moderation/posts/:postId/comments/:commentId/restore', authMiddleware, requireAdmin('REVIEW_MODERATE'), (req, res) => {
+    handleDirectRestore('COMMUNITY_COMMENT', req, res);
+  });
+
+  app.get('/api/admin/moderation/appeals', authMiddleware, requireAdmin('REVIEW_MODERATE'), (req, res) => {
+    const status = String(req.query.status || '');
+    const targetType = String(req.query.targetType || '');
+    const filtered = moderationAppeals.filter(item =>
+      (!status || item.status === status) &&
+      (!targetType || item.targetType === targetType) &&
+      adminRegionMatches(req, ctx.getUserById(item.authorUserId)?.region));
+    const sortDir = parseSortDir(req.query.sortDir);
+    const sorted = sortByKey(filtered, 'createdAt', sortDir);
+    const enriched = sorted.map(item => {
+      const found = findModerationTarget(communityPosts, item.targetType, item.targetId, item.postId);
+      const target = found ? (found.kind === 'COMMUNITY_POST' ? found.post : found.comment) : null;
+      return {
+        ...item,
+        authorUsername: users.find(u => u.id === item.authorUserId)?.username,
+        takedownReason: target?.moderation?.reason,
+        targetModerationStatus: !target ? 'MISSING'
+          : target.deletedAt ? 'DELETED'
+          : isContentTakenDown(target) ? 'TAKEN_DOWN'
+          : 'ACTIVE',
+        targetAccountDeleted: Boolean(target?.accountDeletedAt),
+      };
+    });
+    res.set('Cache-Control', 'private, no-store').json(cursorPaginate(enriched, req.query.page, req.query.pageSize, req.query.cursor));
+  });
+
+  app.post('/api/admin/moderation/appeals/:id/decision', authMiddleware, requireAdmin('REVIEW_MODERATE'), (req, res) => {
+    const appeal = moderationAppeals.find(item => item.id === req.params.id);
+    if (!appeal) return sendError(res, 404, 'APPEAL_NOT_FOUND', 'Appeal not found');
+    if (appeal.status !== 'PENDING') return sendError(res, 409, 'APPEAL_NOT_PENDING', 'Appeal has already been reviewed');
+    const body = parseAdminBody(adminBodies.appealDecision, req, res, sendError, 'APPEAL_DECISION_INVALID', 'decision APPROVE_RESTORE|REJECT required; note at most 1000 characters');
+    if (!body) return;
+    const adminId = reqUserId(req);
+    const now = Date.now();
+    const note = body.note?.trim() ?? '';
+    const found = findModerationTarget(communityPosts, appeal.targetType, appeal.targetId, appeal.postId);
+    const target = found ? (found.kind === 'COMMUNITY_POST' ? found.post : found.comment) : null;
+    if (body.decision === 'APPROVE_RESTORE' && (!found || !target || target.deletedAt)) {
+      return sendError(res, 409, 'MODERATION_TARGET_UNAVAILABLE', 'Target content is no longer available to restore');
+    }
+    const prevAppeal = {
+      status: appeal.status,
+      reviewedAt: appeal.reviewedAt,
+      reviewedBy: appeal.reviewedBy,
+      reviewNote: appeal.reviewNote,
+    };
+    const prevModeration = target?.moderation ? { ...target.moderation } : undefined;
+    const auditBefore = auditLogs.length;
+
+    appeal.status = body.decision === 'APPROVE_RESTORE' ? 'APPROVED' : 'REJECTED';
+    appeal.reviewedAt = now;
+    appeal.reviewedBy = adminId;
+    if (note) appeal.reviewNote = note;
+
+    try {
+      if (body.decision === 'APPROVE_RESTORE' && target && found) {
+        applyContentRestore(target, { adminId, now, latestAppealId: appeal.id });
+        appendAuditLog(adminId, 'APPEAL_APPROVE_RESTORE', 'appeal', appeal.id, {
+          contentTargetType: appeal.targetType,
+          contentTargetId: appeal.targetId,
+          postId: appeal.postId,
+          authorUserId: appeal.authorUserId,
+          note,
+        });
+        appendAuditLog(adminId, 'CONTENT_RESTORE', auditTargetTypeFor(appeal.targetType), target.id, {
+          appealId: appeal.id,
+          postId: found.post.id,
+          authorUserId: target.userId,
+          note,
+        });
+      } else {
+        appendAuditLog(adminId, 'APPEAL_REJECT', 'appeal', appeal.id, {
+          contentTargetType: appeal.targetType,
+          contentTargetId: appeal.targetId,
+          postId: appeal.postId,
+          authorUserId: appeal.authorUserId,
+          note,
+        });
+      }
+      persistState();
+    } catch (error) {
+      appeal.status = prevAppeal.status;
+      appeal.reviewedAt = prevAppeal.reviewedAt;
+      appeal.reviewedBy = prevAppeal.reviewedBy;
+      appeal.reviewNote = prevAppeal.reviewNote;
+      if (target) target.moderation = prevModeration;
+      if (auditLogs.length > auditBefore) auditLogs.splice(0, auditLogs.length - auditBefore);
+      throw error;
+    }
+    res.set('Cache-Control', 'private, no-store').json({
+      appeal,
+      moderation: target?.moderation ?? null,
+      accountDeleted: Boolean(target?.accountDeletedAt),
+    });
   });
 }

@@ -1,4 +1,5 @@
 import type { Region, RegionDecision, RegionStreak, RegionChangeRequest } from "../../shared/regions.js";
+import type { ModerationAppealStatus, ModerationTargetType, ReportAttachmentMime } from '../../shared/moderation.js';
 import type { RelationshipEdge, StoredSocialNotification } from './social.js';
 import type { AdminBanner, bannerImageTypes } from '../../shared/homeBanners.js';
 import type { DisputeAttachmentMime } from '../../shared/disputeAttachments.js';
@@ -43,15 +44,53 @@ export type WithdrawalRequest = {
   orderRef?: string;
 };
 
+export type StoredReportAttachment = {
+  id: string;
+  key: string;
+  mime: ReportAttachmentMime;
+  name?: string;
+};
+
+export type StoredContentModeration = {
+  status: 'ACTIVE' | 'TAKEN_DOWN';
+  reason?: string;
+  takenDownAt?: number;
+  takenDownBy?: string;
+  restoredAt?: number;
+  restoredBy?: string;
+  reportId?: string;
+  latestAppealId?: string;
+};
+
+export type ModerationAppeal = {
+  id: string;
+  targetType: ModerationTargetType;
+  targetId: string;
+  postId: string;
+  authorUserId: string;
+  reason: string;
+  status: ModerationAppealStatus;
+  createdAt: number;
+  reviewedAt?: number;
+  reviewedBy?: string;
+  reviewNote?: string;
+  takedownAt: number;
+};
+
 export type ModerationReport = {
   id: string;
   reporterUserId: string;
   targetType: 'USER' | 'ORDER' | 'COMPANION' | 'COMMUNITY_POST' | 'COMMUNITY_COMMENT';
   targetId: string;
+  targetPostId?: string;
   reason: string;
   status: 'PENDING' | 'RESOLVED' | 'DISMISSED';
   createdAt: number;
   resolutionNote?: string;
+  actionTaken?: 'NONE' | 'TAKEDOWN' | 'RESTORE';
+  resolvedBy?: string;
+  resolvedAt?: number;
+  attachments?: StoredReportAttachment[];
 };
 
 export type StoredBanner = AdminBanner & {
@@ -61,6 +100,8 @@ export type StoredBanner = AdminBanner & {
 };
 
 export type StoredCommunityComment = {
+  accountDeletedAt?: number;
+  moderation?: StoredContentModeration;
   id: string;
   clientId: string;
   userId: string;
@@ -74,6 +115,8 @@ export type StoredCommunityComment = {
 };
 
 export type StoredCommunityPost = {
+  accountDeletedAt?: number;
+  moderation?: StoredContentModeration;
   id: string;
   clientId: string;
   userId: string;
@@ -229,7 +272,10 @@ export type PersistedState = {
       | 'user'
       | 'withdrawal'
       | 'report'
-      | 'banner';
+      | 'banner'
+      | 'community_post'
+      | 'community_comment'
+      | 'appeal';
     targetId: string;
     metadata?: Record<string, unknown>;
     timestamp: number;
@@ -238,6 +284,7 @@ export type PersistedState = {
   }>;
   withdrawalRequests: WithdrawalRequest[];
   moderationReports: ModerationReport[];
+  moderationAppeals?: ModerationAppeal[];
   couponTemplates: CouponTemplate[];
   couponGrants: CouponGrant[];
   deviceBans: DeviceBan[];

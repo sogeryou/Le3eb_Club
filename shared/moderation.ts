@@ -1,0 +1,54 @@
+export const REPORT_MAX_ATTACHMENTS = 4;
+export const REPORT_ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;
+export const APPEAL_REASON_MAX_LENGTH = 1000;
+export const MODERATION_REASON_MAX_LENGTH = 500;
+
+export const reportAttachmentMimes = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export type ReportAttachmentMime = typeof reportAttachmentMimes[number];
+
+export interface ReportAttachmentInput {
+  key: string;
+  name?: string;
+}
+
+export interface ReportAttachmentView {
+  id: string;
+  mime: ReportAttachmentMime;
+  name?: string;
+  url: string;
+}
+
+export type ModerationTargetType = 'COMMUNITY_POST' | 'COMMUNITY_COMMENT';
+export type ModerationAppealStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface ContentModerationAppealView {
+  id: string;
+  status: ModerationAppealStatus;
+  reason: string;
+  createdAt: number;
+  reviewedAt?: number;
+  reviewNote?: string;
+}
+
+export interface ContentModerationView {
+  status: 'TAKEN_DOWN' | 'RESTORED';
+  reason?: string;
+  takenDownAt?: number;
+  restoredAt?: number;
+  appeal?: ContentModerationAppealView;
+}
+
+export interface ModerationAppealView {
+  id: string;
+  targetType: ModerationTargetType;
+  targetId: string;
+  postId: string;
+  authorUserId: string;
+  reason: string;
+  status: ModerationAppealStatus;
+  createdAt: number;
+  reviewedAt?: number;
+  reviewedBy?: string;
+  reviewNote?: string;
+  takedownAt: number;
+}

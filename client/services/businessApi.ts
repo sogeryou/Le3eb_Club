@@ -1,4 +1,5 @@
 import type { RechargeOrder, RechargePackage, Wallet as WalletType, WalletTransaction } from '@shared/types';
+import type { ReportAttachmentInput } from '@shared/moderation';
 import type { ConversationSummary, DirectMessage, MessagePage } from '@shared/directMessages';
 import type { PublicMoneyPolicy } from '@shared/money';
 import type { Game } from '@shared/types';
@@ -168,8 +169,37 @@ export const businessApi = {
   updateCompanionAvailability(token: string, id: string, availability: CompanionProfile['availability']) {
     return request<CompanionProfile>(`/api/companions/${encodeURIComponent(id)}/availability`, 'PATCH', { availability }, token);
   },
-  submitReport(token: string, targetType: 'USER' | 'ORDER' | 'COMPANION', targetId: string, reason: string) {
-    return request<{ id: string; status: string }>('/api/moderation/reports', 'POST', { targetType, targetId, reason }, token);
+  submitReport(token: string, targetType: 'USER' | 'ORDER' | 'COMPANION', targetId: string, reason: string, attachments?: ReportAttachmentInput[]) {
+    return request<{ id: string; status: string; attachments?: Array<{ id: string; mime: string; name?: string; url: string }> }>(
+      '/api/moderation/reports',
+      'POST',
+      { targetType, targetId, reason, ...(attachments?.length ? { attachments } : {}) },
+      token,
+    );
+  },
+  async uploadReportAttachment(token: string, file: File): Promise<ReportAttachmentInput> {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || !file.size || file.size > 5 * 1024 * 1024) {
+      throw new Error('UPLOAD_MIME_INVALID');
+    }
+    const signed = await request<{ url: string; key: string; maxBytes: number; headers?: { 'If-None-Match'?: string } }>(
+      '/api/uploads/signed',
+      'POST',
+      { purpose: 'report_attachment', mime: file.type },
+      token,
+    );
+    if (file.size > signed.maxBytes) throw new Error('UPLOAD_SIZE_INVALID');
+    const local = signed.url.startsWith('/api/uploads/dev-put?');
+    if (!local && !signed.url.startsWith('https://')) throw new Error('UPLOAD_LOCATION_INVALID');
+    const upload = await fetch(local ? apiUrl(signed.url) : signed.url, {
+      method: 'PUT',
+      body: file,
+      redirect: 'error',
+      headers: local
+        ? { 'Content-Type': file.type, Authorization: `Bearer ${token}` }
+        : { 'Content-Type': file.type, ...(signed.headers?.['If-None-Match'] === '*' ? { 'If-None-Match': '*' } : {}) },
+    });
+    if (!upload.ok) throw new Error('UPLOAD_FAILED');
+    return { key: signed.key, ...(file.name ? { name: file.name } : {}) };
   },
   register(username: string, email: string, password: string, deviceId?: string) {
     return request<unknown>('/api/auth/register', 'POST', { username, email, password, deviceId });

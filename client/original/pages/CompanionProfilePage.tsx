@@ -35,10 +35,13 @@ import { motion, AnimatePresence } from 'motion/react';
 
 import { CoinIcon, GlassCard, ProfileLoadState, WaveAnimation } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
+import { ModerationBanner } from '../ModerationNotice';
+import { useModerationCopy } from '../moderationCopy';
 
 export function CompanionProfilePage() {
  const { locale: displayLocale } = useI18n();
   const localizeStatic = useSourceCopy();
+  const modCopy = useModerationCopy();
   const {
     backLabel,
     authUser,
@@ -65,6 +68,7 @@ export function CompanionProfilePage() {
     blockedUsers,
     pendingRelations,
     profilePosts,
+    submitModerationAppeal,
     profileReadState,
     retryProfileRead,
     ownProfile,
@@ -573,32 +577,64 @@ export function CompanionProfilePage() {
                         );
                       }
                       return userPosts.map((post) => (
-                        <button
+                        <div
                           key={post.id}
+                          role="button"
+                          tabIndex={0}
                           onClick={() => navigateTo('POST_DETAIL', { post })}
-                          className="w-full text-start"
+                          onKeyDown={event => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault();
+                              navigateTo('POST_DETAIL', { post });
+                            }
+                          }}
+                          className="w-full cursor-pointer text-start"
                         >
                           <GlassCard className="p-4 space-y-4 hover:bg-white/10 transition-colors">
                             <div className="flex items-center gap-3">
                               <ResilientImage kind="avatar" src={post.userAvatar} className="w-8 h-8 rounded-full object-cover" />
                               <div>
-                                <p className="text-xs font-bold">{post.userName}</p>
+                                <p className="text-xs font-bold">{post.accountDeleted ? modCopy.accountDeletedAuthor : post.userName}</p>
                                 <RelativeEventTime timestamp={post.timestamp}
                                   className="block text-xs text-gray-400" />
                               </div>
                             </div>
-                            <p className="text-sm text-gray-200 line-clamp-3">{post.content}</p>
-                            {post.images && post.images.length > 0 && (
-                              <div className={`grid ${post.images.length > 1 ? 'grid-cols-2' : 'grid-cols-1'} gap-2`}>
-                                {post.images.slice(0, 2).map((img, idx) => (
-                                  <div key={`${img}-${idx}`} className="aspect-video rounded-xl bg-white/5 overflow-hidden">
-                                    <CommunityImage src={img} className="w-full h-full object-cover opacity-80" referrerPolicy="no-referrer" />
+                            {post.accountDeleted ? (
+                              <p dir="auto" className="text-sm italic text-gray-400">{modCopy.accountDeletedPost}</p>
+                            ) : post.moderation?.status === 'TAKEN_DOWN' ? (
+                              <ModerationBanner
+                                targetType="COMMUNITY_POST"
+                                targetId={post.id}
+                                postId={post.id}
+                                moderation={post.moderation}
+                                compact
+                                onAppeal={submitModerationAppeal}
+                              />
+                            ) : (
+                              <>
+                                {post.moderation?.status === 'RESTORED' && (
+                                  <ModerationBanner
+                                    targetType="COMMUNITY_POST"
+                                    targetId={post.id}
+                                    postId={post.id}
+                                    moderation={post.moderation}
+                                    compact
+                                  />
+                                )}
+                                <p dir="auto" className="text-sm text-gray-200 line-clamp-3">{post.content}</p>
+                                {post.images && post.images.length > 0 && (
+                                  <div className={`grid ${post.images.length > 1 ? 'grid-cols-2' : 'grid-cols-1'} gap-2`}>
+                                    {post.images.slice(0, 2).map((img, idx) => (
+                                      <div key={`${img}-${idx}`} className="aspect-video rounded-xl bg-white/5 overflow-hidden">
+                                        <CommunityImage src={img} className="w-full h-full object-cover opacity-80" referrerPolicy="no-referrer" />
+                                      </div>
+                                    ))}
                                   </div>
-                                ))}
-                              </div>
+                                )}
+                              </>
                             )}
                           </GlassCard>
-                        </button>
+                        </div>
                       ));
                     })()}
                   </div>

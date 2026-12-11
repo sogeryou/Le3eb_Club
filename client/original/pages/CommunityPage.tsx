@@ -26,6 +26,8 @@ import { CommunityPostMeta } from '../CommunityPostMeta';
 
 
 import { PostImageGrid } from '../PostImageGrid';
+import { ModerationBanner } from '../ModerationNotice';
+import { useModerationCopy } from '../moderationCopy';
 
 
 
@@ -43,6 +45,7 @@ export function CommunityPage() {
     communityStatus,
     setCommunityRefresh,
     likeCommunityPost,
+    submitModerationAppeal,
     navigateTo,
     selectedLanguage,
     relationProfile,
@@ -56,6 +59,7 @@ export function CommunityPage() {
     restoreCommunityFeedScroll,
     community,
   } = usePresentation();
+  const modCopy = useModerationCopy();
   return (
             <section key="community" className="mx-auto max-w-2xl">
               <header className="sticky top-0 z-50 bg-[#0f071a]/95 backdrop-blur-md">
@@ -125,21 +129,43 @@ export function CommunityPage() {
                           )}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <button type="button" aria-label={authUser?.id !== post.userId ? 'Profile: ' + post.userName : community.viewPost(post.userName)}
-                            onClick={() => authUser?.id !== post.userId ? openCommunityProfile(post.userId) : navigateTo('POST_DETAIL', { post })} className="flex min-h-11 max-w-full flex-col items-start justify-center rounded-lg text-start hover:text-purple-200">
-                            <bdi className="max-w-full truncate font-bold">{post.userName}</bdi>
+                          <button type="button" aria-label={post.accountDeleted ? community.viewPost(modCopy.accountDeletedAuthor) : authUser?.id !== post.userId ? 'Profile: ' + post.userName : community.viewPost(post.userName)}
+                            onClick={() => !post.accountDeleted && authUser?.id !== post.userId ? openCommunityProfile(post.userId) : navigateTo('POST_DETAIL', { post })} className="flex min-h-11 max-w-full flex-col items-start justify-center rounded-lg text-start hover:text-purple-200">
+                            <bdi className="max-w-full truncate font-bold">{post.accountDeleted ? modCopy.accountDeletedAuthor : post.userName}</bdi>
                             <CommunityPostMeta timestamp={post.timestamp} editedAt={post.editedAt} gameName={post.gameName} />
                           </button>
                         </div>
                       </div>
-                      {post.content && <p dir="auto" className="whitespace-pre-wrap break-words text-base leading-relaxed text-gray-200">{post.content}</p>}
-                      <PostImageGrid images={post.images || []} postId={post.id} />
-                      <div className="flex items-center gap-4 text-sm text-gray-300">
-                        <CommunityLike item={post} language={selectedLanguage} onChange={liked => likeCommunityPost(post, liked)} />
-                        <button type="button" onClick={() => navigateTo('POST_DETAIL', { post })} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1.5 hover:text-purple-200">
-                          <MessageSquare aria-hidden="true" className="size-4" />{community.comments} {post.comments}
-                        </button>
-                      </div>
+                      {post.accountDeleted ? (
+                        <p dir="auto" className="text-sm italic text-gray-400">{modCopy.accountDeletedPost}</p>
+                      ) : post.moderation?.status === 'TAKEN_DOWN' ? (
+                        <ModerationBanner
+                          targetType="COMMUNITY_POST"
+                          targetId={post.id}
+                          postId={post.id}
+                          moderation={post.moderation}
+                          onAppeal={submitModerationAppeal}
+                        />
+                      ) : (
+                        <>
+                          {post.moderation?.status === 'RESTORED' && (
+                            <ModerationBanner
+                              targetType="COMMUNITY_POST"
+                              targetId={post.id}
+                              postId={post.id}
+                              moderation={post.moderation}
+                            />
+                          )}
+                          {post.content && <p dir="auto" className="whitespace-pre-wrap break-words text-base leading-relaxed text-gray-200">{post.content}</p>}
+                          <PostImageGrid images={post.images || []} postId={post.id} />
+                          <div className="flex items-center gap-4 text-sm text-gray-300">
+                            <CommunityLike item={post} language={selectedLanguage} onChange={liked => likeCommunityPost(post, liked)} />
+                            <button type="button" onClick={() => navigateTo('POST_DETAIL', { post })} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1.5 hover:text-purple-200">
+                              <MessageSquare aria-hidden="true" className="size-4" />{community.comments} {post.comments}
+                            </button>
+                          </div>
+                        </>
+                      )}
                     </article>
                   ))}
                 </div>

@@ -4,13 +4,16 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ArrowDownUp, X } from 'lucide-react';
 import { communityCommentLimit } from '@shared/community';
+import type { ModerationTargetType } from '@shared/moderation';
 import type { Post, PostComment } from '@shared/types';
 import { CommunityLike } from './CommunityLike';
+import { ModerationBanner } from './ModerationNotice';
+import { useModerationCopy } from './moderationCopy';
 import { ResilientImage } from '../components/ResilientImage';
 import { RelativeEventTime } from '../components/RelativeEventTime';
 import { useCommunityCopy, type CommunityLanguage } from './communityCopy';
 
-export function CommunityComments({ post, language, status, authUserId, focusCommentId, onRetry, onLike, onComment }: {
+export function CommunityComments({ post, language, status, authUserId, focusCommentId, onRetry, onLike, onComment, onAppeal }: {
   post: Post;
   language: CommunityLanguage;
   authUserId?: string;
@@ -19,8 +22,10 @@ export function CommunityComments({ post, language, status, authUserId, focusCom
   onRetry: () => void;
   onLike: (commentId: string, liked: boolean) => Promise<void>;
   onComment: (clientId: string, content: string, replyToId?: string) => Promise<void>;
+  onAppeal?: (input: { targetType: ModerationTargetType; targetId: string; postId: string; reason: string }) => Promise<void>;
 }) {
   const localizeStatic = useSourceCopy();
+  const modCopy = useModerationCopy();
   const copy = useCommunityCopy(language);
   const [sort, setSort] = useState<'likes' | 'time'>('likes');
   const sortLabel = sort === 'likes' ? copy.sortByLikes : copy.sortByTime;
@@ -84,39 +89,85 @@ export function CommunityComments({ post, language, status, authUserId, focusCom
 
   function commentRow(comment: PostComment, nested = false) {
     if (comment.deleted) return <p className="ms-12 py-2 text-sm text-gray-400">{localizeStatic("Comment deleted", "تم حذف التعليق")}</p>;
+    if (comment.accountDeleted) {
+      return (
+        <div id={'community-comment-' + comment.id} className="flex items-start gap-3 py-1.5">
+          {!nested && <ResilientImage src="" kind="avatar" alt="" className="size-9 shrink-0 rounded-full object-cover" />}
+          <div className="min-w-0 flex-1">
+            <bdi className="block break-words text-sm font-semibold text-gray-400">{modCopy.accountDeletedAuthor}</bdi>
+            <p dir="auto" className="mt-1 text-sm italic text-gray-400">{modCopy.accountDeletedComment}</p>
+          </div>
+        </div>
+      );
+    }
+    if (comment.moderation?.status === 'TAKEN_DOWN') {
+      return (
+        <div id={'community-comment-' + comment.id} className="space-y-2 py-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2.5">
+              {!nested && <ResilientImage src={comment.userAvatar} kind="avatar" alt="" className="size-9 shrink-0 rounded-full object-cover" />}
+              <div className="min-w-0">
+                <bdi className="block truncate text-sm font-semibold">{comment.userName}</bdi>
+                <RelativeEventTime timestamp={comment.timestamp} className="block text-xs text-gray-400" />
+              </div>
+            </div>
+            {authUserId && <CommunityContentMenu post={post} commentId={comment.id} commentUserId={comment.userId} />}
+          </div>
+          <ModerationBanner
+            targetType="COMMUNITY_COMMENT"
+            targetId={comment.id}
+            postId={post.id}
+            moderation={comment.moderation}
+            compact
+            onAppeal={onAppeal}
+          />
+        </div>
+      );
+    }
     const expanded = target?.id === comment.id;
     return (
-      <div id={'community-comment-' + comment.id} className="flex items-start gap-1">
-        <button
-          type="button"
-          aria-label={copy.replyTo(comment.userName)}
-          aria-expanded={expanded}
-          aria-controls="community-reply"
-          disabled={sending}
-          onClick={event => {
-            opener.current = event.currentTarget;
-            if (!expanded) requestId.current = null;
-            setTarget(comment);
-            editor.current?.focus();
-          }}
-          className={`flex min-h-11 min-w-0 flex-1 items-start gap-3 rounded-lg py-1.5 text-start hover:bg-white/[0.035] focus-visible:outline-2 focus-visible:outline-purple-400 ${expanded ? 'bg-purple-500/10' : ''}`}
-        >
-          {!nested && <ResilientImage src={comment.userAvatar} kind="avatar" alt="" className="size-9 shrink-0 rounded-full object-cover" />}
-          <span className="min-w-0 flex-1">
-            <bdi className="block break-words text-sm font-semibold">{comment.userName}</bdi>
-            <span className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-gray-400">
-              <RelativeEventTime timestamp={comment.timestamp}
-                className="whitespace-nowrap" />
-              {comment.replyToUserName && <>
-                <span aria-hidden="true">·</span>
-                <span>{copy.replyTo(comment.replyToUserName)}</span>
-              </>}
+      <div id={'community-comment-' + comment.id} className="space-y-2">
+        {comment.moderation?.status === 'RESTORED' && (
+          <ModerationBanner
+            targetType="COMMUNITY_COMMENT"
+            targetId={comment.id}
+            postId={post.id}
+            moderation={comment.moderation}
+            compact
+          />
+        )}
+        <div className="flex items-start gap-1">
+          <button
+            type="button"
+            aria-label={copy.replyTo(comment.userName)}
+            aria-expanded={expanded}
+            aria-controls="community-reply"
+            disabled={sending}
+            onClick={event => {
+              opener.current = event.currentTarget;
+              if (!expanded) requestId.current = null;
+              setTarget(comment);
+              editor.current?.focus();
+            }}
+            className={`flex min-h-11 min-w-0 flex-1 items-start gap-3 rounded-lg py-1.5 text-start hover:bg-white/[0.035] focus-visible:outline-2 focus-visible:outline-purple-400 ${expanded ? 'bg-purple-500/10' : ''}`}
+          >
+            {!nested && <ResilientImage src={comment.userAvatar} kind="avatar" alt="" className="size-9 shrink-0 rounded-full object-cover" />}
+            <span className="min-w-0 flex-1">
+              <bdi className="block break-words text-sm font-semibold">{comment.userName}</bdi>
+              <span className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-gray-400">
+                <RelativeEventTime timestamp={comment.timestamp}
+                  className="whitespace-nowrap" />
+                {comment.replyToUserName && <>
+                  <span aria-hidden="true">·</span>
+                  <span>{copy.replyTo(comment.replyToUserName)}</span>
+                </>}
+              </span>
+              <span dir="auto" className="mt-1 block whitespace-pre-wrap break-words text-sm leading-relaxed text-gray-300">{comment.content}</span>
             </span>
-            <span dir="auto" className="mt-1 block whitespace-pre-wrap break-words text-sm leading-relaxed text-gray-300">{comment.content}</span>
-          </span>
-        </button>
-        <CommunityLike item={comment} label={copy.commentLikes(comment.userName)} language={language} onChange={liked => onLike(comment.id, liked)} />
-        {authUserId && <CommunityContentMenu post={post} commentId={comment.id} commentUserId={comment.userId} />}
+          </button>
+          <CommunityLike item={comment} label={copy.commentLikes(comment.userName)} language={language} onChange={liked => onLike(comment.id, liked)} />
+          {authUserId && <CommunityContentMenu post={post} commentId={comment.id} commentUserId={comment.userId} />}
+        </div>
       </div>
     );
   }
