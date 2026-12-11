@@ -530,7 +530,7 @@ export function CompanionProfilePage() {
 
                         <div className="absolute top-4 left-4 right-4 flex justify-between items-start">
                           <div className="space-y-1 text-start">
-                            <span className="text-[10px] font-bold text-purple-400 uppercase tracking-widest bg-purple-500/10 backdrop-blur-md px-2 py-0.5 rounded border border-purple-500/20">
+                            <span className="text-[10px] font-bold text-purple-400 normal-case tracking-widest bg-purple-500/10 backdrop-blur-md px-2 py-0.5 rounded border border-purple-500/20">
                               {pl.gameName}
                             </span>
                             <h3 className="text-lg font-black text-white tracking-tight normal-case">{pl.nickname}</h3>

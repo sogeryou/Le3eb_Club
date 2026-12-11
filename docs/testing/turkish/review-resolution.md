@@ -15,6 +15,6 @@ Claude inspected the seven screenshots and relevant i18n/presentation source at 
 
 Remaining low-risk style suggestions from that first review include singular follower-count labels and title/button capitalization consistency. They do not affect functionality or translation coverage. Fixture names, game brands and user content intentionally retain their source text; the Google screenshot control remains a stub. Legal copy remains the separate PR #40 integration dependency.
 
-Final independent review verdicts and CI links are recorded in PR #45.
+Claude re-reviewed `9506e52` and returned PASS with no blockers. Its two remaining non-blocking observations were then addressed: game names in playlink cards/modals also use `normal-case`, and the wallet capture waits for and asserts the complete Turkish exchange-rate sentence. Final independent review verdicts and CI links are recorded in PR #45.
 
 Antigravity did not provide a completed QA verdict: its provider reported `Individual quota reached` at 2026-12-11 01:51:16 UTC with `Resets in 124h16m13s` (approximately 2026-12-16 06:07 UTC, 14:07 Asia/Manila, if the provider countdown is accurate). The chat was subsequently closed and its dispatch failed. Orca did not report an automatic retry or a scheduled recovery time. Per coordinator direction, this named QA remains outstanding; no other model replaces it and this PR is not declared ready to merge.

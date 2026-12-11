@@ -115,7 +115,7 @@ export function PlaylinkModal() {
                         <div className="absolute inset-0 bg-gradient-to-t from-[#0f071a] via-transparent to-transparent" />
 
                         <div className="absolute inset-x-6 bottom-4 text-start">
-                          <h3 className="break-words text-2xl font-black text-white tracking-tighter uppercase">{pl.gameName}</h3>
+                          <h3 className="break-words text-2xl font-black text-white tracking-tighter normal-case">{pl.gameName}</h3>
                           <div className="flex items-center gap-2">
                             <bdi className="min-w-0 truncate text-xs font-bold text-purple-400 tracking-widest">{pl.nickname}</bdi>
                             <button
