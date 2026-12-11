@@ -15,6 +15,10 @@ const localeLabels: Record<Locale, {
   addImage: string;
   submitReport: string;
   removedTitle: string;
+  reasonSpam: string;
+  reasonNsfw: string;
+  supportNoteLabel: string;
+  originalPostLabel: string;
   submitAppeal: string;
   sendAppeal: string;
   appealPending: string;
@@ -30,6 +34,10 @@ const localeLabels: Record<Locale, {
     addImage: 'Add image',
     submitReport: 'Submit report',
     removedTitle: 'Removed for policy violation',
+    reasonSpam: 'Spam or advertising',
+    reasonNsfw: 'Explicit or inappropriate content',
+    supportNoteLabel: 'Support note:',
+    originalPostLabel: 'Original post',
     submitAppeal: 'Submit appeal',
     sendAppeal: 'Send appeal',
     appealPending: 'Appeal under review',
@@ -45,6 +53,10 @@ const localeLabels: Record<Locale, {
     addImage: 'إضافة صورة',
     submitReport: 'إرسال البلاغ',
     removedTitle: 'تمت الإزالة لمخالفة السياسات',
+    reasonSpam: 'محتوى مزعج أو إعلانات غير مصرح بها',
+    reasonNsfw: 'محتوى غير لائق أو خادش للحياء',
+    supportNoteLabel: 'ملاحظة الدعم:',
+    originalPostLabel: 'المنشور الأصلي',
     submitAppeal: 'تقديم استئناف',
     sendAppeal: 'إرسال الاستئناف',
     appealPending: 'الاستئناف قيد المراجعة',
@@ -60,6 +72,10 @@ const localeLabels: Record<Locale, {
     addImage: 'Görsel ekle',
     submitReport: 'Şikâyeti gönder',
     removedTitle: 'Politika ihlali nedeniyle kaldırıldı',
+    reasonSpam: 'Spam veya izinsiz reklam',
+    reasonNsfw: 'Müstehcen veya uygunsuz içerik',
+    supportNoteLabel: 'Destek notu:',
+    originalPostLabel: 'Orijinal gönderi',
     submitAppeal: 'İtiraz gönder',
     sendAppeal: 'İtirazı gönder',
     appealPending: 'İtiraz inceleniyor',
@@ -139,8 +155,8 @@ test('full moderation lifecycle: report with image -> takedown -> hidden from ot
     };
 
     const baselinePost = await createPost('Squad ready for evening ranked games!');
-    const postToRestore = await createPost('Tournament highlight clip from last night', true);
     const postToReject = await createPost('Promo shoutout check my stream link');
+    const postToRestore = await createPost('Tournament highlight clip from last night', true);
 
     // 1. Reporter opens Post A in en, ar (RTL), and tr, uploads an evidence image, and submits report.
     const evidenceFile = path.resolve('client/public/game-pubg.jpg');
@@ -176,14 +192,15 @@ test('full moderation lifecycle: report with image -> takedown -> hidden from ot
     expect(reportRow).toBeTruthy();
     expect(reportRow?.attachments).toHaveLength(1);
 
-    // 2. Operator takes down Post A via report resolution and Post B directly.
+    // 2. Operator takes down Post A (NSFW enum + supportNote) via report resolution and Post B (SPAM enum) directly.
     const takedownA = await fetch(app.origin + `/api/admin/operations/reports/${reportRow!.id}/resolve`, {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + adminToken, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         status: 'RESOLVED',
         action: 'TAKEDOWN',
-        reason: 'Reported content requires verification',
+        reasonCode: 'NSFW',
+        supportNote: 'Pending review of uploaded media.',
         note: 'Taken down pending author appeal',
       }),
     });
@@ -192,11 +209,23 @@ test('full moderation lifecycle: report with image -> takedown -> hidden from ot
     const takedownB = await fetch(app.origin + `/api/admin/moderation/posts/${postToReject.id}/takedown`, {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + adminToken, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ reason: 'Unauthorized promotional links' }),
+      body: JSON.stringify({
+        reasonCode: 'SPAM',
+        supportNote: 'External promo links are disallowed.',
+      }),
     });
     expect(takedownB.status).toBe(200);
 
-    // 3. Other user (reporter) no longer sees either taken-down post in en/ar/tr.
+    // 3. Other user (reporter) no longer sees either taken-down post (nor original content/thumbnails/image API) in en/ar/tr.
+    const otherPostDetailRes = await fetch(app.origin + `/api/community/posts/${postToRestore.id}`, {
+      headers: { Authorization: 'Bearer ' + reporterToken },
+    });
+    expect(otherPostDetailRes.status).toBe(404);
+    const otherPostImgRes = await fetch(app.origin + `/api/community/posts/${postToRestore.id}/images/0`, {
+      headers: { Authorization: 'Bearer ' + reporterToken },
+    });
+    expect(otherPostImgRes.status).toBe(404);
+
     for (const locale of ['en', 'ar', 'tr'] as const) {
       const { context, page } = await openAs(browser, app.origin, reporterToken, locale);
       try {
@@ -204,6 +233,7 @@ test('full moderation lifecycle: report with image -> takedown -> hidden from ot
         await expect(page.getByText(postToRestore.content)).toHaveCount(0);
         await expect(page.getByText(postToReject.content)).toHaveCount(0);
         await expect(page.getByTestId(`moderation-takedown-${postToRestore.id}`)).toHaveCount(0);
+        await expect(page.getByTestId(`moderation-original-preview-${postToRestore.id}`)).toHaveCount(0);
         await shot(page, `other-user-hidden-${locale}`);
       } finally {
         await context.close();
@@ -225,11 +255,19 @@ test('full moderation lifecycle: report with image -> takedown -> hidden from ot
       }
     }
 
-    // Capture author takedown + appeal entry ("Submit appeal") & pending state ("Appeal under review") in en/ar/tr
+    // Capture author takedown + trilingual reason enum + support note + muted original content/thumbnail + appeal entry in en/ar/tr
     for (const locale of ['en', 'ar', 'tr'] as const) {
       const { context, page } = await openAs(browser, app.origin, authorToken, locale);
       try {
+        await expect(page.getByTestId(`moderation-reason-${postToReject.id}`)).toContainText(localeLabels[locale].reasonSpam);
+        await expect(page.getByTestId(`moderation-support-note-${postToReject.id}`)).toContainText(localeLabels[locale].supportNoteLabel);
+        await expect(page.getByTestId(`moderation-original-preview-${postToReject.id}`)).toContainText(localeLabels[locale].originalPostLabel);
+        await expect(page.getByTestId(`moderation-original-preview-${postToReject.id}`)).toContainText(postToReject.content);
         await expect(page.getByTestId(`moderation-takedown-${postToReject.id}`)).toContainText(localeLabels[locale].submitAppeal);
+
+        await expect(page.getByTestId(`moderation-reason-${postToRestore.id}`)).toContainText(localeLabels[locale].reasonNsfw);
+        await expect(page.getByTestId(`moderation-original-preview-${postToRestore.id}`)).toContainText(postToRestore.content);
+        await expect(page.getByTestId(`moderation-original-preview-${postToRestore.id}`).locator('img')).toHaveCount(1);
         await expect(page.getByTestId(`moderation-appeal-status-${postToRestore.id}`)).toContainText(localeLabels[locale].appealPending);
         await shot(page, `author-takedown-appeal-${locale}`);
       } finally {
@@ -271,12 +309,15 @@ test('full moderation lifecycle: report with image -> takedown -> hidden from ot
     });
     expect(rejectRes.status).toBe(200);
 
-    // Author sees rejected status + review note in en/ar/tr
+    // Author sees rejected status + support note label + muted original preview in en/ar/tr
     for (const locale of ['en', 'ar', 'tr'] as const) {
       const { context, page } = await openAs(browser, app.origin, authorToken, locale);
       try {
         await expect(page.getByTestId(`moderation-appeal-status-${postToReject.id}`)).toContainText(localeLabels[locale].appealRejected);
-        await expect(page.getByTestId(`moderation-takedown-${postToReject.id}`)).toContainText('External promotional links remain disallowed.');
+        await expect(page.getByTestId(`moderation-appeal-note-${postToReject.id}`)).toContainText(localeLabels[locale].supportNoteLabel);
+        await expect(page.getByTestId(`moderation-appeal-note-${postToReject.id}`)).toContainText('External promotional links remain disallowed.');
+        await expect(page.getByTestId(`moderation-original-preview-${postToReject.id}`)).toContainText(postToReject.content);
+        await page.getByTestId(`moderation-takedown-${postToReject.id}`).scrollIntoViewIfNeeded();
         await shot(page, `author-rejected-${locale}`);
       } finally {
         await context.close();

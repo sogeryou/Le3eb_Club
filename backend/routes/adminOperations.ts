@@ -3,6 +3,7 @@ import { adminRegionMatches } from "../domain/regionScope.js";
 import {
   applyContentRestore,
   applyContentTakedown,
+  deriveTakedownReasonCode,
   findModerationTarget,
   isContentTakenDown,
   serializeModerationReport,
@@ -326,13 +327,15 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
       rollbacks.push(() => { target.moderation = prevModeration; });
 
       if (action === 'TAKEDOWN') {
-        const reason = body.reason || body.note?.trim() || r.reason;
-        applyContentTakedown(target, { reason, adminId, now, reportId: r.id });
+        const reasonCode = body.reasonCode ?? deriveTakedownReasonCode(r.reason);
+        const supportNote = body.supportNote?.trim() || body.note?.trim() || undefined;
+        applyContentTakedown(target, { reasonCode, supportNote, adminId, now, reportId: r.id });
         appendAuditLog(adminId, 'CONTENT_TAKEDOWN', auditTargetTypeFor(r.targetType), target.id, {
           reportId: r.id,
           postId: found.post.id,
           authorUserId: target.userId,
-          reason,
+          reasonCode,
+          ...(supportNote ? { supportNote } : {}),
         });
       } else {
         if (!isContentTakenDown(target)) {
@@ -384,7 +387,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     req: express.Request,
     res: express.Response,
   ) => {
-    const body = parseAdminBody(adminBodies.contentTakedown, req, res, sendError, 'MODERATION_REASON_INVALID', 'Provide a takedown reason (1-500 characters)');
+    const body = parseAdminBody(adminBodies.contentTakedown, req, res, sendError, 'MODERATION_REASON_INVALID', 'Provide a valid reasonCode (SPAM|NSFW|HARASSMENT|SCAM|COPYRIGHT|OTHER) and optional supportNote');
     if (!body) return;
     const targetId = targetType === 'COMMUNITY_POST' ? req.params.id : req.params.commentId;
     const postId = targetType === 'COMMUNITY_POST' ? req.params.id : req.params.postId;
@@ -397,12 +400,20 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     const now = Date.now();
     const prevModeration = target.moderation ? { ...target.moderation } : undefined;
     const auditBefore = auditLogs.length;
-    const moderation = applyContentTakedown(target, { reason: body.reason, adminId, now, reportId: body.reportId });
+    const supportNote = body.supportNote?.trim() || undefined;
+    const moderation = applyContentTakedown(target, {
+      reasonCode: body.reasonCode,
+      supportNote,
+      adminId,
+      now,
+      reportId: body.reportId,
+    });
     try {
       appendAuditLog(adminId, 'CONTENT_TAKEDOWN', auditTargetTypeFor(targetType), target.id, {
         postId: found.post.id,
         authorUserId: target.userId,
-        reason: body.reason,
+        reasonCode: body.reasonCode,
+        ...(supportNote ? { supportNote } : {}),
         ...(body.reportId ? { reportId: body.reportId } : {}),
       });
       persistState();
@@ -495,7 +506,8 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
       return {
         ...item,
         authorUsername: users.find(u => u.id === item.authorUserId)?.username,
-        takedownReason: target?.moderation?.reason,
+        takedownReasonCode: target?.moderation?.reasonCode ?? 'OTHER',
+        takedownSupportNote: target?.moderation?.supportNote ?? target?.moderation?.reason,
         targetModerationStatus: !target ? 'MISSING'
           : target.deletedAt ? 'DELETED'
           : isContentTakenDown(target) ? 'TAKEN_DOWN'

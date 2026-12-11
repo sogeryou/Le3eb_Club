@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CheckCircle2, Clock, ShieldAlert, XCircle } from 'lucide-react';
 import { APPEAL_REASON_MAX_LENGTH, type ContentModerationView, type ModerationTargetType } from '@shared/moderation';
+import { CommunityImage } from './CommunityImage';
 import { CommunityDialog } from './CommunityPostMenu';
 import { useModerationCopy } from './moderationCopy';
 
@@ -72,7 +73,7 @@ export function ModerationAppealDialog({
           </div>
           {existingAppeal.reviewNote && (
             <div className="space-y-1">
-              <div className="text-xs font-semibold text-gray-400">{copy.appealReviewNoteLabel}</div>
+              <div className="text-xs font-semibold text-gray-400">{copy.supportNoteLabel}</div>
               <p dir="auto" className="whitespace-pre-wrap break-words rounded-xl border border-white/10 bg-[#11091d] p-3 text-sm text-gray-200">
                 {existingAppeal.reviewNote}
               </p>
@@ -139,6 +140,8 @@ export function ModerationBanner({
   targetId,
   postId,
   moderation,
+  originalContent,
+  originalImages,
   compact = false,
   onAppeal,
 }: {
@@ -146,6 +149,8 @@ export function ModerationBanner({
   targetId: string;
   postId: string;
   moderation: ContentModerationView;
+  originalContent?: string;
+  originalImages?: string[];
   compact?: boolean;
   onAppeal?: (input: { targetType: ModerationTargetType; targetId: string; postId: string; reason: string }) => Promise<void>;
 }) {
@@ -168,6 +173,9 @@ export function ModerationBanner({
   const appeal = moderation.appeal;
   const title = targetType === 'COMMUNITY_POST' ? copy.postRemovedTitle : copy.commentRemovedTitle;
   const description = targetType === 'COMMUNITY_POST' ? copy.postRemovedDescription : copy.commentRemovedDescription;
+  const originalLabel = targetType === 'COMMUNITY_POST' ? copy.originalPostLabel : copy.originalCommentLabel;
+  const reasonLabel = copy.takedownReasons[moderation.reasonCode ?? 'OTHER'] ?? copy.takedownReasons.OTHER;
+  const hasOriginalPreview = Boolean(originalContent?.trim() || originalImages?.length);
 
   return (
     <div
@@ -180,14 +188,47 @@ export function ModerationBanner({
         <div className="min-w-0 flex-1 space-y-1">
           <div className="text-sm font-bold text-amber-100">{title}</div>
           <p className="text-xs leading-relaxed text-amber-100/80">{description}</p>
-          {moderation.reason && (
-            <p className="text-xs text-gray-200">
-              <span className="font-semibold text-amber-200">{copy.reasonLabel}: </span>
-              <span dir="auto">{moderation.reason}</span>
+          <p data-testid={`moderation-reason-${targetId}`} className="text-xs text-gray-100">
+            <span className="font-semibold text-amber-200">{copy.reasonLabel}: </span>
+            <span>{reasonLabel}</span>
+          </p>
+          {moderation.supportNote && (
+            <p data-testid={`moderation-support-note-${targetId}`} className="text-xs text-gray-300">
+              <span className="font-semibold text-gray-200">{copy.supportNoteLabel}: </span>
+              <span dir="auto">{moderation.supportNote}</span>
             </p>
           )}
         </div>
       </div>
+
+      {hasOriginalPreview && (
+        <div
+          data-testid={`moderation-original-preview-${targetId}`}
+          className="space-y-2 rounded-xl border border-white/10 bg-black/25 p-3 opacity-75"
+        >
+          <div className="text-[11px] font-semibold text-gray-400">{originalLabel}</div>
+          {originalContent && (
+            <p
+              dir="auto"
+              className={`whitespace-pre-wrap break-words text-xs leading-relaxed text-gray-300 ${compact ? 'line-clamp-2' : 'line-clamp-3'}`}
+            >
+              {originalContent}
+            </p>
+          )}
+          {originalImages && originalImages.length > 0 && (
+            <div className="flex flex-wrap gap-2 pt-0.5">
+              {originalImages.slice(0, 4).map((src, index) => (
+                <div
+                  key={`${src}-${index}`}
+                  className="size-14 overflow-hidden rounded-lg border border-white/10 bg-white/5 opacity-80"
+                >
+                  <CommunityImage src={src} alt="" className="size-full object-cover" />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {appeal && (
         <div className="space-y-1.5 rounded-xl border border-white/10 bg-[#12091f]/80 p-3">
@@ -215,8 +256,8 @@ export function ModerationBanner({
             </span>
           </div>
           {appeal.reviewNote && (
-            <p className="text-xs text-gray-300">
-              <span className="font-semibold text-gray-200">{copy.appealReviewNoteLabel}: </span>
+            <p data-testid={`moderation-appeal-note-${targetId}`} className="text-xs text-gray-300">
+              <span className="font-semibold text-gray-200">{copy.supportNoteLabel}: </span>
               <span dir="auto">{appeal.reviewNote}</span>
             </p>
           )}

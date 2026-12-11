@@ -1,3 +1,4 @@
+import type { ModerationTakedownReasonCode } from '@shared/moderation';
 import type { Locale } from '../i18n/locale';
 import { useI18n } from '../i18n/I18nProvider';
 
@@ -6,10 +7,14 @@ export interface ModerationCopy {
   postRemovedDescription: string;
   commentRemovedTitle: string;
   commentRemovedDescription: string;
+  originalPostLabel: string;
+  originalCommentLabel: string;
   accountDeletedPost: string;
   accountDeletedComment: string;
   accountDeletedAuthor: string;
   reasonLabel: string;
+  supportNoteLabel: string;
+  takedownReasons: Record<ModerationTakedownReasonCode, string>;
   appealStatusPending: string;
   appealStatusRejected: string;
   appealStatusApproved: string;
@@ -53,10 +58,21 @@ const copies: Record<Locale, ModerationCopy> = {
     postRemovedDescription: 'This post is hidden from other users. You can submit an appeal if you believe this was a mistake.',
     commentRemovedTitle: 'Comment removed for policy violation',
     commentRemovedDescription: 'This comment is hidden from other users. You can submit an appeal if you believe this was a mistake.',
+    originalPostLabel: 'Original post',
+    originalCommentLabel: 'Original comment',
     accountDeletedPost: 'This content was removed after the author deleted their account.',
     accountDeletedComment: 'This comment was removed after the author deleted their account.',
     accountDeletedAuthor: 'Deleted account',
     reasonLabel: 'Reason',
+    supportNoteLabel: 'Support note',
+    takedownReasons: {
+      SPAM: 'Spam or advertising',
+      NSFW: 'Explicit or inappropriate content',
+      HARASSMENT: 'Harassment or abusive behavior',
+      SCAM: 'Scam or fraudulent activity',
+      COPYRIGHT: 'Copyright infringement',
+      OTHER: 'Other policy violation',
+    },
     appealStatusPending: 'Appeal under review',
     appealStatusRejected: 'Appeal rejected',
     appealStatusApproved: 'Appeal approved · Restored',
@@ -98,10 +114,21 @@ const copies: Record<Locale, ModerationCopy> = {
     postRemovedDescription: 'هذا المنشور مخفي عن المستخدمين الآخرين. يمكنك تقديم استئناف إذا كنت تعتقد أن الإزالة تمت عن طريق الخطأ.',
     commentRemovedTitle: 'تمت إزالة التعليق لمخالفة السياسات',
     commentRemovedDescription: 'هذا التعليق مخفي عن المستخدمين الآخرين. يمكنك تقديم استئناف إذا كنت تعتقد أن الإزالة تمت عن طريق الخطأ.',
+    originalPostLabel: 'المنشور الأصلي',
+    originalCommentLabel: 'التعليق الأصلي',
     accountDeletedPost: 'تمت إزالة هذا المحتوى بعد حذف حساب صاحبه.',
     accountDeletedComment: 'تمت إزالة هذا التعليق بعد حذف حساب صاحبه.',
     accountDeletedAuthor: 'حساب محذوف',
     reasonLabel: 'السبب',
+    supportNoteLabel: 'ملاحظة الدعم',
+    takedownReasons: {
+      SPAM: 'محتوى مزعج أو إعلانات غير مصرح بها',
+      NSFW: 'محتوى غير لائق أو خادش للحياء',
+      HARASSMENT: 'مضايقة أو إساءة لفظية',
+      SCAM: 'احتيال أو نشاط مضلل',
+      COPYRIGHT: 'انتهاك حقوق الملكية الفكرية',
+      OTHER: 'مخالفة أخرى للسياسات',
+    },
     appealStatusPending: 'الاستئناف قيد المراجعة',
     appealStatusRejected: 'تم رفض الاستئناف',
     appealStatusApproved: 'تم قبول الاستئناف · تمت الاستعادة',
@@ -143,10 +170,21 @@ const copies: Record<Locale, ModerationCopy> = {
     postRemovedDescription: 'Bu gönderi diğer kullanıcılardan gizlendi. Bunun bir hata olduğunu düşünüyorsanız itiraz edebilirsiniz.',
     commentRemovedTitle: 'Yorum politika ihlali nedeniyle kaldırıldı',
     commentRemovedDescription: 'Bu yorum diğer kullanıcılardan gizlendi. Bunun bir hata olduğunu düşünüyorsanız itiraz edebilirsiniz.',
+    originalPostLabel: 'Orijinal gönderi',
+    originalCommentLabel: 'Orijinal yorum',
     accountDeletedPost: 'Bu içerik, yazarın hesabını silmesinin ardından kaldırıldı.',
     accountDeletedComment: 'Bu yorum, yazarın hesabını silmesinin ardından kaldırıldı.',
     accountDeletedAuthor: 'Silinmiş hesap',
     reasonLabel: 'Neden',
+    supportNoteLabel: 'Destek notu',
+    takedownReasons: {
+      SPAM: 'Spam veya izinsiz reklam',
+      NSFW: 'Müstehcen veya uygunsuz içerik',
+      HARASSMENT: 'Taciz veya hakaret',
+      SCAM: 'Dolandırıcılık veya yanıltıcı faaliyet',
+      COPYRIGHT: 'Telif hakkı ihlali',
+      OTHER: 'Diğer politika ihlali',
+    },
     appealStatusPending: 'İtiraz inceleniyor',
     appealStatusRejected: 'İtiraz reddedildi',
     appealStatusApproved: 'İtiraz onaylandı · Geri yüklendi',

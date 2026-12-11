@@ -607,6 +607,8 @@ export function CompanionProfilePage() {
                                 targetId={post.id}
                                 postId={post.id}
                                 moderation={post.moderation}
+                                originalContent={post.content}
+                                originalImages={post.images}
                                 compact
                                 onAppeal={submitModerationAppeal}
                               />

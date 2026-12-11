@@ -118,6 +118,7 @@ export function CommunityComments({ post, language, status, authUserId, focusCom
             targetId={comment.id}
             postId={post.id}
             moderation={comment.moderation}
+            originalContent={comment.content}
             compact
             onAppeal={onAppeal}
           />

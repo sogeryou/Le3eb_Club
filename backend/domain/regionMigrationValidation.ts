@@ -17,6 +17,8 @@ const assets = z.object({ purchasedCoins: signed, giftedCoins: natural, diamonds
   pendingRecharges: z.array(z.string()), revision: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
 const contentModeration = z.object({
   status: z.enum(['ACTIVE', 'TAKEN_DOWN']),
+  reasonCode: z.enum(['SPAM', 'NSFW', 'HARASSMENT', 'SCAM', 'COPYRIGHT', 'OTHER']).optional(),
+  supportNote: z.string().optional(),
   reason: z.string().optional(),
   takenDownAt: z.number().finite().optional(),
   takenDownBy: z.string().optional(),

@@ -1,5 +1,10 @@
 import type { Region, RegionDecision, RegionStreak, RegionChangeRequest } from "../../shared/regions.js";
-import type { ModerationAppealStatus, ModerationTargetType, ReportAttachmentMime } from '../../shared/moderation.js';
+import type {
+  ModerationAppealStatus,
+  ModerationTakedownReasonCode,
+  ModerationTargetType,
+  ReportAttachmentMime,
+} from '../../shared/moderation.js';
 import type { RelationshipEdge, StoredSocialNotification } from './social.js';
 import type { AdminBanner, bannerImageTypes } from '../../shared/homeBanners.js';
 import type { DisputeAttachmentMime } from '../../shared/disputeAttachments.js';
@@ -53,6 +58,8 @@ export type StoredReportAttachment = {
 
 export type StoredContentModeration = {
   status: 'ACTIVE' | 'TAKEN_DOWN';
+  reasonCode?: ModerationTakedownReasonCode;
+  supportNote?: string;
   reason?: string;
   takenDownAt?: number;
   takenDownBy?: string;

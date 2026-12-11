@@ -78,6 +78,8 @@ export function PostDetailPage() {
                     targetId={selectedPost.id}
                     postId={selectedPost.id}
                     moderation={selectedPost.moderation}
+                    originalContent={selectedPost.content}
+                    originalImages={selectedPost.images}
                     onAppeal={submitModerationAppeal}
                   />
                 ) : (

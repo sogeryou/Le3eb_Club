@@ -92,9 +92,9 @@ describe.sequential('content moderation takedown, appeals, and private report at
 
   it('enforces admin RBAC on all moderation takedown, restore, appeal, and report attachment endpoints', async () => {
     const adminRoutes: Array<[string, string, object?]> = [
-      ['POST', '/api/admin/moderation/posts/missing/takedown', { reason: 'Spam' }],
+      ['POST', '/api/admin/moderation/posts/missing/takedown', { reasonCode: 'SPAM' }],
       ['POST', '/api/admin/moderation/posts/missing/restore', {}],
-      ['POST', '/api/admin/moderation/posts/missing/comments/c1/takedown', { reason: 'Spam' }],
+      ['POST', '/api/admin/moderation/posts/missing/comments/c1/takedown', { reasonCode: 'SPAM' }],
       ['POST', '/api/admin/moderation/posts/missing/comments/c1/restore', {}],
       ['GET', '/api/admin/moderation/appeals'],
       ['POST', '/api/admin/moderation/appeals/missing/decision', { decision: 'REJECT' }],
@@ -218,49 +218,59 @@ describe.sequential('content moderation takedown, appeals, and private report at
       action: 'TAKEDOWN',
     })).status).toBe(400);
 
-    // Resolve with TAKEDOWN
+    // Resolve with TAKEDOWN using enumerated reasonCode + optional supportNote
     const resolveRes = await api(`/api/admin/operations/reports/${report.id}/resolve`, contentAdminToken, 'POST', {
       status: 'RESOLVED',
       action: 'TAKEDOWN',
-      reason: 'Violates community policy section 3',
+      reasonCode: 'NSFW',
+      supportNote: 'Pending verification of match clip.',
       note: 'Removed after review',
     });
     expect(resolveRes.status).toBe(200);
 
+    // Rejects unknown reasonCode on direct takedown
+    expect((await api(`/api/admin/moderation/posts/${postToReject.id}/takedown`, contentAdminToken, 'POST', {
+      reasonCode: 'NOT_A_CODE',
+    })).status).toBe(400);
+
     // Direct takedown on Post 2
     const directRes = await api(`/api/admin/moderation/posts/${postToReject.id}/takedown`, contentAdminToken, 'POST', {
-      reason: 'Repeated spam promotion',
+      reasonCode: 'SPAM',
+      supportNote: 'External promo links are not allowed.',
     });
     expect(directRes.status).toBe(200);
 
-    // Other user CANNOT see taken-down posts in feed, detail, or image endpoints
+    // Other user and unauthenticated callers CANNOT see taken-down posts in feed, detail, or image endpoints
     const otherFeed = await (await api('/api/community/posts', reporterToken)).json() as Array<{ id: string }>;
     expect(otherFeed.some(p => p.id === postToRestore.id)).toBe(false);
     expect(otherFeed.some(p => p.id === postToReject.id)).toBe(false);
     expect((await api(`/api/community/posts/${postToRestore.id}`, reporterToken)).status).toBe(404);
+    expect((await api(`/api/community/posts/${postToRestore.id}`)).status).toBe(401);
     expect((await api(postToRestore.images[0], reporterToken)).status).toBe(404);
+    expect((await api(postToRestore.images[0])).status).toBe(401);
     expect((await api(`/api/community/posts/${postToRestore.id}/like`, reporterToken, 'PUT', { liked: true })).status).toBe(404);
     expect((await api(`/api/community/posts/${postToRestore.id}/comments`, reporterToken, 'POST', {
       clientId: randomUUID(),
       content: 'Should fail',
     })).status).toBe(404);
 
-    // Author SEES taken-down posts with moderation notice, redacted body/images, and cannot interact while taken down
+    // Author SEES taken-down posts with enumerated reasonCode, supportNote, AND muted original content/thumbnails, while interactions remain blocked
     const authorFeed = await (await api('/api/community/posts', authorToken)).json() as Array<{
       id: string;
       content: string;
       images: string[];
-      moderation?: { status: string; reason?: string; appeal?: { status: string } };
+      moderation?: { status: string; reasonCode?: string; supportNote?: string; appeal?: { status: string } };
     }>;
     const authorPost1 = authorFeed.find(p => p.id === postToRestore.id);
     expect(authorPost1).toBeTruthy();
-    expect(authorPost1?.content).toBe('');
-    expect(authorPost1?.images).toEqual([]);
+    expect(authorPost1?.content).toBe('Post slated for takedown and restore');
+    expect(authorPost1?.images).toEqual([`/api/community/posts/${postToRestore.id}/images/0`]);
     expect(authorPost1?.moderation).toMatchObject({
       status: 'TAKEN_DOWN',
-      reason: 'Violates community policy section 3',
+      reasonCode: 'NSFW',
+      supportNote: 'Pending verification of match clip.',
     });
-    expect((await api(postToRestore.images[0], authorToken)).status).toBe(404);
+    expect((await api(postToRestore.images[0], authorToken)).status).toBe(200);
     expect((await api(`/api/community/posts/${postToRestore.id}/like`, authorToken, 'PUT', { liked: true })).status).toBe(403);
 
     // Non-author CANNOT appeal
@@ -380,7 +390,8 @@ describe.sequential('content moderation takedown, appeals, and private report at
 
     // Takedown the comment
     const tdRes = await api(`/api/admin/moderation/posts/${post.id}/comments/${commentId}/takedown`, contentAdminToken, 'POST', {
-      reason: 'Abusive comment',
+      reasonCode: 'HARASSMENT',
+      supportNote: 'Keep language respectful.',
     });
     expect(tdRes.status).toBe(200);
 
@@ -392,11 +403,15 @@ describe.sequential('content moderation takedown, appeals, and private report at
     expect(tombstone.moderation).toBeUndefined();
     expect(tombstone.replies).toHaveLength(1);
 
-    // Comment author sees moderation takedown state and submits an appeal
+    // Comment author sees moderation takedown state + muted original comment text and submits an appeal
     const authorPost = await (await api(`/api/community/posts/${post.id}`, authorToken)).json();
     const authorComment = authorPost.commentsList.find((c: { id: string }) => c.id === commentId);
-    expect(authorComment.content).toBe('');
-    expect(authorComment.moderation).toMatchObject({ status: 'TAKEN_DOWN', reason: 'Abusive comment' });
+    expect(authorComment.content).toBe('Author comment to moderate');
+    expect(authorComment.moderation).toMatchObject({
+      status: 'TAKEN_DOWN',
+      reasonCode: 'HARASSMENT',
+      supportNote: 'Keep language respectful.',
+    });
 
     const commentAppealRes = await api('/api/community/appeals', authorToken, 'POST', {
       targetType: 'COMMUNITY_COMMENT',
@@ -435,14 +450,16 @@ describe.sequential('content moderation takedown, appeals, and private report at
 
     // Takedown does not clear accountDeletedAt
     const td = await api(`/api/admin/moderation/posts/${post.id}/takedown`, contentAdminToken, 'POST', {
-      reason: 'Legal compliance removal',
+      reasonCode: 'OTHER',
+      supportNote: 'Legal compliance removal',
     });
     expect(td.status).toBe(200);
     expect((await td.json()).accountDeleted).toBe(true);
     expect(fx.app.state().communityPosts.find((p: { id: string }) => p.id === post.id).accountDeletedAt).toBeTruthy();
 
-    // Hidden from other users while taken down
+    // Hidden from other users while taken down, and account-deleted image stays 404 even for author
     expect((await api(`/api/community/posts/${post.id}`, reporterToken)).status).toBe(404);
+    expect((await api(post.images[0], authorToken)).status).toBe(404);
 
     // Appeal is blocked on accountDeletedAt content
     expect((await api('/api/community/appeals', authorToken, 'POST', {

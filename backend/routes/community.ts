@@ -86,10 +86,11 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
   };
   const describeComment = (row: StoredCommunityComment, viewer: string, visibleIds: Set<string>): PostComment => {
     const takenDown = isContentTakenDown(row);
+    const canSeeOriginal = !row.accountDeletedAt && (!takenDown || viewer === row.userId);
     const moderation = buildAuthorModerationView(row, 'COMMUNITY_COMMENT', viewer, ctx.moderationAppeals);
     return {
       ...author(row.userId, row.accountDeletedAt), id: row.id,
-      content: row.accountDeletedAt || takenDown ? '' : row.content,
+      content: canSeeOriginal ? row.content : '',
       ...(row.accountDeletedAt ? { accountDeleted: true } : {}),
       ...(moderation ? { moderation } : {}),
       timestamp: row.timestamp,
@@ -100,6 +101,7 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
 
   function describe(row: StoredCommunityPost, viewer: string, detail = false): Post {
     const postTakenDown = isContentTakenDown(row);
+    const canSeeOriginal = !row.accountDeletedAt && (!postTakenDown || viewer === row.userId);
     const comments = postTakenDown
       ? []
       : row.comments.filter(comment => isContentVisibleToViewer(comment, viewer) && visibleOwner(viewer, comment.userId, comment.accountDeletedAt));
@@ -118,14 +120,14 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
     const moderation = buildAuthorModerationView(row, 'COMMUNITY_POST', viewer, ctx.moderationAppeals);
     return {
       ...author(row.userId, row.accountDeletedAt), id: row.id,
-      content: row.accountDeletedAt || postTakenDown ? '' : row.content,
+      content: canSeeOriginal ? row.content : '',
       ...(row.accountDeletedAt ? { accountDeleted: true } : {}),
       ...(moderation ? { moderation } : {}),
       timestamp: row.timestamp,
       editedAt: row.editedAt,
       gameId: row.gameId ?? undefined,
       gameName: GAME_CATALOG.find(game => game.id === row.gameId)?.name,
-      images: row.accountDeletedAt || postTakenDown ? [] : row.imageMimes.map((_, index) => `${path}/${row.id}/images/${index}`),
+      images: canSeeOriginal ? row.imageMimes.map((_, index) => `${path}/${row.id}/images/${index}`) : [],
       likes: row.likedBy.filter(id => ctx.social.visible(viewer, id)).length, isLiked: row.likedBy.includes(viewer), comments: comments.length,
       ...(detail ? { commentsList: [
         ...comments.filter(comment => !comment.threadId || !parentIds.has(comment.threadId)).map(comment => ({
@@ -170,10 +172,11 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
   });
 
   app.get(path + '/:id/images/:index', authMiddleware, (req, res, next) => {
-    const post = visiblePost(req.params.id, userId(req), req);
+    const viewer = userId(req);
+    const post = visiblePost(req.params.id, viewer, req);
     const index = Number(req.params.index);
     const mime = /^(0|[1-9]\d*)$/.test(req.params.index) ? post?.imageMimes[index] : undefined;
-    if (!post || !mime || isContentTakenDown(post) || post.accountDeletedAt) {
+    if (!post || !mime || post.accountDeletedAt || (isContentTakenDown(post) && post.userId !== viewer)) {
       return sendError(res, 404, 'COMMUNITY_IMAGE_NOT_FOUND', 'Image not found');
     }
     res.set('Cache-Control', 'private, no-store').set('X-Content-Type-Options', 'nosniff').type(mime)

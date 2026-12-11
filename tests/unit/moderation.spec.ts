@@ -3,6 +3,7 @@ import {
   applyContentRestore,
   applyContentTakedown,
   buildAuthorModerationView,
+  deriveTakedownReasonCode,
   isContentTakenDown,
   isContentVisibleToViewer,
   serializeModerationReport,
@@ -48,9 +49,9 @@ describe('content moderation state transitions and PR #46 compatibility', () => 
     ...overrides,
   });
 
-  it('hides taken-down content from other viewers while keeping it visible to the author', () => {
+  it('hides taken-down content from other viewers while keeping reasonCode and optional supportNote visible to the author', () => {
     const post = makePost();
-    applyContentTakedown(post, { reason: 'Spam links', adminId: 'admin_1', now: 2000, reportId: 'rep_1' });
+    applyContentTakedown(post, { reasonCode: 'SPAM', supportNote: 'Repeated links', adminId: 'admin_1', now: 2000, reportId: 'rep_1' });
 
     expect(isContentTakenDown(post)).toBe(true);
     expect(isContentVisibleToViewer(post, 'other_user')).toBe(false);
@@ -59,14 +60,22 @@ describe('content moderation state transitions and PR #46 compatibility', () => 
     expect(buildAuthorModerationView(post, 'COMMUNITY_POST', 'other_user', [])).toBeUndefined();
     expect(buildAuthorModerationView(post, 'COMMUNITY_POST', 'author_1', [])).toEqual({
       status: 'TAKEN_DOWN',
-      reason: 'Spam links',
+      reasonCode: 'SPAM',
+      supportNote: 'Repeated links',
       takenDownAt: 2000,
     });
+
+    expect(deriveTakedownReasonCode('SPAM: ads')).toBe('SPAM');
+    expect(deriveTakedownReasonCode('INAPPROPRIATE: bad')).toBe('NSFW');
+    expect(deriveTakedownReasonCode('HARASSMENT: abuse')).toBe('HARASSMENT');
+    expect(deriveTakedownReasonCode('FRAUD: scam')).toBe('SCAM');
+    expect(deriveTakedownReasonCode('COPYRIGHT: dmca')).toBe('COPYRIGHT');
+    expect(deriveTakedownReasonCode('UNKNOWN')).toBe('OTHER');
   });
 
   it('surfaces appeal status and restored status only to the content author', () => {
     const post = makePost();
-    applyContentTakedown(post, { reason: 'Harassment', adminId: 'admin_1', now: 2000 });
+    applyContentTakedown(post, { reasonCode: 'HARASSMENT', adminId: 'admin_1', now: 2000 });
     const appeal: ModerationAppeal = {
       id: 'apl_1',
       targetType: 'COMMUNITY_POST',
@@ -109,7 +118,7 @@ describe('content moderation state transitions and PR #46 compatibility', () => 
 
   it('keeps moderation fields strictly orthogonal to PR #46 accountDeletedAt and deletedAt', () => {
     const post = makePost({ accountDeletedAt: 1500 });
-    applyContentTakedown(post, { reason: 'Policy violation', adminId: 'admin_1', now: 2000 });
+    applyContentTakedown(post, { reasonCode: 'OTHER', supportNote: 'Compliance removal', adminId: 'admin_1', now: 2000 });
     expect(post.accountDeletedAt).toBe(1500);
     expect(post.deletedAt).toBeUndefined();
     expect(buildAuthorModerationView(post, 'COMMUNITY_POST', 'author_1', [])).toBeUndefined();

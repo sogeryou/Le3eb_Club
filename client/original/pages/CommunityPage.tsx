@@ -144,6 +144,8 @@ export function CommunityPage() {
                           targetId={post.id}
                           postId={post.id}
                           moderation={post.moderation}
+                          originalContent={post.content}
+                          originalImages={post.images}
                           onAppeal={submitModerationAppeal}
                         />
                       ) : (

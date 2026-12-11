@@ -6,6 +6,16 @@ export const MODERATION_REASON_MAX_LENGTH = 500;
 export const reportAttachmentMimes = ['image/jpeg', 'image/png', 'image/webp'] as const;
 export type ReportAttachmentMime = typeof reportAttachmentMimes[number];
 
+export const moderationTakedownReasonCodes = [
+  'SPAM',
+  'NSFW',
+  'HARASSMENT',
+  'SCAM',
+  'COPYRIGHT',
+  'OTHER',
+] as const;
+export type ModerationTakedownReasonCode = typeof moderationTakedownReasonCodes[number];
+
 export interface ReportAttachmentInput {
   key: string;
   name?: string;
@@ -32,7 +42,8 @@ export interface ContentModerationAppealView {
 
 export interface ContentModerationView {
   status: 'TAKEN_DOWN' | 'RESTORED';
-  reason?: string;
+  reasonCode?: ModerationTakedownReasonCode;
+  supportNote?: string;
   takenDownAt?: number;
   restoredAt?: number;
   appeal?: ContentModerationAppealView;

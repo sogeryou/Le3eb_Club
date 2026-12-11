@@ -4,6 +4,7 @@ import { z } from 'zod';
 import {
   REPORT_MAX_ATTACHMENTS,
   type ContentModerationView,
+  type ModerationTakedownReasonCode,
   type ModerationTargetType,
   type ReportAttachmentView,
 } from '../../shared/moderation.js';
@@ -58,6 +59,16 @@ export function findLatestAppealForTarget(
   return matching[0];
 }
 
+export function deriveTakedownReasonCode(reportReason?: string): ModerationTakedownReasonCode {
+  const prefix = (reportReason ?? '').split(':')[0].trim().toUpperCase();
+  if (prefix === 'SPAM' || prefix === 'ADVERTISING') return 'SPAM';
+  if (prefix === 'INAPPROPRIATE' || prefix === 'PORNOGRAPHY' || prefix === 'NSFW') return 'NSFW';
+  if (prefix === 'HARASSMENT' || prefix === 'FLAMEBAITING') return 'HARASSMENT';
+  if (prefix === 'FRAUD' || prefix === 'SCAM' || prefix === 'OFFLINE_TRANSACTION') return 'SCAM';
+  if (prefix === 'COPYRIGHT') return 'COPYRIGHT';
+  return 'OTHER';
+}
+
 /**
  * Returns author-only moderation state. Never returned to other viewers, and
  * strictly orthogonal to PR #46 accountDeletedAt (deleted-account tombstones
@@ -92,9 +103,11 @@ export function buildAuthorModerationView(
     : undefined;
 
   if (mod.status === 'TAKEN_DOWN') {
+    const supportNote = (mod.supportNote ?? mod.reason)?.trim();
     return {
       status: 'TAKEN_DOWN',
-      ...(mod.reason ? { reason: mod.reason } : {}),
+      reasonCode: mod.reasonCode ?? 'OTHER',
+      ...(supportNote ? { supportNote } : {}),
       ...(mod.takenDownAt !== undefined ? { takenDownAt: mod.takenDownAt } : {}),
       ...(appealView ? { appeal: appealView } : {}),
     };
@@ -116,11 +129,13 @@ export function buildAuthorModerationView(
  */
 export function applyContentTakedown<T extends { moderation?: StoredContentModeration }>(
   target: T,
-  input: { reason: string; adminId: string; now: number; reportId?: string },
+  input: { reasonCode: ModerationTakedownReasonCode; supportNote?: string; adminId: string; now: number; reportId?: string },
 ): StoredContentModeration {
+  const cleanNote = input.supportNote?.trim();
   const next: StoredContentModeration = {
     status: 'TAKEN_DOWN',
-    reason: input.reason,
+    reasonCode: input.reasonCode,
+    ...(cleanNote ? { supportNote: cleanNote } : {}),
     takenDownAt: input.now,
     takenDownBy: input.adminId,
     ...(input.reportId ? { reportId: input.reportId } : {}),

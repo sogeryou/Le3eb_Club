@@ -2,7 +2,7 @@ import type express from 'express';
 import { z } from 'zod';
 import { profileCountries } from '../../shared/personalProfile.js';
 import { isValidNickname, normalizeNickname } from '../../shared/registration.js';
-import { MODERATION_REASON_MAX_LENGTH } from '../../shared/moderation.js';
+import { MODERATION_REASON_MAX_LENGTH, moderationTakedownReasonCodes } from '../../shared/moderation.js';
 import type { SendError } from '../app/context.js';
 
 // Request bodies for admin write routes. Each route keeps its own error code
@@ -52,10 +52,12 @@ export const adminBodies = {
     status: z.enum(['RESOLVED', 'DISMISSED']),
     note: note.optional(),
     action: z.enum(['NONE', 'TAKEDOWN', 'RESTORE']).optional(),
-    reason: z.string().trim().min(1).max(MODERATION_REASON_MAX_LENGTH).optional(),
+    reasonCode: z.enum(moderationTakedownReasonCodes).optional(),
+    supportNote: z.string().trim().max(MODERATION_REASON_MAX_LENGTH).optional(),
   }),
   contentTakedown: z.object({
-    reason: z.string().trim().min(1).max(MODERATION_REASON_MAX_LENGTH),
+    reasonCode: z.enum(moderationTakedownReasonCodes),
+    supportNote: z.string().trim().max(MODERATION_REASON_MAX_LENGTH).optional(),
     reportId: z.string().min(1).max(128).optional(),
   }),
   contentRestore: z.object({
