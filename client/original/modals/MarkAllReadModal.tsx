@@ -1,0 +1,88 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+import { SourceLabel } from '../SourceLabel';
+
+
+
+
+
+
+
+
+import React from 'react';
+import { CheckCheck } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+
+
+
+
+
+
+
+import { usePresentation } from '../presentationModel';
+
+export function MarkAllReadModal() {
+  const {
+    selectedLanguage,
+    unavailable,
+    isMarkReadConfirmOpen,
+    setIsMarkReadConfirmOpen,
+  } = usePresentation();
+  return (
+          <AnimatePresence>
+            {isMarkReadConfirmOpen && (
+              <div className="fixed inset-0 z-[100] flex items-center justify-center p-6">
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  onClick={() => setIsMarkReadConfirmOpen(false)}
+                  className="absolute inset-0 bg-black/80 backdrop-blur-sm"
+                />
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.9, y: 20 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.9, y: 20 }}
+                  className="w-full max-w-sm bg-[#1a0b2e] border border-white/10 rounded-[32px] p-8 space-y-6 relative z-10"
+                >
+                  <div className="flex flex-col items-center text-center space-y-4">
+                    <div className="w-16 h-16 bg-purple-500/20 rounded-full flex items-center justify-center">
+                      <CheckCheck className="w-8 h-8 text-purple-400" />
+                    </div>
+                    <div className="space-y-2">
+                      <h3 className="text-xl font-bold text-white text-center">{selectedLanguage === 'Arabic' ? 'تحديد كل الإشعارات كمقروءة؟' : 'Mark all as read?'}</h3>
+                      <p className="text-sm text-gray-400 leading-relaxed px-4 text-center">
+                        {selectedLanguage === 'Arabic' ? 'سيتم تحديد كل إشعارات هذه الفئة كمقروءة.' : 'All notifications in this category will be marked as read.'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex gap-3">
+                    <button
+                      onClick={() => unavailable()}
+                      className="flex-1 px-6 py-4 bg-purple-600 hover:bg-purple-500 text-white rounded-2xl font-black uppercase tracking-widest text-xs transition-all shadow-lg shadow-purple-900/40 active:scale-95"
+                    ><SourceLabel text="Confirm" /></button>
+                  </div>
+                </motion.div>
+              </div>
+            )}
+          </AnimatePresence>
+  );
+}
