@@ -16,16 +16,17 @@ Status: implementation and automated validation in progress; native visual accep
 Verified locally on 2026-12-11:
 
 - `pnpm validate`: passed, including 11 algorithm golden tests.
-- Latest-main unit/regression/golden run: 119 tests passed.
-- Full local integration: an initial 76-test run passed before latest-main integration; later runs on this busy machine hit existing test startup/time limits. The serial rerun passed 78 tests, skipped three unconfigured PostgreSQL tests and timed out the six-account core login test. A focused rerun of that case is recorded below after completion.
+- Latest-main unit/regression/golden run: **123 tests passed**, including the four final session-race cases.
+- Full final local integration, `vitest run tests/integration --maxWorkers=1 --minWorkers=1`: **79 passed, three skipped** across 23 files. The skips are the existing PostgreSQL tests without local DB configuration; GitHub's PostgreSQL job runs those against its isolated database and passed. Earlier overlapping local runs hit startup/time limits; the final serial run and the focused 15-case core-journey rerun both passed without weakening assertions.
 - Focused signed Apple route and real mobile API integration: six tests passed, including existing-subject conflict, original ID retention, FROZEN refresh rejection and administrator refresh compatibility. Unit JWT/account/session/locale checks also passed.
 - `pnpm lint`: passed with latest main's existing 432-warning ceiling; no added mobile lint warnings.
 - `pnpm build`: passed. Existing Vite large-chunk advisory remains.
-- `pnpm mobile:typecheck`, `pnpm mobile:lint` and `pnpm mobile:test`: passed, 10 tests and zero mobile lint warnings.
+- `pnpm mobile:typecheck`, `pnpm mobile:lint` and `pnpm mobile:test`: passed, **14 tests** and zero mobile lint warnings. Regression cases include pending sign-in vs logout, deduplicated foreground hydration, late retry vs a new login, and refresh independence across sessions.
 - Expo Doctor: 20/20 checks passed.
 - iOS and Android production Hermes bundle export: passed using the explicit inert HTTPS origin `https://api.le3eb.example`; this does not prove native runtime behavior or connectivity to a deployed API.
 - Initial default parallel E2E: 15 passed, two disposable-server startup/restart failures. The `CI=true` single-worker rerun completed with 15 passing and two retry passes reported as flaky (both welcome-auth tests, startup failures on the first attempt). No tests were disabled or assertions weakened.
 - First GitHub run [48645234125](https://github.com/sogeryou/Le3eb_Club/actions/runs/48645234125): mobile, PostgreSQL and Docker jobs passed. The web/server job failed because its filtered install omitted Expo while root tests imported pure mobile modules and Vite read their Expo-based tsconfig. The install step was corrected to include workspace dependencies; all gates remain.
+- Final commit CI and review state are available on [PR #44 checks](https://github.com/sogeryou/Le3eb_Club/pull/44/checks), including both production/staging Docker builds, PostgreSQL migration/import tests, mobile checks and the full web/server gate. Local Docker/PostgreSQL services were unavailable, so their GitHub jobs are the execution evidence.
 
 The real HTTP mobile test starts `tests/helpers/isolatedApp({ client: true })`, uses repository seed discovery data, creates a synthetic `.invalid` email account through code/profile proof, validates concurrent refresh after access revocation, and verifies logout revocation. Account tests cover same-email linking without changing user ID/business data, conflicting subjects on the same account and another account, returning subjects without repeat email/name, frozen accounts, native nonce replay and one-time browser results. JWT tests generate local RSA keys and validate claims/signatures without contacting real accounts. Native SecureStore and native RTL reload are still unverified on-device; storage/direction tests inject adapters.
 

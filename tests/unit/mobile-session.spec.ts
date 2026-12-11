@@ -53,6 +53,75 @@ it('discards corrupt storage and rejects non-JSON API responses', async () => {
   expect(value()).toBeNull();
   await expect(client.request('/api/games', { public: true })).rejects.toThrow('API_INVALID_RESPONSE');
 });
+it('does not restore the user when sign-out happens while sign-in storage is pending', async () => {
+  let release!: () => void;
+  const write = new Promise<void>(resolve => { release = resolve; });
+  const storage = { get: async () => null, set: vi.fn(async () => write), remove: vi.fn(async () => undefined) };
+  const client = new MobileClient('http://localhost:3000', storage, async () => Response.json({ ok: true }));
+  const signIn = client.accept({ ...pair, user });
+  await vi.waitFor(() => expect(storage.set).toHaveBeenCalled());
+  const signOut = client.logout();
+  release();
+  await Promise.all([signIn, signOut]);
+  expect(client.user).toBeNull();
+  expect(storage.remove).toHaveBeenCalledTimes(1);
+});
+it('deduplicates concurrent foreground hydration reads and session checks', async () => {
+  const fetcher = vi.fn(async () => Response.json(user)) as typeof fetch;
+  const { client, storage } = setup(fetcher);
+  await Promise.all([client.hydrate(), client.hydrate(), client.hydrate()]);
+  expect(storage.get).toHaveBeenCalledTimes(1);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+it('does not clear a newer login when an older retried request returns 401', async () => {
+  let release!: (response: Response) => void;
+  const pending = new Promise<Response>(resolve => { release = resolve; });
+  const retryStarted = vi.fn();
+  const fetcher = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    if (String(url).endsWith('/session')) return Response.json(user);
+    if (String(url).endsWith('/refresh')) return Response.json({ token: 'rotated-access', refreshToken: 'rotated-refresh' });
+    if (new Headers(init?.headers).get('Authorization') === 'Bearer rotated-access') { retryStarted(); return pending; }
+    return Response.json({}, { status: 401 });
+  }) as typeof fetch;
+  const { client, value } = setup(fetcher);
+  await client.hydrate();
+  const oldRequest = client.request('/api/private').catch(error => error);
+  await vi.waitFor(() => expect(retryStarted).toHaveBeenCalled());
+  await client.accept({ token: 'new-login', refreshToken: 'new-login-refresh', user: { ...user, id: 'u2' } });
+  release(Response.json({}, { status: 401 }));
+  await oldRequest;
+  expect(client.user?.id).toBe('u2');
+  expect(JSON.parse(value()!).token).toBe('new-login');
+});
+it('refreshes a new login independently of a previous session refresh still in flight', async () => {
+  let release!: (response: Response) => void;
+  const oldRefresh = new Promise<Response>(resolve => { release = resolve; });
+  const seen = vi.fn();
+  const fetcher = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    if (String(url).endsWith('/session')) return Response.json(user);
+    if (String(url).endsWith('/refresh')) {
+      const refreshToken = JSON.parse(String(init?.body)).refreshToken;
+      seen(refreshToken);
+      return refreshToken === 'refresh' ? oldRefresh : Response.json({ token: 'new-valid', refreshToken: 'new-valid-refresh' });
+    }
+    return new Headers(init?.headers).get('Authorization') === 'Bearer new-valid' ? Response.json({ ok: true }) : Response.json({}, { status: 401 });
+  }) as typeof fetch;
+  const { client } = setup(fetcher);
+  await client.hydrate();
+  const previousRequest = client.request('/api/private').catch(() => undefined);
+  await vi.waitFor(() => expect(seen).toHaveBeenCalledWith('refresh'));
+  await client.accept({ token: 'new-login', refreshToken: 'new-login-refresh', user: { ...user, id: 'u2' } });
+  const nextRequest = client.request('/api/private');
+  try {
+    await vi.waitFor(() => expect(seen).toHaveBeenCalledWith('new-login-refresh'));
+    expect(await nextRequest).toEqual({ ok: true });
+  } finally {
+    release(Response.json({ token: 'old-rotated', refreshToken: 'old-rotated-refresh' }));
+    await previousRequest;
+    await nextRequest.catch(() => undefined);
+  }
+  expect(client.user?.id).toBe('u2');
+});
 it('fails closed for release URLs and supplies simulator development defaults', () => {
   expect(resolveApiOrigin(undefined, true, 'android')).toBe('http://10.0.2.2:3000');
   expect(resolveApiOrigin(undefined, true, 'ios')).toBe('http://localhost:3000');

@@ -13,7 +13,8 @@ function pair(value: unknown): Pair | null {
 export class MobileClient {
   private credentials: Pair | null = null;
   private version = 0;
-  private refreshing: Promise<void> | null = null;
+  private refreshing: { version: number; promise: Promise<void> } | null = null;
+  private hydrating: Promise<void> | null = null;
   private writes = Promise.resolve();
   private listeners = new Set<() => void>();
   user: AuthUser | null = null;
@@ -25,12 +26,20 @@ export class MobileClient {
     this.writes = write;
     return write;
   }
-  async hydrate() {
+  hydrate() {
+    if (this.hydrating) return this.hydrating;
+    this.hydrating = this.restoreSession().finally(() => { this.hydrating = null; });
+    return this.hydrating;
+  }
+  private async restoreSession() {
     const version = this.version;
-    const raw = await this.storage.get();
-    if (version !== this.version) return;
-    try { this.credentials = raw ? pair(JSON.parse(raw)) : null; } catch { this.credentials = null; }
-    if (!this.credentials) { if (raw) await this.persist(null); return; }
+    if (!this.credentials) {
+      await this.writes;
+      const raw = await this.storage.get();
+      if (version !== this.version) return;
+      try { this.credentials = raw ? pair(JSON.parse(raw)) : null; } catch { this.credentials = null; }
+      if (!this.credentials) { if (raw) await this.persist(null); return; }
+    }
     const user = await this.request<AuthUser>('/api/auth/session');
     if (version === this.version) { this.user = user; this.emit(); }
   }
@@ -38,8 +47,13 @@ export class MobileClient {
     const next = pair(session);
     if (!next) throw new MobileApiError('AUTH_INVALID_SESSION');
     this.version++;
+    const version = this.version;
     this.credentials = next;
-    try { await this.persist(next); } catch (error) { this.credentials = null; this.user = null; this.emit(); throw error; }
+    try { await this.persist(next); } catch (error) {
+      if (version === this.version) { this.credentials = null; this.user = null; this.emit(); }
+      throw error;
+    }
+    if (version !== this.version) return;
     this.user = session.user;
     this.emit();
   }
@@ -73,11 +87,11 @@ export class MobileClient {
     return data as T;
   }
   private refresh() {
-    if (this.refreshing) return this.refreshing;
     const previous = this.credentials;
     const version = this.version;
+    if (this.refreshing?.version === version) return this.refreshing.promise;
     if (!previous) return Promise.reject(new MobileApiError('AUTH_SESSION_EXPIRED', 401));
-    this.refreshing = (async () => {
+    const promise = (async () => {
       try {
         const result = pair(await this.raw('/api/auth/refresh', { method: 'POST', body: { refreshToken: previous.refreshToken } }));
         if (version !== this.version) throw new MobileApiError('AUTH_SESSION_EXPIRED', 401);
@@ -88,8 +102,9 @@ export class MobileClient {
         if (version === this.version && error instanceof MobileApiError && [401, 403].includes(error.status)) await this.clear();
         throw error;
       }
-    })().finally(() => { this.refreshing = null; });
-    return this.refreshing;
+    })().finally(() => { if (this.refreshing?.promise === promise) this.refreshing = null; });
+    this.refreshing = { version, promise };
+    return promise;
   }
   async request<T>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal; public?: boolean; proof?: string } = {}): Promise<T> {
     const token = options.proof ?? (options.public ? undefined : this.credentials?.token);
@@ -100,7 +115,7 @@ export class MobileClient {
       if (token === this.credentials?.token) await this.refresh();
       if (version !== this.version || !this.credentials) throw new MobileApiError('AUTH_SESSION_EXPIRED', 401);
       try { return await this.raw<T>(path, options, this.credentials.token); }
-      catch (retryError) { if (retryError instanceof MobileApiError && retryError.status === 401) await this.clear(); throw retryError; }
+      catch (retryError) { if (version === this.version && retryError instanceof MobileApiError && retryError.status === 401) await this.clear(); throw retryError; }
     }
   }
 }
