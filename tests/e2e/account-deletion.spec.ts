@@ -98,6 +98,11 @@ test('redacts sender bodies and cached messages while preserving peer messages a
   const app = await isolatedApp({ client: true });
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   page.setDefaultTimeout(15000);
+  // Vite's development socket can reload the page on restart even with HMR off.
+  // Isolate only that development transport; all product HTTP APIs remain real.
+  await page.routeWebSocket(/^ws:\/\/127\.0\.0\.1:\d+\//, () => {});
+  let documentNavigations = 0;
+  page.on('framenavigated', frame => { if (frame === page.mainFrame()) documentNavigations++; });
   try {
     const login = async (email: string) => (await page.request.post(app.origin + '/api/auth/login',
       { data: { email, password: LOCAL_SEED_PASSWORD } })).json();
@@ -108,8 +113,8 @@ test('redacts sender bodies and cached messages while preserving peer messages a
     const opened = await page.request.post(app.origin + '/api/conversations', { headers: auth(buyer.token), data: { companionId: companion.id } });
     const conversation = await opened.json();
     const endpoint = app.origin + '/api/conversations/' + conversation.id + '/messages';
-    await page.request.post(endpoint, { headers: auth(peer.token), data: { content: 'Message from the remaining participant' } });
-    await page.request.post(endpoint, { headers: auth(buyer.token), data: { content: 'Private sender text must disappear' } });
+    expect((await page.request.post(endpoint, { headers: auth(peer.token), data: { content: 'Message from the remaining participant' } })).ok()).toBe(true);
+    expect((await page.request.post(endpoint, { headers: auth(buyer.token), data: { content: 'Private sender text must disappear' } })).ok()).toBe(true);
     await page.addInitScript(({ token, key }) => {
       localStorage.setItem(key, token);
       if (!localStorage.getItem('le3eb_locale')) localStorage.setItem('le3eb_locale', 'en');
@@ -119,15 +124,18 @@ test('redacts sender bodies and cached messages while preserving peer messages a
     await page.getByRole('button', { name: 'Messages', exact: true }).click();
     await page.getByRole('button').filter({ hasText: buyer.user.username }).click();
     await expect(page.getByText('Private sender text must disappear', { exact: true })).toBeVisible();
-    const fixture = app.state();
-    const service = createAccountDeletion(fixture, () => {});
-    service.request(buyer.user.id, true, Date.now() - COOLING_MS - 1000);
-    writeFileSync(path.join(app.root, 'backend/data/storage.json'), JSON.stringify(fixture));
-    await app.restart();
+    await expect(page.getByText('Message from the remaining participant', { exact: true })).toBeVisible();
+    const navigationCount = documentNavigations;
+    await app.restart({}, () => {
+      const fixture = app.state();
+      createAccountDeletion(fixture, () => {}).request(buyer.user.id, true, Date.now() - COOLING_MS - 1000);
+      writeFileSync(path.join(app.root, 'backend/data/storage.json'), JSON.stringify(fixture));
+    });
     // Polling must redact already-loaded messages, including pages outside the incremental after cursor.
     await expect(page.getByText('Private sender text must disappear', { exact: true })).toHaveCount(0, { timeout: 12000 });
     await expect(page.getByText('Message from the remaining participant', { exact: true })).toBeVisible();
     await expect(page.getByText(accountDeletionCopy('en').deletedMessage, { exact: true })).toBeVisible();
+    expect(documentNavigations).toBe(navigationCount);
     const body = await (await page.request.get(endpoint, { headers: auth(peer.token) })).json();
     expect(body.messages.map((m: { content: string }) => m.content)).toEqual(['Message from the remaining participant', '']);
     expect(JSON.stringify(app.state().conversations)).not.toContain('Private sender text must disappear');

@@ -146,8 +146,10 @@ export async function isolatedApp(options: {
     }
   };
   /** Restarts the server process on the same port, keeping its data directory; extraEnv changes its environment. */
-  const restart = async (extraEnv: NodeJS.ProcessEnv = {}) => {
+  const restart = async (extraEnv: NodeJS.ProcessEnv = {}, beforeStart?: () => void | Promise<void>) => {
     await kill();
+    // Fixture changes must happen while the disposable writer is stopped.
+    if (beforeStart) await beforeStart();
     Object.assign(env, extraEnv);
     if (!(await launch())) throw new Error('Disposable app did not restart: ' + log);
   };

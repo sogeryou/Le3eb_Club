@@ -70,9 +70,11 @@ it('executes due requests after restart, keeps ledger amounts and allows the ema
   const code = await mailCode('delete:' + session.user.id);
   expect((await call('/api/account/deletion', session.token, { code, confirmCoins: true, abandonDiamonds: true, diamondBalance: 0 })).status).toBe(202);
   const state = app.state();
-  state.users.find((u: { id: string }) => u.id === session.user.id).deletion.executeAfter = Date.now() - 1;
-  writeFileSync(path.join(app.root, 'backend/data/storage.json'), JSON.stringify(state));
-  await app.restart();
+  await app.restart({}, () => {
+    const fixture = app.state();
+    fixture.users.find((u: { id: string }) => u.id === session.user.id).deletion.executeAfter = Date.now() - 1;
+    writeFileSync(path.join(app.root, 'backend/data/storage.json'), JSON.stringify(fixture));
+  });
   const tombstone = app.state().users.find((u: { id: string }) => u.id === session.user.id);
   expect(tombstone.deletion.anonymizedAt).toBeTypeOf('number');
   expect(tombstone.email).not.toBe(email);

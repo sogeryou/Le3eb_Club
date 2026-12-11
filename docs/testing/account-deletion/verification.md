@@ -19,6 +19,8 @@ Local PG evidence: `/tmp/le3eb-account-deletion-pg-45pExI`; binaries reused read
 
 Initial unbounded parallel integration runs exceeded existing five-second timeouts in unrelated seed/core tests on a busy workstation. The serial full rerun with a 30-second test timeout passed. A first new chat browser test had an unescaped regular expression for the synthetic `[LOCAL]` name; replacing it with a literal text filter made it pass, including the full E2E run. The tests now bound locator waits and always stop their disposable server even if page cleanup fails.
 
+The first remote CI attempt exposed Vite's development WebSocket reloading the entire page when the temporary server restarted, which reset navigation to Home. Trace confirmed this was not removal of the peer message. The cache-redaction test now isolates only the development WebSocket, explicitly asserts that no document navigation occurred, checks both message bodies before execution, and writes due fixtures only while the disposable writer is stopped. Product HTTP APIs remain real. The repaired test passed locally with `CI=1`, together with the two lifecycle integration tests and lint, before rerunning the final CI SHA.
+
 ## Covered behavior
 
 - Seven-day boundary, cancellation preserving module and operational bans, irrevocable deadline, no chat mutations on cancellation.
