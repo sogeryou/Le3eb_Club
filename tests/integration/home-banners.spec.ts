@@ -24,8 +24,8 @@ afterAll(async () => { if (app) await app.stop(); });
 const adminPath = '/api/admin/home-banners';
 const publicPath = '/api/home/banners';
 const headers = (token: string) => ({ Authorization: 'Bearer ' + token });
-const read = (path: string, token?: string) => fetch(app.origin + path, { headers: token ? headers(token) : undefined });
-const settings = { title: 'Play PUBG', order: 20, target: { type: 'game', id: 'pubg' }, startsAt: null, endsAt: null };
+const read = (path: string, token?: string) => fetch(app.origin + path, { headers: token ? headers(token) : { 'Accept-Language': 'ar' } });
+const settings = { region: 'ar', title: 'Play PUBG', order: 20, target: { type: 'game', id: 'pubg' }, startsAt: null, endsAt: null };
 
 function save(metadata: object, token = admin, image: Uint8Array<ArrayBuffer> | null = new Uint8Array(png), id?: string) {
   const body = new FormData();

@@ -1,15 +1,23 @@
+import type { Region, RegionDecision, RegionStreak, RegionChangeRequest } from "../../shared/regions.js";
+import type {
+  ModerationAppealStatus,
+  ModerationTakedownReasonCode,
+  ModerationTargetType,
+  ReportAttachmentMime,
+} from '../../shared/moderation.js';
 import type { RelationshipEdge, StoredSocialNotification } from './social.js';
 import type { AdminBanner, bannerImageTypes } from '../../shared/homeBanners.js';
 import type { DisputeAttachmentMime } from '../../shared/disputeAttachments.js';
 import type { Playlink, RechargeOrder, Wallet, WalletTransaction } from '../../shared/types.js';
 import type { DirectMessage } from '../../shared/directMessages.js';
 import type { MoneyPolicySnapshot } from '../../shared/money.js';
-import type { CouponGrant, CouponTemplate, DeviceBan, ExposureLog, SupportTicket } from '../routes/ops.js';
+import type { CouponGrant, CouponTemplate, DeviceBan, ExposureLog, StoredSystemNotification, SupportTicket } from '../routes/ops.js';
 
 export type UserRole = 'USER' | 'PLAYER' | 'ADMIN';
 export type AccountStatus = 'ACTIVE' | 'FROZEN' | 'RISK_HOLD';
 export type BanModuleKey = 'ORDER' | 'ACCEPT_ORDER' | 'RECHARGE' | 'WITHDRAW' | 'PRIVATE_CHAT' | 'GROUP_CHAT' | 'POST';
 export type AdminPermission =
+  | "REGION_REVIEW"
   | 'BANNER_MANAGE'
   | 'COMPANION_REVIEW'
   | 'ORDER_OPERATE'
@@ -20,7 +28,7 @@ export type AdminPermission =
 export type AdminRoleTemplate = 'SUPER_ADMIN' | 'FINANCE_ADMIN' | 'RISK_ADMIN' | 'CONTENT_ADMIN';
 
 export const ROLE_TEMPLATES: Record<AdminRoleTemplate, AdminPermission[]> = {
-  SUPER_ADMIN: ['BANNER_MANAGE', 'COMPANION_REVIEW', 'ORDER_OPERATE', 'REVIEW_MODERATE', 'RISK_REVIEW', 'FINANCE_RECON', 'RECHARGE_MANUAL'],
+  SUPER_ADMIN: ["REGION_REVIEW", 'BANNER_MANAGE', 'COMPANION_REVIEW', 'ORDER_OPERATE', 'REVIEW_MODERATE', 'RISK_REVIEW', 'FINANCE_RECON', 'RECHARGE_MANUAL'],
   FINANCE_ADMIN: ['FINANCE_RECON', 'RECHARGE_MANUAL'],
   RISK_ADMIN: ['RISK_REVIEW', 'ORDER_OPERATE'],
   CONTENT_ADMIN: ['BANNER_MANAGE', 'COMPANION_REVIEW', 'REVIEW_MODERATE']
@@ -41,23 +49,66 @@ export type WithdrawalRequest = {
   orderRef?: string;
 };
 
+export type StoredReportAttachment = {
+  id: string;
+  key: string;
+  mime: ReportAttachmentMime;
+  name?: string;
+};
+
+export type StoredContentModeration = {
+  status: 'ACTIVE' | 'TAKEN_DOWN';
+  reasonCode?: ModerationTakedownReasonCode;
+  supportNote?: string;
+  reason?: string;
+  takenDownAt?: number;
+  takenDownBy?: string;
+  restoredAt?: number;
+  restoredBy?: string;
+  reportId?: string;
+  latestAppealId?: string;
+};
+
+export type ModerationAppeal = {
+  id: string;
+  targetType: ModerationTargetType;
+  targetId: string;
+  postId: string;
+  authorUserId: string;
+  reason: string;
+  status: ModerationAppealStatus;
+  createdAt: number;
+  reviewedAt?: number;
+  reviewedBy?: string;
+  reviewNote?: string;
+  takedownAt: number;
+};
+
 export type ModerationReport = {
   id: string;
   reporterUserId: string;
   targetType: 'USER' | 'ORDER' | 'COMPANION' | 'COMMUNITY_POST' | 'COMMUNITY_COMMENT';
   targetId: string;
+  targetPostId?: string;
   reason: string;
   status: 'PENDING' | 'RESOLVED' | 'DISMISSED';
   createdAt: number;
   resolutionNote?: string;
+  actionTaken?: 'NONE' | 'TAKEDOWN' | 'RESTORE';
+  resolvedBy?: string;
+  resolvedAt?: number;
+  attachments?: StoredReportAttachment[];
 };
 
 export type StoredBanner = AdminBanner & {
+  region?: Region;
   imageKey: string;
   mime: typeof bannerImageTypes[number];
 };
 
 export type StoredCommunityComment = {
+  accountDeletedAt?: number;
+  moderation?: StoredContentModeration;
   id: string;
   clientId: string;
   userId: string;
@@ -71,6 +122,8 @@ export type StoredCommunityComment = {
 };
 
 export type StoredCommunityPost = {
+  accountDeletedAt?: number;
+  moderation?: StoredContentModeration;
   id: string;
   clientId: string;
   userId: string;
@@ -85,9 +138,11 @@ export type StoredCommunityPost = {
 };
 
 export type PersistedState = {
+  regionRequests?: RegionChangeRequest[];
   communityPosts: StoredCommunityPost[];
   relationships: RelationshipEdge[];
   socialNotifications: StoredSocialNotification[];
+  systemNotifications?: StoredSystemNotification[];
   conversations: {
     id: string;
     participants: [string, string];
@@ -105,17 +160,43 @@ export type PersistedState = {
   users: Array<{
     id: string;
     username: string;
+    authVersion?: number;
+    deletionReview?: {
+      phase: 'REQUEST' | 'EXECUTION'; reason: string; expectedRevision: string; observedRevision: string;
+      createdAt: number; riskEventId: string; requestId?: string;
+    };
+    deletion?: {
+      requestId: string;
+      requestedAt: number;
+      executeAfter: number;
+      confirmedDiamonds: number;
+      assetSnapshot: { purchasedCoins: number; giftedCoins: number; diamonds: number; revision: string };
+      communityMediaIds?: string[];
+      anonymizedAt?: number;
+      retentionReviewRequired?: boolean;
+      avatarCleanupPending?: boolean;
+      forfeited?: { purchasedCoins: number; giftedCoins: number; diamonds: number };
+    };
     avatarUrl?: string;
     email: string;
     passwordHash: string;
     password?: string;
+    passwordUpdatedAt?: number;
+    tokenEpoch?: number;
     role: UserRole;
     adminRoleTemplate?: AdminRoleTemplate;
     permissions?: AdminPermission[];
     createdAt: number;
     gender?: 'M' | 'F' | 'U';
     phone?: string;
-    country?: string;
+    country?: string; // Residence; never used as declared nationality.
+    nationality?: string;
+    region?: Region;
+    regionDecision?: RegionDecision;
+    regionStreak?: RegionStreak;
+    regionReviewRequired?: boolean;
+    regionRevision?: number;
+    systemLanguage?: string;
     birthDate?: string;
     profileBio?: string;
     playlinks?: Playlink[];
@@ -130,10 +211,12 @@ export type PersistedState = {
     deviceModel?: string;
     banModules?: Partial<Record<BanModuleKey, boolean>>;
   }>;
-  sessions: Record<string, { token: string; userId: string; expiresAt: number }>;
+  sessions: Record<string, { token: string; userId: string; expiresAt: number; authVersion?: number }>;
   companions: Array<{
     id: string;
     userId: string;
+    region?: Region;
+    serviceLanguage?: string;
     gameName: string;
     intro: string;
     hourlyRate: number;
@@ -173,6 +256,8 @@ export type PersistedState = {
     completionProof?: { id: string; mime: 'image/jpeg' | 'image/png' | 'image/webp'; submittedAt: number };
     settlementDone?: boolean;
     fundingStatus?: 'HELD' | 'SPENT' | 'RELEASED';
+    /** Which coin buckets paid for the hold; a release returns coins to the same buckets. Absent = all purchased. */
+    coinSplit?: { purchased: number; gifted: number };
     acceptBy?: number;
     cancellationReason?: 'CANCELLED' | 'REJECTED' | 'ACCEPT_TIMEOUT' | 'START_TIMEOUT' | 'COMPANION_STOPPED' | 'ADMIN_CANCELLED';
     createRequestId?: string;
@@ -180,6 +265,7 @@ export type PersistedState = {
     updatedAt?: number;
   }>;
   reviews: Array<{
+    accountDeletedAt?: number;
     id: string;
     orderId: string;
     userId: string;
@@ -193,7 +279,7 @@ export type PersistedState = {
   }>;
   riskEvents: Array<{
     id: string;
-    type: 'HIGH_FREQUENCY_RECHARGE' | 'ORDER_DISPUTE' | 'NEGATIVE_BALANCE';
+    type: 'HIGH_FREQUENCY_RECHARGE' | 'ORDER_DISPUTE' | 'NEGATIVE_BALANCE' | 'ACCOUNT_DELETION_CONFLICT';
     relatedEntityId: string;
     severity: 'LOW' | 'MEDIUM' | 'HIGH';
     status: 'OPEN' | 'RESOLVED';
@@ -216,7 +302,11 @@ export type PersistedState = {
       | 'user'
       | 'withdrawal'
       | 'report'
-      | 'banner';
+      | 'banner'
+      | 'ticket'
+      | 'community_post'
+      | 'community_comment'
+      | 'appeal';
     targetId: string;
     metadata?: Record<string, unknown>;
     timestamp: number;
@@ -225,6 +315,7 @@ export type PersistedState = {
   }>;
   withdrawalRequests: WithdrawalRequest[];
   moderationReports: ModerationReport[];
+  moderationAppeals?: ModerationAppeal[];
   couponTemplates: CouponTemplate[];
   couponGrants: CouponGrant[];
   deviceBans: DeviceBan[];

@@ -9,7 +9,7 @@ function sample(schema: z.ZodTypeAny, key = ''): unknown {
   if (schema instanceof z.ZodLiteral) return schema.value;
   if (schema instanceof z.ZodUnion) return sample(schema.options[0], key);
   if (schema instanceof z.ZodString) return key === 'email' ? 'synthetic@fixture.invalid' : 'synthetic';
-  if (schema instanceof z.ZodNumber) return /At$|timestamp|lastUpdated|lastReset/i.test(key) ? 1700000000000 : /amount|balance|price|rate|fee|payout|coins|diamonds|value|minSpend/i.test(key) ? 1.234567891011 : 1;
+  if (schema instanceof z.ZodNumber) return /At$|timestamp|lastUpdated|lastReset/i.test(key) ? 1700000000000 : /amount|balance|price|rate|fee|payout|coins|diamonds|value|minSpend|debt/i.test(key) ? 1.234567891011 : 1;
   if (schema instanceof z.ZodBoolean) return true;
   if (schema instanceof z.ZodArray) return [sample(schema.element, key)];
   if (schema instanceof z.ZodTuple) return schema.items.map((s: z.ZodTypeAny) => sample(s));
@@ -20,7 +20,7 @@ function sample(schema: z.ZodTypeAny, key = ''): unknown {
 
 export function syntheticSnapshot() {
   const state = sample(snapshotSchema) as Record<string, unknown>;
-  state.schemaVersion = 12;
+  state.schemaVersion = 14;
   state.localSeedOnly = true;
   // A real conversation has two distinct participants; both belong to this snapshot.
   const users = state.users as Record<string, unknown>[];

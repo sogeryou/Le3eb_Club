@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, HeadBucketCommand, HeadObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, HeadBucketCommand, HeadObjectCommand, GetObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { loadEnv } from '../config/env.js';
 import { AVATAR_MAX_BYTES, imageMime, matchesAvatarMime } from './avatarUpload.js';
@@ -19,6 +19,8 @@ export interface IObjectStore {
   ping(): Promise<boolean>;
 }
 
+export const applicationAvatarUrl = (key: string) => '/api/uploads/avatar/' + key.split('/').map(encodeURIComponent).join('/');
+
 export class S3ObjectStore implements IObjectStore {
   private client: S3Client;
   private bucket: string;
@@ -30,6 +32,8 @@ export class S3ObjectStore implements IObjectStore {
       region: env.S3_REGION,
       endpoint: env.S3_ENDPOINT || undefined,
       forcePathStyle: env.S3_FORCE_PATH_STYLE,
+      maxAttempts: 3,
+      requestHandler: { connectionTimeout: 3000, requestTimeout: 10000 },
       credentials: env.S3_ACCESS_KEY_ID
         ? { accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY || '' }
         : undefined,
@@ -51,23 +55,66 @@ export class S3ObjectStore implements IObjectStore {
     }
   }
 
-  async verifiedAvatarUrl(key: string) {
-    const base = loadEnv().S3_PUBLIC_BASE_URL;
-    if (!base || new URL(base).protocol !== 'https:') return null;
+  async verifyPrivateImage(key: string) {
+    const env = loadEnv();
+    if (env.S3_BUCKET_VISIBILITY !== 'private' || env.S3_PUBLIC_BASE_URL) return null;
     const head = await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
     if (!head.ContentLength || head.ContentLength > AVATAR_MAX_BYTES || !matchesAvatarMime(key, head.ContentType)) return null;
     const part = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key, Range: 'bytes=0-11', IfMatch: head.ETag }));
     if (!part.Body || imageMime(await part.Body.transformToByteArray()) !== head.ContentType) return null;
-    return `${base.replace(/\/+$/, '')}/${key}`;
+    return head.ContentType;
+  }
+
+  async readPrivateImage(key: string) {
+    const env = loadEnv();
+    if (env.S3_BUCKET_VISIBILITY !== 'private' || env.S3_PUBLIC_BASE_URL) return null;
+    return this.readAvatar(key);
+  }
+
+  async verifiedAvatarUrl(key: string) {
+    const base = loadEnv().S3_PUBLIC_BASE_URL;
+    if (base && new URL(base).protocol !== 'https:') return null;
+    if (!base && loadEnv().S3_BUCKET_VISIBILITY !== 'private') return null;
+    const head = await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
+    if (!head.ContentLength || head.ContentLength > AVATAR_MAX_BYTES || !matchesAvatarMime(key, head.ContentType)) return null;
+    const part = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key, Range: 'bytes=0-11', IfMatch: head.ETag }));
+    if (!part.Body || imageMime(await part.Body.transformToByteArray()) !== head.ContentType) return null;
+    return base ? `${base.replace(/\/+$/, '')}/${key}` : applicationAvatarUrl(key);
+  }
+
+  async readAvatar(key: string) {
+    const head = await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
+    if (!head.ContentLength || head.ContentLength > AVATAR_MAX_BYTES || !matchesAvatarMime(key, head.ContentType)) return null;
+    const response = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key, IfMatch: head.ETag }));
+    if (!response.Body) return null;
+    const bytes = await response.Body.transformToByteArray();
+    if (bytes.length > AVATAR_MAX_BYTES || imageMime(bytes) !== head.ContentType) return null;
+    return { bytes: Buffer.from(bytes), mime: head.ContentType };
   }
 
   async storeRegistrationAvatar(key: string, bytes: Buffer, mime: string) {
     const base = loadEnv().S3_PUBLIC_BASE_URL;
-    if (!base || new URL(base).protocol !== 'https:') throw new Error('Avatar storage is not configured');
+    if ((base && new URL(base).protocol !== 'https:') || (!base && loadEnv().S3_BUCKET_VISIBILITY !== 'private')) throw new Error('Avatar storage is not configured');
     await this.client.send(new PutObjectCommand({
       Bucket: this.bucket, Key: key, ContentType: mime, Body: bytes, IfNoneMatch: '*',
     }));
-    return `${base.replace(/\/+$/, '')}/${key}`;
+    return base ? `${base.replace(/\/+$/, '')}/${key}` : applicationAvatarUrl(key);
+  }
+
+  async deleteAccountAvatars(userId: string) {
+    if (!/^[a-zA-Z0-9_-]+$/.test(userId)) throw Error('Invalid avatar owner');
+    const prefix = `uploads/${userId}/avatars/`;
+    // A stale listing or a huge prefix must not monopolize this retry worker.
+    for (let batch = 0; batch < 10; batch++) {
+      const listed = await this.client.send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, MaxKeys: 1000 }),
+        { abortSignal: AbortSignal.timeout(10_000) });
+      const keys = (listed.Contents ?? []).flatMap(object => object.Key?.startsWith(prefix) ? [{ Key: object.Key }] : []);
+      if (!keys.length) return;
+      const result = await this.client.send(new DeleteObjectsCommand({ Bucket: this.bucket, Delete: { Objects: keys } }),
+        { abortSignal: AbortSignal.timeout(10_000) });
+      if (result.Errors?.length) throw Error('Avatar cleanup incomplete');
+    }
+    throw Error('Avatar cleanup requires another batch');
   }
 }
 

@@ -3,15 +3,19 @@ import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'rea
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import * as Apple from 'expo-apple-authentication';
+import { getLocales } from 'expo-localization';
 import { Host, Switch } from '@expo/ui';
 import { Action, Copy, Header, Row, styles, colors } from '../components/ui';
 import { useApp } from '../providers/app-provider';
 import { api } from '../lib/runtime';
 import { providerLogin } from '../lib/auth';
 import { openWebPath } from '../lib/web-links';
-import { loginDestination } from '../lib/login-result';
+import { formatDate } from '../lib/locale';
+import { deletionDeadline, loginDestination } from '../lib/login-result';
+import { buildMobileRegionSignals } from '../lib/region-signals';
 import type { AuthSession, WelcomeResult } from '../../../shared/contracts';
 import type { MobileMessageKey } from '../../../shared/mobileMessages';
+import { RegistrationCountrySchema } from '../../../shared/regions';
 import { isAdultBirthDate, isValidNickname } from '../../../shared/registration';
 
 function errorKey(error: unknown): MobileMessageKey {
@@ -20,7 +24,7 @@ function errorKey(error: unknown): MobileMessageKey {
   if (/MOBILE_WEB_UNAVAILABLE/.test(code)) return 'mobile.webUnavailable';
   if (/EMAIL_CODE_INVALID/.test(code)) return 'mobile.codeInvalid';
   if (/PROOF_EXPIRED|SESSION_EXPIRED/.test(code)) return 'mobile.expired';
-  if (/ACCOUNT_UNAVAILABLE/.test(code)) return 'mobile.accountBlocked';
+  if (/ACCOUNT_UNAVAILABLE|DEVICE_BANNED/.test(code)) return 'mobile.accountBlocked';
   if (/PROFILE|AVATAR_REQUIRED/.test(code)) return 'mobile.profileInvalid';
   if (/ALREADY_LINKED|ACCOUNT_CHANGED/.test(code)) return 'mobile.conflict';
   if (/COOLDOWN|RATE_LIMIT/.test(code)) return 'mobile.cooldown';
@@ -28,11 +32,12 @@ function errorKey(error: unknown): MobileMessageKey {
   return 'mobile.error';
 }
 export default function Login() {
-  const { t, rtl } = useApp();
+  const { locale, t, rtl } = useApp();
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [pending, setPending] = useState<Extract<WelcomeResult, { ticket: string }>>();
   const [deletion, setDeletion] = useState(false);
+  const [deletionExecuteAfter, setDeletionExecuteAfter] = useState<number>();
   const [sent, setSent] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -47,19 +52,32 @@ export default function Login() {
   useEffect(() => { if (!cooldown) return; const timer = setTimeout(() => setCooldown(value => value - 1), 1000); return () => clearTimeout(timer); }, [cooldown]);
   const run = async (action: () => Promise<void>) => { if (busy) return; setBusy(true); setError(undefined); try { await action(); } catch (failure) { setError(errorKey(failure)); } finally { setBusy(false); } };
   const accept = async (result: WelcomeResult) => {
-    if (loginDestination(result) === 'web') { setPending(undefined); setCode(''); setSent(false); setDeletion(true); return; }
+    const destination = loginDestination(result);
+    if (destination === 'web') {
+      setPending(undefined); setCode(''); setSent(false); setError(undefined);
+      setDeletion(true); setDeletionExecuteAfter(deletionDeadline(result));
+      return;
+    }
+    if (destination === 'blocked') {
+      setPending(undefined); setCode(''); setSent(false); setDeletion(false); setDeletionExecuteAfter(undefined);
+      setError('mobile.accountBlocked');
+      return;
+    }
     if (result.kind === 'session') { await api.accept(result.session); router.replace('/'); return; }
-    if (result.kind === 'deletion') return;
+    if (result.kind === 'deletion' || result.kind === 'deletion-request') return;
     setPending(result); setEmail(result.email); setCode('');
     if (result.kind !== 'profile') setSent(false);
   };
+  const regionSignals = () => buildMobileRegionSignals(Platform.OS, getLocales()[0]?.languageTag);
   const field = (value: string, setter: (value: string) => void, key: MobileMessageKey, numeric = false) => <View style={{ gap: 7 }}><Copy style={styles.muted}>{t(key)}</Copy><TextInput testID={key} accessibilityLabel={t(key)} placeholder={t(key)} placeholderTextColor={colors.muted} value={value} onChangeText={setter} autoCapitalize="none" autoCorrect={false} keyboardType={numeric ? 'number-pad' : 'default'} style={[styles.input, { textAlign: rtl ? 'right' : 'left', writingDirection: rtl ? 'rtl' : 'ltr' }]} /></View>;
   const profile = pending?.kind === 'profile';
   return <SafeAreaView edges={['top', 'bottom']} style={styles.page}><Header back /><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}><ScrollView testID="login-screen" contentContainerStyle={[styles.content, { gap: 18 }]} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
     <View style={{ paddingVertical: 20, gap: 12 }}><Copy style={{ color: colors.accent, fontSize: 12, letterSpacing: 2 }}>LE3EB CLUB</Copy><Copy style={styles.title}>{t(profile ? 'mobile.profileTitle' : 'auth.modalLogin')}</Copy><Copy style={styles.muted}>{t(profile ? 'mobile.profileHint' : 'auth.modalContinueHint')}</Copy></View>
-    {deletion ? <View testID="login-deletion" style={{ gap: 18 }}><Copy accessibilityRole="alert">{t('mobile.deletion')}</Copy>
+    {deletion ? <View testID="login-deletion" style={{ gap: 18 }}>
+      <Copy accessibilityRole="alert">{t('mobile.deletion')}</Copy>
+      {deletionExecuteAfter !== undefined && <Copy style={styles.muted}>{t('mobile.deletionDeadline')}: {formatDate(locale, deletionExecuteAfter)}</Copy>}
       <Action testID="login-web-cancel" label={t('mobile.openWeb')} onPress={() => { void run(() => openWebPath('/')); }} />
-      <Action label={t('mobile.cancel')} secondary onPress={() => { setDeletion(false); setError(undefined); }} />
+      <Action label={t('mobile.cancel')} secondary onPress={() => { setDeletion(false); setDeletionExecuteAfter(undefined); setError(undefined); }} />
     </View> : profile ? <>
       {field(username, setUsername, 'auth.usernamePlaceholder')}
       {field(country, value => setCountry(value.toUpperCase()), 'mobile.country')}
@@ -68,8 +86,8 @@ export default function Login() {
       <Copy>{t('mobile.genderConfirm')}</Copy><Host style={{ height: 45 }}><Switch value={confirmed} onValueChange={setConfirmed} /></Host>
       <Copy style={styles.muted}>{t('mobile.avatarDefault')}</Copy>
       <Action label={t('auth.createAccount')} disabled={busy} onPress={() => { void run(async () => {
-        if (!isValidNickname(username) || !/^[A-Z]{2}$/.test(country) || !isAdultBirthDate(birthDate) || !gender || !confirmed) { setError('mobile.profileInvalid'); return; }
-        const session = await api.request<AuthSession>('/api/auth/welcome/complete', { method: 'POST', public: true, proof: pending.ticket, body: { username, country, birthDate, gender, genderConfirmed: true, useDefaultAvatar: true } });
+        if (!isValidNickname(username) || !RegistrationCountrySchema.safeParse(country).success || !isAdultBirthDate(birthDate) || !gender || !confirmed) { setError('mobile.profileInvalid'); return; }
+        const session = await api.request<AuthSession>('/api/auth/welcome/complete', { method: 'POST', public: true, proof: pending.ticket, body: { username, country, birthDate, gender, genderConfirmed: true, useDefaultAvatar: true, regionSignals: regionSignals() } });
         await api.accept(session); router.replace('/');
       }); }} />
     </> : <>
@@ -84,7 +102,7 @@ export default function Login() {
       {sent && <Copy style={{ color: colors.accent }}>{t('auth.codeSent')}</Copy>}
       {field(code, setCode, 'auth.emailCodePlaceholder', true)}
       <Action testID="login-verify" label={t('mobile.verify')} disabled={busy || !/^\d{6}$/.test(code)} onPress={() => { void run(async () => {
-        const result = await api.request<WelcomeResult>('/api/auth/welcome/email', { method: 'POST', public: true, body: { email: email.trim(), code,
+        const result = await api.request<WelcomeResult>('/api/auth/welcome/email', { method: 'POST', public: true, body: { email: email.trim(), code, regionSignals: regionSignals(),
           ...(pending?.kind === 'confirm-google' ? { googleTicket: pending.ticket } : pending?.kind === 'confirm-apple' ? { appleTicket: pending.ticket } : {}) } });
         await accept(result);
       }); }} />

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ThumbsUp } from 'lucide-react';
 import type { Post } from '@shared/types';
-import { communityCopy, type CommunityLanguage } from './communityCopy';
+import { useCommunityCopy, type CommunityLanguage } from './communityCopy';
 
 export function CommunityLike({ item, label, language, onChange }: {
   item: Pick<Post, 'likes' | 'isLiked'>;
@@ -9,7 +9,7 @@ export function CommunityLike({ item, label, language, onChange }: {
   language: CommunityLanguage;
   onChange: (liked: boolean) => Promise<void>;
 }) {
-  const copy = communityCopy[language];
+  const copy = useCommunityCopy(language);
   const [pending, setPending] = useState<boolean | null>(null);
   const [error, setError] = useState(false);
   const liked = pending ?? Boolean(item.isLiked);

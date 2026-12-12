@@ -2,6 +2,7 @@
 export const mobileMessages = {
   en: {
     'mobile.deletion': 'Your account is in the deletion cooling-off period. Sign in on the website to cancel deletion; profile registration is unavailable.',
+    'mobile.deletionDeadline': 'Scheduled deletion date',
     'mobile.openWeb': 'Open website to cancel deletion', 'mobile.privacy': 'Privacy policy', 'mobile.terms': 'Terms of service',
     'mobile.webUnavailable': 'The website is not configured yet. Please contact support.',
     'mobile.home': 'Home', 'mobile.explore': 'Explore', 'mobile.messages': 'Messages', 'mobile.me': 'Me',
@@ -21,7 +22,7 @@ export const mobileMessages = {
     'mobile.cancel': 'Cancel', 'mobile.logout': 'Sign out', 'mobile.login': 'Sign in', 'mobile.soon': 'Coming in a future phase',
     'mobile.messagesBody': 'Your conversations will appear here.', 'mobile.meBody': 'Sign in to keep your profile with you.',
     'mobile.profileTitle': 'Make it yours', 'mobile.profileHint': 'Complete your profile to create your account. You must be 18 or older.',
-    'auth.usernamePlaceholder': 'Nickname', 'mobile.country': 'Country code (e.g. SA)', 'mobile.birthDate': 'Birth date (YYYY-MM-DD)',
+    'auth.usernamePlaceholder': 'Nickname', 'mobile.country': 'Country code (e.g. SA, TR, or ZZ)', 'mobile.birthDate': 'Birth date (YYYY-MM-DD)',
     'mobile.male': 'Male', 'mobile.female': 'Female', 'mobile.genderConfirm': 'I confirm my gender selection. It cannot be changed later.',
     'mobile.avatarDefault': 'Use the default profile avatar', 'auth.createAccount': 'Create account',
     'mobile.link': 'Confirm your email to securely link this sign-in to your existing account.',
@@ -33,6 +34,7 @@ export const mobileMessages = {
   },
   ar: {
     'mobile.deletion': 'حسابك في فترة التراجع عن الحذف. سجّل الدخول إلى الموقع لإلغاء الحذف؛ لا يمكن إكمال ملف جديد.',
+    'mobile.deletionDeadline': 'تاريخ الحذف المجدول',
     'mobile.openWeb': 'فتح الموقع لإلغاء الحذف', 'mobile.privacy': 'سياسة الخصوصية', 'mobile.terms': 'شروط الخدمة',
     'mobile.webUnavailable': 'لم يتم إعداد الموقع بعد. يرجى التواصل مع الدعم.',
     'mobile.home': 'الرئيسية', 'mobile.explore': 'استكشف', 'mobile.messages': 'الرسائل', 'mobile.me': 'حسابي',
@@ -52,7 +54,7 @@ export const mobileMessages = {
     'mobile.cancel': 'إلغاء', 'mobile.logout': 'تسجيل الخروج', 'mobile.login': 'تسجيل الدخول', 'mobile.soon': 'قادم في مرحلة لاحقة',
     'mobile.messagesBody': 'ستظهر محادثاتك هنا.', 'mobile.meBody': 'سجّل دخولك للاحتفاظ بملفك معك.',
     'mobile.profileTitle': 'عرّفنا بنفسك', 'mobile.profileHint': 'أكمل ملفك لإنشاء حسابك. يجب أن يكون عمرك ١٨ عامًا أو أكثر.',
-    'auth.usernamePlaceholder': 'اللقب', 'mobile.country': 'رمز الدولة (مثل SA)', 'mobile.birthDate': 'تاريخ الميلاد (YYYY-MM-DD)',
+    'auth.usernamePlaceholder': 'اللقب', 'mobile.country': 'رمز الدولة (مثل SA أو ZZ)', 'mobile.birthDate': 'تاريخ الميلاد (YYYY-MM-DD)',
     'mobile.male': 'ذكر', 'mobile.female': 'أنثى', 'mobile.genderConfirm': 'أؤكد اختياري للجنس. لا يمكن تغييره لاحقًا.',
     'mobile.avatarDefault': 'استخدام الصورة الشخصية الافتراضية', 'auth.createAccount': 'إنشاء حساب',
     'mobile.link': 'أكّد بريدك لربط تسجيل الدخول بحسابك الحالي بأمان.',
@@ -64,6 +66,7 @@ export const mobileMessages = {
   },
   tr: {
     'mobile.deletion': 'Hesabın silme bekleme süresinde. Silmeyi iptal etmek için web sitesinde giriş yap; yeni profil oluşturulamaz.',
+    'mobile.deletionDeadline': 'Planlanan silme tarihi',
     'mobile.openWeb': 'Silmeyi iptal etmek için web sitesini aç', 'mobile.privacy': 'Gizlilik politikası', 'mobile.terms': 'Hizmet şartları',
     'mobile.webUnavailable': 'Web sitesi henüz yapılandırılmadı. Destek ile iletişime geç.',
     'mobile.home': 'Ana sayfa', 'mobile.explore': 'Keşfet', 'mobile.messages': 'Mesajlar', 'mobile.me': 'Profilim',
@@ -83,7 +86,7 @@ export const mobileMessages = {
     'mobile.cancel': 'İptal', 'mobile.logout': 'Çıkış yap', 'mobile.login': 'Giriş yap', 'mobile.soon': 'Gelecek bir aşamada sunulacak',
     'mobile.messagesBody': 'Konuşmaların burada görünecek.', 'mobile.meBody': 'Profilini yanında taşımak için giriş yap.',
     'mobile.profileTitle': 'Profilini oluştur', 'mobile.profileHint': 'Hesabını oluşturmak için profilini tamamla. En az 18 yaşında olmalısın.',
-    'auth.usernamePlaceholder': 'Takma ad', 'mobile.country': 'Ülke kodu (ör. TR)', 'mobile.birthDate': 'Doğum tarihi (YYYY-MM-DD)',
+    'auth.usernamePlaceholder': 'Takma ad', 'mobile.country': 'Ülke kodu (ör. TR veya ZZ)', 'mobile.birthDate': 'Doğum tarihi (YYYY-MM-DD)',
     'mobile.male': 'Erkek', 'mobile.female': 'Kadın', 'mobile.genderConfirm': 'Cinsiyet seçimimi onaylıyorum. Daha sonra değiştirilemez.',
     'mobile.avatarDefault': 'Varsayılan profil resmini kullan', 'auth.createAccount': 'Hesap oluştur',
     'mobile.link': 'Bu girişi mevcut hesabına güvenle bağlamak için e-posta adresini doğrula.',

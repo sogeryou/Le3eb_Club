@@ -1,13 +1,22 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Flag, MoreHorizontal, Trash2 } from 'lucide-react';
+import { useSourceCopy } from '../i18n/sourceCopy';
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { Flag, ImagePlus, MoreHorizontal, Trash2, X } from 'lucide-react';
 import { communityReportReasons, type CommunityReportReason } from '@shared/social';
+import { REPORT_ATTACHMENT_MAX_BYTES, REPORT_MAX_ATTACHMENTS, reportAttachmentMimes, type ReportAttachmentInput } from '@shared/moderation';
 import type { Post } from '@shared/types';
+import { businessApi } from '../services/businessApi';
 import { socialApi } from '../services/socialApi';
 import { useApp } from '../app/AppContext';
+import { useModerationCopy } from './moderationCopy';
 
 const control = 'min-h-11 rounded-xl px-3 text-sm font-semibold';
 const field = 'w-full rounded-xl border border-white/15 bg-[#11091d] p-3 text-white';
-const reasons = { SPAM: ['Spam', 'محتوى مزعج'], HARASSMENT: ['Harassment', 'مضايقة'], INAPPROPRIATE: ['Inappropriate content', 'محتوى غير لائق'], OTHER: ['Other', 'أخرى'] };
+
+type UploadedEvidence = {
+  key: string;
+  name?: string;
+  previewUrl: string;
+};
 
 export function CommunityDialog({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -24,20 +33,90 @@ export function CommunityDialog({ title, children, onClose }: { title: string; c
 }
 
 export function CommunityContentMenu({ post, commentId, commentUserId }: { post: Post; commentId?: string; commentUserId?: string }) {
-  const { authUser, authToken, locale, deleteCommunityPost, deleteCommunityComment, notify } = useApp();
-  const ar = locale === 'ar';
+  const localizeStatic = useSourceCopy();
+  const modCopy = useModerationCopy();
+  const { authUser, authToken, deleteCommunityPost, deleteCommunityComment, notify } = useApp();
   const owner = Boolean(authUser && authUser.id === (commentId ? commentUserId : post.userId));
   const [mode, setMode] = useState<'delete' | 'report' | null>(null);
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<CommunityReportReason>('SPAM');
   const [details, setDetails] = useState('');
+  const [evidence, setEvidence] = useState<UploadedEvidence[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
-  const labels = { delete: commentId ? (ar ? 'حذف التعليق' : 'Delete comment') : (ar ? 'حذف المنشور' : 'Delete post'), report: ar ? 'إبلاغ' : 'Report' };
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const labels = {
+    delete: commentId ? localizeStatic('Delete comment', 'حذف التعليق') : localizeStatic('Delete post', 'حذف المنشور'),
+    report: localizeStatic('Report', 'إبلاغ'),
+  };
+
+  useEffect(() => {
+    return () => {
+      for (const item of evidence) URL.revokeObjectURL(item.previewUrl);
+    };
+  }, [evidence]);
+
   if (!authToken) return null;
 
+  function clearEvidence() {
+    for (const item of evidence) URL.revokeObjectURL(item.previewUrl);
+    setEvidence([]);
+    setUploadError(null);
+  }
+
+  function closeModal() {
+    if (busy || uploading) return;
+    clearEvidence();
+    setMode(null);
+  }
+
+  async function handleSelectImages(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = '';
+    if (!files.length || !authToken) return;
+    setUploadError(null);
+    if (evidence.length + files.length > REPORT_MAX_ATTACHMENTS) {
+      setUploadError(modCopy.evidenceInvalidType);
+      return;
+    }
+    for (const file of files) {
+      if (!(reportAttachmentMimes as readonly string[]).includes(file.type) || !file.size || file.size > REPORT_ATTACHMENT_MAX_BYTES) {
+        setUploadError(modCopy.evidenceInvalidType);
+        return;
+      }
+    }
+    setUploading(true);
+    try {
+      const uploaded: UploadedEvidence[] = [];
+      for (const file of files) {
+        const attachment = await businessApi.uploadReportAttachment(authToken, file);
+        uploaded.push({
+          key: attachment.key,
+          name: attachment.name,
+          previewUrl: URL.createObjectURL(file),
+        });
+      }
+      setEvidence(previous => [...previous, ...uploaded]);
+    } catch {
+      setUploadError(modCopy.evidenceUploadError);
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  function removeEvidence(index: number) {
+    setEvidence(previous => {
+      const removed = previous[index];
+      if (removed) URL.revokeObjectURL(removed.previewUrl);
+      return previous.filter((_, idx) => idx !== index);
+    });
+    setUploadError(null);
+  }
+
   async function submit() {
-    if (!authToken || busy) return;
+    if (!authToken || busy || uploading) return;
     setError(false);
     setBusy(true);
     try {
@@ -46,9 +125,14 @@ export function CommunityContentMenu({ post, commentId, commentUserId }: { post:
         else await deleteCommunityPost(post.id);
       }
       if (mode === 'report') {
-        await socialApi.report(authToken, post.id, reason, details.trim(), commentId);
-        notify(ar ? 'تم إرسال البلاغ.' : 'Report submitted.');
+        const attachments: ReportAttachmentInput[] = evidence.map(item => ({
+          key: item.key,
+          ...(item.name ? { name: item.name } : {}),
+        }));
+        await socialApi.report(authToken, post.id, reason, details.trim(), commentId, attachments.length ? attachments : undefined);
+        notify(localizeStatic('Report submitted.', 'تم إرسال البلاغ.'));
         setDetails('');
+        clearEvidence();
       }
       setMode(null);
     } catch {
@@ -59,33 +143,77 @@ export function CommunityContentMenu({ post, commentId, commentUserId }: { post:
   }
 
   return <div className={commentId ? 'shrink-0' : 'relative ms-auto'}>
-    {commentId ? <button type="button" aria-label={owner ? labels.delete : (ar ? 'إبلاغ عن تعليق' : 'Report comment')} className="grid size-11 place-items-center rounded-lg text-gray-400 hover:bg-white/5" onClick={() => { setError(false); setMode(owner ? 'delete' : 'report'); }}>{owner ? <Trash2 size={15} /> : <Flag size={15} />}</button>
-      : <button type="button" aria-label={ar ? 'خيارات المنشور' : 'Post options'} aria-expanded={open} onClick={() => setOpen(value => !value)}
+    {commentId ? <button type="button" aria-label={owner ? labels.delete : localizeStatic('Report comment', 'إبلاغ عن تعليق')} className="grid size-11 place-items-center rounded-lg text-gray-400 hover:bg-white/5" onClick={() => { setError(false); setUploadError(null); setMode(owner ? 'delete' : 'report'); }}>{owner ? <Trash2 size={15} /> : <Flag size={15} />}</button>
+      : <button type="button" aria-label={localizeStatic('Post options', 'خيارات المنشور')} aria-expanded={open} onClick={() => setOpen(value => !value)}
         className="grid size-11 place-items-center rounded-lg hover:bg-white/5"><MoreHorizontal size={22} /></button>}
     {open && <div className="absolute end-0 top-full z-10 grid min-w-36 rounded-xl border border-white/15 bg-[#1a1027] p-1 shadow-lg">
       <button type="button" className={control + ' whitespace-nowrap text-start hover:bg-white/10'} onClick={() => {
         setError(false);
+        setUploadError(null);
         setMode(owner ? 'delete' : 'report');
         setOpen(false);
       }}>{owner ? labels.delete : labels.report}</button>
     </div>}
-    {mode && <CommunityDialog title={labels[mode]} onClose={() => { if (!busy) setMode(null); }}>
+    {mode && <CommunityDialog title={labels[mode]} onClose={closeModal}>
       <form className="space-y-4" onSubmit={event => { event.preventDefault(); void submit(); }}>
-        {mode === 'delete' && <p>{commentId ? (ar ? 'هل تريد حذف هذا التعليق؟' : 'Delete this comment?') : (ar ? 'هل تريد حذف هذا المنشور؟' : 'Delete this post from the community?')}</p>}
+        {mode === 'delete' && <p>{commentId ? localizeStatic('Delete this comment?', 'هل تريد حذف هذا التعليق؟') : localizeStatic('Delete this post from the community?', 'هل تريد حذف هذا المنشور؟')}</p>}
         {mode === 'report' && <>
-          <label className="block space-y-1"><span>{ar ? 'السبب' : 'Reason'}</span><select className={field} value={reason}
+          <label className="block space-y-1"><span>{localizeStatic('Reason', 'السبب')}</span><select className={field} value={reason}
             onChange={event => setReason(event.target.value as CommunityReportReason)}>
-            {communityReportReasons.map(value => <option key={value} value={value}>{reasons[value][ar ? 1 : 0]}</option>)}
+            {communityReportReasons.map(value => <option key={value} value={value}>{modCopy.reportReasons[value]}</option>)}
           </select></label>
-          <label className="block space-y-1"><span>{ar ? 'تفاصيل إضافية (اختياري)' : 'Additional details (optional)'}</span>
-            <textarea className={field} rows={3} maxLength={500} value={details} onChange={event => setDetails(event.target.value)} />
+          <label className="block space-y-1"><span>{localizeStatic('Additional details (optional)', 'تفاصيل إضافية (اختياري)')}</span>
+            <textarea dir="auto" className={field} rows={3} maxLength={500} value={details} onChange={event => setDetails(event.target.value)} />
           </label>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2 text-xs text-gray-300">
+              <span>{modCopy.evidenceTitle}</span>
+              <span>{modCopy.evidenceCount(evidence.length, REPORT_MAX_ATTACHMENTS)}</span>
+            </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              multiple
+              aria-label={modCopy.evidenceAdd}
+              className="sr-only"
+              onChange={event => { void handleSelectImages(event); }}
+            />
+            <div className="grid grid-cols-4 gap-2">
+              {evidence.map((item, index) => (
+                <div key={item.key} className="relative aspect-square overflow-hidden rounded-xl border border-white/15 bg-[#11091d]">
+                  <img src={item.previewUrl} alt="" className="size-full object-cover" />
+                  <button
+                    type="button"
+                    aria-label={modCopy.evidenceRemove(index + 1)}
+                    onClick={() => removeEvidence(index)}
+                    className="absolute end-1 top-1 grid size-6 place-items-center rounded-full bg-black/75 text-white hover:bg-black"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+              ))}
+              {evidence.length < REPORT_MAX_ATTACHMENTS && (
+                <button
+                  type="button"
+                  disabled={uploading || busy}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-white/20 bg-white/5 text-xs font-semibold text-gray-300 hover:border-purple-400/60 hover:text-purple-200 disabled:opacity-50"
+                >
+                  <ImagePlus aria-hidden="true" className="size-5" />
+                  <span className="px-1 text-center text-[11px] leading-tight">{modCopy.evidenceAdd}</span>
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-gray-400">{uploading ? modCopy.evidenceUploading : modCopy.evidenceHint}</p>
+            {uploadError && <p role="alert" className="text-xs text-red-300">{uploadError}</p>}
+          </div>
         </>}
-        {error && <p role="alert" className="text-sm text-red-300">{ar ? 'تعذر إكمال الإجراء. حاول مجددًا.' : 'Could not complete the action. Try again.'}</p>}
+        {error && <p role="alert" className="text-sm text-red-300">{localizeStatic('Could not complete the action. Try again.', 'تعذر إكمال الإجراء. حاول مجددًا.')}</p>}
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" className={control + ' border border-white/15'} disabled={busy} onClick={() => setMode(null)}>{ar ? 'إلغاء' : 'Cancel'}</button>
-          <button className={control + (mode === 'delete' ? ' bg-red-700' : ' bg-purple-700') + ' disabled:opacity-50'} disabled={busy}>
-            {mode === 'delete' ? labels.delete : (ar ? 'إرسال البلاغ' : 'Submit report')}
+          <button type="button" className={control + ' border border-white/15'} disabled={busy || uploading} onClick={closeModal}>{localizeStatic('Cancel', 'إلغاء')}</button>
+          <button className={control + (mode === 'delete' ? ' bg-red-700' : ' bg-purple-700') + ' disabled:opacity-50'} disabled={busy || uploading}>
+            {mode === 'delete' ? labels.delete : (busy ? modCopy.reportSubmitting : modCopy.reportSubmit)}
           </button>
         </div>
       </form>

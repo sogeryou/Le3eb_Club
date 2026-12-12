@@ -1,3 +1,7 @@
+import { intlLocale } from '../../i18n/format';
+import { useI18n } from '../../i18n/I18nProvider';
+import { SourceLabel } from '../SourceLabel';
+import { useSourceCopy } from '../../i18n/sourceCopy';
 
 
 
@@ -30,6 +34,8 @@ import { GameGridItem } from '../companionCards';
 import { usePresentation } from '../presentationModel';
 
 export function CategoryServicesPage() {
+ const { locale: displayLocale, t: translate } = useI18n();
+  const localizeStatic = useSourceCopy();
   const {
     backLabel,
     selectedCategory,
@@ -41,8 +47,6 @@ export function CategoryServicesPage() {
     toggleFavorite,
     groupedGames,
     GAMES,
-    selectedLanguage,
-    t,
   } = usePresentation();
   return (
             <motion.div
@@ -55,7 +59,7 @@ export function CategoryServicesPage() {
                   <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
                     <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                   </button>
-                  <h2 className="text-lg font-bold">{t('service')}s</h2>
+                  <h2 className="text-lg font-bold">{translate('category.servicesTitle')}</h2>
                 </div>
 
                 <div className="flex px-6 border-b border-white/5">
@@ -71,7 +75,7 @@ export function CategoryServicesPage() {
                         selectedCategory === tab.id ? 'text-purple-400' : 'text-gray-500'
                       }`}
                     >
-                      {tab.label}
+                      <SourceLabel text={tab.label} />
                       {selectedCategory === tab.id && (
                         <motion.div
                           layoutId="activeCategoryTab"
@@ -106,13 +110,13 @@ export function CategoryServicesPage() {
                   ) : (
                     <div className="flex flex-col items-center justify-center py-20 text-gray-500 gap-4">
                       <Search className="w-12 h-12 opacity-20" />
-                      <p className="font-bold">No games found for "{searchQuery}"</p>
+                      <p className="font-bold"><SourceLabel text={"No games found for \""} />{searchQuery}"</p>
                     </div>
                   )}
 
                   <GameAlphabetIndex
                     letters={Object.keys(groupedGames)}
-                    label={selectedLanguage === 'Arabic' ? 'فهرس الألعاب حسب الحرف' : 'Game alphabet index'}
+                    label={localizeStatic("Game alphabet index", "فهرس الألعاب حسب الحرف")}
                     onSelect={letter => document.getElementById(`letter-${letter}`)?.scrollIntoView({ block: 'start', behavior: 'instant' })}
                   />
                 </div>
@@ -123,7 +127,7 @@ export function CategoryServicesPage() {
                       ? GAMES.filter(g => favorites.includes(g.id))
                       : GAMES.filter(g => g.category === selectedCategory)
                     ).filter(g =>
-                      searchQuery === '' || g.name.toLowerCase().includes(searchQuery.toLowerCase())
+                      searchQuery === '' || g.name.toLocaleLowerCase(intlLocale(displayLocale)).includes(searchQuery.toLocaleLowerCase(intlLocale(displayLocale)))
                     );
 
                     if (filtered.length === 0) {
@@ -132,12 +136,12 @@ export function CategoryServicesPage() {
                           {selectedCategory === 'FAVOURITE' && searchQuery === '' ? (
                             <>
                               <Star className="w-12 h-12 opacity-20" />
-                              <p className="font-bold">No favorites yet</p>
+                              <p className="font-bold"><SourceLabel text={"No favorites yet"} /></p>
                             </>
                           ) : (
                             <>
                               <Search className="w-12 h-12 opacity-20" />
-                              <p className="font-bold">No results found {searchQuery && `for "${searchQuery}"`}</p>
+                              <p className="font-bold">{searchQuery ? translate('search.noResultsForQuery', { query: searchQuery }) : translate('category.noResultsForSearch')}</p>
                             </>
                           )}
                         </div>

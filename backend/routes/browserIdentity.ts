@@ -6,6 +6,7 @@ import { verifyAppleIdentity } from '../auth/appleIdentity.js';
 import { verifyGoogleIdentity } from '../auth/googleIdentity.js';
 import type { AppContext } from '../app/context.js';
 import { MOBILE_AUTH_REDIRECT } from '../../shared/browserAuth.js';
+import { RegionSignalsSchema } from '../../shared/regions.js';
 
 type Provider = 'google' | 'apple';
 type Identity = { subject: string; email?: string; authoritativeEmail?: boolean };
@@ -19,7 +20,7 @@ const same = (left: string, right: string) => left.length === right.length && ti
 
 /** System-browser flow for Android Apple and both Google platforms. No app tokens in redirect URLs. */
 export function registerBrowserIdentity(app: express.Application, ctx: AppContext,
-  finish: (res: express.Response, provider: Provider, identity: Identity, deviceId?: string) => Promise<unknown>) {
+  finish: (res: express.Response, provider: Provider, identity: Identity, deviceId?: string, req?: express.Request) => Promise<unknown>) {
   const bad = (res: express.Response, status: number, code: string) => ctx.sendError(res, status, code, code);
   const route = (handler: (req: express.Request, res: express.Response) => Promise<unknown>): express.RequestHandler =>
     (req, res) => { void handler(req, res).catch(() => { if (!res.headersSent) bad(res, 503, 'AUTH_UNAVAILABLE'); }); };
@@ -84,7 +85,7 @@ export function registerBrowserIdentity(app: express.Application, ctx: AppContex
   app.post('/api/auth/welcome/browser/callback', express.urlencoded({ extended: false, limit: '24kb' }), callback);
   app.post('/api/auth/welcome/browser/result', route(async (req, res) => {
     const parsed = z.object({ state: stateSchema, code: stateSchema, verifier: z.string().regex(/^[a-f0-9]{64}$/),
-      redirectUri: z.literal(MOBILE_AUTH_REDIRECT), deviceId: z.string().max(128).optional() }).strict().safeParse(req.body);
+      redirectUri: z.literal(MOBILE_AUTH_REDIRECT), deviceId: z.string().max(128).optional(), regionSignals: RegionSignalsSchema.optional() }).strict().safeParse(req.body);
     if (!parsed.success) return bad(res, 422, 'AUTH_FIELDS_INVALID');
     const value = await getCache().get(key(parsed.data.state));
     if (!value) return bad(res, 401, 'AUTH_PROOF_EXPIRED');
@@ -93,6 +94,6 @@ export function registerBrowserIdentity(app: express.Application, ctx: AppContex
       !same(flow.challenge, appDigest(parsed.data.verifier)) || !same(flow.codeHash, digest(parsed.data.code))) return bad(res, 401, 'AUTH_PROOF_EXPIRED');
     if (!(await getCache().del(key(parsed.data.state)))) return bad(res, 401, 'AUTH_PROOF_EXPIRED');
     if (flow.failed || !flow.identity) return bad(res, 401, 'AUTH_PROVIDER_FAILED');
-    return finish(res, flow.provider, flow.identity, parsed.data.deviceId);
+    return finish(res, flow.provider, flow.identity, parsed.data.deviceId, req);
   }));
 }

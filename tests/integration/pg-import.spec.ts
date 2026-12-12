@@ -3,6 +3,8 @@ import { PrismaClient } from '@prisma/client';
 import { importSnapshot } from '../../scripts/pg-import.js';
 import { syntheticSnapshot } from '../../scripts/pg-fixture.js';
 import { createPgProbe } from '../../backend/storage/postgres.js';
+import { defaultState } from '../../backend/state/jsonState.js';
+import { createAccountDeletion, COOLING_MS } from '../../backend/domain/accountDeletion.js';
 
 describe.skipIf(!process.env.PG_IMPORT_TEST_URL)('isolated PG import transaction', () => {
   it('rolls back foreign-key failures, checks every collection, retries without duplication and refuses conflicting rows', async () => {
@@ -36,4 +38,32 @@ describe.skipIf(!process.env.PG_IMPORT_TEST_URL)('isolated PG import transaction
       await expect(importSnapshot(client, fixture)).rejects.toThrow('Stored field conflict');
     } finally { await probe.close(); await client.$disconnect(); }
   }, 30_000);
+  it('imports v14 region, coin-bucket, and finalized account-deletion snapshots strictly and rejects tampered fields', async () => {
+    const client = new PrismaClient({ datasources: { db: { url: process.env.PG_IMPORT_TEST_URL! } }, log: [] });
+    try {
+      const state = defaultState();
+      const userId = 'account-deletion-mirror-user';
+      state.users.push({
+        id: userId, username: 'Before Name', email: 'before@fixture.invalid', passwordHash: 'before-hash',
+        role: 'USER', region: 'tr', regionRevision: 1, createdAt: 1,
+      });
+      state.wallets[userId] = { userId, balance: 100, giftedBalance: 30, lastUpdated: 1 };
+      const lifecycle = createAccountDeletion(state, () => {});
+      lifecycle.request(userId, true, 1);
+      lifecycle.executeDue(1 + COOLING_MS);
+
+      const first = await importSnapshot(client, state);
+      expect(first.users.inserted).toBe(1);
+      expect(first.wallets.inserted).toBe(1);
+      expect(first.walletTransactions.inserted).toBe(1);
+
+      const second = await importSnapshot(client, state);
+      expect(second.users.inserted).toBe(0);
+
+      const tampered = structuredClone(state) as Record<string, unknown>;
+      (tampered.users as Record<string, unknown>[])[0].extraUnknown = true;
+      await expect(importSnapshot(client, tampered)).rejects.toThrow(/Invalid schema v11-v14 snapshot/);
+    } finally { await client.$disconnect(); }
+  }, 30000);
+
 });

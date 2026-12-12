@@ -39,7 +39,7 @@ export const AR_SOURCE_LABELS: Record<string, string> = {
   'Purchase History': 'سجل المشتريات', 'Become a Player': 'انضم كلاعب', 'Earn Diamonds Now': 'اكسب الماس الآن',
   'Settings': 'الإعدادات', 'New Users': 'مستخدمون جدد', 'Blacklist': 'القائمة المحظورة', 'Feedback': 'الملاحظات',
   'Account': 'الحساب', 'General': 'عام', 'Support': 'الدعم', 'Security': 'الأمان',
-  'Edit Profile': 'تعديل الملف الشخصي', 'Change Password': 'تغيير كلمة المرور', 'Linked Accounts': 'الحسابات المرتبطة',
+  'Edit Profile': 'تعديل الملف الشخصي', 'Change Password': 'تغيير كلمة المرور', 'Set Password': 'تعيين كلمة المرور', 'Linked Accounts': 'الحسابات المرتبطة',
   'Notifications': 'الإشعارات', 'Privacy': 'الخصوصية', 'Terms of Service': 'شروط الخدمة',
   'Clear Cache': 'مسح ذاكرة التخزين', 'Logout': 'تسجيل الخروج', 'User Reviews': 'تقييمات المستخدمين',
   'Service Types': 'أنواع الخدمة', 'Followers': 'المتابعون', 'Following': 'المتابَعون',

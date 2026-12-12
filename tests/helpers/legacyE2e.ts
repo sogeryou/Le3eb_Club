@@ -14,6 +14,8 @@ type LegacyFixtures = { app: Awaited<ReturnType<typeof isolatedApp>> };
 
 /** Playwright test whose page, request and baseURL point at a fresh disposable server. */
 export const test = base.extend<LegacyFixtures & { appEnv: NodeJS.ProcessEnv }>({
+  // These legacy scenarios explicitly exercise Arabic; the product default is English.
+  locale: 'ar-SA',
   appEnv: [{}, { option: true }],
   app: async ({ appEnv }, provide) => {
     const app = await isolatedApp({
@@ -24,5 +26,8 @@ export const test = base.extend<LegacyFixtures & { appEnv: NodeJS.ProcessEnv }>(
   },
   baseURL: async ({ app }, provide) => { await provide(app.origin); },
 });
+
+// Public API assertions in these legacy journeys intentionally preview the Arabic ecosystem.
+test.use({ extraHTTPHeaders: { 'Accept-Language': 'ar' } });
 
 export { expect } from '@playwright/test';

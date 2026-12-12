@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import jwt from 'jsonwebtoken';
 import { isolatedApp } from '../helpers/isolatedApp.js';
 import { MOBILE_AUTH_REDIRECT } from '../../shared/browserAuth.js';
+import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local.js';
 
 const clientId = 'google-browser-it.apps.googleusercontent.com';
 const clientSecret = 'google-browser-it-secret';
@@ -231,4 +232,87 @@ it('enforces PR #40 Google email_verified, normalization, same-email linking and
   const conflictConfirm = await postJson(app.origin, '/api/auth/welcome/email', { email: freshEmail, code: conflictCode, googleTicket: conflictTicket.body.ticket });
   expect(conflictConfirm).toMatchObject({ status: 409, body: { error: { code: 'AUTH_GOOGLE_ALREADY_LINKED' } } });
   expect(app.state().users.find((u: { email: string }) => u.email === freshEmail).googleSubject).toBe('google-fresh-original');
+  // #47 placement verified on the Google-registered account.
+  expect(app.state().users.find((u: { email: string }) => u.email === freshEmail)).toMatchObject({
+    country: 'SA', region: 'ar', regionReviewRequired: false,
+  });
 }, 25000);
+
+it('places Google browser registrations via #47 signals, blocks banned devices first, and recognizes #46 cooling-off with web cancellation recovery', async () => {
+  const getJson = async (route: string, token: string) => {
+    const response = await fetch(app.origin + route, { headers: { Authorization: 'Bearer ' + token } });
+    return { status: response.status, body: await response.json() };
+  };
+  const usedLines = new Set<string>();
+  const readPurposeCode = async (email: string, purpose: string) => {
+    let code: string | undefined;
+    await expect.poll(() => {
+      try {
+        const entry = readFileSync(path.join(app.root, 'logs/dev.log'), 'utf8').split('\n').reverse()
+          .find(line => line.includes('auth_email_code') && line.includes(email) && !usedLines.has(line) && JSON.parse(line).purpose === purpose);
+        if (entry) { usedLines.add(entry); code = JSON.parse(entry).code; }
+      } catch { /* logger flush */ }
+      return code;
+    }, { timeout: 5000 }).toMatch(/^\d{6}$/);
+    return code!;
+  };
+
+  // 1. Register via Google browser OAuth with country='ZZ' + Android TR signals -> placed into 'tr' by #47 weighted evidence.
+  const zzEmail = 'google-zz-cooling@gmail.com';
+  const zzFlow = await runGoogleBrowserCallback(app.origin, { sub: 'google-zz-sub', email: zzEmail, email_verified: true });
+  const zzProfile = await postJson(app.origin, '/api/auth/welcome/browser/result', zzFlow.proof);
+  expect(zzProfile).toMatchObject({ status: 200, body: { kind: 'profile', email: zzEmail } });
+  const created = await postJson(app.origin, '/api/auth/welcome/complete', {
+    username: 'Google Cooling', gender: 'F', country: 'ZZ', birthDate: '1999-03-03', genderConfirmed: true, useDefaultAvatar: true,
+    regionSignals: { platform: 'android', systemLanguage: 'tr-TR', timezone: 'Europe/Istanbul' },
+  }, zzProfile.body.ticket);
+  expect(created.status).toBe(201);
+  const createdUser = app.state().users.find((u: { email: string }) => u.email === zzEmail);
+  expect(createdUser).toMatchObject({ country: 'ZZ', region: 'tr', googleSubject: 'google-zz-sub' });
+  expect(createdUser.regionDecision?.source).toBe('registration');
+
+  // 2. Request account deletion -> enters #46 7-day cooling-off period.
+  const preview = await getJson('/api/account/deletion', created.body.token);
+  expect(preview.body.blocker).toBeNull();
+  expect((await postJson(app.origin, '/api/account/deletion/code', {}, created.body.token)).status).toBe(200);
+  const delCode = await readPurposeCode(zzEmail, 'delete:' + created.body.user.id);
+  expect((await postJson(app.origin, '/api/account/deletion', {
+    code: delCode, confirmCoins: true, abandonDiamonds: true, diamondBalance: 0, assetRevision: preview.body.revision,
+  }, created.body.token)).status).toBe(202);
+
+  // 3. Banned device is still blocked with 403 even during cooling-off.
+  const admin = await postJson(app.origin, '/api/auth/login', { email: 'admin@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD });
+  expect((await postJson(app.origin, '/api/admin/device-bans', { deviceId: 'google-banned-dev', reason: 'Risk test' }, admin.body.token)).status).toBe(201);
+  const bannedFlow = await runGoogleBrowserCallback(app.origin, { sub: 'google-zz-sub', email: zzEmail, email_verified: true });
+  const bannedRes = await postJson(app.origin, '/api/auth/welcome/browser/result', { ...bannedFlow.proof, deviceId: 'google-banned-dev' });
+  expect(bannedRes).toMatchObject({ status: 403, body: { error: { code: 'AUTH_ACCOUNT_UNAVAILABLE' } } });
+
+  // 4. Normal device Google browser login recognizes cooling-off: returns kind 'deletion' with NO normal session.
+  const coolingFlow = await runGoogleBrowserCallback(app.origin, { sub: 'google-zz-sub', email: zzEmail, email_verified: true });
+  const coolingRes = await postJson(app.origin, '/api/auth/welcome/browser/result', coolingFlow.proof);
+  expect(coolingRes.status).toBe(200);
+  expect(coolingRes.body.kind).toBe('deletion');
+  expect(coolingRes.body.executeAfter).toBeTypeOf('number');
+  expect(coolingRes.body.cancellationToken).toBeTypeOf('string');
+  expect(coolingRes.body.token).toBeUndefined();
+  expect(coolingRes.body.session).toBeUndefined();
+
+  // 5. Unlinked Google subject matching cooling email must confirm email and returns kind 'deletion' without linking.
+  const unlinkedFlow = await runGoogleBrowserCallback(app.origin, { sub: 'google-unlinked-cooling', email: zzEmail, email_verified: true });
+  const unlinkedPending = await postJson(app.origin, '/api/auth/welcome/browser/result', unlinkedFlow.proof);
+  expect(unlinkedPending).toMatchObject({ status: 200, body: { kind: 'confirm-google', email: zzEmail } });
+  expect((await postJson(app.origin, '/api/auth/email-code/send', { email: zzEmail, purpose: 'login' })).status).toBe(200);
+  const confirmCode = await readPurposeCode(zzEmail, 'login');
+  const unlinkedConfirmed = await postJson(app.origin, '/api/auth/welcome/email', {
+    email: zzEmail, code: confirmCode, googleTicket: unlinkedPending.body.ticket,
+  });
+  expect(unlinkedConfirmed).toMatchObject({ status: 200, body: { kind: 'deletion' } });
+  expect(unlinkedConfirmed.body.session).toBeUndefined();
+  expect(app.state().users.find((u: { email: string }) => u.email === zzEmail).googleSubject).toBe('google-zz-sub');
+
+  // 6. Web cancels deletion using cancellationToken -> App Google browser login recovers cleanly.
+  expect((await postJson(app.origin, '/api/account/deletion/cancel', {}, coolingRes.body.cancellationToken)).status).toBe(200);
+  const recoveredFlow = await runGoogleBrowserCallback(app.origin, { sub: 'google-zz-sub', email: zzEmail, email_verified: true });
+  const recovered = await postJson(app.origin, '/api/auth/welcome/browser/result', recoveredFlow.proof);
+  expect(recovered).toMatchObject({ status: 200, body: { kind: 'session', session: { user: { id: created.body.user.id } } } });
+}, 30000);

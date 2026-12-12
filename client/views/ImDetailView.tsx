@@ -1,3 +1,4 @@
+import { useSourceCopy } from '../i18n/sourceCopy';
 import { relationshipCopy } from '../lib/relationshipCopy';
 import React, { useEffect, useRef, useState } from 'react';
 import type { ConversationOrderEvent, ConversationSummary, DirectMessage } from '@shared/directMessages';
@@ -7,6 +8,7 @@ import { formatChatMessageTime } from '../lib/chatTime';
 import { businessApi, type BusinessOrder } from '../services/businessApi';
 import { ArrowLeft, Send, MoreHorizontal } from 'lucide-react';
 import { ChatOrderPanel, type ChatOrderAction } from './ChatOrderPanel';
+import { accountDeletionCopy } from '../components/accountDeletionCopy';
 
 function mergeMessages(existing: DirectMessage[], incoming: DirectMessage[]) {
   return [...new Map([...existing, ...incoming].map(row => [row.sequence, row])).values()]
@@ -26,9 +28,10 @@ const orderEventLabels: Record<ConversationOrderEvent['kind'], [string, string]>
 };
 
 export function ImDetailView() {
+  const localizeStatic = useSourceCopy();
   const { authToken, authUser, chatTarget, handleBack, locale, navigateTo, setSelectedOrder, fetchWallet, fetchTransactions, changeRelationship, blockedUsers, relationProfile } = useApp();
   const ar = locale === 'ar';
-  const relationshipLabels = relationshipCopy(ar);
+  const relationshipLabels = relationshipCopy(locale);
   const [conversation, setConversation] = useState<ConversationSummary | null>(null);
   const [showPeerMenu, setShowPeerMenu] = useState(false);
   const confirmBlock = useRef<HTMLDialogElement>(null);
@@ -92,7 +95,9 @@ export function ImDetailView() {
           setServerOffset(page.serverTime - Date.now());
         }
         if (after === undefined) setHasOlder(page.hasOlder);
-        setMessages(prev => mergeMessages(prev, page.messages));
+        setMessages(prev => mergeMessages(prev, page.messages).map(message =>
+          page.conversation.deletedSenderIds?.includes(message.senderId)
+            ? { ...message, content: '', deletedAt: message.deletedAt ?? Date.now() } : message));
         after = page.messages.at(-1)?.sequence ?? after ?? 0;
         if (after && document.visibilityState === 'visible') await businessApi.markConversationRead(token, id, after);
         if (active) setLoadError(false);
@@ -123,7 +128,7 @@ export function ImDetailView() {
       void fetchWallet();
       void fetchTransactions();
     } catch {
-      if (version === orderRequest.current) setOrderError(ar ? 'تعذر تحديث الطلب. تحقق من حالته وحاول مجدداً.' : 'Could not update the order. Check its status and try again.');
+      if (version === orderRequest.current) setOrderError(localizeStatic("Could not update the order. Check its status and try again.", "تعذر تحديث الطلب. تحقق من حالته وحاول مجدداً."));
     } finally {
       orderLock.current = false;
       setOrderBusy(false);
@@ -159,10 +164,10 @@ export function ImDetailView() {
 
   return <section data-app-fixed-page className="fixed inset-0 z-[110] bg-[#0f071a] flex flex-col">
     <header className="sticky top-0 z-30 bg-[#0f071a]/80 backdrop-blur-md px-6 py-4 border-b border-white/5 flex items-center gap-4">
-      <button aria-label={ar ? 'رجوع' : 'Back'} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/5" onClick={handleBack}><ArrowLeft className="w-6 h-6 rtl:rotate-180"/></button>
+      <button aria-label={localizeStatic("Back", "رجوع")} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/5" onClick={handleBack}><ArrowLeft className="w-6 h-6 rtl:rotate-180"/></button>
       {conversation && <>
         <ResilientImage kind="avatar" src={conversation.peer.avatarUrl} className="size-10 rounded-full object-cover" />
-        <h1 className="laeeb-nickname min-w-0 truncate font-bold flex-1"><bdi>{conversation.peer.displayName}</bdi></h1>
+        <h1 className="laeeb-nickname min-w-0 truncate font-bold flex-1"><bdi>{conversation.peer.deleted || conversation.deletedSenderIds?.includes(conversation.peer.id) ? accountDeletionCopy(locale).deletedAccount : conversation.peer.displayName}</bdi></h1>
         {<div className="relative">
           <button type="button" aria-label={relationshipLabels.chatOptions} aria-expanded={showPeerMenu} onClick={() => setShowPeerMenu(open => !open)} className="grid size-11 place-items-center rounded-full hover:bg-white/5"><MoreHorizontal /></button>
           {showPeerMenu && <button type="button" className="absolute end-0 top-full min-h-11 min-w-28 rounded-xl border border-white/10 bg-[#1a0b2e] px-3 text-start"
@@ -178,8 +183,8 @@ export function ImDetailView() {
         </div>}
       </>}
     </header>
-    {loadError && <p role="alert">{ar ? 'تعذر فتح المحادثة أو تحديثها.' : 'Could not open or refresh the conversation.'} <button className="underline" onClick={() => setRevision(n => n + 1)}>{ar ? 'إعادة المحاولة' : 'Retry'}</button></p>}
-    {!conversation && !loadError && <p role="status">{ar ? 'جارٍ التحميل…' : 'Loading conversation…'}</p>}
+    {loadError && <p role="alert">{localizeStatic("Could not open or refresh the conversation.", "تعذر فتح المحادثة أو تحديثها.")} <button className="underline" onClick={() => setRevision(n => n + 1)}>{localizeStatic("Retry", "إعادة المحاولة")}</button></p>}
+    {!conversation && !loadError && <p role="status">{localizeStatic("Loading conversation…", "جارٍ التحميل…")}</p>}
     {conversation && <>
       {authUser && <ChatOrderPanel orders={orders} userId={authUser.id} serverOffset={serverOffset}
         ar={ar} busy={orderBusy} error={orderError}
@@ -202,9 +207,9 @@ export function ImDetailView() {
             setHasOlder(older.hasOlder);
           } catch { setHistoryError(true); }
           finally { setOlderBusy(false); }
-        }}>{ar ? 'تحميل الرسائل السابقة' : 'Load older messages'}</button>}
-        {historyError && <p role="alert">{ar ? 'تعذر تحميل الرسائل السابقة.' : 'Could not load older messages.'}</p>}
-        {!timeline.length && <p>{ar ? 'ابدأ المحادثة برسالة.' : 'Start the conversation with a message.'}</p>}
+        }}>{localizeStatic("Load older messages", "تحميل الرسائل السابقة")}</button>}
+        {historyError && <p role="alert">{localizeStatic("Could not load older messages.", "تعذر تحميل الرسائل السابقة.")}</p>}
+        {!timeline.length && <p>{localizeStatic("Start the conversation with a message.", "ابدأ المحادثة برسالة.")}</p>}
         {timeline.map((entry, index) => {
           const marker = formatChatMessageTime(entry.createdAt, timeline[index - 1]?.createdAt, locale, chatNow);
           const isSystem = 'kind' in entry;
@@ -215,21 +220,21 @@ export function ImDetailView() {
             </div>}
             {isSystem ? (
               <p className="mx-auto max-w-[85%] text-center text-xs leading-relaxed text-gray-400 [overflow-wrap:anywhere]">
-                {orderEventLabels[entry.kind][ar ? 1 : 0]} <span aria-hidden="true">·</span> <bdi>{entry.serviceName}</bdi>
+                {localizeStatic(...orderEventLabels[entry.kind])} <span aria-hidden="true">·</span> <bdi>{entry.serviceName}</bdi>
               </p>
             ) : <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
               <div className={`max-w-[85%] rounded-2xl px-4 py-3 ${mine ? 'bg-purple-600 rounded-tr-sm' : 'bg-white/10 rounded-tl-sm'}`}>
-                <p dir="auto" className="whitespace-pre-wrap break-words">{entry.content}</p>
+                <p dir="auto" className="whitespace-pre-wrap break-words">{entry.deletedAt ? accountDeletionCopy(locale).deletedMessage : entry.content}</p>
               </div>
             </div>}
           </React.Fragment>;
         })}
       </div>
       {blocked ? <p role="status" className="border-t border-white/10 bg-[#1a0b2e] p-4 text-center text-sm text-gray-300">{relationshipLabels.messagingUnavailable}</p> : <form onSubmit={submit} className="p-4 bg-[#1a0b2e] border-t border-white/10 flex items-center gap-3">
-        <textarea rows={1} className="min-w-0 flex-1 rounded-2xl bg-white/5 border border-white/10 p-3 resize-none" placeholder={ar?'اكتب رسالة…':'Type a message…'} aria-label={ar ? 'رسالة' : 'Message'} maxLength={2000} value={draft} disabled={busy} onChange={event => setDraft(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();void submit(event as unknown as React.FormEvent);}}} />
-        <button aria-label={ar ? 'إرسال' : 'Send'} className="size-11 shrink-0 rounded-full bg-purple-600 text-white flex items-center justify-center disabled:opacity-50" disabled={busy || !draft.trim()}><Send className="w-5 h-5"/></button>
+        <textarea rows={1} className="min-w-0 flex-1 rounded-2xl bg-white/5 border border-white/10 p-3 resize-none" placeholder={localizeStatic("Type a message…", "اكتب رسالة…")} aria-label={localizeStatic("Message", "رسالة")} maxLength={2000} value={draft} disabled={busy} onChange={event => setDraft(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();void submit(event as unknown as React.FormEvent);}}} />
+        <button aria-label={localizeStatic("Send", "إرسال")} className="size-11 shrink-0 rounded-full bg-purple-600 text-white flex items-center justify-center disabled:opacity-50" disabled={busy || !draft.trim()}><Send className="w-5 h-5"/></button>
       </form>}
-      {sendError && <p role="alert">{ar ? 'تعذر الإرسال. يمكنك المحاولة مجدداً.' : 'Could not send. Your draft is kept; try again.'}</p>}
+      {sendError && <p role="alert">{localizeStatic("Could not send. Your draft is kept; try again.", "تعذر الإرسال. يمكنك المحاولة مجدداً.")}</p>}
     </>}
   </section>;
 }

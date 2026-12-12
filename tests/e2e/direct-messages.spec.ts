@@ -48,7 +48,7 @@ test('approved direct chat, polling, order reuse and restart persistence', async
     return;
   }
   for (const [email, username] of [[playerEmail, playerName], [`card3-third-${run}@local.invalid`, `Chat Third ${run}`]]) {
-    expect((await request.post('/api/auth/register', { data: { email, username, password } })).status()).toBe(201);
+    expect((await request.post('/api/auth/register', { data: { nationality: 'SA', email, username, password } })).status()).toBe(201);
   }
   const player = await login(playerEmail, password);
   const third = await login(`card3-third-${run}@local.invalid`, password);

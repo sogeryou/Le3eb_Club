@@ -8,6 +8,7 @@ export interface AuthUser {
   role: 'USER' | 'PLAYER' | 'ADMIN';
   adminRoleTemplate?: string;
   permissions?: string[];
+  hasPassword?: boolean;
 }
 
 export interface AuthSession {
@@ -17,9 +18,14 @@ export interface AuthSession {
   user: AuthUser;
 }
 
+export type DeletionLogin = { kind: 'deletion'; cancellationToken: string | null; executeAfter: number };
+export type DeletionRequestLogin = { kind: 'deletion-request'; deletionToken: string; accountStatus: 'FROZEN' | 'RISK_HOLD' };
+export type LoginResult = AuthSession | DeletionLogin | DeletionRequestLogin;
+
 export type WelcomeResult =
+  | DeletionLogin
+  | DeletionRequestLogin
   | { kind: 'session'; session: AuthSession }
-  | { kind: 'deletion'; executeAfter?: number }
   | { kind: 'profile' | 'confirm-google' | 'confirm-apple'; ticket: string; email: string };
 export type RegistrationProfile = { username: string; gender: 'M' | 'F'; country: string; birthDate: string };
 
@@ -37,7 +43,7 @@ export interface PublicCompanion {
   rating: number | null;
   completedOrderCount: number;
   services?: { id: string; name: string; unitPrice: number; unit: string }[];
-  reviews?: { id: string; rating: number; content: string; createdAt: number; displayName: string | null; avatarUrl: string | null }[];
+  reviews?: { id: string; rating: number; content: string; accountDeleted?: boolean; createdAt: number; displayName: string | null; avatarUrl: string | null }[];
 }
 
 export type DirectoryGame = Game & { onlineCompanions: number };

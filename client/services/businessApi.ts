@@ -1,10 +1,35 @@
 import type { RechargeOrder, RechargePackage, Wallet as WalletType, WalletTransaction } from '@shared/types';
+import type { ReportAttachmentInput } from '@shared/moderation';
 import type { ConversationSummary, DirectMessage, MessagePage } from '@shared/directMessages';
 import type { PublicMoneyPolicy } from '@shared/money';
 import type { Game } from '@shared/types';
+import {
+  TICKET_IMAGE_MAX_BYTES,
+  TICKET_IMAGE_MIMES,
+  type SupportTicketView,
+  type SystemNotification,
+} from '@shared/tickets';
 
-import type { AuthUser, AuthSession, WelcomeResult, RegistrationProfile, PublicCompanion } from '@shared/contracts';
-export type { AuthUser, AuthSession, WelcomeResult, RegistrationProfile, PublicCompanion } from '@shared/contracts';
+import type {
+  AuthUser,
+  AuthSession,
+  DeletionLogin,
+  DeletionRequestLogin,
+  LoginResult,
+  WelcomeResult,
+  RegistrationProfile,
+  PublicCompanion,
+} from '@shared/contracts';
+export type {
+  AuthUser,
+  AuthSession,
+  DeletionLogin,
+  DeletionRequestLogin,
+  LoginResult,
+  WelcomeResult,
+  RegistrationProfile,
+  PublicCompanion,
+} from '@shared/contracts';
 
 export interface CompanionProfile {
   id: string;
@@ -38,6 +63,7 @@ export interface CompanionRanking {
     riskPenalty: number;
   };
 }
+
 
 export interface BusinessOrder {
   id: string;
@@ -78,6 +104,7 @@ export interface BusinessReview {
   createdAt: number;
   rating: number;
   content: string;
+  accountDeleted?: boolean;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
 }
 
@@ -93,21 +120,33 @@ export interface BusinessDashboard {
 
 import { apiUrl, readJsonResponse } from '@shared/apiClient';
 
-type HttpMethod = 'GET' | 'POST' | 'PATCH';
+type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT';
 
 async function request<T>(path: string, method: HttpMethod, body?: unknown, token?: string): Promise<T> {
+  if (path.startsWith("/api/auth/") && body && typeof body === "object") body = { ...body, regionSignals: { platform: "web", systemLanguage: navigator.language, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } };
   const response = await fetch(apiUrl(path), {
     method,
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {})
     },
-    ...(body ? { body: JSON.stringify(body) } : {})
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {})
   });
+  if (response.status === 204) return undefined as T;
   return readJsonResponse<T>(response);
 }
 
 export const businessApi = {
+  deletionPreview(token: string) {
+    return request<{ purchasedBalance: number; giftedBalance: number; diamonds: number; revision: string; blocker: string | null; reviewRequired?: boolean }>('/api/account/deletion', 'GET', undefined, token);
+  },
+  sendDeletionCode(token: string) { return request<{ cooldownSec: number }>('/api/account/deletion/code', 'POST', {}, token); },
+  requestDeletion(token: string, code: string, abandonDiamonds: boolean, diamondBalance: number, assetRevision?: string) {
+    return request<{ executeAfter: number }>('/api/account/deletion', 'POST', {
+      code, confirmCoins: true, abandonDiamonds, diamondBalance, ...(assetRevision ? { assetRevision } : {}),
+    }, token);
+  },
+  cancelDeletion(token: string) { return request('/api/account/deletion/cancel', 'POST', {}, token); },
   confirmWelcomeEmail(email: string, code: string, deviceId?: string, googleTicket?: string) {
     return request<WelcomeResult>('/api/auth/welcome/email', 'POST', { email, code, deviceId, googleTicket });
   },
@@ -125,7 +164,7 @@ export const businessApi = {
     if (!response.ok) await readJsonResponse<never>(response);
   },
   completeWelcomeRegistration(ticket: string, profile: RegistrationProfile, useDefaultAvatar: boolean, deviceId?: string) {
-    return request<AuthSession>('/api/auth/welcome/complete', 'POST', { ...profile, genderConfirmed: true, useDefaultAvatar, deviceId }, ticket);
+    return request<AuthSession>('/api/auth/welcome/complete', 'POST', { ...profile, genderConfirmed: true, useDefaultAvatar, deviceId, regionSignals: { platform: "web", systemLanguage: navigator.language, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } }, ticket);
   },
   getDashboard(token: string) {
     return request<BusinessDashboard>('/api/dashboard/business', 'GET', undefined, token);
@@ -133,30 +172,118 @@ export const businessApi = {
   updateCompanionAvailability(token: string, id: string, availability: CompanionProfile['availability']) {
     return request<CompanionProfile>(`/api/companions/${encodeURIComponent(id)}/availability`, 'PATCH', { availability }, token);
   },
-  submitReport(token: string, targetType: 'USER' | 'ORDER' | 'COMPANION', targetId: string, reason: string) {
-    return request<{ id: string; status: string }>('/api/moderation/reports', 'POST', { targetType, targetId, reason }, token);
+  submitReport(token: string, targetType: 'USER' | 'ORDER' | 'COMPANION', targetId: string, reason: string, attachments?: ReportAttachmentInput[]) {
+    return request<{ id: string; status: string; attachments?: Array<{ id: string; mime: string; name?: string; url: string }> }>(
+      '/api/moderation/reports',
+      'POST',
+      { targetType, targetId, reason, ...(attachments?.length ? { attachments } : {}) },
+      token,
+    );
+  },
+  async uploadReportAttachment(token: string, file: File): Promise<ReportAttachmentInput> {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || !file.size || file.size > 5 * 1024 * 1024) {
+      throw new Error('UPLOAD_MIME_INVALID');
+    }
+    const signed = await request<{ url: string; key: string; maxBytes: number; headers?: { 'If-None-Match'?: string } }>(
+      '/api/uploads/signed',
+      'POST',
+      { purpose: 'report_attachment', mime: file.type },
+      token,
+    );
+    if (file.size > signed.maxBytes) throw new Error('UPLOAD_SIZE_INVALID');
+    const local = signed.url.startsWith('/api/uploads/dev-put?');
+    if (!local && !signed.url.startsWith('https://')) throw new Error('UPLOAD_LOCATION_INVALID');
+    const upload = await fetch(local ? apiUrl(signed.url) : signed.url, {
+      method: 'PUT',
+      body: file,
+      redirect: 'error',
+      headers: local
+        ? { 'Content-Type': file.type, Authorization: `Bearer ${token}` }
+        : { 'Content-Type': file.type, ...(signed.headers?.['If-None-Match'] === '*' ? { 'If-None-Match': '*' } : {}) },
+    });
+    if (!upload.ok) throw new Error('UPLOAD_FAILED');
+    return { key: signed.key, ...(file.name ? { name: file.name } : {}) };
   },
   register(username: string, email: string, password: string, deviceId?: string) {
     return request<unknown>('/api/auth/register', 'POST', { username, email, password, deviceId });
   },
   login(email: string, password: string, deviceId?: string) {
-    return request<AuthSession>('/api/auth/login', 'POST', { email, password, deviceId });
+    return request<LoginResult>('/api/auth/login', 'POST', { email, password, deviceId });
   },
-  sendEmailCode(email: string, purpose: 'login' | 'register' = 'login', deviceId?: string) {
-    return request<{ ok: boolean; purpose: 'login' | 'register'; expiresInSec: number; cooldownSec: number }>(
+  sendEmailCode(email: string, purpose: 'login' | 'register' | 'reset_password' = 'login', deviceId?: string, locale?: string) {
+    return request<{ ok: boolean; purpose: 'login' | 'register' | 'reset_password'; expiresInSec: number; cooldownSec: number }>(
       '/api/auth/email-code/send',
       'POST',
-      { email, purpose, deviceId }
+      { email, purpose, deviceId, locale }
     );
   },
   loginWithEmailCode(email: string, code: string, username?: string, deviceId?: string) {
-    return request<AuthSession>('/api/auth/email-code/login', 'POST', { email, code, username, deviceId });
+    return request<LoginResult>('/api/auth/email-code/login', 'POST', { email, code, username, deviceId });
   },
-  createTicket(token: string, subject: string, body: string) {
-    return request<{ id: string; status: string }>('/api/tickets', 'POST', { subject, body }, token);
+  setPassword(token: string, newPassword: string, confirmPassword: string) {
+    return request<{ ok: boolean; session: AuthSession }>(
+      '/api/auth/password/set',
+      'POST',
+      { newPassword, confirmPassword },
+      token,
+    );
+  },
+  changePassword(token: string, currentPassword: string, newPassword: string, confirmPassword: string) {
+    return request<{ ok: boolean; session: AuthSession }>(
+      '/api/auth/password/change',
+      'POST',
+      { currentPassword, newPassword, confirmPassword },
+      token,
+    );
+  },
+  resetPassword(email: string, code: string, newPassword: string, confirmPassword: string, deviceId?: string) {
+    return request<{ ok: boolean }>(
+      '/api/auth/password/reset',
+      'POST',
+      { email, code, newPassword, confirmPassword, deviceId },
+    );
+  },
+  createTicket(token: string, subject: string, body: string, attachments?: Array<{ key: string; name?: string }>) {
+    return request<SupportTicketView>('/api/tickets', 'POST', { subject, body, ...(attachments?.length ? { attachments } : {}) }, token);
   },
   listMyTickets(token: string) {
-    return request<Array<{ id: string; subject: string; status: string; createdAt: number }>>('/api/tickets', 'GET', undefined, token);
+    return request<SupportTicketView[]>('/api/tickets', 'GET', undefined, token);
+  },
+  getMyTicket(token: string, id: string) {
+    return request<SupportTicketView>(`/api/tickets/${encodeURIComponent(id)}`, 'GET', undefined, token);
+  },
+  replyToTicket(token: string, id: string, body: string, attachments?: Array<{ key: string; name?: string }>) {
+    return request<SupportTicketView>(`/api/tickets/${encodeURIComponent(id)}/replies`, 'POST', { body, ...(attachments?.length ? { attachments } : {}) }, token);
+  },
+  async uploadTicketAttachment(token: string, file: File) {
+    if (!(TICKET_IMAGE_MIMES as readonly string[]).includes(file.type) || !file.size || file.size > TICKET_IMAGE_MAX_BYTES) {
+      throw new Error('UPLOAD_MIME_INVALID');
+    }
+    const signed = await request<{ url: string; key: string; maxBytes: number; headers?: { 'If-None-Match'?: string } }>(
+      '/api/uploads/signed',
+      'POST',
+      { purpose: 'ticket_attachment', mime: file.type },
+      token,
+    );
+    if (file.size > signed.maxBytes) throw new Error('UPLOAD_MIME_INVALID');
+    const local = signed.url.startsWith('/api/uploads/dev-put?');
+    if (!local && !signed.url.startsWith('https://')) throw new Error('TICKET_UPLOAD_FAILED');
+    const upload = await fetch(local ? apiUrl(signed.url) : signed.url, {
+      method: 'PUT',
+      body: file,
+      redirect: 'error',
+      headers: local
+        ? { 'Content-Type': file.type, Authorization: `Bearer ${token}` }
+        : { 'Content-Type': file.type, ...(signed.headers?.['If-None-Match'] === '*' ? { 'If-None-Match': '*' } : {}) },
+    });
+    if (!upload.ok) throw new Error('TICKET_UPLOAD_FAILED');
+    return { key: signed.key, name: file.name || undefined };
+  },
+  listSystemNotifications(token: string) {
+    return request<SystemNotification[]>('/api/notifications/system', 'GET', undefined, token);
+  },
+  markSystemNotificationsRead(token: string, id?: string) {
+    return request<void>('/api/notifications/system/read', 'PUT', id ? { id } : {}, token);
   },
   getSession(token: string) {
     return request<AuthSession['user']>('/api/auth/session', 'GET', undefined, token);

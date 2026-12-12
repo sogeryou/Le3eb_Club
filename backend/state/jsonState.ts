@@ -18,7 +18,7 @@ export const DATA_DIR = process.env.STORAGE_DATA_DIR
   ? path.resolve(process.env.STORAGE_DATA_DIR)
   : path.join(__dirname, '..', 'data');
 export const DATA_FILE = path.join(DATA_DIR, 'storage.json');
-export const STORAGE_SCHEMA_VERSION = 12;
+export const STORAGE_SCHEMA_VERSION = 14;
 
 export const legacyHashPassword = (password: string, salt = crypto.randomBytes(16).toString('hex')) => {
   const digest = crypto.scryptSync(password, salt, 64).toString('hex');
@@ -42,10 +42,12 @@ export const normalizeUserPassword = (user: UserEntity) => {
 
 export const defaultState = (): PersistedState => ({
   schemaVersion: STORAGE_SCHEMA_VERSION,
+  regionRequests: [],
   homeBanners: [],
   communityPosts: [],
   relationships: [],
   socialNotifications: [],
+  systemNotifications: [],
   rechargeOrders: [],
   wallets: {},
   walletTransactions: [],
@@ -61,6 +63,7 @@ export const defaultState = (): PersistedState => ({
   auditLogs: [],
   withdrawalRequests: [],
   moderationReports: [],
+  moderationAppeals: [],
   couponTemplates: [],
   couponGrants: [],
   deviceBans: [],
@@ -69,9 +72,11 @@ export const defaultState = (): PersistedState => ({
 });
 
 export const sanitizePersistedState = (s: PersistedState) => {
+  if (!Array.isArray(s.regionRequests)) s.regionRequests = [];
   if (!Array.isArray(s.communityPosts)) s.communityPosts = [];
   if (!Array.isArray(s.relationships)) s.relationships = [];
   if (!Array.isArray(s.socialNotifications)) s.socialNotifications = [];
+  if (!Array.isArray(s.systemNotifications)) s.systemNotifications = [];
   if (!Array.isArray(s.homeBanners)) s.homeBanners = [];
   if (!Array.isArray(s.rechargeOrders)) (s as any).rechargeOrders = [];
   if (!Array.isArray(s.walletTransactions)) (s as any).walletTransactions = [];
@@ -89,6 +94,7 @@ export const sanitizePersistedState = (s: PersistedState) => {
   if (!Array.isArray(s.auditLogs)) (s as any).auditLogs = [];
   if (!Array.isArray((s as any).withdrawalRequests)) (s as any).withdrawalRequests = [];
   if (!Array.isArray((s as any).moderationReports)) (s as any).moderationReports = [];
+  if (!Array.isArray((s as any).moderationAppeals)) (s as any).moderationAppeals = [];
   if (!Array.isArray((s as any).couponTemplates)) (s as any).couponTemplates = [];
   if (!Array.isArray((s as any).couponGrants)) (s as any).couponGrants = [];
   if (!Array.isArray((s as any).deviceBans)) (s as any).deviceBans = [];
@@ -259,6 +265,23 @@ export const migrateState = (raw: unknown, isProduction = process.env.NODE_ENV =
     merged.schemaVersion = 12;
   }
 
+  if (merged.schemaVersion < 13) {
+    if (!Array.isArray(merged.regionRequests)) merged.regionRequests = [];
+    for (const user of merged.users) {
+      if (user.role === 'ADMIN' && user.adminRoleTemplate === 'SUPER_ADMIN') {
+        user.permissions = [...new Set<AdminPermission>([...(user.permissions ?? []), 'REGION_REVIEW'])];
+      }
+    }
+    // Unknown legacy coin provenance is entirely purchased. The offline migration never guesses gifts.
+    merged.schemaVersion = 13;
+  }
+
+  if (merged.schemaVersion < 14) {
+    // v13 -> v14 adds account deletion lifecycle fields (optional on users/messages/posts/reviews/recharges);
+    // preserve v13 region/bucket initialization above and bump schema version cleanly.
+    merged.schemaVersion = 14;
+  }
+
   if (!isProduction && (!Array.isArray(merged.users) || merged.users.length === 0)) {
     merged.users = structuredClone(base.users);
   }
@@ -280,7 +303,7 @@ function validateStoredCollections(snapshot: Record<string, unknown>) {
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1 || version > STORAGE_SCHEMA_VERSION) {
     throw new Error('Invalid storage.json: unsupported schemaVersion.');
   }
-  if (version === STORAGE_SCHEMA_VERSION) {
+  if (version >= 12) {
     for (const key of REQUIRED_CURRENT_COLLECTIONS) {
       if (!Object.hasOwn(snapshot, key)) throw new Error(`Invalid storage.json: missing ${key}.`);
     }

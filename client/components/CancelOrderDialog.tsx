@@ -1,3 +1,4 @@
+import { useSourceCopy } from '../i18n/sourceCopy';
 import { useEffect, useId, useRef } from 'react';
 
 type Props = {
@@ -9,6 +10,7 @@ type Props = {
 };
 
 export function CancelOrderDialog({ open, busy, ar, onDismiss, onConfirm }: Props) {
+  const localizeStatic = useSourceCopy();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -28,13 +30,13 @@ export function CancelOrderDialog({ open, busy, ar, onDismiss, onConfirm }: Prop
       event.preventDefault();
       if (open && !busy) onConfirm();
     }}>
-      <h2 id={titleId} className="text-center text-lg font-bold">{ar ? 'إلغاء الطلب' : 'Cancel Order'}</h2>
+      <h2 id={titleId} className="text-center text-lg font-bold">{localizeStatic("Cancel Order", "إلغاء الطلب")}</h2>
       <p id={descriptionId} className="text-center text-sm text-gray-300">
-        {ar ? 'سيسترد المشتري جميع العملات المجمدة.' : 'The buyer will get all held coins back.'}
+        {localizeStatic("The buyer will get all held coins back.", "سيسترد المشتري جميع العملات المجمدة.")}
       </p>
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" className={`${button} border border-white/15 bg-white/5`} onClick={onDismiss}>{ar ? 'رجوع' : 'Back'}</button>
-        <button type="submit" disabled={busy || !open} className={`${button} bg-[#c98af8] text-[#241030]`}>{ar ? 'تأكيد' : 'Confirm'}</button>
+        <button type="button" className={`${button} border border-white/15 bg-white/5`} onClick={onDismiss}>{localizeStatic("Back", "رجوع")}</button>
+        <button type="submit" disabled={busy || !open} className={`${button} bg-[#c98af8] text-[#241030]`}>{localizeStatic("Confirm", "تأكيد")}</button>
       </div>
     </form>
   </dialog>;

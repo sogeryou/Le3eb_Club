@@ -80,6 +80,7 @@ it.each([false, true])('verifies email and completes a locked profile (custom av
   expect((await call('/api/admin/operations/users/' + session.user.id + '/profile', 'POST',
     { gender: 'F' }, admin.token)).status).toBe(409);
   expect(app.state().users.find((user: { email: string }) => user.email === email).gender).toBe('M');
+  expect(app.state().users.find((user: { email: string }) => user.email === email)).toMatchObject({ country: 'SA', region: 'ar' });
   expect((await call('/api/auth/session', 'GET', undefined, session.token)).status).toBe(200);
   expect((await call('/api/auth/logout', 'POST', {}, session.token)).status).toBe(200);
   expect((await call('/api/auth/session', 'GET', undefined, session.token)).status).toBe(401);

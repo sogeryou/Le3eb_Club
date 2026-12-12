@@ -1,3 +1,6 @@
+import { LocalizedNumber } from '../i18n/LocalizedNumber';
+import { SourceLabel } from './SourceLabel';
+import { useSourceCopy } from '../i18n/sourceCopy';
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -77,7 +80,7 @@ export const DecayExplainerModal = ({
       >
         <div className="p-6 space-y-6">
           <div className="flex items-center justify-between">
-            <h3 className="text-xl font-black text-white">Score Rules</h3>
+            <h3 className="text-xl font-black text-white"><SourceLabel text={"Score Rules"} /></h3>
           </div>
 
           <div className="space-y-4 max-h-[60vh] overflow-y-auto no-scrollbar pr-1">
@@ -85,23 +88,21 @@ export const DecayExplainerModal = ({
             <div className="space-y-3">
               <div className="flex items-center gap-2 text-purple-400">
                 <TrendingUp className="w-4 h-4" />
-                <span className="text-xs font-black uppercase tracking-widest">Weekly Decay</span>
+                <span className="text-xs font-black uppercase tracking-widest"><SourceLabel text={"Weekly Decay"} /></span>
               </div>
               <p className="text-xs text-gray-400 leading-relaxed">
-                Every Monday, scores are reduced by a percentage based on your level.
-              </p>
+                <SourceLabel text={"Every Monday, scores are reduced by a percentage based on your level."} /></p>
               <div className="grid grid-cols-3 gap-2">
                 {COMPANION_LEVELS.map(l => (
                   <div key={l.level} className={`p-2 rounded-xl border ${l.level === ranking?.level ? 'bg-purple-600/20 border-purple-500/50' : 'bg-white/[0.04] border-white/5'}`}>
-                    <p className="text-[8px] font-black text-gray-500 uppercase">LV.{l.level}</p>
+                    <p className="text-[8px] font-black text-gray-500 uppercase"><SourceLabel text={"LV."} />{l.level}</p>
                     <p className={`text-xs font-black ${l.level === ranking?.level ? 'text-white' : 'text-gray-400'}`}>{Math.round(l.decayRate * 100)}%</p>
                   </div>
                 ))}
               </div>
               {currentLevelInfo && decayAmount !== null && <div className="p-3 bg-purple-500/10 rounded-xl border border-purple-500/20">
                 <p className="text-[10px] text-purple-300 font-bold">
-                  Your score will decrease by <span className="text-white">{(currentLevelInfo.decayRate * 100).toFixed(0)}%</span> = <span className="text-white">-{decayAmount} pts</span> this Monday.
-                </p>
+                  <SourceLabel text={"Your score will decrease by"} /><span className="text-white">{<LocalizedNumber value={(currentLevelInfo.decayRate * 100)} options={{ minimumFractionDigits: 0, maximumFractionDigits: 0 }} />}%</span> = <span className="text-white">-{decayAmount} <SourceLabel text={"pts"} /></span> <SourceLabel text={"this Monday."} /></p>
               </div>}
             </div>
 
@@ -109,23 +110,22 @@ export const DecayExplainerModal = ({
             <div className="space-y-3 pt-4 border-t border-white/5">
               <div className="flex items-center gap-2 text-orange-400">
                 <AlertTriangle className="w-4 h-4" />
-                <span className="text-xs font-black uppercase tracking-widest">Inactivity Penalties</span>
+                <span className="text-xs font-black uppercase tracking-widest"><SourceLabel text={"Inactivity Penalties"} /></span>
               </div>
               <p className="text-xs text-gray-400 leading-relaxed">
-                If you have no order income for consecutive weeks, additional penalties apply.
-              </p>
+                <SourceLabel text={"If you have no order income for consecutive weeks, additional penalties apply."} /></p>
               <div className="space-y-2">
                 {[1, 2, 3, 4].map(w => (
                   <div key={`inactivity-penalty-week-${w}`} className="flex items-center justify-between text-[10px]">
-                    <span className="text-gray-500 font-bold">{w} Week{w > 1 ? 's' : ''}</span>
-                    <span className="text-red-400 font-black">-{w * 50} pts</span>
+                    <span className="text-gray-500 font-bold"><LocalizedNumber value={w} /> <SourceLabel text={w > 1 ? 'Weeks' : 'Week'} /></span>
+                    <span className="text-red-400 font-black">-{w * 50} <SourceLabel text={"pts"} /></span>
                   </div>
                 ))}
               </div>
               {ranking && ranking.weeksWithoutOrder > 0 && (
                 <div className="p-3 bg-orange-500/10 rounded-xl border border-orange-500/20">
                   <p className="text-[10px] text-orange-300 font-bold">
-                    Current streak: <span className="text-white">{ranking.weeksWithoutOrder} week(s)</span>. Penalty: <span className="text-white">-{penaltyAmount} pts</span>.
+                    <SourceLabel text={"Current streak:"} /><span className="text-white">{ranking.weeksWithoutOrder} <SourceLabel text={"week(s)"} /></span><SourceLabel text={". Penalty:"} /><span className="text-white">-{penaltyAmount} <SourceLabel text={"pts"} /></span>.
                   </p>
                 </div>
               )}
@@ -135,17 +135,15 @@ export const DecayExplainerModal = ({
             <div className="space-y-3 pt-4 border-t border-white/5">
               <div className="flex items-center gap-2 text-green-400">
                 <CheckCircle2 className="w-4 h-4" />
-                <span className="text-xs font-black uppercase tracking-widest">Protections</span>
+                <span className="text-xs font-black uppercase tracking-widest"><SourceLabel text={"Protections"} /></span>
               </div>
               <ul className="space-y-2">
                 <li className="flex gap-2 text-[10px] text-gray-400">
                   <div className="w-1 h-1 rounded-full bg-green-500 mt-1.5 shrink-0" />
-                  No decay applies in the week you level up.
-                </li>
+                  <SourceLabel text={"No decay applies in the week you level up."} /></li>
                 <li className="flex gap-2 text-[10px] text-gray-400">
                   <div className="w-1 h-1 rounded-full bg-green-500 mt-1.5 shrink-0" />
-                  If your score reaches 0, no further decay or penalty is applied.
-                </li>
+                  <SourceLabel text={"If your score reaches 0, no further decay or penalty is applied."} /></li>
               </ul>
             </div>
 
@@ -154,11 +152,10 @@ export const DecayExplainerModal = ({
               <div className="p-4 bg-red-500/10 rounded-2xl border border-red-500/20 space-y-2">
                 <div className="flex items-center gap-2 text-red-400">
                   <AlertTriangle className="w-4 h-4" />
-                  <span className="text-[10px] font-black uppercase tracking-widest">Disqualification Warning</span>
+                  <span className="text-[10px] font-black uppercase tracking-widest"><SourceLabel text={"Disqualification Warning"} /></span>
                 </div>
                 <p className="text-[10px] text-red-300 leading-relaxed font-medium">
-                  If you remain at Level 1 for 4 consecutive weeks, your companion qualification will be suspended for 1 month.
-                </p>
+                  <SourceLabel text={"If you remain at Level 1 for 4 consecutive weeks, your companion qualification will be suspended for 1 month."} /></p>
               </div>
             )}
           </div>
@@ -168,14 +165,12 @@ export const DecayExplainerModal = ({
               onClick={onClose}
               className="flex-1 py-4 bg-white/[0.04] rounded-2xl font-black text-gray-400 text-xs uppercase tracking-widest hover:bg-white/10 transition-all"
             >
-              I Understand
-            </button>
+              <SourceLabel text={"I Understand"} /></button>
             <button
               onClick={onGoToTasks}
               className="flex-1 py-4 bg-purple-600 rounded-2xl font-black text-white text-xs uppercase tracking-widest shadow-lg shadow-purple-500/20 active:scale-95 transition-all"
             >
-              Go Earn Points
-            </button>
+              <SourceLabel text={"Go Earn Points"} /></button>
           </div>
         </div>
       </motion.div>
@@ -208,7 +203,7 @@ export const TierTableModal = ({
       >
         <div className="p-6 space-y-6">
           <div className="flex items-center justify-center">
-            <h3 className="text-xl font-black text-white">Player Level</h3>
+            <h3 className="text-xl font-black text-white"><SourceLabel text={"Player Level"} /></h3>
           </div>
 
           <div className="overflow-hidden rounded-2xl border border-white/[0.07]">
@@ -216,10 +211,10 @@ export const TierTableModal = ({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-white/[0.04] border-b border-white/[0.07]">
-                    <th className="px-4 py-3 text-[8px] font-black text-gray-500 uppercase tracking-widest">Level</th>
-                    <th className="px-4 py-3 text-[8px] font-black text-gray-500 uppercase tracking-widest">Points</th>
-                    <th className="px-4 py-3 text-[8px] font-black text-gray-500 uppercase tracking-widest">Price</th>
-                    <th className="px-4 py-3 text-[8px] font-black text-gray-500 uppercase tracking-widest">Exposure</th>
+                    <th className="px-4 py-3 text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Level"} /></th>
+                    <th className="px-4 py-3 text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Points"} /></th>
+                    <th className="px-4 py-3 text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Price"} /></th>
+                    <th className="px-4 py-3 text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Exposure"} /></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
@@ -230,7 +225,7 @@ export const TierTableModal = ({
                     >
                       <td className="px-4 py-4">
                         <div className="flex items-center gap-2">
-                          <span className={`text-[10px] font-black ${l.level === ranking?.level ? 'text-white' : 'text-gray-400'}`}>LV.{l.level}</span>
+                          <span className={`text-[10px] font-black ${l.level === ranking?.level ? 'text-white' : 'text-gray-400'}`}><SourceLabel text={"LV."} />{l.level}</span>
                           {ranking && l.level > ranking.level && <Lock className="w-2.5 h-2.5 text-gray-700" />}
                         </div>
                       </td>
@@ -248,8 +243,7 @@ export const TierTableModal = ({
             onClick={onClose}
             className="w-full py-4 bg-purple-600 rounded-2xl font-black text-white text-xs uppercase tracking-widest shadow-lg shadow-purple-500/20 active:scale-95 transition-all"
           >
-            Close
-          </button>
+            <SourceLabel text={"Close"} /></button>
         </div>
       </motion.div>
     </motion.div>
@@ -316,15 +310,15 @@ export const MetricHelpModal = ({
       >
         <div className="p-6 space-y-6">
           <div className="text-center space-y-1">
-            <h3 className="text-lg font-black text-white">{config.title}</h3>
-            <p className="text-[10px] text-gray-500 font-medium">{config.description}</p>
+            <h3 className="text-lg font-black text-white"><SourceLabel text={config.title} /></h3>
+            <p className="text-[10px] text-gray-500 font-medium"><SourceLabel text={config.description} /></p>
           </div>
 
           <div className="space-y-2">
             {config.tiers.map((tier, i) => (
               <div key={`metric-tier-${i}`} className="flex items-center justify-between p-3 bg-white/[0.04] rounded-xl border border-white/5">
-                <span className="text-xs font-bold text-gray-400">{tier.label}</span>
-                <span className="text-xs font-black text-purple-400">+{tier.pts} pts</span>
+                <span className="text-xs font-bold text-gray-400"><SourceLabel text={tier.label} /></span>
+                <span className="text-xs font-black text-purple-400">+{tier.pts} <SourceLabel text={"pts"} /></span>
               </div>
             ))}
           </div>
@@ -333,8 +327,7 @@ export const MetricHelpModal = ({
             onClick={onClose}
             className="w-full py-3 bg-white/[0.04] rounded-xl font-black text-gray-400 text-[10px] uppercase tracking-widest hover:bg-white/10 transition-all"
           >
-            Got it
-          </button>
+            <SourceLabel text={"Got it"} /></button>
         </div>
       </motion.div>
     </motion.div>
@@ -351,6 +344,7 @@ export const CompanionLevelDashboard = ({
   onBack: () => void,
   onNavigate: (view: View) => void
 }) => {
+  const localizeStatic = useSourceCopy();
   const [showDecayModal, setShowDecayModal] = useState(false);
   const [showTierModal, setShowTierModal] = useState(false);
 
@@ -387,13 +381,13 @@ export const CompanionLevelDashboard = ({
 
       {/* Fixed Header */}
       <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md border-b border-white/[0.06] p-6 flex items-center justify-between">
-        <button onClick={onBack} aria-label="Back" className="p-2 bg-white/[0.04] rounded-xl border border-white/[0.07]">
+        <button onClick={onBack} aria-label={localizeStatic("Back")} className="p-2 bg-white/[0.04] rounded-xl border border-white/[0.07]">
           <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
         </button>
-        <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2">My Level</h1>
+        <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2"><SourceLabel text={"My Level"} /></h1>
         <button
           onClick={() => onNavigate('TASK_CENTER')}
-          aria-label="Task Center"
+          aria-label={localizeStatic("Task Center")}
           className="p-2 bg-purple-600 rounded-xl shadow-lg shadow-purple-500/20 text-white"
         >
           <Zap className="w-5 h-5" />
@@ -404,11 +398,11 @@ export const CompanionLevelDashboard = ({
         {/* Level Card (Progress Box) */}
         <GlassCard className="p-8 bg-gradient-to-br from-purple-600/20 via-purple-900/10 to-transparent border-purple-500/30 relative overflow-hidden">
           <button type="button" className="absolute start-4 top-4 z-20 rounded-lg border border-white/10 px-2 py-1 text-xs text-purple-200"
-            onClick={() => onNavigate('LEVEL_BENEFITS')}>Level Benefits</button>
+            onClick={() => onNavigate('LEVEL_BENEFITS')}><SourceLabel text={"Level Benefits"} /></button>
           {/* Quick Actions in Progress Box */}
           <div className="absolute top-4 right-4 z-20">
             <button
-              aria-label="Level tiers" onClick={() => setShowTierModal(true)}
+              aria-label={localizeStatic("Level tiers")} onClick={() => setShowTierModal(true)}
               className="p-1.5 bg-white/[0.04] rounded-lg border border-white/[0.07] text-gray-400 hover:text-white transition-colors"
             >
               <HelpCircle className="w-3.5 h-3.5" />
@@ -422,19 +416,19 @@ export const CompanionLevelDashboard = ({
                 <Trophy className="w-12 h-12 text-white" />
               </div>
               <div className="absolute bottom-2 left-1/2 -translate-x-1/2 px-4 py-1 bg-white rounded-full shadow-xl z-20">
-                <span className="text-[10px] font-black text-purple-600 uppercase tracking-widest whitespace-nowrap">LV. {ranking?.level ?? '—'}</span>
+                <span className="text-[10px] font-black text-purple-600 uppercase tracking-widest whitespace-nowrap"><SourceLabel text={"LV."} />{ranking?.level ?? '—'}</span>
               </div>
             </div>
 
             <div className="space-y-1">
-              <h2 className="text-2xl font-black text-white tracking-tight">{currentLevelInfo ? currentLevelInfo.name + ' Companion' : 'Companion Level'}</h2>
+              <h2 className="text-2xl font-black text-white tracking-tight">{currentLevelInfo ? localizeStatic('{level} Companion', undefined, { level: localizeStatic(currentLevelInfo.name) }) : <SourceLabel text={"Companion Level"} />}</h2>
             </div>
 
             {/* Progress Bar */}
             <div className="w-full space-y-3">
               {ranking?.level === 6 ? (
                 <div className="py-2 px-6 bg-yellow-500/10 border border-yellow-500/20 rounded-full inline-block">
-                  <span className="text-[10px] font-black text-yellow-500 uppercase tracking-widest">MAX LEVEL REACHED</span>
+                  <span className="text-[10px] font-black text-yellow-500 uppercase tracking-widest"><SourceLabel text={"MAX LEVEL REACHED"} /></span>
                 </div>
               ) : nextLevelInfo && ranking ? (
                 <>
@@ -446,14 +440,14 @@ export const CompanionLevelDashboard = ({
                     />
                   </div>
                   <div className="flex justify-between items-center text-[10px] font-black uppercase tracking-widest">
-                    <span className="text-gray-400">{ranking.score} pts</span>
-                    <span className="text-purple-400">{nextLevelInfo.minPoints - ranking.score} pts to LV.{ranking.level + 1}</span>
+                    <span className="text-gray-400">{ranking.score} <SourceLabel text={"pts"} /></span>
+                    <span className="text-purple-400">{nextLevelInfo.minPoints - ranking.score} <SourceLabel text={"pts to LV."} />{ranking.level + 1}</span>
                   </div>
                 </>
               ) : (
                 <div className="space-y-2">
                   <div className="h-2 rounded-full bg-white/10" />
-                  <div className="flex justify-between text-xs text-gray-400"><span>Points</span><span>—</span></div>
+                  <div className="flex justify-between text-xs text-gray-400"><span><SourceLabel text={"Points"} /></span><span>—</span></div>
                 </div>
               )}
             </div>
@@ -462,9 +456,9 @@ export const CompanionLevelDashboard = ({
             <div className="w-full pt-6 border-t border-white/[0.06] flex items-center justify-between">
               <div className="text-left space-y-1">
                 <div className="flex items-center gap-1.5">
-                  <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest">Estimated Next Week</p>
+                  <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Estimated Next Week"} /></p>
                   <button
-                    aria-label="Score rules" onClick={() => setShowDecayModal(true)}
+                    aria-label={localizeStatic("Score rules")} onClick={() => setShowDecayModal(true)}
                     className="text-gray-600 hover:text-purple-400 transition-colors"
                   >
                     <Info className="w-3 h-3" />
@@ -472,7 +466,7 @@ export const CompanionLevelDashboard = ({
                 </div>
                 <div className="flex items-center gap-2">
                   <span className={`text-xl font-black ${dropLevelRisk ? 'text-red-400' : 'text-white'}`}>{projectedScore ?? '—'}</span>
-                  <span className="text-[8px] font-bold text-gray-500 uppercase">pts</span>
+                  <span className="text-[8px] font-bold text-gray-500 uppercase"><SourceLabel text={"pts"} /></span>
                 </div>
               </div>
               <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${dropLevelRisk ? 'bg-red-500/10 text-red-400' : 'bg-purple-500/10 text-purple-400'}`}>
@@ -484,14 +478,14 @@ export const CompanionLevelDashboard = ({
 
         {/* Current Benefits Section */}
         <div className="space-y-4">
-          <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2">Current Benefits{ranking ? ` (LV.${ranking.level})` : ''}</p>
+          <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text={"Current Benefits"} />{ranking ? ` (LV.${ranking.level})` : ''}</p>
           <div className="grid grid-cols-2 gap-4">
             <GlassCard className="p-5 space-y-3 bg-purple-600/10 border-purple-500/20">
               <div className="w-10 h-10 rounded-xl bg-purple-600/20 flex items-center justify-center text-purple-400">
                 <CoinIcon className="w-5 h-5" textClassName="text-[10px]" />
               </div>
               <div className="space-y-0.5">
-                <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest">Pricing Range</p>
+                <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Pricing Range"} /></p>
                 <p className="text-sm font-black text-white">{currentLevelInfo?.price ?? '—'}</p>
               </div>
             </GlassCard>
@@ -500,7 +494,7 @@ export const CompanionLevelDashboard = ({
                 <Zap className="w-5 h-5" />
               </div>
               <div className="space-y-0.5">
-                <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest">Exposure</p>
+                <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Exposure"} /></p>
                 <p className="text-sm font-black text-white">—</p>
               </div>
             </GlassCard>
@@ -509,35 +503,35 @@ export const CompanionLevelDashboard = ({
 
         {/* Points Breakdown */}
         <div className="space-y-4">
-          <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2">Points Breakdown</p>
+          <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text={"Points Breakdown"} /></p>
           <div className="grid grid-cols-2 gap-4">
             <GlassCard className="p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <Zap className="w-4 h-4 text-yellow-500" />
                 <span className="text-xs font-black text-white">{ranking ? '+' + ranking.weeklyPointsBreakdown.activity : '—'}</span>
               </div>
-              <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest">Activity Points</p>
+              <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Activity Points"} /></p>
             </GlassCard>
             <GlassCard className="p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <Star className="w-4 h-4 text-blue-400" />
                 <span className="text-xs font-black text-white">{ranking ? '+' + ranking.weeklyPointsBreakdown.service : '—'}</span>
               </div>
-              <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest">Service Points</p>
+              <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Service Points"} /></p>
             </GlassCard>
             <GlassCard className="p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <TrendingUp className="w-4 h-4 text-red-400 rotate-180" />
                 <span className="text-xs font-black text-red-400">{ranking ? '-' + ranking.weeklyPointsBreakdown.decay : '—'}</span>
               </div>
-              <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest">Weekly Decay</p>
+              <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Weekly Decay"} /></p>
             </GlassCard>
             <GlassCard className="p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <AlertTriangle className="w-4 h-4 text-orange-400" />
                 <span className="text-xs font-black text-orange-400">{ranking ? '-' + ranking.weeklyPointsBreakdown.penalty : '—'}</span>
               </div>
-              <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest">Penalties</p>
+              <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Penalties"} /></p>
             </GlassCard>
           </div>
         </div>
@@ -556,6 +550,7 @@ export const TaskCenter = ({
   onBack: () => void,
   onNavigate: (view: View) => void
 }) => {
+  const localizeStatic = useSourceCopy();
   const [activeTab, setActiveTab] = useState<'ACTIVITY' | 'SERVICE'>('ACTIVITY');
   const [helpType, setHelpType] = useState<'REPLY' | 'ACCEPT' | 'RATING' | null>(null);
 
@@ -608,10 +603,10 @@ export const TaskCenter = ({
 
       {/* Fixed Header */}
       <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md border-b border-white/[0.06] p-6 flex items-center justify-between">
-        <button onClick={onBack} aria-label="Back" className="p-2 bg-white/[0.04] rounded-xl border border-white/[0.07] relative z-10">
+        <button onClick={onBack} aria-label={localizeStatic("Back")} className="p-2 bg-white/[0.04] rounded-xl border border-white/[0.07] relative z-10">
           <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
         </button>
-        <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2">Task Center</h1>
+        <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2"><SourceLabel text={"Task Center"} /></h1>
         <div className="w-10" />
       </div>
 
@@ -621,13 +616,13 @@ export const TaskCenter = ({
       <GlassCard className="p-4 bg-purple-600/10 border-purple-500/20">
         <div className="flex items-center justify-between">
           <div className="space-y-0.5">
-            <p className="text-[8px] font-black text-purple-400 uppercase tracking-widest">This Week Progress</p>
-            <p className="text-sm font-black text-white">{totalEarned === null ? '—' : totalEarned + ' pts earned'}</p>
+            <p className="text-[8px] font-black text-purple-400 uppercase tracking-widest"><SourceLabel text={"This Week Progress"} /></p>
+            <p className="text-sm font-black text-white">{totalEarned === null ? '—' : <><LocalizedNumber value={totalEarned} /> <SourceLabel text="Points earned" /></>}</p>
           </div>
           {activeTab === 'ACTIVITY' && (
             <div className="text-right">
-              <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest">Cap Remaining</p>
-              <p className="text-sm font-black text-purple-400">{totalEarned === null ? '—' : Math.max(0, totalCap - totalEarned) + ' pts'}</p>
+              <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Cap Remaining"} /></p>
+              <p className="text-sm font-black text-purple-400">{totalEarned === null ? '—' : <><LocalizedNumber value={Math.max(0, totalCap - totalEarned)} /> <SourceLabel text="pts" /></>}</p>
             </div>
           )}
         </div>
@@ -639,14 +634,12 @@ export const TaskCenter = ({
           aria-pressed={activeTab === 'ACTIVITY'} onClick={() => setActiveTab('ACTIVITY')}
           className={`flex-1 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${activeTab === 'ACTIVITY' ? 'bg-purple-600 text-white shadow-lg' : 'text-gray-500'}`}
         >
-          Activity Tasks
-        </button>
+          <SourceLabel text={"Activity Tasks"} /></button>
         <button
           aria-pressed={activeTab === 'SERVICE'} onClick={() => setActiveTab('SERVICE')}
           className={`flex-1 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${activeTab === 'SERVICE' ? 'bg-purple-600 text-white shadow-lg' : 'text-gray-500'}`}
         >
-          Service Tasks
-        </button>
+          <SourceLabel text={"Service Tasks"} /></button>
       </div>
 
       {/* Task List */}
@@ -656,7 +649,7 @@ export const TaskCenter = ({
             <div className="flex items-start justify-between">
               <div className="space-y-1">
                 <div className="flex items-center gap-1.5">
-                  <h4 className="font-bold text-white text-sm">{task.name}</h4>
+                  <h4 className="font-bold text-white text-sm"><SourceLabel text={task.name} /></h4>
                   {(task.id === 'reply' || task.id === 'accept' || task.id === 'rating') && (
                     <button
                       aria-label={task.name + ' rules'} onClick={() => handleHelpClick(task.id)}
@@ -666,11 +659,11 @@ export const TaskCenter = ({
                     </button>
                   )}
                 </div>
-                <p className="text-[10px] text-gray-500 font-medium">{task.description}</p>
+                <p className="text-[10px] text-gray-500 font-medium"><SourceLabel text={task.description} /></p>
               </div>
               <div className="text-right">
-                <p className="text-xs font-black text-purple-400">{task.earnedPts === null ? '—' : '+' + task.earnedPts + ' pts'}</p>
-                <p className="text-[8px] font-bold text-gray-600 uppercase tracking-widest">earned</p>
+                <p className="text-xs font-black text-purple-400">{task.earnedPts === null ? '—' : <>+<LocalizedNumber value={task.earnedPts} /> <SourceLabel text="pts" /></>}</p>
+                <p className="text-[8px] font-bold text-gray-600 uppercase tracking-widest"><SourceLabel text={"earned"} /></p>
               </div>
             </div>
 
@@ -678,18 +671,18 @@ export const TaskCenter = ({
               <div className="flex justify-between items-end">
                 <div className="flex items-baseline gap-1">
                   {task.rate != null ? (
-                    <span className={`text-lg font-black ${getRateColor(task.rate)}`}>{(task.rate * 100).toFixed(0)}%</span>
+                    <span className={`text-lg font-black ${getRateColor(task.rate)}`}>{<LocalizedNumber value={(task.rate * 100)} options={{ minimumFractionDigits: 0, maximumFractionDigits: 0 }} />}%</span>
                   ) : (
                     <span className="text-lg font-black text-white">{task.currentValue ?? '—'}</span>
                   )}
-                  <span className="text-[10px] text-gray-500 font-bold">/ {task.capPts === 9999 ? '∞' : task.capPts} {task.unit}</span>
+                  <span className="text-[10px] text-gray-500 font-bold">/ {task.capPts === 9999 ? '∞' : task.capPts} <SourceLabel text={task.unit} /></span>
                 </div>
                 <div className={`px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-widest ${
                   task.status === 'COMPLETED' ? 'bg-green-500/10 text-green-400' :
                   task.status === 'IN_PROGRESS' ? 'bg-blue-500/10 text-blue-400' :
                   'bg-white/[0.04] text-gray-500'
                 }`}>
-                  {task.status?.replace('_', ' ') ?? '—'}
+                  <SourceLabel text={task.status?.replace('_', ' ') ?? '—'} />
                 </div>
               </div>
               {task.capPts !== 9999 && (
@@ -705,8 +698,7 @@ export const TaskCenter = ({
 
             {task.id === 'greet' && task.status !== 'COMPLETED' && (
               <button onClick={() => onNavigate('NEW_USERS')} className="w-full py-2 bg-white/[0.04] border border-white/[0.07] rounded-xl text-[10px] font-black text-purple-400 uppercase tracking-widest hover:bg-white/10 transition-all">
-                Find New Users to Greet →
-              </button>
+                <SourceLabel text={"Find New Users to Greet →"} /></button>
             )}
           </GlassCard>
         ))}
@@ -724,6 +716,7 @@ export const LevelBenefits = ({
   ranking?: PlayerRanking | null,
   onBack: () => void
 }) => {
+  const localizeStatic = useSourceCopy();
   const currentLevelInfo = COMPANION_LEVELS.find(l => l.level === ranking?.level);
   const nextLevelInfo = ranking ? COMPANION_LEVELS.find(l => l.level === ranking.level + 1) : undefined;
 
@@ -733,23 +726,23 @@ export const LevelBenefits = ({
     >
       {/* Header */}
       <div className="flex items-center justify-between relative">
-        <button onClick={onBack} aria-label="Back" className="p-2 bg-white/[0.04] rounded-xl border border-white/[0.07] relative z-10">
+        <button onClick={onBack} aria-label={localizeStatic("Back")} className="p-2 bg-white/[0.04] rounded-xl border border-white/[0.07] relative z-10">
           <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
         </button>
-        <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2">Level Benefits</h1>
+        <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2"><SourceLabel text={"Level Benefits"} /></h1>
         <div className="w-10" />
       </div>
 
       {/* Current Benefits */}
       <div className="space-y-4">
-        <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2">Current Benefits{ranking ? ` (LV.${ranking.level})` : ''}</p>
+        <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text={"Current Benefits"} />{ranking ? ` (LV.${ranking.level})` : ''}</p>
         <div className="grid grid-cols-2 gap-4">
           <GlassCard className="p-5 space-y-3 bg-purple-600/10 border-purple-500/20">
             <div className="w-10 h-10 rounded-xl bg-purple-600/20 flex items-center justify-center text-purple-400">
               <CoinIcon className="w-5 h-5" textClassName="text-[10px]" />
             </div>
             <div className="space-y-0.5">
-              <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest">Pricing Range</p>
+              <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Pricing Range"} /></p>
               <p className="text-sm font-black text-white">{currentLevelInfo?.price ?? '—'}</p>
             </div>
           </GlassCard>
@@ -758,7 +751,7 @@ export const LevelBenefits = ({
               <Zap className="w-5 h-5" />
             </div>
             <div className="space-y-0.5">
-              <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest">Exposure</p>
+              <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Exposure"} /></p>
               <p className="text-sm font-black text-white">—</p>
             </div>
           </GlassCard>
@@ -767,7 +760,7 @@ export const LevelBenefits = ({
 
       {/* Next Level Teaser */}
       <div className="space-y-4">
-        <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2">Unlock Next Level</p>
+        <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text={"Unlock Next Level"} /></p>
         {nextLevelInfo && ranking ? (
           <GlassCard className="p-6 relative group">
             <div className="absolute top-4 right-4">
@@ -778,17 +771,17 @@ export const LevelBenefits = ({
                 <Trophy className="w-7 h-7 text-gray-600" />
               </div>
               <div>
-                <h4 className="text-lg font-black text-white">LV.{nextLevelInfo.level} {nextLevelInfo.name}</h4>
-                <p className="text-[10px] text-purple-400 font-black uppercase tracking-widest">{nextLevelInfo.minPoints - ranking.score} pts to unlock</p>
+                <h4 className="text-lg font-black text-white"><SourceLabel text={"LV."} />{nextLevelInfo.level} <SourceLabel text={nextLevelInfo.name} /></h4>
+                <p className="text-[10px] text-purple-400 font-black uppercase tracking-widest">{nextLevelInfo.minPoints - ranking.score} <SourceLabel text={"pts to unlock"} /></p>
               </div>
             </div>
             <div className="space-y-3">
               <div className="flex items-center justify-between text-[10px]">
-                <span className="text-gray-500 font-bold uppercase">Pricing Range</span>
+                <span className="text-gray-500 font-bold uppercase"><SourceLabel text={"Pricing Range"} /></span>
                 <span className="text-white font-black">{nextLevelInfo.price}</span>
               </div>
               <div className="flex items-center justify-between text-[10px]">
-                <span className="text-gray-500 font-bold uppercase">Exposure</span>
+                <span className="text-gray-500 font-bold uppercase"><SourceLabel text={"Exposure"} /></span>
                 <span className="text-white font-black">—</span>
               </div>
             </div>
@@ -796,8 +789,8 @@ export const LevelBenefits = ({
         ) : ranking?.level === 6 ? (
           <GlassCard className="p-8 text-center bg-gradient-to-br from-yellow-500/10 to-transparent border-yellow-500/20">
             <Trophy className="w-12 h-12 text-yellow-500 mx-auto mb-4" />
-            <h4 className="text-lg font-black text-white mb-2">You've reached the top!</h4>
-            <p className="text-xs text-gray-500 font-medium">Maintain your score to keep these benefits.</p>
+            <h4 className="text-lg font-black text-white mb-2"><SourceLabel text={"You've reached the top!"} /></h4>
+            <p className="text-xs text-gray-500 font-medium"><SourceLabel text={"Maintain your score to keep these benefits."} /></p>
           </GlassCard>
         ) : <GlassCard className="p-6"><Lock className="mb-3 size-6 text-gray-400" /><p className="text-sm font-bold">—</p></GlassCard>}
       </div>
@@ -805,7 +798,7 @@ export const LevelBenefits = ({
       {/* Comparison Table */}
       <div className="space-y-4">
         <div className="flex items-center justify-between px-2">
-          <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest">Tier Comparison</p>
+          <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Tier Comparison"} /></p>
         </div>
 
         <GlassCard className="overflow-hidden">
@@ -813,10 +806,10 @@ export const LevelBenefits = ({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-white/[0.04] border-b border-white/[0.07]">
-                  <th className="px-4 py-3 text-[8px] font-black text-gray-500 uppercase tracking-widest">Level</th>
-                  <th className="px-4 py-3 text-[8px] font-black text-gray-500 uppercase tracking-widest">Points</th>
-                  <th className="px-4 py-3 text-[8px] font-black text-gray-500 uppercase tracking-widest">Price</th>
-                  <th className="px-4 py-3 text-[8px] font-black text-gray-500 uppercase tracking-widest">Exposure</th>
+                  <th className="px-4 py-3 text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Level"} /></th>
+                  <th className="px-4 py-3 text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Points"} /></th>
+                  <th className="px-4 py-3 text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Price"} /></th>
+                  <th className="px-4 py-3 text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Exposure"} /></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
@@ -827,7 +820,7 @@ export const LevelBenefits = ({
                   >
                     <td className="px-4 py-4">
                       <div className="flex items-center gap-2">
-                        <span className={`text-[10px] font-black ${l.level === ranking?.level ? 'text-white' : 'text-gray-400'}`}>LV.{l.level}</span>
+                        <span className={`text-[10px] font-black ${l.level === ranking?.level ? 'text-white' : 'text-gray-400'}`}><SourceLabel text={"LV."} />{l.level}</span>
                         {ranking && l.level > ranking.level && <Lock className="w-2.5 h-2.5 text-gray-700" />}
                       </div>
                     </td>
@@ -848,7 +841,7 @@ export const LevelBenefits = ({
           <div className="w-10 h-10 rounded-xl bg-blue-500/20 flex items-center justify-center text-blue-400">
             <TrendingUp className="w-6 h-6" />
           </div>
-          <h4 className="font-bold text-white text-sm">Earnings Estimator</h4>
+          <h4 className="font-bold text-white text-sm"><SourceLabel text={"Earnings Estimator"} /></h4>
         </div>
         <p className="text-xs text-gray-400 leading-relaxed">
           —

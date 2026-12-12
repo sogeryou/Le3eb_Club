@@ -1,3 +1,7 @@
+import { CompanionRegionControl } from "./CompanionRegionControl";
+import { setAdminRegionFilter } from "./services/adminApi";
+import { useRegionCopy } from "../client/components/RegionChangePanel";
+import { RegionManager } from "./RegionManager";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ResilientImage } from '../client/components/ResilientImage';
 import { GAME_CATALOG } from '../shared/games';
@@ -191,7 +195,9 @@ const METRIC_LABELS: Record<string, string> = {
   giftCoins: '送礼金币',
   diamondIncomeApprox: '钻石收入(近似)',
   platformCoins: '平台金币余额',
-  platformDiamonds: '平台钻石余额'
+  platformDiamonds: '平台钻石余额',
+  purchasedDebtUsers: '欠额用户数',
+  totalPurchasedDebtCoins: '已购欠额总额(金币)'
 };
 
 const STATUS_LABEL_ZH: Record<string, string> = {
@@ -290,6 +296,8 @@ function renderRecordTitle(module: SchemaModule, record: any): string {
 export default function AdminWorkbench({ token, adminEmail, permissions, onLogout }: AdminWorkbenchProps) {
   void ADMIN_I18N_PREP_NOTE;
   const { t } = useI18n();
+  const regionLabels = useRegionCopy();
+  const [regionFilter, setRegionFilter] = useState("");
   const [status, setStatus] = useState(t('admin.status.ready'));
   const [dashboard, setDashboard] = useState<any>(null);
   const [companions, setCompanions] = useState<any[]>([]);
@@ -299,6 +307,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
   useEffect(() => () => { if (orderProof) URL.revokeObjectURL(orderProof.url); }, [orderProof]);
   const [reviews, setReviews] = useState<any[]>([]);
   const [risks, setRisks] = useState<any[]>([]);
+  const [deletionConflicts, setDeletionConflicts] = useState<Awaited<ReturnType<typeof adminApi.listDeletionConflicts>>['items']>([]);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [finance, setFinance] = useState<any>(null);
   const [auditReport, setAuditReport] = useState<any>(null);
@@ -374,7 +383,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
     loadAll(token).catch(() => {
       setStatus(t('admin.status.sessionExpired'));
     });
-  }, [token]);
+  }, [token, regionFilter]);
 
   const setModuleFilter = (
     key: string,
@@ -391,12 +400,13 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
     const reviewFilter = moduleFilters.reviews;
     const riskFilter = moduleFilters.risks;
     const emptyPage = { items: [], nextCursor: null };
-    const [d, c, o, r, rk, a, f, ar] = await Promise.all([
+    const [d, c, o, r, rk, dc, a, f, ar] = await Promise.all([
       adminApi.dashboard(authToken),
       permissions.includes('COMPANION_REVIEW') ? adminApi.listCompanions(authToken, companionFilter) : emptyPage,
       permissions.includes('ORDER_OPERATE') ? adminApi.listOrders(authToken, orderFilter) : emptyPage,
       permissions.includes('REVIEW_MODERATE') ? adminApi.listReviews(authToken, reviewFilter) : emptyPage,
       permissions.includes('RISK_REVIEW') ? adminApi.listRiskEvents(authToken, riskFilter) : emptyPage,
+      permissions.includes('RISK_REVIEW') ? adminApi.listDeletionConflicts(authToken) : { items: [] },
       adminApi.auditLogs(authToken, auditFilter),
       permissions.includes('FINANCE_RECON') ? adminApi.reconcile(authToken, start, now) : null,
       adminApi.auditLogReport(authToken, start, now)
@@ -407,6 +417,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
     setOrders(o.items || []);
     setReviews(r.items || []);
     setRisks(rk.items || []);
+    setDeletionConflicts(dc.items || []);
     setAuditLogs(a.items || []);
     setFinance(f);
     setAuditReport(ar);
@@ -426,7 +437,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
       .listOperationsUsers(token, { q: userListQ || undefined, status: userListStatus || undefined, page: 1, pageSize: 40 })
       .then(r => setOpsUsers(r.items || []))
       .catch((e: Error) => setStatus(e.message || t('admin.status.operationFailed')));
-  }, [token, activeNav, userListQ, userListStatus]);
+  }, [token, activeNav, userListQ, userListStatus, regionFilter]);
 
   useEffect(() => {
     if (!token || activeNav !== 'withdrawals') return;
@@ -434,7 +445,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
       .listWithdrawals(token, { status: wdStatusFilter || undefined, page: 1, pageSize: 40 })
       .then(r => setWithdrawalItems(r.items || []))
       .catch((e: Error) => setStatus(e.message || t('admin.status.operationFailed')));
-  }, [token, activeNav, wdStatusFilter]);
+  }, [token, activeNav, wdStatusFilter, regionFilter]);
 
   useEffect(() => {
     if (!token || activeNav !== 'reports') return;
@@ -442,7 +453,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
       .listModerationReports(token, { status: repStatusFilter || undefined, page: 1, pageSize: 40 })
       .then(r => setReportItems(r.items || []))
       .catch((e: Error) => setStatus(e.message || t('admin.status.operationFailed')));
-  }, [token, activeNav, repStatusFilter]);
+  }, [token, activeNav, repStatusFilter, regionFilter]);
 
   useEffect(() => {
     if (!token || activeNav !== 'data') return;
@@ -472,7 +483,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
       }
     };
     void load();
-  }, [token, activeNav, dataTab, dataRange.start, dataRange.end]);
+  }, [token, activeNav, dataTab, dataRange.start, dataRange.end, regionFilter]);
 
   const run = async (label: string, fn: () => Promise<unknown>) => {
     if (!token) return;
@@ -521,6 +532,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
     setOrders([]);
     setReviews([]);
     setRisks([]);
+    setDeletionConflicts([]);
     setAuditLogs([]);
     setFinance(null);
     setAuditReport(null);
@@ -657,6 +669,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                 <p className="whitespace-pre-wrap break-all">{record.intro}</p>
               </div>}
               {module.key === 'companions' && gameResolution(record)}
+                  {module.key === 'companions' && <CompanionRegionControl token={token} row={record} onSaved={() => loadAll(token)} />}
               {module.key === 'companions' && record.status === 'PENDING_REVIEW' &&
                 module.actions.map(a => (
                   <button
@@ -683,12 +696,16 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                   </button>
                 ))}
               {module.key === 'risks' && (
-                <button
-                  className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 transition-colors text-[10px]"
-                  onClick={() => run(t('admin.ops.resolveRiskEvent'), () => adminApi.resolveRiskEvent(token!, record.id))}
-                >
-                  标记已处理
-                </button>
+                record.type === 'ACCOUNT_DELETION_CONFLICT' ? (
+                  <span className="text-[10px] text-amber-300">请在下方冲突队列复核</span>
+                ) : (
+                  <button
+                    className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 transition-colors text-[10px]"
+                    onClick={() => run(t('admin.ops.resolveRiskEvent'), () => adminApi.resolveRiskEvent(token!, record.id))}
+                  >
+                    标记已处理
+                  </button>
+                )
               )}
             </div>
           </div>
@@ -725,6 +742,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                 ))}
                 <td className="border-b border-white/5 py-2 px-3 space-x-1 whitespace-nowrap">
                   {module.key === 'companions' && gameResolution(record)}
+                  {module.key === 'companions' && <CompanionRegionControl token={token} row={record} onSaved={() => loadAll(token)} />}
                   {module.key === 'companions' && record.status === 'PENDING_REVIEW' &&
                     module.actions.map(a => (
                       <button
@@ -751,12 +769,16 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                       </button>
                     ))}
                   {module.key === 'risks' && (
-                    <button
-                      className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 transition-colors text-purple-200"
-                      onClick={() => run(t('admin.ops.resolveRiskEvent'), () => adminApi.resolveRiskEvent(token!, record.id))}
-                    >
-                      标记已处理
-                    </button>
+                    record.type === 'ACCOUNT_DELETION_CONFLICT' ? (
+                      <span className="text-xs text-amber-300">请在冲突队列复核</span>
+                    ) : (
+                      <button
+                        className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 transition-colors text-purple-200"
+                        onClick={() => run(t('admin.ops.resolveRiskEvent'), () => adminApi.resolveRiskEvent(token!, record.id))}
+                      >
+                        标记已处理
+                      </button>
+                    )
                   )}
                 </td>
               </tr>
@@ -866,6 +888,8 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
         </header>
 
         <main className="flex-1 overflow-y-auto p-4 md:p-6 space-y-5">
+          <label className="block">{regionLabels.title}<select aria-label={regionLabels.all} className={selectClass} value={regionFilter} onChange={e => { setAdminRegionFilter(e.target.value); setRegionFilter(e.target.value); }}><option value="">{regionLabels.all}</option>{(['ar', 'tr', 'en'] as const).map(r => <option key={r} value={r}>{regionLabels.names[r]}</option>)}<option value="unplaced">{regionLabels.unplaced}</option></select></label>
+          {permissions.includes("REGION_REVIEW") && <RegionManager token={token} />}
           {activeNav === 'dashboard' && (
             <section className={cardClass}>
               <h3 className="text-lg font-bold mb-3">核心指标</h3>
@@ -950,7 +974,15 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                           <p className="text-[10px] text-gray-500">{u.id}</p>
                         </td>
                         <td className="border-b border-white/5 py-2 px-2">{renderCellValue(u.accountStatus)}</td>
-                        <td className="border-b border-white/5 py-2 px-2">{u.coins}</td>
+                        <td className="border-b border-white/5 py-2 px-2">
+                          <p>{u.coins}</p>
+                          <p className="text-[10px] text-gray-400">已购金币 {u.purchasedCoins} · 赠送金币 {u.giftedCoins}</p>
+                          {(u.purchasedDebt ?? 0) > 0 && (
+                            <p className="mt-1 inline-flex rounded-md border border-rose-400/40 bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
+                              已购金币欠额 {u.purchasedDebt}
+                            </p>
+                          )}
+                        </td>
                         <td className="border-b border-white/5 py-2 px-2">{u.diamonds}</td>
                         <td className="border-b border-white/5 py-2 px-2">${Number(u.lifetimeRechargeUsd || 0).toFixed(2)}</td>
                         <td className="border-b border-white/5 py-2 px-2">{u.isCompanion ? '是' : '否'}</td>
@@ -978,6 +1010,12 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                   <div key={u.id} className="rounded-2xl border border-white/10 bg-black/20 p-3 space-y-2">
                     <p className="font-bold">{u.username}</p>
                     <p className="text-[10px] text-gray-500">{u.id}</p>
+                    <p className="text-[10px] text-gray-400">已购金币 {u.purchasedCoins} · 赠送金币 {u.giftedCoins}</p>
+                    {(u.purchasedDebt ?? 0) > 0 && (
+                      <p className="inline-flex rounded-md border border-rose-400/40 bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
+                        已购金币欠额 {u.purchasedDebt}
+                      </p>
+                    )}
                     <button
                       type="button"
                       className={primaryBtnClass}
@@ -1328,7 +1366,153 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
           )}
 
           {activeModule && renderModuleSection(activeModule)}
-          {activeNav === 'banners' && canManageBanners && <HomeBannerManager token={token} />}
+          {activeNav === 'risks' && (() => {
+            const deletionPhaseLabel = (phase: string) =>
+              phase === 'REQUEST' ? '申请阶段' : phase === 'EXECUTION' ? '执行阶段' : phase;
+            const deletionReasonLabel = (code: string) => ({
+              DELETION_ASSETS_CHANGED: '申请后资产有变动',
+              DELETION_BALANCE_CHANGED: '钻石余额已变动',
+              DELETION_PENDING_ORDER: '存在未完成或未结算订单',
+              DELETION_PENDING_WITHDRAWAL: '存在待处理提现申请',
+              DELETION_PENDING_PAYMENT: '存在待确认充值支付',
+              DELETION_PENDING_REGION_CHANGE: '存在待审核改区申请',
+              DELETION_HELD_FUNDS: '存在冻结订单资金',
+              DELETION_INVALID_FUNDS: '账户余额异常或存在未还欠额',
+              DELETION_MANUAL_REVIEW_REQUIRED: '需人工复核',
+              DELETION_RECONCILIATION_REQUIRED: '需先完成资产对账',
+            } as Record<string, string>)[code] ?? code;
+            const accountStatusLabel = (st: string) =>
+              st === 'ACTIVE' ? '正常' : st === 'FROZEN' ? '已冻结' : st === 'RISK_HOLD' ? '风控限制' : st;
+            const formatSigned = (diff: number) => (diff > 0 ? `+${diff}` : `${diff}`);
+            return (
+              <section className={cardClass} aria-label="账号注销冲突审核队列">
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <div>
+                    <h3 className="text-lg font-bold">账号注销冲突审核队列</h3>
+                    <p className="text-xs text-gray-400">
+                      当注销申请或到期执行期间余额或订单状态发生变动时，请先核对资产快照差异；执行阶段冲突须先完成对账使当前资产与用户确认快照一致，方可重试注销。
+                    </p>
+                  </div>
+                  <button className={subtleBtnClass} onClick={() => run('刷新注销冲突队列', () => loadAll(token!))}>
+                    刷新队列
+                  </button>
+                </div>
+                {deletionConflicts.length === 0 ? (
+                  <p className="text-sm text-gray-400">当前没有待处理的账号注销冲突。</p>
+                ) : (
+                  <div className="space-y-3">
+                    {deletionConflicts.map(item => {
+                      const diffs: string[] = [];
+                      if (item.confirmedSnapshot) {
+                        const purchasedDiff = item.currentSnapshot.purchasedCoins - item.confirmedSnapshot.purchasedCoins;
+                        const giftedDiff = item.currentSnapshot.giftedCoins - item.confirmedSnapshot.giftedCoins;
+                        const diamondsDiff = item.currentSnapshot.diamonds - item.confirmedSnapshot.diamonds;
+                        if (purchasedDiff !== 0) diffs.push(`已购金币 ${formatSigned(purchasedDiff)}`);
+                        if (giftedDiff !== 0) diffs.push(`赠送金币 ${formatSigned(giftedDiff)}`);
+                        if (diamondsDiff !== 0) diffs.push(`钻石 ${formatSigned(diamondsDiff)}`);
+                      }
+                      return (
+                        <div key={item.userId} className="rounded-2xl border border-amber-400/25 bg-black/25 p-4 space-y-3">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="space-y-1">
+                              <p className="text-sm font-bold text-white">用户 ID：{item.userId}</p>
+                              <p className="text-xs text-amber-300">
+                                阶段：{deletionPhaseLabel(item.phase)} · 原因：{deletionReasonLabel(item.reason)} · 账号状态：{accountStatusLabel(item.accountStatus)}
+                                {item.blocker ? ` · 阻塞项：${deletionReasonLabel(item.blocker)}` : ''}
+                              </p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                className={subtleBtnClass}
+                                onClick={() =>
+                                  run(`核对用户资产 (${item.userId})`, async () => {
+                                    const detail = await adminApi.getOperationsUser(token!, item.userId);
+                                    setUserDetail(detail);
+                                  })
+                                }
+                              >
+                                核对用户资产
+                              </button>
+                              <button
+                                type="button"
+                                className={subtleBtnClass}
+                                onClick={() => setActiveNav('finance')}
+                              >
+                                前往财务对账
+                              </button>
+                              {item.blocker === 'DELETION_PENDING_ORDER' && (
+                                <button type="button" className={subtleBtnClass} onClick={() => setActiveNav('orders')}>
+                                  查看订单
+                                </button>
+                              )}
+                              {item.blocker === 'DELETION_PENDING_REGION_CHANGE' && (
+                                <button type="button" className={subtleBtnClass} onClick={() => setActiveNav('dashboard')}>
+                                  前往改区审核
+                                </button>
+                              )}
+                              {item.reconciliationRequired && (
+                                <button
+                                  type="button"
+                                  className={subtleBtnClass}
+                                  onClick={() => run('重新核验注销快照', () => loadAll(token!))}
+                                >
+                                  重新核验
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={item.reconciliationRequired}
+                                title={item.reconciliationRequired ? '请先核对用户资产并完成对账，待实时快照与确认快照一致后方可重试' : undefined}
+                                className={`${primaryBtnClass} disabled:opacity-45 disabled:cursor-not-allowed`}
+                                onClick={() =>
+                                  run(`复核并重试注销 (${item.userId})`, () =>
+                                    adminApi.retryDeletionConflict(token!, item.userId, item.observedRevision)
+                                  )
+                                }
+                              >
+                                {item.reconciliationRequired ? '待对账后重试' : '复核并重试注销'}
+                              </button>
+                            </div>
+                          </div>
+                          {item.reconciliationRequired && (
+                            <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-100 space-y-1">
+                              <p className="font-bold text-amber-200">
+                                下一步处理指引
+                                {diffs.length > 0 ? `（资产差异：${diffs.join('、')}）` : ''}
+                              </p>
+                              <p className="text-amber-100/90 leading-relaxed">
+                                请先点击「核对用户资产」排查钱包流水、充值或订单变动，或前往「财务对账」完成对账并处理阻塞项；待当前实时快照与用户确认快照恢复一致后，点击「重新核验」即可启用「复核并重试注销」。
+                              </p>
+                            </div>
+                          )}
+                          <div className="grid gap-3 md:grid-cols-2 text-xs">
+                            <div className="rounded-xl border border-white/10 bg-white/5 p-3 space-y-1">
+                              <p className="font-bold text-gray-300">用户确认快照</p>
+                              {item.confirmedSnapshot ? (
+                                <p className="text-gray-200">
+                                  已购金币：{item.confirmedSnapshot.purchasedCoins} · 赠送金币：{item.confirmedSnapshot.giftedCoins} · 钻石：{item.confirmedSnapshot.diamonds}
+                                </p>
+                              ) : (
+                                <p className="text-gray-400">无（申请阶段冲突，尚未进入冷静期）</p>
+                              )}
+                            </div>
+                            <div className="rounded-xl border border-white/10 bg-white/5 p-3 space-y-1">
+                              <p className="font-bold text-gray-300">当前实时快照</p>
+                              <p className="text-gray-200">
+                                已购金币：{item.currentSnapshot.purchasedCoins} · 赠送金币：{item.currentSnapshot.giftedCoins} · 钻石：{item.currentSnapshot.diamonds}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            );
+          })()}
+          {activeNav === 'banners' && canManageBanners && <HomeBannerManager key={regionFilter} token={token} />}
 
           {activeNav === 'companions' && (
             <section className={cardClass}>
@@ -1499,6 +1683,9 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                       </p>
                       <p>
                         <span className="text-gray-500">金币</span> {pack.wallet?.balance}
+                        <span className="block text-[10px] text-gray-400">
+                          已购金币 {pack.wallet?.purchasedBalance ?? ((pack.wallet?.balance ?? 0) - (pack.wallet?.giftedBalance ?? 0))} · 赠送金币 {pack.wallet?.giftedBalance ?? 0}
+                        </span>
                       </p>
                       <p>
                         <span className="text-gray-500">钻石</span> {pack.diamondWallet?.balance}
@@ -1507,6 +1694,12 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                         <span className="text-gray-500">累充 USD</span> {Number(pack.lifetimeRechargeUsd || 0).toFixed(2)}
                       </p>
                     </div>
+                    {(pack.wallet?.purchasedDebt ?? 0) > 0 && (
+                      <div className="rounded-xl border border-rose-400/40 bg-rose-500/15 p-3 text-xs text-rose-200" role="status">
+                        <p className="font-bold">已购金币欠额 {pack.wallet.purchasedDebt}</p>
+                        <p className="mt-1 text-[11px]">欠额补足前禁止一切消费（包括赠送金币）</p>
+                      </div>
+                    )}
                     <div className="border-t border-white/10 pt-3 space-y-2">
                       <p className="text-sm font-bold text-white">资产调账</p>
                       <input className={inputClass} placeholder="原因（必填）" value={walletReason} onChange={e => setWalletReason(e.target.value)} />

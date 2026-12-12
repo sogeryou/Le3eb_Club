@@ -40,15 +40,34 @@ The web credential and app browser Google endpoints now use one account decision
 
 Latest local verification after Me-tab legal links, guard tightening and Google browser OAuth integration tests: `pnpm validate` (11 golden tests), `pnpm lint` (unchanged 432-warning ceiling), `pnpm build`, `pnpm test:unit` (**144 unit/regression/golden tests**), `pnpm mobile:typecheck`, `pnpm mobile:lint` (0 warnings), `pnpm mobile:test` (**23 mobile tests**), and focused serial auth/Google/mobile integration (`google-browser-auth`, `mobile-api`, `apple-auth`, `welcome-auth`: **12 passed**).
 
-### Dependency audit (not combined acceptance)
+### Dependency integration & final closure (2026-12-12, merged `origin/main` `cbfa86e`)
 
-| PR | Audited open head | Contract and remaining integration |
-| --- | --- | --- |
-| [#40](https://github.com/sogeryou/Le3eb_Club/pull/40) | `7d09b27b23d361086b2ae29eeb891d53fd778333` | Same linked-Google email rule adopted; `/privacy` and `/terms` links prepared. Legal pages and their owner-approved contents are absent from this branch until dependency integration. |
-| [#46](https://github.com/sogeryou/Le3eb_Club/pull/46) | `29053871e5051328c3d887f0f8e4bced467a23f4` | `kind: deletion` recognized without saving cancellation credentials; no lifecycle storage or deletion feature imported. Preserve #46's web cancellation UI, restricted issuance and lifecycle rechecks when reconciling the shared handler. |
-| [#47](https://github.com/sogeryou/Le3eb_Club/pull/47) | `6f89f368a108ae99dd81b9caf01d0a124cfb074e` | Registration must use its common server placement after merge; avoid overwriting it with this older handler or issuing unplaced normal sessions. Current App `country` payload unchanged; explicit `nationality` and legacy compatibility require the final contract/owner decision. No language-based inference or App region signals added. |
+All prerequisite PRs (`#40`, `#45`, `#47`, `#46`, `#49`, `#50`, `#51`) are now merged into `sogeryou/mobile-phase-1` and reconciled cleanly:
 
-No dependency PR/workspace was modified or merged. These PRs overlap `welcomeAuth.ts` and require reconciliation plus combined integration tests after merge. No live provider, legal-site reachability, deletion cancellation, placement or native UI acceptance is claimed. No new native screenshots are attached: the owner's existing simulator/RTL/SecureStore deferral remains in force, and another platform's image would not verify this App.
+- **Unified `#47` server-side region placement**: `backend/routes/welcomeAuth.ts` retains `main`'s unified `#47` `placeAtRegistration` + `registrationOriginCountry` + `observeAtLogin` flow across Web and App (Email, Google browser OAuth, native/browser Apple). `backend/routes/browserIdentity.ts` accepts optional `regionSignals` on `/api/auth/welcome/browser/result` and forwards `req` for `observeAtLogin`. Mobile profile completion (`mobile/src/app/login.tsx`, `mobile/src/lib/region-signals.ts`) validates ISO country codes plus `ZZ` via `RegistrationCountrySchema` and attaches advisory OS-derived `regionSignals` (`platform`, `systemLanguage`, `timezone`). Invalid country codes (e.g., `XX`) are rejected with `422 AUTH_PROFILE_INVALID`; `ZZ` registrations fall back to server-side multi-signal placement or default `'en'` + `regionReviewRequired: true`; banned devices remain prioritized (`403`).
+- **End-to-end `#46` deletion cooling-off & `#51` session revocation**: `backend/routes/auth.ts` and `backend/routes/welcomeAuth.ts` retain `#46` lifecycle checks (`authVersion`, `deletion`, `FROZEN`/`RISK_HOLD` restricted responses) and `#51` password auth + `tokenEpoch` dual-revocation. When an account is in the 7-day deletion cooling-off period, App Email, Google browser OAuth, and Apple Sign-In all recognize `kind: 'deletion'`, issue **no normal session**, and never link new Google/Apple subjects. `mobile/src/lib/login-result.ts` and `mobile/src/app/login.tsx` route `kind: 'deletion'` to the website (`openWebPath('/')` with zero appended tokens) with three-language (`en` / `ar` RTL / `tr`) guidance (`mobile.deletion`, `mobile.deletionDeadline` + localized `formatDate(locale, executeAfter)`, `mobile.openWeb`), route `kind: 'deletion-request'` (`FROZEN`/`RISK_HOLD`) to `mobile.accountBlocked`, and `MobileClient.accept()` rejects restricted tokens (`AUTH_INVALID_SESSION`) so cancellation/deletion credentials are never persisted in mobile storage. After cancelling deletion on the website (`POST /api/account/deletion/cancel`), App Email, Google, and Apple logins recover cleanly.
+- **Preserved `#49` tickets & `#50` moderation appeals**: No regression to support ticket loops, system notifications, moderation takedowns/appeals, or private attachments.
+- **Ordered PostgreSQL mirror & migration**: Moved `#44`'s additive migration to `prisma/migrations/20261212133000_apple_subject/migration.sql` (strictly after `20261212123000_password_auth_user_fields`), keeping `appleSubject String? @unique` in `prisma/schema.prisma`, `scripts/generate-pg-models.mjs`, `scripts/pg-snapshot-schema.ts`, `scripts/pg-import.ts`, and `docs/postgres-field-inventory.md` aligned with schema v11–v14.
+- **Web cancellation UI reference evidence** (native simulator/device screenshots remain deferred by owner decision until pre-release):
+  - `/Users/soger/orca/workspaces/Le3eb_Club/mobile-phase-1/docs/testing/account-deletion/screenshots/cancellation-tr.png`
+  - `/Users/soger/orca/workspaces/Le3eb_Club/mobile-phase-1/docs/testing/account-deletion/screenshots/deletion-en.png`
+  - `/Users/soger/orca/workspaces/Le3eb_Club/mobile-phase-1/docs/testing/account-deletion/screenshots/deletion-ar.png`
+  - `/Users/soger/orca/workspaces/Le3eb_Club/mobile-phase-1/docs/testing/account-deletion/screenshots/deletion-tr.png`
+
+Final local verification on 2026-12-12 after merging `origin/main` (`cbfa86e`):
+
+- `pnpm mobile:typecheck`: passed.
+- `pnpm mobile:lint`: passed (**0 warnings**).
+- `pnpm mobile:test`: passed (**6 files, 25 tests**, including `#46` restricted credential rejection, `deletion`/`deletion-request` routing, 3-language cooling-off copy & RTL direction, and `#47` mobile region signals).
+- Expo Doctor: **19/20 checks passed** (only upstream Expo SDK 58 patch-update advisory for `expo`, `expo-router`, `@expo/ui`); iOS and Android Hermes production bundles exported cleanly (`3.2MB` each, exit 0) with inert HTTPS origins.
+- `pnpm validate`: passed (money policy + **11 algorithm golden tests**).
+- `pnpm lint`: passed (`tsc --noEmit` + `eslint . --max-warnings=431`, **0 errors**).
+- `pnpm test:unit`: passed (**53 files, 257 tests**).
+- Full serial `vitest run tests/integration --maxWorkers=1 --minWorkers=1`: passed (**32 files passed / 129 tests passed**, 2 PostgreSQL files / 4 tests skipped locally without `DATABASE_URL`; verified in GitHub Actions `postgres` job). Includes merged E2E HTTP integration coverage for App Email / Google browser OAuth / Apple cooling-off recognition, web cancellation recovery, `#47` server placement (`SA`/`TR`/`ZZ` + `regionSignals`), banned-device priority blocking, `#51` `tokenEpoch` revocation, and `#40` Google email normalization/consistency + one-time callback code binding.
+- `pnpm build`: passed (`vite build && tsc -p tsconfig.server.json`).
+- Playwright E2E (`CI=true`, `--workers=1` across `welcome-auth.spec.ts`, `account-deletion.spec.ts`, `regions.spec.ts`, `password-auth.spec.ts`): **9 passed** (0 failures, 0 retries).
+
+No live provider, physical device/simulator, or production deployment/migration is claimed. Native simulator screenshots remain deferred by owner decision until before store release.
 
 ## Native screenshot matrix
 

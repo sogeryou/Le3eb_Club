@@ -1,3 +1,4 @@
+import { intlLocale } from '../../i18n/format';
 import { useState } from 'react';
 import { latestBirthDate } from '@shared/registration';
 import type { WelcomeCopy } from './welcomeCopy';
@@ -7,7 +8,7 @@ const numberRange = (count: number) => Array.from({ length: count }, (_, i) => i
 const pad = (value: number) => String(value).padStart(2, '0');
 
 export function BirthDatePicker({ copy, language, value, onClose, onConfirm }: {
-  copy: WelcomeCopy; language: 'ar' | 'en'; value: string; onClose: () => void; onConfirm: (value: string) => void;
+  copy: WelcomeCopy; language: 'ar' | 'en' | 'tr'; value: string; onClose: () => void; onConfirm: (value: string) => void;
 }) {
   const [maxYear, maxMonth, maxDay] = latestBirthDate().split('-').map(Number);
   const [date, setDate] = useState(() => (value || latestBirthDate()).split('-').map(Number));
@@ -31,7 +32,7 @@ export function BirthDatePicker({ copy, language, value, onClose, onConfirm }: {
         </select></label>
         <label>{copy.month}<select value={month} onChange={event => choose(year, Number(event.target.value), day)}>
           {numberRange(months).map(item => <option key={item} value={item}>
-            {new Intl.DateTimeFormat(language, { month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, item - 1, 1)))}
+            {new Intl.DateTimeFormat(intlLocale(language), { month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, item - 1, 1)))}
           </option>)}
         </select></label>
         <label>{copy.year}<select value={year} onChange={event => choose(Number(event.target.value), month, day)}>

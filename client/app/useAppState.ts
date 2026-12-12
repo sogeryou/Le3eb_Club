@@ -1,50 +1,31 @@
+import { useSourceCopy } from '../i18n/sourceCopy';
+import { createEmptyApplicationDraft, useWalletAndApplication } from './state/useWalletAndApplication';
+
+export { createEmptyApplicationDraft };
+import { useCompanionDiscovery } from './state/useCompanionDiscovery';
+import { useScreenState } from './state/useScreenState';
+import { useCompanionRankings } from './state/useCompanionRankings';
+import { useGameDirectory } from './state/useGameDirectory';
 import { getPageDirection, type PageDirection } from '../router/pageTransition';
 import { useRelationships } from '../hooks/useRelationships';
 import { socialApi } from '../services/socialApi';
 import type { RelationshipAction, SocialPerson } from '@shared/social';
 import { useState, useEffect, useMemo, useRef, useCallback, type MouseEvent } from 'react';
-import {
-  Category, Game, EPal, EPalServiceVariant, Coupon, Playlink, Post, Message, ChatSession, IMOrder,
-  Wallet as WalletType, RechargePackage, WalletTransaction,
-} from '@shared/types';
+import { Category, Game, EPal, Post, Wallet as WalletType, RechargePackage, WalletTransaction } from '@shared/types';
 import { GAMES as BASE_GAMES } from '../constants';
 import { safeAvatar, toEPal } from './companionDiscovery';
 import { ApiResponseError } from '@shared/apiClient';
 import { communityApi } from '../services/communityApi';
-import { businessApi, type AuthUser, type CompanionProfile, type CompanionRanking } from '../services/businessApi';
+import type { ModerationTargetType } from '@shared/moderation';
+import { moderationCopy } from '../original/moderationCopy';
+import { businessApi, type AuthSession, type AuthUser } from '../services/businessApi';
+import { welcomeCopy } from '../components/auth/welcomeCopy';
 import { useI18n } from '../i18n/I18nProvider';
 import { useDeviceId } from '../hooks/useDeviceId';
 import { type View, BUSINESS_TOKEN_KEY, BUSINESS_UI_AUTH_KEY } from '../router/routes';
 import { viewRequiresAuth } from '../router/guards';
 import { useUiStore } from '../stores/uiStore';
 import { resolveOrderContext } from '../lib/resolveOrderContext';
-
-export function createEmptyApplicationDraft() {
-  return {
-    gameId: '',
-    rank: '',
-    mainPosition: '',
-    server: '',
-    platform: '',
-    style: '',
-    intro: '',
-    screenshots: [] as string[],
-    voiceUrl: '',
-    coverUrl: '',
-    coverIntro: '',
-    serviceName: '',
-    price: 0,
-    unit: 'Game',
-    promotion: {
-      type: 'NONE' as 'NONE' | 'FIRST_ORDER_DISCOUNT' | 'DISCOUNT' | 'BUY_X_GET_Y',
-      value: 0,
-      buyX: 0,
-      getY: 0,
-      limitType: 'NONE' as 'NONE' | 'TIME' | 'QUANTITY',
-      limitValue: 0
-    }
-  };
-}
 
 export type OrderListSelection = {
   userId: string;
@@ -53,6 +34,7 @@ export type OrderListSelection = {
 };
 
 export function useAppState() {
+  const localizeStatic = useSourceCopy();
   const [GAMES, setGames] = useState<Game[]>(BASE_GAMES);
   const deviceId = useDeviceId();
   const { locale, setLocale, t, supportedLocales, getLocaleLabel } = useI18n();
@@ -80,12 +62,8 @@ export function useAppState() {
   const [authUsername, setAuthUsername] = useState('');
   const [authStatus, setAuthStatus] = useState('');
   const [toastMessage, setToastMessage] = useState('');
-  const [companionRankings, setCompanionRankings] = useState<CompanionRanking[]>([]);
-  const [rankingsLoading, setRankingsLoading] = useState(false);
-  const [rankingsError, setRankingsError] = useState('');
-  const [rankingSortBy, setRankingSortBy] = useState<'SCORE' | 'RATING' | 'COMPLETED'>('SCORE');
-  const [showRankingModal, setShowRankingModal] = useState(false);
-  const [expandedRankingId, setExpandedRankingId] = useState<string | null>(null);
+  const rankingState = useCompanionRankings({ t });
+  const { fetchCompanionRankings, setCompanionRankings, setRankingsError, setRankingsLoading } = rankingState;
   const pendingNavigationRef = useRef<{ view: View; data?: any } | null>(null);
   const authTokenRef = useRef<string | null>(null);
   const adminLoginIntentRef = useRef(false);
@@ -128,19 +106,6 @@ export function useAppState() {
       console.error('Failed to fetch packages:', err);
     }
   }, []);
-
-  const fetchCompanionRankings = useCallback(async (token: string) => {
-    setRankingsLoading(true);
-    setRankingsError('');
-    try {
-      const list = await businessApi.listCompanionRankings(token, 10);
-      setCompanionRankings(list);
-    } catch (error) {
-      setRankingsError((error as Error).message || t('ranking.loadFailed'));
-    } finally {
-      setRankingsLoading(false);
-    }
-  }, [t]);
 
   useEffect(() => {
     fetchPackages();
@@ -211,18 +176,7 @@ export function useAppState() {
     fetchWallet();
     fetchTransactions();
     fetchCompanionRankings(authToken);
-  }, [isAuthenticated, authToken, fetchCompanionRankings, fetchWallet, fetchTransactions]);
-
-  const sortedRankings = useMemo(() => {
-    const cloned = [...companionRankings];
-    if (rankingSortBy === 'RATING') {
-      return cloned.sort((a, b) => b.avgRating - a.avgRating || b.rankingScore - a.rankingScore);
-    }
-    if (rankingSortBy === 'COMPLETED') {
-      return cloned.sort((a, b) => b.completedOrderCount - a.completedOrderCount || b.rankingScore - a.rankingScore);
-    }
-    return cloned.sort((a, b) => b.rankingScore - a.rankingScore || b.avgRating - a.avgRating);
-  }, [companionRankings, rankingSortBy]);
+  }, [isAuthenticated, authToken, fetchCompanionRankings, fetchWallet, fetchTransactions, setCompanionRankings, setRankingsError, setRankingsLoading]);
 
   const openAuthModal = (statusText = t('auth.loginRequired')) => {
     setAuthStatus(statusText);
@@ -275,6 +229,7 @@ export function useAppState() {
     setTransactions([]);
     setSelectedOrder(null);
     setChatTarget(null);
+    setFeedbackRouteTarget(null);
     setCurrentMessages([]);
     setChatSessions([]);
     setImOrders([]);
@@ -299,7 +254,7 @@ export function useAppState() {
   };
 
   const finishAuthSession = (
-    session: Awaited<ReturnType<typeof businessApi.login>>,
+    session: AuthSession,
     wantsAdmin: boolean,
   ) => {
     if (wantsAdmin && session.user.role !== 'ADMIN') {
@@ -335,10 +290,20 @@ export function useAppState() {
     }
   };
 
-  const enterFromWelcome = (session: Awaited<ReturnType<typeof businessApi.login>>) => {
+  const enterFromWelcome = (session: AuthSession) => {
     pendingNavigationRef.current = null;
     finishAuthSession(session, false);
   };
+
+  const applySessionUpdate = useCallback((session: AuthSession) => {
+    localStorage.setItem(BUSINESS_TOKEN_KEY, session.token);
+    sessionStorage.setItem(BUSINESS_UI_AUTH_KEY, '1');
+    setIsAuthenticated(true);
+    isAuthenticatedRef.current = true;
+    setAuthToken(session.token);
+    authTokenRef.current = session.token;
+    setAuthUser(session.user);
+  }, []);
 
   useEffect(() => {
     if (!authToken) return;
@@ -369,7 +334,7 @@ export function useAppState() {
     setAuthCodeSending(true);
     setAuthStatus(t('auth.sendingCode'));
     try {
-      const result = await businessApi.sendEmailCode(authEmail, 'login', deviceId || undefined);
+      const result = await businessApi.sendEmailCode(authEmail, 'login', deviceId || undefined, locale);
       setAuthCodeCooldown(result.cooldownSec);
       setAuthStatus(t('auth.codeSent'));
     } catch (error) {
@@ -388,21 +353,29 @@ export function useAppState() {
         authMode === 'LOGIN' && authLoginMethod === 'EMAIL_CODE' && !wantsAdmin;
 
       if (shouldUseEmailCode) {
-        const session = await businessApi.loginWithEmailCode(
+        const result = await businessApi.loginWithEmailCode(
           authEmail,
           authEmailCode,
           authUsername || undefined,
           deviceId || undefined,
         );
-        finishAuthSession(session, wantsAdmin);
+        if ('kind' in result) {
+          setAuthStatus(welcomeCopy[locale === 'ar' ? 'ar' : locale === 'tr' ? 'tr' : 'en'].accountUnavailable);
+          return;
+        }
+        finishAuthSession(result, wantsAdmin);
         return;
       }
 
       if (authMode === 'REGISTER' && !wantsAdmin) {
         await businessApi.register(authUsername, authEmail, authPassword, deviceId || undefined);
       }
-      const session = await businessApi.login(authEmail, authPassword, deviceId || undefined);
-      finishAuthSession(session, wantsAdmin);
+      const result = await businessApi.login(authEmail, authPassword, deviceId || undefined);
+      if ('kind' in result) {
+        setAuthStatus(welcomeCopy[locale === 'ar' ? 'ar' : locale === 'tr' ? 'tr' : 'en'].accountUnavailable);
+        return;
+      }
+      finishAuthSession(result, wantsAdmin);
     } catch (error) {
       setAuthStatus((error as Error).message);
     }
@@ -439,7 +412,7 @@ export function useAppState() {
         await fetchTransactions();
         if (stillCurrent()) navigateTo('WALLET');
       } else if (result.status === 'PENDING') {
-        notify('Payment is being reviewed for risk control. Please check back later.');
+        notify(localizeStatic('Payment is being reviewed for risk control. Please check back later.'));
         navigateTo('WALLET');
       }
     } catch (err: any) {
@@ -586,67 +559,22 @@ export function useAppState() {
     await applyCommunityWrite(postId, token => communityApi.comment(token, postId, clientId, content, replyToId));
   }
 
-  const [showGiftPanel, setShowGiftPanel] = useState(false);
-  const [selectedGiftId, setSelectedGiftId] = useState<number | null>(0);
-  const [giftQuantity, setGiftQuantity] = useState(1);
-  const [showQuantitySelector, setShowQuantitySelector] = useState(false);
-  const [userCoins, setUserCoins] = useState(0);
-  const [userDiamonds, setUserDiamonds] = useState(0);
-  const [withdrawAmount, setWithdrawAmount] = useState('');
-  const [withdrawAddress, setWithdrawAddress] = useState('');
-  const [withdrawSubmitting, setWithdrawSubmitting] = useState(false);
-  const [userRole, setUserRole] = useState<'USER' | 'PLAYER'>('USER');
-  const [isPlayerOnline, setIsPlayerOnline] = useState(true);
-  const [playerApplicationStatus, setPlayerApplicationStatus] = useState<'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED'>('NONE');
-  const [myCompanion, setMyCompanion] = useState<CompanionProfile | null>(null);
-  const [myCompanionError, setMyCompanionError] = useState(false);
-  const [myCompanionLoading, setMyCompanionLoading] = useState(false);
-  const [companionStatusRefresh, setCompanionStatusRefresh] = useState(0);
-  const recordCompanionApplication = useCallback((record: CompanionProfile | null) => {
-    setMyCompanion(record);
-    setPlayerApplicationStatus(record?.status === 'PENDING_REVIEW' ? 'PENDING' : record?.status ?? 'NONE');
-    if (record?.status === 'APPROVED') setUserRole('PLAYER');
-  }, []);
-  useEffect(() => {
-    let active = true;
-    setMyCompanionError(false);
-    if (!authToken) {
-      recordCompanionApplication(null);
-      setUserRole('USER');
-      setMyCompanionLoading(false);
-      return;
-    }
-    if (authUser?.role === 'PLAYER') setUserRole('PLAYER');
-    setMyCompanionLoading(true);
-    businessApi.getMyCompanion(authToken)
-      .then(record => { if (active) recordCompanionApplication(record); })
-      .catch(() => { if (active) setMyCompanionError(true); })
-      .finally(() => { if (active) setMyCompanionLoading(false); });
-    return () => { active = false; };
-  }, [authToken, authUser?.role, currentView, companionStatusRefresh, recordCompanionApplication]);
-  const [playerApplicationStep, setPlayerApplicationStep] = useState(1);
-  const [playerApplicationData, setPlayerApplicationData] = useState(createEmptyApplicationDraft);
-  const [applyGameSearchQuery, setApplyGameSearchQuery] = useState('');
-  const [showApplySelectionModal, setShowApplySelectionModal] = useState<{
-    show: boolean;
-    type: 'RANK' | 'MAIN' | 'SERVER' | 'PLATFORM' | 'NONE';
-    options: string[];
-    title: string;
-  }>({
-    show: false,
-    type: 'NONE',
-    options: [],
-    title: ''
-  });
-  const [showGameSelectorModal, setShowGameSelectorModal] = useState(false);
-  const [focusCommentInput, setFocusCommentInput] = useState(false);
-  const commentInputRef = useRef<HTMLInputElement>(null);
+  async function submitModerationAppeal(input: { targetType: ModerationTargetType; targetId: string; postId: string; reason: string }) {
+    const token = authTokenRef.current;
+    if (!token) throw new Error('Missing session');
+    await socialApi.submitAppeal(token, input);
+    if (authTokenRef.current !== token) return;
+    const updated = await communityApi.detail(token, input.postId);
+    if (authTokenRef.current !== token) return;
+    communityRevision.current++;
+    setPosts(rows => rows.map(row => row.id === updated.id ? updated : row));
+    setProfilePosts(rows => rows.map(row => row.id === updated.id ? updated : row));
+    setSelectedPost(current => current?.id === updated.id ? updated : current);
+    notify(moderationCopy(locale).appealSubmittedToast);
+  }
 
-  useEffect(() => {
-    if (currentView === 'POST_DETAIL' && focusCommentInput && commentInputRef.current) {
-      commentInputRef.current.focus();
-    }
-  }, [currentView, focusCommentInput, selectedPost?.id]);
+  const walletState = useWalletAndApplication({ authToken, authUser, currentView, selectedPost });
+  const { setFocusCommentInput, setPlayerApplicationData, setPlayerApplicationStep, setWithdrawAddress, setWithdrawAmount, setWithdrawSubmitting, withdrawAddress, withdrawAmount } = walletState;
 
   const handleWithdrawSubmit = async () => {
     if (!requireAuthAction(t('auth.loginRequired'))) return;
@@ -657,11 +585,11 @@ export function useAppState() {
       return;
     }
     if (!Number.isFinite(diamondAmount) || diamondAmount <= 0) {
-      notify('Enter a valid withdrawal amount.');
+      notify(localizeStatic('Enter a valid withdrawal amount.'));
       return;
     }
     if (!withdrawAddress.trim()) {
-      notify('Enter your payout wallet address.');
+      notify(localizeStatic('Enter your payout wallet address.'));
       return;
     }
     setWithdrawSubmitting(true);
@@ -669,7 +597,7 @@ export function useAppState() {
       await businessApi.createWithdrawRequest(token, diamondAmount, `USDT_TRC20:${withdrawAddress.trim()}`);
       setWithdrawAmount('');
       setWithdrawAddress('');
-      notify('Withdrawal request submitted. Please wait for admin approval.');
+      notify(localizeStatic('Withdrawal request submitted. Please wait for admin approval.'));
       handleBack();
     } catch (error) {
       notify((error as Error).message || 'Withdrawal request failed.');
@@ -677,123 +605,11 @@ export function useAppState() {
       setWithdrawSubmitting(false);
     }
   };
-  const [moreEPals, setMoreEPals] = useState<EPal[]>([]);
-  const EPALS = moreEPals;
-  const [discoveryStatus, setDiscoveryStatus] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [detailStatus, setDetailStatus] = useState<'loading' | 'ready' | 'error'>('ready');
-  const detailRequest = useRef(0);
-  const reloadDiscovery = useCallback(async () => {
-    setDiscoveryStatus('loading');
-    try {
-      const [players, games] = await Promise.all([
-        businessApi.discoverCompanions(authToken ?? undefined),
-        businessApi.listGames(authToken ?? undefined).catch(() => null),
-      ]);
-      if (authTokenRef.current !== authToken) return;
-      setMoreEPals(players.map(toEPal));
-      setGames(games ?? BASE_GAMES);
-      setDiscoveryStatus('ready');
-    } catch {
-      if (authTokenRef.current !== authToken) return;
-      setMoreEPals([]);
-      setDiscoveryStatus('error');
-    }
-  }, [authToken]);
-  useEffect(() => { void reloadDiscovery(); }, [reloadDiscovery]);
-  const reloadDetail = async (id: string) => {
-    const request = ++detailRequest.current;
-    setDetailStatus('loading');
-    try {
-      const detail = toEPal(await businessApi.getCompanion(id, authTokenRef.current ?? undefined));
-      if (request !== detailRequest.current) return;
-      setSelectedEPal(current => current?.id === detail.id ? {
-        ...detail, followersCount: current.followersCount, followingCount: current.followingCount,
-        ...(current.playlinks ? { name: current.name, avatarUrl: current.avatarUrl, bio: current.bio, playlinks: current.playlinks } : {}),
-      } : detail);
-      setActiveServiceId(detail.services?.[0]?.id ?? null);
-      setDetailStatus('ready');
-    } catch {
-      if (request === detailRequest.current) setDetailStatus('error');
-    }
-  };
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [favorites, setFavorites] = useState<string[]>([]);
-  const [playingEPalId, setPlayingEPalId] = useState<string | null>(null);
-  const [activeServiceId, setActiveServiceId] = useState<string | null>(null);
-  const [selectedVariant, setSelectedVariant] = useState<EPalServiceVariant | null>(null);
-  const [orderQuantity, setOrderQuantity] = useState(1);
-  const [availableCoupons, setAvailableCoupons] = useState<Coupon[]>([]);
-  const [selectedCoupon, setSelectedCoupon] = useState<Coupon | null>(null);
-  const [showCouponModal, setShowCouponModal] = useState(false);
-  const [showServiceTypeModal, setShowServiceTypeModal] = useState(false);
-  const [profileTab, setProfileTab] = useState<'Playlink' | 'Service' | 'Post'>('Service');
-  const [selectedPlaylinkId, setSelectedPlaylinkId] = useState<string | null>(null);
-  const [showPlaylinkModal, setShowPlaylinkModal] = useState(false);
-  const [showUnfollowModal, setShowUnfollowModal] = useState(false);
-  const [epalToUnfollow, setEpalToUnfollow] = useState<EPal | null>(null);
-  const [showServiceDetails, setShowServiceDetails] = useState(false);
-  const [reviewSortOrder, setReviewSortOrder] = useState<'DEFAULT' | 'NEWEST' | 'OLDEST' | 'RATING_HIGH' | 'RATING_LOW'>('DEFAULT');
-  const [selectedReviewTag, setSelectedReviewTag] = useState<string | null>(null);
-  const [selectedRatingFilter, setSelectedRatingFilter] = useState<number | null>(null);
-  const [showReviewFilterModal, setShowReviewFilterModal] = useState(false);
-  const [imTab, setImTab] = useState<'MESSAGE' | 'ORDER' | 'FRIENDS'>('MESSAGE');
-  const [imSearchQuery, setImSearchQuery] = useState('');
-  const [walletTab, setWalletTab] = useState<'ALL' | 'RECHARGE' | 'ORDER'>('ALL');
-  const [walletDate, setWalletDate] = useState<string>(new Date().toISOString().slice(0, 10));
-  const [selectedApplyGameCategory, setSelectedApplyGameCategory] = useState<string>('GAMES');
-  const [epalSortBy, setEpalSortBy] = useState<'DEFAULT' | 'ORDERS' | 'SCORE'>('DEFAULT');
-  const [epalFilters, setEpalFilters] = useState({
-    status: 'ALL' as 'ALL' | 'ONLINE',
-    gender: 'ALL' as 'ALL' | 'Male' | 'Female',
-    priceRange: [0, 100] as [number, number],
-    server: 'ALL' as string,
-    platform: 'ALL' as string,
-    rank: 'ALL' as string,
-  });
-  const [showEpalFilterModal, setShowEpalFilterModal] = useState(false);
-  const [showRankSelectorModal, setShowRankSelectorModal] = useState(false);
-  const [showServerSelectorModal, setShowServerSelectorModal] = useState(false);
-  const [showPlatformSelectorModal, setShowPlatformSelectorModal] = useState(false);
-  const [isImSearchExpanded, setIsImSearchExpanded] = useState(false);
-  const [chatSessions, setChatSessions] = useState<ChatSession[]>([]);
-  const [chatTarget, setChatTarget] = useState<{ companionId: string } | { orderId: string } | { conversationId: string } | { userId: string } | null>(null);
-  const [imOrders, setImOrders] = useState<IMOrder[]>([]);
-  const [showOngoingOrderWarning, setShowOngoingOrderWarning] = useState(false);
-  const [currentMessages, setCurrentMessages] = useState<Message[]>([]);
-  const [messageInput, setMessageInput] = useState('');
-  const [selectedOrder, setSelectedOrder] = useState<IMOrder | null>(null);
-  const [showOrderDetailModal, setShowOrderDetailModal] = useState(false);
-  const [showImServiceCards, setShowImServiceCards] = useState(false);
-  const [showReviewModal, setShowReviewModal] = useState(false);
-  const [reviewRating, setReviewRating] = useState(5);
-  const [reviewTags, setReviewTags] = useState<string[]>([]);
-  const [reviewFeedback, setReviewFeedback] = useState('');
+  const screenState = useScreenState();
+  const { activeServiceId, epalToUnfollow, favorites, imOrders, loadingMore, playingEPalId, setActiveServiceId, setChatSessions, setChatTarget, setCurrentMessages, setEpalToUnfollow, setFavorites, setFeedbackRouteTarget, setImOrders, setImSearchQuery, setImTab, setIsImSearchExpanded, setMessageInput, setOrderQuantity, setPlayingEPalId, setProfileTab, setReviewSortOrder, setSelectedCoupon, setSelectedOrder, setSelectedRatingFilter, setSelectedReviewTag, setSelectedVariant, setShowImServiceCards, setShowOngoingOrderWarning, setShowOrderDetailModal, setShowPlaylinkModal, setShowReviewFilterModal, setShowReviewModal, setShowUnfollowModal, setViewHistory, viewHistory } = screenState;
+  const discoveryState = useCompanionDiscovery({ authToken, authTokenRef, setActiveServiceId, setGames, setSelectedEPal });
+  const { EPALS, detailRequest, reloadDetail, reloadDiscovery, setDetailStatus } = discoveryState;
 
-  useEffect(() => {
-    if (showPlaylinkModal && selectedPlaylinkId) {
-      setTimeout(() => {
-        const element = document.getElementById(`pl-card-${selectedPlaylinkId}`);
-        if (element) {
-          element.scrollIntoView({ behavior: 'auto', block: 'center', inline: 'center' });
-        }
-      }, 100);
-    }
-  }, [showPlaylinkModal, selectedPlaylinkId]);
-
-  useEffect(() => {
-    // Reset any service-related state if needed
-    setShowServiceDetails(false);
-  }, [activeServiceId]);
-
-  const [orderTab, setOrderTab] = useState<'ALL' | 'PENDING' | 'ONGOING' | 'COMPLETED'>('ALL');
-  const [orderListSelection, setOrderListSelection] = useState<OrderListSelection>();
-  const [userStatus, setUserStatus] = useState<'ONLINE' | 'OFFLINE' | 'PLAYING' | 'RESTING'>('ONLINE');
-  const [showStatusModal, setShowStatusModal] = useState(false);
-  const [viewHistory, setViewHistory] = useState<View[]>(['HOME']);
-  const [contactsTab, setContactsTab] = useState<'FRIENDS' | 'FOLLOWING' | 'FOLLOWERS'>('FRIENDS');
-  const [showFullSearch, setShowFullSearch] = useState(false);
-  const [fullSearchQuery, setFullSearchQuery] = useState('');
-  const [fullSearchResults, setFullSearchResults] = useState<EPal[]>([]);
 
   const [copied, setCopied] = useState(false);
   const people = [...relationships.following, ...relationships.followers, ...relationships.blocked];
@@ -822,7 +638,7 @@ export function useAppState() {
       setCommunityRefresh(value => value + 1);
       return true;
     } catch {
-      notify(locale === 'ar' ? 'تعذر تحديث العلاقة. حاول مجددًا.' : 'Could not update this relationship. Try again.');
+      notify(localizeStatic("Could not update this relationship. Try again.", "تعذر تحديث العلاقة. حاول مجددًا."));
     }
   }
 
@@ -841,7 +657,7 @@ export function useAppState() {
         followersCount: String(person.followers), followingCount: String(person.following),
       }, {companionDetailLoaded: true});
     } catch {
-      if (authTokenRef.current === token) notify(locale === 'ar' ? 'هذا الحساب غير متاح.' : 'This account is unavailable.');
+      if (authTokenRef.current === token) notify(localizeStatic("This account is unavailable.", "هذا الحساب غير متاح."));
     }
   }
 
@@ -954,6 +770,9 @@ export function useAppState() {
       setFocusCommentInput(data.focusInput || false);
     }
     if (view === 'GAME_DETAIL') setSelectedGame(data);
+    if (view === 'FEEDBACK') {
+      setFeedbackRouteTarget(data && typeof data === 'object' ? { tab: data.tab, ticketId: data.ticketId } : null);
+    }
     if (view === 'PROFILE') {
       if (!data || (!options?.companionDetailLoaded && !EPALS.some(item => item.id === data.id))) return;
       setSelectedEPal(data);
@@ -992,7 +811,7 @@ export function useAppState() {
         activeServiceId,
       });
       if (!orderContext) {
-        notify('This companion has no bookable services yet.');
+        notify(localizeStatic('This companion has no bookable services yet.'));
         return;
       }
 
@@ -1002,7 +821,6 @@ export function useAppState() {
       setOrderQuantity(1);
       setSelectedCoupon(null);
     }
-    
     if (view === 'ALL_REVIEWS') {
       setSelectedEPal(data.epal);
       setReviewSortOrder('DEFAULT');
@@ -1028,7 +846,6 @@ export function useAppState() {
         : data.orderId ? { orderId: data.orderId }
         : data.companionId || data.id ? { companionId: data.companionId || data.id } : { userId: data.userId });
     }
-    
     if (view === 'HOME' || view === 'ME' || view === 'COMMUNITY' || view === 'IM') {
       setViewHistory([view]);
     } else {
@@ -1046,7 +863,6 @@ export function useAppState() {
     setCurrentView(view);
     window.scrollTo(0, 0);
   };
-
 
   const handleBack = () => {
     // Reset focus state when going back
@@ -1095,35 +911,13 @@ export function useAppState() {
     }
   };
 
-  const allSortedGames = useMemo(() => {
-    return [...GAMES].sort((a, b) => a.name.localeCompare(b.name));
-  }, [GAMES]);
-
-
-  // Filter EPals for the Chilling tab
-  const favoritedGames = useMemo(() => {
-    return allSortedGames.filter(g => favorites.includes(g.id));
-  }, [allSortedGames, favorites]);
-
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
-  const groupedGames = useMemo<{ [key: string]: Game[] } | null>(() => {
-    if (selectedCategory !== 'GAMES') return null;
-    const groups: { [key: string]: Game[] } = {};
-    GAMES.filter(g => 
-      g.category === 'GAMES' && 
-      (searchQuery === '' || g.name.toLowerCase().includes(searchQuery.toLowerCase()))
-    ).forEach(game => {
-      const letter = game.name.charAt(0).toUpperCase();
-      if (!groups[letter]) groups[letter] = [];
-      groups[letter].push(game);
-    });
-    return Object.keys(groups).sort().reduce((acc, key) => {
-      acc[key] = groups[key].sort((a, b) => a.name.localeCompare(b.name));
-      return acc;
-    }, {} as { [key: string]: Game[] });
-  }, [selectedCategory, searchQuery]);
-
+  const gameDirectoryState = useGameDirectory({ GAMES, favorites, searchQuery, selectedCategory, locale });
   return {
+    ...walletState,
+    ...discoveryState,
+    ...screenState,
+    ...rankingState,
+    ...gameDirectoryState,
     deviceId, locale, setLocale, t, supportedLocales, getLocaleLabel,
     currentView, setCurrentView, pageDirection, wallet, setWallet, transactions, setTransactions,
     rechargePackages, setRechargePackages, isRecharging, setIsRecharging,
@@ -1135,51 +929,23 @@ export function useAppState() {
     authLoginMethod, setAuthLoginMethod, authPassword, setAuthPassword,
     authEmailCode, setAuthEmailCode, authCodeCooldown, authCodeSending,
     authUsername, setAuthUsername, authStatus, setAuthStatus,
-    toastMessage, setToastMessage, companionRankings, setCompanionRankings,
-    rankingsLoading, setRankingsLoading, rankingsError, setRankingsError,
-    rankingSortBy, setRankingSortBy, showRankingModal, setShowRankingModal,
-    expandedRankingId, setExpandedRankingId, pendingNavigationRef, authTokenRef,
-    fetchWallet, fetchTransactions, fetchPackages, fetchCompanionRankings, sortedRankings,
+    toastMessage, setToastMessage, 
+    pendingNavigationRef, authTokenRef,
+    fetchWallet, fetchTransactions, fetchPackages, 
     openAuthModal, openAdminAuthModal, notify, requireAuthAction, handleLogout,
-    handleSendAuthEmailCode, handleAuthSubmit, handleRecharge, enterFromWelcome,
+    handleSendAuthEmailCode, handleAuthSubmit, handleRecharge, enterFromWelcome, applySessionUpdate,
     selectedCategory, setSelectedCategory, searchQuery, setSearchQuery, selectedGame, setSelectedGame,
     selectedServiceCategory, setSelectedServiceCategory, applicationDetails, setApplicationDetails,
-    selectedEPal, setSelectedEPal, selectedPost, setSelectedPost, showGiftPanel, setShowGiftPanel,
-    selectedGiftId, setSelectedGiftId, giftQuantity, setGiftQuantity, showQuantitySelector, setShowQuantitySelector,
-    userCoins, setUserCoins, userDiamonds, setUserDiamonds, withdrawAmount, setWithdrawAmount,
-    withdrawAddress, setWithdrawAddress, withdrawSubmitting, setWithdrawSubmitting,
-    userRole, setUserRole, isPlayerOnline, setIsPlayerOnline, playerApplicationStatus, setPlayerApplicationStatus,
-    myCompanion, myCompanionError, myCompanionLoading, recordCompanionApplication, setCompanionStatusRefresh,
-    playerApplicationStep, setPlayerApplicationStep, playerApplicationData, setPlayerApplicationData,
-    applyGameSearchQuery, setApplyGameSearchQuery, showApplySelectionModal, setShowApplySelectionModal,
-    showGameSelectorModal, setShowGameSelectorModal, focusCommentInput, setFocusCommentInput, commentInputRef,
-    handleWithdrawSubmit, moreEPals, setMoreEPals, loadingMore, setLoadingMore, favorites, setFavorites,
-    playingEPalId, setPlayingEPalId, activeServiceId, setActiveServiceId, selectedVariant, setSelectedVariant,
-    orderQuantity, setOrderQuantity, availableCoupons, setAvailableCoupons, selectedCoupon, setSelectedCoupon,
-    showCouponModal, setShowCouponModal, showServiceTypeModal, setShowServiceTypeModal,
-    profileTab, setProfileTab, selectedPlaylinkId, setSelectedPlaylinkId, showPlaylinkModal, setShowPlaylinkModal,
-    showUnfollowModal, setShowUnfollowModal, epalToUnfollow, setEpalToUnfollow, showServiceDetails, setShowServiceDetails,
-    reviewSortOrder, setReviewSortOrder, selectedReviewTag, setSelectedReviewTag, selectedRatingFilter, setSelectedRatingFilter,
-    showReviewFilterModal, setShowReviewFilterModal, imTab, setImTab, imSearchQuery, setImSearchQuery,
-    walletTab, setWalletTab, walletDate, setWalletDate, selectedApplyGameCategory, setSelectedApplyGameCategory,
-    epalSortBy, setEpalSortBy, epalFilters, setEpalFilters, showEpalFilterModal, setShowEpalFilterModal,
-    showRankSelectorModal, setShowRankSelectorModal, showServerSelectorModal, setShowServerSelectorModal,
-    showPlatformSelectorModal, setShowPlatformSelectorModal, isImSearchExpanded, setIsImSearchExpanded,
-    chatSessions, setChatSessions, chatTarget, imOrders, setImOrders, showOngoingOrderWarning, setShowOngoingOrderWarning,
-    currentMessages, setCurrentMessages, messageInput, setMessageInput, selectedOrder, setSelectedOrder,
-    showOrderDetailModal, setShowOrderDetailModal, showImServiceCards, setShowImServiceCards,
-    showReviewModal, setShowReviewModal, reviewRating, setReviewRating, reviewTags, setReviewTags, reviewFeedback, setReviewFeedback,
-    orderListSelection, setOrderListSelection,
-    orderTab, setOrderTab, userStatus, setUserStatus, showStatusModal, setShowStatusModal, viewHistory, setViewHistory,
-    contactsTab, setContactsTab, communityTab, setCommunityTab, showFullSearch, setShowFullSearch,
-    fullSearchQuery, setFullSearchQuery, fullSearchResults, setFullSearchResults,
+    selectedEPal, setSelectedEPal, selectedPost, setSelectedPost, 
+    handleWithdrawSubmit, 
+    communityTab, setCommunityTab, 
     copied, setCopied, followedEPals, followersOfMe, mutualFollowers, blockedUsers, profilesForContacts, blockedAccounts: relationships.blocked, relationshipStatus, retryRelationships,
     relationProfile, openCommunityProfile, changeRelationship, pendingRelations, profilePosts, profileReadState, retryProfileRead, communityCommentFocus,
     communityStatus, postStatus, setCommunityRefresh, setPostRefresh, restoreCommunityFeedScroll,
-    publishCommunityPost, deleteCommunityPost, deleteCommunityComment, likeCommunityPost, likeCommunityComment, commentOnCommunityPost,
+    publishCommunityPost, deleteCommunityPost, deleteCommunityComment, likeCommunityPost, likeCommunityComment, commentOnCommunityPost, submitModerationAppeal,
     filteredPosts, toggleFollow, confirmUnfollow, copyToClipboard, observer, lastElementRef, legendEPals,
-    navigateTo, handleBack, loadMore, toggleFavorite, handlePlayToggle, allSortedGames, favoritedGames, alphabet, groupedGames,
-    EPALS, GAMES, POSTS, discoveryStatus, reloadDiscovery, detailStatus, reloadDetail,
+    navigateTo, handleBack, loadMore, toggleFavorite, handlePlayToggle, 
+    GAMES, POSTS, 
   };
 }
 

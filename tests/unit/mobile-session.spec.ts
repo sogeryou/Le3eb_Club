@@ -129,3 +129,13 @@ it('fails closed for release URLs and supplies simulator development defaults', 
   for (const origin of [undefined, 'http://localhost:3000', 'https://localhost', 'https://192.168.1.2', 'https://api.invalid/path']) expect(() => resolveApiOrigin(origin, false, 'ios')).toThrow();
   expect(resolveApiOrigin('https://api.le3eb.example', false, 'ios')).toBe('https://api.le3eb.example');
 });
+it('never persists #46 deletion cancellation or deletion-request tokens as a mobile session', async () => {
+  const { client, storage, value } = setup(async () => Response.json({ ok: true }), null);
+  await expect(client.accept({ kind: 'deletion', cancellationToken: 'cancel-jwt', executeAfter: Date.now() + 86_400_000 } as never))
+    .rejects.toThrow('AUTH_INVALID_SESSION');
+  await expect(client.accept({ kind: 'deletion-request', deletionToken: 'del-req-jwt', accountStatus: 'FROZEN' } as never))
+    .rejects.toThrow('AUTH_INVALID_SESSION');
+  expect(storage.set).not.toHaveBeenCalled();
+  expect(value()).toBeNull();
+  expect(client.user).toBeNull();
+});

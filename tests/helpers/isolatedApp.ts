@@ -14,6 +14,8 @@ export async function isolatedApp(options: {
   env?: NodeJS.ProcessEnv;
   /** Serve the web client (Vite). Only browser tests need it; API-only servers start faster. */
   client?: boolean;
+  /** Extra startup budget for browser evidence on a machine with concurrent workspaces. */
+  startupTimeoutMs?: number;
 } = {}) {
   if (options.restoreFrom && options.seeded !== false) {
     throw new Error('A restored fixture must start without seed data.');
@@ -40,7 +42,9 @@ export async function isolatedApp(options: {
   for (const key of ['DATABASE_URL', 'REDIS_URL', 'ADMIN_EMAIL', 'ADMIN_PASSWORD', 'S3_BUCKET', 'S3_ACCESS_KEY_ID',
     'S3_SECRET_ACCESS_KEY', 'MONEY_POLICY_JSON', 'ALLOW_DEMO_SEED', 'GOOGLE_AUTH_CLIENT_ID',
     'RESEND_API_KEY', 'AUTH_EMAIL_FROM', 'LOG_LEVEL', 'STORAGE_DATA_DIR', 'APPLE_AUTH_CLIENT_ID',
-    'APPLE_AUTH_SERVICE_ID', 'APPLE_AUTH_REDIRECT_URI', 'GOOGLE_AUTH_CLIENT_SECRET', 'GOOGLE_AUTH_REDIRECT_URI']) delete env[key];
+    'APPLE_AUTH_SERVICE_ID', 'APPLE_AUTH_REDIRECT_URI', 'GOOGLE_AUTH_CLIENT_SECRET', 'GOOGLE_AUTH_REDIRECT_URI',
+    'S3_ENDPOINT', 'S3_REGION', 'S3_FORCE_PATH_STYLE', 'S3_PUBLIC_BASE_URL', 'S3_BUCKET_VISIBILITY',
+    'STORAGE_BACKUP_ENABLED', 'STORAGE_BACKUP_PREFIX']) delete env[key];
   Object.assign(env, options.env);
   if (options.objectStoreEndpoint) {
     Object.assign(env, {
@@ -102,7 +106,7 @@ export async function isolatedApp(options: {
     child = spawn(process.execPath, ['--import', 'tsx', 'backend/server.ts'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     child.stdout!.on('data', chunk => { log = (log + chunk).slice(-20_000); });
     child.stderr!.on('data', chunk => { log = (log + chunk).slice(-20_000); });
-    for (let tries = 0; tries < 150; tries++) {
+    for (let tries = 0; tries < Math.ceil((options.startupTimeoutMs ?? 15000) / 100); tries++) {
       if (!isRunning()) return false;
       try { if ((await fetch(origin + '/healthz')).ok) return true; } catch { /* start pending */ }
       await new Promise(resolve => setTimeout(resolve, 100));
@@ -147,8 +151,10 @@ export async function isolatedApp(options: {
     }
   };
   /** Restarts the server process on the same port, keeping its data directory; extraEnv changes its environment. */
-  const restart = async (extraEnv: NodeJS.ProcessEnv = {}) => {
+  const restart = async (extraEnv: NodeJS.ProcessEnv = {}, beforeStart?: () => void | Promise<void>) => {
     await kill();
+    // Fixture changes must happen while the disposable writer is stopped.
+    if (beforeStart) await beforeStart();
     Object.assign(env, extraEnv);
     if (!(await launch())) throw new Error('Disposable app did not restart: ' + log);
   };

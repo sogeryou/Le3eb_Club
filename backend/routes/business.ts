@@ -13,11 +13,13 @@ import { assertRateInLevelBand } from '../policy/index.js';
 import { levelFromHourlyRate } from '../policy/leveling.js';
 import type { CouponGrant } from './ops.js';
 import { publicCompanion } from '../domain/publicCompanion.js';
+import { authUserOf, companionRegion, viewerRegion } from '../domain/regionScope.js';
 import { moneyConfig, moneySnapshot } from '../policy/moneyConfig.js';
 import { Decimal } from 'decimal.js';
 import { findCatalogGame, resolveStoredGame } from '../../shared/games.js';
 import { gameDirectory } from '../domain/gameDirectory.js';
 import { startConfirmationDeadline, type createOrderFunding } from '../domain/orderFunding.js';
+import { coinSplit, purchasedDebt } from '../domain/coinBuckets.js';
 import type { OrderEntity } from '../domain/types.js';
 import { ensureDirectConversation } from './conversations.js';
 import { AVATAR_MAX_BYTES, imageMime } from '../storage/avatarUpload.js';
@@ -59,11 +61,21 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     res.set('Cache-Control', 'private, no-store');
     return req.headers.authorization?.startsWith('Bearer ') ? authMiddleware(req, res, next) : next();
   };
-  const visibleCompanions = (req: express.Request) => companions.filter(row => !ctx.social.blocked(viewer(req), row.userId));
+  // Region isolation happens before ranking, search and pagination: other regions' companions and deleted accounts never enter the pool.
+  const visibleCompanions = (req: express.Request) => {
+    const region = viewerRegion(authUserOf(req), req);
+    return companions.filter(row => {
+      const owner = getUserById(row.userId);
+      return !!region && !owner?.deletion && !ctx.social.blocked(viewer(req), row.userId) &&
+        companionRegion(row, owner) === region;
+    });
+  };
 
   app.post('/api/companions/apply', authMiddleware, zValidate(CompanionApplySchema), (req, res) => {
     const userId = (req as any).authUserId as string;
-    const { gameName: requestedGame, intro, hourlyRate } = (req as express.Request & { validatedBody: { gameName: string; intro: string; hourlyRate: number } }).validatedBody;
+    const { gameName: requestedGame, intro, hourlyRate, serviceLanguage } = (req as express.Request & { validatedBody: { gameName: string; intro: string; hourlyRate: number; serviceLanguage?: import("../../shared/regions.js").Region } }).validatedBody;
+    const userRegion = getUserById(userId)?.region;
+    if (!userRegion || (serviceLanguage && serviceLanguage !== userRegion)) return sendError(res, 422, "COMPANION_SERVICE_REGION_INVALID", "Service language must match the approved region");
     const game = findCatalogGame(requestedGame);
     if (!game) return sendError(res, 422, 'COMPANION_GAME_INVALID', 'Select a game from the supported directory');
     const gameName = game.name;
@@ -77,6 +89,8 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       if (existing.status === 'APPROVED' && resolveStoredGame(existing.gameName)?.id === game.id && existing.intro === intro && existing.hourlyRate === hourlyRate) {
         return res.json(existing);
       }
+      existing.region = userRegion;
+      existing.serviceLanguage = serviceLanguage ?? userRegion;
       existing.gameName = gameName;
       existing.intro = intro;
       existing.hourlyRate = hourlyRate;
@@ -86,9 +100,12 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       persistState();
       return res.json(existing);
     }
+    const ownerRegion = getUserById(userId)?.region;
     const companion = {
       id: `cp_${Math.random().toString(36).slice(2, 9)}`,
       userId,
+      // One region per companion: the service language of the owner's region (reviewers can reassign).
+      ...(ownerRegion ? { region: ownerRegion, serviceLanguage: ownerRegion } : {}),
       gameName,
       intro,
       hourlyRate,
@@ -220,9 +237,11 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       ...card,
       services: bookableServices(companion, card.gameName),
       reviews: reviews.filter(r => r.companionId === companion.id && r.status === 'APPROVED').map(r => ({
-        id: r.id, rating: r.rating, content: r.content, createdAt: r.createdAt,
-        displayName: getUserById(r.userId)?.username ?? null,
-        avatarUrl: getUserById(r.userId)?.avatarUrl ?? null,
+        id: r.id, rating: r.rating, content: r.accountDeletedAt ? '' : r.content,
+        ...(r.accountDeletedAt ? { accountDeleted: true } : {}),
+        createdAt: r.createdAt,
+        displayName: getUserById(r.userId)?.deletion ? null : getUserById(r.userId)?.username ?? null,
+        avatarUrl: getUserById(r.userId)?.deletion ? null : getUserById(r.userId)?.avatarUrl ?? null,
       })),
     });
   });
@@ -284,10 +303,14 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     }
     const companion = companions.find(c => c.id === body.companionId);
     if (!companion) return sendError(res, 404, 'ORDER_COMPANION_NOT_FOUND', 'Companion not found');
+    if (getUserById(companion.userId)?.deletion) return sendError(res, 409, 'ORDER_COMPANION_UNAVAILABLE', 'Companion unavailable');
     if (ctx.social.blocked(userId, companion.userId)) {
       return sendError(res, 409, 'ORDER_RELATION_UNAVAILABLE', 'This service is unavailable to book');
     }
     if (companion.userId === userId) return sendError(res, 409, 'ORDER_SELF_BOOKING', 'You cannot order your own service');
+    if (!buyer?.region || companionRegion(companion, getUserById(companion.userId)) !== buyer.region) {
+      return sendError(res, 404, 'ORDER_COMPANION_NOT_FOUND', 'Companion not found');
+    }
     if (companion.status !== 'APPROVED') return sendError(res, 409, 'ORDER_COMPANION_NOT_APPROVED', 'Companion is not approved');
     const game = resolveStoredGame(companion.gameName);
     if (!game) return sendError(res, 409, 'ORDER_GAME_REQUIRES_REVIEW', 'Companion game requires administrator review');
@@ -315,6 +338,15 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       totalPrice = Math.max(0, Math.round((totalPrice - discount) * 100) / 100);
     }
     totalPrice = new Decimal(totalPrice).floor().toNumber();
+    const walletSplit = coinSplit(ctx.wallets[userId]);
+    if (walletSplit.purchased < 0) {
+      return sendError(res, 409, 'WALLET_PURCHASED_DEBT_BLOCKED', 'Spending is blocked until the negative purchased coin balance is repaid', {
+        purchasedCoins: walletSplit.purchased,
+        giftedCoins: walletSplit.gifted,
+        purchasedDebt: purchasedDebt(walletSplit),
+        availableCoins: walletSplit.purchased + walletSplit.gifted,
+      });
+    }
     const availableCoins = ctx.wallets[userId]?.balance ?? 0;
     if (availableCoins < totalPrice) {
       return sendError(res, 409, 'WALLET_INSUFFICIENT_BALANCE', 'Insufficient wallet balance', {
@@ -361,7 +393,8 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       if (!buyer && companion?.userId !== userId) return [];
       const counterpart = getUserById(buyer ? companion?.userId ?? '' : order.userId);
       return [{ ...order, gameName: order.gameName || resolveStoredGame(order.serviceName)?.name || companion?.gameName, serviceUnit: order.serviceUnit || 'hour',
-        peer: { id: buyer ? order.companionId : order.userId, username: counterpart?.username ?? null, avatarUrl: counterpart?.avatarUrl ?? null },
+        peer: { id: buyer ? order.companionId : order.userId, username: counterpart?.deletion ? null : counterpart?.username ?? null,
+          avatarUrl: counterpart?.deletion ? null : counterpart?.avatarUrl ?? null },
         ...(order.status === 'ACCEPTED' ? { startBy: startConfirmationDeadline(order), serverTime }
           : order.status === 'IN_SERVICE' ? { serverTime } : {}),
       }];
@@ -478,9 +511,19 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     if (order.settlementDone || (order.fundingStatus && order.fundingStatus !== 'HELD')) {
       return sendError(res, 409, 'ORDER_SETTLEMENT_CLOSED', 'Order settlement is closed');
     }
-    // Historical orders had no hold. Only settle them from available coins if fully funded.
-    if (!order.fundingStatus && (ctx.wallets[order.userId]?.balance ?? 0) < order.totalPrice) {
-      return sendError(res, 409, 'WALLET_INSUFFICIENT_BALANCE', 'Insufficient balance for a legacy order');
+    // Historical orders had no hold. Only settle them from available coins if fully funded and not in purchased debt.
+    if (!order.fundingStatus) {
+      const walletSplit = coinSplit(ctx.wallets[order.userId]);
+      if (walletSplit.purchased < 0) {
+        return sendError(res, 409, 'WALLET_PURCHASED_DEBT_BLOCKED', 'Spending is blocked until the negative purchased coin balance is repaid', {
+          purchasedCoins: walletSplit.purchased,
+          giftedCoins: walletSplit.gifted,
+          purchasedDebt: purchasedDebt(walletSplit),
+        });
+      }
+      if ((ctx.wallets[order.userId]?.balance ?? 0) < order.totalPrice) {
+        return sendError(res, 409, 'WALLET_INSUFFICIENT_BALANCE', 'Insufficient balance for a legacy order');
+      }
     }
     res.json(funding.complete(order, recipient));
   });
@@ -612,7 +655,12 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
   app.get('/api/reviews', authMiddleware, (req, res) => {
     const userId = (req as any).authUserId as string;
     const companion = companions.find(c => c.userId === userId);
-    const list = reviews.filter(r => r.userId === userId || (companion && r.companionId === companion.id));
+    const list = reviews.filter(r => r.userId === userId || (companion && r.companionId === companion.id))
+      .map(r => ({
+        ...r,
+        content: r.accountDeletedAt ? '' : r.content,
+        ...(r.accountDeletedAt ? { accountDeleted: true } : {}),
+      }));
     res.json(list);
   });
 

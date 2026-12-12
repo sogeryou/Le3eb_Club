@@ -1,7 +1,7 @@
 import type { SocialState } from '../domain/social.js';
 import type express from 'express';
 import type { RechargePackage, Wallet, WalletTransaction } from '../../shared/types.js';
-import type { CouponGrant, CouponTemplate, DeviceBan, ExposureLog, SupportTicket } from '../routes/ops.js';
+import type { CouponGrant, CouponTemplate, DeviceBan, ExposureLog, StoredSystemNotification, SupportTicket } from '../routes/ops.js';
 import type {
   AdminPermission,
   BanModuleKey,
@@ -19,6 +19,7 @@ export type SendError = (
 ) => unknown;
 
 export type AppContext = {
+  regionRequests: NonNullable<PersistedState["regionRequests"]>;
   social: SocialState;
   rechargePackages: RechargePackage[];
   rechargeOrders: PersistedState['rechargeOrders'];
@@ -35,13 +36,16 @@ export type AppContext = {
   reviews: PersistedState['reviews'];
   riskEvents: PersistedState['riskEvents'];
   auditLogs: PersistedState['auditLogs'];
+  communityPosts: PersistedState['communityPosts'];
   withdrawalRequests: PersistedState['withdrawalRequests'];
   moderationReports: PersistedState['moderationReports'];
+  moderationAppeals: NonNullable<PersistedState['moderationAppeals']>;
   couponTemplates: CouponTemplate[];
   couponGrants: CouponGrant[];
   deviceBans: DeviceBan[];
   exposureLogs: ExposureLog[];
   tickets: SupportTicket[];
+  systemNotifications: StoredSystemNotification[];
   exposureImpressions24h: Map<string, number>;
   exposureClicks24h: Map<string, number>;
   persistState: () => void;
@@ -52,15 +56,17 @@ export type AppContext = {
   getUserById: (userId: string) => UserEntity | undefined;
   toPublicUser: (
     user:
-      | { id: string; username: string; email: string; role: UserRole; adminRoleTemplate?: string; permissions?: AdminPermission[] }
+      | { id: string; username: string; avatarUrl?: string; email: string; role: UserRole; passwordHash?: string; adminRoleTemplate?: string; permissions?: AdminPermission[] }
       | undefined
   ) => {
     id: string;
     username: string;
+    avatarUrl: string | null;
     email: string;
     role: UserRole;
     adminRoleTemplate?: string;
     permissions: AdminPermission[];
+    hasPassword: boolean;
   } | null;
   getWallet: (userId: string) => Wallet;
   addCoins: (userId: string, amount: number, referenceId: string, description: string) => WalletTransaction;
@@ -70,7 +76,8 @@ export type AppContext = {
     userId: string,
     delta: number,
     referenceId: string,
-    description: string
+    description: string,
+    bucket?: 'PURCHASED' | 'GIFTED'
   ) => { ok: true } | { ok: false; error: string };
   adjustDiamondDelta: (
     userId: string,

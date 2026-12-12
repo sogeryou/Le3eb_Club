@@ -1,11 +1,26 @@
 import { frozenCoinsFor } from '../domain/orderFunding.js';
+import { coinSplit, purchasedDebt, walletFrom } from '../domain/coinBuckets.js';
 import type express from 'express';
+import { z } from 'zod';
 import type { RechargeOrder } from '../../shared/types.js';
 import type { AppContext } from '../app/context.js';
 import { getPaymentVerifier, verifyPaymentIdempotent } from '../payments/verifier.js';
 import type { ModerationReport } from '../domain/types.js';
+import {
+  reportAttachmentsInputSchema,
+  serializeModerationReport,
+  verifyReportAttachmentInputs,
+} from '../domain/moderation.js';
 import { loadEnv } from '../config/env.js';
 import { moneyConfig, moneySnapshot, quoteRecharge } from '../policy/moneyConfig.js';
+import { recordStoreRefund, type ExecutedStoreRefund } from '../domain/storeRefund.js';
+
+const StoreRefundSchema = z.object({
+  transactionId: z.string().trim().min(1).max(128),
+  channel: z.enum(['GOOGLE_PAY', 'APPLE_PAY']),
+  eventId: z.string().trim().min(1).max(128),
+  executed: z.literal(true),
+}).strict();
 
 export function registerFinanceRoutes(app: express.Application, ctx: AppContext) {
   const sandboxEnabled = () => loadEnv().NODE_ENV !== 'production' && loadEnv().PAYMENT_PROVIDER === 'sandbox';
@@ -163,7 +178,16 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
 
   app.get('/api/wallet/balance', authMiddleware, (req, res) => {
     const userId = (req as any).authUserId as string;
-    res.json({ ...getWallet(userId), frozenCoins: frozenCoinsFor(ctx.orders, userId) });
+    const wallet = getWallet(userId);
+    const split = coinSplit(wallet);
+    res.json({
+      ...wallet,
+      purchasedBalance: split.purchased,
+      giftedBalance: split.gifted,
+      purchasedDebt: purchasedDebt(split),
+      spendingBlockedByDebt: split.purchased < 0,
+      frozenCoins: frozenCoinsFor(ctx.orders, userId),
+    });
   });
 
   app.get('/api/wallet/transactions', authMiddleware, (req, res) => {
@@ -188,9 +212,9 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
     return sendError(res, 503, 'WITHDRAWAL_WORKFLOW_UNAVAILABLE', 'Withdrawals are not enabled until the reviewed payout workflow is implemented');
   });
 
-  app.post('/api/moderation/reports', authMiddleware, (req, res) => {
+  app.post('/api/moderation/reports', authMiddleware, async (req, res) => {
     const reporterUserId = (req as any).authUserId as string;
-    const { targetType, targetId, reason } = req.body || {};
+    const { targetType, targetId, reason, attachments: rawAttachments } = req.body || {};
     if (!targetType || !targetId || !reason) {
       return sendError(res, 400, 'REPORT_FIELDS_REQUIRED', 'targetType, targetId, reason required');
     }
@@ -206,8 +230,18 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
       }
       const prior = moderationReports.find(report => report.reporterUserId === reporterUserId &&
         report.targetType === 'USER' && report.targetId === targetId && report.status === 'PENDING');
-      if (prior) return res.json(prior);
+      if (prior) return res.json(serializeModerationReport(prior, 'user'));
     }
+    let parsedAttachments: ReadonlyArray<{ key?: string; name?: string }> | undefined;
+    if (rawAttachments !== undefined) {
+      const checked = reportAttachmentsInputSchema.safeParse(rawAttachments);
+      if (!checked.success) {
+        return sendError(res, 400, 'REPORT_ATTACHMENTS_INVALID', 'Invalid report attachments');
+      }
+      parsedAttachments = checked.data;
+    }
+    const verifiedAttachments = await verifyReportAttachmentInputs(reporterUserId, parsedAttachments, moderationReports, sendError, res);
+    if (!verifiedAttachments) return;
     const rep: ModerationReport = {
       id: `rep_${Math.random().toString(36).slice(2, 10)}`,
       reporterUserId,
@@ -215,12 +249,13 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
       targetId: String(targetId),
       reason: String(reason),
       status: 'PENDING',
-      createdAt: Date.now()
+      createdAt: Date.now(),
+      ...(verifiedAttachments.length ? { attachments: verifiedAttachments } : {}),
     };
     moderationReports.unshift(rep);
     try { persistState(); }
     catch (error) { moderationReports.shift(); throw error; }
-    res.status(201).json(rep);
+    res.set('Cache-Control', 'private, no-store').status(201).json(serializeModerationReport(rep, 'user'));
   });
 
   app.post('/api/admin/recharge/manual', authMiddleware, requireAdmin('RECHARGE_MANUAL'), (req, res) => {
@@ -229,6 +264,7 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
 
     if (!order) return sendError(res, 404, 'RECHARGE_ORDER_NOT_FOUND', 'Order not found');
     if (order.sandboxOnly && !sandboxEnabled()) return sendError(res, 503, 'REAL_RECHARGE_UNAVAILABLE', 'Sandbox orders cannot be credited outside the sandbox');
+    if (getUserById(order.userId)?.deletion) return sendError(res, 409, 'DELETION_FUNDS_FROZEN', 'Account deletion freezes funds');
     if (verificationLocks.has(order.id)) return sendError(res, 409, 'RECHARGE_VERIFICATION_BUSY', 'Verification already in progress');
     if (order.status !== 'PENDING') return sendError(res, 400, 'RECHARGE_ORDER_STATE_INVALID', 'Order not in pending state');
 
@@ -247,6 +283,23 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
     }
   });
 
+  app.post('/api/admin/finance/store-refunds', authMiddleware, requireAdmin('FINANCE_RECON'), (req, res) => {
+    const parsed = StoreRefundSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return sendError(res, 422, 'STORE_REFUND_INVALID', 'Provide transactionId, channel (GOOGLE_PAY|APPLE_PAY), eventId, and executed: true');
+    }
+    try {
+      const result = recordStoreRefund(ctx, persistState, (req as any).authUserId, parsed.data as ExecutedStoreRefund);
+      return res.status(result.alreadyRecorded ? 200 : 201).json({ status: 'REFUNDED', balanceEffect: 'NONE', ...result });
+    } catch (error) {
+      const code = error instanceof Error && error.message.startsWith('STORE_REFUND_') ? error.message : 'STORE_REFUND_SAVE_FAILED';
+      const status = code === 'STORE_REFUND_ORDER_NOT_FOUND' ? 404
+        : code === 'STORE_REFUND_EXECUTION_REQUIRED' ? 422
+        : code === 'STORE_REFUND_SAVE_FAILED' ? 503 : 409;
+      return sendError(res, status, code, code);
+    }
+  });
+
   app.post('/api/recharge/chargeback', authMiddleware, requireAdmin('RECHARGE_MANUAL'), (req, res) => {
     const { transactionId } = req.body;
     const order = rechargeOrders.find(o => o.transactionId === transactionId);
@@ -254,31 +307,63 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
     if (!order || order.status !== 'SUCCESS') {
       return sendError(res, 404, 'RECHARGE_SUCCESS_ORDER_NOT_FOUND', 'Successful order with this transaction ID not found');
     }
-
-    order.status = 'REFUNDED';
-    const wallet = getWallet(order.userId);
-
-    wallet.balance -= order.coins;
-    wallet.lastUpdated = Date.now();
-
-    walletTransactions.unshift({
-      id: `tx_cb_${Math.random().toString(36).substr(2, 9)}`,
-      userId: order.userId,
-      type: 'REFUND',
-      amount: -order.coins,
-      balanceAfter: wallet.balance,
-      referenceId: order.id,
-      timestamp: Date.now(),
-      description: `Chargeback for Transaction ${transactionId}`
-    });
-    appendAuditLog((req as any).authUserId, 'RECHARGE_CHARGEBACK', 'recharge', order.id, { transactionId });
-    persistState();
-
-    if (wallet.balance < 0) {
-      createRiskEvent('NEGATIVE_BALANCE', order.id, 'HIGH', `Negative wallet balance after chargeback: ${wallet.balance}`);
-      console.log(`User ${order.userId} account frozen due to negative balance after chargeback`);
+    if (getUserById(order.userId)?.deletion) {
+      return sendError(res, 409, 'DELETION_FUNDS_FROZEN', 'Account deletion freezes funds');
     }
 
-    res.json({ status: 'REFUNDED', currentBalance: wallet.balance });
+    const now = Date.now();
+    const before = getWallet(order.userId);
+    const split = coinSplit(before);
+    const afterSplit = { ...split, purchased: split.purchased - order.coins };
+    const wallet = walletFrom(order.userId, afterSplit, now, before);
+    const txCount = walletTransactions.length;
+    const auditCount = ctx.auditLogs.length;
+    const riskCount = ctx.riskEvents.length;
+
+    order.status = 'REFUNDED';
+    // A chargeback reverses a purchase, so it comes out of the purchased bucket (it may go negative).
+    ctx.wallets[order.userId] = wallet;
+    try {
+      walletTransactions.unshift({
+        id: `tx_cb_${Math.random().toString(36).substr(2, 9)}`,
+        userId: order.userId,
+        type: 'REFUND',
+        amount: -order.coins,
+        balanceAfter: wallet.balance,
+        giftedBalanceAfter: afterSplit.gifted,
+        referenceId: order.id,
+        timestamp: now,
+        description: `Chargeback for Transaction ${transactionId}`
+      });
+      appendAuditLog((req as any).authUserId, 'RECHARGE_CHARGEBACK', 'recharge', order.id, {
+        transactionId,
+        purchasedBalanceAfter: afterSplit.purchased,
+        purchasedDebt: purchasedDebt(afterSplit),
+      });
+      if (afterSplit.purchased < 0 || wallet.balance < 0) {
+        createRiskEvent(
+          'NEGATIVE_BALANCE',
+          order.id,
+          'HIGH',
+          `Purchased coin debt after chargeback: purchased=${afterSplit.purchased}, gifted=${afterSplit.gifted}, total=${wallet.balance}`
+        );
+      }
+      persistState();
+    } catch (error) {
+      order.status = 'SUCCESS';
+      ctx.wallets[order.userId] = before;
+      walletTransactions.splice(0, walletTransactions.length - txCount);
+      ctx.auditLogs.splice(0, ctx.auditLogs.length - auditCount);
+      ctx.riskEvents.splice(0, ctx.riskEvents.length - riskCount);
+      throw error;
+    }
+
+    res.json({
+      status: 'REFUNDED',
+      currentBalance: wallet.balance,
+      purchasedBalance: afterSplit.purchased,
+      giftedBalance: afterSplit.gifted,
+      purchasedDebt: purchasedDebt(afterSplit),
+    });
   });
 }

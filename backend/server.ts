@@ -1,3 +1,8 @@
+import { applyDelta, coinSplit, debitSplit, walletFrom, type CoinBucket } from './domain/coinBuckets.js';
+import { countryRegion } from './domain/regions.js';
+import { storageConnectSources } from './config/storageCsp.js';
+import { S3Client } from '@aws-sdk/client-s3';
+import { createSnapshotBackup, validateBackupConfig } from './storage/snapshotBackup.js';
 import { createSocialState } from './domain/social.js';
 import { registerRelationshipRoutes } from './routes/relationships.js';
 import express from 'express';
@@ -49,6 +54,9 @@ import type { AppContext } from './app/context.js';
 import { DATA_DIR, DATA_FILE, legacyHashPassword as hashPassword, loadState, normalizeUserPassword, saveState } from './state/jsonState.js';
 import { snapshotStorage } from './state/snapshots.js';
 import { registerAuthRoutes } from './routes/auth.js';
+import { createAccountDeletion } from './domain/accountDeletion.js';
+import { registerAccountDeletion } from './routes/accountDeletion.js';
+import { purgeAccountAvatars } from './storage/accountAvatars.js';
 import { registerBusinessRoutes } from './routes/business.js';
 import { registerCommunityRoutes } from './routes/community.js';
 import { registerPersonalProfileRoutes } from './routes/personalProfile.js';
@@ -63,6 +71,7 @@ import { createOrderEnricher, registerAdminReportRoutes } from './routes/adminRe
 import { registerAdminAccessRoutes } from './routes/adminAccess.js';
 import { registerAdminOperationsRoutes } from './routes/adminOperations.js';
 import { registerAdminReviewRoutes } from './routes/adminReview.js';
+import { registerRegionRoutes } from './routes/regions.js';
 
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
@@ -85,11 +94,12 @@ async function startServer() {
     contentSecurityPolicy: env.NODE_ENV !== 'production' ? false : {
       directives: {
         mediaSrc: ["'self'", 'blob:'],
+        connectSrc: ["'self'", ...storageConnectSources(env.S3_ENDPOINT, env.S3_BUCKET, env.S3_FORCE_PATH_STYLE),
+          ...(googleEnabled ? ['https://accounts.google.com/gsi/'] : [])],
         imgSrc: ["'self'", 'data:', 'blob:', ...(avatarOrigin?.protocol === 'https:' ? [avatarOrigin.origin] : [])],
         ...(googleEnabled ? {
           scriptSrc: ["'self'", 'https://accounts.google.com/gsi/client'],
           frameSrc: ['https://accounts.google.com/gsi/'],
-          connectSrc: ["'self'", 'https://accounts.google.com/gsi/'],
           styleSrc: ["'self'", "'unsafe-inline'", 'https://accounts.google.com/gsi/style'],
         } : {}),
       },
@@ -131,7 +141,7 @@ async function startServer() {
   const dailyRechargeLimits: Record<string, { amount: number; lastReset: number }> = state.dailyRechargeLimits;
   const MAX_DAILY_RECHARGE = moneyConfig.maxDailyRechargeUsd;
   const users = state.users;
-  const sessions: Record<string, { token: string; userId: string; expiresAt: number }> = state.sessions;
+  const sessions = state.sessions;
   const companions = state.companions;
   const exposureImpressions24h = new Map<string, number>();
   const exposureClicks24h = new Map<string, number>();
@@ -140,30 +150,10 @@ async function startServer() {
   const deviceBans: DeviceBan[] = state.deviceBans;
   const exposureLogs: ExposureLog[] = state.exposureLogs;
   const tickets: SupportTicket[] = state.tickets;
+  const systemNotifications = state.systemNotifications!;
   const orders = state.orders;
-  const reviews: Array<{
-    id: string;
-    orderId: string;
-    userId: string;
-    companionId: string;
-    rating: number;
-    content: string;
-    status: 'PENDING' | 'APPROVED' | 'REJECTED';
-    moderationReason?: string;
-    createdAt: number;
-    updatedAt?: number;
-  }> = state.reviews;
-  const riskEvents: Array<{
-    id: string;
-    type: 'HIGH_FREQUENCY_RECHARGE' | 'ORDER_DISPUTE' | 'NEGATIVE_BALANCE';
-    relatedEntityId: string;
-    severity: 'LOW' | 'MEDIUM' | 'HIGH';
-    status: 'OPEN' | 'RESOLVED';
-    description: string;
-    createdAt: number;
-    resolvedAt?: number;
-    resolvedBy?: string;
-  }> = state.riskEvents || [];
+  const reviews: PersistedState['reviews'] = state.reviews;
+  const riskEvents: PersistedState['riskEvents'] = state.riskEvents || [];
   const auditLogs = state.auditLogs || [];
   const withdrawalRequests: WithdrawalRequest[] = state.withdrawalRequests || [];
   const moderationReports: ModerationReport[] = state.moderationReports || [];
@@ -239,6 +229,7 @@ async function startServer() {
     users.push({
       id: 'user_1',
       username: 'demo_user',
+      country: 'SA', region: countryRegion('SA') ?? 'ar',
       email: 'demo@le3eb.club',
       passwordHash: hashPassword('demo123'),
       role: 'USER',
@@ -281,17 +272,20 @@ async function startServer() {
     return wallets[userId];
   };
 
+  /** Verified recharge or store purchase: always the purchased bucket. */
   const addCoins = (userId: string, amount: number, referenceId: string, description: string) => {
-    const wallet = getWallet(userId);
-    wallet.balance += amount;
-    wallet.lastUpdated = Date.now();
-    
+    if (users.find(u => u.id === userId)?.deletion) throw Error('Account deletion freezes funds');
+    const before = getWallet(userId);
+    const split = coinSplit(before);
+    const wallet = walletFrom(userId, { ...split, purchased: split.purchased + amount }, Date.now(), before);
+    wallets[userId] = wallet;
     const transaction: WalletTransaction = {
       id: `tx_${Math.random().toString(36).substr(2, 9)}`,
       userId,
       type: 'RECHARGE',
       amount,
       balanceAfter: wallet.balance,
+      giftedBalanceAfter: coinSplit(wallet).gifted,
       referenceId,
       timestamp: Date.now(),
       description
@@ -302,7 +296,7 @@ async function startServer() {
   };
   const createToken = () => `sess_${crypto.randomBytes(32).toString('hex')}`;
   const getUserById = (userId: string) => users.find(user => user.id === userId);
-  const toPublicUser = (user: { id: string; username: string; avatarUrl?: string; email: string; role: UserRole; adminRoleTemplate?: AdminRoleTemplate; permissions?: AdminPermission[] } | undefined) =>
+  const toPublicUser = (user: { id: string; username: string; avatarUrl?: string; email: string; role: UserRole; passwordHash?: string; adminRoleTemplate?: AdminRoleTemplate; permissions?: AdminPermission[] } | undefined) =>
     user
       ? {
           id: user.id,
@@ -311,12 +305,14 @@ async function startServer() {
           email: user.email,
           role: user.role,
           adminRoleTemplate: user.adminRoleTemplate,
-          permissions: user.permissions || []
+          permissions: user.permissions || [],
+          hasPassword: Boolean(user.passwordHash && user.passwordHash.trim()),
         }
       : null;
 
   const getBanError = (user: (typeof users)[number] | undefined, module: BanModuleKey): string | null => {
     if (!user) return '用户不存在';
+    if (user.deletion) return 'Account deletion pending';
     if (user.accountStatus === 'FROZEN') return '账号已冻结';
     if (user.accountStatus === 'RISK_HOLD' && (module === 'RECHARGE' || module === 'WITHDRAW')) return '账号风控中，暂不可充值/提现';
     if (user.banModules?.[module]) return '该能力已被封禁';
@@ -328,18 +324,28 @@ async function startServer() {
       .filter(o => o.userId === userId && o.status === 'SUCCESS')
       .reduce((s, o) => s + o.amount, 0);
 
-  const adjustCoinsDelta = (userId: string, delta: number, referenceId: string, description: string) => {
-    const wallet = getWallet(userId);
-    const next = wallet.balance + delta;
-    if (next < 0) return { ok: false as const, error: '金币余额不足' };
-    wallet.balance = next;
-    wallet.lastUpdated = Date.now();
+  /**
+   * Operator coin adjustment. Grants go to the gifted bucket unless the operator
+   * marks them as a purchase correction; deductions take gifted coins first.
+   */
+  const adjustCoinsDelta = (userId: string, delta: number, referenceId: string, description: string, bucket: CoinBucket = 'GIFTED') => {
+    if (getUserById(userId)?.deletion) return { ok: false as const, error: 'Account deletion freezes funds' };
+    const before = getWallet(userId);
+    const split = coinSplit(before);
+    if (delta < 0 && before.balance + delta < 0) return { ok: false as const, error: '金币余额不足' };
+    const change = delta >= 0
+      ? (bucket === 'GIFTED' ? { purchased: 0, gifted: delta } : { purchased: delta, gifted: 0 })
+      : (() => { const take = debitSplit(split, -delta); return { purchased: -take.purchased, gifted: -take.gifted }; })();
+    const wallet = walletFrom(userId, applyDelta(split, change, 1), Date.now(), before);
+    wallets[userId] = wallet;
     walletTransactions.unshift({
       id: `tx_${Math.random().toString(36).slice(2, 11)}`,
       userId,
       type: 'ADMIN_ADJUST',
       amount: delta,
-      balanceAfter: next,
+      balanceAfter: wallet.balance,
+      ...(change.gifted ? { giftedAmount: change.gifted } : {}),
+      giftedBalanceAfter: coinSplit(wallet).gifted,
       referenceId,
       timestamp: Date.now(),
       description
@@ -349,6 +355,7 @@ async function startServer() {
   };
 
   const adjustDiamondDelta = (userId: string, delta: number, referenceId: string, description: string) => {
+    if (getUserById(userId)?.deletion) return { ok: false as const, error: 'Account deletion freezes funds' };
     if (!diamondWallets[userId]) {
       diamondWallets[userId] = { userId, balance: 0, lastUpdated: Date.now() };
     }
@@ -421,14 +428,26 @@ async function startServer() {
       legacyError: message
     });
   };
+  type AuthRequest = express.Request & { authUserId?: string; authUser?: (typeof users)[number] | null; authJti?: string };
   const authMiddleware: express.RequestHandler = async (req, res, next) => {
+    const authReq = req as AuthRequest;
     const raw = req.headers.authorization || '';
     const token = raw.startsWith('Bearer ') ? raw.slice(7) : '';
     if (token.includes('.')) {
       const payload = await verifyAccessToken(token);
       if (payload) {
-        (req as any).authUserId = payload.sub;
-        (req as any).authUser = getUserById(payload.sub) || null;
+        const user = getUserById(payload.sub);
+        if (
+          !user
+          || user.deletion
+          || (user.authVersion ?? 0) !== (payload.authVersion ?? 0)
+          || (user.tokenEpoch ?? 0) !== (payload.epoch ?? 0)
+        ) {
+          return sendError(res, 401, 'AUTH_UNAUTHORIZED', 'Unauthorized');
+        }
+        authReq.authUserId = payload.sub;
+        authReq.authUser = user;
+        authReq.authJti = payload.jti;
         return next();
       }
     }
@@ -436,8 +455,12 @@ async function startServer() {
     if (!session || session.expiresAt < Date.now()) {
       return sendError(res, 401, 'AUTH_UNAUTHORIZED', 'Unauthorized');
     }
-    (req as any).authUserId = session.userId;
-    (req as any).authUser = getUserById(session.userId) || null;
+    const user = getUserById(session.userId);
+    if (!user || user.deletion || (user.authVersion ?? 0) !== (session.authVersion ?? 0)) {
+      return sendError(res, 401, 'AUTH_UNAUTHORIZED', 'Unauthorized');
+    }
+    authReq.authUserId = session.userId;
+    authReq.authUser = user;
     next();
   };
   const requireAdmin = (permission?: AdminPermission): express.RequestHandler => {
@@ -454,6 +477,7 @@ async function startServer() {
   };
 
   const appContext: AppContext = {
+    regionRequests: state.regionRequests!,
     social: createSocialState(state, persistState),
     conversations: state.conversations,
     rechargePackages: RECHARGE_PACKAGES,
@@ -472,11 +496,14 @@ async function startServer() {
     auditLogs,
     withdrawalRequests,
     moderationReports,
+    communityPosts: state.communityPosts,
+    moderationAppeals: state.moderationAppeals!,
     couponTemplates,
     couponGrants,
     deviceBans,
     exposureLogs,
     tickets,
+    systemNotifications,
     exposureImpressions24h,
     exposureClicks24h,
     persistState,
@@ -496,7 +523,10 @@ async function startServer() {
     createRiskEvent,
   };
 
+  registerRegionRoutes(app, appContext);
   registerAuthRoutes(app, appContext);
+  const accountDeletion = createAccountDeletion(state, persistState);
+  registerAccountDeletion(app, appContext, accountDeletion);
   const orderFunding = createOrderFunding(appContext);
   registerBusinessRoutes(app, appContext, orderFunding);
   registerHomeBannerRoutes(app, appContext, state.homeBanners);
@@ -527,6 +557,8 @@ async function startServer() {
     deviceBans,
     exposureLogs,
     tickets,
+    systemNotifications,
+    auditLogs,
     walletTransactions,
     persistState,
     appendAuditLog,
@@ -560,6 +592,17 @@ async function startServer() {
   }
   app.use(jsonErrorHandler);
 
+  // Backup configuration is opt-in; the default path creates no S3 client or network calls.
+  const backupConfig = { enabled: env.STORAGE_BACKUP_ENABLED === 'true', bucketVisibility: env.S3_BUCKET_VISIBILITY,
+    publicBaseUrl: env.S3_PUBLIC_BASE_URL, prefix: env.STORAGE_BACKUP_PREFIX, bucket: env.S3_BUCKET,
+    accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY };
+  validateBackupConfig(backupConfig);
+  const backup = backupConfig.enabled ? createSnapshotBackup(backupConfig, new S3Client({
+    endpoint: env.S3_ENDPOINT, region: env.S3_REGION, forcePathStyle: env.S3_FORCE_PATH_STYLE, maxAttempts: 3,
+    requestHandler: { connectionTimeout: 3000, requestTimeout: 10000 },
+    credentials: { accessKeyId: env.S3_ACCESS_KEY_ID!, secretAccessKey: env.S3_SECRET_ACCESS_KEY! },
+  })) : null;
+
   const server = app.listen(PORT, '0.0.0.0', () => {
     logger.info({ port: PORT }, 'server_started');
     if (env.STAGING_MODE === 'true') {
@@ -577,12 +620,24 @@ async function startServer() {
   const orderExpiryTimer = setInterval(expireWaitingOrders, 10_000);
   orderExpiryTimer.unref();
 
+  const executeAccountDeletions = () => {
+    try { accountDeletion.executeDue(); }
+    catch { logger.error('account_deletion_execution_failed'); }
+    void accountDeletion.cleanupAvatars(purgeAccountAvatars).catch(() => logger.error('account_avatar_cleanup_failed'));
+  };
+  executeAccountDeletions();
+  const deletionTimer = setInterval(executeAccountDeletions, 60_000);
+  deletionTimer.unref();
+
   // One snapshot per UTC day, checked hourly so a long-running process still rotates.
   const takeSnapshot = () => {
     try {
       const written = snapshotStorage(DATA_FILE, path.join(DATA_DIR, 'snapshots'), Date.now(), env.STORAGE_SNAPSHOT_KEEP);
       if (written) logger.info({ path: written }, 'storage_snapshot_written');
     } catch (error) { logger.error({ err: error }, 'storage_snapshot_failed'); }
+    if (backup) void backup.sync(path.join(DATA_DIR, 'snapshots'))
+      .then(result => { if (result.uploaded || result.failed) logger.info(result, 'storage_backup_result'); })
+      .catch(() => logger.error('storage_backup_failed'));
   };
   takeSnapshot();
   const snapshotTimer = setInterval(takeSnapshot, 3600_000);
@@ -591,6 +646,7 @@ async function startServer() {
   const gracefulShutdown = (signal: string) => {
     clearInterval(orderExpiryTimer);
     clearInterval(snapshotTimer);
+    clearInterval(deletionTimer);
     logger.info({ signal }, 'shutdown_started');
     shuttingDown = true;
     server.close(async () => {

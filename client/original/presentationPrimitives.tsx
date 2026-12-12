@@ -62,9 +62,9 @@ export const CoinIcon = ({ className = "w-3 h-3", textClassName = "text-[8px]" }
 
 export function ProfileLoadState({ failed, retry }: { failed: boolean; retry: () => void }) {
   return failed ? <p role="alert" className="px-4 py-8 text-sm">
-    <SourceLabel text="Could not load your profile." />{' '}
-    <button type="button" className="min-h-11 px-2 text-purple-300 underline" onClick={retry}><SourceLabel text="Retry" /></button>
-  </p> : <p role="status" className="px-4 py-8 text-sm text-gray-400"><SourceLabel text="Loading profile…" /></p>;
+    <SourceLabel text={"Could not load your profile."} />{' '}
+    <button type="button" className="min-h-11 px-2 text-purple-300 underline" onClick={retry}><SourceLabel text={"Retry"} /></button>
+  </p> : <p role="status" className="px-4 py-8 text-sm text-gray-400"><SourceLabel text={"Loading profile…"} /></p>;
 }
 
 export const SettingsSubPage: React.FC<{

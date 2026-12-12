@@ -44,7 +44,7 @@ beforeAll(async () => {
 afterAll(async () => { if (app) await app.stop(); });
 
 it('keeps public discovery available when the staging gateway uses Basic auth', async () => {
-  const headers = { Authorization: 'Basic ' + Buffer.from('staging:integration-test').toString('base64') };
+  const headers = { 'Accept-Language': 'ar', Authorization: 'Basic ' + Buffer.from('staging:integration-test').toString('base64') };
   for (const route of ['/api/games', '/api/companions', '/api/companions/rankings', '/api/companions/local_cp_pubg']) {
     expect((await fetch(app.origin + route, { headers })).status, route).toBe(200);
   }

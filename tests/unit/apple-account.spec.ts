@@ -15,7 +15,15 @@ function fixture(subject = 'apple-user', existing = true) {
   const ctx = { users: existing ? [user] : [], wallets: { 'retained-id': { balance: 523 } }, deviceBans: [],
     persistState: vi.fn(), sendError: (res: express.Response, status: number, code: string) => res.status(status).json({ error: { code } }),
   } as unknown as AppContext;
-  const issueSession = vi.fn(async (account: AppContext['users'][number]) => ({ token: 'session', refreshToken: 'refresh', user: { id: account.id } }));
+  const issueSession = vi.fn(async (account: AppContext['users'][number]) => {
+    if (account.deletion) {
+      return { kind: 'deletion' as const, cancellationToken: 'apple-cancel-token', executeAfter: account.deletion.executeAfter };
+    }
+    if (account.accountStatus === 'FROZEN' || account.accountStatus === 'RISK_HOLD') {
+      return { kind: 'deletion-request' as const, deletionToken: 'apple-del-req-token', accountStatus: account.accountStatus };
+    }
+    return { token: 'session', refreshToken: 'refresh', user: { id: account.id } };
+  });
   const app = express(); app.use(express.json()); registerWelcomeAuth(app, ctx, issueSession);
   vi.mocked(verifyAppleIdentity).mockResolvedValue({ subject, email: user.email });
   const apple = async () => {
@@ -66,12 +74,20 @@ it('logs a returning Apple subject into its original account without requiring e
   vi.mocked(verifyAppleIdentity).mockResolvedValue({ subject: 'apple-user', email: undefined });
   expect((await f.apple()).body).toMatchObject({ kind: 'session', session: { user: { id: 'retained-id' } } });
 });
-it('rejects frozen accounts and replayed native nonces', async () => {
-  const f = fixture(); f.user.accountStatus = 'FROZEN';
+it('restricts frozen accounts to deletion-request without linking, blocks anonymized/banned devices, and rejects replayed native nonces', async () => {
+  const f = fixture(); f.user.accountStatus = 'FROZEN'; f.user.appleSubject = 'apple-user';
   const start = await request(f.app).post('/api/auth/welcome/apple/start').send({});
   const body = { credential: 'signed-token', nonce: start.body.nonce };
-  expect((await request(f.app).post('/api/auth/welcome/apple').send(body)).status).toBe(403);
+  const first = await request(f.app).post('/api/auth/welcome/apple').send(body);
+  expect(first.status).toBe(200);
+  expect(first.body).toEqual({ kind: 'deletion-request', deletionToken: 'apple-del-req-token', accountStatus: 'FROZEN' });
+  expect(first.body.session).toBeUndefined();
   expect((await request(f.app).post('/api/auth/welcome/apple').send(body)).status).toBe(401);
+
+  // Banned device is blocked with 403 immediately.
+  f.ctx.deviceBans.push({ deviceId: 'banned-ios', reason: 'risk', createdAt: Date.now(), createdBy: 'admin' });
+  const startBanned = await request(f.app).post('/api/auth/welcome/apple/start').send({});
+  expect((await request(f.app).post('/api/auth/welcome/apple').send({ credential: 'signed-token', nonce: startBanned.body.nonce, deviceId: 'banned-ios' })).status).toBe(403);
 });
 it('requires profile completion for new relay identities and rejects duplicate profile completion', async () => {
   const f = fixture('relay-subject', false);

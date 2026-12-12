@@ -2,6 +2,7 @@ import type express from 'express';
 import { z } from 'zod';
 import { profileCountries } from '../../shared/personalProfile.js';
 import { isValidNickname, normalizeNickname } from '../../shared/registration.js';
+import { MODERATION_REASON_MAX_LENGTH, moderationTakedownReasonCodes } from '../../shared/moderation.js';
 import type { SendError } from '../app/context.js';
 
 // Request bodies for admin write routes. Each route keeps its own error code
@@ -26,6 +27,8 @@ export const adminBodies = {
     coinDelta: z.unknown(),
     diamondDelta: z.unknown(),
     reason: z.string().max(500).optional(),
+    /** Grants default to gifted coins; PURCHASED is only for correcting a missed recharge credit. */
+    coinBucket: z.enum(['GIFTED', 'PURCHASED']).optional(),
   }),
   voucher: z.object({
     coins: z.number().int().positive().max(1_000_000),
@@ -47,6 +50,21 @@ export const adminBodies = {
   }),
   reportResolve: z.object({
     status: z.enum(['RESOLVED', 'DISMISSED']),
+    note: note.optional(),
+    action: z.enum(['NONE', 'TAKEDOWN', 'RESTORE']).optional(),
+    reasonCode: z.enum(moderationTakedownReasonCodes).optional(),
+    supportNote: z.string().trim().max(MODERATION_REASON_MAX_LENGTH).optional(),
+  }),
+  contentTakedown: z.object({
+    reasonCode: z.enum(moderationTakedownReasonCodes),
+    supportNote: z.string().trim().max(MODERATION_REASON_MAX_LENGTH).optional(),
+    reportId: z.string().min(1).max(128).optional(),
+  }),
+  contentRestore: z.object({
+    note: note.optional(),
+  }),
+  appealDecision: z.object({
+    decision: z.enum(['APPROVE_RESTORE', 'REJECT']),
     note: note.optional(),
   }),
 };
