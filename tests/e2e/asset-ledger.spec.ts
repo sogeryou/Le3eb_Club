@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import path from 'node:path';
 import { writeFileSync } from 'node:fs';
 import type { PersistedState } from '../../backend/domain/types';
@@ -6,6 +6,30 @@ import { ledgerFixture } from '../helpers/ledgerFixture';
 import { BUSINESS_TOKEN_KEY, BUSINESS_UI_AUTH_KEY } from '../../client/router/routes';
 import { accountDeletionCopy } from '../../client/components/accountDeletionCopy';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
+
+async function expectSignedAmount(locator: Locator, value: number) {
+  await expect(locator).toBeVisible();
+  await expect(locator).toHaveText(String(value));
+  // DOM text alone cannot tell which side of the digits the minus sign occupies.
+  const layout = await locator.evaluate(node => {
+    const text = node.firstChild!;
+    const range = document.createRange();
+    const x = (i: number) => {
+      range.setStart(text, i);
+      range.setEnd(text, i + 1);
+      return range.getBoundingClientRect().left;
+    };
+    const style = getComputedStyle(node);
+    return { direction: style.direction, isolation: style.unicodeBidi, display: style.display,
+      positions: Array.from(node.textContent!, (_, i) => x(i)) };
+  });
+  expect(layout.display).toBe('inline-block');
+  expect(layout.direction).toBe('ltr');
+  expect(layout.isolation).toBe('isolate');
+  for (let i = 1; i < layout.positions.length; i++) {
+    expect(layout.positions[i]).toBeGreaterThan(layout.positions[i - 1]);
+  }
+}
 
 test('real debt, ticket entry, automatic repayments and finance review', async ({ browser, request }, info) => {
   test.setTimeout(300000);
@@ -49,7 +73,7 @@ test('real debt, ticket entry, automatic repayments and finance review', async (
           await page.getByRole('button', { name: copy.title, exact: true }).click();
           await expect(page.getByText(copy.debt)).toBeVisible();
           await expect(page.getByRole('button', { name: copy.submit })).toBeDisabled();
-          await expect(page.locator('dd bdi[dir=ltr]').first()).toHaveText('-80');
+          await expectSignedAmount(page.locator('dd bdi').first(), -80);
           await capture(page, 'deletion-blocked-debt-' + locale);
           await page.getByRole('button', { name: copy.contact }).click();
           await expect(page.locator('textarea').first()).toBeVisible();
@@ -61,13 +85,17 @@ test('real debt, ticket entry, automatic repayments and finance review', async (
         else await expect(page.getByRole('alert')).toContainText(stage === 'debt-ledger' ? '80' : '30');
         if (stage === 'debt-ledger') {
           await expect(page.getByRole('alert')).toContainText(locale === 'ar' ? 'تلقائيًا' : locale === 'tr' ? 'otomatik' : 'automatically');
-          await expect(page.locator('bdi[dir=ltr]').filter({ hasText: /^-80$/ }).first()).toBeVisible();
+        }
+        if (locale === 'ar' && stage !== 'repay-cleared') {
+          const purchased = page.locator('p').filter({ hasText: 'العملات المشتراة:' }).locator('bdi');
+          await expectSignedAmount(purchased, stage === 'debt-ledger' ? -80 : -30);
+          await purchased.locator('..').screenshot({ path: path.join(evidence, 'purchased-' + stage + '-ar.png'), animations: 'disabled' });
         }
         await capture(page, 'wallet-' + stage + '-' + locale);
         await page.locator('button:has(svg.lucide-history)').first().click();
         await expect(page.getByText(locale === 'ar' ? 'استرداد قيمة الشحن' : locale === 'tr' ? 'Yükleme iadesi' : 'Recharge refund', { exact: true })).toBeVisible();
         if (stage !== 'debt-ledger') await expect(page.getByText(locale === 'ar' ? 'سداد تلقائي' : locale === 'tr' ? 'Otomatik borç ödemesi' : 'Automatic repayment', { exact: true }).first()).toBeVisible();
-        await expect(page.locator('bdi[dir=ltr]').filter({ hasText: /^-80$/ })).toBeVisible();
+        await expectSignedAmount(page.locator('bdi[dir=ltr]').filter({ hasText: /^-80$/ }), -80);
         await capture(page, 'history-' + stage + '-' + locale);
       }
     }

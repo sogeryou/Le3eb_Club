@@ -167,6 +167,13 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     if (u.deletion) return sendError(res, 409, 'DELETION_ACCOUNT_LOCKED', 'Cannot modify account status during or after deletion');
     const body = parseAdminBody(adminBodies.accountStatus, req, res, sendError, 'ADMIN_ACCOUNT_STATUS_INVALID', 'Invalid accountStatus or banModules');
     if (!body) return;
+    // Reopening an account must not revive pre-restriction access, refresh or legacy sessions.
+    if ((u.accountStatus ?? 'ACTIVE') !== body.accountStatus) {
+      u.authVersion = (u.authVersion ?? 0) + 1;
+      for (const [token, session] of Object.entries(ctx.sessions)) {
+        if (session.userId === u.id) delete ctx.sessions[token];
+      }
+    }
     u.accountStatus = body.accountStatus;
     if (body.banModules) u.banModules = body.banModules;
     appendAuditLog((req as any).authUserId, 'USER_ACCOUNT_STATUS', 'user', u.id, {

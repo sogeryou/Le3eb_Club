@@ -1,7 +1,7 @@
 {
   "range": {
-    "start": 1794478355519,
-    "end": 1797070355519
+    "start": 1794479978716,
+    "end": 1797071978716
   },
   "summary": {
     "totalRechargeUsd": 2,
@@ -17,14 +17,14 @@
       "id": "completed-0",
       "userId": "local_buyer_1",
       "status": "COMPLETED",
-      "createdAt": 1796465516104,
+      "createdAt": 1796467137332,
       "totalPrice": 80
     },
     {
       "id": "completed-1",
       "userId": "local_buyer_2",
       "status": "COMPLETED",
-      "createdAt": 1796465516104,
+      "createdAt": 1796467137332,
       "totalPrice": 80
     }
   ],
@@ -33,7 +33,7 @@
       "id": "purchase-0",
       "userId": "local_buyer_1",
       "status": "REFUNDED",
-      "timestamp": 1796465516103,
+      "timestamp": 1796467137331,
       "amount": 2,
       "coins": 100
     },
@@ -41,23 +41,23 @@
       "id": "purchase-1",
       "userId": "local_buyer_2",
       "status": "REFUNDED",
-      "timestamp": 1796465516103,
+      "timestamp": 1796467137331,
       "amount": 2,
       "coins": 100
     },
     {
-      "id": "order_x78won3sx",
+      "id": "order_d4n8orxk3",
       "userId": "local_buyer_1",
       "status": "SUCCESS",
-      "timestamp": 1797070352658,
+      "timestamp": 1797071975279,
       "amount": 1,
       "coins": 50
     },
     {
-      "id": "order_g437b083n",
+      "id": "order_spa1880d6",
       "userId": "local_buyer_1",
       "status": "SUCCESS",
-      "timestamp": 1797070353911,
+      "timestamp": 1797071976797,
       "amount": 1,
       "coins": 50
     }
@@ -66,14 +66,14 @@
     {
       "userId": "local_buyer_1",
       "referenceId": "purchase-0",
-      "timestamp": 1797070348449,
+      "timestamp": 1797071970191,
       "type": "REFUND",
       "amount": -100
     },
     {
       "userId": "local_buyer_2",
       "referenceId": "purchase-1",
-      "timestamp": 1797070345103,
+      "timestamp": 1797071966331,
       "type": "REFUND",
       "amount": -100
     }
@@ -82,14 +82,14 @@
     {
       "userId": "local_player_pubg",
       "referenceId": "completed-1",
-      "timestamp": 1796465516105,
+      "timestamp": 1796467137333,
       "currency": "DIAMOND",
       "amount": 80
     },
     {
       "userId": "local_player_pubg",
       "referenceId": "completed-0",
-      "timestamp": 1796465516105,
+      "timestamp": 1796467137333,
       "currency": "DIAMOND",
       "amount": 80
     }
@@ -97,7 +97,7 @@
   "ledger": [
     {
       "seq": 1,
-      "timestamp": 1796465516103,
+      "timestamp": 1796467137331,
       "category": "RECHARGE",
       "referenceId": "purchase-0",
       "deltas": {
@@ -106,7 +106,7 @@
     },
     {
       "seq": 2,
-      "timestamp": 1796465516105,
+      "timestamp": 1796467137333,
       "category": "ORDER_PAY",
       "referenceId": "completed-0",
       "deltas": {
@@ -115,7 +115,7 @@
     },
     {
       "seq": 4,
-      "timestamp": 1796465516106,
+      "timestamp": 1796467137334,
       "category": "REWARD_GRANT",
       "referenceId": "reward-0",
       "deltas": {
@@ -124,7 +124,7 @@
     },
     {
       "seq": 10,
-      "timestamp": 1797070348449,
+      "timestamp": 1797071970191,
       "category": "REFUND_CLAWBACK",
       "referenceId": "purchase-0",
       "deltas": {
@@ -134,18 +134,18 @@
     },
     {
       "seq": 11,
-      "timestamp": 1797070352660,
+      "timestamp": 1797071975284,
       "category": "RECHARGE",
-      "referenceId": "order_x78won3sx",
+      "referenceId": "order_d4n8orxk3",
       "deltas": {
         "PURCHASED_AVAILABLE": 50
       }
     },
     {
       "seq": 12,
-      "timestamp": 1797070352660,
+      "timestamp": 1797071975284,
       "category": "DEBT_REPAY",
-      "referenceId": "debt_4c85f6ff-c081-4e17-a4f3-83810fb09dbc",
+      "referenceId": "debt_efd3e145-3510-41f6-be60-f9dfca0bc940",
       "deltas": {
         "PURCHASED_AVAILABLE": -50,
         "RECOVERABLE_DEBT": -50
@@ -153,18 +153,18 @@
     },
     {
       "seq": 13,
-      "timestamp": 1797070353914,
+      "timestamp": 1797071976800,
       "category": "RECHARGE",
-      "referenceId": "order_g437b083n",
+      "referenceId": "order_spa1880d6",
       "deltas": {
         "PURCHASED_AVAILABLE": 50
       }
     },
     {
       "seq": 14,
-      "timestamp": 1797070353914,
+      "timestamp": 1797071976800,
       "category": "DEBT_REPAY",
-      "referenceId": "debt_4c85f6ff-c081-4e17-a4f3-83810fb09dbc",
+      "referenceId": "debt_efd3e145-3510-41f6-be60-f9dfca0bc940",
       "deltas": {
         "PURCHASED_AVAILABLE": -30,
         "RECOVERABLE_DEBT": -30

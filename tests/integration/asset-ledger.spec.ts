@@ -1,3 +1,5 @@
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { expect, it } from 'vitest';
 import { ledgerFixture } from '../helpers/ledgerFixture.js';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local.js';
@@ -13,6 +15,70 @@ function ledgerClient(origin: string) {
   };
   return call;
 }
+
+it.each(['FROZEN', 'RISK_HOLD'])('revokes ordinary sessions and prevents spending after %s', async accountStatus => {
+  const app = await ledgerFixture();
+  const call = ledgerClient(app.origin);
+  const login = async (name: string) => (await call('auth/login', undefined, {
+    email: name + '@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD,
+  })).body;
+  const funds = () => {
+    const { wallets, diamondWallets, orders, walletTransactions, assetLedgerEntries, assetLots, assetAllocationEdges, debtObligations } = app.state();
+    return { wallets, diamondWallets, orders, walletTransactions, assetLedgerEntries, assetLots, assetAllocationEdges, debtObligations };
+  };
+  try {
+    const admin = (await login('admin')).token;
+    const buyer = await login('buyer1');
+    const second = await login('buyer1');
+    const update = async (status: string) => {
+      expect((await call('admin/operations/users/local_buyer_1/account-status', admin, { accountStatus: status })).status).toBe(200);
+    };
+    const refresh = (refreshToken: string) => call('auth/refresh', undefined, { refreshToken });
+    const order = { companionId: 'local_cp_pubg', quantity: 1 };
+    for (const token of [buyer.token, buyer.legacyToken]) expect((await call('wallet/balance', token)).status).toBe(200);
+    const before = funds();
+    await update(accountStatus);
+    for (const [kind, token] of [['jwt', buyer.token], ['legacy', buyer.legacyToken]]) {
+      for (const route of ['auth/session', 'wallet/balance', 'tickets', 'account/deletion']) {
+        const response = await call(route, token);
+        expect(response.status).toBe(401);
+      }
+      const result = await call('orders', token, { ...order, requestId: 'restricted-' + kind });
+      expect(result.status).toBe(401);
+    }
+    const rotated = await refresh(buyer.refreshToken);
+    expect(rotated.status).toBe(401);
+    expect(funds()).toEqual(before);
+    const restricted = await login('buyer1');
+    expect(restricted.kind).toBe('deletion-request');
+    expect((await call('account/deletion', restricted.deletionToken)).status).toBe(200);
+    await update('ACTIVE');
+    for (const token of [buyer.token, buyer.legacyToken, second.token, second.legacyToken, restricted.deletionToken]) {
+      expect((await call('account/deletion', token)).status).toBe(401);
+    }
+    expect((await refresh(second.refreshToken)).status).toBe(401);
+    const active = await login('buyer1');
+    const fresh = await refresh(active.refreshToken);
+    expect(fresh.status).toBe(200);
+    const accepted = await call('orders', fresh.body.token, { ...order, requestId: 'reactivated' });
+    expect(accepted.status).toBe(201);
+    expect(funds().wallets.local_buyer_1.balance).toBe(before.wallets.local_buyer_1.balance - accepted.body.totalPrice);
+
+    // Simulate an older snapshot where changing status did not rotate authVersion.
+    await app.restart({}, () => {
+      const snapshot = app.state();
+      snapshot.users.find((u: { id: string }) => u.id === 'local_buyer_1').accountStatus = accountStatus;
+      expect(snapshot.sessions[active.legacyToken]).toBeDefined();
+      writeFileSync(path.join(app.root, 'backend/data/storage.json'), JSON.stringify(snapshot));
+    });
+    const held = funds();
+    for (const token of [fresh.body.token, active.legacyToken]) {
+      expect((await call('wallet/balance', token)).status).toBe(401);
+      expect((await call('orders', token, { ...order, requestId: 'restored' })).status).toBe(401);
+    }
+    expect(funds()).toEqual(held);
+  } finally { await app.stop(); }
+}, 60000);
 
 it('keeps debt support available to ordinary sessions and isolates deletion-only proofs', async () => {
   const app = await ledgerFixture(false, true);

@@ -157,6 +157,11 @@
 
 ---
 
+### 受限会话与阿语金额复验
+
+- I-AUTH：冻结与风控暂挂后，旧 JWT、旧版会话的业务访问与下单均为 401，刷新失败，资金及流水不变。解限后重新登录可下单。无欠额账号可凭独立凭证申请注销和撤销。
+- E2E-RTL：阿语已购行显示 `-80`，还款后为 `-30`，逐字符检查负号和数字的横坐标，见[验证记录](reconciliation.md)。
+
 ## 4. 实施阶段标准验证与截图复现命令
 
 账本单测集中在 `tests/unit/asset-ledger.spec.ts`，跨模块与 HTTP 测试在 `tests/integration/asset-ledger.spec.ts`。PG 集成另需全新隔离库，设置 `PG_IMPORT_TEST_URL` 和 `PG_READY_TEST_URL`，先在该库应用 Prisma 迁移。截图文件名中 `wallet-` 是钱包页，`history-` 是对应的流水页。三语浏览器用例在隔离快照中构造历史完单和冷静期冲突，调用真实拒付接口，再通过两次沙盒充值部分还款、结清。送礼只测领域记账，卡 E 的送礼接口和产品入口未开通。
@@ -170,7 +175,7 @@ pnpm validate
 pnpm lint
 pnpm test:unit --maxWorkers=2 --minWorkers=1
 pnpm test:integration --maxWorkers=1 --minWorkers=1
-pnpm test:e2e --workers=1
 pnpm build
+pnpm test:e2e --workers=1
 LEDGER_CAPTURE_EVIDENCE=1 pnpm exec playwright test tests/e2e/asset-ledger.spec.ts --workers=1
 ```

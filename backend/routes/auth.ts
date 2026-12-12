@@ -71,11 +71,11 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
     const epoch = user.tokenEpoch ?? 0;
     const access = signAccessToken(user.id, user.role as 'USER' | 'PLAYER' | 'ADMIN', authVersion, epoch);
     const refresh = await issueRefreshToken(user.id, authVersion, epoch);
-    if (user.deletion || isRestrictedStatus(user) || authVersion !== (user.authVersion ?? 0)) {
+    if (user.deletion || isRestrictedStatus(user)) {
       await revokeRefreshToken(refresh.refreshToken);
       return restricted();
     }
-    if (epoch !== (user.tokenEpoch ?? 0)) {
+    if (authVersion !== (user.authVersion ?? 0) || epoch !== (user.tokenEpoch ?? 0)) {
       await revokeRefreshToken(refresh.refreshToken);
       throw new Error('AUTH_SESSION_SUPERSEDED');
     }

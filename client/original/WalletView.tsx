@@ -1,7 +1,7 @@
 import { formatPurchasedDebtNotice, useRegionCopy, walletDisplayState } from '../components/RegionChangePanel';
 import { intlLocale } from '../i18n/format';
 import { useSourceCopy } from '../i18n/sourceCopy';
-import { LocalizedNumber } from '../i18n/LocalizedNumber';
+import { LocalizedNumber, LtrAmount } from '../i18n/LocalizedNumber';
 import { SourceLabel } from './SourceLabel';
 import { MoneyPolicyNotice } from '../components/MoneyPolicyNotice';
 import { useMoneyPolicy } from '../hooks/useMoneyPolicy';
@@ -275,8 +275,8 @@ export const WalletView = ({
                 {/* Recharge Packages */}
                 <div className="space-y-4">
                   <div className="grid grid-cols-2 gap-3 text-sm">
-                    <p className={displayWallet.blocked ? 'font-bold text-rose-300' : ''}>{regionLabels.walletPurchased}: <bdi dir="ltr">{displayWallet.purchased}</bdi></p>
-                    <p>{regionLabels.walletGifted}: <bdi dir="ltr">{displayWallet.gifted}</bdi></p>
+                    <p className={displayWallet.blocked ? 'font-bold text-rose-300' : ''}>{regionLabels.walletPurchased}: <LtrAmount>{displayWallet.purchased}</LtrAmount></p>
+                    <p>{regionLabels.walletGifted}: <LtrAmount>{displayWallet.gifted}</LtrAmount></p>
                   </div>
                   <p className="text-xs text-gray-400">{regionLabels.giftedFirst}</p>
                   <MoneyPolicyNotice />
@@ -427,7 +427,7 @@ export const WalletView = ({
                     </div>
                     <div className="flex items-center gap-1.5">
                       <span className={`font-bold ${tx.amount > 0 ? 'text-purple-500' : 'text-red-500'}`}>
-                        <bdi dir="ltr">{tx.amount > 0 ? '+' : ''}{locale === 'ar' ? tx.amount.toLocaleString('en') : <LocalizedNumber value={tx.amount} />}</bdi>
+                        <LtrAmount>{tx.amount > 0 ? '+' : ''}{locale === 'ar' ? tx.amount.toLocaleString('en') : <LocalizedNumber value={tx.amount} />}</LtrAmount>
                       </span>
                       {walletTab === 'COINS' ? <CoinIcon className="w-3 h-3" /> : <Gem className="w-3.5 h-3.5 text-purple-400" />}
                     </div>

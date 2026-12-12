@@ -356,6 +356,8 @@ async function startServer() {
     });
   };
   type AuthRequest = express.Request & { authUserId?: string; authUser?: (typeof users)[number] | null; authJti?: string };
+  const ordinarySessionBlocked = (user: (typeof users)[number]) =>
+    Boolean(user.deletion) || user.accountStatus === 'FROZEN' || user.accountStatus === 'RISK_HOLD';
   const authMiddleware: express.RequestHandler = async (req, res, next) => {
     const authReq = req as AuthRequest;
     const raw = req.headers.authorization || '';
@@ -366,7 +368,7 @@ async function startServer() {
         const user = getUserById(payload.sub);
         if (
           !user
-          || user.deletion
+          || ordinarySessionBlocked(user)
           || (user.authVersion ?? 0) !== (payload.authVersion ?? 0)
           || (user.tokenEpoch ?? 0) !== (payload.epoch ?? 0)
         ) {
@@ -383,7 +385,7 @@ async function startServer() {
       return sendError(res, 401, 'AUTH_UNAUTHORIZED', 'Unauthorized');
     }
     const user = getUserById(session.userId);
-    if (!user || user.deletion || (user.authVersion ?? 0) !== (session.authVersion ?? 0)) {
+    if (!user || ordinarySessionBlocked(user) || (user.authVersion ?? 0) !== (session.authVersion ?? 0)) {
       return sendError(res, 401, 'AUTH_UNAUTHORIZED', 'Unauthorized');
     }
     authReq.authUserId = session.userId;

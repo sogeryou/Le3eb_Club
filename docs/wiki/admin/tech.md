@@ -45,7 +45,7 @@ flowchart LR
 | GET | `/api/admin/operations/users`、`/:id` | 用户列表 / 详情 | ADMIN（无权限点） | 404 `ADMIN_USER_NOT_FOUND` |
 | POST | `/api/admin/operations/users/:id/wallet-adjust` | 调金币 / 钻石，`coinBucket` 默认 GIFTED | `RECHARGE_MANUAL` | 400 `ADMIN_WALLET_DELTA_INVALID`；409 `DELETION_FUNDS_FROZEN` |
 | POST | `/api/admin/operations/users/:id/voucher` | 发代金券 | `RECHARGE_MANUAL` | 409 `DELETION_FUNDS_FROZEN` |
-| POST | `/api/admin/operations/users/:id/account-status` | 状态 + `banModules` | `RISK_REVIEW` | 409 `DELETION_ACCOUNT_LOCKED` |
+| POST | `/api/admin/operations/users/:id/account-status` | 状态 + `banModules`。状态变更时递增 `authVersion`，清除该用户旧版会话 | `RISK_REVIEW` | 409 `DELETION_ACCOUNT_LOCKED` |
 | POST | `/api/admin/operations/users/:id/profile` | 改昵称等 | `RISK_REVIEW` | 409 `ADMIN_USERNAME_TAKEN`/`DELETION_ACCOUNT_LOCKED` |
 | GET/POST | `/api/admin/operations/withdrawals`、`/:id/review` | 提现列表 / 审核 | `FINANCE_RECON` | 400 `WITHDRAWAL_NOT_PENDING` |
 | GET/POST | `/api/admin/operations/reports`、`/:id/resolve`、`/:reportId/attachments/:attachmentId` | 举报列表 / 处理（可带 TAKEDOWN/RESTORE）/ 附件 | `REVIEW_MODERATE` | 404 `REPORT_NOT_FOUND`；400 `REPORT_ACTION_INVALID` |
