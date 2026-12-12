@@ -1,5 +1,4 @@
 import { RegionChangePanel } from "../../components/RegionChangePanel";
-import { useApp } from "../../app/AppContext";
 
 
 
@@ -18,7 +17,10 @@ import { SourceLabel } from '../SourceLabel';
 
 
 
-import React from 'react';
+import React, { useState } from 'react';
+import { AccountDeletion } from '../../components/AccountDeletion';
+import { accountDeletionCopy } from '../../components/accountDeletionCopy';
+import { useApp } from '../../app/AppContext';
 import { ChevronRight, ArrowLeft, LogOut } from 'lucide-react';
 import { motion } from 'motion/react';
 
@@ -31,7 +33,8 @@ import { motion } from 'motion/react';
 import { usePresentation } from '../presentationModel';
 
 export function SettingsPage() {
-  const { authToken, authUser } = useApp();
+  const [deleting, setDeleting] = useState(false);
+  const { locale, authToken, authUser } = useApp();
   const {
     backLabel,
     handleLogout,
@@ -42,6 +45,7 @@ export function SettingsPage() {
     t,
     setIsClearCacheConfirmOpen,
   } = usePresentation();
+  if (deleting) return <AccountDeletion onBack={() => setDeleting(false)} />;
   return (
             <motion.div
               key="settings"
@@ -145,6 +149,7 @@ export function SettingsPage() {
                 </div>
 
                 <div className="pt-8">
+                  <button onClick={() => setDeleting(true)} className="w-full min-h-11 mb-4 p-4 rounded-xl border border-red-500/30 text-red-300">{accountDeletionCopy(locale).title}</button>
                   <button onClick={handleLogout} className="w-full flex items-center justify-center gap-2 p-5 bg-red-500/10 rounded-2xl border border-red-500/20 text-red-400 font-bold hover:bg-red-500/20 active:scale-[0.98] transition-all">
                     <LogOut className="w-5 h-5" />
                     <span><SourceLabel text={"Logout Account"} /></span>

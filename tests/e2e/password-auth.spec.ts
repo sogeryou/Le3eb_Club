@@ -4,6 +4,7 @@ import path from 'node:path';
 import { isolatedApp } from '../helpers/isolatedApp';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
 import { BUSINESS_TOKEN_KEY } from '../../client/router/routes';
+import { accountDeletionCopy } from '../../client/components/accountDeletionCopy';
 
 const LOCALE_EXPECTATIONS = {
   en: {
@@ -160,18 +161,20 @@ test('password login, lockout, set/change password, forgot/reset password, and c
       data: { refreshToken: sessionA.refreshToken },
     })).json();
 
-    await pageA.addInitScript(({ key, token }) => {
+    await pageA.goto(app.origin);
+    await pageA.evaluate(({ key, token }) => {
       localStorage.setItem('le3eb_locale', 'en');
       localStorage.setItem(key, token);
     }, { key: BUSINESS_TOKEN_KEY, token: sessionA.token });
-    await pageB.addInitScript(({ key, token }) => {
+    await pageA.reload();
+    await expect(pageA.getByRole('heading', { name: 'Trending Realms' })).toBeVisible();
+
+    await pageB.goto(app.origin);
+    await pageB.evaluate(({ key, token }) => {
       localStorage.setItem('le3eb_locale', 'en');
       localStorage.setItem(key, token);
     }, { key: BUSINESS_TOKEN_KEY, token: sessionB.token });
-
-    await pageA.goto(app.origin);
-    await expect(pageA.getByRole('heading', { name: 'Trending Realms' })).toBeVisible();
-    await pageB.goto(app.origin);
+    await pageB.reload();
     await expect(pageB.getByRole('heading', { name: 'Trending Realms' })).toBeVisible();
 
     // 2. Device A navigates to Me -> Settings -> Set Password (passwordless mode).
@@ -248,7 +251,50 @@ test('password login, lockout, set/change password, forgot/reset password, and c
     await pageA.getByRole('button', { name: 'Log in', exact: true }).click();
     await expect(pageA.getByRole('heading', { name: 'Trending Realms' })).toBeVisible();
 
-    // 6. Verify password login rate-limit lockout error alert in browser on a seeded account.
+    // 6. Verify cooling-period password login enters restricted cancellation screen (no business token) and can cancel.
+    const coolingEmail = 'buyer1@local.le3eb.invalid';
+    const buyer1Login = await (await pageA.request.post(app.origin + '/api/auth/login', {
+      data: { email: coolingEmail, password: LOCAL_SEED_PASSWORD },
+    })).json();
+    const beforeDel = readLogLines(app.root).length;
+    expect((await pageA.request.post(app.origin + '/api/account/deletion/code', {
+      headers: { Authorization: `Bearer ${buyer1Login.token}` },
+      data: {},
+    })).ok()).toBe(true);
+    let delCode = '';
+    await expect.poll(() => {
+      const lines = readLogLines(app.root).slice(beforeDel);
+      const row = [...lines].reverse().find(line => line.includes('auth_email_code') && line.includes(`delete:${buyer1Login.user.id}`));
+      delCode = row ? JSON.parse(row).code : '';
+      return delCode;
+    }, { timeout: 6000 }).toMatch(/^\d{6}$/);
+    const delPreview = await (await pageA.request.get(app.origin + '/api/account/deletion', {
+      headers: { Authorization: `Bearer ${buyer1Login.token}` },
+    })).json();
+    expect((await pageA.request.post(app.origin + '/api/account/deletion', {
+      headers: { Authorization: `Bearer ${buyer1Login.token}` },
+      data: {
+        code: delCode,
+        confirmCoins: true,
+        abandonDiamonds: true,
+        diamondBalance: delPreview.diamonds,
+        assetRevision: delPreview.revision,
+      },
+    })).status()).toBe(202);
+
+    await pageB.getByRole('button', { name: 'Log in', exact: true }).click();
+    await pageB.getByRole('tab', { name: 'Password' }).click();
+    await pageB.getByRole('textbox', { name: /^Email/ }).fill(coolingEmail);
+    await pageB.getByLabel(/^Password/).fill(LOCAL_SEED_PASSWORD);
+    await pageB.getByRole('button', { name: 'Log in', exact: true }).click();
+    const enDelCopy = accountDeletionCopy('en');
+    await expect(pageB.getByRole('heading', { name: enDelCopy.pending })).toBeVisible();
+    expect(await pageB.evaluate(key => localStorage.getItem(key), BUSINESS_TOKEN_KEY)).toBeNull();
+    await pageB.getByRole('button', { name: enDelCopy.cancel }).click();
+    await expect(pageB.getByRole('heading', { name: enDelCopy.cancelled })).toBeVisible();
+    await pageB.getByRole('button', { name: enDelCopy.exit }).click();
+
+    // 7. Verify password login rate-limit lockout error alert in browser on a seeded account.
     await pageB.getByRole('button', { name: 'Log in', exact: true }).click();
     await pageB.getByRole('tab', { name: 'Password' }).click();
     await pageB.getByRole('textbox', { name: /^Email/ }).fill('buyer2@local.le3eb.invalid');
@@ -336,6 +382,9 @@ test('trilingual (en/ar/tr) password screens, RTL layout, responsive widths, and
         await page.getByRole('button', { name: exp.forgotPassword, exact: true }).click();
         await page.getByRole('button', { name: exp.sendResetCode, exact: true }).click();
         await expect(page.getByRole('textbox', { name: exp.code })).toBeVisible();
+        if (locale === 'ar') {
+          await expect(page.getByLabel(exp.newPassword)).toHaveAttribute('placeholder', '8 أحرف على الأقل');
+        }
         await assertNoHorizontalOverflow(page, exp.dir, locale);
         await page.screenshot({ path: path.join(screenshotDir, `reset-password-${locale}.png`), animations: 'disabled', fullPage: true });
 
@@ -371,6 +420,9 @@ test('trilingual (en/ar/tr) password screens, RTL layout, responsive widths, and
         await page.getByRole('button', { name: exp.setPassword, exact: true }).click();
         await expect(page.getByRole('heading', { name: exp.setPassword })).toBeVisible();
         await expect(page.getByLabel(exp.currentPasswordLabel, { exact: true })).toHaveCount(0);
+        if (locale === 'ar') {
+          await expect(page.getByLabel(exp.newPasswordLabel, { exact: true })).toHaveAttribute('placeholder', '8 أحرف على الأقل');
+        }
         await assertNoHorizontalOverflow(page, exp.dir, locale);
         await page.screenshot({ path: path.join(screenshotDir, `set-password-${locale}.png`), animations: 'disabled', fullPage: true });
       } finally {

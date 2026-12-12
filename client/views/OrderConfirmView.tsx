@@ -22,7 +22,7 @@ import { CoinIcon } from '../components/ui/CoinIcon';
 
 
 
-import { formatPurchasedDebtNotice } from '../components/RegionChangePanel';
+import { formatPurchasedDebtNotice, walletDisplayState } from '../components/RegionChangePanel';
 import { useApp } from '../app/AppContext';
 import { useActiveSessionGuard } from '../original/useActiveSessionGuard';
 
@@ -82,11 +82,16 @@ const {
   const pendingOrder = React.useRef<{ token: string; signature: string; requestId: string } | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [submitError, setSubmitError] = React.useState('');
+  const [debtNoticeOverride, setDebtNoticeOverride] = React.useState('');
   const [createdOrderId, setCreatedOrderId] = React.useState('');
   const confirmation = React.useRef<HTMLDialogElement>(null);
   const confirmationTitle = React.useId();
   const confirmationDescription = React.useId();
   const ar = locale === 'ar';
+  const displayWallet = walletDisplayState(wallet);
+  const debtNotice = displayWallet.blocked ? formatPurchasedDebtNotice(locale, displayWallet.debt) : debtNoticeOverride;
+  const isDebtBlocked = Boolean(debtNotice);
+  const dialogAlert = debtNotice || submitError;
   const displayUnit = localizeServiceUnit(selectedVariant.unit, locale);
   const heldCoins = Math.floor(selectedVariant.price * orderQuantity);
   const matchesVariant = (variant: typeof selectedVariant) =>
@@ -102,11 +107,12 @@ const {
     if (!selectedEPal || !selectedVariant || submitting.current || selectedCoupon || createdOrderId) return;
     if (!authToken) { openAuthModal(t('auth.loginRequiredFeature')); return; }
     setSubmitError('');
+    setDebtNoticeOverride('');
     confirmation.current?.showModal();
   }
 
   async function placeOrder() {
-    if (!confirmation.current?.open || !authToken || !selectedEPal || !selectedVariant || submitting.current || selectedCoupon || createdOrderId) return;
+    if (!confirmation.current?.open || !authToken || !selectedEPal || !selectedVariant || submitting.current || selectedCoupon || createdOrderId || isDebtBlocked) return;
     submitting.current = true;
     setBusy(true);
     setSubmitError('');
@@ -138,7 +144,8 @@ const {
       if (!stillCurrent()) return;
       if (error instanceof ApiResponseError && error.message === 'WALLET_PURCHASED_DEBT_BLOCKED') {
         const debt = typeof error.details?.purchasedDebt === 'number' ? error.details.purchasedDebt : undefined;
-        setSubmitError(formatPurchasedDebtNotice(locale, debt));
+        setDebtNoticeOverride(formatPurchasedDebtNotice(locale, debt));
+        void fetchWallet();
         return;
       }
       const shortfall = error instanceof ApiResponseError && error.message === 'WALLET_INSUFFICIENT_BALANCE'
@@ -334,9 +341,9 @@ const {
                 <p id={confirmationDescription} className="mt-3 text-center text-sm leading-relaxed text-gray-300">
                   {localizeStatic("{0} coins held until completion.", "تُجمّد {0} عملة حتى إكمال الطلب.", {0: heldCoins})}
                 </p>
-                {submitError && (
+                {dialogAlert && (
                   <p role="alert" className="mt-3 rounded-xl border border-rose-400/40 bg-rose-500/15 p-3 text-sm leading-relaxed text-rose-200">
-                    {submitError}
+                    {dialogAlert}
                   </p>
                 )}
                 {busy && <p role="status" className="mt-3 text-sm text-gray-300">{localizeStatic("Creating order…", "جارٍ إنشاء الطلب…")}</p>}
@@ -345,8 +352,8 @@ const {
                     className="rounded-2xl border border-white/10 bg-white/5 px-3 py-3 font-bold disabled:opacity-60">
                     {localizeStatic("Back", "رجوع")}
                   </button>
-                  <button type="button" disabled={busy || !!createdOrderId} onClick={placeOrder}
-                    className="rounded-2xl bg-purple-600 px-3 py-3 font-bold disabled:opacity-60">
+                  <button type="button" disabled={busy || !!createdOrderId || isDebtBlocked} onClick={placeOrder}
+                    className="rounded-2xl bg-purple-600 px-3 py-3 font-bold disabled:opacity-45 disabled:cursor-not-allowed">
                     {localizeStatic("Place order", "إرسال الطلب")}
                   </button>
                 </div>

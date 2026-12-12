@@ -1,6 +1,7 @@
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import type { Notification, Post } from '@shared/types';
+import type { ReportAttachmentInput } from '@shared/moderation';
 import type { createEmptyApplicationDraft } from '../app/useAppState';
 
 export type ServicePromotion = ReturnType<typeof createEmptyApplicationDraft>['promotion'] & { startDate?: string; endDate?: string };
@@ -78,13 +79,18 @@ export function useOriginalBridge() {
     } catch (error) { if (stillCurrent()) app.notify((error as Error).message); }
     finally { if (stillCurrent()) setSubmitting(false); }
   };
-  const handleReportSubmit = async (report: { type: string; description: string; images: string[] }) => {
+  const handleReportSubmit = async (report: { type: string; description: string; images: ReportAttachmentInput[] }) => {
     if (!app.requireAuthAction() || !app.authToken || !app.selectedEPal) return false;
-    if (report.images.length) { app.notify(localizeStatic('Report attachments are not supported yet. Remove attachments to send your report.')); return false; }
     const stillCurrent = captureSession();
     try {
       const target = app.selectedEPal;
-      await businessApi.submitReport(app.authToken, target.userId ? 'USER' : 'COMPANION', target.userId ?? target.id, `${report.type}: ${report.description}`);
+      await businessApi.submitReport(
+        app.authToken,
+        target.userId ? 'USER' : 'COMPANION',
+        target.userId ?? target.id,
+        report.description.trim() ? `${report.type}: ${report.description.trim()}` : report.type,
+        report.images.length ? report.images : undefined,
+      );
       if (!stillCurrent()) return false;
       app.notify(localizeStatic("Report submitted for review.", "تم إرسال البلاغ للمراجعة."));
       return true;

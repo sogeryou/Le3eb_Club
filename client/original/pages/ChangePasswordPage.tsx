@@ -141,9 +141,8 @@ export function ChangePasswordPage() {
                   <input
                     id="pw-current"
                     type={showCurrent ? 'text' : 'password'}
-                    dir="auto"
+                    dir={passwordForm.current ? 'ltr' : (locale === 'ar' ? 'rtl' : 'ltr')}
                     autoComplete="current-password"
-                    maxLength={128}
                     value={passwordForm.current}
                     disabled={submitting}
                     onChange={(e) => {
@@ -181,7 +180,7 @@ export function ChangePasswordPage() {
                 <input
                   id="pw-new"
                   type={showNew ? 'text' : 'password'}
-                  dir="auto"
+                  dir={passwordForm.new ? 'ltr' : (locale === 'ar' ? 'rtl' : 'ltr')}
                   autoComplete="new-password"
                   maxLength={128}
                   value={passwordForm.new}
@@ -224,7 +223,7 @@ export function ChangePasswordPage() {
                 <input
                   id="pw-confirm"
                   type={showConfirm ? 'text' : 'password'}
-                  dir="auto"
+                  dir={passwordForm.confirm ? 'ltr' : (locale === 'ar' ? 'rtl' : 'ltr')}
                   autoComplete="new-password"
                   maxLength={128}
                   value={passwordForm.confirm}

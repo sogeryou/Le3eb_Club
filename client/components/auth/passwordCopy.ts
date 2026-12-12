@@ -42,7 +42,7 @@ export const passwordCopy = {
     currentLabel: 'كلمة المرور الحالية',
     currentPlaceholder: 'أدخل كلمة المرور الحالية',
     newLabel: 'كلمة المرور الجديدة',
-    newPlaceholder: '٨ أحرف على الأقل',
+    newPlaceholder: '8 أحرف على الأقل',
     confirmLabel: 'تأكيد كلمة المرور الجديدة',
     confirmPlaceholder: 'أعد إدخال كلمة المرور الجديدة',
     ruleHint: 'استخدم 8 إلى 128 حرفًا، وتتضمن حرفًا واحدًا ورقمًا واحدًا على الأقل.',

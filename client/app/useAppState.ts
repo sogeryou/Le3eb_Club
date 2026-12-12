@@ -16,7 +16,10 @@ import { GAMES as BASE_GAMES } from '../constants';
 import { safeAvatar, toEPal } from './companionDiscovery';
 import { ApiResponseError } from '@shared/apiClient';
 import { communityApi } from '../services/communityApi';
-import { businessApi, type AuthUser } from '../services/businessApi';
+import type { ModerationTargetType } from '@shared/moderation';
+import { moderationCopy } from '../original/moderationCopy';
+import { businessApi, type AuthSession, type AuthUser } from '../services/businessApi';
+import { welcomeCopy } from '../components/auth/welcomeCopy';
 import { useI18n } from '../i18n/I18nProvider';
 import { useDeviceId } from '../hooks/useDeviceId';
 import { type View, BUSINESS_TOKEN_KEY, BUSINESS_UI_AUTH_KEY } from '../router/routes';
@@ -226,6 +229,7 @@ export function useAppState() {
     setTransactions([]);
     setSelectedOrder(null);
     setChatTarget(null);
+    setFeedbackRouteTarget(null);
     setCurrentMessages([]);
     setChatSessions([]);
     setImOrders([]);
@@ -250,7 +254,7 @@ export function useAppState() {
   };
 
   const finishAuthSession = (
-    session: Awaited<ReturnType<typeof businessApi.login>>,
+    session: AuthSession,
     wantsAdmin: boolean,
   ) => {
     if (wantsAdmin && session.user.role !== 'ADMIN') {
@@ -286,12 +290,12 @@ export function useAppState() {
     }
   };
 
-  const enterFromWelcome = (session: Awaited<ReturnType<typeof businessApi.login>>) => {
+  const enterFromWelcome = (session: AuthSession) => {
     pendingNavigationRef.current = null;
     finishAuthSession(session, false);
   };
 
-  const applySessionUpdate = useCallback((session: Awaited<ReturnType<typeof businessApi.login>>) => {
+  const applySessionUpdate = useCallback((session: AuthSession) => {
     localStorage.setItem(BUSINESS_TOKEN_KEY, session.token);
     sessionStorage.setItem(BUSINESS_UI_AUTH_KEY, '1');
     setIsAuthenticated(true);
@@ -349,21 +353,29 @@ export function useAppState() {
         authMode === 'LOGIN' && authLoginMethod === 'EMAIL_CODE' && !wantsAdmin;
 
       if (shouldUseEmailCode) {
-        const session = await businessApi.loginWithEmailCode(
+        const result = await businessApi.loginWithEmailCode(
           authEmail,
           authEmailCode,
           authUsername || undefined,
           deviceId || undefined,
         );
-        finishAuthSession(session, wantsAdmin);
+        if ('kind' in result) {
+          setAuthStatus(welcomeCopy[locale === 'ar' ? 'ar' : locale === 'tr' ? 'tr' : 'en'].accountUnavailable);
+          return;
+        }
+        finishAuthSession(result, wantsAdmin);
         return;
       }
 
       if (authMode === 'REGISTER' && !wantsAdmin) {
         await businessApi.register(authUsername, authEmail, authPassword, deviceId || undefined);
       }
-      const session = await businessApi.login(authEmail, authPassword, deviceId || undefined);
-      finishAuthSession(session, wantsAdmin);
+      const result = await businessApi.login(authEmail, authPassword, deviceId || undefined);
+      if ('kind' in result) {
+        setAuthStatus(welcomeCopy[locale === 'ar' ? 'ar' : locale === 'tr' ? 'tr' : 'en'].accountUnavailable);
+        return;
+      }
+      finishAuthSession(result, wantsAdmin);
     } catch (error) {
       setAuthStatus((error as Error).message);
     }
@@ -547,6 +559,20 @@ export function useAppState() {
     await applyCommunityWrite(postId, token => communityApi.comment(token, postId, clientId, content, replyToId));
   }
 
+  async function submitModerationAppeal(input: { targetType: ModerationTargetType; targetId: string; postId: string; reason: string }) {
+    const token = authTokenRef.current;
+    if (!token) throw new Error('Missing session');
+    await socialApi.submitAppeal(token, input);
+    if (authTokenRef.current !== token) return;
+    const updated = await communityApi.detail(token, input.postId);
+    if (authTokenRef.current !== token) return;
+    communityRevision.current++;
+    setPosts(rows => rows.map(row => row.id === updated.id ? updated : row));
+    setProfilePosts(rows => rows.map(row => row.id === updated.id ? updated : row));
+    setSelectedPost(current => current?.id === updated.id ? updated : current);
+    notify(moderationCopy(locale).appealSubmittedToast);
+  }
+
   const walletState = useWalletAndApplication({ authToken, authUser, currentView, selectedPost });
   const { setFocusCommentInput, setPlayerApplicationData, setPlayerApplicationStep, setWithdrawAddress, setWithdrawAmount, setWithdrawSubmitting, withdrawAddress, withdrawAmount } = walletState;
 
@@ -580,7 +606,7 @@ export function useAppState() {
     }
   };
   const screenState = useScreenState();
-  const { activeServiceId, epalToUnfollow, favorites, imOrders, loadingMore, playingEPalId, setActiveServiceId, setChatSessions, setChatTarget, setCurrentMessages, setEpalToUnfollow, setFavorites, setImOrders, setImSearchQuery, setImTab, setIsImSearchExpanded, setMessageInput, setOrderQuantity, setPlayingEPalId, setProfileTab, setReviewSortOrder, setSelectedCoupon, setSelectedOrder, setSelectedRatingFilter, setSelectedReviewTag, setSelectedVariant, setShowImServiceCards, setShowOngoingOrderWarning, setShowOrderDetailModal, setShowPlaylinkModal, setShowReviewFilterModal, setShowReviewModal, setShowUnfollowModal, setViewHistory, viewHistory } = screenState;
+  const { activeServiceId, epalToUnfollow, favorites, imOrders, loadingMore, playingEPalId, setActiveServiceId, setChatSessions, setChatTarget, setCurrentMessages, setEpalToUnfollow, setFavorites, setFeedbackRouteTarget, setImOrders, setImSearchQuery, setImTab, setIsImSearchExpanded, setMessageInput, setOrderQuantity, setPlayingEPalId, setProfileTab, setReviewSortOrder, setSelectedCoupon, setSelectedOrder, setSelectedRatingFilter, setSelectedReviewTag, setSelectedVariant, setShowImServiceCards, setShowOngoingOrderWarning, setShowOrderDetailModal, setShowPlaylinkModal, setShowReviewFilterModal, setShowReviewModal, setShowUnfollowModal, setViewHistory, viewHistory } = screenState;
   const discoveryState = useCompanionDiscovery({ authToken, authTokenRef, setActiveServiceId, setGames, setSelectedEPal });
   const { EPALS, detailRequest, reloadDetail, reloadDiscovery, setDetailStatus } = discoveryState;
 
@@ -744,6 +770,9 @@ export function useAppState() {
       setFocusCommentInput(data.focusInput || false);
     }
     if (view === 'GAME_DETAIL') setSelectedGame(data);
+    if (view === 'FEEDBACK') {
+      setFeedbackRouteTarget(data && typeof data === 'object' ? { tab: data.tab, ticketId: data.ticketId } : null);
+    }
     if (view === 'PROFILE') {
       if (!data || (!options?.companionDetailLoaded && !EPALS.some(item => item.id === data.id))) return;
       setSelectedEPal(data);
@@ -913,7 +942,7 @@ export function useAppState() {
     copied, setCopied, followedEPals, followersOfMe, mutualFollowers, blockedUsers, profilesForContacts, blockedAccounts: relationships.blocked, relationshipStatus, retryRelationships,
     relationProfile, openCommunityProfile, changeRelationship, pendingRelations, profilePosts, profileReadState, retryProfileRead, communityCommentFocus,
     communityStatus, postStatus, setCommunityRefresh, setPostRefresh, restoreCommunityFeedScroll,
-    publishCommunityPost, deleteCommunityPost, deleteCommunityComment, likeCommunityPost, likeCommunityComment, commentOnCommunityPost,
+    publishCommunityPost, deleteCommunityPost, deleteCommunityComment, likeCommunityPost, likeCommunityComment, commentOnCommunityPost, submitModerationAppeal,
     filteredPosts, toggleFollow, confirmUnfollow, copyToClipboard, observer, lastElementRef, legendEPals,
     navigateTo, handleBack, loadMore, toggleFavorite, handlePlayToggle, 
     GAMES, POSTS, 

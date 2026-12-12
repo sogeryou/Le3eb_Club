@@ -130,6 +130,41 @@ export const adminApi = {
   resolveRiskEvent(token: string, eventId: string) {
     return request(`/api/admin/risk-events/${eventId}/resolve`, 'POST', token);
   },
+  listDeletionConflicts(token: string) {
+    return request<{
+      items: Array<{
+        userId: string;
+        accountStatus: string;
+        phase: 'REQUEST' | 'EXECUTION';
+        reason: string;
+        riskEventId: string;
+        requestId: string | null;
+        createdAt: number;
+        expectedRevision: string;
+        observedRevision: string;
+        confirmedSnapshot: { purchasedCoins: number; giftedCoins: number; diamonds: number; revision: string } | null;
+        currentSnapshot: { purchasedCoins: number; giftedCoins: number; diamonds: number; revision: string };
+        blocker: string | null;
+        reconciliationRequired: boolean;
+      }>;
+    }>('/api/admin/account-deletion/conflicts', 'GET', token);
+  },
+  retryDeletionConflict(token: string, userId: string, observedRevision: string) {
+    return request<{ ok: boolean; userId: string; executed: boolean }>(
+      `/api/admin/account-deletion/conflicts/${encodeURIComponent(userId)}/retry`,
+      'POST',
+      token,
+      { observedRevision },
+    );
+  },
+  recordStoreRefund(token: string, body: { transactionId: string; channel: 'GOOGLE_PAY' | 'APPLE_PAY'; eventId: string; executed: true }) {
+    return request<{ status: 'REFUNDED'; balanceEffect: 'NONE'; ledgerId: string; alreadyRecorded: boolean }>(
+      '/api/admin/finance/store-refunds',
+      'POST',
+      token,
+      body,
+    );
+  },
   reconcile(token: string, start: number, end: number) {
     return request(`/api/admin/finance/reconciliation?start=${start}&end=${end}`, 'GET', token);
   },

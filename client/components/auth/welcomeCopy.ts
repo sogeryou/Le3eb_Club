@@ -146,7 +146,7 @@ export const welcomeCopy = {
     resetVerifyTitle: 'تعيين كلمة مرور جديدة',
     resetSent: 'إذا كان هناك حساب مؤهل لهذا البريد، فقد أرسلنا رمز إعادة تعيين من 6 أرقام إلى',
     newPassword: 'كلمة المرور الجديدة',
-    newPasswordPlaceholder: '٨ أحرف على الأقل',
+    newPasswordPlaceholder: '8 أحرف على الأقل',
     confirmNewPassword: 'تأكيد كلمة المرور الجديدة',
     confirmNewPasswordPlaceholder: 'أعد إدخال كلمة المرور الجديدة',
     passwordRule: 'استخدم 8 إلى 128 حرفًا، وتتضمن حرفًا واحدًا ورقمًا واحدًا على الأقل.',

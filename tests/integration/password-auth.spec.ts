@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { isolatedApp } from '../helpers/isolatedApp.js';
 import { LOCAL_SEED_ACCOUNTS, LOCAL_SEED_PASSWORD } from '../../scripts/seed-local.js';
@@ -352,7 +352,7 @@ describe('password auth lifecycle and session revocation', () => {
     expect((await call('/api/auth/login', 'POST', { email, password: 'UnlockedPassword2026!' })).status).toBe(200);
   });
 
-  it('rejects password login, refresh, and password reset for frozen/banned accounts', async () => {
+  it('restricts frozen accounts to deletion-request only and blocks refresh, password change, and password reset', async () => {
     const email = 'frozen-pw-user@local.le3eb.invalid';
     const created = await call('/api/auth/register', 'POST', {
       username: 'FrozenUser',
@@ -373,10 +373,19 @@ describe('password auth lifecycle and session revocation', () => {
     const freezeRes = await call(`/api/admin/operations/users/${userId}/account-status`, 'POST', { accountStatus: 'FROZEN' }, admin.token);
     expect(freezeRes.status).toBe(200);
 
-    // Password login is rejected with 403 AUTH_ACCOUNT_UNAVAILABLE.
+    // Password login grants only restricted deletion-request capability (never a business session).
     const loginRes = await call('/api/auth/login', 'POST', { email, password: 'ActivePassword2026!' });
-    expect(loginRes.status).toBe(403);
-    expect(loginRes.body.error.code).toBe('AUTH_ACCOUNT_UNAVAILABLE');
+    expect(loginRes.status).toBe(200);
+    expect(loginRes.body).toMatchObject({ kind: 'deletion-request', accountStatus: 'FROZEN' });
+    expect(loginRes.body.token).toBeUndefined();
+    expect(loginRes.body.refreshToken).toBeUndefined();
+    expect(loginRes.body.deletionToken).toBeTypeOf('string');
+    expect((await call('/api/auth/session', 'GET', undefined, loginRes.body.deletionToken)).status).toBe(401);
+    expect((await call('/api/auth/password/change', 'POST', {
+      currentPassword: 'ActivePassword2026!',
+      newPassword: 'AnotherPassword2026!',
+      confirmPassword: 'AnotherPassword2026!',
+    }, loginRes.body.deletionToken)).status).toBe(401);
 
     // Refresh token is rejected for frozen user.
     const refreshRes = await call('/api/auth/refresh', 'POST', { refreshToken: activeSession.refreshToken });
@@ -389,5 +398,108 @@ describe('password auth lifecycle and session revocation', () => {
     expect(resetSend.status).toBe(200);
     const logsAfterFrozen = readFileSync(path.join(app.root, 'logs/dev.log'), 'utf8').split('\n').filter(Boolean).slice(beforeFrozen).join('\n');
     expect(logsAfterFrozen).not.toContain(email);
+  });
+
+  it('respects account-deletion cooling and finalized states across password login, change, reset, and tokenEpoch', async () => {
+    const email = 'deletion-pw-user@local.le3eb.invalid';
+    const created = await call('/api/auth/register', 'POST', {
+      username: 'DeletionPwUser',
+      email,
+      password: 'DeleteFlow2026!',
+      country: 'SA',
+    });
+    expect(created.status).toBe(201);
+    const userId = created.body.id as string;
+
+    // Advance tokenEpoch via a normal password change before requesting deletion.
+    const initial = (await call('/api/auth/login', 'POST', { email, password: 'DeleteFlow2026!' })).body as SessionResponse;
+    const changed = await call('/api/auth/password/change', 'POST', {
+      currentPassword: 'DeleteFlow2026!',
+      newPassword: 'DeleteFlow2027!',
+      confirmPassword: 'DeleteFlow2027!',
+    }, initial.token);
+    expect(changed.status).toBe(200);
+    const activeToken = changed.body.session.token as string;
+    expect(app.state().users.find((u: { id: string }) => u.id === userId).tokenEpoch).toBe(1);
+
+    // Request account deletion (enters 7-day cooling period).
+    const beforeDelCode = logLineCount();
+    expect((await call('/api/account/deletion/code', 'POST', {}, activeToken)).status).toBe(200);
+    let delCode = '';
+    await expect.poll(() => {
+      const lines = readFileSync(path.join(app.root, 'logs/dev.log'), 'utf8').split('\n').filter(Boolean).slice(beforeDelCode);
+      const row = [...lines].reverse().find(line => line.includes('auth_email_code') && line.includes(`delete:${userId}`));
+      delCode = row ? JSON.parse(row).code : '';
+      return delCode;
+    }, { timeout: 5000 }).toMatch(/^\d{6}$/);
+    const preview = (await call('/api/account/deletion', 'GET', undefined, activeToken)).body;
+    expect((await call('/api/account/deletion', 'POST', {
+      code: delCode,
+      confirmCoins: true,
+      abandonDiamonds: true,
+      diamondBalance: preview.diamonds,
+      assetRevision: preview.revision,
+    }, activeToken)).status).toBe(202);
+
+    // During cooling: password login does NOT issue a normal session; it enters the restricted cancellation path.
+    const coolingLogin = await call('/api/auth/login', 'POST', { email, password: 'DeleteFlow2027!' });
+    expect(coolingLogin.status).toBe(200);
+    expect(coolingLogin.body.kind).toBe('deletion');
+    expect(coolingLogin.body.token).toBeUndefined();
+    expect(coolingLogin.body.refreshToken).toBeUndefined();
+    expect(coolingLogin.body.cancellationToken).toBeTypeOf('string');
+
+    // During cooling: old business token & cancellation token cannot change password, and reset sends no code.
+    expect((await call('/api/auth/password/change', 'POST', {
+      currentPassword: 'DeleteFlow2027!',
+      newPassword: 'BlockedDuringCool1!',
+      confirmPassword: 'BlockedDuringCool1!',
+    }, activeToken)).status).toBe(401);
+    expect((await call('/api/auth/password/change', 'POST', {
+      currentPassword: 'DeleteFlow2027!',
+      newPassword: 'BlockedDuringCool1!',
+      confirmPassword: 'BlockedDuringCool1!',
+    }, coolingLogin.body.cancellationToken)).status).toBe(401);
+    const beforeCoolingReset = logLineCount();
+    expect((await call('/api/auth/email-code/send', 'POST', { email, purpose: 'reset_password' })).status).toBe(200);
+    const logsAfterCoolingReset = readFileSync(path.join(app.root, 'logs/dev.log'), 'utf8').split('\n').filter(Boolean).slice(beforeCoolingReset).join('\n');
+    expect(logsAfterCoolingReset).not.toContain(email);
+
+    // Cancellation token remains compatible with non-zero tokenEpoch and restores normal password login.
+    expect((await call('/api/account/deletion/cancel', 'POST', {}, coolingLogin.body.cancellationToken)).status).toBe(200);
+    const restoredLogin = await call('/api/auth/login', 'POST', { email, password: 'DeleteFlow2027!' });
+    expect(restoredLogin.status).toBe(200);
+    expect(restoredLogin.body.token).toBeTypeOf('string');
+    expect(restoredLogin.body.user.email).toBe(email);
+
+    // Finalized/anonymized account: password login and password reset are completely rejected.
+    await app.restart({}, () => {
+      const fixture = app.state();
+      const target = fixture.users.find((u: { id: string }) => u.id === userId);
+      const now = Date.now();
+      target.deletion = {
+        requestId: 'req_finalize_pw_test',
+        requestedAt: now - 8 * 24 * 60 * 60 * 1000,
+        executeAfter: now - 1000,
+        confirmedDiamonds: 0,
+        assetSnapshot: { purchasedCoins: 0, giftedCoins: 0, diamonds: 0, revision: '0'.repeat(64) },
+      };
+      target.deletion.anonymizedAt = now - 500;
+      target.accountStatus = 'FROZEN';
+      target.passwordHash = '';
+      target.email = `deleted-${userId}@deleted.invalid`;
+      writeFileSync(path.join(app.root, 'backend/data/storage.json'), JSON.stringify(fixture));
+    });
+    const tombstoneEmail = `deleted-${userId}@deleted.invalid`;
+    const deletedLoginOldEmail = await call('/api/auth/login', 'POST', { email, password: 'DeleteFlow2027!' });
+    expect(deletedLoginOldEmail.status).toBe(401);
+    expect(deletedLoginOldEmail.body.token).toBeUndefined();
+    const deletedLoginTombstone = await call('/api/auth/login', 'POST', { email: tombstoneEmail, password: 'DeleteFlow2027!' });
+    expect(deletedLoginTombstone.status).toBe(401);
+    expect(deletedLoginTombstone.body.token).toBeUndefined();
+    const beforeDeletedReset = logLineCount();
+    expect((await call('/api/auth/email-code/send', 'POST', { email: tombstoneEmail, purpose: 'reset_password' })).status).toBe(200);
+    const logsAfterDeletedReset = readFileSync(path.join(app.root, 'logs/dev.log'), 'utf8').split('\n').filter(Boolean).slice(beforeDeletedReset).join('\n');
+    expect(logsAfterDeletedReset).not.toContain(tombstoneEmail);
   });
 });
