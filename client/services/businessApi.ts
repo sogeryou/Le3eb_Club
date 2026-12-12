@@ -10,33 +10,26 @@ import {
   type SystemNotification,
 } from '@shared/tickets';
 
-export interface AuthUser {
-  id: string;
-  username: string;
-  avatarUrl?: string | null;
-  email: string;
-  role: 'USER' | 'PLAYER' | 'ADMIN';
-  adminRoleTemplate?: string;
-  permissions?: string[];
-  hasPassword?: boolean;
-}
-
-export interface AuthSession {
-  token: string;
-  refreshToken?: string;
-  legacyToken?: string;
-  user: AuthUser;
-}
-
-export type WelcomeResult =
-  | DeletionLogin
-  | DeletionRequestLogin
-  | { kind: 'session'; session: AuthSession }
-  | { kind: 'profile' | 'confirm-google'; ticket: string; email: string };
-export type DeletionLogin = { kind: 'deletion'; cancellationToken: string | null; executeAfter: number };
-export type DeletionRequestLogin = { kind: 'deletion-request'; deletionToken: string; accountStatus: 'FROZEN' | 'RISK_HOLD' };
-export type LoginResult = AuthSession | DeletionLogin | DeletionRequestLogin;
-export type RegistrationProfile = { username: string; gender: 'M' | 'F'; country: string; birthDate: string };
+import type {
+  AuthUser,
+  AuthSession,
+  DeletionLogin,
+  DeletionRequestLogin,
+  LoginResult,
+  WelcomeResult,
+  RegistrationProfile,
+  PublicCompanion,
+} from '@shared/contracts';
+export type {
+  AuthUser,
+  AuthSession,
+  DeletionLogin,
+  DeletionRequestLogin,
+  LoginResult,
+  WelcomeResult,
+  RegistrationProfile,
+  PublicCompanion,
+} from '@shared/contracts';
 
 export interface CompanionProfile {
   id: string;
@@ -71,20 +64,6 @@ export interface CompanionRanking {
   };
 }
 
-export interface PublicCompanion {
-  id: string;
-  userId?: string;
-  gameName: string;
-  displayName: string;
-  avatarUrl: string | null;
-  intro: string;
-  hourlyRate: number;
-  availability: CompanionProfile['availability'];
-  rating: number | null;
-  completedOrderCount: number;
-  services?: { id: string; name: string; unitPrice: number; unit: string }[];
-  reviews?: { id: string; rating: number; content: string; accountDeleted?: boolean; createdAt: number; displayName: string | null; avatarUrl: string | null }[];
-}
 
 export interface BusinessOrder {
   id: string;

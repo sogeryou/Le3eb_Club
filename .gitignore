@@ -23,6 +23,11 @@ backend/data/avatars/
 backend/data/storage.legacy.json
 backend/data/snapshots/
 keys.txt
+mobile/.expo/
+mobile/ios/
+mobile/android/
+mobile/dist/
+mobile/.agents/
 tmp_*.docx
 
 # Prisma local
