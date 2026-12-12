@@ -12,6 +12,8 @@ const reviewedCopy = {
   en: { country: 'Country', names: ['Arabic region', 'Turkish region', 'International region'], purchased: 'Purchased coins', gifted: 'Gifted coins',
     first: 'Gifted coins are spent first.',
     spendingPaused: 'Spending paused',
+    split: (p: number, g: number) => `Purchased ${p} · Gifted ${g}`,
+    debtLine: (n: number) => `You owe ${n} coins and can't spend until it's repaid.`,
     debtNotice: (n: number) => `Due to a refund, your purchased coins are short by ${n}. All spending (including gifted coins) is paused until repaid.`,
     confirmOrder: 'Confirm order', placeOrder: 'Place order', play: 'Play',
     diamondLabel: 'Unwithdrawn diamonds · cleared on approval with explicit waiver',
@@ -19,6 +21,8 @@ const reviewedCopy = {
   ar: { country: 'البلد', names: ['المنطقة العربية', 'المنطقة التركية', 'المنطقة الدولية'], purchased: 'العملات المشتراة', gifted: 'عملات الهدايا',
     first: 'تُستهلك عملات الهدايا أولًا.',
     spendingPaused: 'تم إيقاف الإنفاق',
+    split: (p: number, g: number) => `مشتراة ${p} · هدايا ${g}`,
+    debtLine: (n: number) => `عليك ${n} عملة مستحقة، ولا يمكنك الإنفاق قبل سدادها.`,
     debtNotice: (n: number) => `بسبب الاسترداد، يوجد عجز قدره ${n} في العملات المشتراة. تم إيقاف جميع عمليات الإنفاق (بما في ذلك عملات الهدايا) حتى سداد العجز.`,
     confirmOrder: 'تأكيد الطلب', placeOrder: 'إرسال الطلب', play: 'العب',
     diamondLabel: 'ألماس غير مسحوب · يُصفّر عند الموافقة بعد التنازل الصريح',
@@ -26,6 +30,8 @@ const reviewedCopy = {
   tr: { country: 'Ülke', names: ['Arapça bölgesi', 'Türkçe bölgesi', 'Uluslararası bölge'], purchased: 'Satın alınan jeton', gifted: 'Hediye jeton',
     first: 'Önce hediye jetonlar harcanır.',
     spendingPaused: 'Harcama durduruldu',
+    split: (p: number, g: number) => `Satın alınan ${p} · Hediye ${g}`,
+    debtLine: (n: number) => `${n} jeton borcunuz var; borç kapanana kadar harcama yapamazsınız.`,
     debtNotice: (n: number) => `İade nedeniyle satın alınan jeton bakiyenizde ${n} açık var. Açık kapatılana kadar tüm harcamalar (hediye jetonlar dahil) durduruldu.`,
     confirmOrder: 'Siparişi onayla', placeOrder: 'Sipariş Ver', play: 'Oyna',
     diamondLabel: 'Çekilmemiş elmas · onayda açık feragatle sıfırlanır',
@@ -76,9 +82,9 @@ test('real country registration, asset consent, operations review and purchased 
         await page.goto(app.origin);
         await page.getByRole('button', { name: locale === 'ar' ? 'أنا' : locale === 'tr' ? 'Profilim' : 'Me', exact: true }).click();
         await page.getByRole('button', { name: locale === 'ar' ? 'المحفظة' : locale === 'tr' ? 'Cüzdan' : 'Wallet', exact: true }).click();
-        await expect(page.getByText(reviewed.purchased + ': 70', { exact: true })).toBeVisible();
-        await expect(page.getByText(reviewed.gifted + ': 30', { exact: true })).toBeVisible();
-        await expect(page.getByText(reviewed.first, { exact: true })).toHaveCSS('font-size', '12px');
+        // One line under the balance: purchased · gifted; no spending-order hint or sandbox box.
+        await expect(page.getByText(reviewed.split(70, 30), { exact: true })).toBeVisible();
+        await expect(page.getByText(reviewed.first, { exact: true })).toHaveCount(0);
         await expect(page.getByText(c.purchased, { exact: false })).toHaveCount(0);
         await expect(page.getByText(c.gifted, { exact: false })).toHaveCount(0);
         await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar' ? 'rtl' : 'ltr');
@@ -86,6 +92,10 @@ test('real country registration, asset consent, operations review and purchased 
         await page.goto(app.origin);
         await page.getByRole('button', { name: locale === 'ar' ? 'أنا' : locale === 'tr' ? 'Profilim' : 'Me', exact: true }).click();
         await page.getByRole('button', { name: locale === 'ar' ? 'الإعدادات' : locale === 'tr' ? 'Ayarlar' : 'Settings', exact: true }).click();
+        // The region change form lives on its own page under Settings › Account.
+        await expect(page.getByRole('region', { name: c.title })).toHaveCount(0);
+        await page.getByRole('button', { name: c.title, exact: true }).click();
+        await expect(page.getByRole('heading', { name: c.title, level: 1 })).toBeVisible();
         const panel = page.getByRole('region', { name: c.title });
         await expect(panel.getByText(c.purchased, { exact: true })).toBeVisible();
         await expect(panel.getByText(c.gifted, { exact: true })).toBeVisible();
@@ -178,7 +188,7 @@ test('real country registration, asset consent, operations review and purchased 
       await page.screenshot({ path: path.join(evidence, 'admin-debt-zh.png') });
     } finally { await debtCtx.close(); }
 
-    // Trilingual user-side debt wallet (0 available coins + prominent top banner) and blocked order alert.
+    // Trilingual user-side debt wallet (0 available coins + one debt line) and blocked order alert.
     for (const locale of ['ar', 'en', 'tr'] as const) {
       const reviewed = reviewedCopy[locale];
       const expectedNotice = reviewed.debtNotice(debtAmount);
@@ -192,11 +202,13 @@ test('real country registration, asset consent, operations review and purchased 
         await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar' ? 'rtl' : 'ltr');
         await page.getByRole('button', { name: locale === 'ar' ? 'أنا' : locale === 'tr' ? 'Profilim' : 'Me', exact: true }).click();
         await page.getByRole('button', { name: locale === 'ar' ? 'المحفظة' : locale === 'tr' ? 'Cüzdan' : 'Wallet', exact: true }).click();
-        await expect(page.getByRole('alert')).toContainText(expectedNotice);
-        await expect(page.getByText(reviewed.spendingPaused, { exact: true })).toBeVisible();
+        // A single line under the balance; no red banner, no badge, no red negative purchased balance.
+        await expect(page.getByRole('alert')).toHaveText(reviewed.debtLine(debtAmount));
+        await expect(page.getByText(reviewed.spendingPaused, { exact: true })).toHaveCount(0);
+        await expect(page.getByText(expectedNotice)).toHaveCount(0);
         await expect(page.locator('span.text-5xl').first()).toHaveText('0');
-        await expect(page.getByText(`${reviewed.purchased}: -${debtAmount}`, { exact: true })).toBeVisible();
-        await expect(page.getByText(`${reviewed.gifted}: 30`, { exact: true })).toBeVisible();
+        await expect(page.getByText(reviewed.split(0, 30), { exact: true })).toBeVisible();
+        await expect(page.getByText(`-${debtAmount}`)).toHaveCount(0);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
         await page.screenshot({ path: path.join(evidence, 'wallet-debt-' + locale + '.png'), fullPage: true });
 

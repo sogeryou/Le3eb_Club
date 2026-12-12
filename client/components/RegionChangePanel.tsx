@@ -6,6 +6,8 @@ import { useI18n } from '../i18n/I18nProvider';
 export const regionCopy = {
   // Keep these operation-specific labels in the same locale contract as consent.
   en: { title: 'Community region', current: 'Current region', target: 'Target region', reason: 'Reason', submit: 'Request region change',
+    walletSplit: (purchased: string, gifted: string) => `Purchased ${purchased} · Gifted ${gifted}`,
+    debtLine: (debt: string) => `You owe ${debt} coins and can't spend until it's repaid.`,
     names: { ar: 'Arabic region', tr: 'Turkish region', en: 'International region' },
     walletPurchased: 'Purchased coins', walletGifted: 'Gifted coins', giftedFirst: 'Gifted coins are spent first.',
     purchasedDebt: 'Purchased coin debt',
@@ -23,6 +25,8 @@ export const regionCopy = {
     clearGifts: 'Region change · gifted coins cleared', clearDiamonds: 'Region change · waived diamonds cleared',
     status: 'Status', reviewNote: 'Review reason', requestNote: 'User reason', history: 'Request history' },
   ar: { title: 'منطقة المجتمع', current: 'المنطقة الحالية', target: 'المنطقة المطلوبة', reason: 'السبب', submit: 'طلب تغيير المنطقة',
+    walletSplit: (purchased: string, gifted: string) => `مشتراة ${purchased} · هدايا ${gifted}`,
+    debtLine: (debt: string) => `عليك ${debt} عملة مستحقة، ولا يمكنك الإنفاق قبل سدادها.`,
     names: { ar: 'المنطقة العربية', tr: 'المنطقة التركية', en: 'المنطقة الدولية' },
     walletPurchased: 'العملات المشتراة', walletGifted: 'عملات الهدايا', giftedFirst: 'تُستهلك عملات الهدايا أولًا.',
     purchasedDebt: 'مديونية العملات المشتراة',
@@ -40,6 +44,8 @@ export const regionCopy = {
     clearGifts: 'تغيير المنطقة · حذف عملات الهدايا', clearDiamonds: 'تغيير المنطقة · حذف الألماس المتنازل عنه',
     status: 'الحالة', reviewNote: 'سبب القرار', requestNote: 'سبب المستخدم', history: 'سجل الطلبات' },
   tr: { title: 'Topluluk bölgesi', current: 'Mevcut bölge', target: 'Hedef bölge', reason: 'Gerekçe', submit: 'Bölge değişikliği iste',
+    walletSplit: (purchased: string, gifted: string) => `Satın alınan ${purchased} · Hediye ${gifted}`,
+    debtLine: (debt: string) => `${debt} jeton borcunuz var; borç kapanana kadar harcama yapamazsınız.`,
     names: { ar: 'Arapça bölgesi', tr: 'Türkçe bölgesi', en: 'Uluslararası bölge' },
     walletPurchased: 'Satın alınan jeton', walletGifted: 'Hediye jeton', giftedFirst: 'Önce hediye jetonlar harcanır.',
     purchasedDebt: 'Satın alınan jeton borcu',
@@ -109,8 +115,7 @@ export function RegionChangePanel({ token }: { token: string }) {
   const [busy, setBusy] = useState(false); const [error, setError] = useState(false);
   const load = () => regionCall<Snapshot>(token, '/api/regions/me').then(value => { setData(value); setConsent(false); setWaive(false); });
   useEffect(() => { let active = true; void regionCall<Snapshot>(token, '/api/regions/me').then(value => { if (active) { setData(value); setTarget(regions.find(r => r !== value.region) ?? 'en'); } }).catch(() => { if (active) setError(true); }); return () => { active = false; }; }, [token]);
-  return <section className="space-y-4 rounded-2xl border border-white/15 bg-[#180c26] p-5" aria-label={c.title}>
-    <h2 className="text-lg font-bold">{c.title}</h2>
+  return <section className="space-y-4" aria-label={c.title}>
     {error && <p role="alert">{c.failed}</p>}
     {data && <><p>{c.current}: <strong>{data.region ? c.names[data.region] : c.unplaced}</strong></p><RegionAssets assets={data.assets} />
       <p className="text-sm leading-relaxed text-amber-200">{c.notice}</p>
