@@ -1,42 +1,25 @@
+import { matchesGame } from '../../app/gameSearch';
+import { GameFields } from '../GameFields';
 import { localizeServiceUnit } from '../../i18n/serviceUnit';
 import { LocalizedNumber } from '../../i18n/LocalizedNumber';
 import { intlLocale } from '../../i18n/format';
 import { useI18n } from '../../i18n/I18nProvider';
 import { useSourceCopy } from '../../i18n/sourceCopy';
 
-
-
-
-
-
 import { SourceLabel } from '../SourceLabel';
-
-
-
 
 import { ResilientImage } from '../../components/ResilientImage';
 
-
-
-
-
-
-
 import React from 'react';
-import { Search, Gamepad2, ChevronRight, ArrowLeft, CheckCircle2, Mic2, Plus, History, Settings, X, Camera } from 'lucide-react';
+import { Search, Gamepad2, ArrowLeft, CheckCircle2, Mic2, Plus, History, Settings, X, Camera } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Game } from '@shared/types';
-
-
-
-
-
 
 import { CoinIcon, GlassCard } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
 
 export function ApplyPlayerPage() {
- const { locale: displayLocale } = useI18n();
+ const { locale: displayLocale, t: translate } = useI18n();
   const localizeStatic = useSourceCopy();
   const {
     myCompanion,
@@ -51,7 +34,6 @@ export function ApplyPlayerPage() {
     setPlayerApplicationData,
     applyGameSearchQuery,
     setApplyGameSearchQuery,
-    setShowApplySelectionModal,
     selectedApplyGameCategory,
     setSelectedApplyGameCategory,
     navigateTo,
@@ -142,7 +124,7 @@ export function ApplyPlayerPage() {
                           <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
                           <input
                             type="text"
-                            placeholder={localizeStatic("Search games...")}
+                            placeholder={translate('apply.searchGamesPlaceholder')}
                             value={applyGameSearchQuery}
                             onChange={(e) => setApplyGameSearchQuery(e.target.value)}
                             className="w-full pl-12 pr-4 py-4 bg-white/5 border border-white/10 rounded-2xl text-white font-bold placeholder:text-gray-600 focus:border-purple-500/50 outline-none transition-all"
@@ -171,7 +153,7 @@ export function ApplyPlayerPage() {
                             GAMES
                               .filter(game =>
                                 game.category === selectedApplyGameCategory &&
-                                game.name.toLocaleLowerCase(intlLocale(displayLocale)).includes(applyGameSearchQuery.toLocaleLowerCase(intlLocale(displayLocale)))
+                                matchesGame(game, applyGameSearchQuery, displayLocale)
                               )
                               .reduce((acc, game) => {
                                 const firstLetter = game.name[0].toLocaleUpperCase(intlLocale(displayLocale));
@@ -189,7 +171,7 @@ export function ApplyPlayerPage() {
                                   <button
                                     key={`apply-game-selector-option-${game.id}`}
                                     onClick={() => {
-                                      setPlayerApplicationData(prev => ({ ...prev, gameId: game.id }));
+                                      setPlayerApplicationData(prev => ({ ...prev, gameId: game.id, rank: '', mainPosition: '', server: '', platform: '', style: '' }));
                                     }}
                                     className={`w-full py-4 px-4 flex items-center gap-4 rounded-2xl border transition-all group ${
                                       playerApplicationData.gameId === game.id
@@ -203,7 +185,7 @@ export function ApplyPlayerPage() {
                                     <div className="flex-1 text-start">
                                       <p className={`text-base font-bold transition-colors ${
                                         playerApplicationData.gameId === game.id ? 'text-white' : 'text-gray-300'
-                                      }`}>{game.name}</p>
+                                      }`}><bdi>{game.name}</bdi></p>
                                     </div>
                                     {playerApplicationData.gameId === game.id && (
                                       <CheckCircle2 className="w-5 h-5 text-purple-400" />
@@ -228,96 +210,11 @@ export function ApplyPlayerPage() {
                         </div>
 
                         <div className="space-y-4">
-                          {GAMES.find(g => g.id === playerApplicationData.gameId)?.hasRank && (
-                            <button
-                              onClick={() => setShowApplySelectionModal({
-                                show: true,
-                                type: 'RANK',
-                                title: 'Select Rank',
-                                options: ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Master']
-                              })}
-                              className="w-full p-5 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-between group active:scale-[0.98] transition-all"
-                            >
-                              <div className="text-start">
-                                <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1"><SourceLabel text={"Rank"} /></p>
-                                <p className={`text-sm font-bold ${playerApplicationData.rank ? 'text-white' : 'text-gray-600'}`}>
-                                  {playerApplicationData.rank || 'Select Rank'}
-                                </p>
-                              </div>
-                              <ChevronRight className="w-5 h-5 text-gray-600 group-hover:translate-x-1 transition-transform" />
-                            </button>
-                          )}
-
-                          {GAMES.find(g => g.id === playerApplicationData.gameId)?.hasMain && (
-                            <button
-                              onClick={() => setShowApplySelectionModal({
-                                show: true,
-                                type: 'MAIN',
-                                title: 'Select Position',
-                                options: ['Top', 'Jungle', 'Mid', 'ADC', 'Support']
-                              })}
-                              className="w-full p-5 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-between group active:scale-[0.98] transition-all"
-                            >
-                              <div className="text-start">
-                                <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1"><SourceLabel text={"Main Position"} /></p>
-                                <p className={`text-sm font-bold ${playerApplicationData.mainPosition ? 'text-white' : 'text-gray-600'}`}>
-                                  {playerApplicationData.mainPosition || 'Select Position'}
-                                </p>
-                              </div>
-                              <ChevronRight className="w-5 h-5 text-gray-600 group-hover:translate-x-1 transition-transform" />
-                            </button>
-                          )}
-
-                          {GAMES.find(g => g.id === playerApplicationData.gameId)?.hasServer && (
-                            <button
-                              onClick={() => setShowApplySelectionModal({
-                                show: true,
-                                type: 'SERVER',
-                                title: 'Select Server',
-                                options: ['NA', 'EUW', 'EUNE', 'SEA', 'KR', 'JP']
-                              })}
-                              className="w-full p-5 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-between group active:scale-[0.98] transition-all"
-                            >
-                              <div className="text-start">
-                                <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1"><SourceLabel text={"Server"} /></p>
-                                <p className={`text-sm font-bold ${playerApplicationData.server ? 'text-white' : 'text-gray-600'}`}>
-                                  {playerApplicationData.server || 'Select Server'}
-                                </p>
-                              </div>
-                              <ChevronRight className="w-5 h-5 text-gray-600 group-hover:translate-x-1 transition-transform" />
-                            </button>
-                          )}
-
-                          {GAMES.find(g => g.id === playerApplicationData.gameId)?.hasPlatform && (
-                            <button
-                              onClick={() => setShowApplySelectionModal({
-                                show: true,
-                                type: 'PLATFORM',
-                                title: 'Select Platform',
-                                options: ['PC', 'PS4/5', 'Xbox', 'Mobile', 'Switch']
-                              })}
-                              className="w-full p-5 bg-white/5 border border-white/10 rounded-2xl flex items-center justify-between group active:scale-[0.98] transition-all"
-                            >
-                              <div className="text-start">
-                                <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest mb-1"><SourceLabel text={"Platform"} /></p>
-                                <p className={`text-sm font-bold ${playerApplicationData.platform ? 'text-white' : 'text-gray-600'}`}>
-                                  {playerApplicationData.platform || 'Select Platform'}
-                                </p>
-                              </div>
-                              <ChevronRight className="w-5 h-5 text-gray-600 group-hover:translate-x-1 transition-transform" />
-                            </button>
-                          )}
-
-                          <div className="space-y-3">
-                            <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text={"Style"} /></p>
-                            <input
-                              type="text"
-                              placeholder={localizeStatic("e.g. Aggressive, Strategic, Chill")}
-                              value={playerApplicationData.style}
-                              onChange={(e) => setPlayerApplicationData(prev => ({ ...prev, style: e.target.value }))}
-                              className="w-full p-5 bg-white/5 border border-white/10 rounded-2xl text-white font-bold placeholder:text-gray-600 focus:border-purple-500/50 outline-none transition-all"
-                            />
-                          </div>
+                          <GameFields prefix="application" game={GAMES.find(game => game.id === playerApplicationData.gameId)}
+                            values={{ ...playerApplicationData, role: playerApplicationData.mainPosition }}
+                            onChange={(key, value) => setPlayerApplicationData(prev => ({
+                              ...prev, [key === 'role' ? 'mainPosition' : key]: value,
+                            }))} />
 
                           <div className="space-y-3">
                             <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text={"Introduction"} /></p>

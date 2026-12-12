@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { AppContext } from '../app/context.js';
 import type { UserEntity } from '../domain/types.js';
 import { profileBio } from '../domain/personalProfile.js';
-import { findCatalogGame } from '../../shared/games.js';
+import { findCatalogGame, validOptions } from '../../shared/games.js';
 import { playlinkNicknameLimit, profileBioLimit, profileCountries, type PersonalProfile } from '../../shared/personalProfile.js';
 import { isValidNickname, normalizeNickname } from '../../shared/registration.js';
 
@@ -13,10 +13,10 @@ const profileChanges = z.object({
   country: z.string().refine(value => profileCountries.includes(value)).optional(),
 }).strict();
 
-const optionalLabel = z.string().trim().min(1).max(48).optional();
+const optionalLabel = z.string().min(1).max(48).optional();
 const playlinkFields = z.object({
   nickname: z.string().trim().min(1).max(playlinkNicknameLimit),
-  platform: z.enum(['PC', 'PS', 'Mobile']).optional(),
+  platform: optionalLabel,
   server: optionalLabel,
   rank: optionalLabel,
   role: optionalLabel,
@@ -92,18 +92,12 @@ export function registerPersonalProfileRoutes(app: Application, ctx: AppContext)
     if (!game || game.id !== req.params.gameId || !payload.success) {
       return ctx.sendError(res, 422, 'PLAYLINK_INVALID', 'Choose a supported game and enter a valid nickname');
     }
-    const { nickname, platform, server, rank, role, style } = payload.data;
-    const playlink = {
-      id: game.id,
-      gameName: game.name,
-      posterUrl: game.imageUrl,
-      nickname,
-      platform,
-      style,
-      ...(game.hasServer && server ? { server } : {}),
-      ...(game.hasRank && rank ? { rank } : {}),
-      ...(game.hasMain && role ? { role } : {}),
-    };
+    const { nickname, ...submitted } = payload.data;
+    const options = validOptions(game, submitted);
+    if (Object.keys(options).length !== Object.keys(submitted).length) {
+      return ctx.sendError(res, 422, 'PLAYLINK_INVALID', 'Invalid options for this game');
+    }
+    const playlink = { id: game.id, gameName: game.name, posterUrl: game.imageUrl, nickname, ...options };
     const playlinks = [playlink, ...(user.playlinks ?? []).filter(row => row.id !== game.id)];
     if (save(user, { playlinks }, res)) res.json(personalProfile(ctx, user));
   });

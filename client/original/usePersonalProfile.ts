@@ -1,3 +1,4 @@
+import { publicPlaylinks } from '@shared/games';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { useEffect, useRef, useState } from 'react';
 import type { PersonalProfile, PlaylinkFields, ProfileChanges } from '@shared/personalProfile';
@@ -42,7 +43,7 @@ export function usePersonalProfile() {
       setProfile(updated);
       setAuthUser(user => user?.id === updated.id ? { ...user, username: updated.username } : user);
       setSelectedEPal(person => person?.userId === updated.id
-        ? { ...person, name: updated.username, bio: updated.bio, playlinks: updated.playlinks }
+        ? { ...person, name: updated.username, bio: updated.bio, playlinks: publicPlaylinks(updated.playlinks) }
         : person);
       return true;
     } catch {

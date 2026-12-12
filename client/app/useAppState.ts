@@ -769,7 +769,10 @@ export function useAppState() {
       setCommunityCommentFocus(data.commentId);
       setFocusCommentInput(data.focusInput || false);
     }
-    if (view === 'GAME_DETAIL') setSelectedGame(data);
+    if (view === 'GAME_DETAIL') {
+      setSelectedGame(data);
+      screenState.setEpalFilters(prev => ({ ...prev, rank: 'ALL', role: 'ALL', platform: 'ALL', server: 'ALL', style: 'ALL' }));
+    }
     if (view === 'FEEDBACK') {
       setFeedbackRouteTarget(data && typeof data === 'object' ? { tab: data.tab, ticketId: data.ticketId } : null);
     }

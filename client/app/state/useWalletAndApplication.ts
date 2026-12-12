@@ -88,17 +88,6 @@ export function useWalletAndApplication({ authToken, authUser, currentView, sele
   const [playerApplicationStep, setPlayerApplicationStep] = useState(1);
   const [playerApplicationData, setPlayerApplicationData] = useState(createEmptyApplicationDraft);
   const [applyGameSearchQuery, setApplyGameSearchQuery] = useState('');
-  const [showApplySelectionModal, setShowApplySelectionModal] = useState<{
-    show: boolean;
-    type: 'RANK' | 'MAIN' | 'SERVER' | 'PLATFORM' | 'NONE';
-    options: string[];
-    title: string;
-  }>({
-    show: false,
-    type: 'NONE',
-    options: [],
-    title: ''
-  });
   const [showGameSelectorModal, setShowGameSelectorModal] = useState(false);
   const [focusCommentInput, setFocusCommentInput] = useState(false);
   const commentInputRef = useRef<HTMLInputElement>(null);
@@ -131,7 +120,6 @@ export function useWalletAndApplication({ authToken, authUser, currentView, sele
     setPlayerApplicationStatus,
     setPlayerApplicationStep,
     setSelectedGiftId,
-    setShowApplySelectionModal,
     setShowGameSelectorModal,
     setShowGiftPanel,
     setShowQuantitySelector,
@@ -141,7 +129,6 @@ export function useWalletAndApplication({ authToken, authUser, currentView, sele
     setWithdrawAddress,
     setWithdrawAmount,
     setWithdrawSubmitting,
-    showApplySelectionModal,
     showGameSelectorModal,
     showGiftPanel,
     showQuantitySelector,

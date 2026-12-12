@@ -43,6 +43,8 @@ export interface IMOrder {
 export type Category = 'GAMES' | 'CHILLING' | 'FAVOURITE';
 
 export interface Game {
+  group?: import('./gameOptions.js').GameGroup;
+  options?: import('./gameOptions.js').GameOptions;
   id: string;
   name: string;
   onlineCompanions?: number;
@@ -107,7 +109,7 @@ export interface Playlink {
   server?: string;
   role?: string;
   nickname?: string;
-  platform?: 'PC' | 'PS' | 'Mobile';
+  platform?: string;
   style?: string;
 }
 
@@ -147,6 +149,7 @@ export interface Post {
 }
 
 export interface EPal {
+  gamePreferences?: Partial<Record<import('./gameOptions.js').GameField, string>>;
   id: string;
   userId?: string;
   name: string;

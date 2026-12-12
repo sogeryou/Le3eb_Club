@@ -1,5 +1,5 @@
 import type { CompanionEntity, OrderEntity, ReviewEntity, UserEntity } from './types.js';
-import { resolveStoredGame } from '../../shared/games.js';
+import { resolveStoredGame, validOptions } from '../../shared/games.js';
 
 export function publicCompanion(
   companion: CompanionEntity,
@@ -12,7 +12,9 @@ export function publicCompanion(
   if (!game) return null;
   const visibleReviews = reviews.filter(r => r.companionId === companion.id && r.status === 'APPROVED');
   const { id, gameName, intro, hourlyRate, availability } = companion;
+  const link = user.playlinks?.find(row => row.id === game.id);
   return {
+    ...(link ? { gamePreferences: validOptions(game, link) } : {}),
     id, userId: user.id, gameId: game.id, gameName: game.name, intro, hourlyRate, availability,
     displayName: user.username,
     avatarUrl: user.avatarUrl ?? null,

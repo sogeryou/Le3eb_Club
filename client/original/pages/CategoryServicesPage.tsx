@@ -1,41 +1,21 @@
 import { intlLocale } from '../../i18n/format';
 import { useI18n } from '../../i18n/I18nProvider';
 import { SourceLabel } from '../SourceLabel';
-import { useSourceCopy } from '../../i18n/sourceCopy';
 
-
-
-
-
-
-
-
-
-
-
-import { GameAlphabetIndex } from '../../components/GameAlphabetIndex';
-
-
-
-
-
+import { GameDirectoryGrid } from '../GameDirectoryGrid';
 
 import React from 'react';
 import { Search, Star, ArrowLeft } from 'lucide-react';
 import { motion } from 'motion/react';
-import { Category, Game } from '@shared/types';
-
-
-
+import { Category } from '@shared/types';
 
 import { GameGridItem } from '../companionCards';
-
 
 import { usePresentation } from '../presentationModel';
 
 export function CategoryServicesPage() {
  const { locale: displayLocale, t: translate } = useI18n();
-  const localizeStatic = useSourceCopy();
+
   const {
     backLabel,
     selectedCategory,
@@ -45,7 +25,7 @@ export function CategoryServicesPage() {
     navigateTo,
     handleBack,
     toggleFavorite,
-    groupedGames,
+
     GAMES,
   } = usePresentation();
   return (
@@ -88,38 +68,9 @@ export function CategoryServicesPage() {
               </div>
 
               <div className="px-6 space-y-6">
-                {selectedCategory === 'GAMES' && groupedGames ? (
-                <div className="space-y-8 pe-7 pt-4">
-                  {Object.keys(groupedGames).length > 0 ? (
-                    Object.entries(groupedGames as { [key: string]: Game[] }).map(([letter, games]) => (
-                      <div key={`category-letter-section-${letter}`} id={`letter-${letter}`} className="scroll-mt-36 space-y-4">
-                        <h3 className="text-xl font-bold text-purple-400 border-b border-white/5 pb-2">{letter}</h3>
-                        <div className="grid grid-cols-3 gap-4">
-                          {games.map(game => (
-                            <GameGridItem
-                              key={`category-game-${game.id}`}
-                              game={game}
-                              isFavorite={favorites.includes(game.id)}
-                              onToggleFavorite={(e) => toggleFavorite(game.id, e)}
-                              onClick={() => navigateTo('GAME_DETAIL', game)}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    ))
-                  ) : (
-                    <div className="flex flex-col items-center justify-center py-20 text-gray-500 gap-4">
-                      <Search className="w-12 h-12 opacity-20" />
-                      <p className="font-bold"><SourceLabel text={"No games found for \""} />{searchQuery}"</p>
-                    </div>
-                  )}
-
-                  <GameAlphabetIndex
-                    letters={Object.keys(groupedGames)}
-                    label={localizeStatic("Game alphabet index", "فهرس الألعاب حسب الحرف")}
-                    onSelect={letter => document.getElementById(`letter-${letter}`)?.scrollIntoView({ block: 'start', behavior: 'instant' })}
-                  />
-                </div>
+                {selectedCategory === 'GAMES' ? (
+                  <GameDirectoryGrid games={GAMES} favorites={favorites} onFavorite={toggleFavorite}
+                    onSelect={game => navigateTo('GAME_DETAIL', game)} />
               ) : (
                 <div className="space-y-6 pt-4">
                   {(() => {

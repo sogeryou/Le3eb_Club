@@ -6,9 +6,8 @@ import type { Game } from '@shared/types';
 import { ResilientImage } from '../components/ResilientImage';
 import { useCommunityCopy, type CommunityLanguage } from './communityCopy';
 
-export function searchKey(text: string, locale = 'en') {
-  return text.toLocaleLowerCase(intlLocale(locale)).normalize('NFKD').replace(/\p{M}/gu, '');
-}
+import { matchesGame, searchKey } from '../app/gameSearch';
+export { searchKey } from '../app/gameSearch';
 
 export function CommunityGamePicker({ games, selected, defaultLabel, language, onSelect, onClose }: {
   games: Game[];
@@ -24,7 +23,7 @@ export function CommunityGamePicker({ games, selected, defaultLabel, language, o
   const [query, setQuery] = useState('');
   const words = searchKey(query, locale).trim().split(/\s+/).filter(Boolean);
   const matches = (name: string) => words.every(word => searchKey(name, locale).includes(word));
-  const options = [...games].sort((left, right) => left.name.localeCompare(right.name, intlLocale(locale))).filter(game => matches(game.name));
+  const options = [...games].sort((left, right) => left.name.localeCompare(right.name, intlLocale(locale))).filter(game => matchesGame(game, query, locale));
   const showDefault = matches(defaultLabel);
 
   useEffect(() => {

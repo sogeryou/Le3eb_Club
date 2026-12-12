@@ -1,6 +1,6 @@
 # 个人资料 · 技术文档
 
-> 状态：已上线代码（相册未实现） · 最后核对：main a8062f7（2026-12-12）
+> 状态：已上线代码（相册未实现） · 最后核对：a93b77e + 事项 45（2026-12-13，待发布）
 
 ## 概览
 
@@ -27,7 +27,7 @@ flowchart LR
 | `PROFILE` | `client/original/pages/CompanionProfilePage.tsx` | 公开主页，分页 Playlink / Service / Post；不可见时 `OriginalPresentation.tsx` 显示 "This account is unavailable." |
 | `SETTINGS_EDIT_PROFILE` | `client/original/PersonalProfileEditor.tsx` | 编辑昵称/地区/简介，性别生日只读，未保存离开弹 `<dialog>` |
 | `MANAGE_PLAYLINKS` | `client/original/pages/ManagePlaylinksPage.tsx` | 名片列表与删除 |
-| `ADD_PLAYLINK` | `client/original/pages/AddPlaylinkPage.tsx` | 新增/编辑；游戏下拉只列 `category === 'GAMES'` 且尚未建卡的游戏 |
+| `ADD_PLAYLINK` | `client/original/pages/AddPlaylinkPage.tsx` | 新增和编辑共用 GameDirectoryGrid，可直接点已有名片 |
 | （弹窗） | `client/original/pages/PlaylinkModal.tsx` | 访客查看名片 |
 | `SETTINGS` | `client/original/pages/SettingsPage.tsx` | 设置入口集合（编辑资料、密码、绑定、语言、通知、缓存、隐私/条款、注销、退出） |
 | `ME` | `client/original/pages/MePage.tsx` | 头像/昵称按钮调用 `openMyProfile` |
@@ -63,7 +63,9 @@ flowchart LR
 - 运行时 state：`backend/domain/types.ts` 的 user 实体字段 `username`、`avatarUrl`、`profileBio?`、`country?`（居住地，注释写明不作国籍用）、`birthDate?`、`gender?: 'M'|'F'|'U'`、`playlinks?: Playlink[]`。
 - `shared/personalProfile.ts`：`profileBioLimit = 160`、`playlinkNicknameLimit = 48`、`profileCountries`（= `shared/regions.ts` 的 `countryCodes`）、类型 `PersonalProfile`、`ProfileChanges`、`PlaylinkFields`。
 - `shared/types.ts`：`Playlink { id, gameName, posterUrl, nickname?, platform?, server?, rank?, role?, style? }`，`id` 即游戏目录 id。
-- 游戏目录：`shared/games.ts` 的 `GAME_CATALOG`（7 款），`hasServer / hasRank / hasMain` 决定服务端是否保存 server / rank / role。
+- 游戏目录由 `shared/games.ts` 的 `GAME_CATALOG` 定义，`shared/gameOptions.ts` 维护字段顺序和三语文案。英文键为稳定值，译文只用于显示。新增游戏在配置中指定 id、名称、类别和 options，并在 `client/public/games` 放同名原创 SVG。竞技类继承四种打法。
+- PUT 使用严格对象校验，路径必须是目录 ID，昵称必填。可选字段逐项与 `options` 精确比对；不支持、越界、多余键均返回 422，整笔不写入。本人读取保留原记录。公开主页通过 `publicPlaylinks` 重新取目录名称和图标，过滤旧选项。编辑时 `validOptions` 只预填有效选择，存在旧值时给出提示。
+- 存储改动仅涉及既有 JSON 的可选值和封面路径。无表结构变化、回填或迁移。回滚时恢复上一版应用并保留新增 SVG，保留用户 JSON，旧版本无法编辑新增游戏。恢复新版即可重新读取，回滚期间不要覆盖新增名片。
 - Prisma：`prisma/schema.prisma` 的 `User.avatarUrl`、`User.profileBio`、`User.playlinks (Json)`。迁移：`20261128101326_initial_v11`（avatarUrl）、`20261211002000_current_json_compatibility`（playlinks、profileBio）。
 - 头像对象 key：`uploads/<userId>/avatars/<32位hex>.<jpg|png|webp>`。
 
@@ -111,9 +113,11 @@ flowchart LR
 ## 已知限制 / 待确认
 
 - 相册未实现（`shared/types.ts` 里有 `album?` 字段但无接口）。
-- `platform` 和 `style` 不按游戏 `hasPlatform` 过滤，任何游戏都会保存：是否符合预期待确认。
+
 - 设置页换头像（`OriginalAvatarUpload`）没有裁切，注册时有。
 - 资料写入没有限流或审核；改昵称是否需要冷却期待确认。
 - `uploadAvatar` 抛出的英文错误经 `notify` 显示，阿语/土耳其语下是否翻译待确认。
 - 未登录访客打开普通玩家主页的行为（`/api/community/people/:id` 需登录）待确认。
 - `/api/uploads/commit` 非 avatar 分支返回的是占位资产（`status: 'PENDING'`），与资料无关但同一接口。
+
+[事项 45 三语前后实拍、配置依据与旧值示例](../../testing/playlink/README.md)

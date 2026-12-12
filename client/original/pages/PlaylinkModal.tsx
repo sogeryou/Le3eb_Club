@@ -1,36 +1,18 @@
+import { gameFields, gameLabel } from '@shared/gameOptions';
+import { useI18n } from '../../i18n/I18nProvider';
 import { useSourceCopy } from '../../i18n/sourceCopy';
-
-
-
-
-
-
-import { SourceLabel } from '../SourceLabel';
-
-
-
 
 import { ResilientImage } from '../../components/ResilientImage';
 
-
-
-
-
-
-
 import React from 'react';
-import { Gamepad2, Copy, Check, Plus, Monitor, Smartphone } from 'lucide-react';
+import { Copy, Check, Plus } from 'lucide-react';
 import { motion } from 'motion/react';
-
-
-
-
-
 
 import { GlassCard } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
 
 export function PlaylinkModal() {
+  const { locale } = useI18n();
   const localizeStatic = useSourceCopy();
   const {
     selectedEPal,
@@ -61,7 +43,7 @@ export function PlaylinkModal() {
               </button>
 
               <div
-                className="w-full max-w-sm overflow-x-auto flex snap-x snap-mandatory no-scrollbar gap-6"
+                className="w-full max-w-sm overflow-x-auto flex items-center snap-x snap-mandatory no-scrollbar gap-6"
                 onClick={(e) => e.stopPropagation()}
               >
                 {selectedEPal.playlinks?.map((pl) => (
@@ -71,40 +53,14 @@ export function PlaylinkModal() {
                     className="min-w-full snap-center"
                   >
                     <GlassCard className="overflow-hidden border-white/20 shadow-2xl bg-[#0f071a] flex flex-col w-full relative">
-                      {/* Top Rank Highlight */}
-                      <div className="bg-purple-600 px-6 py-4 flex justify-between items-center">
-                        <div className="flex items-center gap-2">
-                          <div className="w-2 h-2 rounded-full bg-white animate-pulse" />
-                          <span className="text-[10px] font-bold text-purple-100 uppercase tracking-widest"><SourceLabel text={"Current Rank"} /></span>
-                        </div>
-                        <span className="text-xl font-black text-white italic"><SourceLabel text={pl.rank || '—'} /></span>
-                      </div>
-
-                      {/* Info Grid */}
-                      <div className="p-6 grid grid-cols-2 gap-y-6 gap-x-4 bg-white/2">
-                        <div className="space-y-1.5">
-                          <p className="text-[9px] text-gray-500 font-bold uppercase tracking-[0.2em]"><SourceLabel text={"Platform"} /></p>
-                          <div className="flex items-center gap-2">
-                            {pl.platform === 'PC' && <Monitor className="w-3.5 h-3.5 text-purple-400" />}
-                            {pl.platform === 'PS' && <Gamepad2 className="w-3.5 h-3.5 text-purple-400" />}
-                            {pl.platform === 'Mobile' && <Smartphone className="w-3.5 h-3.5 text-purple-400" />}
-                            <span className="text-sm font-bold text-white"><SourceLabel text={pl.platform || '—'} /></span>
+                      <dl className="divide-y divide-white/10 px-6">
+                        {gameFields.map(key => pl[key] && (
+                          <div key={key} className="flex items-center justify-between gap-4 py-4 text-sm">
+                            <dt className="text-gray-300">{gameLabel(key, locale)}</dt>
+                            <dd className="text-end font-bold text-white"><bdi>{gameLabel(pl[key], locale)}</bdi></dd>
                           </div>
-                        </div>
-                        <div className="space-y-1.5">
-                          <p className="text-[9px] text-gray-500 font-bold uppercase tracking-[0.2em]"><SourceLabel text={"Server"} /></p>
-                          <p className="text-sm font-bold text-white"><SourceLabel text={pl.server || '—'} /></p>
-                        </div>
-                        <div className="space-y-1.5">
-                          <p className="text-[9px] text-gray-500 font-bold uppercase tracking-[0.2em]"><SourceLabel text={"Position"} /></p>
-                          <p className="text-sm font-bold text-white"><SourceLabel text={pl.role || '—'} /></p>
-                        </div>
-                        <div className="space-y-1.5">
-                          <p className="text-[9px] text-gray-500 font-bold uppercase tracking-[0.2em]"><SourceLabel text={"Style"} /></p>
-                          <p className="text-sm font-bold text-white"><SourceLabel text={pl.style || '—'} /></p>
-                        </div>
-                      </div>
-
+                        ))}
+                      </dl>
                       {/* Game Image at bottom */}
                       <div className="relative aspect-video overflow-hidden group">
                         <ResilientImage
@@ -115,7 +71,7 @@ export function PlaylinkModal() {
                         <div className="absolute inset-0 bg-gradient-to-t from-[#0f071a] via-transparent to-transparent" />
 
                         <div className="absolute inset-x-6 bottom-4 text-start">
-                          <h3 className="break-words text-2xl font-black text-white tracking-tighter normal-case">{pl.gameName}</h3>
+                          <h3 className="break-words text-2xl font-black text-white tracking-tighter normal-case"><bdi>{pl.gameName}</bdi></h3>
                           <div className="flex items-center gap-2">
                             <bdi className="min-w-0 truncate text-xs font-bold text-purple-400 tracking-widest">{pl.nickname}</bdi>
                             <button

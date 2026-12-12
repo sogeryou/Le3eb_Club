@@ -1,14 +1,24 @@
+import { existsSync } from 'node:fs';
+import { matchesGame } from '../../client/app/gameSearch';
 import { describe, expect, it } from 'vitest';
-import { GAME_CATALOG, resolveStoredGame, findCatalogGame } from '../../shared/games.js';
+import { GAME_CATALOG, resolveStoredGame, findCatalogGame, publicPlaylinks } from '../../shared/games.js';
 import { gameDirectory } from '../../backend/domain/gameDirectory.js';
 import type { CompanionEntity, UserEntity } from '../../backend/domain/types.js';
 
 describe('shared real game directory', () => {
-  it('has only the seven agreed games and local art', () => {
-    expect(GAME_CATALOG.map(g => g.name)).toEqual([
-      'PUBG Mobile', 'EA Sports FC / FC Mobile', 'Free Fire', 'Valorant',
-      'League of Legends', 'Call of Duty: Mobile', 'Roblox',
-    ]);
+  it('lists the 32 agreed games once, with local art and category-specific options', () => {
+    expect(GAME_CATALOG.map(g => g.id).sort()).toEqual(
+      'pubg freefire codm warzone val lol dota2 cs2 mlbb hok apex fortnite ow2 r6 rivals delta fc efootball rocket roblox minecraft gta fallguys stumble amongus genshin coc cr brawl pool ludo jawaker'.split(' ').sort(),
+    );
+    expect(['competitive', 'sports', 'casual', 'strategy'].map(group => GAME_CATALOG.filter(g => g.group === group).length)).toEqual([16, 3, 7, 6]);
+    for (const game of GAME_CATALOG) {
+      expect(existsSync('client/public' + game.imageUrl)).toBe(true);
+      expect(!!game.options?.style).toBe(game.group === 'competitive');
+      for (const choices of Object.values(game.options!)) {
+        expect(choices.length).toBeGreaterThan(0);
+        expect(new Set(choices).size).toBe(choices.length);
+      }
+    }
     expect(GAME_CATALOG.every(g => g.imageUrl.startsWith('/'))).toBe(true);
     expect(GAME_CATALOG.some(g => 'onlineCount' in g)).toBe(false);
   });
@@ -49,4 +59,29 @@ describe('game page companion matching', () => {
     expect(playsGame('Open World', fc)).toBe(false);
     expect(playsGame('PUBG Mobile', undefined)).toBe(false);
   });
+});
+
+it('projects only supported values and canonical artwork without rewriting old cards', () => {
+  const legacy = { id: 'pubg', gameName: 'PUBG', posterUrl: '/old.jpg', nickname: 'Nova', rank: 'Gold', platform: 'Mobile', role: 'ADC', style: 'Passive' };
+  const snapshot = structuredClone(legacy);
+  expect(publicPlaylinks([legacy])).toEqual([{ id: 'pubg', gameName: 'PUBG Mobile', posterUrl: '/games/pubg.svg', nickname: 'Nova', rank: 'Gold' }]);
+  expect(legacy).toEqual(snapshot);
+});
+
+it('keeps the first seven field sets and rank endpoints distinct', () => {
+  const fields = (id: string) => Object.keys(findCatalogGame(id)!.options!).sort();
+  for (const id of ['pubg', 'freefire', 'lol']) expect(fields(id)).toEqual(['rank', 'role', 'server', 'style']);
+  expect(fields('codm')).toEqual(['rank', 'role', 'style']);
+  expect(fields('val')).toEqual(['platform', 'rank', 'role', 'server', 'style']);
+  for (const id of ['fc', 'roblox']) expect(fields(id)).toEqual(['platform']);
+  for (const [id, first, last] of [['pubg','Bronze','Conqueror'], ['freefire','Bronze','Grandmaster'], ['codm','Rookie','Legendary'], ['val','Iron','Radiant'], ['lol','Iron','Challenger']]) {
+    const ranks = findCatalogGame(id)!.options!.rank!;
+    expect([ranks[0], ranks.at(-1)]).toEqual([first, last]);
+  }
+});
+
+it('finds catalog titles by common abbreviations or words in any order', () => {
+  expect(matchesGame(findCatalogGame('cs2')!, 'CS2', 'en')).toBe(true);
+  expect(matchesGame(findCatalogGame('fc')!, 'EA FC', 'ar')).toBe(true);
+  expect(matchesGame(findCatalogGame('jawaker')!, 'Trix Baloot', 'tr')).toBe(true);
 });

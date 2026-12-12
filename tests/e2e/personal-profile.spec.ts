@@ -36,11 +36,23 @@ test('edits the personal homepage, manages Playlinks and hides Album for owners 
     await expect(page.getByText(/album/i)).toHaveCount(0);
     await page.getByRole('button', { name: 'Manage Playlinks' }).click();
     await page.getByRole('button', { name: 'Add First Playlink' }).click();
+    await expect(page.getByRole('slider')).toBeVisible();
+    await expect(page.locator('svg.lucide-star')).toHaveCount(0);
+    await page.getByRole('searchbox').fill('pubg');
     await page.getByRole('button', { name: 'PUBG Mobile', exact: true }).click();
+    await expect(page.locator('#playlink-platform')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+    await page.locator('#playlink-rank').selectOption('Conqueror');
+    await page.locator('#playlink-role').selectOption('Support');
     await page.getByRole('textbox', { name: /Game Nickname/ }).fill('SamiSquad');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('SamiSquad', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Edit Playlink' }).click();
+    await page.getByRole('button', { name: 'Add Playlink', exact: true }).click();
+    const added = page.getByRole('button', { name: 'PUBG Mobile', exact: true });
+    await expect(added).toContainText('Added');
+    await added.click();
+    await expect(page.locator('#playlink-rank')).toHaveValue('Conqueror');
+    await expect(page.locator('#playlink-nickname')).toHaveValue('SamiSquad');
     await page.getByRole('textbox', { name: /Game Nickname/ }).fill('Sami Squad Two');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Sami Squad Two', { exact: true })).toBeVisible();
@@ -82,6 +94,45 @@ test('edits the personal homepage, manages Playlinks and hides Album for owners 
     await expect(page.getByRole('combobox', { name: 'Country / Region' })).toHaveValue('SA');
   } finally {
     await visitorContext.close();
+    await app.stop();
+  }
+});
+
+test('legacy choices stay private until explicitly replaced, including RTL editing', async ({ page }) => {
+  const app = await isolatedApp({ client: true });
+  try {
+    const login = await page.request.post(app.origin + '/api/auth/login', {
+      data: { email: 'pubg@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD },
+    });
+    const token = (await login.json()).token;
+    const state = app.state();
+    const account = state.users.find((row: { id: string }) => row.id === 'local_player_pubg');
+    const card = { id: 'pubg', gameName: 'PUBG Mobile', nickname: 'Nova', posterUrl: '/game-pubg.jpg', rank: 'Iron', platform: 'Mobile', server: 'Europe' };
+    account.playlinks = [card];
+    await app.restart({}, async () => {
+      const { writeFile } = await import('node:fs/promises');
+      await writeFile(app.root + '/backend/data/storage.json', JSON.stringify(state));
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(({ key, token }) => {
+      localStorage.setItem(key, token);
+      localStorage.setItem('le3eb_locale', 'ar');
+    }, { key: BUSINESS_TOKEN_KEY, token });
+    await page.goto(app.origin);
+    await page.getByRole('button', { name: 'أنا', exact: true }).click();
+    await page.getByRole('button', { name: 'ملفي الشخصي', exact: true }).click();
+    await page.getByRole('button', { name: 'روابط اللعب', exact: true }).click();
+    const preview = page.getByRole('button', { name: /Nova/ });
+    await expect(preview).toContainText('أوروبا');
+    await expect(preview).not.toContainText(/Iron|حديدي|Mobile.*Mobile|جوال/);
+    await page.getByRole('button', { name: 'إدارة روابط اللعب' }).click();
+    await page.getByRole('button', { name: 'تعديل رابط اللعب' }).click();
+    await expect(page.getByRole('alert')).toContainText('يرجى الاختيار');
+    await expect(page.locator('#playlink-rank')).toHaveValue('');
+    await expect(page.locator('#playlink-server')).toHaveValue('Europe');
+    await expect(page.locator('#playlink-platform')).toHaveCount(0);
+    expect(app.state().users.find((row: { id: string }) => row.id === account.id).playlinks).toEqual([card]);
+  } finally {
     await app.stop();
   }
 });

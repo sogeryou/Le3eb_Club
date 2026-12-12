@@ -1,6 +1,4 @@
-
-
-
+import { matchesGame } from '../gameSearch';
 import { useMemo } from 'react';
 import { Category, Game } from '@shared/types';
 import { intlLocale } from '../../i18n/format';
@@ -27,7 +25,7 @@ export function useGameDirectory({ GAMES, favorites, searchQuery, selectedCatego
     const groups: { [key: string]: Game[] } = {};
     GAMES.filter(g => 
       g.category === 'GAMES' && 
-      (searchQuery === '' || g.name.toLocaleLowerCase(intlLocale(locale)).includes(searchQuery.toLocaleLowerCase(intlLocale(locale))))
+      matchesGame(g, searchQuery, locale)
     ).forEach(game => {
       const letter = game.name.charAt(0).toLocaleUpperCase(intlLocale(locale));
       if (!groups[letter]) groups[letter] = [];

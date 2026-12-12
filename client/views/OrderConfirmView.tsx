@@ -52,7 +52,7 @@ const {
     withdrawAddress, setWithdrawAddress, withdrawSubmitting, setWithdrawSubmitting,
     userRole, setUserRole, isPlayerOnline, setIsPlayerOnline, playerApplicationStatus, setPlayerApplicationStatus,
     playerApplicationStep, setPlayerApplicationStep, playerApplicationData, setPlayerApplicationData,
-    applyGameSearchQuery, setApplyGameSearchQuery, showApplySelectionModal, setShowApplySelectionModal,
+    applyGameSearchQuery, setApplyGameSearchQuery,
     showGameSelectorModal, setShowGameSelectorModal, focusCommentInput, setFocusCommentInput, commentInputRef,
     handleWithdrawSubmit, moreEPals, setMoreEPals, loadingMore, setLoadingMore, favorites, setFavorites,
     playingEPalId, setPlayingEPalId, activeServiceId, setActiveServiceId, selectedVariant, setSelectedVariant,
@@ -64,8 +64,7 @@ const {
     showReviewFilterModal, setShowReviewFilterModal, imTab, setImTab, imSearchQuery, setImSearchQuery,
     walletTab, setWalletTab, walletDate, setWalletDate, selectedApplyGameCategory, setSelectedApplyGameCategory,
     epalSortBy, setEpalSortBy, epalFilters, setEpalFilters, showEpalFilterModal, setShowEpalFilterModal,
-    showRankSelectorModal, setShowRankSelectorModal, showServerSelectorModal, setShowServerSelectorModal,
-    showPlatformSelectorModal, setShowPlatformSelectorModal, isImSearchExpanded, setIsImSearchExpanded,
+    isImSearchExpanded, setIsImSearchExpanded,
     chatSessions, setChatSessions, imOrders, setImOrders, showOngoingOrderWarning, setShowOngoingOrderWarning,
     currentMessages, setCurrentMessages, messageInput, setMessageInput, selectedOrder, setSelectedOrder,
     showOrderDetailModal, setShowOrderDetailModal, showImServiceCards, setShowImServiceCards,
@@ -406,7 +405,6 @@ const {
                         {availableCoupons.map(coupon => {
                           const subtotal = selectedVariant.price * orderQuantity;
                           const isDisabled = coupon.minSpend ? subtotal < coupon.minSpend : false;
-                          
                           return (
                             <button 
                               key={coupon.id}

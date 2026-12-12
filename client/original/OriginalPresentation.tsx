@@ -1,15 +1,11 @@
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { FullSearchModal } from './modals/FullSearchModal';
-import { ApplySelectionModal } from './modals/ApplySelectionModal';
 import { MarkAllReadModal } from './modals/MarkAllReadModal';
 import { UnfollowModal } from './modals/UnfollowModal';
 import { ReviewFilterModal } from './modals/ReviewFilterModal';
 import { GameSelectorModal } from './modals/GameSelectorModal';
 import { OngoingOrderWarningModal } from './modals/OngoingOrderWarningModal';
 import { EpalFilterModal } from './modals/EpalFilterModal';
-import { RankSelectorModal } from './modals/RankSelectorModal';
-import { ServerSelectorModal } from './modals/ServerSelectorModal';
-import { PlatformSelectorModal } from './modals/PlatformSelectorModal';
 import { RechargeLoadingOverlay } from './modals/RechargeLoadingOverlay';
 import { BlockConfirmModal } from './modals/BlockConfirmModal';
 import { UnblockConfirmModal } from './modals/UnblockConfirmModal';
@@ -266,9 +262,6 @@ return (
 
           {currentView === 'APPLY_PLAYER' && <ApplyPlayerPage />}
 
-          {/* Selection Modal for Player Application */}
-          <ApplySelectionModal />
-
           {currentView === 'APPLY_PLAYER_CATEGORY' && <ApplyPlayerCategoryPage />}
 
           {currentView === 'APPLY_PLAYER_DETAILS' && <ApplyPlayerDetailsPage />}
@@ -403,15 +396,6 @@ return (
 
         {/* EPal Filter Modal */}
         <EpalFilterModal />
-
-        {/* Rank Selector Modal */}
-        <RankSelectorModal />
-
-        {/* Server Selector Modal */}
-        <ServerSelectorModal />
-
-        {/* Platform Selector Modal */}
-        <PlatformSelectorModal />
 
         {/* Recharge Loading Overlay */}
         <RechargeLoadingOverlay />
