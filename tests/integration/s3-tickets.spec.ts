@@ -114,6 +114,7 @@ beforeAll(async () => {
     exposureLogs: [],
     tickets,
     systemNotifications,
+    communityPosts: [],
     walletTransactions: [],
     persistState: vi.fn(),
     appendAuditLog: vi.fn(),
