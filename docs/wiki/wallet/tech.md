@@ -1,14 +1,14 @@
 # 钱包 · 技术文档
 
-> 状态：PR #53 评审中，以下为卡 1 分支实现，未部署。最后核对于 2026-12-12。
+> 状态：已上线代码（充值仅 sandbox；提现/兑换关闭） · 最后核对：PR #54（基于 main 7043a84，2026-12-13）
 
 ## 阿语有符号金额
 
-钱包已购行、流水与注销预览使用 `client/i18n/LocalizedNumber.tsx` 的 `LtrAmount`。RTL 标签保持原方向，金额用独立的 LTR 行内块隔离，避免负号与数字分开。验收检查字符位置，见[实拍与说明](../../testing/asset-ledger/reconciliation.md)。
+钱包流水与注销预览使用 `client/i18n/LocalizedNumber.tsx` 的 `LtrAmount`。RTL 标签保持原方向，金额用独立的 LTR 行内块隔离，避免负号与数字分开。验收检查字符位置，见[实拍与说明](../../testing/asset-ledger/reconciliation.md)。
 
 ## 自动还款
 
-新充值和撤单退回的已购金币自动优先偿还最早的欠款。赠送金币不抵债。钱包三语提示说明扣款顺序，流水单列自动还款。退款原记录和欠款单保留供人工复核。七科目对账以 `assetLedgerEntries` 为准，旧版钱包记录仅供兼容展示。
+新充值和撤单退回的已购金币自动优先偿还最早的欠款。赠送金币不抵债。钱包只显示一行欠款提示（PR #54 从简后不再列扣款顺序说明），流水单列自动还款。退款原记录和欠款单保留供人工复核。七科目对账以 `assetLedgerEntries` 为准，旧版钱包记录仅供兼容展示。
 
 ## 概览
 
@@ -30,9 +30,9 @@ flowchart LR
 | 文件 | 作用 |
 | --- | --- |
 | `client/original/pages/WalletPage.tsx` | 视图 `WALLET` 入口，组装 `WalletView` |
-| `client/original/WalletView.tsx` | 金币/钻石标签、余额卡、套餐、历史流水与筛选；第 66 行按 `currency`/`type` 猜币种 |
+| `client/original/WalletView.tsx` | 金币/钻石标签、余额区（可用金币 + `walletSplit` 一行，购买数下限按 0 显示；欠款时一行 `role="alert"` 的 `debtLine`）、套餐、历史流水与筛选；第 66 行按 `currency`/`type` 猜币种 |
 | `client/views/RechargeView.tsx` | 视图 `RECHARGE` 充值页 |
-| `client/components/MoneyPolicyNotice.tsx` | 汇率与沙盒说明 |
+| `client/components/MoneyPolicyNotice.tsx` | 汇率与沙盒说明，只在充值页 `client/views/RechargeView.tsx` 显示（钱包页已去掉） |
 | `client/hooks/useMoneyPolicy.ts` | 拉 `/api/money/policy` |
 | `client/components/RegionChangePanel.tsx` | `walletDisplayState()`、`formatPurchasedDebtNotice()`、三语钱包文案 |
 | `client/original/SupportingPages.tsx` | `OriginalWithdraw` / `OriginalExchange`：空功能页 |
