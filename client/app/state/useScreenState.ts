@@ -90,6 +90,7 @@ export function useScreenState() {
   const [showFullSearch, setShowFullSearch] = useState(false);
   const [fullSearchQuery, setFullSearchQuery] = useState('');
   const [fullSearchResults, setFullSearchResults] = useState<EPal[]>([]);
+  const [feedbackRouteTarget, setFeedbackRouteTarget] = useState<{ tab?: 'SUBMIT' | 'MY_TICKETS'; ticketId?: string } | null>(null);
 
   return {
     activeServiceId,
@@ -102,6 +103,7 @@ export function useScreenState() {
     epalSortBy,
     epalToUnfollow,
     favorites,
+    feedbackRouteTarget,
     fullSearchQuery,
     fullSearchResults,
     imOrders,
@@ -136,6 +138,7 @@ export function useScreenState() {
     setEpalSortBy,
     setEpalToUnfollow,
     setFavorites,
+    setFeedbackRouteTarget,
     setFullSearchQuery,
     setFullSearchResults,
     setImOrders,

@@ -1,6 +1,6 @@
 # Schema v11-v14 persistent field inventory
 
-Sources: backend/domain/types.ts, backend/routes/ops.ts, shared/regions.ts, shared/types.ts, shared/directMessages.ts, shared/money.ts; shared/schemas.ts contains request validation, not the persisted snapshot schema. README data/storage describes JSON as the sole business store.
+Sources: backend/domain/types.ts, backend/routes/ops.ts, shared/regions.ts, shared/types.ts, shared/directMessages.ts, shared/money.ts, shared/tickets.ts; shared/schemas.ts contains request validation, not the persisted snapshot schema. README data/storage describes JSON as the sole business store.
 
 | Collection | PG model | Primary key | Persisted fields |
 |---|---|---|---|
@@ -8,6 +8,7 @@ Sources: backend/domain/types.ts, backend/routes/ops.ts, shared/regions.ts, shar
 | communityPosts | CommunityPost | id | accountDeletedAt, id, clientId, userId, content, gameId, timestamp, editedAt, deletedAt, imageMimes, likedBy, comments |
 | relationships | Relationship | id | actorId, userId, type, createdAt |
 | socialNotifications | SocialNotification | id | id, actorId, recipientId, kind, timestamp, readAt, postId, commentId |
+| systemNotifications | SystemNotification | id | id, recipientId, kind, ticketId, ticketSubject, preview, timestamp, readAt |
 | conversations | Conversation | id | id, participants, messages, readThrough, createdAt |
 | homeBanners | HomeBanner | id | id, published, revision, title, order, target, startsAt, endsAt, region, imageKey, mime |
 | rechargeOrders | RechargeOrder | id | storeRefundEvents, id, userId, packageId, amount, coins, paymentMethod, status, transactionId, timestamp, riskFlag, riskReason, grossCoins, channelFeeUsd, moneyPolicy, sandboxOnly |
@@ -28,12 +29,12 @@ Sources: backend/domain/types.ts, backend/routes/ops.ts, shared/regions.ts, shar
 | couponGrants | CouponGrant | id | id, templateId, userId, status, issuedAt, expiresAt, usedAt, orderId |
 | deviceBans | DeviceBan | deviceId | deviceId, reason, createdAt, createdBy |
 | exposureLogs | CompanionExposureLog | id | id, companionId, viewerId, eventType, surface, position, action, createdAt |
-| tickets | SupportTicket | id | id, userId, subject, body, status, assignee, createdAt, resolvedAt, responses |
+| tickets | SupportTicket | id | id, userId, subject, body, status, assignee, createdAt, updatedAt, resolvedAt, attachments, responses |
 
-Identifier-safe scalar string unions are PG enums; MIME values remain String columns with strict enum validation at import. Nested services, conversations (participants/messages/readThrough), ticket responses, permission arrays, banModules, moneyPolicy snapshots, region decisions/streaks/snapshots, account deletion/review metadata, store refund event receipts and audit metadata are JSON with recursive strict import validation (metadata intentionally accepts unknown values). No client-only mocks are imported. Session map keys must equal token; wallet map keys must equal userId; daily limits acquire userId from their map key.
+Identifier-safe scalar string unions are PG enums; MIME values remain String columns with strict enum validation at import. Nested services, conversations (participants/messages/readThrough), ticket attachments/responses, permission arrays, banModules, moneyPolicy snapshots, region decisions/streaks/snapshots, account deletion/review metadata, store refund event receipts and audit metadata are JSON with recursive strict import validation (metadata intentionally accepts unknown values). No client-only mocks are imported. Session map keys must equal token; wallet map keys must equal userId; daily limits acquire userId from their map key.
 
 Numeric epoch milliseconds and day reset values retain their source units as Float; money uses Decimal(30,12). The importer reads actual scalar and JSON columns back and compares them to the validated source for exact retry/conflict checks; numeric amounts with more than 12 fractional digits are rejected before commit rather than rounded. Absent optional fields map to SQL NULL. Source files are never modified.
 
 Core users/companions/orders/reviews/coupons/wallet/region-request ownership uses restrictive FKs. Audit/risk/transaction references are polymorphic or may be historical/system IDs and are intentionally scalar. Exposure viewer/companion, withdrawal reviewer, device-ban creator and ticket assignee IDs remain historical scalar references. Recharge transactionId is not globally unique: failed attempts can share a provider reference in current JSON semantics. Review orderId, user email and optional Google subject are unique.
 
-PaymentIdempotency and SettlementJob are reserved infrastructure tables with no persisted JSON collection. schemaVersion and localSeedOnly are snapshot metadata. Relationship edges acquire a deterministic id from the JSON encoding of [actorId, userId, type], without modifying the source. The five newer optional collections default to empty when absent, matching the current JSON loader; source schemaVersion (11-14) is retained and no runtime permission/password/region migration is run. Field coverage derives from the type definitions; the authorized real staging v12 daily snapshot passed isolated sanitized acceptance as recorded in postgres-phase-1-followup.md. Real historical v11 data remains unavailable; v11 compatibility has synthetic evidence only.
+PaymentIdempotency and SettlementJob are reserved infrastructure tables with no persisted JSON collection. schemaVersion and localSeedOnly are snapshot metadata. Relationship edges acquire a deterministic id from the JSON encoding of [actorId, userId, type], without modifying the source. The six newer optional collections default to empty when absent, matching the current JSON loader; source schemaVersion (11-14) is retained and no runtime permission/password/region migration is run. Field coverage derives from the type definitions; the authorized real staging v12 daily snapshot passed isolated sanitized acceptance as recorded in postgres-phase-1-followup.md. Real historical v11 data remains unavailable; v11 compatibility has synthetic evidence only.

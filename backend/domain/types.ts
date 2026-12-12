@@ -5,7 +5,7 @@ import type { DisputeAttachmentMime } from '../../shared/disputeAttachments.js';
 import type { Playlink, RechargeOrder, Wallet, WalletTransaction } from '../../shared/types.js';
 import type { DirectMessage } from '../../shared/directMessages.js';
 import type { MoneyPolicySnapshot } from '../../shared/money.js';
-import type { CouponGrant, CouponTemplate, DeviceBan, ExposureLog, SupportTicket } from '../routes/ops.js';
+import type { CouponGrant, CouponTemplate, DeviceBan, ExposureLog, StoredSystemNotification, SupportTicket } from '../routes/ops.js';
 
 export type UserRole = 'USER' | 'PLAYER' | 'ADMIN';
 export type AccountStatus = 'ACTIVE' | 'FROZEN' | 'RISK_HOLD';
@@ -94,6 +94,7 @@ export type PersistedState = {
   communityPosts: StoredCommunityPost[];
   relationships: RelationshipEdge[];
   socialNotifications: StoredSocialNotification[];
+  systemNotifications?: StoredSystemNotification[];
   conversations: {
     id: string;
     participants: [string, string];
@@ -249,7 +250,8 @@ export type PersistedState = {
       | 'user'
       | 'withdrawal'
       | 'report'
-      | 'banner';
+      | 'banner'
+      | 'ticket';
     targetId: string;
     metadata?: Record<string, unknown>;
     timestamp: number;

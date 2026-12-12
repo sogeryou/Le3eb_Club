@@ -40,6 +40,11 @@ enum SocialNotificationKind {
   COMMENT_LIKE
 }
 
+enum SystemNotificationKind {
+  TICKET_REPLY
+  TICKET_RESOLVED
+}
+
 enum HomeBannerRegion {
   ar
   tr
@@ -204,6 +209,7 @@ enum AuditLogTargetType {
   withdrawal
   report
   banner
+  ticket
 }
 
 enum WithdrawalRequestStatus {
@@ -316,6 +322,17 @@ model SocialNotification {
   readAt      Float?
   postId      String?
   commentId   String?
+}
+
+model SystemNotification {
+  id            String                 @id
+  recipientId   String
+  kind          SystemNotificationKind
+  ticketId      String
+  ticketSubject String
+  preview       String?
+  timestamp     Float
+  readAt        Float?
 }
 
 model Conversation {
@@ -655,16 +672,18 @@ model CompanionExposureLog {
 }
 
 model SupportTicket {
-  id         String              @id
-  userId     String
-  subject    String
-  body       String
-  status     SupportTicketStatus
-  assignee   String?
-  createdAt  Float
-  resolvedAt Float?
-  responses  Json
-  user       User                @relation("SupportTicketuserId", fields: [userId], references: [id], onDelete: Restrict)
+  id          String              @id
+  userId      String
+  subject     String
+  body        String
+  status      SupportTicketStatus
+  assignee    String?
+  createdAt   Float
+  updatedAt   Float?
+  resolvedAt  Float?
+  attachments Json?
+  responses   Json
+  user        User                @relation("SupportTicketuserId", fields: [userId], references: [id], onDelete: Restrict)
 
   @@index([userId])
 }

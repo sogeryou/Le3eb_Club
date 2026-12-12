@@ -5,18 +5,56 @@ import { syntheticSnapshot } from '../../scripts/pg-fixture.js';
 import { createAccountDeletion, COOLING_MS } from '../../backend/domain/accountDeletion.js';
 
 function legacyState(version: 11 | 12 | 13 = 12) {
-  const { regionRequests: _regions, ...state } = defaultState();
+  const { regionRequests: _regions, systemNotifications: _systemNotifications, ...state } = defaultState();
   return { ...state, schemaVersion: version };
 }
 
 describe('v11-v14 strict PG import boundary', () => {
-  it('validates v13 and v14 snapshots including regions, coin buckets, and account deletion without mutating schemaVersion', () => {
+  it('validates v13 and v14 snapshots including regions, coin buckets, account deletion, tickets, and system notifications without mutating schemaVersion', () => {
     const state = defaultState();
     state.users.push({
       id: 'u', username: 'Name', email: 'a@example.invalid', passwordHash: 'hash', role: 'USER',
       region: 'tr', regionRevision: 1, createdAt: 1,
     });
     state.wallets.u = { userId: 'u', balance: 5, giftedBalance: 2, lastUpdated: 1 };
+    state.tickets.push({
+      id: 'tk_1',
+      userId: 'u',
+      subject: 'Need help',
+      body: 'Screenshot attached',
+      status: 'ASSIGNED',
+      assignee: 'admin_1',
+      createdAt: 1,
+      updatedAt: 2,
+      attachments: [{ id: 'att_1', key: 'uploads/u/tickets/a.png', mime: 'image/png', name: 'proof.png' }],
+      responses: [{
+        id: 'tr_1',
+        authorId: 'admin_1',
+        authorRole: 'ADMIN',
+        body: 'Looking into it',
+        createdAt: 2,
+      }],
+    });
+    state.systemNotifications!.push({
+      id: 'sn_1',
+      recipientId: 'u',
+      kind: 'TICKET_REPLY',
+      ticketId: 'tk_1',
+      ticketSubject: 'Need help',
+      preview: 'Looking into it',
+      timestamp: 2,
+    });
+    state.auditLogs.push({
+      id: 'audit_1',
+      actorUserId: 'admin_1',
+      action: 'TICKET_REPLY',
+      targetType: 'ticket',
+      targetId: 'tk_1',
+      metadata: { responseId: 'tr_1' },
+      timestamp: 2,
+      prevHash: '0',
+      hash: 'h1',
+    });
     const service = createAccountDeletion(state, () => {});
     service.request('u', true, 1);
     const pending = validateSnapshot(state);
@@ -24,6 +62,9 @@ describe('v11-v14 strict PG import boundary', () => {
     expect(pending.users[0]?.deletion?.assetSnapshot).toEqual({
       purchasedCoins: 3, giftedCoins: 2, diamonds: 0, revision: state.users[0].deletion!.assetSnapshot.revision,
     });
+    expect(pending.tickets[0]?.attachments).toHaveLength(1);
+    expect(pending.systemNotifications).toHaveLength(1);
+    expect(pending.auditLogs.find(a => a.id === 'audit_1')?.targetType).toBe('ticket');
 
     service.executeDue(1 + COOLING_MS);
     const finalized = validateSnapshot(state);
@@ -43,7 +84,7 @@ describe('v11-v14 strict PG import boundary', () => {
     const { homeBanners, communityPosts, relationships, socialNotifications, ...legacy } = state;
     legacy.schemaVersion = 11;
     expect(validateSnapshot(legacy)).toEqual({
-      ...legacy, regionRequests: [], homeBanners, communityPosts, relationships, socialNotifications,
+      ...legacy, regionRequests: [], systemNotifications: [], homeBanners, communityPosts, relationships, socialNotifications,
     });
     expect(legacy.schemaVersion).toBe(11);
   });
@@ -76,6 +117,8 @@ describe('v11-v14 strict PG import boundary', () => {
       { ...state, users: [{ id: 'u1', username: 'A', email: 'a@example.invalid', passwordHash: 'h', role: 'USER', createdAt: 1, deletion: { requestId: 'r1' } }] },
       { ...state, regionRequests: [{ id: 'rr1', userId: 'u1', from: 'ar' }] },
       { ...state, tickets: [{ id: 't', userId: 'u', subject: 's', body: 'b', status: 'OPEN', createdAt: 1, responses: [{ authorId: 'u', body: 123, createdAt: 1 }] }] },
+      { ...state, tickets: [{ id: 't', userId: 'u', subject: 's', body: 'b', status: 'OPEN', createdAt: 1, attachments: [{ id: 'a', key: 'k', mime: 'image/gif' }], responses: [] }] },
+      { ...state, systemNotifications: [{ id: 'sn', recipientId: 'u', kind: 'TICKET_REPLY', ticketId: 't', ticketSubject: 's', timestamp: 1, extra: true }] },
     ]) expect(() => validateSnapshot(value)).toThrow();
   });
 
