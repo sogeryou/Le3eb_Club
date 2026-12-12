@@ -62,7 +62,9 @@ test('configured sandbox credit and immutable historical quotes', async ({ app, 
   await page.getByText('Wallet Balance', { exact: true }).click();
   const grid = page.locator('[data-recharge-package]');
   await expect(grid).toHaveCount(6);
-  await expect(page.getByText(/Local sandbox only/)).toBeVisible();
+  // The wallet no longer shows the sandbox/money-policy box; the sandbox channel itself still credits below.
+  await expect(page.getByText(/Local sandbox only/)).toHaveCount(0);
+  await expect(page.getByText('Purchased 0 · Gifted 0', { exact: true })).toBeVisible();
   await expect(page.getByText(/BONUS/)).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('configured-packages.png'), animations: 'disabled' });
   const verified = page.waitForResponse(res => res.url().endsWith('/api/recharge/verify') && res.request().method() === 'POST');

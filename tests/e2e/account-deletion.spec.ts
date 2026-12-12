@@ -179,13 +179,20 @@ test('renders three-language deletion notices for posts, comments, reviews and t
     const companion = app.state().companions.find((c: { userId: string }) => c.userId === peer.user.id);
     const auth = (token: string) => ({ Authorization: 'Bearer ' + token });
 
-    // Create a post by buyer1, add a peer comment and buyer1's own comment, plus a buyer1 review on companion.
+    // Create a post by buyer1, a peer post with a peer comment and buyer1's comment, plus a buyer1 review on companion.
     const postRes = await page.request.post(app.origin + '/api/community/posts', {
       headers: auth(buyer.token),
       multipart: { metadata: JSON.stringify({ clientId: '11111111-1111-4111-8111-111111111111', content: 'Secret post text to delete', gameId: null }) },
     });
     expect(postRes.status()).toBe(201);
-    const post = await postRes.json();
+    expect((await postRes.json()).id).toBeTruthy();
+    // Buyer1 also comments on a peer's post; that post stays and only buyer1's comment disappears.
+    const peerPostRes = await page.request.post(app.origin + '/api/community/posts', {
+      headers: auth(peer.token),
+      multipart: { metadata: JSON.stringify({ clientId: '44444444-4444-4444-8444-444444444444', content: 'Peer post with deleted comment', gameId: null }) },
+    });
+    expect(peerPostRes.status()).toBe(201);
+    const post = await peerPostRes.json();
     expect((await page.request.post(app.origin + `/api/community/posts/${post.id}/comments`, {
       headers: auth(peer.token),
       data: { clientId: '22222222-2222-4222-8222-222222222222', content: 'Remaining peer reply on post' },
@@ -227,11 +234,13 @@ test('renders three-language deletion notices for posts, comments, reviews and t
       await page.evaluate(value => localStorage.setItem('le3eb_locale', value), locale);
       await page.goto(app.origin);
       await page.getByRole('button', { name: locale === 'ar' ? 'المجتمع' : locale === 'tr' ? 'Topluluk' : 'Community', exact: true }).click();
-      await expect(page.getByText(copy.deletedPost, { exact: true }).first()).toBeVisible();
+      // The deleted account's post and its comments are gone, with no placeholder; other posts still show.
+      await expect(page.getByText('Peer post with deleted comment', { exact: true }).first()).toBeVisible();
       await expect(page.getByText('Secret post text to delete')).toHaveCount(0);
-      await page.getByText(copy.deletedPost, { exact: true }).first().click();
-      await expect(page.getByText(copy.deletedComment, { exact: true })).toBeVisible();
+      await expect(page.getByText(copy.deletedPost, { exact: true })).toHaveCount(0);
+      await page.getByText('Peer post with deleted comment', { exact: true }).first().click();
       await expect(page.getByText('Remaining peer reply on post', { exact: true })).toBeVisible();
+      await expect(page.getByText(copy.deletedComment, { exact: true })).toHaveCount(0);
       await expect(page.getByText('Secret comment text to delete')).toHaveCount(0);
       await page.screenshot({ path: path.join(screenshots, `content-deleted-${locale}.png`), fullPage: true, animations: 'disabled' });
     }

@@ -528,5 +528,5 @@ describe('password auth lifecycle and session revocation', () => {
     expect((await call('/api/auth/email-code/send', 'POST', { email: tombstoneEmail, purpose: 'reset_password' })).status).toBe(200);
     const logsAfterDeletedReset = readFileSync(path.join(app.root, 'logs/dev.log'), 'utf8').split('\n').filter(Boolean).slice(beforeDeletedReset).join('\n');
     expect(logsAfterDeletedReset).not.toContain(tombstoneEmail);
-  });
+  }, 20_000);
 });

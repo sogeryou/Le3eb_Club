@@ -67,7 +67,9 @@ test('Turkish seven-page walkthrough, locale switching and mocked Google entry',
     await expect(page.getByRole('button', { name: /Cüzdan/ }).first()).toBeVisible();
     await page.getByRole('button', { name: /Cüzdan/ }).first().click();
     await expect(page.getByRole('heading', { name: 'Cüzdan', exact: true })).toBeVisible();
-    await expect(page.getByText('1 USD = 100 jeton (kanal ücretleri düşülmeden önce).', { exact: true })).toBeVisible();
+    // Wallet keeps only the balance and the purchased/gifted line; the money-policy box is gone.
+    await expect(page.getByText(/^Satın alınan \S+ · Hediye \S+$/)).toBeVisible();
+    await expect(page.getByText('1 USD = 100 jeton (kanal ücretleri düşülmeden önce).', { exact: true })).toHaveCount(0);
     await shot('05-wallet');
     await page.getByRole('button', { name: 'Geri', exact: true }).first().click();
     await page.getByRole('button', { name: 'Ayarlar', exact: true }).click();
