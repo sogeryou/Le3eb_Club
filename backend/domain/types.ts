@@ -113,6 +113,8 @@ export type PersistedState = {
     email: string;
     passwordHash: string;
     password?: string;
+    passwordUpdatedAt?: number;
+    tokenEpoch?: number;
     role: UserRole;
     adminRoleTemplate?: AdminRoleTemplate;
     permissions?: AdminPermission[];

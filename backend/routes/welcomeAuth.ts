@@ -152,7 +152,7 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
     const user: User = placeAtRegistration({
       ...(parsed.data.nationality ? { nationality: parsed.data.nationality } : {}),
       country: parsed.data.country ?? parsed.data.nationality,
-      birthDate, gender, deviceId, username, id: proof.id, email: proof.email, avatarUrl, role: 'USER', passwordHash: '',
+      birthDate, gender, deviceId, username, id: proof.id, email: proof.email, avatarUrl, role: 'USER', passwordHash: '', tokenEpoch: 0,
       googleSubject: proof.subject, createdAt: now, emailVerifiedAt: now, lastLoginAt: now,
       accountStatus: 'ACTIVE', followCount: 0,
     } as User, placementSignals({ nationality: originCountry, client, ip: ipSignal(h => req.get(h), req.socket.remoteAddress) }), client?.platform, now);

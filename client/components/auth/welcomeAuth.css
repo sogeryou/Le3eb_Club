@@ -125,6 +125,35 @@
 .wa-date-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 18px 0; text-align: center; }
 .wa-date-fields select { background: #372749; }
 .wa-error { margin: 12px 0 0; color: #ffb6cd; font-size: 14px; }
+.wa-success {
+  margin: 12px 0 0; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid #34d39955; background: #064e3b66; color: #a7f3d0; font-size: 14px;
+}
+.wa-tabs {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
+  margin-top: 16px; padding: 4px; border-radius: 14px;
+  border: 1px solid var(--wa-line); background: var(--wa-surface);
+}
+.wa-tab {
+  min-height: 44px; padding: 6px 10px; border-radius: 11px;
+  color: var(--wa-muted); font-size: 14px; font-weight: 700; text-align: center;
+  transition: background-color .15s ease, color .15s ease;
+}
+.wa-tab[aria-selected="true"] {
+  background: var(--wa-accent); color: var(--wa-ink); font-weight: 800;
+}
+.wa-password-wrap { position: relative; display: block; }
+.wa-panel .wa-password-wrap input { padding-left: 11px; padding-right: 48px; }
+.welcome-auth[dir=rtl] .wa-panel .wa-password-wrap input { padding-left: 48px; padding-right: 11px; }
+.welcome-auth[dir=rtl] .wa-panel .wa-password-wrap input:placeholder-shown { text-align: right; direction: rtl; }
+.wa-password-toggle {
+  position: absolute; inset-inline-end: 4px; inset-block-start: 50%; transform: translateY(-50%);
+  display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px;
+  color: var(--wa-muted); background: transparent;
+}
+.wa-password-toggle svg { width: 18px; height: 18px; }
+.wa-forgot-row { display: flex; justify-content: flex-end; margin-top: -6px; }
+.wa-hint { margin: 4px 0 0; color: var(--wa-muted); font-size: 12px; }
 .wa-gender-dialog, .wa-crop-dialog {
   margin: auto; width: min(calc(100% - 32px), 382px); padding: 20px;
   border: 1px solid var(--wa-line); border-radius: 22px;

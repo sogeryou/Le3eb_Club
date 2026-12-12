@@ -313,7 +313,7 @@ async function startServer() {
   };
   const createToken = () => `sess_${crypto.randomBytes(32).toString('hex')}`;
   const getUserById = (userId: string) => users.find(user => user.id === userId);
-  const toPublicUser = (user: { id: string; username: string; avatarUrl?: string; email: string; role: UserRole; adminRoleTemplate?: AdminRoleTemplate; permissions?: AdminPermission[] } | undefined) =>
+  const toPublicUser = (user: { id: string; username: string; avatarUrl?: string; email: string; role: UserRole; passwordHash?: string; adminRoleTemplate?: AdminRoleTemplate; permissions?: AdminPermission[] } | undefined) =>
     user
       ? {
           id: user.id,
@@ -322,7 +322,8 @@ async function startServer() {
           email: user.email,
           role: user.role,
           adminRoleTemplate: user.adminRoleTemplate,
-          permissions: user.permissions || []
+          permissions: user.permissions || [],
+          hasPassword: Boolean(user.passwordHash && user.passwordHash.trim()),
         }
       : null;
 
@@ -441,14 +442,23 @@ async function startServer() {
       legacyError: message
     });
   };
+  type AuthRequest = express.Request & { authUserId?: string; authUser?: (typeof users)[number] | null; authJti?: string };
   const authMiddleware: express.RequestHandler = async (req, res, next) => {
+    const authReq = req as AuthRequest;
     const raw = req.headers.authorization || '';
     const token = raw.startsWith('Bearer ') ? raw.slice(7) : '';
     if (token.includes('.')) {
       const payload = await verifyAccessToken(token);
       if (payload) {
-        (req as any).authUserId = payload.sub;
-        (req as any).authUser = getUserById(payload.sub) || null;
+        const user = getUserById(payload.sub);
+        const userEpoch = user?.tokenEpoch ?? 0;
+        const tokenEpoch = payload.epoch ?? 0;
+        if (!user || tokenEpoch !== userEpoch) {
+          return sendError(res, 401, 'AUTH_UNAUTHORIZED', 'Unauthorized');
+        }
+        authReq.authUserId = payload.sub;
+        authReq.authUser = user;
+        authReq.authJti = payload.jti;
         return next();
       }
     }
@@ -456,8 +466,12 @@ async function startServer() {
     if (!session || session.expiresAt < Date.now()) {
       return sendError(res, 401, 'AUTH_UNAUTHORIZED', 'Unauthorized');
     }
-    (req as any).authUserId = session.userId;
-    (req as any).authUser = getUserById(session.userId) || null;
+    const user = getUserById(session.userId);
+    if (!user) {
+      return sendError(res, 401, 'AUTH_UNAUTHORIZED', 'Unauthorized');
+    }
+    authReq.authUserId = session.userId;
+    authReq.authUser = user;
     next();
   };
   const requireAdmin = (permission?: AdminPermission): express.RequestHandler => {

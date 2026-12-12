@@ -1,8 +1,18 @@
 import { RegionSignalsSchema } from "../../shared/regions.js";
 import { ipSignal, observeAtLogin, parseClientSignals, placeAtRegistration, placementSignals, registrationOriginCountry } from '../domain/regions.js';
 import type express from 'express';
-import { EmailCodeLoginBodySchema, EmailCodeSendBodySchema, LoginBodySchema, RegisterBodySchema } from '../../shared/schemas.js';
+import {
+  ChangePasswordBodySchema,
+  EmailCodeLoginBodySchema,
+  EmailCodeSendBodySchema,
+  LoginBodySchema,
+  PasswordResetBodySchema,
+  RegisterBodySchema,
+  SetPasswordBodySchema,
+} from '../../shared/schemas.js';
+import { isStrongPassword } from '../../shared/passwordPolicy.js';
 import { hashPassword as hashPasswordArgon, verifyPassword as verifyPasswordArgon } from '../auth/password.js';
+import { checkPasswordLockout, clearPasswordFailures, recordPasswordFailure } from '../auth/passwordLoginLimit.js';
 import { issueRefreshToken, revokeAccessToken, revokeRefreshToken, rotateRefreshToken, signAccessToken, verifyAccessToken } from '../auth/tokens.js';
 import {
   EMAIL_CODE_COOLDOWN_SEC,
@@ -14,11 +24,14 @@ import {
   localVerificationCodeStore,
   normalizeAuthEmail,
 } from '../auth/emailCode.js';
+import type { EmailCodePurpose } from '../auth/contracts.js';
 import { zValidate } from '../middleware/validate.js';
 import { normalizeUserPassword } from '../state/jsonState.js';
 import type { AppContext } from '../app/context.js';
 import { isDeviceBanned } from './ops.js';
 import { registerWelcomeAuth } from './welcomeAuth.js';
+
+type AuthReq = express.Request & { authUserId?: string; authJti?: string };
 
 export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
   app.use("/api/auth", (req, res, next) => {
@@ -30,10 +43,12 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
     ip: req.ip,
     userAgent: req.headers['user-agent'],
   });
+  const hasUserPassword = (user: (typeof ctx.users)[number]) => Boolean(user.passwordHash && user.passwordHash.trim());
 
   const issueSessionForUser = async (user: (typeof ctx.users)[number]) => {
-    const access = signAccessToken(user.id, user.role as 'USER' | 'PLAYER' | 'ADMIN');
-    const refresh = await issueRefreshToken(user.id);
+    const epoch = user.tokenEpoch ?? 0;
+    const access = signAccessToken(user.id, user.role as 'USER' | 'PLAYER' | 'ADMIN', epoch);
+    const refresh = await issueRefreshToken(user.id, epoch);
     const legacyToken = ctx.createToken();
     ctx.sessions[legacyToken] = { token: legacyToken, userId: user.id, expiresAt: Date.now() + 24 * 60 * 60 * 1000 };
     ctx.persistState();
@@ -43,6 +58,22 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
       legacyToken,
       user: ctx.toPublicUser(user),
     };
+  };
+
+  /**
+   * Invalidates all existing access tokens, refresh tokens, and legacy sessions
+   * for the user by incrementing tokenEpoch and clearing stored legacy sessions.
+   */
+  const revokeAllUserSessions = async (user: (typeof ctx.users)[number], currentAccessJti?: string) => {
+    user.tokenEpoch = (user.tokenEpoch ?? 0) + 1;
+    for (const [sessToken, sess] of Object.entries(ctx.sessions)) {
+      if (sess.userId === user.id) delete ctx.sessions[sessToken];
+    }
+    if (currentAccessJti) {
+      await revokeAccessToken(currentAccessJti);
+    }
+    await clearPasswordFailures('login', normalizeAuthEmail(user.email));
+    await clearPasswordFailures('change', user.id);
   };
 
   registerWelcomeAuth(app, ctx, issueSessionForUser);
@@ -67,6 +98,8 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
       username: body.username,
       email,
       passwordHash: await hashPasswordArgon(body.password),
+      passwordUpdatedAt: now,
+      tokenEpoch: 0,
       role: 'USER' as const,
       createdAt: now,
       gender: 'U' as const,
@@ -90,23 +123,47 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
   });
 
   app.post('/api/auth/login', zValidate(LoginBodySchema), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
     const body = (req as express.Request & { validatedBody: { email: string; password: string; deviceId?: string } }).validatedBody;
     const email = normalizeAuthEmail(body.email);
     if (isDeviceBanned(ctx.deviceBans, body.deviceId)) {
       return ctx.sendError(res, 403, 'DEVICE_BANNED', 'Device is banned');
+    }
+    const lockout = await checkPasswordLockout('login', email);
+    if (lockout.locked) {
+      res.set('Retry-After', String(lockout.retryAfterSec));
+      return ctx.sendError(res, 429, 'AUTH_LOGIN_RATE_LIMITED', 'Too many failed login attempts', {
+        retryAfterSec: lockout.retryAfterSec,
+      });
     }
     const user = ctx.users.find(u => normalizeAuthEmail(u.email) === email);
     if (user && !user.passwordHash && user.password) {
       normalizeUserPassword(user);
       ctx.persistState();
     }
-    if (!user || !user.passwordHash) {
-      return ctx.sendError(res, 401, 'AUTH_INVALID_CREDENTIALS', 'Invalid credentials');
+    const failLogin = async () => {
+      const outcome = await recordPasswordFailure('login', email);
+      if (outcome.locked) {
+        res.set('Retry-After', String(outcome.retryAfterSec));
+        return ctx.sendError(res, 429, 'AUTH_LOGIN_RATE_LIMITED', 'Too many failed login attempts', {
+          retryAfterSec: outcome.retryAfterSec,
+        });
+      }
+      return ctx.sendError(res, 401, 'AUTH_INVALID_CREDENTIALS', 'Invalid credentials', {
+        remainingAttempts: outcome.remainingAttempts,
+      });
+    };
+    if (!user || !hasUserPassword(user)) {
+      return failLogin();
     }
     const verified = await verifyPasswordArgon(body.password, user.passwordHash);
     if (!verified.valid) {
-      return ctx.sendError(res, 401, 'AUTH_INVALID_CREDENTIALS', 'Invalid credentials');
+      return failLogin();
     }
+    if (user.accountStatus === 'FROZEN') {
+      return ctx.sendError(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE', 'Account unavailable');
+    }
+    await clearPasswordFailures('login', email);
     if (verified.needsRehash) {
       user.passwordHash = await hashPasswordArgon(body.password);
     }
@@ -118,7 +175,8 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
   });
 
   app.post('/api/auth/email-code/send', zValidate(EmailCodeSendBodySchema), async (req, res) => {
-    const body = (req as express.Request & { validatedBody: { email: string; purpose: 'login' | 'register'; deviceId?: string; locale?: string } }).validatedBody;
+    res.set('Cache-Control', 'no-store');
+    const body = (req as express.Request & { validatedBody: { email: string; purpose: EmailCodePurpose; deviceId?: string; locale?: string } }).validatedBody;
     const email = normalizeAuthEmail(body.email);
     if (isDeviceBanned(ctx.deviceBans, body.deviceId)) {
       return ctx.sendError(res, 403, 'DEVICE_BANNED', 'Device is banned');
@@ -129,9 +187,22 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
       meta: getAuthMeta(req, body.deviceId),
     });
     if ('retryAfterSec' in limited) {
+      res.set('Retry-After', String(limited.retryAfterSec));
       return ctx.sendError(res, 429, 'AUTH_EMAIL_CODE_COOLDOWN', 'Please wait before requesting another code', {
         retryAfterSec: limited.retryAfterSec,
       });
+    }
+    if (body.purpose === 'reset_password') {
+      const target = ctx.users.find(u => normalizeAuthEmail(u.email) === email);
+      // Anti-enumeration: always return 200 with identical shape even if the email does not belong to an eligible account.
+      if (!target || target.accountStatus === 'FROZEN' || target.role === 'ADMIN') {
+        return res.json({
+          ok: true,
+          purpose: body.purpose,
+          expiresInSec: EMAIL_CODE_TTL_SEC,
+          cooldownSec: EMAIL_CODE_COOLDOWN_SEC,
+        });
+      }
     }
     const code = generateEmailCode();
     const record = await localVerificationCodeStore.create({
@@ -194,6 +265,7 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
         username,
         email,
         passwordHash: '',
+        tokenEpoch: 0,
         role: 'USER' as const,
         createdAt: now,
         gender: 'U' as const,
@@ -218,13 +290,142 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
     res.json(await issueSessionForUser(user));
   });
 
+  app.post('/api/auth/password/set', ctx.authMiddleware, zValidate(SetPasswordBodySchema), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const authReq = req as AuthReq & { validatedBody: { newPassword: string; confirmPassword?: string } };
+    const body = authReq.validatedBody;
+    const user = authReq.authUserId ? ctx.getUserById(authReq.authUserId) : undefined;
+    if (!user) {
+      return ctx.sendError(res, 404, 'AUTH_USER_NOT_FOUND', 'User not found');
+    }
+    if (user.accountStatus === 'FROZEN') {
+      return ctx.sendError(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE', 'Account unavailable');
+    }
+    if (!user.passwordHash && user.password) {
+      normalizeUserPassword(user);
+    }
+    if (hasUserPassword(user)) {
+      return ctx.sendError(res, 409, 'AUTH_PASSWORD_ALREADY_SET', 'Password is already set; change it instead');
+    }
+    if (body.confirmPassword !== undefined && body.newPassword !== body.confirmPassword) {
+      return ctx.sendError(res, 422, 'AUTH_PASSWORD_MISMATCH', 'Passwords do not match');
+    }
+    if (!isStrongPassword(body.newPassword)) {
+      return ctx.sendError(res, 422, 'AUTH_PASSWORD_WEAK', 'Password must be 8-128 characters and include at least one letter and one number');
+    }
+    const now = Date.now();
+    user.passwordHash = await hashPasswordArgon(body.newPassword);
+    delete user.password;
+    user.passwordUpdatedAt = now;
+    await revokeAllUserSessions(user, authReq.authJti);
+    ctx.appendAuditLog(user.id, 'AUTH_PASSWORD_SET', 'user', user.id, { tokenEpoch: user.tokenEpoch });
+    const session = await issueSessionForUser(user);
+    res.json({ ok: true, session });
+  });
+
+  app.post('/api/auth/password/change', ctx.authMiddleware, zValidate(ChangePasswordBodySchema), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const authReq = req as AuthReq & { validatedBody: { currentPassword: string; newPassword: string; confirmPassword?: string } };
+    const body = authReq.validatedBody;
+    const user = authReq.authUserId ? ctx.getUserById(authReq.authUserId) : undefined;
+    if (!user) {
+      return ctx.sendError(res, 404, 'AUTH_USER_NOT_FOUND', 'User not found');
+    }
+    if (user.accountStatus === 'FROZEN') {
+      return ctx.sendError(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE', 'Account unavailable');
+    }
+    if (!user.passwordHash && user.password) {
+      normalizeUserPassword(user);
+      ctx.persistState();
+    }
+    if (!hasUserPassword(user)) {
+      return ctx.sendError(res, 409, 'AUTH_PASSWORD_NOT_SET', 'No password is set for this account');
+    }
+    const lockout = await checkPasswordLockout('change', user.id);
+    if (lockout.locked) {
+      res.set('Retry-After', String(lockout.retryAfterSec));
+      return ctx.sendError(res, 429, 'AUTH_LOGIN_RATE_LIMITED', 'Too many failed password attempts', {
+        retryAfterSec: lockout.retryAfterSec,
+      });
+    }
+    if (body.confirmPassword !== undefined && body.newPassword !== body.confirmPassword) {
+      return ctx.sendError(res, 422, 'AUTH_PASSWORD_MISMATCH', 'Passwords do not match');
+    }
+    if (!isStrongPassword(body.newPassword)) {
+      return ctx.sendError(res, 422, 'AUTH_PASSWORD_WEAK', 'Password must be 8-128 characters and include at least one letter and one number');
+    }
+    const verified = await verifyPasswordArgon(body.currentPassword, user.passwordHash);
+    if (!verified.valid) {
+      const outcome = await recordPasswordFailure('change', user.id);
+      if (outcome.locked) {
+        res.set('Retry-After', String(outcome.retryAfterSec));
+        return ctx.sendError(res, 429, 'AUTH_LOGIN_RATE_LIMITED', 'Too many failed password attempts', {
+          retryAfterSec: outcome.retryAfterSec,
+        });
+      }
+      return ctx.sendError(res, 401, 'AUTH_CURRENT_PASSWORD_INVALID', 'Current password is incorrect', {
+        remainingAttempts: outcome.remainingAttempts,
+      });
+    }
+    if (body.newPassword === body.currentPassword) {
+      return ctx.sendError(res, 422, 'AUTH_PASSWORD_UNCHANGED', 'New password must be different from the current password');
+    }
+    const now = Date.now();
+    user.passwordHash = await hashPasswordArgon(body.newPassword);
+    delete user.password;
+    user.passwordUpdatedAt = now;
+    await revokeAllUserSessions(user, authReq.authJti);
+    ctx.appendAuditLog(user.id, 'AUTH_PASSWORD_CHANGED', 'user', user.id, { tokenEpoch: user.tokenEpoch });
+    const session = await issueSessionForUser(user);
+    res.json({ ok: true, session });
+  });
+
+  app.post('/api/auth/password/reset', zValidate(PasswordResetBodySchema), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const body = (req as express.Request & { validatedBody: { email: string; code: string; newPassword: string; confirmPassword?: string; deviceId?: string } }).validatedBody;
+    const email = normalizeAuthEmail(body.email);
+    if (isDeviceBanned(ctx.deviceBans, body.deviceId)) {
+      return ctx.sendError(res, 403, 'DEVICE_BANNED', 'Device is banned');
+    }
+    if (body.confirmPassword !== undefined && body.newPassword !== body.confirmPassword) {
+      return ctx.sendError(res, 422, 'AUTH_PASSWORD_MISMATCH', 'Passwords do not match');
+    }
+    if (!isStrongPassword(body.newPassword)) {
+      return ctx.sendError(res, 422, 'AUTH_PASSWORD_WEAK', 'Password must be 8-128 characters and include at least one letter and one number');
+    }
+    if (!localVerificationCodeStore.redeem(email, 'reset_password', body.code)) {
+      return ctx.sendError(res, 401, 'AUTH_EMAIL_CODE_INVALID', 'Invalid or expired verification code');
+    }
+    const user = ctx.users.find(u => normalizeAuthEmail(u.email) === email);
+    if (!user || user.accountStatus === 'FROZEN' || user.role === 'ADMIN') {
+      return ctx.sendError(res, 401, 'AUTH_EMAIL_CODE_INVALID', 'Invalid or expired verification code');
+    }
+    const now = Date.now();
+    user.passwordHash = await hashPasswordArgon(body.newPassword);
+    delete user.password;
+    user.passwordUpdatedAt = now;
+    user.emailVerifiedAt = user.emailVerifiedAt || now;
+    await revokeAllUserSessions(user);
+    ctx.appendAuditLog(user.id, 'AUTH_PASSWORD_RESET', 'user', user.id, { tokenEpoch: user.tokenEpoch });
+    ctx.persistState();
+    res.json({ ok: true });
+  });
+
   app.post('/api/auth/refresh', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
     const refreshToken = String(req.body?.refreshToken || '');
-    const rotated = await rotateRefreshToken(refreshToken);
+    const rotated = await rotateRefreshToken(refreshToken, userId => {
+      const candidate = ctx.getUserById(userId);
+      if (!candidate || candidate.accountStatus === 'FROZEN') return null;
+      return candidate.tokenEpoch ?? 0;
+    });
     if (!rotated) return ctx.sendError(res, 401, 'AUTH_REFRESH_INVALID', 'Invalid refresh token');
     const user = ctx.getUserById(rotated.userId);
-    if (!user) return ctx.sendError(res, 401, 'AUTH_USER_NOT_FOUND', 'User not found');
-    const access = signAccessToken(user.id, user.role as 'USER' | 'PLAYER' | 'ADMIN');
+    if (!user || user.accountStatus === 'FROZEN') {
+      await revokeRefreshToken(rotated.refreshToken);
+      return ctx.sendError(res, 401, 'AUTH_USER_NOT_FOUND', 'User not found');
+    }
+    const access = signAccessToken(user.id, user.role as 'USER' | 'PLAYER' | 'ADMIN', user.tokenEpoch ?? 0);
     res.json({ token: access.token, refreshToken: rotated.refreshToken });
   });
 
@@ -243,7 +444,8 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
   });
 
   app.get('/api/auth/session', ctx.authMiddleware, (req, res) => {
-    const user = ctx.users.find(u => u.id === (req as any).authUserId);
+    const authUserId = (req as AuthReq).authUserId;
+    const user = ctx.users.find(u => u.id === authUserId);
     if (!user) {
       return ctx.sendError(res, 404, 'AUTH_USER_NOT_FOUND', 'User not found');
     }

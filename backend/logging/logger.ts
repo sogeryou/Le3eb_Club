@@ -14,7 +14,7 @@ if (!isProduction) {
 export const logger = pino({
   level,
   base: { service: 'le3eb-club' },
-  redact: ['req.headers.authorization', '*.password', '*.passwordHash', '*.token', '*.refreshToken', '*.receipt'],
+  redact: ['req.headers.authorization', '*.password', '*.currentPassword', '*.newPassword', '*.confirmPassword', '*.passwordHash', '*.token', '*.refreshToken', '*.receipt'],
   ...(isProduction ? {} : {
     transport: {
       targets: [

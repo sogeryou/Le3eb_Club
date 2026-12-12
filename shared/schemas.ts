@@ -18,7 +18,7 @@ export const LoginBodySchema = z.object({
   regionSignals: RegionSignalsSchema.optional(),
 });
 
-export const EmailCodePurposeSchema = z.enum(['login', 'register']);
+export const EmailCodePurposeSchema = z.enum(['login', 'register', 'reset_password']);
 
 export const EmailCodeSendBodySchema = z.object({
   email: z.string().trim().email(),
@@ -34,6 +34,28 @@ export const EmailCodeLoginBodySchema = z.object({
   username: z.string().min(2).max(32).optional(),
   country: RegistrationCountrySchema.optional(),
   nationality: CountrySchema.optional(),
+  deviceId: z.string().max(128).optional(),
+  regionSignals: RegionSignalsSchema.optional(),
+});
+
+export const SetPasswordBodySchema = z.object({
+  newPassword: z.string().min(1).max(128),
+  confirmPassword: z.string().min(1).max(128).optional(),
+  regionSignals: RegionSignalsSchema.optional(),
+});
+
+export const ChangePasswordBodySchema = z.object({
+  currentPassword: z.string().min(1).max(128),
+  newPassword: z.string().min(1).max(128),
+  confirmPassword: z.string().min(1).max(128).optional(),
+  regionSignals: RegionSignalsSchema.optional(),
+});
+
+export const PasswordResetBodySchema = z.object({
+  email: z.string().trim().email().max(254),
+  code: z.string().regex(/^\d{6}$/),
+  newPassword: z.string().min(1).max(128),
+  confirmPassword: z.string().min(1).max(128).optional(),
   deviceId: z.string().max(128).optional(),
   regionSignals: RegionSignalsSchema.optional(),
 });

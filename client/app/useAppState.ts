@@ -291,6 +291,16 @@ export function useAppState() {
     finishAuthSession(session, false);
   };
 
+  const applySessionUpdate = useCallback((session: Awaited<ReturnType<typeof businessApi.login>>) => {
+    localStorage.setItem(BUSINESS_TOKEN_KEY, session.token);
+    sessionStorage.setItem(BUSINESS_UI_AUTH_KEY, '1');
+    setIsAuthenticated(true);
+    isAuthenticatedRef.current = true;
+    setAuthToken(session.token);
+    authTokenRef.current = session.token;
+    setAuthUser(session.user);
+  }, []);
+
   useEffect(() => {
     if (!authToken) return;
     let expiresAt: number;
@@ -894,7 +904,7 @@ export function useAppState() {
     pendingNavigationRef, authTokenRef,
     fetchWallet, fetchTransactions, fetchPackages, 
     openAuthModal, openAdminAuthModal, notify, requireAuthAction, handleLogout,
-    handleSendAuthEmailCode, handleAuthSubmit, handleRecharge, enterFromWelcome,
+    handleSendAuthEmailCode, handleAuthSubmit, handleRecharge, enterFromWelcome, applySessionUpdate,
     selectedCategory, setSelectedCategory, searchQuery, setSearchQuery, selectedGame, setSelectedGame,
     selectedServiceCategory, setSelectedServiceCategory, applicationDetails, setApplicationDetails,
     selectedEPal, setSelectedEPal, selectedPost, setSelectedPost, 
