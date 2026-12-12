@@ -1,6 +1,6 @@
 # 数据存储 · 技术文档
 
-> 状态：已上线代码（JSON v14 单写者、每日快照、S3/R2 上传）/ 开发中（快照卷外备份默认关闭；Postgres 仅离线镜像 + 就绪探针）· 最后核对：main a8062f7（2026-12-12）
+> 状态：已上线代码（JSON v14 单写者、每日快照、S3/R2 上传）/ 开发中（快照卷外备份默认关闭；Postgres 仅离线镜像 + 就绪探针）· 最后核对：PR #54（基于 main a93b77e，2026-12-12）
 
 ## 概览
 
@@ -49,6 +49,7 @@ flowchart LR
 5. `20261212113000_moderation_appeals_and_report_attachments` — ModerationAppeal、举报处置字段
 6. `20261212123000_password_auth_user_fields` — `passwordUpdatedAt`、`tokenEpoch`
 7. `20261212133000_apple_subject` — `User.appleSubject` 可空唯一列（PR #44，已在 main a8062f7）。
+8. `20261212160000_content_moderation_notifications` — PR #54：`SystemNotificationKind` 加 `CONTENT_REMOVED`、`APPEAL_APPROVED`、`APPEAL_REJECTED`；新枚举 `SystemNotificationTargetType`、`SystemNotificationReasonCode`；`SystemNotification.ticketId`、`ticketSubject` 改为可空，新增可空列 `targetType`、`targetId`、`postId`、`reasonCode`。只做加法，JSON 存储不升版本，旧工单通知不用迁移。时间戳排在账本卡 1（PR #53）的迁移之后。
 
 **对象键**：`uploads/<userId>/avatars|tickets|reports/<32hex>.<jpg|png|webp>`；备份键 `<STORAGE_BACKUP_PREFIX>/storage-YYYY-MM-DD/<sha256>.json`。本地回退目录：`<DATA_DIR>/avatars`、`ticket-attachments`、`report-attachments`、`community/<postId>`。
 

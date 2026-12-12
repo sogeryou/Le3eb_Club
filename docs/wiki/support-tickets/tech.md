@@ -1,6 +1,6 @@
 # 客服工单与站内通知 · 技术文档
 
-> 状态：用户端 + 后台接口已上线代码；后台页面未做 · 最后核对：main a8062f7（2026-12-12）
+> 状态：用户端 + 后台接口已上线代码；后台页面未做 · 最后核对：PR #54（基于 main a93b77e，2026-12-12）
 
 ## 概览
 
@@ -22,7 +22,7 @@ flowchart LR
 | --- | --- |
 | 视图 | `client/router/routes.ts`：`FEEDBACK`、`NOTIFICATIONS`（均需登录）；入口 `client/original/pages/MePage.tsx` 的「Feedback」 |
 | 反馈页外壳 | `client/original/pages/FeedbackPage.tsx` |
-| 提交 / 我的反馈 / 详情 / 追加回复 | `client/original/FeedbackView.tsx`（`handleSubmit`，标签 `SUBMIT` / `MY_TICKETS`，`initialTarget.ticketId` 直达详情） |
+| 提交 / 我的反馈 / 详情 / 追加回复 | `client/original/FeedbackView.tsx`（`handleSubmit`，标签 `SUBMIT` / `MY_TICKETS`，`initialTarget.ticketId` 直达详情；列表是 `divide-y` 平铺行，详情是聊天气泡，状态用 `STATUS_TEXT_STYLES` 文字色，已解决时底部 `role="status"` 一行加「重新提交」） |
 | 附件预览 | `client/original/TicketAttachmentImage.tsx` |
 | 发生日期选择 | `client/original/DatePickerModal.tsx`（`feedbackTime` 在 `client/original/presentationModel.tsx`） |
 | 三语文案、类型/状态/错误映射 | `client/original/ticketCopy.ts`（`formatTicketSubject`、`localizeTicketError`） |
@@ -54,8 +54,8 @@ flowchart LR
 ## 数据结构
 
 - 后端类型（`backend/routes/ops.ts`）：`SupportTicket`（`id tk_*, userId, subject, body, status, assignee?, createdAt, updatedAt, resolvedAt?, attachments?, responses[]`）、`SupportTicketResponse`（`id tr_*, authorId, authorRole USER|ADMIN, body, createdAt, attachments?`）、`StoredTicketAttachment`（`id ta_*, key, mime, name?`）、`StoredSystemNotification`（`id sn_*, recipientId, kind, ticketId, ticketSubject, preview? ≤140, timestamp, readAt?`）。
-- JSON state：`PersistedState.tickets`、`PersistedState.systemNotifications`（`backend/domain/types.ts`）。
-- shared：`shared/tickets.ts`（限额常量、`TICKET_CATEGORIES`、`TicketStatus`、`SupportTicketView`、`SystemNotificationKind = TICKET_REPLY | TICKET_RESOLVED`、`SystemNotification`）。
+- JSON state：`PersistedState.tickets`、`PersistedState.systemNotifications`（`backend/domain/types.ts`）。`StoredSystemNotification`（`backend/routes/ops.ts`）的 `ticketId`、`ticketSubject` 只有工单通知有；内容通知用可选的 `targetType`、`targetId`、`postId`、`reasonCode`。内容摘要不存进通知，`GET /api/notifications/system` 时从帖子实时读取前 80 字，只在内容仍属于收件人且未删除、未注销时返回。
+- shared：`shared/tickets.ts`（限额常量、`TICKET_CATEGORIES`、`TicketStatus`、`SupportTicketView`、`TicketNotificationKind = TICKET_REPLY | TICKET_RESOLVED`、`ContentNotificationKind = CONTENT_REMOVED | APPEAL_APPROVED | APPEAL_REJECTED`、`SystemNotificationKind` 为两者之和、`SystemNotification`（`ticketId?`、`ticketSubject?`、`preview?`、`content?: { targetType, targetId, postId, reasonCode?, excerpt? }`））。
 - `subject` 存的是类型代码（如 `RECHARGE`），前端 `formatTicketSubject` 翻译；旧数据若是自由文本则原样显示。发生日期由前端拼在 `body` 末尾，无独立字段。
 - Prisma：`SupportTicket`（`attachments Json?`、`updatedAt`、`responses Json`）、`SystemNotification`。迁移 `20261212103000_support_tickets_and_notifications`（新增 `SystemNotificationKind` 枚举、`SystemNotification` 表、`SupportTicket.attachments/updatedAt`、审计目标类型 `ticket`）。
 - 附件 key 格式：`uploads/<userId>/tickets/<32位hex>.(jpg|png|webp)`；本地文件目录 `<DATA_DIR>/ticket-attachments/`。

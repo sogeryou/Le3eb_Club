@@ -1,6 +1,6 @@
 # 落区与多区隔离 · 技术文档
 
-> 状态：已上线代码（App 第一阶段上报 platform / systemLanguage / timezone 已合入 main；第 2 阶段原生信号采集开发中） · 最后核对：main a8062f7（2026-12-12）
+> 状态：已上线代码（App 第一阶段上报 platform / systemLanguage / timezone 已合入 main；第 2 阶段原生信号采集开发中） · 最后核对：PR #54（基于 main a93b77e，2026-12-12）
 
 ## 概览
 
@@ -20,8 +20,9 @@ flowchart LR
 
 | 文件 | 作用 |
 | --- | --- |
-| `client/components/RegionChangePanel.tsx` | 三语文案 `regionCopy`、`RegionChangePanel`（用户申请卡片）、`RegionAssets`、`walletDisplayState`、`formatPurchasedDebtNotice`、`regionCall` |
-| `client/original/pages/SettingsPage.tsx` | 设置页顶部渲染 `RegionChangePanel`（视图 `SETTINGS`） |
+| `client/components/RegionChangePanel.tsx` | 三语文案 `regionCopy`、`RegionChangePanel`（用户申请面板）；钱包用的 `walletSplit`、`debtLine` 文案也在 `regionCopy` 里、`RegionAssets`、`walletDisplayState`、`formatPurchasedDebtNotice`、`regionCall` |
+| `client/original/pages/SettingsPage.tsx` | 设置页账户组里的「社区地区」行，进入视图 `SETTINGS_REGION` |
+| `client/original/pages/RegionSettingsPage.tsx` | 视图 `SETTINGS_REGION`：`SettingsSubPage` + `RegionChangePanel`（面板本身不再带边框和标题） |
 | `client/original/pages/MePage.tsx`、`client/original/WalletView.tsx` | 钱包分桶 / 欠款展示，`REGION_CLEAR` 流水标签 |
 | `client/services/businessApi.ts` | 所有 `/api/auth/*` 请求自动附带 `regionSignals`（`platform: web`、`navigator.language`、时区） |
 | `admin/RegionManager.tsx` | 后台改区审核 + 落区 / 关闭异常（`/admin` 每页顶部，需 `REGION_REVIEW`） |

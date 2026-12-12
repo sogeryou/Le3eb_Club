@@ -1,6 +1,6 @@
 # 内容审核、下架、申诉与举报 · 技术文档
 
-> 状态：用户端与后台接口已上线代码；后台 UI 只覆盖举报处理 · 最后核对：main a8062f7（2026-12-12）
+> 状态：用户端与后台接口已上线代码；后台 UI 只覆盖举报处理 · 最后核对：PR #54（基于 main a93b77e，2026-12-12）
 
 ## 概览
 
@@ -25,7 +25,8 @@ stateDiagram-v2
 | --- | --- |
 | 帖子/评论举报弹窗（原因、说明、证据图） | `client/original/CommunityPostMenu.tsx` |
 | 账号/陪玩举报弹窗 | `client/original/ReportModal.tsx`（入口 `client/original/pages/CompanionProfilePage.tsx`，提交逻辑 `client/original/useOriginalBridge.ts` 的 `handleReportSubmit`） |
-| 下架提示、申诉弹窗、申诉状态 | `client/original/ModerationNotice.tsx`（`ModerationBanner`），在 `client/original/pages/CommunityPage.tsx`、`PostDetailPage.tsx`、`CommunityComments.tsx` 中使用 |
+| 下架提示、申诉弹窗、申诉状态 | `client/original/ModerationNotice.tsx`（`ModerationBanner`；`TAKEN_DOWN` 渲染成几行字，`RESTORED` 不渲染），在 `PostDetailPage.tsx`、`CommunityComments.tsx` 中使用；`CommunityPage.tsx` 不再渲染 |
+| 下架 / 申诉结果通知 | 后端 `backend/domain/contentNotifications.ts:pushContentNotification`；前端 `client/original/pages/NotificationsPage.tsx`（SYSTEM 标签，点开 `communityApi.detail` 后进入 `POST_DETAIL`），标题在 `client/original/ticketCopy.ts:systemNotificationTitles` |
 | 申诉提交 + 刷新详情 | `client/app/useAppState.ts`（`submitModerationAppeal`） |
 | 我的举报 | `client/original/CommunityNotifications.tsx`（`openReports`） |
 | 三语文案（6 类下架原因、申诉状态、举报原因、证据提示） | `client/original/moderationCopy.ts` |
@@ -78,6 +79,7 @@ stateDiagram-v2
 | 下架后禁止互动 | `community.ts` 点赞/评论/举报处理器中的 `isContentTakenDown` → `CONTENT_TAKEN_DOWN` |
 | 举报去重 | 社区：`community.ts` 的 `report`（同人同目标任意状态）；账号：`finance.ts`（同人同 USER 且 PENDING） |
 | 证据图校验 / 读取 | `moderation.ts` 的 `verifyReportAttachmentInputs`、`serveReportAttachment`（CSP `default-src 'none'`、`nosniff`）；`backend/storage/reportAttachment.ts` |
+| 给作者发系统通知 | `adminOperations.ts` 的 `notifyAuthor`：举报处理 TAKEDOWN / 直接下架 → `CONTENT_REMOVED`；申诉通过、直接恢复且通过了待审申诉、带已通过申诉的 RESTORE → `APPEAL_APPROVED`；申诉驳回 → `APPEAL_REJECTED`；作者已注销时不发；出错时连同通知一起回滚 |
 | 审计与回滚 | `adminOperations.ts`：`CONTENT_TAKEDOWN`、`CONTENT_RESTORE`、`REPORT_RESOLVE`、`APPEAL_APPROVE_RESTORE`、`APPEAL_REJECT`；`community.ts`：`APPEAL_SUBMIT`；均 try/catch 回滚内存 |
 | 权限模板 | `backend/domain/types.ts`：`REVIEW_MODERATE` 属于 `SUPER_ADMIN`、`CONTENT_ADMIN` |
 | 后台按区筛选 | `backend/domain/regionScope.ts` 的 `adminRegionMatches` |
@@ -93,7 +95,9 @@ stateDiagram-v2
 
 - 单元：`tests/unit/moderation.spec.ts`（附件 key、文件名清洗、下架状态与注销兼容）
 - 集成：`tests/integration/moderation-appeals.spec.ts`、`tests/integration/s3-report-attachments.spec.ts`、`tests/integration/admin-operations.spec.ts`
-- e2e：`tests/e2e/moderation-appeals.spec.ts`
+- e2e：`tests/e2e/moderation-appeals.spec.ts`（作者从通知中心进入被下架帖子、申诉，驳回和通过的结果通知，三语）
+- 集成：`tests/integration/moderation-appeals.spec.ts` 也断言三种通知各发一条、摘要实时读取、已注销账号不收通知
+- 界面简化截图：`docs/testing/ui-simplify/`（第 13、14 条）
 - 验收截图：`docs/testing/moderation/screenshots/`（三语：report-with-image、author-takedown-appeal、other-user-hidden、author-rejected、restored-visible）
 
 ## 相关 PR 与设计文档
@@ -106,7 +110,7 @@ stateDiagram-v2
 ## 已知限制 / 待确认
 
 - 后台 UI 只实现举报「已处理 / 驳回」，`adminApi.resolveModerationReport` 不传 `action`；下架、恢复、申诉审核无 UI，只能调接口。
-- 下架、恢复、申诉结果没有推送或系统通知（`SystemNotificationKind` 只有工单两种）。
+- 下架、申诉结果已进系统通知（站内），没有手机推送。
 - 帖子下架后作者本人在详情里也看不到评论（`describe` 中 `postTakenDown` 时 `comments = []`）—— 待确认是否预期。
 - `/api/moderation/reports` 对 `ORDER` / `COMPANION` 目标不校验存在性和可见性，也不去重；`reason` 长度只对 `USER` 校验 —— 待确认。
 - 账号举报 id 用 `Math.random`（`rep_*`），社区举报用 `randomUUID`，两套生成方式不一致。

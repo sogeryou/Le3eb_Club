@@ -1,6 +1,6 @@
 # 账号与登录 · 技术文档
 
-> 状态：已上线代码（邮箱验证码 / 密码 / Google / JWT 会话）；Apple 登录与 App 浏览器 OAuth 第一阶段已合入（PR #44，main a8062f7），网页端无 Apple 入口 · 最后核对：main a8062f7（2026-12-12）
+> 状态：已上线代码（邮箱验证码 / 密码 / Google / JWT 会话）；Apple 登录与 App 浏览器 OAuth 第一阶段已合入（PR #44，main a8062f7），网页端无 Apple 入口 · 最后核对：PR #54（基于 main a93b77e，2026-12-12）
 
 ## 概览
 
@@ -30,14 +30,14 @@ flowchart LR
 | 文件 | 作用 |
 | --- | --- |
 | `client/app/AppRoot.tsx` | `if (!authUser) return <WelcomeAuth />` 登录门禁 |
-| `client/components/auth/WelcomeAuth.tsx` | 欢迎 / 邮箱 / 验证码 / 资料 / 重置 各屏（`Screen` 状态机），错误码到文案映射 `errorCopy`（a8062f7 起 `AUTH_GOOGLE_ALREADY_LINKED` 映射为 `accountUnavailable`）；无 Apple 按钮 |
+| `client/components/auth/WelcomeAuth.tsx` | 欢迎 / 邮箱 / 验证码 / 资料 / 重置 各屏（`Screen` 状态机），语言下拉只在 `screen === 'welcome'` 时渲染；密码输入框 `maxLength=PASSWORD_LEGACY_MAX_LENGTH`；错误码到文案映射 `errorCopy`（a8062f7 起 `AUTH_GOOGLE_ALREADY_LINKED` 映射为 `accountUnavailable`）；无 Apple 按钮 |
 | `client/components/auth/welcomeCopy.ts` | 欢迎页 en / tr / ar 文案 |
 | `client/components/auth/GoogleEntry.tsx` | 按界面语言加载 Google Identity Services 脚本并渲染按钮 |
 | `client/components/auth/AvatarCropDialog.tsx`、`avatarCrop.ts` | 注册头像裁剪 |
 | `client/components/auth/BirthDatePicker.tsx` | 生日选择（UTC） |
 | `client/components/auth/passwordCopy.ts` | 设置 / 修改密码页三语文案、`formatRetryWait` |
 | `client/components/auth/AuthModal.tsx` | 仅后台 `/admin` 使用的密码登录弹窗（`client/app/AdminRoute.tsx`） |
-| `client/original/pages/ChangePasswordPage.tsx` | 视图 `SETTINGS_CHANGE_PASSWORD`；按 `authUser.hasPassword` 切换设置 / 修改 |
+| `client/original/pages/ChangePasswordPage.tsx` | 视图 `SETTINGS_CHANGE_PASSWORD`；按 `authUser.hasPassword` 切换设置 / 修改；没有说明框，错误和成功提示是一行字 |
 | `client/original/pages/SettingsPage.tsx` | 设置页入口、退出登录 |
 | `client/original/pages/LinkedAccountsPage.tsx` | 视图 `SETTINGS_LINKED_ACCOUNTS`，第三方绑定行为演示，未接后端 |
 | `client/app/useAppState.ts` | `restoreSession`、`finishAuthSession`、`enterFromWelcome`、`applySessionUpdate`、`handleLogout` |
@@ -80,7 +80,7 @@ flowchart LR
 - **业务数据仍存 JSON state**：用户类型在 `backend/domain/types.ts`，auth 相关字段 `email`、`passwordHash`（argon2id；旧 scrypt `salt:digest` 兼容并在登录时重哈希）、`password`（旧明文字段，`backend/state/jsonState.ts:normalizeUserPassword` 迁移后删除）、`passwordUpdatedAt`、`tokenEpoch`、`authVersion`、`googleSubject`、`appleSubject`（a8062f7 新增，可选，不升 schemaVersion）、`emailVerifiedAt`、`deviceId`、`lastLoginAt`、`country`、`nationality`、`birthDate`、`gender`、`region` / `regionDecision`；legacy 会话在 state `sessions` 字典。
 - **Redis / 缓存键**（`backend/cache/redis.ts:getCache`）：`rt:<refreshToken>`、`revoked:<jti>`、`auth:pwfail:{login|change}:<id>`、`welcome:proof:<ticket>`（及 `:avatar`）、`welcome:google:<nonce>`、`welcome:apple:<nonce>`、`welcome:browser:<state>`（及 `:callback`）。
 - **验证码**：进程内存 `InMemoryVerificationCodeStore`（键 `purpose:email`，存 salted SHA-256）。
-- **shared**：`shared/contracts.ts`（`AuthUser`、`AuthSession`、`WelcomeResult` 含 `confirm-apple`、`DeletionLogin`、`DeletionRequestLogin`、`LoginResult`、`RegistrationProfile`，网页与 App 共用）、`shared/browserAuth.ts`（`MOBILE_AUTH_REDIRECT`、`browserAuthExchange`）、`shared/passwordPolicy.ts`（`isStrongPassword`、`PASSWORD_MIN_LENGTH=8`、`PASSWORD_MAX_LENGTH=128`）、`shared/registration.ts`（`isAdultBirthDate`、`isValidNickname`、`REGISTRATION_AVATAR_LIMIT`、`DEFAULT_REGISTRATION_AVATAR`）、`shared/schemas.ts`（各 Body schema）、`shared/regions.ts`（`countryCodes`、`RegistrationCountrySchema` 允许 `ZZ`、`RegionSignalsSchema`）。
+- **shared**：`shared/contracts.ts`（`AuthUser`、`AuthSession`、`WelcomeResult` 含 `confirm-apple`、`DeletionLogin`、`DeletionRequestLogin`、`LoginResult`、`RegistrationProfile`，网页与 App 共用）、`shared/browserAuth.ts`（`MOBILE_AUTH_REDIRECT`、`browserAuthExchange`）、`shared/passwordPolicy.ts`（`isStrongPassword` 校验 8–20 位且含字母和数字；`PASSWORD_MIN_LENGTH=8`、`PASSWORD_MAX_LENGTH=20`；`PASSWORD_LEGACY_MAX_LENGTH=128` 是输入框和请求体能接受的最长密码，用于旧的长密码登录和填写当前密码）、`shared/registration.ts`（`isAdultBirthDate`、`isValidNickname`、`REGISTRATION_AVATAR_LIMIT`、`DEFAULT_REGISTRATION_AVATAR`）、`shared/schemas.ts`（各 Body schema）、`shared/regions.ts`（`countryCodes`、`RegistrationCountrySchema` 允许 `ZZ`、`RegionSignalsSchema`）。
 - **Prisma**（为迁移 Postgres 准备，业务尚未切换）：`prisma/schema.prisma` 的 `model User`（上述字段，`email`、`googleSubject`、`appleSubject` 唯一）、`model Session`；迁移目录 `prisma/migrations/20261212123000_password_auth_user_fields`、`20261212053000_regions_and_account_deletion`、`20261212133000_apple_subject`（已在 main）。
 
 ## 关键流程与规则在代码里的位置
@@ -130,6 +130,8 @@ flowchart LR
 - 集成：`tests/integration/password-auth.spec.ts`、`tests/integration/welcome-auth.spec.ts`、`tests/integration/confirm-google.spec.ts`、`tests/integration/admin-authorization.spec.ts`、`tests/integration/apple-auth.spec.ts`、`tests/integration/google-browser-auth.spec.ts`
 - e2e：`tests/e2e/welcome-auth.spec.ts`、`tests/e2e/password-auth.spec.ts`
 - 截图证据：`docs/testing/password/screenshots/`（登录 / 重置 / 设置 / 修改密码三语）
+- 密码长度兼容：`tests/integration/password-auth.spec.ts`「keeps existing passwords longer than 20 characters working…」（旧长密码能登录；改成 21 位返回 422 `AUTH_PASSWORD_WEAK`，20 位通过）
+- 界面简化截图：`docs/testing/ui-simplify/`（第 01–03 条，三语改前/改后）
 
 ## 相关 PR 与设计文档
 
