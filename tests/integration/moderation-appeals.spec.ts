@@ -254,18 +254,26 @@ describe.sequential('content moderation takedown, appeals, and private report at
       content: 'Should fail',
     })).status).toBe(404);
 
-    // Author SEES taken-down posts with enumerated reasonCode, supportNote, AND muted original content/thumbnails, while interactions remain blocked
-    const authorFeed = await (await api('/api/community/posts', authorToken)).json() as Array<{
-      id: string;
-      content: string;
-      images: string[];
-      moderation?: { status: string; reasonCode?: string; supportNote?: string; appeal?: { status: string } };
+    // The author's feed no longer shows taken-down posts; the author is told through a System notification
+    // and still opens the post in detail with the reason, support note and muted original content.
+    const authorFeed = await (await api('/api/community/posts', authorToken)).json() as Array<{ id: string }>;
+    expect(authorFeed.some(p => p.id === postToRestore.id)).toBe(false);
+    expect(authorFeed.some(p => p.id === postToReject.id)).toBe(false);
+    const removedNotices = await (await api('/api/notifications/system', authorToken)).json() as Array<{
+      kind: string; read: boolean; content?: { targetType: string; targetId: string; postId: string; reasonCode?: string; excerpt?: string };
     }>;
-    const authorPost1 = authorFeed.find(p => p.id === postToRestore.id);
-    expect(authorPost1).toBeTruthy();
-    expect(authorPost1?.content).toBe('Post slated for takedown and restore');
-    expect(authorPost1?.images).toEqual([`/api/community/posts/${postToRestore.id}/images/0`]);
-    expect(authorPost1?.moderation).toMatchObject({
+    expect(removedNotices.find(n => n.kind === 'CONTENT_REMOVED' && n.content?.targetId === postToRestore.id)).toMatchObject({
+      read: false,
+      content: { targetType: 'COMMUNITY_POST', postId: postToRestore.id, reasonCode: 'NSFW', excerpt: 'Post slated for takedown and restore' },
+    });
+    expect(removedNotices.find(n => n.kind === 'CONTENT_REMOVED' && n.content?.targetId === postToReject.id)?.content?.reasonCode).toBe('SPAM');
+    expect(await (await api('/api/notifications/system', reporterToken)).json()).not.toContainEqual(expect.objectContaining({ kind: 'CONTENT_REMOVED' }));
+    const authorPost1 = await (await api(`/api/community/posts/${postToRestore.id}`, authorToken)).json() as {
+      content: string; images: string[]; moderation?: { status: string; reasonCode?: string; supportNote?: string };
+    };
+    expect(authorPost1.content).toBe('Post slated for takedown and restore');
+    expect(authorPost1.images).toEqual([`/api/community/posts/${postToRestore.id}/images/0`]);
+    expect(authorPost1.moderation).toMatchObject({
       status: 'TAKEN_DOWN',
       reasonCode: 'NSFW',
       supportNote: 'Pending verification of match clip.',
@@ -333,6 +341,8 @@ describe.sequential('content moderation takedown, appeals, and private report at
       targetId: postToReject.id,
       reason: 'Trying again',
     })).status).toBe(409);
+    const afterReject = await (await api('/api/notifications/system', authorToken)).json() as Array<{ kind: string; content?: { targetId: string } }>;
+    expect(afterReject.filter(n => n.kind === 'APPEAL_REJECTED' && n.content?.targetId === postToReject.id)).toHaveLength(1);
 
     // Approve & restore appeal 1 -> visible again to other user (including image!) and author sees RESTORED status
     const approveRes = await api(`/api/admin/moderation/appeals/${appeal1.id}/decision`, superAdminToken, 'POST', {
@@ -359,6 +369,12 @@ describe.sequential('content moderation takedown, appeals, and private report at
         reviewNote: 'Verified tournament screenshot.',
       },
     });
+
+    // The restored post is back in everyone's feed and the author gets exactly one approval notification
+    const restoredFeed = await (await api('/api/community/posts', authorToken)).json() as Array<{ id: string }>;
+    expect(restoredFeed.some(p => p.id === postToRestore.id)).toBe(true);
+    const afterApprove = await (await api('/api/notifications/system', authorToken)).json() as Array<{ kind: string; content?: { targetId: string } }>;
+    expect(afterApprove.filter(n => n.kind === 'APPEAL_APPROVED' && n.content?.targetId === postToRestore.id)).toHaveLength(1);
 
     // Verify audit logs were written for every moderation and appeal action
     expect(fx.audit('REPORT_RESOLVE', report.id)).toBeTruthy();
@@ -428,6 +444,13 @@ describe.sequential('content moderation takedown, appeals, and private report at
     });
     expect(restoreRes.status).toBe(200);
     expect((await restoreRes.json()).resolvedAppealId).toBe(commentAppeal.id);
+    const commentNotices = await (await api('/api/notifications/system', authorToken)).json() as Array<{
+      kind: string; content?: { targetType: string; targetId: string; postId: string; excerpt?: string };
+    }>;
+    expect(commentNotices.find(n => n.kind === 'CONTENT_REMOVED' && n.content?.targetId === commentId)?.content).toMatchObject({
+      targetType: 'COMMUNITY_COMMENT', postId: post.id, excerpt: 'Author comment to moderate',
+    });
+    expect(commentNotices.filter(n => n.kind === 'APPEAL_APPROVED' && n.content?.targetId === commentId)).toHaveLength(1);
 
     const restoredOther = await (await api(`/api/community/posts/${post.id}`, reporterToken)).json();
     const restoredComment = restoredOther.commentsList.find((c: { id: string }) => c.id === commentId);
@@ -475,13 +498,14 @@ describe.sequential('content moderation takedown, appeals, and private report at
     expect(restored.status).toBe(200);
     expect((await restored.json()).accountDeleted).toBe(true);
 
-    const otherView = await (await api(`/api/community/posts/${post.id}`, reporterToken)).json();
-    expect(otherView.accountDeleted).toBe(true);
-    expect(otherView.content).toBe('');
-    expect(otherView.images).toEqual([]);
-    expect(otherView.userName).toBe('');
-    expect(otherView.moderation).toBeUndefined();
+    // Content of deleted accounts is not shown at all, so the restored post stays hidden and leaks nothing
+    expect((await api(`/api/community/posts/${post.id}`, reporterToken)).status).toBe(404);
+    const otherFeed = await (await api('/api/community/posts', reporterToken)).json() as Array<{ id: string }>;
+    expect(otherFeed.some(p => p.id === post.id)).toBe(false);
     expect((await api(post.images[0], reporterToken)).status).toBe(404);
+    // Deleted accounts are not notified
+    const notices = await (await api('/api/notifications/system', authorToken)).json() as Array<{ content?: { targetId: string } }>;
+    expect(notices.some(n => n.content?.targetId === post.id)).toBe(false);
   });
 
   it('blocks appeal APPROVE_RESTORE when the author account was deleted after submitting the appeal', async () => {

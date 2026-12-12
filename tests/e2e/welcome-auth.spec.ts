@@ -34,7 +34,11 @@ test('welcomes signed-out users, sends returning users to Discover, and complete
   };
   try {
     await open();
+    // Language is switched on the welcome screen only, not on login, reset-password or profile screens.
+    const languagePicker = page.getByRole('combobox', { name: 'Language', exact: true });
+    await expect(languagePicker).toBeVisible();
     await page.getByRole('button', { name: 'Log in', exact: true }).click();
+    await expect(languagePicker).toHaveCount(0);
     await verifyAddress(LOCAL_SEED_ACCOUNTS.find(account => account.email.startsWith('buyer1@'))!.email);
     await expect(page.getByRole('heading', { name: 'Trending Realms' })).toBeVisible();
     await page.reload();
@@ -45,6 +49,7 @@ test('welcomes signed-out users, sends returning users to Discover, and complete
     await page.getByRole('button', { name: 'Create an account', exact: true }).click();
     await verifyAddress('browser-welcome@local.le3eb.invalid');
     await expect(page.getByRole('heading', { name: 'Complete your profile' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Language', exact: true })).toHaveCount(0);
     const finish = page.getByRole('button', { name: 'Finish registration' });
     await expect(finish).toBeDisabled();
     const nickname = page.getByRole('textbox', { name: 'Nickname' });

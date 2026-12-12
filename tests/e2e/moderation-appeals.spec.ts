@@ -3,6 +3,8 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { BUSINESS_TOKEN_KEY } from '../../client/router/routes';
+import { sourceCopy } from '../../client/i18n/sourceCopy';
+import { ticketCopy } from '../../client/original/ticketCopy';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
 import { isolatedApp } from '../helpers/isolatedApp';
 
@@ -23,7 +25,7 @@ const localeLabels: Record<Locale, {
   sendAppeal: string;
   appealPending: string;
   appealRejected: string;
-  appealApproved: string;
+  messagesTab: string;
   dir: 'ltr' | 'rtl';
   browserLocale: string;
 }> = {
@@ -42,7 +44,7 @@ const localeLabels: Record<Locale, {
     sendAppeal: 'Send appeal',
     appealPending: 'Appeal under review',
     appealRejected: 'Appeal rejected',
-    appealApproved: 'Appeal approved · Restored',
+    messagesTab: 'Messages',
     dir: 'ltr',
     browserLocale: 'en-US',
   },
@@ -61,7 +63,7 @@ const localeLabels: Record<Locale, {
     sendAppeal: 'إرسال الاستئناف',
     appealPending: 'الاستئناف قيد المراجعة',
     appealRejected: 'تم رفض الاستئناف',
-    appealApproved: 'تم قبول الاستئناف · تمت الاستعادة',
+    messagesTab: 'الرسائل',
     dir: 'rtl',
     browserLocale: 'ar-SA',
   },
@@ -80,7 +82,7 @@ const localeLabels: Record<Locale, {
     sendAppeal: 'İtirazı gönder',
     appealPending: 'İtiraz inceleniyor',
     appealRejected: 'İtiraz reddedildi',
-    appealApproved: 'İtiraz onaylandı · Geri yüklendi',
+    messagesTab: 'Mesajlar',
     dir: 'ltr',
     browserLocale: 'tr-TR',
   },
@@ -111,6 +113,20 @@ async function openAs(
   await page.getByRole('button', { name: localeLabels[locale].communityTab, exact: true }).first().click();
   return { context, page };
 }
+
+
+/** Opens the System tab of the notification center, where removals and appeal results arrive. */
+async function openSystemNotifications(browser: Browser, origin: string, token: string, locale: Locale) {
+  const opened = await openAs(browser, origin, token, locale);
+  const { page } = opened;
+  await page.getByRole('button', { name: localeLabels[locale].messagesTab, exact: true }).first().click();
+  await page.getByRole('button', { name: sourceCopy(locale, 'Notifications') }).first().click();
+  await page.getByRole('button', { name: locale === 'ar' ? 'النظام' : sourceCopy(locale, 'System'), exact: true }).first().click();
+  return opened;
+}
+
+const notificationRow = (page: Page, kindTitle: string, excerpt: string) =>
+  page.getByRole('button').filter({ hasText: kindTitle }).filter({ hasText: excerpt });
 
 test('full moderation lifecycle: report with image -> takedown -> hidden from others -> author appeal -> reject & restore in en/ar/tr', async ({ browser }, info) => {
   test.setTimeout(180_000);
@@ -240,11 +256,41 @@ test('full moderation lifecycle: report with image -> takedown -> hidden from ot
       }
     }
 
-    // 4. Author sees taken-down notice and submits appeal for Post A (leaving Post B showing the Submit Appeal button).
-    {
-      const { context, page } = await openAs(browser, app.origin, authorToken, 'en');
+    // 4. The removed posts are not in the author's feed; the author gets a System notification for each
+    // (which content, why) and opening it shows the post with the appeal entry. Checked in en/ar/tr.
+    const openRemovedPost = async (locale: Locale, content: string) => {
+      const opened = await openSystemNotifications(browser, app.origin, authorToken, locale);
+      const titles = ticketCopy[locale].systemNotificationTitles;
+      const row = notificationRow(opened.page, titles.CONTENT_REMOVED, content);
+      await expect(row).toHaveCount(1);
+      await row.click();
+      await expect(opened.page.getByTestId(/^moderation-takedown-/).first()).toBeVisible();
+      return opened;
+    };
+    for (const locale of ['en', 'ar', 'tr'] as const) {
+      const feed = await openAs(browser, app.origin, authorToken, locale);
       try {
-        await expect(page.getByTestId(`moderation-takedown-${postToRestore.id}`)).toBeVisible();
+        await expect(feed.page.getByText(baselinePost.content)).toBeVisible();
+        await expect(feed.page.getByText(postToRestore.content)).toHaveCount(0);
+        await expect(feed.page.getByText(postToReject.content)).toHaveCount(0);
+        await expect(feed.page.getByTestId(/^moderation-takedown-/)).toHaveCount(0);
+      } finally {
+        await feed.context.close();
+      }
+      const { context, page } = await openSystemNotifications(browser, app.origin, authorToken, locale);
+      try {
+        const titles = ticketCopy[locale].systemNotificationTitles;
+        await expect(notificationRow(page, titles.CONTENT_REMOVED, postToRestore.content)).toContainText(localeLabels[locale].reasonNsfw);
+        await expect(notificationRow(page, titles.CONTENT_REMOVED, postToReject.content)).toContainText(localeLabels[locale].reasonSpam);
+        await shot(page, `author-removal-notifications-${locale}`);
+      } finally {
+        await context.close();
+      }
+    }
+
+    {
+      const { context, page } = await openRemovedPost('en', postToRestore.content);
+      try {
         await expect(page.getByTestId(`moderation-takedown-${postToRestore.id}`)).toContainText(localeLabels.en.removedTitle);
         await page.getByTestId(`moderation-appeal-btn-${postToRestore.id}`).click();
         await page.locator('dialog[open] textarea').fill('This is a clean tournament gameplay highlight.');
@@ -255,29 +301,37 @@ test('full moderation lifecycle: report with image -> takedown -> hidden from ot
       }
     }
 
-    // Capture author takedown + trilingual reason enum + support note + muted original content/thumbnail + appeal entry in en/ar/tr
+    // Capture the removed post opened from the notification: reason, support note, muted original and appeal entry in en/ar/tr
     for (const locale of ['en', 'ar', 'tr'] as const) {
-      const { context, page } = await openAs(browser, app.origin, authorToken, locale);
-      try {
-        await expect(page.getByTestId(`moderation-reason-${postToReject.id}`)).toContainText(localeLabels[locale].reasonSpam);
-        await expect(page.getByTestId(`moderation-support-note-${postToReject.id}`)).toContainText(localeLabels[locale].supportNoteLabel);
-        await expect(page.getByTestId(`moderation-original-preview-${postToReject.id}`)).toContainText(localeLabels[locale].originalPostLabel);
-        await expect(page.getByTestId(`moderation-original-preview-${postToReject.id}`)).toContainText(postToReject.content);
-        await expect(page.getByTestId(`moderation-takedown-${postToReject.id}`)).toContainText(localeLabels[locale].submitAppeal);
-
-        await expect(page.getByTestId(`moderation-reason-${postToRestore.id}`)).toContainText(localeLabels[locale].reasonNsfw);
-        await expect(page.getByTestId(`moderation-original-preview-${postToRestore.id}`)).toContainText(postToRestore.content);
-        await expect(page.getByTestId(`moderation-original-preview-${postToRestore.id}`).locator('img')).toHaveCount(1);
-        await expect(page.getByTestId(`moderation-appeal-status-${postToRestore.id}`)).toContainText(localeLabels[locale].appealPending);
-        await shot(page, `author-takedown-appeal-${locale}`);
-      } finally {
-        await context.close();
+      {
+        const { context, page } = await openRemovedPost(locale, postToReject.content);
+        try {
+          await expect(page.getByTestId(`moderation-reason-${postToReject.id}`)).toContainText(localeLabels[locale].reasonSpam);
+          await expect(page.getByTestId(`moderation-support-note-${postToReject.id}`)).toContainText(localeLabels[locale].supportNoteLabel);
+          await expect(page.getByTestId(`moderation-original-preview-${postToReject.id}`)).toContainText(localeLabels[locale].originalPostLabel);
+          await expect(page.getByTestId(`moderation-original-preview-${postToReject.id}`)).toContainText(postToReject.content);
+          await expect(page.getByTestId(`moderation-takedown-${postToReject.id}`)).toContainText(localeLabels[locale].submitAppeal);
+          await shot(page, `author-takedown-appeal-${locale}`);
+        } finally {
+          await context.close();
+        }
+      }
+      {
+        const { context, page } = await openRemovedPost(locale, postToRestore.content);
+        try {
+          await expect(page.getByTestId(`moderation-reason-${postToRestore.id}`)).toContainText(localeLabels[locale].reasonNsfw);
+          await expect(page.getByTestId(`moderation-original-preview-${postToRestore.id}`)).toContainText(postToRestore.content);
+          await expect(page.getByTestId(`moderation-original-preview-${postToRestore.id}`).locator('img')).toHaveCount(1);
+          await expect(page.getByTestId(`moderation-appeal-status-${postToRestore.id}`)).toContainText(localeLabels[locale].appealPending);
+        } finally {
+          await context.close();
+        }
       }
     }
 
     // Author now submits appeal for Post B as well
     {
-      const { context, page } = await openAs(browser, app.origin, authorToken, 'en');
+      const { context, page } = await openRemovedPost('en', postToReject.content);
       try {
         await page.getByTestId(`moderation-appeal-btn-${postToReject.id}`).click();
         await page.locator('dialog[open] textarea').fill('Please review my stream post again.');
@@ -309,15 +363,18 @@ test('full moderation lifecycle: report with image -> takedown -> hidden from ot
     });
     expect(rejectRes.status).toBe(200);
 
-    // Author sees rejected status + support note label + muted original preview in en/ar/tr
+    // The rejection arrives in the notification center; opening it shows the rejected status and review note in en/ar/tr
     for (const locale of ['en', 'ar', 'tr'] as const) {
-      const { context, page } = await openAs(browser, app.origin, authorToken, locale);
+      const { context, page } = await openSystemNotifications(browser, app.origin, authorToken, locale);
       try {
+        const row = notificationRow(page, ticketCopy[locale].systemNotificationTitles.APPEAL_REJECTED, postToReject.content);
+        await expect(row).toHaveCount(1);
+        await shot(page, `author-rejected-notification-${locale}`);
+        await row.click();
         await expect(page.getByTestId(`moderation-appeal-status-${postToReject.id}`)).toContainText(localeLabels[locale].appealRejected);
         await expect(page.getByTestId(`moderation-appeal-note-${postToReject.id}`)).toContainText(localeLabels[locale].supportNoteLabel);
         await expect(page.getByTestId(`moderation-appeal-note-${postToReject.id}`)).toContainText('External promotional links remain disallowed.');
         await expect(page.getByTestId(`moderation-original-preview-${postToReject.id}`)).toContainText(postToReject.content);
-        await page.getByTestId(`moderation-takedown-${postToReject.id}`).scrollIntoViewIfNeeded();
         await shot(page, `author-rejected-${locale}`);
       } finally {
         await context.close();
@@ -335,7 +392,7 @@ test('full moderation lifecycle: report with image -> takedown -> hidden from ot
     });
     expect(approveRes.status).toBe(200);
 
-    // 6. Post A is visible again to other user (and Post B remains hidden), and author sees restored status in en/ar/tr.
+    // 6. Post A is visible again to other user (and Post B remains hidden), and the author sees it normally plus an approval notification in en/ar/tr.
     for (const locale of ['en', 'ar', 'tr'] as const) {
       const other = await openAs(browser, app.origin, reporterToken, locale);
       try {
@@ -347,13 +404,25 @@ test('full moderation lifecycle: report with image -> takedown -> hidden from ot
 
       const author = await openAs(browser, app.origin, authorToken, locale);
       try {
+        // The restored post shows normally, with no "appeal approved" badge.
         await expect(author.page.getByText(postToRestore.content)).toBeVisible();
-        const restoredBadge = author.page.getByTestId(`moderation-restored-${postToRestore.id}`);
-        await expect(restoredBadge).toContainText(localeLabels[locale].appealApproved);
+        await expect(author.page.getByTestId(`moderation-restored-${postToRestore.id}`)).toHaveCount(0);
+        await expect(author.page.getByTestId(/^moderation-takedown-/)).toHaveCount(0);
         await author.page.locator('article').filter({ hasText: postToRestore.content }).first().scrollIntoViewIfNeeded();
         await shot(author.page, `restored-visible-${locale}`);
       } finally {
         await author.context.close();
+      }
+
+      const notices = await openSystemNotifications(browser, app.origin, authorToken, locale);
+      try {
+        const row = notificationRow(notices.page, ticketCopy[locale].systemNotificationTitles.APPEAL_APPROVED, postToRestore.content);
+        await expect(row).toHaveCount(1);
+        await row.click();
+        await expect(notices.page.getByText(postToRestore.content).first()).toBeVisible();
+        await expect(notices.page.getByTestId(`moderation-takedown-${postToRestore.id}`)).toHaveCount(0);
+      } finally {
+        await notices.context.close();
       }
     }
   } finally {
