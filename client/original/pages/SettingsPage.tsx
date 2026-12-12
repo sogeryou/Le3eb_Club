@@ -1,42 +1,19 @@
-import { RegionChangePanel } from "../../components/RegionChangePanel";
-
-
-
-
-
-
-import { SourceLabel } from '../SourceLabel';
-
-
-
-
-
-
-
-
-
-
-
 import React, { useState } from 'react';
+import { ChevronRight, LogOut } from 'lucide-react';
+import { motion } from 'motion/react';
 import { AccountDeletion } from '../../components/AccountDeletion';
 import { accountDeletionCopy } from '../../components/accountDeletionCopy';
+import { PageHeader } from '../../components/PageHeader';
+import { useRegionCopy } from '../../components/RegionChangePanel';
 import { useApp } from '../../app/AppContext';
-import { ChevronRight, ArrowLeft, LogOut } from 'lucide-react';
-import { motion } from 'motion/react';
-
-
-
-
-
-
-
+import { SourceLabel } from '../SourceLabel';
 import { usePresentation } from '../presentationModel';
 
 export function SettingsPage() {
   const [deleting, setDeleting] = useState(false);
-  const { locale, authToken, authUser } = useApp();
+  const { locale, authUser } = useApp();
+  const regionLabels = useRegionCopy();
   const {
-    backLabel,
     handleLogout,
     cacheSize,
     navigateTo,
@@ -51,15 +28,9 @@ export function SettingsPage() {
               key="settings"
               className="min-h-screen pb-20 bg-[#0f071a] p-6 space-y-8"
             >
-              <div className="flex items-center justify-between relative">
-                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10 relative z-10">
-                  <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
-                </button>
-                <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2">{t('settings')}</h1>
-                <div className="w-10" />
+              <div className="-mx-4 -mt-4">
+                <PageHeader title={t('settings')} onBack={handleBack} />
               </div>
-
-              {authToken && <RegionChangePanel token={authToken} />}
               <div className="space-y-8">
                 <div className="space-y-4">
                   <p className="text-[10px] font-black text-gray-500 uppercase tracking-[0.2em] px-2"><SourceLabel text={"Account"} /></p>
@@ -88,6 +59,13 @@ export function SettingsPage() {
                     >
                       <span className="font-bold text-gray-300"><SourceLabel text={"Linked Accounts"} /></span>
                       <ChevronRight className="w-4 h-4 text-gray-600 group-hover:translate-x-1 transition-transform" />
+                    </button>
+                    <button
+                      onClick={() => navigateTo('SETTINGS_REGION')}
+                      className="w-full flex items-center justify-between p-5 hover:bg-white/5 rounded-2xl transition-all group"
+                    >
+                      <span className="font-bold text-gray-300">{regionLabels.title}</span>
+                      <ChevronRight className="w-4 h-4 text-gray-600 rtl:rotate-180 group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform" />
                     </button>
                   </div>
                 </div>
