@@ -87,7 +87,7 @@ flowchart LR
 | 通知去重（24h 合并 FOLLOW/POST_LIKE/COMMENT_LIKE，不通知自己） | `backend/domain/social.ts` 的 `addEvent` |
 | Banner 区过滤（无区隐藏、陪玩目标同区） | `backend/routes/homeBanners.ts` 的 `inRegion`、`targetAvailable`、`visible` |
 | Banner 乐观锁、审计 | `homeBanners.ts` 的 `save`（`expectedRevision`）、`commit`（`BANNER_CREATE/EDIT/PUBLISH/UNPUBLISH`） |
-| 游戏目录在线数 | `backend/domain/gameDirectory.ts` 的 `gameDirectory`，`GET /api/games` 返回每款游戏的 options 和在线数 |
+| 游戏目录在线数 | `backend/domain/gameDirectory.ts` 的 `gameDirectory`，`GET /api/games` 返回每款游戏的 imageUrl、options 和在线数。已有七款沿用基线文件，新增游戏默认取 /games/{id}.svg，别名由 resolveStoredGame 解析到同一资源 |
 | 陪玩筛选 | `backend/domain/publicCompanion.ts` 从当前游戏名片投影 `gamePreferences`，仅含配置内选项。筛选、申请与名片共用 `client/original/GameFields.tsx`。切换游戏清空专属条件 |
 | 社区筛选 | `CommunityGamePicker` 接收同一 GAMES，按游戏 ID 筛选。发布时由 `backend/routes/community.ts` 核验目录 |
 | 热门/最新/关注排序（前端） | `client/app/useAppState.ts` 的 `filteredPosts` |

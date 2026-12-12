@@ -133,7 +133,7 @@ export const AddPlaylinkView = ({
       <div className="px-6">
         {!game ? <GameDirectoryGrid games={games} added={links.map(row => row.id)} onSelect={select} /> : <>
           <div className="flex items-center gap-4 py-6">
-            <ResilientImage src={game.imageUrl} className="size-16 rounded-xl" />
+            <ResilientImage src={game.imageUrl} className="size-16 shrink-0 rounded-xl object-cover" />
             <bdi className="text-lg font-bold text-white">{game.name}</bdi>
           </div>
           {invalid && <p role="alert" className="pb-4 text-sm text-amber-300">{{

@@ -65,7 +65,7 @@ flowchart LR
 - `shared/types.ts`：`Playlink { id, gameName, posterUrl, nickname?, platform?, server?, rank?, role?, style? }`，`id` 即游戏目录 id。
 - 游戏目录由 `shared/games.ts` 的 `GAME_CATALOG` 定义，`shared/gameOptions.ts` 维护字段顺序和三语文案。英文键为稳定值，译文只用于显示。新增游戏在配置中指定 id、名称、类别和 options，并在 `client/public/games` 放同名原创 SVG。竞技类继承四种打法。
 - PUT 使用严格对象校验，路径必须是目录 ID，昵称必填。可选字段逐项与 `options` 精确比对；不支持、越界、多余键均返回 422，整笔不写入。本人读取保留原记录。公开主页通过 `publicPlaylinks` 重新取目录名称和图标，过滤旧选项。编辑时 `validOptions` 只预填有效选择，存在旧值时给出提示。
-- 存储改动仅涉及既有 JSON 的可选值和封面路径。无表结构变化、回填或迁移。回滚时恢复上一版应用并保留新增 SVG，保留用户 JSON，旧版本无法编辑新增游戏。恢复新版即可重新读取，回滚期间不要覆盖新增名片。
+- 存储改动仅涉及既有 JSON 的可选值和新增游戏的封面路径。原七款沿用 a93b77e 路径，不读取历史 posterUrl 作为公开图片。无表结构变化、回填或迁移。回滚时恢复上一版应用并保留新增 SVG，保留用户 JSON，旧版本无法编辑新增游戏。恢复新版即可重新读取，回滚期间不要覆盖新增名片。
 - Prisma：`prisma/schema.prisma` 的 `User.avatarUrl`、`User.profileBio`、`User.playlinks (Json)`。迁移：`20261128101326_initial_v11`（avatarUrl）、`20261211002000_current_json_compatibility`（playlinks、profileBio）。
 - 头像对象 key：`uploads/<userId>/avatars/<32位hex>.<jpg|png|webp>`。
 
@@ -120,4 +120,4 @@ flowchart LR
 - 未登录访客打开普通玩家主页的行为（`/api/community/people/:id` 需登录）待确认。
 - `/api/uploads/commit` 非 avatar 分支返回的是占位资产（`status: 'PENDING'`），与资料无关但同一接口。
 
-[事项 45 三语前后实拍、配置依据与旧值示例](../../testing/playlink/README.md)
+阿语和土语段位、位置、打法与区服名仍需母语 QA 对照当地客户端，范围见[事项 45 三语实拍、封面对照和母语复核清单](../../testing/playlink/README.md)

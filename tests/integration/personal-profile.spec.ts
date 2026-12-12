@@ -61,7 +61,7 @@ it('saves owner profile and game cards, protects private fields, and applies blo
   expect((await read()).playlinks[0].nickname).toBe('Squad One');
   expect((await request(playlink, owner, 'PUT', { nickname: 'Squad Two', rank: 'Gold' })).status).toBe(200);
   expect(await (await request(publicProfile, visitor)).json()).toMatchObject({
-    playlinks: [{ id: 'pubg', nickname: 'Squad Two', gameName: 'PUBG Mobile', posterUrl: '/games/pubg.svg', rank: 'Gold' }],
+    playlinks: [{ id: 'pubg', nickname: 'Squad Two', gameName: 'PUBG Mobile', posterUrl: '/game-pubg.jpg', rank: 'Gold' }],
   });
   expect(await (await request(me, visitor)).json()).toMatchObject({ playlinks: [] });
   expect(app.state().users.find((user: { id: string }) => user.id === ownerId)).toMatchObject({ username: draft.username, country: draft.country, profileBio: draft.bio, playlinks: [{ id: 'pubg', nickname: 'Squad Two' }] });

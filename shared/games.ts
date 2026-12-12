@@ -9,34 +9,34 @@ const allPlatforms = [...crossPlay, 'Mobile'];
 const squad = ['Assault', 'Support', 'Sniper'];
 const style = ['Aggressive', 'Steady', 'Team-player', 'Carry'];
 
-function game(id: string, name: string, group: GameGroup, fields: GameOptions): Game {
+function game(id: string, name: string, group: GameGroup, fields: GameOptions, imageUrl = '/games/' + id + '.svg'): Game {
   const options = group === 'competitive' ? { ...fields, style } : fields;
-  return Object.freeze({ id, name, category: 'GAMES', group, imageUrl: '/games/' + id + '.svg',
+  return Object.freeze({ id, name, category: 'GAMES', group, imageUrl,
     options, hasRank: !!options.rank, hasMain: !!options.role, hasServer: !!options.server, hasPlatform: !!options.platform });
 }
 
 export const GAME_CATALOG: readonly Game[] = Object.freeze([
   game('pubg', 'PUBG Mobile', 'competitive', {
     rank: [...medals, 'Crown', 'Ace', 'Ace Master', 'Ace Dominator', 'Conqueror'], server: regions, role: [...squad, 'In-game Leader'],
-  }),
-  game('fc', 'EA Sports FC / FC Mobile', 'sports', { platform: allPlatforms }),
+  }, '/game-pubg.jpg'),
+  game('fc', 'EA Sports FC / FC Mobile', 'sports', { platform: allPlatforms }, '/game-fc.jpg'),
   game('freefire', 'Free Fire', 'competitive', {
     rank: [...medals, 'Heroic', 'Master', 'Grandmaster'], server: [...regions, 'Brazil', 'India'], role: squad,
-  }),
+  }, '/game-freefire.jpg'),
   game('val', 'Valorant', 'competitive', {
     rank: ['Iron', ...medals, 'Ascendant', 'Immortal', 'Radiant'],
     server: ['Europe', 'North America', 'Asia Pacific', 'Brazil', 'Latin America', 'Korea'],
     role: ['Duelist', 'Initiator', 'Controller', 'Sentinel'], platform: ['PC', 'Console'],
-  }),
+  }, '/game-valorant.jpg'),
   game('lol', 'League of Legends', 'competitive', {
     rank: ['Iron', 'Bronze', 'Silver', 'Gold', 'Platinum', 'Emerald', 'Diamond', 'Master', 'Grandmaster', 'Challenger'],
     server: ['Europe West', 'Europe Nordic & East', 'Middle East', 'Türkiye', 'North America', 'Brazil', 'Korea', 'Oceania', 'Southeast Asia'],
     role: ['Top', 'Jungle', 'Mid', 'ADC', 'Support'],
-  }),
+  }, '/game-lol.svg'),
   game('codm', 'Call of Duty: Mobile', 'competitive', {
     rank: ['Rookie', 'Veteran', 'Elite', 'Pro', 'Master', 'Grand Master', 'Legendary'], role: ['Assault', 'Objective', 'Support', 'Sniper'],
-  }),
-  game('roblox', 'Roblox', 'casual', { platform: ['PC', 'Mobile', 'Xbox', 'PS'] }),
+  }, '/game-codm.svg'),
+  game('roblox', 'Roblox', 'casual', { platform: ['PC', 'Mobile', 'Xbox', 'PS'] }, '/game-roblox.svg'),
   game('warzone', 'Call of Duty: Warzone', 'competitive', {
     rank: [...medals, 'Crimson', 'Iridescent', 'Top 250'], platform: consolePlatforms, role: squad,
   }),

@@ -64,7 +64,7 @@ describe('game page companion matching', () => {
 it('projects only supported values and canonical artwork without rewriting old cards', () => {
   const legacy = { id: 'pubg', gameName: 'PUBG', posterUrl: '/old.jpg', nickname: 'Nova', rank: 'Gold', platform: 'Mobile', role: 'ADC', style: 'Passive' };
   const snapshot = structuredClone(legacy);
-  expect(publicPlaylinks([legacy])).toEqual([{ id: 'pubg', gameName: 'PUBG Mobile', posterUrl: '/games/pubg.svg', nickname: 'Nova', rank: 'Gold' }]);
+  expect(publicPlaylinks([legacy])).toEqual([{ id: 'pubg', gameName: 'PUBG Mobile', posterUrl: '/game-pubg.jpg', nickname: 'Nova', rank: 'Gold' }]);
   expect(legacy).toEqual(snapshot);
 });
 
@@ -84,4 +84,22 @@ it('finds catalog titles by common abbreviations or words in any order', () => {
   expect(matchesGame(findCatalogGame('cs2')!, 'CS2', 'en')).toBe(true);
   expect(matchesGame(findCatalogGame('fc')!, 'EA FC', 'ar')).toBe(true);
   expect(matchesGame(findCatalogGame('jawaker')!, 'Trix Baloot', 'tr')).toBe(true);
+});
+
+it('preserves the original cover paths for catalog titles, service aliases and historic cards', () => {
+  const covers: Record<string, string> = {
+    pubg: '/game-pubg.jpg', fc: '/game-fc.jpg', freefire: '/game-freefire.jpg', val: '/game-valorant.jpg',
+    lol: '/game-lol.svg', codm: '/game-codm.svg', roblox: '/game-roblox.svg',
+  };
+  for (const { id, name, imageUrl } of GAME_CATALOG) {
+    expect(imageUrl).toBe(covers[id] ?? '/games/' + id + '.svg');
+    expect(resolveStoredGame(name)?.imageUrl).toBe(imageUrl);
+    const [card] = publicPlaylinks([{ id, gameName: name, nickname: 'Nova', posterUrl: '/outdated.svg' }]);
+    expect(card.posterUrl).toBe(imageUrl);
+  }
+  for (const alias of ['EA FC', 'EA Sports FC', 'FC Mobile', 'EA FC 24', 'EA FC 25', 'EA FC 26']) {
+    expect(resolveStoredGame(alias)?.imageUrl).toBe(covers.fc);
+  }
+  expect(resolveStoredGame('League Pro')?.imageUrl).toBe(covers.lol);
+  expect(resolveStoredGame('Tactical Duo')?.imageUrl).toBe(covers.val);
 });

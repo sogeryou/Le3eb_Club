@@ -1,3 +1,5 @@
+import { GAME_CATALOG } from '../../shared/games';
+import { expectGameCovers } from '../helpers/gameCovers';
 import type { Page } from '@playwright/test';
 import { LEGACY_ADMIN, expect, test } from '../helpers/legacyE2e';
 
@@ -53,7 +55,10 @@ test('real catalog, zero/one online companion and game-scoped listing', async ({
   await expect(trending(page, 'ar').getByText(onlineCount('ar', '\\d+'))).toHaveCount(8);
   await expect(page.getByRole('heading', { name: 'رفقاء متاحون' })).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('zero-companions.png'), animations: 'disabled', fullPage: true });
-  await gameCard(page, 'ar', nameOf('roblox')).click();
+  await expectGameCovers(trending(page, 'ar'), GAME_CATALOG.slice(0, 8));
+  await page.getByRole('button', { name: 'عرض الكل', exact: true }).first().click();
+  await expectGameCovers(page.locator('section[id^="letter-"]'));
+  await page.getByRole('button', { name: nameOf('roblox'), exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: nameOf('roblox') })).toBeVisible();
   await expect(page.getByText(copy.ar.empty, { exact: true })).toBeVisible();
   await expect(page.getByText(/League Pro|Tactical Duo|Battle Royale|Open World|4\.2k/)).toHaveCount(0);
@@ -66,6 +71,7 @@ test('real catalog, zero/one online companion and game-scoped listing', async ({
   await page.getByRole('button', { name: 'All games', exact: true }).click();
   const picker = page.getByRole('dialog');
   await expect(picker.getByRole('listitem')).toHaveCount(initial.length + 1);
+  await expectGameCovers(picker);
   await picker.getByRole('searchbox').fill('CS2');
   await picker.getByRole('button', { name: 'Counter-Strike 2' }).click();
   await expect(page.getByRole('button', { name: 'Counter-Strike 2', exact: true })).toBeVisible();
@@ -74,6 +80,7 @@ test('real catalog, zero/one online companion and game-scoped listing', async ({
   await expect(page.getByRole('heading', { name: 'Choose Your Game' })).toBeVisible();
   for (const game of initial) await expect(page.getByRole('button', { name: game.name, exact: true })).toBeVisible();
   await expect(page.getByText(/League Pro|Tactical Duo|Battle Royale|Open World/)).toHaveCount(0);
+  await expectGameCovers(page.locator('button').filter({ has: page.locator('img[src^="/game"]') }));
   await page.screenshot({ path: info.outputPath('application-catalog.png'), animations: 'disabled', fullPage: true });
   await page.getByRole('button', { name: 'Valorant', exact: true }).click();
   await page.getByRole('button', { name: 'Next Step' }).click();

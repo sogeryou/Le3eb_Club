@@ -1,3 +1,5 @@
+import { GAME_CATALOG } from '../../shared/games';
+import { expectGameCovers } from '../helpers/gameCovers';
 import { expect, test } from '@playwright/test';
 import { BUSINESS_TOKEN_KEY } from '../../client/router/routes';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
@@ -38,6 +40,7 @@ test('edits the personal homepage, manages Playlinks and hides Album for owners 
     await page.getByRole('button', { name: 'Add First Playlink' }).click();
     await expect(page.getByRole('slider')).toBeVisible();
     await expect(page.locator('svg.lucide-star')).toHaveCount(0);
+    await expectGameCovers(page.locator('section[id^="letter-"]'));
     await page.getByRole('searchbox').fill('pubg');
     await page.getByRole('button', { name: 'PUBG Mobile', exact: true }).click();
     await expect(page.locator('#playlink-platform')).toHaveCount(0);
@@ -68,6 +71,7 @@ test('edits the personal homepage, manages Playlinks and hides Album for owners 
     await visitor.getByRole('button', { name: 'روابط اللعب', exact: true }).click();
     await visitor.getByRole('button', { name: /Sami Squad Two/i }).click();
     await expect(visitor.getByRole('button', { name: 'إغلاق', exact: true })).toBeVisible();
+    await expectGameCovers(visitor.locator('#pl-card-pubg'), GAME_CATALOG.filter(game => game.id === 'pubg'));
     const coverTitle = visitor.getByRole('dialog').getByRole('heading', { name: 'PUBG Mobile' });
     const rightInset = await coverTitle.evaluate(heading => {
       const cover = heading.parentElement!.parentElement!.getBoundingClientRect();
