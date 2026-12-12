@@ -368,6 +368,8 @@ test('trilingual (en/ar/tr) password screens, RTL layout, responsive widths, and
         await page.getByRole('button', { name: exp.login, exact: true }).click();
         await page.getByRole('tab', { name: exp.passwordTab, exact: true }).click();
         await expect(page.getByRole('button', { name: exp.forgotPassword, exact: true })).toBeVisible();
+        // The language picker lives on the welcome screen and in Settings only.
+        await expect(page.getByRole('combobox')).toHaveCount(0);
         await expect(page.getByRole('button', { name: exp.googleLabel, exact: true })).toBeVisible();
         await assertNoHorizontalOverflow(page, exp.dir, locale);
         await page.screenshot({ path: path.join(screenshotDir, `login-password-${locale}.png`), animations: 'disabled', fullPage: true });
@@ -382,8 +384,9 @@ test('trilingual (en/ar/tr) password screens, RTL layout, responsive widths, and
         await page.getByRole('button', { name: exp.forgotPassword, exact: true }).click();
         await page.getByRole('button', { name: exp.sendResetCode, exact: true }).click();
         await expect(page.getByRole('textbox', { name: exp.code })).toBeVisible();
+        await expect(page.getByRole('combobox')).toHaveCount(0);
         if (locale === 'ar') {
-          await expect(page.getByLabel(exp.newPassword)).toHaveAttribute('placeholder', '8 أحرف على الأقل');
+          await expect(page.getByLabel(exp.newPassword)).toHaveAttribute('placeholder', '8 إلى 20 حرفًا');
         }
         await assertNoHorizontalOverflow(page, exp.dir, locale);
         await page.screenshot({ path: path.join(screenshotDir, `reset-password-${locale}.png`), animations: 'disabled', fullPage: true });
@@ -421,7 +424,7 @@ test('trilingual (en/ar/tr) password screens, RTL layout, responsive widths, and
         await expect(page.getByRole('heading', { name: exp.setPassword })).toBeVisible();
         await expect(page.getByLabel(exp.currentPasswordLabel, { exact: true })).toHaveCount(0);
         if (locale === 'ar') {
-          await expect(page.getByLabel(exp.newPasswordLabel, { exact: true })).toHaveAttribute('placeholder', '8 أحرف على الأقل');
+          await expect(page.getByLabel(exp.newPasswordLabel, { exact: true })).toHaveAttribute('placeholder', '8 إلى 20 حرفًا');
         }
         await assertNoHorizontalOverflow(page, exp.dir, locale);
         await page.screenshot({ path: path.join(screenshotDir, `set-password-${locale}.png`), animations: 'disabled', fullPage: true });

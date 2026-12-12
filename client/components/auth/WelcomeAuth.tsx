@@ -2,7 +2,7 @@ import { intlLocale } from '../../i18n/format';
 import { isLocale } from '../../i18n/locale';
 import { LegalLinks } from '../../views/LegalPage';
 import { countryCodes as profileCountries } from '@shared/regions';
-import { isStrongPassword } from '@shared/passwordPolicy';
+import { isStrongPassword, PASSWORD_LEGACY_MAX_LENGTH } from '@shared/passwordPolicy';
 import { ApiResponseError } from '@shared/apiClient';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, ChevronDown, Eye, EyeOff, Gamepad2, Plus } from 'lucide-react';
@@ -263,14 +263,14 @@ export function WelcomeAuth() {
   </main>;
   return <main className="welcome-auth" dir={language === 'ar' ? 'rtl' : 'ltr'} lang={language}>
     <div className="wa-panel">
-    <label className="mb-4 flex items-center justify-end gap-2 text-sm text-gray-300">
+    {screen === 'welcome' && <label className="mb-4 flex items-center justify-end gap-2 text-sm text-gray-300">
       <span>{t('settings.language')}</span>
       <select aria-label={t('settings.language')} value={locale} disabled={busy}
         onChange={event => { if (isLocale(event.target.value)) setLocale(event.target.value); }}
         className="min-h-11 rounded-xl border border-white/15 bg-[#1a0b2e] px-3 text-white">
         <option value="ar">العربية</option><option value="en">English</option><option value="tr">Türkçe</option>
       </select>
-    </label>
+    </label>}
     {screen === 'welcome' ? <>
       <div className="wa-hero">
         <Brand />
@@ -334,7 +334,7 @@ export function WelcomeAuth() {
                   type={showPassword ? 'text' : 'password'}
                   dir="ltr"
                   autoComplete="current-password"
-                  maxLength={128}
+                  maxLength={PASSWORD_LEGACY_MAX_LENGTH}
                   value={password}
                   onChange={event => setPassword(event.target.value)}
                   placeholder={copy.passwordPlaceholder}
@@ -406,7 +406,7 @@ export function WelcomeAuth() {
                 type={showResetNew ? 'text' : 'password'}
                 dir="ltr"
                 autoComplete="new-password"
-                maxLength={128}
+                maxLength={PASSWORD_LEGACY_MAX_LENGTH}
                 value={resetNewPassword}
                 onChange={event => setResetNewPassword(event.target.value)}
                 placeholder={copy.newPasswordPlaceholder}
@@ -430,7 +430,7 @@ export function WelcomeAuth() {
                 type={showResetConfirm ? 'text' : 'password'}
                 dir="ltr"
                 autoComplete="new-password"
-                maxLength={128}
+                maxLength={PASSWORD_LEGACY_MAX_LENGTH}
                 value={resetConfirmPassword}
                 onChange={event => setResetConfirmPassword(event.target.value)}
                 placeholder={copy.confirmNewPasswordPlaceholder}

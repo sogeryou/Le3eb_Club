@@ -8,7 +8,7 @@ Sources: backend/domain/types.ts, backend/routes/ops.ts, shared/regions.ts, shar
 | communityPosts | CommunityPost | id | accountDeletedAt, moderation, id, clientId, userId, content, gameId, timestamp, editedAt, deletedAt, imageMimes, likedBy, comments |
 | relationships | Relationship | id | actorId, userId, type, createdAt |
 | socialNotifications | SocialNotification | id | id, actorId, recipientId, kind, timestamp, readAt, postId, commentId |
-| systemNotifications | SystemNotification | id | id, recipientId, kind, ticketId, ticketSubject, preview, timestamp, readAt |
+| systemNotifications | SystemNotification | id | id, recipientId, kind, ticketId, ticketSubject, preview, targetType, targetId, postId, reasonCode, timestamp, readAt |
 | conversations | Conversation | id | id, participants, messages, readThrough, createdAt |
 | homeBanners | HomeBanner | id | id, published, revision, title, order, target, startsAt, endsAt, region, imageKey, mime |
 | rechargeOrders | RechargeOrder | id | storeRefundEvents, id, userId, packageId, amount, coins, paymentMethod, status, transactionId, timestamp, riskFlag, riskReason, grossCoins, channelFeeUsd, moneyPolicy, sandboxOnly |

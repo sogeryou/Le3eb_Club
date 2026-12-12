@@ -1,6 +1,6 @@
 # 社区与关系 · 技术文档
 
-> 状态：已上线代码 · 最后核对：main a8062f7（2026-12-12）
+> 状态：已上线代码 · 最后核对：PR #54（基于 main a93b77e，2026-12-12）
 
 ## 概览
 
@@ -24,7 +24,7 @@ flowchart LR
 | 视图路由（单页状态机，非 URL 路由） | `client/router/routes.ts`（`COMMUNITY`、`POST_DETAIL`、`PROFILE`、`CONTACTS`、`SETTINGS_BLACKLIST`、`GAME_DETAIL`、`HOME`），`client/router/guards.ts` |
 | 社区首页 | `client/original/pages/CommunityPage.tsx` |
 | 帖子详情 / 评论 | `client/original/pages/PostDetailPage.tsx`、`client/original/CommunityComments.tsx` |
-| 发帖 / 选游戏 | `client/original/CommunityComposer.tsx`、`client/original/CommunityGamePicker.tsx` |
+| 发帖 / 选游戏 | `client/original/CommunityComposer.tsx`、`client/original/CommunityGamePicker.tsx`；入口是 `CommunityPage.tsx` 顶部的「+」图标按钮（`aria-label` 为「New post」三语） |
 | 帖子菜单（删除、举报） | `client/original/CommunityPostMenu.tsx` |
 | 点赞、图片 | `client/original/CommunityLike.tsx`、`client/original/PostImageGrid.tsx`、`client/original/CommunityImage.tsx` |
 | 社区通知 | `client/original/CommunityNotifications.tsx`（挂在 `client/original/pages/NotificationsPage.tsx` 的 SOCIAL 标签） |
@@ -83,7 +83,8 @@ flowchart LR
 | 写权限（冻结/封 POST/注销中） | `backend/routes/community.ts` 的 `writeAccess` → `backend/server.ts` 的 `getBanError` |
 | 发帖幂等（同用户同 `clientId` 返回原帖） | `community.ts` POST `path` 处理器 |
 | 图片真实类型校验 | `backend/storage/avatarUpload.ts` 的 `imageMime` |
-| 评论树、删除占位、下架/注销显示 | `community.ts` 的 `describe` / `describeComment` / `canShowTombstone` |
+| 评论树、删除占位、下架显示 | `community.ts` 的 `describe` / `describeComment` / `canShowTombstone`；`accountDeletedAt` 的帖子和评论不返回、不计数、不留占位 |
+| 动态流过滤 | `community.ts` GET `/api/community/posts`：过滤 `accountDeletedAt` 和已下架（`isContentTakenDown`，作者本人也过滤）；详情接口仍对作者返回已下架帖子 |
 | 通知去重（24h 合并 FOLLOW/POST_LIKE/COMMENT_LIKE，不通知自己） | `backend/domain/social.ts` 的 `addEvent` |
 | Banner 区过滤（无区隐藏、陪玩目标同区） | `backend/routes/homeBanners.ts` 的 `inRegion`、`targetAvailable`、`visible` |
 | Banner 乐观锁、审计 | `homeBanners.ts` 的 `save`（`expectedRevision`）、`commit`（`BANNER_CREATE/EDIT/PUBLISH/UNPUBLISH`） |

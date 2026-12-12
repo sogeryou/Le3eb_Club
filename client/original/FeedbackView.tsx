@@ -3,14 +3,10 @@ import {
   ArrowLeft,
   Calendar,
   Camera,
-  CheckCircle2,
-  ChevronRight,
-  Image as ImageIcon,
   MessageSquare,
   Paperclip,
   RefreshCw,
   Send,
-  ShieldCheck,
   X,
 } from 'lucide-react';
 import {
@@ -41,10 +37,10 @@ type FeedbackTarget = {
   ticketId?: string;
 } | null;
 
-const STATUS_BADGE_STYLES: Record<TicketStatus, string> = {
-  OPEN: 'border-amber-400/35 bg-amber-500/15 text-amber-200',
-  ASSIGNED: 'border-purple-400/40 bg-purple-500/20 text-purple-200',
-  RESOLVED: 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200',
+const STATUS_TEXT_STYLES: Record<TicketStatus, string> = {
+  OPEN: 'text-amber-300',
+  ASSIGNED: 'text-purple-300',
+  RESOLVED: 'text-emerald-300',
 };
 
 function isValidTicketImage(file: File): boolean {
@@ -305,9 +301,6 @@ export const FeedbackView = ({
     onBack();
   };
 
-  const totalAttachmentCount = (ticket: SupportTicketView) =>
-    ticket.attachments.length + ticket.responses.reduce((sum, item) => sum + item.attachments.length, 0);
-
   return (
     <div className="flex flex-col min-h-screen bg-[#0a0514] pb-28">
       {/* Header */}
@@ -325,15 +318,15 @@ export const FeedbackView = ({
             {selectedTicketId ? copy.detailTitle : copy.pageTitle}
           </h2>
         </div>
-        {!selectedTicketId && activeTab === 'MY_TICKETS' && (
+        {(selectedTicketId || activeTab === 'MY_TICKETS') && (
           <button
             type="button"
             aria-label={copy.refresh}
-            onClick={() => void loadTickets()}
-            disabled={ticketsLoading}
+            onClick={() => void (selectedTicketId ? loadTicketDetail(selectedTicketId) : loadTickets())}
+            disabled={selectedTicketId ? detailLoading : ticketsLoading}
             className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center rounded-full text-gray-400 hover:bg-white/5 hover:text-white transition-colors disabled:opacity-40"
           >
-            <RefreshCw className={`w-5 h-5 ${ticketsLoading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-5 h-5 ${(selectedTicketId ? detailLoading : ticketsLoading) ? 'animate-spin' : ''}`} />
           </button>
         )}
       </div>
@@ -545,7 +538,7 @@ export const FeedbackView = ({
 
       {/* My Feedback List Tab */}
       {!selectedTicketId && activeTab === 'MY_TICKETS' && (
-        <section aria-label={copy.myTicketsTab} className="p-5 space-y-3">
+        <section aria-label={copy.myTicketsTab} className="px-5 py-2">
           {ticketsError ? (
             <div role="alert" className="rounded-2xl border border-rose-400/30 bg-rose-500/10 p-5 text-center space-y-3">
               <p className="text-sm text-rose-200">{copy.loadTicketsFailed}</p>
@@ -579,51 +572,31 @@ export const FeedbackView = ({
               </button>
             </div>
           ) : (
-            <ul className="space-y-3">
-              {tickets.map(ticket => {
-                const attachmentsCount = totalAttachmentCount(ticket);
-                return (
-                  <li key={ticket.id}>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedTicketId(ticket.id)}
-                      className="w-full rounded-2xl border border-white/10 bg-white/5 p-4 text-start hover:bg-white/10 active:scale-[0.99] transition-all space-y-2.5"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-bold text-white">
-                              <bdi>{formatTicketSubject(ticket.subject, copy)}</bdi>
-                            </span>
-                            <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${STATUS_BADGE_STYLES[ticket.status]}`}>
-                              {copy.statuses[ticket.status]}
-                            </span>
-                          </div>
-                          <p className="text-xs text-gray-400 line-clamp-2 break-words">
-                            <bdi>{ticket.body}</bdi>
-                          </p>
-                        </div>
-                        <ChevronRight className="size-5 shrink-0 text-gray-500 mt-0.5 rtl:rotate-180" />
-                      </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/5 text-[11px] text-gray-400">
-                        <div className="flex flex-wrap items-center gap-3">
-                          <span className="inline-flex items-center gap-1">
-                            <MessageSquare className="size-3.5" />
-                            <span>{copy.replyCount(ticket.responses.length)}</span>
-                          </span>
-                          {attachmentsCount > 0 && (
-                            <span className="inline-flex items-center gap-1 text-purple-300">
-                              <ImageIcon className="size-3.5" />
-                              <span>{copy.imageCount(attachmentsCount)}</span>
-                            </span>
-                          )}
-                        </div>
-                        <RelativeEventTime timestamp={ticket.updatedAt} className="text-[11px] text-gray-500" />
-                      </div>
-                    </button>
-                  </li>
-                );
-              })}
+            <ul className="divide-y divide-white/5">
+              {tickets.map(ticket => (
+                <li key={ticket.id}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTicketId(ticket.id)}
+                    className="w-full py-3.5 text-start space-y-1 hover:bg-white/5 transition-colors"
+                  >
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="text-sm font-bold text-white truncate">
+                        <bdi>{formatTicketSubject(ticket.subject, copy)}</bdi>
+                      </span>
+                      <RelativeEventTime timestamp={ticket.updatedAt} className="shrink-0 text-[11px] text-gray-500" />
+                    </div>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <p className="min-w-0 truncate text-xs text-gray-400">
+                        <bdi>{ticket.body}</bdi>
+                      </p>
+                      <span className={`shrink-0 text-[11px] font-semibold ${STATUS_TEXT_STYLES[ticket.status]}`}>
+                        {copy.statuses[ticket.status]}
+                      </span>
+                    </div>
+                  </button>
+                </li>
+              ))}
             </ul>
           )}
         </section>
@@ -649,148 +622,77 @@ export const FeedbackView = ({
             </p>
           ) : ticketDetail && (
             <>
-              {/* Original Ticket Card */}
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-base font-bold text-white">
-                      <bdi>{formatTicketSubject(ticketDetail.subject, copy)}</bdi>
-                    </h3>
-                    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${STATUS_BADGE_STYLES[ticketDetail.status]}`}>
-                      {copy.statuses[ticketDetail.status]}
-                    </span>
-                  </div>
-                  <RelativeEventTime timestamp={ticketDetail.createdAt} className="text-xs text-gray-400" />
-                </div>
-                <div className="text-[11px] text-gray-500">
-                  {copy.ticketIdLabel}: <bdi className="font-mono text-gray-300">{ticketDetail.id}</bdi>
-                </div>
-                <p className="text-sm text-gray-100 whitespace-pre-wrap break-words leading-relaxed">
-                  <bdi>{ticketDetail.body}</bdi>
-                </p>
-                {ticketDetail.attachments.length > 0 && (
-                  <div className="flex flex-wrap gap-2.5 pt-1">
-                    {ticketDetail.attachments.map(att => (
-                      <button
-                        key={att.id}
-                        type="button"
-                        onClick={() => setPreviewSrc(att.url)}
-                        className="overflow-hidden rounded-xl border border-white/15 bg-black/20 hover:border-purple-400/50 transition-colors"
-                      >
-                        <TicketAttachmentImage
-                          src={att.url}
-                          alt={att.name || copy.screenshotsLabel}
-                          fallbackText={copy.imageUnavailable}
-                          className="size-24 object-cover"
-                        />
-                      </button>
-                    ))}
-                  </div>
-                )}
+              {/* Category and status only; the conversation reads like a chat. */}
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-base font-bold text-white">
+                  <bdi>{formatTicketSubject(ticketDetail.subject, copy)}</bdi>
+                </h3>
+                <span className={`text-xs font-semibold ${STATUS_TEXT_STYLES[ticketDetail.status]}`}>
+                  {copy.statuses[ticketDetail.status]}
+                </span>
               </div>
 
-              {/* Replies Thread */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between px-1">
-                  <h4 className="text-xs font-black uppercase tracking-wider text-gray-400">
-                    {copy.repliesHeading} ({ticketDetail.responses.length})
-                  </h4>
-                  <button
-                    type="button"
-                    aria-label={copy.refresh}
-                    onClick={() => void loadTicketDetail(ticketDetail.id)}
-                    className="inline-flex items-center gap-1 text-xs text-purple-300 hover:text-purple-200"
-                  >
-                    <RefreshCw className={`size-3.5 ${detailLoading ? 'animate-spin' : ''}`} />
-                    <span>{copy.refresh}</span>
-                  </button>
-                </div>
-
-                {ticketDetail.responses.length === 0 ? (
-                  <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-6 text-center text-xs text-gray-400 leading-relaxed">
-                    {copy.noRepliesYet}
-                  </div>
-                ) : (
-                  <ul className="space-y-3">
-                    {ticketDetail.responses.map(reply => {
-                      const isSupport = reply.authorRole === 'ADMIN';
-                      return (
-                        <li
-                          key={reply.id}
-                          className={`rounded-2xl border p-4 space-y-2.5 ${
-                            isSupport
-                              ? 'border-purple-400/35 bg-purple-600/15'
-                              : 'border-white/10 bg-white/5'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                              isSupport
-                                ? 'bg-purple-500/25 text-purple-200'
-                                : 'bg-white/10 text-gray-200'
-                            }`}>
-                              {isSupport && <ShieldCheck className="size-3.5" />}
-                              <span>{isSupport ? copy.supportBadge : copy.youBadge}</span>
-                            </span>
-                            <RelativeEventTime timestamp={reply.createdAt} className="text-[11px] text-gray-400" />
-                          </div>
-                          {reply.body && (
-                            <p className="text-sm text-white whitespace-pre-wrap break-words leading-relaxed">
-                              <bdi>{reply.body}</bdi>
-                            </p>
-                          )}
-                          {reply.attachments.length > 0 && (
-                            <div className="flex flex-wrap gap-2 pt-1">
-                              {reply.attachments.map(att => (
-                                <button
-                                  key={att.id}
-                                  type="button"
-                                  onClick={() => setPreviewSrc(att.url)}
-                                  className="overflow-hidden rounded-xl border border-white/15 bg-black/20 hover:border-purple-400/50 transition-colors"
-                                >
-                                  <TicketAttachmentImage
-                                    src={att.url}
-                                    alt={att.name || copy.screenshotsLabel}
-                                    fallbackText={copy.imageUnavailable}
-                                    className="size-24 object-cover"
-                                  />
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
+              <ul className="space-y-3">
+                {[
+                  { id: ticketDetail.id, authorRole: 'USER' as const, body: ticketDetail.body, createdAt: ticketDetail.createdAt, attachments: ticketDetail.attachments },
+                  ...ticketDetail.responses,
+                ].map(message => {
+                  const isSupport = message.authorRole === 'ADMIN';
+                  return (
+                    <li key={message.id} className={`flex flex-col gap-1 ${isSupport ? 'items-start' : 'items-end'}`}>
+                      <span className="px-1 text-[11px] text-gray-500">
+                        <span>{isSupport ? copy.supportBadge : copy.youBadge}</span>
+                        <span aria-hidden="true"> · </span>
+                        <RelativeEventTime timestamp={message.createdAt} />
+                      </span>
+                      {message.body && (
+                        <p className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-wrap break-words leading-relaxed ${
+                          isSupport ? 'bg-white/10 text-white rounded-ss-md' : 'bg-purple-600 text-white rounded-se-md'
+                        }`}>
+                          <bdi>{message.body}</bdi>
+                        </p>
+                      )}
+                      {message.attachments.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                          {message.attachments.map(att => (
+                            <button
+                              key={att.id}
+                              type="button"
+                              onClick={() => setPreviewSrc(att.url)}
+                              className="overflow-hidden rounded-xl"
+                            >
+                              <TicketAttachmentImage
+                                src={att.url}
+                                alt={att.name || copy.screenshotsLabel}
+                                fallbackText={copy.imageUnavailable}
+                                className="size-24 object-cover"
+                              />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
 
               {/* Follow-up Composer OR Resolved Lock Notice */}
               {ticketDetail.status === 'RESOLVED' ? (
-                <div
-                  role="status"
-                  className="rounded-2xl border border-emerald-400/30 bg-emerald-500/10 p-4 space-y-3"
-                >
-                  <div className="flex items-start gap-3">
-                    <CheckCircle2 className="size-5 shrink-0 text-emerald-300 mt-0.5" />
-                    <div className="space-y-1">
-                      <h4 className="text-sm font-bold text-emerald-200">{copy.resolvedTitle}</h4>
-                      <p className="text-xs leading-relaxed text-emerald-100/80">{copy.resolvedBody}</p>
-                    </div>
-                  </div>
+                <p role="status" className="pt-2 text-center text-sm text-gray-400">
+                  {copy.resolvedTitle}{' '}
                   <button
                     type="button"
                     onClick={() => {
                       setSelectedTicketId(null);
                       setActiveTab('SUBMIT');
                     }}
-                    className="w-full min-h-11 rounded-xl border border-emerald-400/30 bg-emerald-500/15 text-xs font-bold text-emerald-100 hover:bg-emerald-500/25 transition-colors"
+                    className="min-h-11 font-semibold text-purple-300 hover:text-purple-200"
                   >
-                    {copy.submitNewTicket}
+                    {copy.resubmit}
                   </button>
-                </div>
+                </p>
               ) : (
-                <div className="rounded-2xl border border-white/10 bg-white/5 p-4 space-y-3">
+                <div className="space-y-3 border-t border-white/5 pt-4">
                   <label htmlFor="ticket-reply-input" className="block text-xs font-black uppercase tracking-wider text-gray-400">
                     {copy.replyLabel}
                   </label>

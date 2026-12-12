@@ -347,7 +347,7 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
       return ctx.sendError(res, 422, 'AUTH_PASSWORD_MISMATCH', 'Passwords do not match');
     }
     if (!isStrongPassword(body.newPassword)) {
-      return ctx.sendError(res, 422, 'AUTH_PASSWORD_WEAK', 'Password must be 8-128 characters and include at least one letter and one number');
+      return ctx.sendError(res, 422, 'AUTH_PASSWORD_WEAK', 'Password must be 8-20 characters and include at least one letter and one number');
     }
     const now = Date.now();
     user.passwordHash = await hashPasswordArgon(body.newPassword);
@@ -391,7 +391,7 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
       return ctx.sendError(res, 422, 'AUTH_PASSWORD_MISMATCH', 'Passwords do not match');
     }
     if (!isStrongPassword(body.newPassword)) {
-      return ctx.sendError(res, 422, 'AUTH_PASSWORD_WEAK', 'Password must be 8-128 characters and include at least one letter and one number');
+      return ctx.sendError(res, 422, 'AUTH_PASSWORD_WEAK', 'Password must be 8-20 characters and include at least one letter and one number');
     }
     const verified = await verifyPasswordArgon(body.currentPassword, user.passwordHash);
     if (!verified.valid) {
@@ -433,7 +433,7 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
       return ctx.sendError(res, 422, 'AUTH_PASSWORD_MISMATCH', 'Passwords do not match');
     }
     if (!isStrongPassword(body.newPassword)) {
-      return ctx.sendError(res, 422, 'AUTH_PASSWORD_WEAK', 'Password must be 8-128 characters and include at least one letter and one number');
+      return ctx.sendError(res, 422, 'AUTH_PASSWORD_WEAK', 'Password must be 8-20 characters and include at least one letter and one number');
     }
     if (!localVerificationCodeStore.redeem(email, 'reset_password', body.code)) {
       return ctx.sendError(res, 401, 'AUTH_EMAIL_CODE_INVALID', 'Invalid or expired verification code');

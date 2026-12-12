@@ -1,5 +1,5 @@
 # 多语言与 RTL · 技术文档
-> 状态：网页端已上线代码；App 端第一阶段三语已合入（PR #44，main a8062f7） · 最后核对：main a8062f7（2026-12-12）
+> 状态：网页端已上线代码；App 端第一阶段三语已合入（PR #44，main a8062f7） · 最后核对：PR #54（基于 main a93b77e，2026-12-12）
 
 ## 概览
 网页只有一个全局语言状态，由 `I18nProvider`（React Context）提供，支持 `en` / `ar` / `tr`，默认 `en`，仅 `ar` 为 RTL。语言选择存在浏览器 `localStorage` 的 `le3eb_locale`，不落库、不存账号。文案分三层并存：
@@ -40,7 +40,7 @@ flowchart LR
 | `client/i18n/count.tsx` | `countNoun`、`CountLabel`：土语数量名词恒单数 |
 | `client/i18n/serviceUnit.ts` | `localizeServiceUnit`：hour/game/match/session/time/minute 及「N min」 |
 | `client/components/IdLabel.tsx` | ID 前缀 + 空格 + `<bdi>` 包住号码，RTL 下不串位 |
-| `client/components/auth/WelcomeAuth.tsx` | 未登录语言下拉（ar/en/tr），发码时带 `locale` |
+| `client/components/auth/WelcomeAuth.tsx` | 未登录语言下拉（ar/en/tr），只在欢迎屏渲染；发码时带 `locale` |
 | `client/components/auth/GoogleEntry.tsx` | 加载 `https://accounts.google.com/gsi/client?hl=<ar|tr|en>` |
 | `client/original/pages/LanguageSettingsPage.tsx` | 设置 → 语言页（`SETTINGS_LANGUAGES`） |
 | `client/original/modals/LanguageConfirmModal.tsx` | 切换确认弹窗，确认后 `setLocale` |

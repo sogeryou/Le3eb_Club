@@ -31,7 +31,6 @@ import { ModerationBanner } from '../ModerationNotice';
 
 
 import { usePresentation } from '../presentationModel';
-import { accountDeletionCopy } from '../../components/accountDeletionCopy';
 
 export function PostDetailPage() {
   const {
@@ -47,13 +46,11 @@ export function PostDetailPage() {
     handleBack,
     EPALS,
     selectedLanguage,
-    locale,
     communityCommentFocus,
     community,
   } = usePresentation();
-  const deletionCopy = accountDeletionCopy(locale);
   if (!(selectedPost)) return null;
-  const isPostTakenDown = !selectedPost.accountDeleted && selectedPost.moderation?.status === 'TAKEN_DOWN';
+  const isPostTakenDown = selectedPost.moderation?.status === 'TAKEN_DOWN';
   return (
             <section key={`post-detail-${selectedPost.id}`} className="mx-auto min-h-dvh max-w-2xl">
               <header className="sticky top-0 z-50 flex min-h-16 items-center gap-2 bg-[#0f071a]/95 px-4 backdrop-blur-md sm:px-6">
@@ -67,13 +64,11 @@ export function PostDetailPage() {
                 <div className="flex flex-wrap items-center gap-3">
                   <ResilientImage src={selectedPost.userAvatar} kind="avatar" alt="" className="size-11 shrink-0 rounded-full object-cover" />
                   <div className="min-w-0 flex-1">
-                    <div className="break-words font-bold"><bdi>{selectedPost.accountDeleted ? deletionCopy.deletedAccount : selectedPost.userName}</bdi></div>
+                    <div className="break-words font-bold"><bdi>{selectedPost.userName}</bdi></div>
                     <CommunityPostMeta timestamp={selectedPost.timestamp} editedAt={selectedPost.editedAt} gameName={selectedPost.gameName} />
                   </div>
                 </div>
-                {selectedPost.accountDeleted ? (
-                  <p dir="auto" className="text-sm italic text-gray-400">{deletionCopy.deletedPost}</p>
-                ) : isPostTakenDown && selectedPost.moderation ? (
+                {isPostTakenDown && selectedPost.moderation ? (
                   <ModerationBanner
                     targetType="COMMUNITY_POST"
                     targetId={selectedPost.id}
@@ -85,14 +80,6 @@ export function PostDetailPage() {
                   />
                 ) : (
                   <>
-                    {selectedPost.moderation?.status === 'RESTORED' && (
-                      <ModerationBanner
-                        targetType="COMMUNITY_POST"
-                        targetId={selectedPost.id}
-                        postId={selectedPost.id}
-                        moderation={selectedPost.moderation}
-                      />
-                    )}
                     {selectedPost.content && <p dir="auto" className="whitespace-pre-wrap break-words leading-relaxed text-gray-100">{selectedPost.content}</p>}
                     <PostImageGrid images={selectedPost.images || []} postId={selectedPost.id} />
                     <div className="flex flex-wrap items-center gap-4 text-sm text-gray-300">
@@ -103,7 +90,7 @@ export function PostDetailPage() {
                     </div>
                   </>
                 )}
-                {!selectedPost.accountDeleted && !isPostTakenDown && (() => {
+                {!isPostTakenDown && (() => {
                   const author = EPALS.find(epal => epal.userId === selectedPost.userId);
                   if (!author?.services?.some(service => service.variants.length > 0)) return null;
                   return (

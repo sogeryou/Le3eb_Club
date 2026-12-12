@@ -1,3 +1,4 @@
+import type { ModerationTakedownReasonCode, ModerationTargetType } from './moderation.js';
 export const TICKET_ATTACHMENT_LIMIT = 3;
 export const TICKET_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 export const TICKET_SUBJECT_MAX = 200;
@@ -49,14 +50,30 @@ export type SupportTicketView = {
   responses: TicketResponseView[];
 };
 
-export type SystemNotificationKind = 'TICKET_REPLY' | 'TICKET_RESOLVED';
+export type TicketNotificationKind = 'TICKET_REPLY' | 'TICKET_RESOLVED';
+/** Content moderation results sent to the author (owner rule, 2026-12-12). */
+export type ContentNotificationKind = 'CONTENT_REMOVED' | 'APPEAL_APPROVED' | 'APPEAL_REJECTED';
+export type SystemNotificationKind = TicketNotificationKind | ContentNotificationKind;
 
+export type SystemNotificationContent = {
+  targetType: ModerationTargetType;
+  targetId: string;
+  postId: string;
+  reasonCode?: ModerationTakedownReasonCode;
+  /** First characters of the author's own content, when it still exists. */
+  excerpt?: string;
+};
+
+/** One notification center (System tab) for support tickets and moderation results. */
 export type SystemNotification = {
   id: string;
   kind: SystemNotificationKind;
-  ticketId: string;
-  ticketSubject: string;
+  /** Set for ticket notifications. */
+  ticketId?: string;
+  ticketSubject?: string;
   preview?: string;
+  /** Set for content moderation notifications. */
+  content?: SystemNotificationContent;
   timestamp: number;
   read: boolean;
 };

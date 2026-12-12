@@ -1,13 +1,12 @@
-import { formatPurchasedDebtNotice, useRegionCopy, walletDisplayState } from '../components/RegionChangePanel';
+import { useRegionCopy, walletDisplayState } from '../components/RegionChangePanel';
 import { intlLocale } from '../i18n/format';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { LocalizedNumber } from '../i18n/LocalizedNumber';
 import { SourceLabel } from './SourceLabel';
-import { MoneyPolicyNotice } from '../components/MoneyPolicyNotice';
 import { useMoneyPolicy } from '../hooks/useMoneyPolicy';
 import { useApp } from '../app/AppContext';
 import { useState } from 'react';
-import { ArrowLeft, Filter, Zap, Smile, Wallet, History, Calendar, Gem, ArrowUpRight, ArrowDownLeft, ArrowDownToLine } from 'lucide-react';
+import { ArrowLeft, Filter, Zap, Smile, History, Calendar, Gem, ArrowUpRight, ArrowDownLeft, ArrowDownToLine } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Wallet as WalletType, RechargePackage, WalletTransaction } from '@shared/types';
 import { CoinIcon, GlassCard } from './presentationPrimitives';
@@ -48,6 +47,7 @@ export const WalletView = ({
   const { locale, navigateTo, fetchTransactions } = useApp();
   const policy = useMoneyPolicy();
   const label = localizeStatic;
+  const formatCount = (value: number) => new Intl.NumberFormat(intlLocale(locale)).format(value);
   const dateLabel = (date: string) => date
     ? new Date(`${date}T00:00:00`).toLocaleDateString(intlLocale(locale), { calendar: 'gregory' })
     : label('Select Date');
@@ -238,43 +238,23 @@ export const WalletView = ({
 
             {walletTab === 'COINS' ? (
               <>
-                {displayWallet.blocked && (
-                  <div
-                    role="alert"
-                    className="rounded-2xl border border-rose-400/40 bg-rose-500/15 p-4 text-sm text-rose-100 space-y-1"
-                  >
-                    <p className="font-bold text-rose-200">{regionLabels.purchasedDebt}: {displayWallet.debt}</p>
-                    <p className="text-xs leading-relaxed text-rose-100/95">{formatPurchasedDebtNotice(locale, displayWallet.debt)}</p>
+                {/* Coin balance: available coins and the purchased/gifted split, nothing else. */}
+                <div className="py-6 text-center">
+                  <div className="text-gray-400 text-sm font-bold mb-1">{localizeStatic("Available coins", "العملات المتاحة")}</div>
+                  <div className="flex items-center justify-center gap-2">
+                    <span className="text-5xl font-black text-white tracking-tighter"><LocalizedNumber value={displayWallet.available} /></span>
+                    <CoinIcon className="w-6 h-6" />
                   </div>
-                )}
-
-                {/* Coin Balance Card */}
-                <GlassCard className="p-8 flex flex-col items-center justify-center gap-4 bg-gradient-to-br from-purple-600/20 to-blue-600/20 border-purple-500/30">
-                  <div className="w-16 h-16 rounded-full bg-yellow-500/20 flex items-center justify-center border border-yellow-500/30">
-                    <Wallet className="w-8 h-8 text-yellow-500" />
-                  </div>
-                  <div className="text-center">
-                    <div className="text-gray-400 text-sm font-bold uppercase tracking-widest mb-1">{localizeStatic("Available coins", "العملات المتاحة")}</div>
-                    <div className="flex items-center justify-center gap-2">
-                      <span className="text-5xl font-black text-white tracking-tighter"><LocalizedNumber value={displayWallet.available} /></span>
-                      <CoinIcon className="w-6 h-6" />
-                    </div>
-                    {displayWallet.blocked && (
-                      <p className="mt-2 inline-flex rounded-full border border-rose-400/40 bg-rose-500/15 px-3 py-1 text-xs font-bold text-rose-200">
-                        {regionLabels.spendingPaused}
-                      </p>
-                    )}
-                  </div>
-                </GlassCard>
+                  <p className="mt-3 text-sm text-gray-300">
+                    {regionLabels.walletSplit(formatCount(Math.max(0, displayWallet.purchased)), formatCount(displayWallet.gifted))}
+                  </p>
+                  {displayWallet.blocked && (
+                    <p role="alert" className="mt-2 text-sm text-amber-300">{regionLabels.debtLine(formatCount(displayWallet.debt))}</p>
+                  )}
+                </div>
 
                 {/* Recharge Packages */}
                 <div className="space-y-4">
-                  <div className="grid grid-cols-2 gap-3 text-sm">
-                    <p className={displayWallet.blocked ? 'font-bold text-rose-300' : ''}>{regionLabels.walletPurchased}: <bdi dir="ltr">{displayWallet.purchased}</bdi></p>
-                    <p>{regionLabels.walletGifted}: <bdi dir="ltr">{displayWallet.gifted}</bdi></p>
-                  </div>
-                  <p className="text-xs text-gray-400">{regionLabels.giftedFirst}</p>
-                  <MoneyPolicyNotice />
                   <button className="min-h-11 px-2 text-sm font-bold text-purple-400" onClick={() => navigateTo('RECHARGE')}>{localizeStatic("Recharge Coins", "شحن العملات")}</button>
                   <p className="text-gray-400 text-xs font-black uppercase tracking-widest px-2"><SourceLabel text={"Recharge Packages"} /></p>
                   <div className="grid grid-cols-2 gap-4">

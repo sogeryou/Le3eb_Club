@@ -1,6 +1,6 @@
 # 个人资料 · 技术文档
 
-> 状态：已上线代码（相册未实现） · 最后核对：main a8062f7（2026-12-12）
+> 状态：已上线代码（相册未实现） · 最后核对：PR #54（基于 main a93b77e，2026-12-12）
 
 ## 概览
 
@@ -20,7 +20,7 @@ flowchart LR
 
 ## 前端
 
-前端是状态式导航（`navigateTo(View)`），没有 URL 路由；View 名定义在 `client/router/routes.ts`。`SETTINGS_EDIT_PROFILE`、`MANAGE_PLAYLINKS`、`ADD_PLAYLINK`、`SETTINGS` 在 `PROTECTED_VIEWS` 里（需登录），`PROFILE` 不在。
+前端是状态式导航（`navigateTo(View)`），没有 URL 路由；View 名定义在 `client/router/routes.ts`。设置子页面统一用 `presentationPrimitives.tsx:SettingsSubPage`，它的头部是 `client/components/PageHeader.tsx`（返回箭头 + 标题，阿语里箭头翻转）。`SETTINGS_EDIT_PROFILE`、`MANAGE_PLAYLINKS`、`ADD_PLAYLINK`、`SETTINGS` 在 `PROTECTED_VIEWS` 里（需登录），`PROFILE` 不在。
 
 | View | 文件 | 说明 |
 | --- | --- | --- |
@@ -29,7 +29,8 @@ flowchart LR
 | `MANAGE_PLAYLINKS` | `client/original/pages/ManagePlaylinksPage.tsx` | 名片列表与删除 |
 | `ADD_PLAYLINK` | `client/original/pages/AddPlaylinkPage.tsx` | 新增/编辑；游戏下拉只列 `category === 'GAMES'` 且尚未建卡的游戏 |
 | （弹窗） | `client/original/pages/PlaylinkModal.tsx` | 访客查看名片 |
-| `SETTINGS` | `client/original/pages/SettingsPage.tsx` | 设置入口集合（编辑资料、密码、绑定、语言、通知、缓存、隐私/条款、注销、退出） |
+| `SETTINGS` | `client/original/pages/SettingsPage.tsx` | 设置入口集合（编辑资料、密码、绑定、社区地区、语言、通知、缓存、隐私/条款、注销、退出）；顶部用 `client/components/PageHeader.tsx` |
+| `SETTINGS_REGION` | `client/original/pages/RegionSettingsPage.tsx` | 社区地区子页面，包一层 `SettingsSubPage` 渲染 `RegionChangePanel` |
 | `ME` | `client/original/pages/MePage.tsx` | 头像/昵称按钮调用 `openMyProfile` |
 
 其他关键文件：

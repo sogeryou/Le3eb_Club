@@ -27,10 +27,7 @@ export type TicketCopy = {
   emptyTicketsTitle: string;
   emptyTicketsBody: string;
   detailTitle: string;
-  ticketIdLabel: string;
   submittedAtLabel: string;
-  repliesHeading: string;
-  noRepliesYet: string;
   supportBadge: string;
   youBadge: string;
   replyLabel: string;
@@ -40,8 +37,7 @@ export type TicketCopy = {
   sendingReply: string;
   replySentToast: string;
   resolvedTitle: string;
-  resolvedBody: string;
-  submitNewTicket: string;
+  resubmit: string;
   closePreview: string;
   imageUnavailable: string;
   invalidFileError: string;
@@ -52,13 +48,10 @@ export type TicketCopy = {
   genericError: string;
   categories: Record<TicketCategory, string>;
   statuses: Record<TicketStatus, string>;
-  replyCount: (count: number) => string;
-  imageCount: (count: number) => string;
   systemNotificationsLabel: string;
   systemNotificationsLoading: string;
   systemNotificationsEmpty: string;
   systemNotificationTitles: Record<SystemNotificationKind, string>;
-  tapToViewTicket: string;
   markAllRead: string;
   unreadLabel: string;
 };
@@ -89,10 +82,7 @@ export const ticketCopy: Record<Locale, TicketCopy> = {
     emptyTicketsTitle: 'No feedback tickets yet',
     emptyTicketsBody: 'Submit an issue or question and track support replies here.',
     detailTitle: 'Ticket Details',
-    ticketIdLabel: 'Ticket ID',
     submittedAtLabel: 'Submitted',
-    repliesHeading: 'Replies',
-    noRepliesYet: 'No support replies yet. We will notify you once support responds.',
     supportBadge: 'Support',
     youBadge: 'You',
     replyLabel: 'Follow-up Reply',
@@ -102,8 +92,7 @@ export const ticketCopy: Record<Locale, TicketCopy> = {
     sendingReply: 'Sending...',
     replySentToast: 'Reply sent',
     resolvedTitle: 'This ticket has been resolved',
-    resolvedBody: 'You can no longer reply to a resolved ticket. If you still need help, submit a new feedback ticket.',
-    submitNewTicket: 'Submit New Feedback',
+    resubmit: 'Submit again',
     closePreview: 'Close preview',
     imageUnavailable: 'Image unavailable',
     invalidFileError: 'Choose JPEG, PNG, or WebP images up to 5 MB each.',
@@ -126,16 +115,16 @@ export const ticketCopy: Record<Locale, TicketCopy> = {
       ASSIGNED: 'In Progress',
       RESOLVED: 'Resolved',
     },
-    replyCount: count => (count === 1 ? '1 reply' : `${count} replies`),
-    imageCount: count => (count === 1 ? '1 image' : `${count} images`),
     systemNotificationsLabel: 'System notifications',
     systemNotificationsLoading: 'Loading notifications…',
     systemNotificationsEmpty: 'No system notifications yet.',
     systemNotificationTitles: {
       TICKET_REPLY: 'Support replied to your ticket',
       TICKET_RESOLVED: 'Your support ticket was resolved',
+      CONTENT_REMOVED: 'Your content was removed',
+      APPEAL_APPROVED: 'Your appeal was approved',
+      APPEAL_REJECTED: 'Your appeal was rejected',
     },
-    tapToViewTicket: 'Tap to view ticket',
     markAllRead: 'Mark all as read',
     unreadLabel: 'Unread',
   },
@@ -164,10 +153,7 @@ export const ticketCopy: Record<Locale, TicketCopy> = {
     emptyTicketsTitle: 'لا توجد ملاحظات بعد',
     emptyTicketsBody: 'أرسل مشكلتك أو استفسارك وتابع ردود الدعم هنا.',
     detailTitle: 'تفاصيل التذكرة',
-    ticketIdLabel: 'رقم التذكرة',
     submittedAtLabel: 'تاريخ الإرسال',
-    repliesHeading: 'الردود',
-    noRepliesYet: 'لا توجد ردود من الدعم بعد. سنُشعرك فور ردّ فريق الدعم.',
     supportBadge: 'فريق الدعم',
     youBadge: 'أنت',
     replyLabel: 'إضافة رد',
@@ -177,8 +163,7 @@ export const ticketCopy: Record<Locale, TicketCopy> = {
     sendingReply: 'جارٍ الإرسال...',
     replySentToast: 'تم إرسال الرد',
     resolvedTitle: 'تم إغلاق هذه التذكرة',
-    resolvedBody: 'لم يعد بالإمكان الرد على تذكرة تم حلها. إذا كنت لا تزال بحاجة إلى المساعدة، يرجى إرسال ملاحظة جديدة.',
-    submitNewTicket: 'إرسال ملاحظة جديدة',
+    resubmit: 'إرسال من جديد',
     closePreview: 'إغلاق المعاينة',
     imageUnavailable: 'الصورة غير متاحة',
     invalidFileError: 'اختر صور JPEG أو PNG أو WebP بحد أقصى 5 ميجابايت لكل صورة.',
@@ -201,16 +186,16 @@ export const ticketCopy: Record<Locale, TicketCopy> = {
       ASSIGNED: 'قيد المعالجة',
       RESOLVED: 'تم الحل',
     },
-    replyCount: count => (count === 1 ? 'رد واحد' : `${count} ردود`),
-    imageCount: count => (count === 1 ? 'صورة واحدة' : `${count} صور`),
     systemNotificationsLabel: 'إشعارات النظام',
     systemNotificationsLoading: 'جارٍ تحميل الإشعارات…',
     systemNotificationsEmpty: 'لا توجد إشعارات نظام بعد.',
     systemNotificationTitles: {
       TICKET_REPLY: 'ردّ الدعم على تذكرتك',
       TICKET_RESOLVED: 'تم حل تذكرة الدعم الخاصة بك',
+      CONTENT_REMOVED: 'تمت إزالة المحتوى الخاص بك',
+      APPEAL_APPROVED: 'تم قبول استئنافك',
+      APPEAL_REJECTED: 'تم رفض استئنافك',
     },
-    tapToViewTicket: 'اضغط لعرض التذكرة',
     markAllRead: 'تحديد الكل كمقروء',
     unreadLabel: 'غير مقروء',
   },
@@ -239,10 +224,7 @@ export const ticketCopy: Record<Locale, TicketCopy> = {
     emptyTicketsTitle: 'Henüz geri bildirim talebi yok',
     emptyTicketsBody: 'Bir sorun veya soru gönderin, destek yanıtlarını buradan takip edin.',
     detailTitle: 'Talep Ayrıntıları',
-    ticketIdLabel: 'Talep No',
     submittedAtLabel: 'Gönderim',
-    repliesHeading: 'Yanıtlar',
-    noRepliesYet: 'Henüz destek yanıtı yok. Destek ekibi yanıt verdiğinde sizi bilgilendireceğiz.',
     supportBadge: 'Destek Ekibi',
     youBadge: 'Siz',
     replyLabel: 'Takip Yanıtı',
@@ -252,8 +234,7 @@ export const ticketCopy: Record<Locale, TicketCopy> = {
     sendingReply: 'Gönderiliyor...',
     replySentToast: 'Yanıt gönderildi',
     resolvedTitle: 'Bu talep çözüldü',
-    resolvedBody: 'Çözülen bir talebe artık yanıt gönderemezsiniz. Hâlâ yardıma ihtiyacınız varsa yeni bir geri bildirim oluşturun.',
-    submitNewTicket: 'Yeni Geri Bildirim Gönder',
+    resubmit: 'Yeniden gönder',
     closePreview: 'Önizlemeyi kapat',
     imageUnavailable: 'Görsel yüklenemedi',
     invalidFileError: 'Her biri en fazla 5 MB olan JPEG, PNG veya WebP görselleri seçin.',
@@ -276,16 +257,16 @@ export const ticketCopy: Record<Locale, TicketCopy> = {
       ASSIGNED: 'İşlemde',
       RESOLVED: 'Çözüldü',
     },
-    replyCount: count => `${count} yanıt`,
-    imageCount: count => `${count} görsel`,
     systemNotificationsLabel: 'Sistem bildirimleri',
     systemNotificationsLoading: 'Bildirimler yükleniyor…',
     systemNotificationsEmpty: 'Henüz sistem bildirimi yok.',
     systemNotificationTitles: {
       TICKET_REPLY: 'Destek ekibi talebinize yanıt verdi',
       TICKET_RESOLVED: 'Destek talebiniz çözüldü',
+      CONTENT_REMOVED: 'İçeriğiniz kaldırıldı',
+      APPEAL_APPROVED: 'İtirazınız kabul edildi',
+      APPEAL_REJECTED: 'İtirazınız reddedildi',
     },
-    tapToViewTicket: 'Talebi görmek için dokunun',
     markAllRead: 'Tümünü okundu işaretle',
     unreadLabel: 'Okunmadı',
   },

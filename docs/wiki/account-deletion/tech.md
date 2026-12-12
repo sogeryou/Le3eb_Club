@@ -1,6 +1,6 @@
 # 账号注销 · 技术文档
 
-> 状态：已上线代码（欠款专用拦截 `DELETION_BLOCKED_BY_DEBT` 待账本卡 1 落地） · 最后核对：main a8062f7（2026-12-12）
+> 状态：已上线代码（欠款专用拦截 `DELETION_BLOCKED_BY_DEBT` 待账本卡 1 落地） · 最后核对：PR #54（基于 main a93b77e，2026-12-12）
 
 ## 概览
 
@@ -24,7 +24,7 @@ flowchart LR
 | 文件 | 作用 |
 | --- | --- |
 | `client/original/pages/SettingsPage.tsx` | 设置页「注销账号」按钮，`deleting` 时渲染 `AccountDeletion` |
-| `client/components/AccountDeletion.tsx` | `AccountDeletion`（预览、勾选、发码、提交）、`DeletionCancellation`（冷静期登录后的撤销页） |
+| `client/components/AccountDeletion.tsx` | `AccountDeletion`（预览、勾选、发码、提交；头部 `PageHeader`，发码是验证码输入框旁的文字按钮，余额是三行 `dl`）、`DeletionCancellation`（冷静期登录后的撤销页） |
 | `client/components/accountDeletionCopy.ts` | 英 / 阿 / 土文案，含 `deletedAccount`、`deletedMessage`、`deletedPost`、`deletedComment`、`deletedReview` |
 | `client/components/auth/WelcomeAuth.tsx` | 登录返回 `kind: 'deletion'` → 撤销页；`kind: 'deletion-request'` → 受限账号注销页 |
 | `client/services/businessApi.ts` | `deletionPreview`、`sendDeletionCode`、`requestDeletion`、`cancelDeletion`；类型 `DeletionLogin`、`DeletionRequestLogin`（a8062f7 起定义移到 `shared/contracts.ts`，此处重新导出，网页与 App 共用） |
@@ -48,7 +48,7 @@ flowchart LR
 
 - `user.deletion`（`backend/domain/types.ts`）：`requestId`、`requestedAt`、`executeAfter`、`confirmedDiamonds`、`assetSnapshot{purchasedCoins, giftedCoins, diamonds, revision}`、`communityMediaIds`、`anonymizedAt`、`retentionReviewRequired`、`avatarCleanupPending`、`forfeited`。
 - `user.deletionReview`：`phase: REQUEST | EXECUTION`、`reason`、`expectedRevision`、`observedRevision`、`createdAt`、`riskEventId`、`requestId?`。
-- 内容标记：消息 `deletedAt`（正文置空）；动态 / 评论 / 评价 `accountDeletedAt`。
+- 内容标记：消息 `deletedAt`（正文置空）；动态 / 评论 / 评价 `accountDeletedAt`。社区接口把带 `accountDeletedAt` 的帖子和评论直接过滤（列表不返回、详情 404、评论不计数、不留 tombstone），见 `backend/routes/community.ts` 的 `visiblePost` / `visibleComment` / `describe`。
 - 流水类型 `ACCOUNT_FORFEIT`（每个非零币种一条，id `forfeit_<requestId>_<COIN|DIAMOND>`）；风险事件类型 `ACCOUNT_DELETION_CONFLICT`。
 - 墓碑：`username: 'Deleted account'`、`email: deleted-<uuid>@deleted.invalid`、`passwordHash: ''`、`accountStatus: 'FROZEN'`，仅保留 `id`、`createdAt`、`authVersion`、`tokenEpoch`、`region`、`deletion`。
 - JSON schema v14（`backend/state/jsonState.ts`，v12→v13→v14 顺序升级）；Prisma `User.deletion`、`User.deletionReview`（Json）；迁移目录 `prisma/migrations/20261212053000_regions_and_account_deletion`。

@@ -1,6 +1,6 @@
 # 钱包 · 技术文档
 
-> 状态：已上线代码（充值仅 sandbox；提现/兑换关闭） · 最后核对：main a8062f7（2026-12-12）
+> 状态：已上线代码（充值仅 sandbox；提现/兑换关闭） · 最后核对：PR #54（基于 main a93b77e，2026-12-12）
 
 ## 概览
 
@@ -22,9 +22,9 @@ flowchart LR
 | 文件 | 作用 |
 | --- | --- |
 | `client/original/pages/WalletPage.tsx` | 视图 `WALLET` 入口，组装 `WalletView` |
-| `client/original/WalletView.tsx` | 金币/钻石标签、余额卡、套餐、历史流水与筛选；第 66 行按 `currency`/`type` 猜币种 |
+| `client/original/WalletView.tsx` | 金币/钻石标签、余额区（可用金币 + `walletSplit` 一行，购买数下限按 0 显示；欠款时一行 `role="alert"` 的 `debtLine`）、套餐、历史流水与筛选；第 66 行按 `currency`/`type` 猜币种 |
 | `client/views/RechargeView.tsx` | 视图 `RECHARGE` 充值页 |
-| `client/components/MoneyPolicyNotice.tsx` | 汇率与沙盒说明 |
+| `client/components/MoneyPolicyNotice.tsx` | 汇率与沙盒说明，只在充值页 `client/views/RechargeView.tsx` 显示（钱包页已去掉） |
 | `client/hooks/useMoneyPolicy.ts` | 拉 `/api/money/policy` |
 | `client/components/RegionChangePanel.tsx` | `walletDisplayState()`、`formatPurchasedDebtNotice()`、三语钱包文案 |
 | `client/original/SupportingPages.tsx` | `OriginalWithdraw` / `OriginalExchange`：空功能页 |
