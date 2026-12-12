@@ -24,6 +24,7 @@ describe.sequential('regions: isolated server contract and asset transactions', 
     for (const id of ['local_buyer_2', 'local_player_fc']) state.users.find((u: { id: string }) => u.id === id).region = 'tr';
     state.users.find((u: { id: string }) => u.id === 'local_player_ff').region = 'en';
     state.companions[1].region = 'tr'; state.companions[2].region = 'en';
+    state.schemaVersion = 14; // Exercise opening balances on startup.
     state.wallets.local_buyer_1.balance = 100; state.wallets.local_buyer_1.giftedBalance = 30;
     state.diamondWallets.local_buyer_1.balance = 20;
     state.communityPosts = ['local_player_pubg', 'local_player_fc', 'local_player_ff'].map((userId, i) => ({ id: posts[i], clientId: randomUUID(), userId, content: 'Isolated community ' + i, gameId: null, timestamp: i + 1, imageMimes: ['image/png'], likedBy: [], comments: [] }));

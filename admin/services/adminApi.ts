@@ -54,6 +54,9 @@ async function request<T>(path: string, method: Method, token: string, body?: un
 }
 
 export const adminApi = {
+  financeRead<T>(token: string, path: string) {
+    return request<T>('/api/admin/finance/' + path, 'GET', token);
+  },
   async login(email: string, password: string) {
     const response = await fetch(apiUrl('/api/auth/login'), {
       method: 'POST',

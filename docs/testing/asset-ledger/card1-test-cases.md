@@ -1,7 +1,7 @@
 # 退款追偿与资产账本 — 卡 1（资产账本）完整测试用例文档
 
 > **配套设计文档**：`docs/superpowers/specs/2026-12-12-asset-ledger-card1-design.md`
-> **本轮范围**：本文件为实施阶段可直接逐条落地的测试规格矩阵；**本轮不添加任何红灯 `.spec.ts` 代码文件**。
+> **状态**：已按审定简化项（无 SHA-256 哈希链、无 PG 不可变触发器）及主人拍板第 3 条（欠额禁注销 + 客服工单入口 + 冷静期新欠额进注销冲突队列）更新。以下为验收场景，自动化覆盖见文末。
 > **通用前提**：所有测试使用一次性隔离存储（`tests/helpers/isolatedApp.ts`）与 `.invalid` 测试邮箱，零外部支付网络依赖、零业务 API Mock。
 
 ---
@@ -18,7 +18,7 @@
 | **INV-4** | 冻结与在途订单守恒 | `frozenPurchased === SUM(HELD orders.coinSplit.purchased)`；`frozenGifted === SUM(HELD orders.coinSplit.gifted)` |
 | **INV-5** | Lot 批次守恒 | 每个 `AssetLot`：`remainingAmount + heldAmount + SUM(终态出边) === initialAmount`；同用户所有 `PURCHASED`/`GIFTED`/`DIAMOND` Lot 的 `remainingAmount` 之和分别等于对应 `AVAILABLE` 科目 |
 | **INV-6** | 欠额单守恒 | 每笔 `DebtObligation`：`remainingAmount === principalAmount - SUM(DEBT_REPAY edges) >= 0`；用户所有未结清欠额单 `remainingAmount` 之和等于 `recoverableDebt` |
-| **INV-7** | Append-Only 与哈希链完整 | `assetLedgerEntries` 的 `seq` 为严格递增连续正整数；`prevHash`/`entryHash` 逐条重算一致；`idempotencyKey` 全局唯一 |
+| **INV-7** | Append-Only 与序列完整 | `assetLedgerEntries` 的 `seq` 为严格递增连续正整数；`idempotencyKey` 全局唯一；代码层 append-only 不可变保护（按审定简化项：无 SHA-256 哈希链、无 PG 触发器） |
 
 ---
 
@@ -42,7 +42,7 @@
 | 用例 ID | 优先级 | 场景与输入 | 预期结果与断言 |
 | --- | --- | --- | --- |
 | **U-IMM-01** | P0 | 落盘一条 `AssetLedgerEntry` 和一条 `AssetAllocationEdge` 后，调用服务层禁止修改/删除接口或尝试在严格模式下直接改写返回记录属性 | 落盘对象已被 `Object.freeze` 深度冻结，原地修改抛出 `TypeError`；服务层不暴露任何 `updateEntry`/`deleteEntry` 方法 |
-| **U-IMM-02** | P0 | 人工构造一份 JSON 快照，篡改历史第 3 条分录的 `deltas`（如 `100` 改为 `200`）或删除中间第 2 条分录，调用 `verifyLedgerIntegrity(state)` | 精准检测到 `HASH_CHAIN_BROKEN` / `SEQ_GAP` / `BALANCE_MISMATCH` 并返回违规 `seq` 与 `entryId` |
+| **U-IMM-02** | P0 | 人工构造一份 JSON 快照，篡改历史第 3 条分录的 `deltas`（如 `100` 改为 `200`）或删除中间第 2 条分录，调用 `verifyLedgerIntegrity(state)` | 精准检测到 `SEQ_GAP` / `BALANCE_MISMATCH` 并返回违规 `seq` 与 `entryId` |
 | **U-IMM-03** | P0 | 使用相同 `idempotencyKey` 和相同载荷连续提交 2 次充值入账 | 第 1 次写入 1 条分录与 1 个 Lot；第 2 次返回原 `entryId` 且 `assetLedgerEntries.length` 与余额不变 |
 | **U-IMM-04** | P0 | 使用相同 `idempotencyKey` 但不同金额/用户提交 | 拒绝并抛出 `LEDGER_IDEMPOTENCY_CONFLICT`，不写入任何数据 |
 | **U-IMM-05** | P0 | 在复杂多步事务（充值还债 + 建 Lot + 更新 Debt + 写 AuditLog）中注入 `persistState()` 抛出 `ENOSPC` 错误 | 捕获异常后内存态**完全回滚**：`wallets`、`diamondWallets`、`assetLedgerEntries`、`assetLots`、`assetAllocationEdges`、`debtObligations`、`auditLogs` 与执行前逐字段完全一致 |
@@ -88,7 +88,7 @@
 | **I-FLOW-05** | P0 | **退款 & PR #46 兼容** | 1) 正常用户执行 `POST /api/recharge/chargeback`；2) PR #46 `POST /api/admin/finance/store-refunds` 登记商店退款（含已注销墓碑账号） | 1) 产生 `REFUND_CLAWBACK`、欠额单、`NEGATIVE_BALANCE` 风险事件、审计哈希链；2) `store-refunds` 返回 `balanceEffect: 'NONE'`，不动余额，但可顺着 `eventId` 查出下游流向；冷却期账号调用 `chargeback` 返回 `409 DELETION_FUNDS_FROZEN` |
 | **I-FLOW-06** | P0 | **提现** | 1) 普通用户调 `POST /api/wallet/withdraw-requests` 维持 `503 WITHDRAWAL_WORKFLOW_UNAVAILABLE`；2) 对存在待审提现单的陪玩执行 `POST /api/admin/operations/withdrawals/:id/review` (`APPROVE` 与 `REJECT`) | `APPROVE` 单事务写入 `WITHDRAW_SETTLE` + 陪玩 `DiamondLot` FIFO 边，余额与流水严格相等；`REJECT` 不扣减余额 |
 | **I-FLOW-07** | P1 | **后台调账原子性** | `POST /api/admin/operations/users/:id/wallet-adjust` 同请求修改 `coinDelta` 与 `diamondDelta`；构造钻石不足使第二步失败，以及 `coinBucket: 'PURCHASED'` 补发 | 任一校验/落盘失败时**两者同时回滚**，绝不留半写状态；调钻分录独立记 `ADMIN_ADJUST(currency:'DIAMOND')`，不再混入 `INCOME`/`WITHDRAW` |
-| **I-FLOW-08** | P0 | **改区与注销联动** | 欠额用户尝试：1) `POST /api/admin/regions/requests/:id/review` (`APPROVE`)；2) PR #46 账号注销申请与执行 | 1) 改区审批被 `409 REGION_BALANCE_INVALID` 拦截；2) 注销申请/执行被 `409 DELETION_BLOCKED_BY_DEBT` 拦截；还清欠额后两者恢复正常 |
+| **I-FLOW-08** | P0 | **改区与注销联动（含第 3 条拍板规则）** | 1) 欠额用户尝试改区审批与账号注销申请；2) 7 天注销冷静期内新产生欠额后到期触发 `executeDue` | 1) 改区审批返回 `409 REGION_BALANCE_INVALID`；注销申请返回 `409 DELETION_BLOCKED_BY_DEBT`；2) 冷静期新欠额到期**不执行注销**，自动转入现有后台注销冲突队列（`GET /api/admin/account-deletion/conflicts`，`reason: 'DELETION_BLOCKED_BY_DEBT'`）；还清欠额后恢复正常 |
 
 ### 2.2 并发、幂等与故障恢复（`tests/integration/asset-ledger-concurrency.spec.ts`）
 
@@ -120,13 +120,13 @@
 | **I-AUTH-05** | P0 | `FINANCE_ADMIN`（有 `FINANCE_RECON` + `RECHARGE_MANUAL`）与 `SUPER_ADMIN` 访问上述接口；另建仅有 `FINANCE_RECON` 无 `RECHARGE_MANUAL` 的管理员调用 `POST /api/recharge/chargeback` | 只读查询均 `200 OK`；缺少 `RECHARGE_MANUAL` 调用写接口返回 `403 AUTH_PERMISSION_DENIED` |
 | **I-AUTH-06** | P1 | 合法管理员查询不存在的 `userId` / `lookupId`，或传入畸形参数（`pageSize=99999`、`start=abc`、`category=INVALID`） | 返回规范 `404 ADMIN_USER_NOT_FOUND` / `404 REFUND_TRACE_NOT_FOUND` / `400 LEDGER_QUERY_INVALID`，不泄露内部异常堆栈 |
 
-### 2.5 PostgreSQL 严格镜像与不可变触发器验证（CI `postgres` job：`tests/integration/pg-import.spec.ts` 扩展）
+### 2.5 PostgreSQL 严格镜像验证（CI `postgres` job：`tests/integration/pg-import.spec.ts` 扩展）
 
 | 用例 ID | 优先级 | 场景与步骤 | 预期结果与断言 |
 | --- | --- | --- | --- |
 | **I-PG-01** | P0 | 生成包含全部 4 张新账本表 + 欠额 + 退款追溯边的 `v15` 快照，连续 2 次调用 `importSnapshot(prisma, snapshot)` | 第 1 次全表精确入库（`Decimal(30,12)` 零精度损失）；第 2 次幂等匹配 `inserted === 0`；字段冲突直接回滚报错 |
-| **I-PG-02** | P0 | 在 PostgreSQL 中对已导入的 `"AssetLedgerEntry"` 与 `"AssetAllocationEdge"` 直接执行 `UPDATE` 与 `DELETE` SQL | 被数据库触发器 `prevent_immutable_ledger_mutation()` 强制拒绝并抛出异常 |
-| **I-PG-03** | P0 | 在 PostgreSQL 中执行原生 SQL 聚合校验每用户 `SUM(deltas)` 与 `"Wallet"` / `"DiamondWallet"` 表记录 | 100% 匹配，零偏差；若导入快照被人为篡改破坏 INV-1，导入器在提交前拒绝并回滚 |
+| **I-PG-02** | P0 | 传入破坏 INV-1（余额 ≠ 流水加总）或 `seq` 断裂的 `v15` 快照调用 `importSnapshot` | 导入器在提交前运行不变量校验并拒绝回滚，数据库保持干净 |
+| **I-PG-03** | P0 | 在 PostgreSQL 中读取已导入的 4 张新表并核对每用户 `SUM(deltas)` 与 `"Wallet"` / `"DiamondWallet"` 表记录 | 100% 匹配，零偏差 |
 
 ---
 
@@ -143,6 +143,8 @@
 | **E2E-USER-03** | `en`, `ar` (RTL), `tr` | 用户发起 Sandbox 充值 `50` 金币（不足还清 `80`）→ 刷新钱包与流水历史 | ① 欠额更新为 `30`，仍显示欠额拦截横幅；② 流水历史清晰展示「充值 `+50`」与「自动抵扣待追偿欠额 `-50`（剩余欠额 `30`）」；三语文案完整无截断 | `docs/testing/asset-ledger/screenshots/wallet-repay-partial-{en,ar,tr}.png` |
 | **E2E-USER-04** | `en`, `ar` (RTL), `tr` | 用户再次 Sandbox 充值 `50` 金币（抵清剩余 `30`，余 `20` 可用）→ 刷新钱包与流水历史 → 下单消费 `15` 金币 | ① 欠额横幅消失，钱包恢复显示已购 `20` + 赠币 `30`；② 流水展示「充值 `+50`」与「自动抵扣欠额 `-30`（欠额已清零）」；③ 重新下单 `15` 成功（先花赠币，赠币剩 `15`） | `docs/testing/asset-ledger/screenshots/wallet-repay-cleared-{en,ar,tr}.png` |
 
+| **E2E-USER-05** | `en`, `ar` (RTL), `tr` | 欠额用户进入「设置 → 注销账号」页面，查看欠额拒登提示并点击「联系客服」入口 | ① 明确提示未结清欠款并禁用提交注销按钮；② 点击客服入口直接跳转至 PR #49 客服工单/反馈提交页；③ 三语自然表达无英文/中文/错误码泄露，`ar` 保持 `dir="rtl"` | `docs/testing/asset-ledger/screenshots/deletion-blocked-debt-{en,ar,tr}.png` |
+
 ### 3.2 中文运营后台验收用例
 
 | 用例 ID | 角色 | 页面与操作流程 | 核心 UI / 功能断言 | 验收截图输出 |
@@ -150,13 +152,16 @@
 | **E2E-ADMIN-01** | `FINANCE_ADMIN` / `SUPER_ADMIN` | 登录后台 → 财务/用户账本页 → 按 `userId` 搜索目标用户 | 展示 7 科目余额总览卡片、「账本核对一致」绿色状态徽章、按 `seq` 倒序的不可变流水表（含类型筛选、时间范围、批次关联标识）；全中文界面无英文 raw enum 裸露 | `docs/testing/asset-ledger/screenshots/admin-user-ledger-zh.png` |
 | **E2E-ADMIN-02** | `FINANCE_ADMIN` / `SUPER_ADMIN` | 进入后台「待追偿欠额」列表页 → 按状态筛选 → 展开某用户欠额单 | 准确展示原充值单、原始欠额、已抵扣、待追偿余额、状态（待追偿 / 部分抵扣 / 已结清）及展开后的逐笔抵扣充值记录 | `docs/testing/asset-ledger/screenshots/admin-debt-list-zh.png` |
 | **E2E-ADMIN-03** | `FINANCE_ADMIN` / `SUPER_ADMIN` | 进入后台「退款资金追溯」页 → 输入充值单号或渠道交易号点击查询 | 完整展示原充值信息、收回与欠额摘要、下游受影响订单（含陪玩与衍生钻石）、送礼、关联活动奖励、陪玩提现列表，以及底部「资金守恒核对通过（100 / 100 金币）」 | `docs/testing/asset-ledger/screenshots/admin-refund-trace-zh.png` |
-| **E2E-ADMIN-04** | `CONTENT_ADMIN` | 以无 `FINANCE_RECON` 权限的管理员登录后台 | 侧边栏/菜单隐藏财务账本与退款追溯入口；直接调用接口返回 `403`，界面显示无权限提示 | 无额外截图（断言通过） |
+| **E2E-ADMIN-04** | `SUPER_ADMIN` / `RISK_ADMIN` | 冷静期内新产生欠额且到期后，登录后台进入「风控事件 → 账号注销冲突审核队列」 | 队列中展示该用户，明确标注原因「存在未结清待追偿欠额」，账号未被匿名化注销，并提供跳转财务核对/账本排查操作 | `docs/testing/asset-ledger/screenshots/admin-deletion-debt-conflict-zh.png` |
+| **E2E-ADMIN-05** | `CONTENT_ADMIN` | 以无 `FINANCE_RECON` 权限的管理员登录后台 | 侧边栏/菜单隐藏财务账本与退款追溯入口；直接调用接口返回 `403`，界面显示无权限提示 | 无额外截图（断言通过） |
 
 ---
 
 ## 4. 实施阶段标准验证与截图复现命令
 
-待本设计与测试用例审阅通过、并完成 PR #46（`v14`）合入与卡 1 代码实施后，执行以下完整门禁命令验收：
+账本单测集中在 `tests/unit/asset-ledger.spec.ts`，跨模块与 HTTP 测试在 `tests/integration/asset-ledger.spec.ts`。PG 集成另需全新隔离库，设置 `PG_IMPORT_TEST_URL` 和 `PG_READY_TEST_URL`，先在该库应用 Prisma 迁移。截图文件名中 `wallet-` 是钱包页，`history-` 是对应的流水页。三语浏览器用例在隔离快照中构造历史完单和冷静期冲突，调用真实拒付接口，再通过两次沙盒充值部分还款、结清。送礼只测领域记账，卡 E 的送礼接口和产品入口未开通。
+
+在隔离副本上执行 `pnpm exec tsx scripts/ledger-migration.ts --file <副本路径>` 预演。加 `--apply` 生成同目录的 `.v14-manifest.json` 并原子替换副本。清单内含完整原数据，须按原数据级别保护，不上传。用 `--rollback --manifest <清单路径> --apply` 对原文件路径回滚，目标有后续变更时拒绝覆盖。
 
 ```sh
 pnpm install --frozen-lockfile

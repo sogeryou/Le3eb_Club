@@ -1,8 +1,12 @@
 # 退款追偿与资产账本 — 卡 1（资产账本）详细设计说明
 
-> **文档状态**：设计审阅稿（待 Claude 评审 & `@sogeryou` CODEOWNERS 确认）
-> **分支**：`sogeryou/asset-ledger-card1`（基于 `origin/main` @ `b219c1e`，已合入 PR #47 `v13` 与 PR #46 `v14`）
-> **严格约束**：本轮**不修改** `prisma/schema.prisma`、`backend/state/jsonState.ts` 数据版本、任何业务代码或测试代码；本轮仅输出本设计文档与完整测试用例文档（`docs/testing/asset-ledger/card1-test-cases.md`）。实际落库迁移将在设计审阅通过后按 `v14 -> v15` 推进。
+> **文档状态**：已审定（Claude 评审通过 + 主人 `@sogeryou` 拍板第 3 条规则，进入正式实施）
+> **分支**：`sogeryou/asset-ledger-card1`（已合入最新 `origin/main`，含 PR #40/#44/#45/#46/#47/#49/#50/#51）
+> **审定调整说明**：
+> 1. **去掉**资产流水的 SHA-256 哈希链（`prevHash`/`entryHash`），保留单调递增 `seq`、全局唯一 `idempotencyKey`、不可变对象冻结与「余额 === 流水加总」强不变量；
+> 2. **不加** PostgreSQL 不可变触发器（append-only / 禁删改由代码层严格保证，便于运维与兼容导入）；
+> 3. **主人拍板第 3 条（写死，无开关）**：用户有待追偿欠额时禁止申请注销（`409 DELETION_BLOCKED_BY_DEBT`），用户端三语提示联系客服并直达客服工单/反馈入口（复用 PR #49）；若 7 天注销冷静期内新产生欠额，到期不执行注销并转入现有后台注销冲突队列由运营处理；
+> 4. **迁移顺序**：PostgreSQL 迁移目录时间戳排在 PR #44（`20261212133000_apple_subject`）之后，命名为 `prisma/migrations/20261212150000_asset_ledger_card1/migration.sql`。
 
 ---
 
@@ -109,10 +113,10 @@
 6. **INV-6（待追偿欠额单守恒）**：对每笔 `DebtObligation` $D$：
    $$D.\text{remainingAmount} \equiv D.\text{principalAmount} - \sum_{\substack{g \in \text{DEBT\_REPAY} \\ g.\text{targetId} = D.\text{debtId}}} g.\text{amount} \ge 0$$
    且对任意用户 $u$：$\sum_{D \in \text{Debts}(u)} D.\text{remainingAmount} \equiv \text{recoverableDebt}(u)$。
-7. **INV-7（Append-Only 不可变性与链完整性）**：
-   - `assetLedgerEntries` 与 `assetAllocationEdges` **只能尾部追加**，绝不允许修改或删除已落盘记录；
-   - 全局 `seq` 严格递增（`1, 2, 3, ...` 无空洞、无重排）；
-   - 每条 `AssetLedgerEntry` 携带 `prevHash` 与 `entryHash = SHA256(canonical(prevHash, seq, entryId, txGroupId, userId, category, balanceEffect, deltas, referenceType, referenceId, idempotencyKey, timestamp))`，与现有 `auditLogs` 保持一致的防篡改链。
+7. **INV-7（Append-Only 不可变性与序列完整性）**：
+   - `assetLedgerEntries` 与 `assetAllocationEdges` **只能尾部追加**，代码层绝不允许修改或删除已落盘记录，落盘后对记录执行不可变保护；
+   - 全局 `seq` 严格递增（`1, 2, 3, ...` 无空洞、无重排）；`idempotencyKey` 全局唯一；
+   - （按审定简化项：不引入流水 `prevHash`/`entryHash` 哈希链，亦不添加 PostgreSQL 触发器，由代码层 append-only 与余额加总不变量保证一致性。）
 
 ### 3.3 全资产变动类型与分录规则表
 
@@ -190,8 +194,6 @@ export type AssetLedgerEntry = {
   description: string;
   actorId?: string;                // 触发操作的用户/管理员/system
   timestamp: number;               // epoch ms
-  prevHash: string;                // 上一条分录的 entryHash（首条为 'GENESIS'）
-  entryHash: string;               // SHA-256 防篡改摘要
 };
 
 export type AssetLot = {
@@ -366,7 +368,7 @@ flowchart LR
 | **PR #47 欠额禁消费** (`main`) | `purchased < 0` 时下单/无冻结历史单结算返回 `409 WALLET_PURCHASED_DEBT_BLOCKED`；改区审批返回 `409 REGION_BALANCE_INVALID` | 100% 保留错误码、HTTP 状态码与响应字段；统一以 `recoverableDebt > 0` 判定（数学等价 `purchasedCoins < 0`）；新增的送礼入口同步接入该拦截 |
 | **PR #47 钱包响应** (`main`) | `GET /api/wallet/balance` 返回 `balance`, `purchasedBalance`, `giftedBalance`, `purchasedDebt`, `spendingBlockedByDebt`, `frozenCoins` | 全部字段原样保留并严格等价；增量透出 `purchasedAvailable` 与 `recoverableDebt` |
 | **PR #46 `store-refunds`** (`main`, `v14`) | `POST /api/admin/finance/store-refunds` 写 `WalletTransaction(type='STORE_REFUND', balanceEffect='NONE')` + `rechargeOrder.storeRefundEvents[]`，不动余额 | 卡 1 保留该接口与 `balanceEffect: 'NONE'` 契约不变，同步映射为 `AssetLedgerEntry(category='STORE_REFUND_NOTICE', balanceEffect='NONE', deltas={})`；① 不参与余额累加；② 支持直接用 `storeRefundEventId` 调用追溯接口查看下游流向；③ 对非注销账号，若后续执行正式追偿 `REFUND_CLAWBACK`，允许基于同一 `rechargeOrderId` 升级入账且全生命周期只扣账一次 |
-| **PR #46 账号注销冻结与墓碑** (`main`, `v14`) | 注销冷却期内 `chargeback` 返回 `409 DELETION_FUNDS_FROZEN`；到期执行写 `ACCOUNT_FORFEIT` 并清零余额 | ① 冷却期/已注销账户继续拒绝直接扣改余额（`409 DELETION_FUNDS_FROZEN`），但可走 `store-refunds` 并完整追溯下游未注销陪玩/收礼人；② **强化防逃债**：注销申请与到期执行前校验 `recoverableDebt === 0`，有欠额拒绝注销（`409 DELETION_BLOCKED_BY_DEBT`），绝不允许注销抹债 |
+| **PR #46 账号注销冻结与墓碑** (`main`, `v14`) | 注销冷却期内 `chargeback` 返回 `409 DELETION_FUNDS_FROZEN`；到期执行写 `ACCOUNT_FORFEIT` 并清零余额 | ① 冷却期/已注销账户继续拒绝直接扣改余额（`409 DELETION_FUNDS_FROZEN`），但可走 `store-refunds` 并完整追溯下游未注销陪玩/收礼人；② **主人拍板第 3 条（直接写死）**：用户有待追偿欠额时禁止申请注销（`409 DELETION_BLOCKED_BY_DEBT`），用户端三语提示联系客服并提供直达 PR #49 客服工单/反馈入口；若 7 天冷静期内新产生欠额，到期不执行注销，自动转入现有后台注销冲突队列（`user.deletionReview` + `ACCOUNT_DELETION_CONFLICT`）由运营处理 |
 | **Schema 版本链** | `v12` → `v13 (PR #47)` → `v14 (PR #46，当前 main)` | 卡 1 固定占用 **`v15`**；严格基于 `v14` 递进，保留 `v13` 和 `v14` 迁移逻辑 |
 
 ---
@@ -416,7 +418,6 @@ flowchart LR
     "reconciliation": {
       "balanced": true,
       "checkedEntries": 11,
-      "hashChainValid": true,
       "discrepancies": []
     },
     "items": [
@@ -575,13 +576,13 @@ flowchart LR
 
 1. **欠额与跨 Lot 抵扣**：单笔充值退款时，优先收回原 Lot 剩余额；若用户另有其他可用已购 Lot，自动按 FIFO 抵扣自身退款债务（不让用户一边有可用已购余额、一边背负待追偿欠额，满足 INV-2）。
 2. **欠额期间在途 `HELD` 订单取消释放**：退回的已购部分自动触发 `DEBT_REPAY` 还债，赠送部分退回赠送桶不还债。
-3. **欠额禁止注销**：有 `recoverableDebt > 0` 的用户禁止提交注销申请与执行注销（防逃债），返回 `409 DELETION_BLOCKED_BY_DEBT`。
-4. **陪玩侧暂不自动追扣**：卡 1 退款追溯精准定位受影响的陪玩钻石与提现单，**但不自动扣减陪玩余额**，留待后续追偿策略卡由运营或风控规则处理。
-5. **PG 不可变触发器与只读权限**：是否在 PostgreSQL 迁移中直接添加 `BEFORE UPDATE OR DELETE` 触发器强制保护 `AssetLedgerEntry` 与 `AssetAllocationEdge`（推荐开启，与 `pg-import.ts` 纯追加模式完全兼容）。
+3. **欠额禁止注销（主人已拍板，直接写死无开关）**：有 `recoverableDebt > 0` 的用户禁止提交注销申请（`409 DELETION_BLOCKED_BY_DEBT`），前端三语提示联系客服并直达客服工单入口；若 7 天注销冷静期内新产生欠额，到期不执行注销，转入后台注销冲突队列由运营处理。
+4. **陪玩侧暂不自动追扣**：卡 1 退款追溯精准定位受影响的陪玩钻石与提现单，**但不自动扣减陪玩余额**，提现后退款由平台承担，留待后续追偿策略卡处理。
+5. **代码层 Append-Only（审定简化）**：去掉流水 SHA-256 哈希链，不在 PostgreSQL 中加不可变触发器；只读防删改由代码层与不变量校验严格保证。
 
 ---
 
-## 8. 后续 `v14 -> v15` JSON 与 PostgreSQL 严格镜像迁移草案（本轮不动代码）
+## 8. `v14 -> v15` JSON 与 PostgreSQL 严格镜像迁移方案
 
 ### 8.1 版本演进路径
 - `v11/v12`（主干基线）→ `v13`（PR #47：分桶 + 区域 + 欠额禁消费）→ `v14`（PR #46：账号注销 + `store-refunds`）→ **`v15`（卡 1：资产账本）**。
@@ -601,12 +602,12 @@ flowchart LR
 存量实体可选字段增量（向后兼容）：
 - `Wallet`：`purchasedAvailable?: number`、`recoverableDebt?: number`、`frozenPurchased?: number`、`frozenGifted?: number`（保留 `balance`、`giftedBalance`、`lastUpdated`）。
 - `DiamondWallet`：`frozenBalance?: number`。
-- 注：不再单独新增非规范单对象元数据集合，`nextSeq` 与 `lastHash` 可在启动时直接由 `assetLedgerEntries` 尾部 O(1) 推导，从而与 `scripts/generate-pg-models.mjs` 的集合遍历机制 100% 兼容！
+- 注：不再单独新增非规范单对象元数据集合，`nextSeq` 可在启动时直接由 `assetLedgerEntries` / `assetLots` / `assetAllocationEdges` 尾部 O(1) 推导，从而与 `scripts/generate-pg-models.mjs` 的集合遍历机制 100% 兼容！
 
 ### 8.3 离线迁移工具与期初建账规则（`scripts/ledger-migration.ts`）
 
 参照 `backend/domain/regionMigration.ts` 的安全工程规范：
-1. **默认 dry-run**，必须对 disposable 副本运行，生成含 `sourceHash` 与逐条 diff 的 SHA-256 `manifest`，支持 CAS 安全回滚（任何运行期变更后拒绝回滚）。
+1. **默认 dry-run**，必须对 disposable 副本运行，生成含 `sourceHash`、目标校验值及原始快照 的 SHA-256 `manifest`，支持 CAS 安全回滚（任何运行期变更后拒绝回滚）。
 2. **不编造历史来源，但严格保证 v15 起点即满足 INV-1 ~ INV-7**：
    - 遍历按 `userId ASC` 排序的每个存量用户：
      - 从现有 `wallets[u]`、`diamondWallets[u]` 与 `orders`（`fundingStatus === 'HELD'`）精确计算 7 科目初始值：`purchasedAvailable = Math.max(0, split.purchased)`、`recoverableDebt = purchasedDebt(split)`、`giftedAvailable = split.gifted`、`frozenPurchased`、`frozenGifted`、`diamondAvailable`、`diamondFrozen = 0`。
@@ -639,8 +640,6 @@ model AssetLedgerEntry {
   description       String
   actorId           String?
   timestamp         Float
-  prevHash          String
-  entryHash         String
   user              User                        @relation("AssetLedgerEntryuserId", fields: [userId], references: [id], onDelete: Restrict)
 
   @@index([userId, seq])
@@ -709,25 +708,9 @@ model DebtObligation {
 }
 ```
 
-#### PostgreSQL 不可变触发器与导入校验草案
-1. **数据库层防篡改触发器**（置于 `v15` Prisma SQL migration 中）：
-   ```sql
-   CREATE OR REPLACE FUNCTION prevent_immutable_ledger_mutation()
-   RETURNS trigger AS $$
-   BEGIN
-     RAISE EXCEPTION 'Table % is append-only; UPDATE and DELETE are forbidden', TG_TABLE_NAME;
-   END;
-   $$ LANGUAGE plpgsql;
-
-   CREATE TRIGGER trg_asset_ledger_entries_immutable
-     BEFORE UPDATE OR DELETE ON "AssetLedgerEntry"
-     FOR EACH ROW EXECUTE FUNCTION prevent_immutable_ledger_mutation();
-
-   CREATE TRIGGER trg_asset_allocation_edges_immutable
-     BEFORE UPDATE OR DELETE ON "AssetAllocationEdge"
-     FOR EACH ROW EXECUTE FUNCTION prevent_immutable_ledger_mutation();
-   ```
+#### PostgreSQL 迁移与导入校验规范（`20261212150000_asset_ledger_card1`）
+1. **无数据库触发器（按审定简化项）**：不在 PostgreSQL 中创建 `BEFORE UPDATE OR DELETE` 触发器，append-only 与不可变约束由应用服务层和严格导入器保证；迁移目录命名为 `prisma/migrations/20261212150000_asset_ledger_card1/migration.sql`（严格排在 PR #44 `20261212133000_apple_subject` 之后）。
 2. **`scripts/pg-import.ts` 扩展顺序与断言**：
    - 将 `ordered` 数组在满足外键顺序的位置追加：`'assetLedgerEntries'`, `'assetLots'`, `'debtObligations'`, `'assetAllocationEdges'`；
    - `scripts/pg-snapshot-schema.ts` 通过 `scripts/generate-pg-models.mjs` 自动重建，严格将 `schemaVersion` union 扩展至 `15`，保持 `.strict()` 拒绝未知字段；
-   - `importSnapshot()` 在 `SERIALIZABLE` 事务提交前运行账本不变量验证，任一用户 `SUM(deltas) !== Wallet/DiamondWallet` 或哈希链断裂直接回滚整个导入事务。
+   - `importSnapshot()` 在 `SERIALIZABLE` 事务提交前运行账本不变量验证，任一用户 `SUM(deltas) !== Wallet/DiamondWallet` 或序列/批次守恒异常直接回滚整个导入事务。

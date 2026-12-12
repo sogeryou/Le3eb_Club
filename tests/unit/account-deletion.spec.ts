@@ -1,15 +1,18 @@
+import { migrateStateToV15 } from '../../backend/domain/assetLedger.js';
 import { describe, expect, it } from 'vitest';
 import { defaultState } from '../../backend/state/jsonState.js';
 import { createAccountDeletion, COOLING_MS } from '../../backend/domain/accountDeletion.js';
 import { moneyConfig, moneySnapshot } from '../../backend/policy/moneyConfig.js';
 
-function fixture(persist = () => {}) {
+function fixture(persist = () => {}, gifted = 0) {
   const state = defaultState();
   state.users.push({ id: 'u', username: 'Personal Name', email: 'person@example.test', passwordHash: 'secret',
     role: 'USER', createdAt: 1, accountStatus: 'ACTIVE', googleSubject: 'subject', profileBio: 'bio',
     banModules: { POST: true } });
   state.wallets.u = { userId: 'u', balance: 100, lastUpdated: 1 };
   state.diamondWallets.u = { userId: 'u', balance: 20, lastUpdated: 1 };
+  if (gifted) state.wallets.u.giftedBalance = gifted;
+  migrateStateToV15(state);
   return { state, service: createAccountDeletion(state, persist) };
 }
 
@@ -97,8 +100,7 @@ describe('account deletion lifecycle', () => {
     expect(JSON.stringify(state.conversations)).not.toContain('Private body');
   });
   it('uses giftedBalance as a subset, does not change historical amounts and retries avatar cleanup', async () => {
-    const { state, service } = fixture();
-    Object.assign(state.wallets.u, { giftedBalance: 30 });
+    const { state, service } = fixture(undefined, 30);
     expect(service.preview('u')).toMatchObject({ purchasedBalance: 70, giftedBalance: 30 });
     service.request('u', true, 100);
     service.executeDue(100 + COOLING_MS);

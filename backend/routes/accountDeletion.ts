@@ -42,6 +42,7 @@ export function registerAccountDeletion(app: Application, ctx: AppContext, servi
     const user = ctx.getUserById(actor(req))!;
     if (user.role === 'ADMIN') return fail(res, Error('DELETION_ACCOUNT_RESTRICTED'));
     if (user.deletionReview) return fail(res, Error('DELETION_MANUAL_REVIEW_REQUIRED'));
+    if (service.preview(user.id).purchasedBalance < 0) return fail(res, Error('DELETION_BLOCKED_BY_DEBT'));
     const email = user.email;
     const purpose = `delete:${user.id}` as const;
     const limited = await localAuthRateLimiter.checkEmailCodeSend({ email, purpose, meta: { ip: req.ip } });
@@ -58,6 +59,7 @@ export function registerAccountDeletion(app: Application, ctx: AppContext, servi
     return res.json({ ok: true, cooldownSec: EMAIL_CODE_COOLDOWN_SEC });
   });
   app.post('/api/account/deletion', deletionRequestAuth, (req, res) => {
+    if (service.preview(actor(req)).purchasedBalance < 0) return fail(res, Error('DELETION_BLOCKED_BY_DEBT'));
     const body = z.object({
       code: z.string().regex(/^\d{6}$/),
       confirmCoins: z.literal(true),

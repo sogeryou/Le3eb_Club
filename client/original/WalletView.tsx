@@ -48,6 +48,11 @@ export const WalletView = ({
   const { locale, navigateTo, fetchTransactions } = useApp();
   const policy = useMoneyPolicy();
   const label = localizeStatic;
+  const historyLabels = locale === 'ar'
+    ? { refund: 'استرداد قيمة الشحن', repay: 'سداد تلقائي', left: 'المبلغ المتبقي', recharge: 'شحن', reward: 'مكافأة', notice: 'استرداد من المتجر دون تغيير الرصيد', income: 'أرباح' }
+    : locale === 'tr'
+      ? { refund: 'Yükleme iadesi', repay: 'Otomatik borç ödemesi', left: 'Kalan borç', recharge: 'Jeton yükleme', reward: 'Ödül', notice: 'Mağaza iadesi · Bakiye değişmedi', income: 'Kazanç' }
+      : { refund: 'Recharge refund', repay: 'Automatic repayment', left: 'Debt remaining', recharge: 'Recharge', reward: 'Reward', notice: 'Store refund · Balance unchanged', income: 'Earnings' };
   const dateLabel = (date: string) => date
     ? new Date(`${date}T00:00:00`).toLocaleDateString(intlLocale(locale), { calendar: 'gregory' })
     : label('Select Date');
@@ -396,19 +401,27 @@ export const WalletView = ({
                       </div>
                       <div>
                         <div className="text-white font-bold text-sm">{
-                          tx.type === 'REGION_CLEAR' ? (tx.currency === 'DIAMOND' ? regionLabels.clearDiamonds : regionLabels.clearGifts)
+                          tx.type === 'REFUND' ? historyLabels.refund
+                            : tx.type === 'STORE_REFUND' ? historyLabels.notice
+                            : tx.type === 'RECHARGE' ? historyLabels.recharge
+                            : tx.type === 'INCOME' ? (tx.description === 'Order income' ? label('Order income') : historyLabels.income)
+                            : tx.type === 'REWARD_GRANT' ? historyLabels.reward
+                            : tx.type === 'DEBT_REPAY' ? historyLabels.repay
+                            : tx.type === 'REGION_CLEAR' ? (tx.currency === 'DIAMOND' ? regionLabels.clearDiamonds : regionLabels.clearGifts)
                             : tx.type === 'ORDER_PAY' ? label('Order payment')
                             : tx.type === 'ORDER_RELEASE' ? label('Dispute refund')
                             : tx.type === 'ADMIN_ADJUST' ? label('Wallet adjustment')
                             : label(tx.description)
                         }</div>
+                        {tx.remainingDebtAfter !== undefined && tx.type !== 'RECHARGE' &&
+                          <p className="text-xs text-amber-200">{historyLabels.left} <LocalizedNumber value={tx.remainingDebtAfter} /></p>}
                         {tx.type === 'ADMIN_ADJUST' && (
                           <div dir="auto" className="text-gray-400 text-xs">
                             {tx.description.replace(/^\[后台调账\]\s*/, '')}
                           </div>
                         )}
                         <div className="text-gray-500 text-[10px] font-medium">
-                          <time dateTime={new Date(tx.timestamp).toISOString()}>{new Date(tx.timestamp).toLocaleString(intlLocale(locale))}</time>
+                          <time dateTime={new Date(tx.timestamp).toISOString()}>{new Date(tx.timestamp).toLocaleString(intlLocale(locale), { calendar: 'gregory' })}</time>
                         </div>
                       </div>
                     </div>

@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { AppContext } from '../app/context.js';
 import type { Region, RegionAssetSnapshot, RegionChangeRequest } from '../../shared/regions.js';
-import { coinSplit, walletFrom } from './coinBuckets.js';
+import { coinSplit } from './coinBuckets.js';
 
-type TransferContext = Pick<AppContext, 'users' | 'companions' | 'orders' | 'wallets' | 'diamondWallets' |
+type TransferContext = Pick<AppContext, 'ledger' | 'users' | 'companions' | 'orders' | 'wallets' | 'diamondWallets' |
   'walletTransactions' | 'withdrawalRequests' | 'rechargeOrders' | 'auditLogs' | 'persistState' | 'appendAuditLog' | 'getUserById'> & {
   regionRequests?: RegionChangeRequest[];
 };
@@ -78,23 +78,12 @@ export function reviewRegionChange(ctx: TransferContext, requestId: string, acto
       ctx.users[userIndex] = { ...user, region: request.target, regionRevision: (user.regionRevision ?? 0) + 1,
         regionReviewRequired: false, regionStreak: undefined };
       for (const { row, i } of companionChanges) ctx.companions[i] = { ...row, region: request.target, serviceLanguage: request.target, updatedAt: now };
-      // Purchased coins move with the user; gifted coins and (waived) diamonds are cleared through the ledger.
-      if (assets.giftedCoins > 0) {
-        const wallet = walletFrom(user.id, { purchased: assets.purchasedCoins, gifted: 0 }, now, previousCoins);
-        ctx.wallets[user.id] = wallet;
-        ctx.walletTransactions.unshift({ id: randomUUID(), userId: user.id, type: 'REGION_CLEAR', currency: 'COIN',
-          amount: -assets.giftedCoins, giftedAmount: -assets.giftedCoins, giftedBalanceAfter: 0, balanceAfter: wallet.balance,
-          referenceId: request.id, timestamp: now, description: '改区清空赠送金币' });
-      }
-      if (assets.diamonds > 0) {
-        ctx.diamondWallets[user.id] = { userId: user.id, balance: 0, lastUpdated: now };
-        ctx.walletTransactions.unshift({ id: randomUUID(), userId: user.id, type: 'REGION_CLEAR', currency: 'DIAMOND',
-          amount: -assets.diamonds, balanceAfter: 0, referenceId: request.id, timestamp: now, description: '改区清空钻石（本人已确认放弃）' });
-      }
     }
     ctx.appendAuditLog(actor, 'REGION_CHANGE_' + decision, 'user', user.id,
       { requestId, from: request.from, target: request.target, reason, waiveDiamonds: request.waiveDiamonds, assets });
-    ctx.persistState();
+    if (decision === 'APPROVE') {
+      ctx.ledger.recordRegionClear({ userId: user.id, regionRequestId: request.id, actorId: actor, timestamp: now });
+    } else ctx.persistState();
   } catch (error) {
     requests[index] = request; ctx.users[userIndex] = user;
     if (previousCoins) ctx.wallets[user.id] = previousCoins; else delete ctx.wallets[user.id];

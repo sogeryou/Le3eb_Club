@@ -48,7 +48,7 @@ const moderationAppeal = z.object({
   takedownAt: z.number().finite(),
 }).strict();
 const schema = snapshotSchema.extend({
-  schemaVersion: z.union([z.literal(11), z.literal(12), z.literal(13), z.literal(14)]),
+  schemaVersion: z.union([z.literal(11), z.literal(12), z.literal(13), z.literal(14), z.literal(15)]),
   communityPosts: z.array(snapshotSchema.shape.communityPosts.removeDefault().element.extend({
     accountDeletedAt: z.number().finite().optional(),
     moderation: contentModeration.optional(),

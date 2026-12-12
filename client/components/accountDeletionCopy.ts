@@ -1,4 +1,5 @@
 const en = {
+  debt: 'You have an outstanding coin balance to repay. Contact support before deleting your account.', contact: 'Contact support',
   title: 'Delete account', back: 'Back',
   explanation: 'Your account is frozen and hidden for 7 days. Log in during this period to cancel. After the deadline, your profile and sign-in links are removed and this request cannot be cancelled.',
   restrictedNotice: 'Your account is currently restricted. You may still request deletion; operational restrictions remain in place during and after cancellation.',
@@ -24,6 +25,7 @@ const en = {
   deletedReview: 'Review removed after account deletion',
 };
 const ar: typeof en = {
+  debt: 'عليك مبلغ مستحق من العملات. تواصل مع الدعم أولًا لتسويته قبل حذف حسابك.', contact: 'تواصل مع الدعم',
   title: 'حذف الحساب', back: 'رجوع',
   explanation: 'سيُجمّد حسابك ويُخفى لمدة 7 أيام. سجّل الدخول خلال هذه المدة لإلغاء الطلب. بعد انتهاء المهلة تُزال بيانات ملفك وروابط تسجيل الدخول ولا يمكن إلغاء الطلب.',
   restrictedNotice: 'حسابك مقيّد حالياً. لا يزال بإمكانك طلب الحذف؛ تبقى القيود التشغيلية سارية خلال فترة التهدئة وبعد الإلغاء.',
@@ -49,6 +51,7 @@ const ar: typeof en = {
   deletedReview: 'أُزيل التقييم بعد حذف الحساب',
 };
 const tr: typeof en = {
+  debt: 'Ödenmemiş jeton borcunuz var. Hesabınızı silmeden önce borcunuzu kapatmak için destek ekibiyle iletişime geçin.', contact: 'Destek ekibine ulaş',
   title: 'Hesabı sil', back: 'Geri',
   explanation: 'Hesabınız 7 gün boyunca dondurulur ve gizlenir. İptal etmek için bu süre içinde giriş yapın. Süre dolduğunda profiliniz ve giriş bağlantılarınız kaldırılır; talep iptal edilemez.',
   restrictedNotice: 'Hesabınız şu anda kısıtlı. Yine de silme talebinde bulunabilirsiniz; operasyonel kısıtlamalar iptal sonrasında da devam eder.',

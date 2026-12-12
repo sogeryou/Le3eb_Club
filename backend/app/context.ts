@@ -69,22 +69,10 @@ export type AppContext = {
     hasPassword: boolean;
   } | null;
   getWallet: (userId: string) => Wallet;
-  addCoins: (userId: string, amount: number, referenceId: string, description: string) => WalletTransaction;
+  ledger: import('../domain/assetLedger.js').AssetLedgerService;
+  ledgerState: import('../domain/assetLedger.js').LedgerStateSlice;
   getBanError: (user: UserEntity | undefined, module: BanModuleKey) => string | null;
   lifetimeRechargeUsdForUser: (userId: string) => number;
-  adjustCoinsDelta: (
-    userId: string,
-    delta: number,
-    referenceId: string,
-    description: string,
-    bucket?: 'PURCHASED' | 'GIFTED'
-  ) => { ok: true } | { ok: false; error: string };
-  adjustDiamondDelta: (
-    userId: string,
-    delta: number,
-    referenceId: string,
-    description: string
-  ) => { ok: true } | { ok: false; error: string };
   appendAuditLog: (
     actorUserId: string,
     action: string,
