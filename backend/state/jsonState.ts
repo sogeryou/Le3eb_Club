@@ -47,6 +47,7 @@ export const defaultState = (): PersistedState => ({
   communityPosts: [],
   relationships: [],
   socialNotifications: [],
+  systemNotifications: [],
   rechargeOrders: [],
   wallets: {},
   walletTransactions: [],
@@ -62,6 +63,7 @@ export const defaultState = (): PersistedState => ({
   auditLogs: [],
   withdrawalRequests: [],
   moderationReports: [],
+  moderationAppeals: [],
   couponTemplates: [],
   couponGrants: [],
   deviceBans: [],
@@ -74,6 +76,7 @@ export const sanitizePersistedState = (s: PersistedState) => {
   if (!Array.isArray(s.communityPosts)) s.communityPosts = [];
   if (!Array.isArray(s.relationships)) s.relationships = [];
   if (!Array.isArray(s.socialNotifications)) s.socialNotifications = [];
+  if (!Array.isArray(s.systemNotifications)) s.systemNotifications = [];
   if (!Array.isArray(s.homeBanners)) s.homeBanners = [];
   if (!Array.isArray(s.rechargeOrders)) (s as any).rechargeOrders = [];
   if (!Array.isArray(s.walletTransactions)) (s as any).walletTransactions = [];
@@ -91,6 +94,7 @@ export const sanitizePersistedState = (s: PersistedState) => {
   if (!Array.isArray(s.auditLogs)) (s as any).auditLogs = [];
   if (!Array.isArray((s as any).withdrawalRequests)) (s as any).withdrawalRequests = [];
   if (!Array.isArray((s as any).moderationReports)) (s as any).moderationReports = [];
+  if (!Array.isArray((s as any).moderationAppeals)) (s as any).moderationAppeals = [];
   if (!Array.isArray((s as any).couponTemplates)) (s as any).couponTemplates = [];
   if (!Array.isArray((s as any).couponGrants)) (s as any).couponGrants = [];
   if (!Array.isArray((s as any).deviceBans)) (s as any).deviceBans = [];

@@ -146,6 +146,7 @@ export default function OriginalPresentation() {
     setShowCommunityGames,
     community,
     handleDateChange,
+    systemNotifications,
   } = model;
 return (
     <PresentationContext.Provider value={model}>
@@ -198,8 +199,11 @@ return (
                   <button type="button" aria-label={localizeStatic("Contacts", "جهات الاتصال")} onClick={() => navigateTo('CONTACTS')} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400">
                     <Users aria-hidden="true" className="size-5" />
                   </button>
-                  <button type="button" aria-label={localizeStatic("Notifications", "الإشعارات")} onClick={() => navigateTo('NOTIFICATIONS')} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400">
+                  <button type="button" aria-label={localizeStatic("Notifications", "الإشعارات")} onClick={() => navigateTo('NOTIFICATIONS')} className="relative grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400">
                     <Bell aria-hidden="true" className="size-5" />
+                    {systemNotifications.some(item => !item.read) && (
+                      <span className="absolute top-2.5 end-2.5 size-2 rounded-full bg-red-500 ring-2 ring-[#0f071a]" />
+                    )}
                   </button>
                 </SectionTitleBar>
               ) : (

@@ -1,11 +1,17 @@
 import type { Region, RegionDecision, RegionStreak, RegionChangeRequest } from "../../shared/regions.js";
+import type {
+  ModerationAppealStatus,
+  ModerationTakedownReasonCode,
+  ModerationTargetType,
+  ReportAttachmentMime,
+} from '../../shared/moderation.js';
 import type { RelationshipEdge, StoredSocialNotification } from './social.js';
 import type { AdminBanner, bannerImageTypes } from '../../shared/homeBanners.js';
 import type { DisputeAttachmentMime } from '../../shared/disputeAttachments.js';
 import type { Playlink, RechargeOrder, Wallet, WalletTransaction } from '../../shared/types.js';
 import type { DirectMessage } from '../../shared/directMessages.js';
 import type { MoneyPolicySnapshot } from '../../shared/money.js';
-import type { CouponGrant, CouponTemplate, DeviceBan, ExposureLog, SupportTicket } from '../routes/ops.js';
+import type { CouponGrant, CouponTemplate, DeviceBan, ExposureLog, StoredSystemNotification, SupportTicket } from '../routes/ops.js';
 
 export type UserRole = 'USER' | 'PLAYER' | 'ADMIN';
 export type AccountStatus = 'ACTIVE' | 'FROZEN' | 'RISK_HOLD';
@@ -43,15 +49,55 @@ export type WithdrawalRequest = {
   orderRef?: string;
 };
 
+export type StoredReportAttachment = {
+  id: string;
+  key: string;
+  mime: ReportAttachmentMime;
+  name?: string;
+};
+
+export type StoredContentModeration = {
+  status: 'ACTIVE' | 'TAKEN_DOWN';
+  reasonCode?: ModerationTakedownReasonCode;
+  supportNote?: string;
+  reason?: string;
+  takenDownAt?: number;
+  takenDownBy?: string;
+  restoredAt?: number;
+  restoredBy?: string;
+  reportId?: string;
+  latestAppealId?: string;
+};
+
+export type ModerationAppeal = {
+  id: string;
+  targetType: ModerationTargetType;
+  targetId: string;
+  postId: string;
+  authorUserId: string;
+  reason: string;
+  status: ModerationAppealStatus;
+  createdAt: number;
+  reviewedAt?: number;
+  reviewedBy?: string;
+  reviewNote?: string;
+  takedownAt: number;
+};
+
 export type ModerationReport = {
   id: string;
   reporterUserId: string;
   targetType: 'USER' | 'ORDER' | 'COMPANION' | 'COMMUNITY_POST' | 'COMMUNITY_COMMENT';
   targetId: string;
+  targetPostId?: string;
   reason: string;
   status: 'PENDING' | 'RESOLVED' | 'DISMISSED';
   createdAt: number;
   resolutionNote?: string;
+  actionTaken?: 'NONE' | 'TAKEDOWN' | 'RESTORE';
+  resolvedBy?: string;
+  resolvedAt?: number;
+  attachments?: StoredReportAttachment[];
 };
 
 export type StoredBanner = AdminBanner & {
@@ -62,6 +108,7 @@ export type StoredBanner = AdminBanner & {
 
 export type StoredCommunityComment = {
   accountDeletedAt?: number;
+  moderation?: StoredContentModeration;
   id: string;
   clientId: string;
   userId: string;
@@ -76,6 +123,7 @@ export type StoredCommunityComment = {
 
 export type StoredCommunityPost = {
   accountDeletedAt?: number;
+  moderation?: StoredContentModeration;
   id: string;
   clientId: string;
   userId: string;
@@ -94,6 +142,7 @@ export type PersistedState = {
   communityPosts: StoredCommunityPost[];
   relationships: RelationshipEdge[];
   socialNotifications: StoredSocialNotification[];
+  systemNotifications?: StoredSystemNotification[];
   conversations: {
     id: string;
     participants: [string, string];
@@ -132,6 +181,8 @@ export type PersistedState = {
     email: string;
     passwordHash: string;
     password?: string;
+    passwordUpdatedAt?: number;
+    tokenEpoch?: number;
     role: UserRole;
     adminRoleTemplate?: AdminRoleTemplate;
     permissions?: AdminPermission[];
@@ -249,7 +300,11 @@ export type PersistedState = {
       | 'user'
       | 'withdrawal'
       | 'report'
-      | 'banner';
+      | 'banner'
+      | 'ticket'
+      | 'community_post'
+      | 'community_comment'
+      | 'appeal';
     targetId: string;
     metadata?: Record<string, unknown>;
     timestamp: number;
@@ -258,6 +313,7 @@ export type PersistedState = {
   }>;
   withdrawalRequests: WithdrawalRequest[];
   moderationReports: ModerationReport[];
+  moderationAppeals?: ModerationAppeal[];
   couponTemplates: CouponTemplate[];
   couponGrants: CouponGrant[];
   deviceBans: DeviceBan[];

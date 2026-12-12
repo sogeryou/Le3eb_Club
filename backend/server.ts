@@ -150,6 +150,7 @@ async function startServer() {
   const deviceBans: DeviceBan[] = state.deviceBans;
   const exposureLogs: ExposureLog[] = state.exposureLogs;
   const tickets: SupportTicket[] = state.tickets;
+  const systemNotifications = state.systemNotifications!;
   const orders = state.orders;
   const reviews: PersistedState['reviews'] = state.reviews;
   const riskEvents: PersistedState['riskEvents'] = state.riskEvents || [];
@@ -295,7 +296,7 @@ async function startServer() {
   };
   const createToken = () => `sess_${crypto.randomBytes(32).toString('hex')}`;
   const getUserById = (userId: string) => users.find(user => user.id === userId);
-  const toPublicUser = (user: { id: string; username: string; avatarUrl?: string; email: string; role: UserRole; adminRoleTemplate?: AdminRoleTemplate; permissions?: AdminPermission[] } | undefined) =>
+  const toPublicUser = (user: { id: string; username: string; avatarUrl?: string; email: string; role: UserRole; passwordHash?: string; adminRoleTemplate?: AdminRoleTemplate; permissions?: AdminPermission[] } | undefined) =>
     user
       ? {
           id: user.id,
@@ -304,7 +305,8 @@ async function startServer() {
           email: user.email,
           role: user.role,
           adminRoleTemplate: user.adminRoleTemplate,
-          permissions: user.permissions || []
+          permissions: user.permissions || [],
+          hasPassword: Boolean(user.passwordHash && user.passwordHash.trim()),
         }
       : null;
 
@@ -426,18 +428,26 @@ async function startServer() {
       legacyError: message
     });
   };
+  type AuthRequest = express.Request & { authUserId?: string; authUser?: (typeof users)[number] | null; authJti?: string };
   const authMiddleware: express.RequestHandler = async (req, res, next) => {
+    const authReq = req as AuthRequest;
     const raw = req.headers.authorization || '';
     const token = raw.startsWith('Bearer ') ? raw.slice(7) : '';
     if (token.includes('.')) {
       const payload = await verifyAccessToken(token);
       if (payload) {
         const user = getUserById(payload.sub);
-        if (!user || user.deletion || (user.authVersion ?? 0) !== (payload.authVersion ?? 0)) {
+        if (
+          !user
+          || user.deletion
+          || (user.authVersion ?? 0) !== (payload.authVersion ?? 0)
+          || (user.tokenEpoch ?? 0) !== (payload.epoch ?? 0)
+        ) {
           return sendError(res, 401, 'AUTH_UNAUTHORIZED', 'Unauthorized');
         }
-        (req as any).authUserId = payload.sub;
-        (req as any).authUser = getUserById(payload.sub) || null;
+        authReq.authUserId = payload.sub;
+        authReq.authUser = user;
+        authReq.authJti = payload.jti;
         return next();
       }
     }
@@ -449,8 +459,8 @@ async function startServer() {
     if (!user || user.deletion || (user.authVersion ?? 0) !== (session.authVersion ?? 0)) {
       return sendError(res, 401, 'AUTH_UNAUTHORIZED', 'Unauthorized');
     }
-    (req as any).authUserId = session.userId;
-    (req as any).authUser = getUserById(session.userId) || null;
+    authReq.authUserId = session.userId;
+    authReq.authUser = user;
     next();
   };
   const requireAdmin = (permission?: AdminPermission): express.RequestHandler => {
@@ -486,11 +496,14 @@ async function startServer() {
     auditLogs,
     withdrawalRequests,
     moderationReports,
+    communityPosts: state.communityPosts,
+    moderationAppeals: state.moderationAppeals!,
     couponTemplates,
     couponGrants,
     deviceBans,
     exposureLogs,
     tickets,
+    systemNotifications,
     exposureImpressions24h,
     exposureClicks24h,
     persistState,
@@ -544,6 +557,8 @@ async function startServer() {
     deviceBans,
     exposureLogs,
     tickets,
+    systemNotifications,
+    auditLogs,
     walletTransactions,
     persistState,
     appendAuditLog,

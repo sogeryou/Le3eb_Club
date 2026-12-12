@@ -34,7 +34,7 @@ import { usePresentation } from '../presentationModel';
 
 export function SettingsPage() {
   const [deleting, setDeleting] = useState(false);
-  const { locale, authToken } = useApp();
+  const { locale, authToken, authUser } = useApp();
   const {
     backLabel,
     handleLogout,
@@ -77,8 +77,10 @@ export function SettingsPage() {
                       onClick={() => navigateTo('SETTINGS_CHANGE_PASSWORD')}
                       className="w-full flex items-center justify-between p-5 hover:bg-white/5 rounded-2xl transition-all group"
                     >
-                      <span className="font-bold text-gray-300"><SourceLabel text={"Change Password"} /></span>
-                      <ChevronRight className="w-4 h-4 text-gray-600 group-hover:translate-x-1 transition-transform" />
+                      <span className="font-bold text-gray-300">
+                        <SourceLabel text={authUser?.hasPassword ? 'Change Password' : 'Set Password'} />
+                      </span>
+                      <ChevronRight className="w-4 h-4 text-gray-600 rtl:rotate-180 group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform" />
                     </button>
                     <button
                       onClick={() => navigateTo('SETTINGS_LINKED_ACCOUNTS')}

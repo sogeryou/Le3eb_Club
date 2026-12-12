@@ -1,7 +1,7 @@
 import type { AdminPermission, UserRole } from '../domain/types.js';
 
 export type AuthProvider = 'password' | 'email_code';
-export type EmailCodePurpose = 'login' | 'register' | `delete:${string}`;
+export type EmailCodePurpose = 'login' | 'register' | 'reset_password' | `delete:${string}`;
 
 export type AuthRequestMeta = {
   deviceId?: string;
@@ -15,6 +15,7 @@ export type AuthUserRecord = {
   username: string;
   role: UserRole;
   passwordHash?: string | null;
+  tokenEpoch?: number;
   emailVerifiedAt?: number;
   accountStatus?: 'ACTIVE' | 'FROZEN' | 'RISK_HOLD';
   permissions?: AdminPermission[];
@@ -28,6 +29,7 @@ export type PublicAuthUser = {
   role: UserRole;
   adminRoleTemplate?: string;
   permissions: AdminPermission[];
+  hasPassword: boolean;
 };
 
 export type AuthSessionResult = {
@@ -67,6 +69,7 @@ export type CreateUserInput = {
   username: string;
   email: string;
   passwordHash?: string | null;
+  tokenEpoch?: number;
   emailVerifiedAt?: number;
   meta?: AuthRequestMeta;
 };

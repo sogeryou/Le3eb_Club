@@ -40,6 +40,11 @@ enum SocialNotificationKind {
   COMMENT_LIKE
 }
 
+enum SystemNotificationKind {
+  TICKET_REPLY
+  TICKET_RESOLVED
+}
+
 enum HomeBannerRegion {
   ar
   tr
@@ -204,6 +209,10 @@ enum AuditLogTargetType {
   withdrawal
   report
   banner
+  ticket
+  community_post
+  community_comment
+  appeal
 }
 
 enum WithdrawalRequestStatus {
@@ -224,6 +233,23 @@ enum ModerationReportStatus {
   PENDING
   RESOLVED
   DISMISSED
+}
+
+enum ModerationReportActionTaken {
+  NONE
+  TAKEDOWN
+  RESTORE
+}
+
+enum ModerationAppealTargetType {
+  COMMUNITY_POST
+  COMMUNITY_COMMENT
+}
+
+enum ModerationAppealStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }
 
 enum CouponTemplateType {
@@ -286,6 +312,7 @@ model RegionChangeRequest {
 
 model CommunityPost {
   accountDeletedAt Float?
+  moderation       Json?
   id               String  @id
   clientId         String
   userId           String
@@ -316,6 +343,17 @@ model SocialNotification {
   readAt      Float?
   postId      String?
   commentId   String?
+}
+
+model SystemNotification {
+  id            String                 @id
+  recipientId   String
+  kind          SystemNotificationKind
+  ticketId      String
+  ticketSubject String
+  preview       String?
+  timestamp     Float
+  readAt        Float?
 }
 
 model Conversation {
@@ -414,6 +452,8 @@ model User {
   email                String                 @unique
   passwordHash         String
   password             String?
+  passwordUpdatedAt    Float?
+  tokenEpoch           Float?
   role                 UserRole
   adminRoleTemplate    UserAdminRoleTemplate?
   permissions          Json?
@@ -451,6 +491,7 @@ model User {
   couponGrants         CouponGrant[]          @relation("CouponGrantuserId")
   supportTickets       SupportTicket[]        @relation("SupportTicketuserId")
   moderationReports    ModerationReport[]     @relation("ModerationReportreporterUserId")
+  moderationAppeals    ModerationAppeal[]     @relation("ModerationAppealauthorUserId")
   regionChangeRequests RegionChangeRequest[]  @relation("RegionChangeRequestuserId")
 }
 
@@ -592,17 +633,40 @@ model WithdrawalRequest {
 }
 
 model ModerationReport {
-  id             String                     @id
+  id             String                       @id
   reporterUserId String
   targetType     ModerationReportTargetType
   targetId       String
+  targetPostId   String?
   reason         String
   status         ModerationReportStatus
   createdAt      Float
   resolutionNote String?
-  reporterUser   User                       @relation("ModerationReportreporterUserId", fields: [reporterUserId], references: [id], onDelete: Restrict)
+  actionTaken    ModerationReportActionTaken?
+  resolvedBy     String?
+  resolvedAt     Float?
+  attachments    Json?
+  reporterUser   User                         @relation("ModerationReportreporterUserId", fields: [reporterUserId], references: [id], onDelete: Restrict)
 
   @@index([reporterUserId])
+}
+
+model ModerationAppeal {
+  id           String                     @id
+  targetType   ModerationAppealTargetType
+  targetId     String
+  postId       String
+  authorUserId String
+  reason       String
+  status       ModerationAppealStatus
+  createdAt    Float
+  reviewedAt   Float?
+  reviewedBy   String?
+  reviewNote   String?
+  takedownAt   Float
+  authorUser   User                       @relation("ModerationAppealauthorUserId", fields: [authorUserId], references: [id], onDelete: Restrict)
+
+  @@index([authorUserId])
 }
 
 model CouponTemplate {
@@ -655,16 +719,18 @@ model CompanionExposureLog {
 }
 
 model SupportTicket {
-  id         String              @id
-  userId     String
-  subject    String
-  body       String
-  status     SupportTicketStatus
-  assignee   String?
-  createdAt  Float
-  resolvedAt Float?
-  responses  Json
-  user       User                @relation("SupportTicketuserId", fields: [userId], references: [id], onDelete: Restrict)
+  id          String              @id
+  userId      String
+  subject     String
+  body        String
+  status      SupportTicketStatus
+  assignee    String?
+  createdAt   Float
+  updatedAt   Float?
+  resolvedAt  Float?
+  attachments Json?
+  responses   Json
+  user        User                @relation("SupportTicketuserId", fields: [userId], references: [id], onDelete: Restrict)
 
   @@index([userId])
 }

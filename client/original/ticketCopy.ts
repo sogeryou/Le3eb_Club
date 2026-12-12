@@ -1,0 +1,312 @@
+import type { Locale } from '../i18n/locale';
+import type { SystemNotificationKind, TicketCategory, TicketStatus } from '@shared/tickets';
+import { useI18n } from '../i18n/I18nProvider';
+
+export type TicketCopy = {
+  pageTitle: string;
+  submitTab: string;
+  myTicketsTab: string;
+  feedbackType: string;
+  occurrenceTime: string;
+  occurrenceTimePlaceholder: string;
+  occurrenceTimeTitle: string;
+  descriptionLabel: string;
+  descriptionPlaceholder: string;
+  screenshotsLabel: string;
+  screenshotsHint: string;
+  addScreenshot: string;
+  removeImage: string;
+  submitButton: string;
+  submitting: string;
+  submittedToast: string;
+  loadingTickets: string;
+  loadTicketsFailed: string;
+  loadTicketDetailFailed: string;
+  retry: string;
+  refresh: string;
+  emptyTicketsTitle: string;
+  emptyTicketsBody: string;
+  detailTitle: string;
+  ticketIdLabel: string;
+  submittedAtLabel: string;
+  repliesHeading: string;
+  noRepliesYet: string;
+  supportBadge: string;
+  youBadge: string;
+  replyLabel: string;
+  replyPlaceholder: string;
+  attachImage: string;
+  sendReply: string;
+  sendingReply: string;
+  replySentToast: string;
+  resolvedTitle: string;
+  resolvedBody: string;
+  submitNewTicket: string;
+  closePreview: string;
+  imageUnavailable: string;
+  invalidFileError: string;
+  tooManyFilesError: string;
+  storageUnavailableError: string;
+  uploadFailedError: string;
+  alreadyResolvedError: string;
+  genericError: string;
+  categories: Record<TicketCategory, string>;
+  statuses: Record<TicketStatus, string>;
+  replyCount: (count: number) => string;
+  imageCount: (count: number) => string;
+  systemNotificationsLabel: string;
+  systemNotificationsLoading: string;
+  systemNotificationsEmpty: string;
+  systemNotificationTitles: Record<SystemNotificationKind, string>;
+  tapToViewTicket: string;
+  markAllRead: string;
+  unreadLabel: string;
+};
+
+export const ticketCopy: Record<Locale, TicketCopy> = {
+  en: {
+    pageTitle: 'Feedback & Support',
+    submitTab: 'Submit Feedback',
+    myTicketsTab: 'My Feedback',
+    feedbackType: 'Feedback Type',
+    occurrenceTime: 'Time of Occurrence (Optional)',
+    occurrenceTimePlaceholder: 'Select the date the issue occurred',
+    occurrenceTimeTitle: 'Occurrence Date',
+    descriptionLabel: 'Problem Description (Required)',
+    descriptionPlaceholder: 'Please describe the issue in detail...',
+    screenshotsLabel: 'Screenshots (Optional)',
+    screenshotsHint: 'Up to 3 images (JPEG, PNG, or WebP, max 5 MB each)',
+    addScreenshot: 'Add Screenshot',
+    removeImage: 'Remove image',
+    submitButton: 'Submit Feedback',
+    submitting: 'Submitting...',
+    submittedToast: 'Feedback submitted',
+    loadingTickets: 'Loading your feedback...',
+    loadTicketsFailed: 'Could not load your feedback. Try again.',
+    loadTicketDetailFailed: 'Could not load ticket details. Try again.',
+    retry: 'Retry',
+    refresh: 'Refresh',
+    emptyTicketsTitle: 'No feedback tickets yet',
+    emptyTicketsBody: 'Submit an issue or question and track support replies here.',
+    detailTitle: 'Ticket Details',
+    ticketIdLabel: 'Ticket ID',
+    submittedAtLabel: 'Submitted',
+    repliesHeading: 'Replies',
+    noRepliesYet: 'No support replies yet. We will notify you once support responds.',
+    supportBadge: 'Support',
+    youBadge: 'You',
+    replyLabel: 'Follow-up Reply',
+    replyPlaceholder: 'Write a follow-up message...',
+    attachImage: 'Attach image',
+    sendReply: 'Send Reply',
+    sendingReply: 'Sending...',
+    replySentToast: 'Reply sent',
+    resolvedTitle: 'This ticket has been resolved',
+    resolvedBody: 'You can no longer reply to a resolved ticket. If you still need help, submit a new feedback ticket.',
+    submitNewTicket: 'Submit New Feedback',
+    closePreview: 'Close preview',
+    imageUnavailable: 'Image unavailable',
+    invalidFileError: 'Choose JPEG, PNG, or WebP images up to 5 MB each.',
+    tooManyFilesError: 'You can attach up to 3 images.',
+    storageUnavailableError: 'Image uploads are currently unavailable. Please try again later.',
+    uploadFailedError: 'Could not upload the image. Try again.',
+    alreadyResolvedError: 'This ticket is already resolved and cannot receive new replies.',
+    genericError: 'Could not complete the request. Try again.',
+    categories: {
+      RECHARGE: 'Recharge',
+      WITHDRAWAL: 'Withdrawal',
+      ORDER: 'Order',
+      REGISTRATION: 'Registration',
+      PRIVATE_MESSAGE: 'Private Message',
+      GIFTING: 'Gifting',
+      LAG: 'Lag / Performance',
+    },
+    statuses: {
+      OPEN: 'Open',
+      ASSIGNED: 'In Progress',
+      RESOLVED: 'Resolved',
+    },
+    replyCount: count => (count === 1 ? '1 reply' : `${count} replies`),
+    imageCount: count => (count === 1 ? '1 image' : `${count} images`),
+    systemNotificationsLabel: 'System notifications',
+    systemNotificationsLoading: 'Loading notifications…',
+    systemNotificationsEmpty: 'No system notifications yet.',
+    systemNotificationTitles: {
+      TICKET_REPLY: 'Support replied to your ticket',
+      TICKET_RESOLVED: 'Your support ticket was resolved',
+    },
+    tapToViewTicket: 'Tap to view ticket',
+    markAllRead: 'Mark all as read',
+    unreadLabel: 'Unread',
+  },
+  ar: {
+    pageTitle: 'الملاحظات والدعم',
+    submitTab: 'إرسال ملاحظة',
+    myTicketsTab: 'ملاحظاتي',
+    feedbackType: 'نوع الملاحظة',
+    occurrenceTime: 'وقت حدوث المشكلة (اختياري)',
+    occurrenceTimePlaceholder: 'اختر تاريخ حدوث المشكلة',
+    occurrenceTimeTitle: 'تاريخ الحدوث',
+    descriptionLabel: 'وصف المشكلة (مطلوب)',
+    descriptionPlaceholder: 'يرجى وصف المشكلة بالتفصيل...',
+    screenshotsLabel: 'لقطات الشاشة (اختياري)',
+    screenshotsHint: 'حتى 3 صور (JPEG أو PNG أو WebP، بحد أقصى 5 ميجابايت لكل صورة)',
+    addScreenshot: 'إضافة صورة',
+    removeImage: 'إزالة الصورة',
+    submitButton: 'إرسال الملاحظة',
+    submitting: 'جارٍ الإرسال...',
+    submittedToast: 'تم إرسال الملاحظة',
+    loadingTickets: 'جارٍ تحميل ملاحظاتك...',
+    loadTicketsFailed: 'تعذر تحميل ملاحظاتك. حاول مجددًا.',
+    loadTicketDetailFailed: 'تعذر تحميل تفاصيل التذكرة. حاول مجددًا.',
+    retry: 'إعادة المحاولة',
+    refresh: 'تحديث',
+    emptyTicketsTitle: 'لا توجد ملاحظات بعد',
+    emptyTicketsBody: 'أرسل مشكلتك أو استفسارك وتابع ردود الدعم هنا.',
+    detailTitle: 'تفاصيل التذكرة',
+    ticketIdLabel: 'رقم التذكرة',
+    submittedAtLabel: 'تاريخ الإرسال',
+    repliesHeading: 'الردود',
+    noRepliesYet: 'لا توجد ردود من الدعم بعد. سنُشعرك فور ردّ فريق الدعم.',
+    supportBadge: 'فريق الدعم',
+    youBadge: 'أنت',
+    replyLabel: 'إضافة رد',
+    replyPlaceholder: 'اكتب ردًا إضافيًا...',
+    attachImage: 'إرفاق صورة',
+    sendReply: 'إرسال الرد',
+    sendingReply: 'جارٍ الإرسال...',
+    replySentToast: 'تم إرسال الرد',
+    resolvedTitle: 'تم إغلاق هذه التذكرة',
+    resolvedBody: 'لم يعد بالإمكان الرد على تذكرة تم حلها. إذا كنت لا تزال بحاجة إلى المساعدة، يرجى إرسال ملاحظة جديدة.',
+    submitNewTicket: 'إرسال ملاحظة جديدة',
+    closePreview: 'إغلاق المعاينة',
+    imageUnavailable: 'الصورة غير متاحة',
+    invalidFileError: 'اختر صور JPEG أو PNG أو WebP بحد أقصى 5 ميجابايت لكل صورة.',
+    tooManyFilesError: 'يمكنك إرفاق 3 صور كحد أقصى.',
+    storageUnavailableError: 'رفع الصور غير متاح حاليًا. يرجى المحاولة لاحقًا.',
+    uploadFailedError: 'تعذر رفع الصورة. حاول مجددًا.',
+    alreadyResolvedError: 'تم حل هذه التذكرة ولا يمكن إضافة ردود جديدة.',
+    genericError: 'تعذر إكمال الطلب. حاول مجددًا.',
+    categories: {
+      RECHARGE: 'الشحن',
+      WITHDRAWAL: 'السحب',
+      ORDER: 'الطلبات',
+      REGISTRATION: 'التسجيل',
+      PRIVATE_MESSAGE: 'الرسائل الخاصة',
+      GIFTING: 'الهدايا',
+      LAG: 'الأداء والاتصال',
+    },
+    statuses: {
+      OPEN: 'مفتوحة',
+      ASSIGNED: 'قيد المعالجة',
+      RESOLVED: 'تم الحل',
+    },
+    replyCount: count => (count === 1 ? 'رد واحد' : `${count} ردود`),
+    imageCount: count => (count === 1 ? 'صورة واحدة' : `${count} صور`),
+    systemNotificationsLabel: 'إشعارات النظام',
+    systemNotificationsLoading: 'جارٍ تحميل الإشعارات…',
+    systemNotificationsEmpty: 'لا توجد إشعارات نظام بعد.',
+    systemNotificationTitles: {
+      TICKET_REPLY: 'ردّ الدعم على تذكرتك',
+      TICKET_RESOLVED: 'تم حل تذكرة الدعم الخاصة بك',
+    },
+    tapToViewTicket: 'اضغط لعرض التذكرة',
+    markAllRead: 'تحديد الكل كمقروء',
+    unreadLabel: 'غير مقروء',
+  },
+  tr: {
+    pageTitle: 'Geri Bildirim ve Destek',
+    submitTab: 'Geri Bildirim Gönder',
+    myTicketsTab: 'Geri Bildirimlerim',
+    feedbackType: 'Geri Bildirim Türü',
+    occurrenceTime: 'Sorunun Oluştuğu Zaman (İsteğe bağlı)',
+    occurrenceTimePlaceholder: 'Sorunun oluştuğu tarihi seçin',
+    occurrenceTimeTitle: 'Oluşma Tarihi',
+    descriptionLabel: 'Sorun Açıklaması (Zorunlu)',
+    descriptionPlaceholder: 'Lütfen sorunu ayrıntılı olarak açıklayın...',
+    screenshotsLabel: 'Ekran Görüntüleri (İsteğe bağlı)',
+    screenshotsHint: 'En fazla 3 görsel (JPEG, PNG veya WebP, her biri en fazla 5 MB)',
+    addScreenshot: 'Görsel Ekle',
+    removeImage: 'Görseli kaldır',
+    submitButton: 'Geri Bildirim Gönder',
+    submitting: 'Gönderiliyor...',
+    submittedToast: 'Geri bildirim gönderildi',
+    loadingTickets: 'Geri bildirimleriniz yükleniyor...',
+    loadTicketsFailed: 'Geri bildirimleriniz yüklenemedi. Tekrar deneyin.',
+    loadTicketDetailFailed: 'Talep ayrıntıları yüklenemedi. Tekrar deneyin.',
+    retry: 'Tekrar Dene',
+    refresh: 'Yenile',
+    emptyTicketsTitle: 'Henüz geri bildirim talebi yok',
+    emptyTicketsBody: 'Bir sorun veya soru gönderin, destek yanıtlarını buradan takip edin.',
+    detailTitle: 'Talep Ayrıntıları',
+    ticketIdLabel: 'Talep No',
+    submittedAtLabel: 'Gönderim',
+    repliesHeading: 'Yanıtlar',
+    noRepliesYet: 'Henüz destek yanıtı yok. Destek ekibi yanıt verdiğinde sizi bilgilendireceğiz.',
+    supportBadge: 'Destek Ekibi',
+    youBadge: 'Siz',
+    replyLabel: 'Takip Yanıtı',
+    replyPlaceholder: 'Ek bir mesaj yazın...',
+    attachImage: 'Görsel ekle',
+    sendReply: 'Yanıt Gönder',
+    sendingReply: 'Gönderiliyor...',
+    replySentToast: 'Yanıt gönderildi',
+    resolvedTitle: 'Bu talep çözüldü',
+    resolvedBody: 'Çözülen bir talebe artık yanıt gönderemezsiniz. Hâlâ yardıma ihtiyacınız varsa yeni bir geri bildirim oluşturun.',
+    submitNewTicket: 'Yeni Geri Bildirim Gönder',
+    closePreview: 'Önizlemeyi kapat',
+    imageUnavailable: 'Görsel yüklenemedi',
+    invalidFileError: 'Her biri en fazla 5 MB olan JPEG, PNG veya WebP görselleri seçin.',
+    tooManyFilesError: 'En fazla 3 görsel ekleyebilirsiniz.',
+    storageUnavailableError: 'Görsel yükleme şu anda kullanılamıyor. Lütfen daha sonra tekrar deneyin.',
+    uploadFailedError: 'Görsel yüklenemedi. Tekrar deneyin.',
+    alreadyResolvedError: 'Bu talep zaten çözüldü ve yeni yanıt kabul etmiyor.',
+    genericError: 'İstek tamamlanamadı. Tekrar deneyin.',
+    categories: {
+      RECHARGE: 'Yükleme',
+      WITHDRAWAL: 'Para Çekme',
+      ORDER: 'Sipariş',
+      REGISTRATION: 'Kayıt',
+      PRIVATE_MESSAGE: 'Özel Mesaj',
+      GIFTING: 'Hediye Gönderme',
+      LAG: 'Gecikme / Performans',
+    },
+    statuses: {
+      OPEN: 'Açık',
+      ASSIGNED: 'İşlemde',
+      RESOLVED: 'Çözüldü',
+    },
+    replyCount: count => `${count} yanıt`,
+    imageCount: count => `${count} görsel`,
+    systemNotificationsLabel: 'Sistem bildirimleri',
+    systemNotificationsLoading: 'Bildirimler yükleniyor…',
+    systemNotificationsEmpty: 'Henüz sistem bildirimi yok.',
+    systemNotificationTitles: {
+      TICKET_REPLY: 'Destek ekibi talebinize yanıt verdi',
+      TICKET_RESOLVED: 'Destek talebiniz çözüldü',
+    },
+    tapToViewTicket: 'Talebi görmek için dokunun',
+    markAllRead: 'Tümünü okundu işaretle',
+    unreadLabel: 'Okunmadı',
+  },
+};
+
+export function useTicketCopy() {
+  const { locale } = useI18n();
+  return ticketCopy[locale];
+}
+
+export function formatTicketSubject(subject: string, copy: TicketCopy): string {
+  return Object.hasOwn(copy.categories, subject)
+    ? copy.categories[subject as TicketCategory]
+    : subject;
+}
+
+export function localizeTicketError(error: unknown, copy: TicketCopy): string {
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  if (message.includes('TICKET_ALREADY_RESOLVED')) return copy.alreadyResolvedError;
+  if (message.includes('TICKET_STORAGE_UNAVAILABLE')) return copy.storageUnavailableError;
+  if (message.includes('UPLOAD_MIME_INVALID') || message.includes('TICKET_ATTACHMENT_UNVERIFIED')) return copy.invalidFileError;
+  if (message.includes('TICKET_UPLOAD_FAILED')) return copy.uploadFailedError;
+  return copy.genericError;
+}

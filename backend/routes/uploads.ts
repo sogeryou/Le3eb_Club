@@ -6,6 +6,8 @@ import type { AppContext } from '../app/context.js';
 import { DevObjectStore, S3ObjectStore, resolveObjectStore, validateUploadMime, applicationAvatarUrl } from '../storage/objectStore.js';
 import { loadEnv } from '../config/env.js';
 import { AVATAR_MAX_BYTES, avatarKey, imageMime, isAvatarMime, isOwnedAvatarKey, matchesAvatarMime } from '../storage/avatarUpload.js';
+import { isOwnedReportAttachmentKey, isReportStorageAvailable, reportAttachmentKey, writeLocalReportAttachment } from '../storage/reportAttachment.js';
+import { isOwnedTicketAttachmentKey, isTicketStorageAvailable, ticketAttachmentKey, writeLocalTicketAttachment } from '../storage/ticketAttachment.js';
 
 const avatarDirectory = fileURLToPath(new URL('../data/avatars/', import.meta.url));
 const localAvatarUrl = applicationAvatarUrl;
@@ -44,6 +46,42 @@ export function registerUploadRoutes(app: express.Application, ctx: AppContext) 
         return ctx.sendError(res, 503, 'AVATAR_STORAGE_UNAVAILABLE', 'Avatar storage is unavailable');
       }
     }
+    if (req.body?.purpose === 'report_attachment') {
+      const userId = (req as express.Request & { authUserId: string }).authUserId;
+      const mime = req.body?.mime;
+      if (!isAvatarMime(mime)) return ctx.sendError(res, 400, 'UPLOAD_MIME_INVALID', 'Use JPEG, PNG or WebP');
+      try {
+        const store = resolveObjectStore();
+        if (!isReportStorageAvailable()) {
+          return ctx.sendError(res, 503, 'REPORT_STORAGE_UNAVAILABLE', 'Report attachment storage is not configured');
+        }
+        const key = reportAttachmentKey(userId, mime);
+        const signed = store instanceof S3ObjectStore
+          ? await store.presignPut(key, mime, AVATAR_MAX_BYTES, true)
+          : await store.presignPut(key, mime, AVATAR_MAX_BYTES);
+        return res.json({ ...signed, fields: {} });
+      } catch {
+        return ctx.sendError(res, 503, 'REPORT_STORAGE_UNAVAILABLE', 'Report attachment storage is unavailable');
+      }
+    }
+    if (req.body?.purpose === 'ticket_attachment') {
+      const userId = (req as express.Request & { authUserId: string }).authUserId;
+      const mime = req.body?.mime;
+      if (!isAvatarMime(mime)) return ctx.sendError(res, 400, 'UPLOAD_MIME_INVALID', 'Use JPEG, PNG or WebP');
+      try {
+        const store = resolveObjectStore();
+        if (!isTicketStorageAvailable()) {
+          return ctx.sendError(res, 503, 'TICKET_STORAGE_UNAVAILABLE', 'Ticket attachment storage is not configured');
+        }
+        const key = ticketAttachmentKey(userId, mime);
+        const signed = store instanceof S3ObjectStore
+          ? await store.presignPut(key, mime, AVATAR_MAX_BYTES, true)
+          : await store.presignPut(key, mime, AVATAR_MAX_BYTES);
+        return res.json({ ...signed, fields: {} });
+      } catch {
+        return ctx.sendError(res, 503, 'TICKET_STORAGE_UNAVAILABLE', 'Ticket attachment storage is unavailable');
+      }
+    }
     const kind = req.body?.kind === 'video' ? 'video' : 'image';
     const mime = String(req.body?.mime || (kind === 'video' ? 'video/mp4' : 'image/jpeg'));
     const check = validateUploadMime(mime, kind);
@@ -58,14 +96,23 @@ export function registerUploadRoutes(app: express.Application, ctx: AppContext) 
     if (!localEnabled()) return res.sendStatus(404);
     const userId = (req as any).authUserId as string;
     const key = String(req.query.key ?? '');
-    if (!isOwnedAvatarKey(key, userId)) return res.sendStatus(403);
+    const isAvatar = isOwnedAvatarKey(key, userId);
+    const isReport = isOwnedReportAttachmentKey(key, userId);
+    const isTicket = isOwnedTicketAttachmentKey(key, userId);
+    if (!isAvatar && !isReport && !isTicket) return res.sendStatus(403);
     if (!Buffer.isBuffer(req.body) || !matchesAvatarMime(key, imageMime(req.body)) || imageMime(req.body) !== req.get('Content-Type')) {
       return res.sendStatus(415);
     }
     try {
-      const target = path.join(avatarDirectory, key);
-      await mkdir(path.dirname(target), { recursive: true });
-      await writeFile(target, req.body, { flag: 'wx' });
+      if (isReport) {
+        await writeLocalReportAttachment(key, req.body);
+      } else if (isTicket) {
+        await writeLocalTicketAttachment(key, req.body);
+      } else {
+        const target = path.join(avatarDirectory, key);
+        await mkdir(path.dirname(target), { recursive: true });
+        await writeFile(target, req.body, { flag: 'wx' });
+      }
       return res.sendStatus(204);
     } catch {
       return res.sendStatus(409);

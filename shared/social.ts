@@ -1,4 +1,5 @@
 import type { Playlink } from './types.js';
+import type { ReportAttachmentView } from './moderation.js';
 
 export type SocialPerson = {
   id: string;
@@ -34,7 +35,9 @@ export type CommunityReport = {
   id: string;
   targetType: 'COMMUNITY_POST' | 'COMMUNITY_COMMENT' | 'USER';
   targetId: string;
+  targetPostId?: string;
   reason: string;
   status: 'PENDING' | 'RESOLVED' | 'DISMISSED';
   createdAt: number;
+  attachments?: ReportAttachmentView[];
 };

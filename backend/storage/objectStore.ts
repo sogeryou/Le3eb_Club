@@ -55,6 +55,22 @@ export class S3ObjectStore implements IObjectStore {
     }
   }
 
+  async verifyPrivateImage(key: string) {
+    const env = loadEnv();
+    if (env.S3_BUCKET_VISIBILITY !== 'private' || env.S3_PUBLIC_BASE_URL) return null;
+    const head = await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
+    if (!head.ContentLength || head.ContentLength > AVATAR_MAX_BYTES || !matchesAvatarMime(key, head.ContentType)) return null;
+    const part = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key, Range: 'bytes=0-11', IfMatch: head.ETag }));
+    if (!part.Body || imageMime(await part.Body.transformToByteArray()) !== head.ContentType) return null;
+    return head.ContentType;
+  }
+
+  async readPrivateImage(key: string) {
+    const env = loadEnv();
+    if (env.S3_BUCKET_VISIBILITY !== 'private' || env.S3_PUBLIC_BASE_URL) return null;
+    return this.readAvatar(key);
+  }
+
   async verifiedAvatarUrl(key: string) {
     const base = loadEnv().S3_PUBLIC_BASE_URL;
     if (base && new URL(base).protocol !== 'https:') return null;

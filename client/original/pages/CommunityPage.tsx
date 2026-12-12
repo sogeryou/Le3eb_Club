@@ -26,6 +26,7 @@ import { CommunityPostMeta } from '../CommunityPostMeta';
 
 
 import { PostImageGrid } from '../PostImageGrid';
+import { ModerationBanner } from '../ModerationNotice';
 
 
 
@@ -44,6 +45,7 @@ export function CommunityPage() {
     communityStatus,
     setCommunityRefresh,
     likeCommunityPost,
+    submitModerationAppeal,
     navigateTo,
     selectedLanguage,
     locale,
@@ -136,17 +138,44 @@ export function CommunityPage() {
                         </div>
                       </div>
                       {post.accountDeleted ? (
-                        <p dir="auto" className="text-sm italic text-gray-400">{deletionCopy.deletedPost}</p>
+                        <>
+                          <p dir="auto" className="text-sm italic text-gray-400">{deletionCopy.deletedPost}</p>
+                          <div className="flex items-center gap-4 text-sm text-gray-300">
+                            <button type="button" onClick={() => navigateTo('POST_DETAIL', { post })} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1.5 hover:text-purple-200">
+                              <MessageSquare aria-hidden="true" className="size-4" />{community.comments} {post.comments}
+                            </button>
+                          </div>
+                        </>
+                      ) : post.moderation?.status === 'TAKEN_DOWN' ? (
+                        <ModerationBanner
+                          targetType="COMMUNITY_POST"
+                          targetId={post.id}
+                          postId={post.id}
+                          moderation={post.moderation}
+                          originalContent={post.content}
+                          originalImages={post.images}
+                          onAppeal={submitModerationAppeal}
+                        />
                       ) : (
-                        post.content && <p dir="auto" className="whitespace-pre-wrap break-words text-base leading-relaxed text-gray-200">{post.content}</p>
+                        <>
+                          {post.moderation?.status === 'RESTORED' && (
+                            <ModerationBanner
+                              targetType="COMMUNITY_POST"
+                              targetId={post.id}
+                              postId={post.id}
+                              moderation={post.moderation}
+                            />
+                          )}
+                          {post.content && <p dir="auto" className="whitespace-pre-wrap break-words text-base leading-relaxed text-gray-200">{post.content}</p>}
+                          <PostImageGrid images={post.images || []} postId={post.id} />
+                          <div className="flex items-center gap-4 text-sm text-gray-300">
+                            <CommunityLike item={post} language={selectedLanguage} onChange={liked => likeCommunityPost(post, liked)} />
+                            <button type="button" onClick={() => navigateTo('POST_DETAIL', { post })} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1.5 hover:text-purple-200">
+                              <MessageSquare aria-hidden="true" className="size-4" />{community.comments} {post.comments}
+                            </button>
+                          </div>
+                        </>
                       )}
-                      <PostImageGrid images={post.images || []} postId={post.id} />
-                      <div className="flex items-center gap-4 text-sm text-gray-300">
-                        <CommunityLike item={post} language={selectedLanguage} onChange={liked => likeCommunityPost(post, liked)} />
-                        <button type="button" onClick={() => navigateTo('POST_DETAIL', { post })} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1.5 hover:text-purple-200">
-                          <MessageSquare aria-hidden="true" className="size-4" />{community.comments} {post.comments}
-                        </button>
-                      </div>
                     </article>
                   ))}
                 </div>

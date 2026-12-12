@@ -1,8 +1,12 @@
 import { SourceLabel } from './SourceLabel';
 import { useSourceCopy } from '../i18n/sourceCopy';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Flag, Image as ImageIcon, ChevronRight } from 'lucide-react';
+import { REPORT_ATTACHMENT_MAX_BYTES, REPORT_MAX_ATTACHMENTS, reportAttachmentMimes, type ReportAttachmentInput } from '@shared/moderation';
+import { businessApi } from '../services/businessApi';
+import { useApp } from '../app/AppContext';
+import { useModerationCopy } from './moderationCopy';
 
 export type ReportContext = 'USER' | 'POST';
 
@@ -30,58 +34,116 @@ const REPORT_TYPE_LABELS: Record<ReportType, string> = {
   SPAM: 'Spam Content'
 };
 
+type UploadedReportImage = {
+  key: string;
+  name?: string;
+  previewUrl: string;
+};
+
 interface ReportModalProps {
   isOpen: boolean;
   onClose: () => void;
   targetName: string;
   context?: ReportContext;
-  onSubmit: (report: { type: ReportType; description: string; images: string[] }) => Promise<boolean>;
+  onSubmit: (report: { type: ReportType; description: string; images: ReportAttachmentInput[] }) => Promise<boolean>;
 }
 
-const GlassCard = ({ children, className = "" }: { children: React.ReactNode, className?: string }) => (
-  <div className={`bg-white/5 backdrop-blur-md border border-white/10 rounded-3xl ${className}`}>
-    {children}
-  </div>
-);
-
-export const ReportModal = ({ isOpen, onClose, targetName, context = 'USER', onSubmit }: ReportModalProps) => {
+export const ReportModal = ({ isOpen, onClose, targetName: _targetName, context = 'USER', onSubmit }: ReportModalProps) => {
   const localizeStatic = useSourceCopy();
+  const modCopy = useModerationCopy();
+  const { authToken } = useApp();
   const [selectedType, setSelectedType] = useState<ReportType | null>(null);
   const [description, setDescription] = useState('');
-  const [images, setImages] = useState<string[]>([]);
+  const [images, setImages] = useState<UploadedReportImage[]>([]);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [step, setStep] = useState<'TYPE' | 'DETAILS'>('TYPE');
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const types = context === 'USER' ? USER_REPORT_TYPES : POST_REPORT_TYPES;
+
+  useEffect(() => {
+    return () => {
+      for (const item of images) URL.revokeObjectURL(item.previewUrl);
+    };
+  }, [images]);
 
   const handleTypeSelect = (type: ReportType) => {
     setSelectedType(type);
     setStep('DETAILS');
   };
 
+  const reset = () => {
+    for (const item of images) URL.revokeObjectURL(item.previewUrl);
+    setSelectedType(null);
+    setDescription('');
+    setImages([]);
+    setUploadError(null);
+    setStep('TYPE');
+  };
+
+  const handleClose = () => {
+    if (isSubmitting || isUploading) return;
+    reset();
+    onClose();
+  };
+
   const handleSubmit = async () => {
-    if (!selectedType) return;
+    if (!selectedType || isUploading) return;
     setIsSubmitting(true);
 
     try {
       const submitted = await onSubmit({
         type: selectedType,
         description,
-        images
+        images: images.map(item => ({ key: item.key, ...(item.name ? { name: item.name } : {}) })),
       });
       if (submitted) { reset(); onClose(); }
     } finally { setIsSubmitting(false); }
   };
 
-  const reset = () => {
-    setSelectedType(null);
-    setDescription('');
-    setImages([]);
-    setStep('TYPE');
+  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = '';
+    if (!files.length || !authToken) return;
+    setUploadError(null);
+    if (images.length + files.length > REPORT_MAX_ATTACHMENTS) {
+      setUploadError(modCopy.evidenceInvalidType);
+      return;
+    }
+    for (const file of files) {
+      if (!(reportAttachmentMimes as readonly string[]).includes(file.type) || !file.size || file.size > REPORT_ATTACHMENT_MAX_BYTES) {
+        setUploadError(modCopy.evidenceInvalidType);
+        return;
+      }
+    }
+    setIsUploading(true);
+    try {
+      const next: UploadedReportImage[] = [];
+      for (const file of files) {
+        const uploaded = await businessApi.uploadReportAttachment(authToken, file);
+        next.push({
+          key: uploaded.key,
+          name: uploaded.name,
+          previewUrl: URL.createObjectURL(file),
+        });
+      }
+      setImages(prev => [...prev, ...next]);
+    } catch {
+      setUploadError(modCopy.evidenceUploadError);
+    } finally {
+      setIsUploading(false);
+    }
   };
 
-  const handleImageUpload = () => {
-    // Attachments are intentionally unavailable until the reporting API supports them.
+  const removeImage = (index: number) => {
+    setImages(prev => {
+      const target = prev[index];
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((_, idx) => idx !== index);
+    });
+    setUploadError(null);
   };
 
   return (
@@ -92,7 +154,7 @@ export const ReportModal = ({ isOpen, onClose, targetName, context = 'USER', onS
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
-          onClick={onClose}
+          onClick={handleClose}
         >
           <motion.div
             initial={{ scale: 0.9, opacity: 0, y: 20 }}
@@ -112,7 +174,9 @@ export const ReportModal = ({ isOpen, onClose, targetName, context = 'USER', onS
                 </div>
               </div>
               <button
-                onClick={onClose}
+                type="button"
+                aria-label={modCopy.appealClose}
+                onClick={handleClose}
                 className="p-2 hover:bg-white/5 rounded-full transition-colors"
               >
                 <X className="w-6 h-6 text-gray-400" />
@@ -126,6 +190,7 @@ export const ReportModal = ({ isOpen, onClose, targetName, context = 'USER', onS
                   <div className="space-y-2">
                     {types.map((type) => (
                       <button
+                        type="button"
                         key={type}
                         onClick={() => handleTypeSelect(type)}
                         className="w-full p-4 flex items-center justify-between bg-white/5 border border-white/5 rounded-2xl hover:bg-white/10 hover:border-white/10 transition-all active:scale-[0.98] group"
@@ -133,7 +198,7 @@ export const ReportModal = ({ isOpen, onClose, targetName, context = 'USER', onS
                         <span className="text-sm font-bold text-white group-hover:text-purple-400 transition-colors">
                           <SourceLabel text={REPORT_TYPE_LABELS[type]} />
                         </span>
-                        <ChevronRight className="w-4 h-4 text-gray-600 group-hover:text-purple-400 transition-all" />
+                        <ChevronRight className="w-4 h-4 text-gray-600 group-hover:text-purple-400 transition-all rtl:rotate-180" />
                       </button>
                     ))}
                   </div>
@@ -143,12 +208,13 @@ export const ReportModal = ({ isOpen, onClose, targetName, context = 'USER', onS
                   {/* Selected Type Badge */}
                   <div className="flex items-center gap-2">
                     <button
+                      type="button"
                       onClick={() => setStep('TYPE')}
                       className="text-[10px] font-bold text-purple-400 uppercase tracking-widest hover:text-white transition-colors"
                     >
                       <SourceLabel text={"Change Type"} /></button>
                     <span className="px-3 py-1 bg-red-500/20 text-red-400 rounded-full text-[10px] font-black uppercase tracking-widest border border-red-500/20">
-                      {REPORT_TYPE_LABELS[selectedType!]}
+                      <SourceLabel text={REPORT_TYPE_LABELS[selectedType!]} />
                     </span>
                   </div>
 
@@ -156,6 +222,7 @@ export const ReportModal = ({ isOpen, onClose, targetName, context = 'USER', onS
                   <div className="space-y-2">
                     <label className="text-xs font-bold text-gray-400 px-1"><SourceLabel text={"Description (Optional)"} /></label>
                     <textarea
+                      dir="auto"
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
                       placeholder={localizeStatic("Please provide details about the violation...")}
@@ -165,38 +232,56 @@ export const ReportModal = ({ isOpen, onClose, targetName, context = 'USER', onS
 
                   {/* Evidence Upload */}
                   <div className="space-y-3">
-                    <label className="text-xs font-bold text-gray-400 px-1"><SourceLabel text={"Evidence Screenshots (Optional)"} /></label>
+                    <div className="flex items-center justify-between px-1">
+                      <label className="text-xs font-bold text-gray-400"><SourceLabel text={"Evidence Screenshots (Optional)"} /></label>
+                      <span className="text-[10px] font-medium text-gray-500">{modCopy.evidenceCount(images.length, REPORT_MAX_ATTACHMENTS)}</span>
+                    </div>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      multiple
+                      aria-label={modCopy.evidenceAdd}
+                      className="sr-only"
+                      onChange={event => { void handleFileChange(event); }}
+                    />
                     <div className="grid grid-cols-4 gap-3">
-                      {images.map((url, i) => (
-                        <div key={i} className="relative aspect-square rounded-xl overflow-hidden border border-white/10 group">
-                          <img src={url} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                      {images.map((item, i) => (
+                        <div key={item.key} className="relative aspect-square rounded-xl overflow-hidden border border-white/10 group">
+                          <img src={item.previewUrl} alt="" className="w-full h-full object-cover" />
                           <button
-                            onClick={() => setImages(prev => prev.filter((_, idx) => idx !== i))}
-                            className="absolute top-1 right-1 p-1 bg-black/60 backdrop-blur-md rounded-lg opacity-0 group-hover:opacity-100 transition-opacity"
+                            type="button"
+                            aria-label={modCopy.evidenceRemove(i + 1)}
+                            onClick={() => removeImage(i)}
+                            className="absolute end-1 top-1 p-1 bg-black/70 backdrop-blur-md rounded-lg transition-opacity"
                           >
                             <X className="w-3 h-3 text-white" />
                           </button>
                         </div>
                       ))}
-                      {images.length < 4 && (
+                      {images.length < REPORT_MAX_ATTACHMENTS && (
                         <button
-                          onClick={handleImageUpload}
-                          className="aspect-square rounded-xl border-2 border-dashed border-white/10 hover:border-purple-500/50 hover:bg-purple-500/5 transition-all flex flex-col items-center justify-center gap-1 group"
+                          type="button"
+                          disabled={isUploading || isSubmitting}
+                          onClick={() => fileInputRef.current?.click()}
+                          className="aspect-square rounded-xl border-2 border-dashed border-white/10 hover:border-purple-500/50 hover:bg-purple-500/5 transition-all flex flex-col items-center justify-center gap-1 group disabled:opacity-50"
                         >
-                          <ImageIcon className="w-5 h-5 text-gray-600 group-hover:text-purple-400 transition-colors" />
-                          <span className="text-[8px] font-bold text-gray-600 group-hover:text-purple-400 tracking-widest uppercase"><SourceLabel text={"Upload"} /></span>
+                          <ImageIcon className="w-5 h-5 text-gray-500 group-hover:text-purple-400 transition-colors" />
+                          <span className="text-[10px] font-bold text-gray-500 group-hover:text-purple-400">{modCopy.evidenceAdd}</span>
                         </button>
                       )}
                     </div>
-                    <p className="text-[10px] text-gray-500 font-medium px-1"><SourceLabel text={"Max 4 screenshots allowed"} /></p>
+                    <p className="text-[10px] text-gray-500 font-medium px-1">{isUploading ? modCopy.evidenceUploading : modCopy.evidenceHint}</p>
+                    {uploadError && <p role="alert" className="px-1 text-xs text-red-300">{uploadError}</p>}
                   </div>
 
                   {/* Submit Button */}
                   <button
+                    type="button"
                     onClick={handleSubmit}
-                    disabled={isSubmitting}
-                    className={`w-full py-4 rounded-2xl font-black uppercase tracking-widest transition-all active:scale-95 flex items-center justify-center gap-2 ${
-                      isSubmitting
+                    disabled={isSubmitting || isUploading}
+                    className={`w-full py-4 rounded-2xl font-black transition-all active:scale-95 flex items-center justify-center gap-2 ${
+                      isSubmitting || isUploading
                         ? 'bg-purple-600/50 text-white/50 cursor-not-allowed'
                         : 'bg-purple-600 text-white hover:bg-purple-500 shadow-lg shadow-purple-600/20'
                     }`}
@@ -204,9 +289,10 @@ export const ReportModal = ({ isOpen, onClose, targetName, context = 'USER', onS
                     {isSubmitting ? (
                       <>
                         <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-                        <SourceLabel text={"Submitting..."} /></>
+                        <span>{modCopy.reportSubmitting}</span>
+                      </>
                     ) : (
-                      'Submit Report'
+                      <span>{modCopy.reportSubmit}</span>
                     )}
                   </button>
                 </div>
