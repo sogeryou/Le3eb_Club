@@ -84,7 +84,7 @@ type OpsCtx = {
   ) => unknown;
   authMiddleware: express.RequestHandler;
   requireAdmin: (permission?: string) => express.RequestHandler;
-  getUserById: (id: string) => { id: string; role?: string; region?: import("../../shared/regions.js").Region } | undefined;
+  getUserById: (id: string) => { id: string; role?: string; region?: import('../../shared/regions.js').Region; deletion?: unknown } | undefined;
   couponTemplates: CouponTemplate[];
   couponGrants: CouponGrant[];
   deviceBans: DeviceBan[];
@@ -142,7 +142,9 @@ export function registerOpsRoutes(app: express.Application, ctx: OpsCtx) {
     const userId = String(req.body?.userId || '');
     const tpl = ctx.couponTemplates.find(t => t.id === templateId);
     if (!tpl) return ctx.sendError(res, 404, 'COUPON_TEMPLATE_NOT_FOUND', 'Template not found');
-    if (!ctx.getUserById(userId)) return ctx.sendError(res, 404, 'USER_NOT_FOUND', 'User not found');
+    const targetUser = ctx.getUserById(userId);
+    if (!targetUser) return ctx.sendError(res, 404, 'USER_NOT_FOUND', 'User not found');
+    if (targetUser.deletion) return ctx.sendError(res, 409, 'DELETION_FUNDS_FROZEN', 'Account deletion freezes funds');
     const issued = ctx.couponGrants.filter(g => g.templateId === templateId).length;
     if (issued >= tpl.maxIssue) return ctx.sendError(res, 409, 'COUPON_MAX_ISSUE', 'Max issue reached');
     const grant: CouponGrant = {

@@ -30,6 +30,7 @@ import { PostImageGrid } from '../PostImageGrid';
 
 
 import { usePresentation } from '../presentationModel';
+import { accountDeletionCopy } from '../../components/accountDeletionCopy';
 
 export function CommunityPage() {
   const localizeStatic = useSourceCopy();
@@ -45,6 +46,7 @@ export function CommunityPage() {
     likeCommunityPost,
     navigateTo,
     selectedLanguage,
+    locale,
     relationProfile,
     openCommunityProfile,
     changeRelationship,
@@ -56,6 +58,7 @@ export function CommunityPage() {
     restoreCommunityFeedScroll,
     community,
   } = usePresentation();
+  const deletionCopy = accountDeletionCopy(locale);
   return (
             <section key="community" className="mx-auto max-w-2xl">
               <header className="sticky top-0 z-50 bg-[#0f071a]/95 backdrop-blur-md">
@@ -112,7 +115,7 @@ export function CommunityPage() {
                       <div className="flex items-center gap-3">
                         <div className="relative grid size-11 shrink-0 place-items-center">
                           <ResilientImage src={post.userAvatar} kind="avatar" alt="" className="size-10 rounded-full object-cover" />
-                          {authUser && authUser.id !== post.userId && !followedEPals.has(relationProfile(post.userId)) && (
+                          {authUser && !post.accountDeleted && authUser.id !== post.userId && !followedEPals.has(relationProfile(post.userId)) && (
                             <button type="button"
                               aria-label={(localizeStatic("Follow ", "متابعة ")) + post.userName}
                               disabled={pendingRelations.size > 0}
@@ -125,14 +128,18 @@ export function CommunityPage() {
                           )}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <button type="button" aria-label={authUser?.id !== post.userId ? 'Profile: ' + post.userName : community.viewPost(post.userName)}
-                            onClick={() => authUser?.id !== post.userId ? openCommunityProfile(post.userId) : navigateTo('POST_DETAIL', { post })} className="flex min-h-11 max-w-full flex-col items-start justify-center rounded-lg text-start hover:text-purple-200">
-                            <bdi className="max-w-full truncate font-bold">{post.userName}</bdi>
+                          <button type="button" aria-label={post.accountDeleted ? community.viewPost(deletionCopy.deletedAccount) : authUser?.id !== post.userId ? 'Profile: ' + post.userName : community.viewPost(post.userName)}
+                            onClick={() => !post.accountDeleted && authUser?.id !== post.userId ? openCommunityProfile(post.userId) : navigateTo('POST_DETAIL', { post })} className="flex min-h-11 max-w-full flex-col items-start justify-center rounded-lg text-start hover:text-purple-200">
+                            <bdi className="max-w-full truncate font-bold">{post.accountDeleted ? deletionCopy.deletedAccount : post.userName}</bdi>
                             <CommunityPostMeta timestamp={post.timestamp} editedAt={post.editedAt} gameName={post.gameName} />
                           </button>
                         </div>
                       </div>
-                      {post.content && <p dir="auto" className="whitespace-pre-wrap break-words text-base leading-relaxed text-gray-200">{post.content}</p>}
+                      {post.accountDeleted ? (
+                        <p dir="auto" className="text-sm italic text-gray-400">{deletionCopy.deletedPost}</p>
+                      ) : (
+                        post.content && <p dir="auto" className="whitespace-pre-wrap break-words text-base leading-relaxed text-gray-200">{post.content}</p>
+                      )}
                       <PostImageGrid images={post.images || []} postId={post.id} />
                       <div className="flex items-center gap-4 text-sm text-gray-300">
                         <CommunityLike item={post} language={selectedLanguage} onChange={liked => likeCommunityPost(post, liked)} />

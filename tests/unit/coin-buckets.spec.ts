@@ -37,10 +37,13 @@ it('shows 0 available coins and localized refund-debt notices in en/ar/tr when p
   for (const [locale, expected] of [
     ['en', 'short by 14'],
     ['ar', '14'],
-    ['tr', '14 açık'],
+    ['tr', 'satın alınan jeton bakiyenizde 14 açık'],
   ] as const) {
     const notice = formatPurchasedDebtNotice(locale, 14);
     expect(notice).toContain(expected);
     expect(notice).not.toContain('WALLET_PURCHASED_DEBT_BLOCKED');
+    if (locale === 'tr') {
+      expect(notice).not.toMatch(/altın/i);
+    }
   }
 });

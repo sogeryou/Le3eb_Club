@@ -30,6 +30,7 @@ import { motion } from 'motion/react';
 
 import { GlassCard } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
+import { accountDeletionCopy } from '../../components/accountDeletionCopy';
 
 export function AllReviewsPage() {
   const {
@@ -44,8 +45,10 @@ export function AllReviewsPage() {
     setShowReviewFilterModal,
     navigateTo,
     handleBack,
+    locale,
     EPALS,
   } = usePresentation();
+  const deletionCopy = accountDeletionCopy(locale);
   if (!(selectedEPal)) return null;
   return (
             <motion.div
@@ -220,7 +223,7 @@ export function AllReviewsPage() {
                               referrerPolicy="no-referrer"
                             />
                             <div>
-                              <p className="text-sm font-bold group-hover:text-purple-400 transition-colors">{review.userName}</p>
+                              <p className="text-sm font-bold group-hover:text-purple-400 transition-colors">{review.accountDeleted ? deletionCopy.deletedAccount : review.userName}</p>
                               <div className="flex gap-0.5">
                                 {[0, 1, 2, 3, 4].map((i) => (
                                   <Star key={`profile-review-${review.id}-star-${i}`} className={`w-3 h-3 ${i < review.rating ? 'text-yellow-500 fill-current' : 'text-gray-700'}`} />
@@ -230,7 +233,7 @@ export function AllReviewsPage() {
                           </div>
                           <span className="text-[10px] text-gray-600 font-bold">{review.date}</span>
                         </div>
-                        <p className="text-sm text-gray-300 leading-relaxed italic">"{review.comment}"</p>
+                        <p dir="auto" className="text-sm text-gray-300 leading-relaxed italic">{review.accountDeleted ? deletionCopy.deletedReview : `"${review.comment}"`}</p>
                         {review.tags && review.tags.length > 0 && (
                           <div className="flex flex-wrap gap-1.5 pt-1">
                             {review.tags.map((t, i) => (

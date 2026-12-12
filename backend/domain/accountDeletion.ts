@@ -1,0 +1,232 @@
+import { createHash, randomUUID } from 'node:crypto';
+import type { PersistedState, UserEntity } from './types.js';
+import { appendLifecycleAudit } from './lifecycleAudit.js';
+import { logger } from '../logging/logger.js';
+
+export const COOLING_MS = 7 * 24 * 60 * 60 * 1000;
+export const unavailableForBusiness = (user: UserEntity | undefined) => !user || Boolean(user.deletion);
+
+// Restore recursively: route registrars retain references to collections and rows.
+function restore(target: object, snapshot: object) {
+  // Policy snapshots are immutable and never changed by this lifecycle. Keep their original references.
+  if (Object.isFrozen(target)) return;
+  const current = target as Record<string, unknown>;
+  const previous = snapshot as Record<string, unknown>;
+  for (const key of Object.keys(current)) if (!(key in previous)) delete current[key];
+  for (const key of Object.keys(snapshot)) {
+    const value = previous[key], existing = current[key];
+    if (value && typeof value === 'object' && existing && typeof existing === 'object' &&
+      Array.isArray(value) === Array.isArray(existing)) {
+      if (Object.isFrozen(existing)) {
+        if (JSON.stringify(existing) !== JSON.stringify(value)) current[key] = structuredClone(value);
+      } else {
+        restore(existing, value);
+      }
+    }
+    else current[key] = structuredClone(value);
+  }
+  if (Array.isArray(target) && Array.isArray(snapshot)) target.length = snapshot.length;
+}
+
+export function createAccountDeletion(state: PersistedState, persist: () => void) {
+  const userFor = (id: string) => {
+    const user = state.users.find(row => row.id === id);
+    if (!user) throw Error('DELETION_USER_NOT_FOUND');
+    return user;
+  };
+  const preview = (id: string, now = Date.now()) => {
+    const wallet = state.wallets[id];
+    // Contract from wallet branch 77e71f5; no invented historical provenance.
+    const balance = wallet?.balance ?? 0;
+    const giftedBalance = wallet?.giftedBalance ?? 0;
+    const diamonds = state.diamondWallets[id]?.balance ?? 0;
+    const pendingRegionRequests = (state.regionRequests ?? [])
+      .filter(r => r.userId === id && r.status === 'PENDING' && r.expiresAt > now)
+      .map(r => r.id)
+      .sort();
+    const revision = createHash('sha256').update(JSON.stringify({ wallet, diamonds: state.diamondWallets[id],
+      orders: state.orders.filter(o => o.userId === id || state.companions.some(c => c.id === o.companionId && c.userId === id))
+        .map(o => [o.id, o.status, o.settlementDone, o.fundingStatus]),
+      pendingWithdrawals: state.withdrawalRequests.filter(w => w.userId === id && w.status === 'PENDING').map(w => w.id),
+      pendingRecharges: state.rechargeOrders.filter(r => r.userId === id && ['PENDING', 'PAID'].includes(r.status)).map(r => r.id),
+      ...(pendingRegionRequests.length ? { pendingRegionRequests } : {}),
+    })).digest('hex');
+    return { purchasedBalance: balance - giftedBalance, giftedBalance, diamonds, revision,
+      frozenCoins: wallet?.frozenCoins ?? 0 };
+  };
+  const check = (id: string, now = Date.now()) => {
+    const companionIds = new Set(state.companions.filter(c => c.userId === id).map(c => c.id));
+    if (state.orders.some(o => (o.userId === id || companionIds.has(o.companionId)) &&
+      (!['COMPLETED', 'CANCELLED'].includes(o.status) || o.fundingStatus === 'HELD' ||
+        (o.status === 'COMPLETED' && !o.settlementDone)))) throw Error('DELETION_PENDING_ORDER');
+    if (state.withdrawalRequests.some(w => w.userId === id && w.status === 'PENDING')) throw Error('DELETION_PENDING_WITHDRAWAL');
+    if (state.rechargeOrders.some(r => r.userId === id && ['PENDING', 'PAID'].includes(r.status))) throw Error('DELETION_PENDING_PAYMENT');
+    if ((state.regionRequests ?? []).some(r => r.userId === id && r.status === 'PENDING' && r.expiresAt > now)) {
+      throw Error('DELETION_PENDING_REGION_CHANGE');
+    }
+    const balances = preview(id, now);
+    if (balances.frozenCoins !== 0) throw Error('DELETION_HELD_FUNDS');
+    if ([balances.purchasedBalance, balances.giftedBalance, balances.diamonds, balances.frozenCoins]
+      .some(value => !Number.isFinite(value) || value < 0)) throw Error('DELETION_INVALID_FUNDS');
+    return balances;
+  };
+  const atomic = <T>(action: () => T) => {
+    const snapshot = structuredClone(state);
+    try { const result = action(); persist(); return result; }
+    catch (error) { restore(state, snapshot); throw error; }
+  };
+  const audit = (id: string, action: string, requestId: string, now: number) => {
+    appendLifecycleAudit(state, id, action, 'user', id, { requestId }, now);
+  };
+  const snapshotFor = (id: string, now = Date.now()) => {
+    const balances = preview(id, now);
+    return { purchasedCoins: balances.purchasedBalance, giftedCoins: balances.giftedBalance,
+      diamonds: balances.diamonds, revision: balances.revision };
+  };
+  const conflict = (id: string, phase: 'REQUEST' | 'EXECUTION', reason: string, expectedRevision: string, now: number) => {
+    const user = userFor(id);
+    if (user.deletionReview) return;
+    atomic(() => {
+      const riskEventId = 'risk_' + randomUUID();
+      const observedRevision = preview(id, now).revision;
+      user.deletionReview = { phase, reason, expectedRevision, observedRevision, createdAt: now, riskEventId,
+        ...(user.deletion ? { requestId: user.deletion.requestId } : {}) };
+      state.riskEvents.unshift({ id: riskEventId, type: 'ACCOUNT_DELETION_CONFLICT', relatedEntityId: id,
+        severity: 'HIGH', status: 'OPEN', description: reason, createdAt: now });
+      appendLifecycleAudit(state, id, 'ACCOUNT_DELETION_CONFLICT', 'user', id,
+        { phase, reason, expectedRevision, observedRevision, riskEventId }, now);
+    });
+    logger.warn({ userId: id, phase, reason }, 'account_deletion_manual_review_required');
+  };
+  const request = (id: string, abandonDiamonds: boolean, now = Date.now(), expectedDiamonds?: number, expectedRevision?: string) => {
+    try { return atomic(() => {
+    const user = userFor(id);
+    if (user.deletion) throw Error('DELETION_ALREADY_REQUESTED');
+    if (user.role === 'ADMIN') throw Error('DELETION_ACCOUNT_RESTRICTED');
+    if (user.deletionReview) throw Error('DELETION_MANUAL_REVIEW_REQUIRED');
+    const balances = check(id, now);
+    if (expectedRevision !== undefined && expectedRevision !== balances.revision) throw Error('DELETION_ASSETS_CHANGED');
+    if (expectedDiamonds !== undefined && expectedDiamonds !== balances.diamonds) throw Error('DELETION_BALANCE_CHANGED');
+    if (balances.diamonds > 0 && !abandonDiamonds) throw Error('DELETION_DIAMOND_CONFIRMATION');
+    user.deletion = { requestId: randomUUID(), requestedAt: now, executeAfter: now + COOLING_MS,
+      confirmedDiamonds: balances.diamonds, assetSnapshot: snapshotFor(id, now) };
+    user.authVersion = (user.authVersion ?? 0) + 1;
+    for (const [token, session] of Object.entries(state.sessions)) if (session.userId === id) delete state.sessions[token];
+    audit(id, 'ACCOUNT_DELETION_REQUESTED', user.deletion.requestId, now);
+    return user.deletion;
+    }); } catch (error) {
+      if (error instanceof Error && error.message === 'DELETION_ASSETS_CHANGED') conflict(id, 'REQUEST', error.message, expectedRevision!, now);
+      throw error;
+    }
+  };
+  const cancel = (id: string, requestId: string, now = Date.now()) => atomic(() => {
+    const user = userFor(id);
+    if (!user.deletion || user.deletion.requestId !== requestId || user.deletion.anonymizedAt || now >= user.deletion.executeAfter) {
+      throw Error('DELETION_CANCELLATION_EXPIRED');
+    }
+    delete user.deletion;
+    if (user.deletionReview) {
+      const event = state.riskEvents.find(row => row.id === user.deletionReview?.riskEventId);
+      if (event) { event.status = 'RESOLVED'; event.resolvedAt = now; }
+      delete user.deletionReview;
+    }
+    audit(id, 'ACCOUNT_DELETION_CANCELLED', requestId, now);
+  });
+  const executeDue = (now = Date.now()) => {
+    let count = 0;
+    for (const user of state.users) {
+      const deletion = user.deletion;
+      if (!deletion || deletion.anonymizedAt || deletion.executeAfter > now || user.deletionReview) continue;
+      try {
+        const balances = check(user.id, now);
+        if (!deletion.assetSnapshot || balances.revision !== deletion.assetSnapshot.revision || balances.diamonds !== deletion.confirmedDiamonds) {
+          conflict(user.id, 'EXECUTION', 'DELETION_ASSETS_CHANGED', deletion.assetSnapshot?.revision ?? 'missing', now); continue;
+        }
+      } catch (error) {
+        conflict(user.id, 'EXECUTION', (error as Error).message, deletion.assetSnapshot?.revision ?? 'missing', now); continue;
+      }
+      atomic(() => {
+        const balances = check(user.id, now);
+        for (const [currency, amount] of [['COIN', state.wallets[user.id]?.balance ?? 0], ['DIAMOND', balances.diamonds]] as const) {
+          if (amount > 0) state.walletTransactions.unshift({ id: `forfeit_${deletion.requestId}_${currency}`, userId: user.id,
+            type: 'ACCOUNT_FORFEIT', currency, amount: -amount, balanceAfter: 0,
+            ...(currency === 'COIN' ? { giftedAmount: -balances.giftedBalance, giftedBalanceAfter: 0 } : {}),
+            referenceId: deletion.requestId, timestamp: now, description: 'Account closure forfeiture' });
+        }
+        const wallet = state.wallets[user.id];
+        if (wallet) {
+          wallet.balance = 0;
+          if ('giftedBalance' in wallet) wallet.giftedBalance = 0;
+          wallet.lastUpdated = now;
+        }
+        if (state.diamondWallets[user.id]) Object.assign(state.diamondWallets[user.id], { balance: 0, lastUpdated: now });
+        deletion.forfeited = { purchasedCoins: balances.purchasedBalance, giftedCoins: balances.giftedBalance, diamonds: balances.diamonds };
+        deletion.anonymizedAt = now;
+        // Structured identity is removed; chat free text and external replicas need separately approved handling.
+        deletion.retentionReviewRequired = true;
+        deletion.avatarCleanupPending = true;
+        const tombstone: UserEntity = { id: user.id, username: 'Deleted account', email: `deleted-${randomUUID()}@deleted.invalid`,
+          passwordHash: '', role: 'USER', createdAt: user.createdAt, accountStatus: 'FROZEN', authVersion: user.authVersion,
+          ...(user.region ? { region: user.region } : {}), deletion };
+        for (const key of Object.keys(user)) Reflect.deleteProperty(user, key);
+        Object.assign(user, tombstone);
+        for (const companion of state.companions.filter(c => c.userId === user.id)) {
+          companion.intro = ''; companion.services = []; companion.rejectionReason = undefined; companion.availability = 'OFFLINE';
+        }
+        for (const conversation of state.conversations) {
+          conversation.messages = conversation.messages.map(message => message.senderId === user.id
+            ? { sequence: message.sequence, senderId: message.senderId, content: '', createdAt: message.createdAt, deletedAt: now }
+            : message);
+        }
+        deletion.communityMediaIds = [];
+        for (const post of state.communityPosts) {
+          if (post.userId === user.id) {
+            if (post.imageMimes.length) deletion.communityMediaIds.push(post.id);
+            post.content = ''; post.clientId = ''; post.imageMimes = []; post.accountDeletedAt = now;
+          }
+          for (const comment of post.comments) if (comment.userId === user.id) {
+            comment.content = ''; comment.clientId = ''; comment.accountDeletedAt = now;
+          }
+        }
+        for (const row of state.reviews) if (row.userId === user.id) { row.content = ''; row.accountDeletedAt = now; }
+        for (const [token, session] of Object.entries(state.sessions)) if (session.userId === user.id) delete state.sessions[token];
+        delete state.dailyRechargeLimits[user.id];
+        audit(user.id, 'ACCOUNT_PROFILE_ANONYMIZED', deletion.requestId, now);
+      });
+      count++;
+    }
+    return count;
+  };
+  const review = (id: string, actor: string, observedRevision: string, now = Date.now()) => atomic(() => {
+    const user = userFor(id), item = user.deletionReview;
+    if (!item || user.deletion?.anonymizedAt) throw Error('DELETION_REVIEW_NOT_FOUND');
+    if (preview(id, now).revision !== observedRevision) throw Error('DELETION_REVIEW_STALE');
+    if (item.phase === 'EXECUTION') {
+      check(id, now);
+      if (snapshotFor(id, now).revision !== user.deletion?.assetSnapshot.revision) throw Error('DELETION_RECONCILIATION_REQUIRED');
+    }
+    const event = state.riskEvents.find(row => row.id === item.riskEventId);
+    if (event) Object.assign(event, { status: 'RESOLVED', resolvedAt: now, resolvedBy: actor });
+    delete user.deletionReview;
+    appendLifecycleAudit(state, actor, 'ACCOUNT_DELETION_REVIEW_RETRY', 'user', id,
+      { riskEventId: item.riskEventId, phase: item.phase, observedRevision, reason: 'RECONCILED_TO_CONFIRMED_SNAPSHOT' }, now);
+  });
+  let cleaning = false;
+  const cleanupAvatars = async (purge: (id: string, postIds?: string[]) => Promise<void>) => {
+    if (cleaning) return;
+    cleaning = true;
+    let failed = false;
+    try {
+      for (const user of state.users) {
+        const deletion = user.deletion;
+        if (!deletion?.anonymizedAt || !deletion.avatarCleanupPending) continue;
+        try {
+          await purge(user.id, deletion.communityMediaIds);
+          atomic(() => { deletion.avatarCleanupPending = false; deletion.communityMediaIds = []; });
+        } catch { failed = true; }
+      }
+    } finally { cleaning = false; }
+    if (failed) throw Error('Avatar cleanup incomplete');
+  };
+  return { preview, check, request, cancel, executeDue, cleanupAvatars, review, snapshotFor };
+}

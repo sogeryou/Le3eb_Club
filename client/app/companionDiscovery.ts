@@ -46,7 +46,8 @@ export function toEPal(row: PublicCompanion): EPal {
     })),
     reviews: row.reviews?.map(review => ({
       id: review.id, userName: review.displayName ?? '—', userAvatar: safeAvatar(review.avatarUrl),
-      rating: review.rating, comment: review.content,
+      rating: review.rating, comment: review.accountDeleted ? '' : review.content,
+      ...(review.accountDeleted ? { accountDeleted: true } : {}),
       date: new Date(review.createdAt).toISOString().slice(0, 10), timestamp: review.createdAt,
     })),
   };

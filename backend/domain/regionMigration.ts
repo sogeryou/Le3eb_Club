@@ -5,15 +5,16 @@ import { validateRegionMigrationSource } from './regionMigrationValidation.js';
 
 type Collection = 'users' | 'companions' | 'wallets';
 type Change = { collection: Collection; key: string; before: unknown; after: unknown };
-export type RegionMigrationManifest = { version: 1; sourceVersion: number; targetVersion: 13; sourceHash: string; changes: Change[] };
+export type RegionMigrationManifest = { version: 1; sourceVersion: number; targetVersion: 13 | 14; sourceHash: string; changes: Change[] };
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 /** Pure offline migration. Places test accounts by their registration country (no IP guessing). Unknown coin provenance stays purchased. */
 export function migrateRegions(source: PersistedState): { state: PersistedState; manifest: RegionMigrationManifest } {
-  if (![11, 12, 13].includes(source.schemaVersion)) throw new Error('MIGRATION_VERSION');
+  if (![11, 12, 13, 14].includes(source.schemaVersion)) throw new Error('MIGRATION_VERSION');
   validateRegionMigrationSource(source);
   const state = structuredClone(source);
-  const manifest: RegionMigrationManifest = { version: 1, sourceVersion: source.schemaVersion, targetVersion: 13, sourceHash: hash(source), changes: [] };
+  const targetVersion: 13 | 14 = source.schemaVersion === 14 ? 14 : 13;
+  const manifest: RegionMigrationManifest = { version: 1, sourceVersion: source.schemaVersion, targetVersion, sourceHash: hash(source), changes: [] };
   const record = (collection: Collection, key: string, before: unknown, after: unknown) => {
     if (hash(before) !== hash(after)) manifest.changes.push({ collection, key, before: structuredClone(before), after: structuredClone(after) });
   };
@@ -23,7 +24,7 @@ export function migrateRegions(source: PersistedState): { state: PersistedState;
       const next = { ...user, permissions: [...(user.permissions ?? []), 'REGION_REVIEW' as const] };
       record('users', user.id, user, next); return next;
     }
-    if (user.region || user.regionDecision?.source === 'migration') return user;
+    if (user.deletion || user.region || user.regionDecision?.source === 'migration') return user;
     const country = countryRegion(user.nationality ?? user.country);
     const language = languageRegion(user.systemLanguage) ?? (user.systemLanguage?.split('-')[0] === 'en' ? 'en' : null);
     const region = country;
@@ -46,13 +47,13 @@ export function migrateRegions(source: PersistedState): { state: PersistedState;
     const next = { ...wallet, giftedBalance: wallet.giftedBalance ?? 0 };
     record('wallets', key, wallet, next); state.wallets[key] = next;
   }
-  state.schemaVersion = 13;
+  state.schemaVersion = targetVersion;
   return { state, manifest };
 }
 
 /** Compare entire changed records before rolling anything back, so concurrent runtime edits cannot be lost. */
 export function rollbackRegions(source: PersistedState, manifest: RegionMigrationManifest): PersistedState {
-  if (manifest.version !== 1 || source.schemaVersion !== 13) throw new Error('MIGRATION_VERSION');
+  if (manifest.version !== 1 || source.schemaVersion !== manifest.targetVersion) throw new Error('MIGRATION_VERSION');
   validateRegionMigrationSource(source);
   const state = structuredClone(source);
   for (const change of manifest.changes) {

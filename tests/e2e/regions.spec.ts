@@ -23,13 +23,13 @@ const reviewedCopy = {
     confirmOrder: 'تأكيد الطلب', placeOrder: 'إرسال الطلب', play: 'العب',
     diamondLabel: 'ألماس غير مسحوب · يُصفّر عند الموافقة بعد التنازل الصريح',
     operations: 'بعد الموافقة تُحفظ العملات المشتراة وتُحذف عملات الهدايا. يُصفّر الألماس غير المسحوب عند الموافقة فقط بعد تنازل المستخدم الصريح، مع بقاء الشروط المسبقة الحالية. لا يمكن الموافقة على تغيير المنطقة مع وجود طلبات غير مكتملة.' },
-  tr: { country: 'Ülke', names: ['Arapça bölgesi', 'Türkçe bölgesi', 'Uluslararası bölge'], purchased: 'Satın alınan altın', gifted: 'Hediye altın',
-    first: 'Önce hediye altınlar harcanır.',
+  tr: { country: 'Ülke', names: ['Arapça bölgesi', 'Türkçe bölgesi', 'Uluslararası bölge'], purchased: 'Satın alınan jeton', gifted: 'Hediye jeton',
+    first: 'Önce hediye jetonlar harcanır.',
     spendingPaused: 'Harcama durduruldu',
-    debtNotice: (n: number) => `İade nedeniyle satın alınan altın bakiyenizde ${n} açık var. Açık kapatılana kadar tüm harcamalar (hediye altınlar dahil) durduruldu.`,
+    debtNotice: (n: number) => `İade nedeniyle satın alınan jeton bakiyenizde ${n} açık var. Açık kapatılana kadar tüm harcamalar (hediye jetonlar dahil) durduruldu.`,
     confirmOrder: 'Siparişi onayla', placeOrder: 'Sipariş Ver', play: 'Oyna',
     diamondLabel: 'Çekilmemiş elmas · onayda açık feragatle sıfırlanır',
-    operations: 'Onaydan sonra satın alınan altınlar korunur ve hediye altınlar silinir. Çekilmemiş elmaslar onayda yalnızca kullanıcının açık feragatiyle sıfırlanır; mevcut ön koşullar geçerlidir. Tamamlanmamış sipariş varsa istek onaylanamaz.' },
+    operations: 'Onaydan sonra satın alınan jetonlar korunur ve hediye jetonlar silinir. Çekilmemiş elmaslar onayda yalnızca kullanıcının açık feragatiyle sıfırlanır; mevcut ön koşullar geçerlidir. Tamamlanmamış sipariş varsa istek onaylanamaz.' },
 } as const;
 
 test('real country registration, asset consent, operations review and purchased debt screens in ar/tr/en', async ({ browser }, info) => {
@@ -206,9 +206,9 @@ test('real country registration, asset consent, operations review and purchased 
         await page.getByRole('button', { name: reviewed.confirmOrder, exact: true }).click();
         const orderDialog = page.getByRole('dialog');
         await expect(orderDialog).toBeVisible();
-        await orderDialog.getByRole('button', { name: reviewed.placeOrder, exact: true }).click();
         await expect(orderDialog.getByRole('alert')).toHaveText(expectedNotice);
         await expect(orderDialog).not.toContainText('WALLET_PURCHASED_DEBT_BLOCKED');
+        await expect(orderDialog.getByRole('button', { name: reviewed.placeOrder, exact: true })).toBeDisabled();
         await page.screenshot({ path: path.join(evidence, 'order-debt-blocked-' + locale + '.png') });
       } finally { await userCtx.close(); }
     }

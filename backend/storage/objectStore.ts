@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, HeadBucketCommand, HeadObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, HeadBucketCommand, HeadObjectCommand, GetObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { loadEnv } from '../config/env.js';
 import { AVATAR_MAX_BYTES, imageMime, matchesAvatarMime } from './avatarUpload.js';
@@ -83,6 +83,22 @@ export class S3ObjectStore implements IObjectStore {
       Bucket: this.bucket, Key: key, ContentType: mime, Body: bytes, IfNoneMatch: '*',
     }));
     return base ? `${base.replace(/\/+$/, '')}/${key}` : applicationAvatarUrl(key);
+  }
+
+  async deleteAccountAvatars(userId: string) {
+    if (!/^[a-zA-Z0-9_-]+$/.test(userId)) throw Error('Invalid avatar owner');
+    const prefix = `uploads/${userId}/avatars/`;
+    // A stale listing or a huge prefix must not monopolize this retry worker.
+    for (let batch = 0; batch < 10; batch++) {
+      const listed = await this.client.send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, MaxKeys: 1000 }),
+        { abortSignal: AbortSignal.timeout(10_000) });
+      const keys = (listed.Contents ?? []).flatMap(object => object.Key?.startsWith(prefix) ? [{ Key: object.Key }] : []);
+      if (!keys.length) return;
+      const result = await this.client.send(new DeleteObjectsCommand({ Bucket: this.bucket, Delete: { Objects: keys } }),
+        { abortSignal: AbortSignal.timeout(10_000) });
+      if (result.Errors?.length) throw Error('Avatar cleanup incomplete');
+    }
+    throw Error('Avatar cleanup requires another batch');
   }
 }
 

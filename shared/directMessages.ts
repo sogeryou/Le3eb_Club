@@ -3,6 +3,7 @@ export type DirectMessage = {
   senderId: string;
   content: string;
   createdAt: number;
+  deletedAt?: number;
 };
 
 export type ConversationOrderStatus = 'CREATED' | 'ACCEPTED' | 'IN_SERVICE' | 'AWAITING_COMPLETION';
@@ -10,7 +11,8 @@ export type ConversationOrderStatus = 'CREATED' | 'ACCEPTED' | 'IN_SERVICE' | 'A
 export type ConversationSummary = {
   id: string;
   readOnly?: boolean;
-  peer: { id: string; displayName: string; avatarUrl: string | null };
+  deletedSenderIds?: string[];
+  peer: { id: string; displayName: string; avatarUrl: string | null; deleted?: boolean };
   lastMessage: DirectMessage | null;
   unreadCount: number;
   orderStatus?: ConversationOrderStatus;

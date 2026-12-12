@@ -29,6 +29,7 @@ export function submitRegionChange(ctx: TransferContext, userId: string, input: 
   target: Region; reason: string; waiveDiamonds: boolean; acknowledgedAssetLoss: true; expectedRevision: string;
 }, now = Date.now()): RegionChangeRequest {
   const user = ctx.getUserById(userId) ?? fail('REGION_USER_NOT_FOUND');
+  if (user.deletion || user.deletionReview) fail('REGION_DELETION_PENDING');
   if (user.role === 'ADMIN' || user.region === input.target) fail('REGION_TARGET_INVALID');
   if (!input.reason.trim() || input.acknowledgedAssetLoss !== true) fail('REGION_CONSENT_REQUIRED');
   const snapshot = regionAssets(ctx, userId);
@@ -58,6 +59,7 @@ export function reviewRegionChange(ctx: TransferContext, requestId: string, acto
   const assets = regionAssets(ctx, user.id);
   if (decision === 'APPROVE') {
     if (actor === user.id || user.role === 'ADMIN') fail('REGION_REVIEW_FORBIDDEN');
+    if (user.deletion || user.deletionReview) fail('REGION_DELETION_PENDING');
     if ((user.region ?? null) !== request.from) fail('REGION_REQUEST_STALE');
     if (assets.revision !== expectedRevision || assets.revision !== request.snapshot.revision) fail('REGION_ASSETS_CHANGED');
     // A recharge still in flight is not a blocker: it lands in the purchased bucket, which moves with the user.
