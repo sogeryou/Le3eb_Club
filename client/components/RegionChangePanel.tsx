@@ -10,6 +10,7 @@ export const regionCopy = {
     walletPurchased: 'Purchased coins', walletGifted: 'Gifted coins', giftedFirst: 'Gifted coins are spent first.',
     purchasedDebt: 'Purchased coin debt',
     spendingPaused: 'Spending paused',
+    autoRepay: 'New top-ups automatically repay this debt first.',
     debtBlocked: 'Spending is blocked until the negative purchased balance is repaid (including gifted coins).',
     defaultFallback: 'Default region assigned · awaiting review',
     operationsNotice: 'After approval, purchased coins are kept and gifted coins are cleared. Unwithdrawn diamonds are cleared on approval only with the user’s explicit waiver; existing prerequisites still apply. Requests with unfinished orders cannot be approved.',
@@ -27,6 +28,7 @@ export const regionCopy = {
     walletPurchased: 'العملات المشتراة', walletGifted: 'عملات الهدايا', giftedFirst: 'تُستهلك عملات الهدايا أولًا.',
     purchasedDebt: 'مديونية العملات المشتراة',
     spendingPaused: 'تم إيقاف الإنفاق',
+    autoRepay: 'سيُستخدم أي شحن جديد تلقائيًا لسداد العجز أولًا.',
     debtBlocked: 'يُمنع الإنفاق حتى سداد المديونية (بما في ذلك عملات الهدايا).',
     defaultFallback: 'تم تعيين المنطقة الافتراضية · بانتظار المراجعة',
     operationsNotice: 'بعد الموافقة تُحفظ العملات المشتراة وتُحذف عملات الهدايا. يُصفّر الألماس غير المسحوب عند الموافقة فقط بعد تنازل المستخدم الصريح، مع بقاء الشروط المسبقة الحالية. لا يمكن الموافقة على تغيير المنطقة مع وجود طلبات غير مكتملة.',
@@ -44,6 +46,7 @@ export const regionCopy = {
     walletPurchased: 'Satın alınan jeton', walletGifted: 'Hediye jeton', giftedFirst: 'Önce hediye jetonlar harcanır.',
     purchasedDebt: 'Satın alınan jeton borcu',
     spendingPaused: 'Harcama durduruldu',
+    autoRepay: 'Yeni yüklemeler önce otomatik olarak borcunuzu kapatmak için kullanılır.',
     debtBlocked: 'Borç kapatılana kadar tüm harcamalar engellidir (hediye jetonlar dahil).',
     defaultFallback: 'Varsayılan bölge atandı · inceleme bekleniyor',
     operationsNotice: 'Onaydan sonra satın alınan jetonlar korunur ve hediye jetonlar silinir. Çekilmemiş elmaslar onayda yalnızca kullanıcının açık feragatiyle sıfırlanır; mevcut ön koşullar geçerlidir. Tamamlanmamış sipariş varsa istek onaylanamaz.',
@@ -69,17 +72,17 @@ export function formatPurchasedDebtNotice(locale: string, debt?: number): string
   const amount = typeof debt === 'number' && Number.isFinite(debt) && debt > 0 ? debt : undefined;
   if (locale === 'ar') {
     return amount !== undefined
-      ? `بسبب الاسترداد، يوجد عجز قدره ${amount} في العملات المشتراة. تم إيقاف جميع عمليات الإنفاق (بما في ذلك عملات الهدايا) حتى سداد العجز. سيُستخدم أي شحن جديد تلقائيًا لسداد العجز أولًا.`
-      : 'بسبب الاسترداد، رصيد العملات المشتراة بالسالب. تم إيقاف جميع عمليات الإنفاق (بما في ذلك عملات الهدايا) حتى سداد العجز. سيُستخدم أي شحن جديد تلقائيًا لسداد العجز أولًا.';
+      ? `بسبب الاسترداد، يوجد عجز قدره ${amount} في العملات المشتراة. تم إيقاف جميع عمليات الإنفاق (بما في ذلك عملات الهدايا) حتى سداد العجز.`
+      : 'بسبب الاسترداد، رصيد العملات المشتراة بالسالب. تم إيقاف جميع عمليات الإنفاق (بما في ذلك عملات الهدايا) حتى سداد العجز.';
   }
   if (locale === 'tr') {
     return amount !== undefined
-      ? `İade nedeniyle satın alınan jeton bakiyenizde ${amount} açık var. Açık kapatılana kadar tüm harcamalar (hediye jetonlar dahil) durduruldu. Yeni yüklemeler önce otomatik olarak borcunuzu kapatmak için kullanılır.`
-      : 'İade nedeniyle satın alınan jeton bakiyeniz eksiye düştü. Açık kapatılana kadar tüm harcamalar (hediye jetonlar dahil) durduruldu. Yeni yüklemeler önce otomatik olarak borcunuzu kapatmak için kullanılır.';
+      ? `İade nedeniyle satın alınan jeton bakiyenizde ${amount} açık var. Açık kapatılana kadar tüm harcamalar (hediye jetonlar dahil) durduruldu.`
+      : 'İade nedeniyle satın alınan jeton bakiyeniz eksiye düştü. Açık kapatılana kadar tüm harcamalar (hediye jetonlar dahil) durduruldu.';
   }
   return amount !== undefined
-    ? `Due to a refund, your purchased coins are short by ${amount}. All spending (including gifted coins) is paused until repaid. New top-ups automatically repay this debt first.`
-    : 'Due to a refund, your purchased coin balance is negative. All spending (including gifted coins) is paused until repaid. New top-ups automatically repay this debt first.';
+    ? `Due to a refund, your purchased coins are short by ${amount}. All spending (including gifted coins) is paused until repaid.`
+    : 'Due to a refund, your purchased coin balance is negative. All spending (including gifted coins) is paused until repaid.';
 }
 export function regionStatus(status: RegionChangeRequest["status"], c: ReturnType<typeof useRegionCopy>) {
   return ({ PENDING: c.pending, APPROVED: c.approved, REJECTED: c.rejected, EXPIRED: c.expired })[status];

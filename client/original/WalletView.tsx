@@ -249,7 +249,7 @@ export const WalletView = ({
                     className="rounded-2xl border border-rose-400/40 bg-rose-500/15 p-4 text-sm text-rose-100 space-y-1"
                   >
                     <p className="font-bold text-rose-200">{regionLabels.purchasedDebt}: {displayWallet.debt}</p>
-                    <p className="text-xs leading-relaxed text-rose-100/95">{formatPurchasedDebtNotice(locale, displayWallet.debt)}</p>
+                    <p className="text-xs leading-relaxed text-rose-100/95">{formatPurchasedDebtNotice(locale, displayWallet.debt)} {regionLabels.autoRepay}</p>
                   </div>
                 )}
 
