@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Eye, EyeOff, Lock, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, Lock } from 'lucide-react';
 import { motion } from 'motion/react';
-import { isStrongPassword } from '@shared/passwordPolicy';
+import { isStrongPassword, PASSWORD_LEGACY_MAX_LENGTH } from '@shared/passwordPolicy';
 import { ApiResponseError } from '@shared/apiClient';
 import { useApp } from '../../app/AppContext';
 import { businessApi } from '../../services/businessApi';
@@ -112,18 +112,12 @@ export function ChangePasswordPage() {
   };
 
   const title = hasPassword ? copy.changeTitle : copy.setTitle;
-  const intro = hasPassword ? copy.changeIntro : copy.setIntro;
   const actionLabel = submitting ? copy.saving : hasPassword ? copy.changeAction : copy.setAction;
 
   return (
     <motion.div key="settings_change_password" dir={locale === 'ar' ? 'rtl' : 'ltr'} lang={locale}>
       <SettingsSubPage title={title} onBack={handleBack}>
         <div className="mx-auto max-w-md space-y-5 pt-2">
-          <div className="flex items-start gap-3 rounded-2xl border border-purple-400/20 bg-purple-500/10 p-4 text-sm text-purple-100">
-            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-purple-300" aria-hidden="true" />
-            <p className="leading-relaxed">{intro}</p>
-          </div>
-
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             {hasPassword && (
               <div className="space-y-2">
@@ -182,7 +176,7 @@ export function ChangePasswordPage() {
                   type={showNew ? 'text' : 'password'}
                   dir={passwordForm.new ? 'ltr' : (locale === 'ar' ? 'rtl' : 'ltr')}
                   autoComplete="new-password"
-                  maxLength={128}
+                  maxLength={PASSWORD_LEGACY_MAX_LENGTH}
                   value={passwordForm.new}
                   disabled={submitting}
                   aria-describedby="pw-rule-hint"
@@ -225,7 +219,7 @@ export function ChangePasswordPage() {
                   type={showConfirm ? 'text' : 'password'}
                   dir={passwordForm.confirm ? 'ltr' : (locale === 'ar' ? 'rtl' : 'ltr')}
                   autoComplete="new-password"
-                  maxLength={128}
+                  maxLength={PASSWORD_LEGACY_MAX_LENGTH}
                   value={passwordForm.confirm}
                   disabled={submitting}
                   onChange={(e) => {
@@ -250,7 +244,7 @@ export function ChangePasswordPage() {
             {error && (
               <p
                 role="alert"
-                className="rounded-xl border border-rose-400/30 bg-rose-500/15 px-4 py-3 text-sm text-rose-200"
+                className="px-1 text-sm text-rose-300"
               >
                 {error}
               </p>
@@ -258,7 +252,7 @@ export function ChangePasswordPage() {
             {success && (
               <p
                 role="status"
-                className="rounded-xl border border-emerald-400/30 bg-emerald-500/15 px-4 py-3 text-sm text-emerald-200"
+                className="px-1 text-sm text-emerald-300"
               >
                 {success}
               </p>
