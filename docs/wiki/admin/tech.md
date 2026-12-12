@@ -1,6 +1,10 @@
 # 后台管理 · 技术文档
 
-> 状态：已上线代码（完整后台统一重做：已定规则待开发） · 最后核对：main a8062f7（2026-12-12）
+> 状态：PR #53 评审中，以下为卡 1 分支实现，未部署。最后核对于 2026-12-12。
+
+## 财务核对
+
+`FINANCE_RECON` 接口见[账本技术文档](../asset-ledger/tech.md)。`adminAccess.ts` 的全平台对账和 `adminReports.ts` 共用 `reportTime`。订单优先按完成时间归属，旧单回退到更新时间或创建时间。保留字段 `totalIncomeCoins`（钻石）、`totalStoreRefundCoins`（金币）和风控枚举 `ACCOUNT_DELETION_CONFLICT`。
 
 ## 概览
 

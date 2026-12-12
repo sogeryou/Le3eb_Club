@@ -427,7 +427,7 @@ export const WalletView = ({
                     </div>
                     <div className="flex items-center gap-1.5">
                       <span className={`font-bold ${tx.amount > 0 ? 'text-purple-500' : 'text-red-500'}`}>
-                        <bdi>{tx.amount > 0 ? '+' : ''}<LocalizedNumber value={tx.amount} /></bdi>
+                        <bdi dir="ltr">{tx.amount > 0 ? '+' : ''}{locale === 'ar' ? tx.amount.toLocaleString('en') : <LocalizedNumber value={tx.amount} />}</bdi>
                       </span>
                       {walletTab === 'COINS' ? <CoinIcon className="w-3 h-3" /> : <Gem className="w-3.5 h-3.5 text-purple-400" />}
                     </div>

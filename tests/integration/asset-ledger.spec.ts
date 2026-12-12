@@ -4,14 +4,59 @@ import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local.js';
 import { defaultState, migrateState } from '../../backend/state/jsonState.js';
 import { buildRefundTrace, createAssetLedgerService, verifyLedgerInvariants } from '../../backend/domain/assetLedger.js';
 
-it('serializes retries, blocks deletion and spending, preserves the refund for review and reconciles after restart', async () => {
-  const app = await ledgerFixture();
+function ledgerClient(origin: string) {
   const call = async (route: string, token?: string, data?: object) => {
-    const r = await fetch(app.origin + '/api/' + route, { method: data ? 'POST' : 'GET',
+    const r = await fetch(origin + '/api/' + route, { method: data ? 'POST' : 'GET',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (token ?? '') },
       body: data && JSON.stringify(data) });
     return { status: r.status, body: await r.json() };
   };
+  return call;
+}
+
+it('keeps debt support available to ordinary sessions and isolates deletion-only proofs', async () => {
+  const app = await ledgerFixture(false, true);
+  const call = ledgerClient(app.origin);
+  const login = async (name: string) => (await call('auth/login', undefined, {
+    email: name + '@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD,
+  })).body;
+  try {
+    const admin = (await login('admin')).token;
+    const buyer = (await login('buyer1')).token;
+    expect((await call('recharge/chargeback', admin, { transactionId: 'receipt-0' })).status).toBe(200);
+    expect(await call('account/deletion', buyer)).toMatchObject({
+      status: 200, body: { blocker: 'DELETION_BLOCKED_BY_DEBT', reviewRequired: true },
+    });
+    const ticket = { subject: 'Account deletion', body: 'Please review my outstanding coin balance.' };
+    const created = await call('tickets', buyer, ticket);
+    expect(created).toMatchObject({ status: 201, body: { ...ticket, status: 'OPEN' } });
+    const detail = 'tickets/' + created.body.id;
+    expect((await call(detail, buyer)).status).toBe(200);
+
+    for (const accountStatus of ['FROZEN', 'RISK_HOLD']) {
+      expect((await call('admin/operations/users/local_buyer_1/account-status', admin, { accountStatus })).status).toBe(200);
+      const restricted = await login('buyer1');
+      expect(restricted).toMatchObject({ kind: 'deletion-request', accountStatus, deletionToken: expect.any(String) });
+      expect(restricted.token).toBeUndefined();
+      expect(restricted.refreshToken).toBeUndefined();
+      const proof = restricted.deletionToken;
+      expect(await call('account/deletion', proof)).toMatchObject({
+        status: 200, body: { blocker: 'DELETION_BLOCKED_BY_DEBT', purchasedBalance: -80 },
+      });
+      for (const route of ['account/deletion/code', 'account/deletion']) {
+        expect(await call(route, proof, {})).toMatchObject({ status: 409, body: { error: { code: 'DELETION_BLOCKED_BY_DEBT' } } });
+      }
+      expect((await call('tickets', proof)).status).toBe(401);
+      expect((await call('tickets', proof, ticket)).status).toBe(401);
+      expect((await call(detail, proof)).status).toBe(401);
+      expect((await call(detail + '/replies', proof, { body: ticket.body })).status).toBe(401);
+    }
+  } finally { await app.stop(); }
+}, 120000);
+
+it('serializes retries, blocks deletion and spending, preserves the refund for review and reconciles after restart', async () => {
+  const app = await ledgerFixture();
+  const call = ledgerClient(app.origin);
   const login = async (name: string) => (await call('auth/login', undefined, {
     email: name + '@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD,
   })).body.token;

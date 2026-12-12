@@ -63,9 +63,12 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
     return { purchasedBalance: balance - giftedBalance, giftedBalance, diamonds, revision,
       frozenCoins: wallet?.frozenCoins ?? 0 };
   };
+  const hasDebt = (id: string, balances = preview(id)) =>
+    balances.purchasedBalance < 0 || (state.wallets[id]?.recoverableDebt ?? 0) > 0 ||
+    Boolean(state.debtObligations?.some(d => d.userId === id && d.remainingAmount > 0));
   const check = (id: string, now = Date.now()) => {
-    if (preview(id, now).purchasedBalance < 0 || (state.wallets[id]?.recoverableDebt ?? 0) > 0 ||
-        state.debtObligations?.some(d => d.userId === id && d.remainingAmount > 0)) throw Error('DELETION_BLOCKED_BY_DEBT');
+    const balances = preview(id, now);
+    if (hasDebt(id, balances)) throw Error('DELETION_BLOCKED_BY_DEBT');
     const companionIds = new Set(state.companions.filter(c => c.userId === id).map(c => c.id));
     if (state.orders.some(o => (o.userId === id || companionIds.has(o.companionId)) &&
       (!['COMPLETED', 'CANCELLED'].includes(o.status) || o.fundingStatus === 'HELD' ||
@@ -75,7 +78,6 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
     if ((state.regionRequests ?? []).some(r => r.userId === id && r.status === 'PENDING' && r.expiresAt > now)) {
       throw Error('DELETION_PENDING_REGION_CHANGE');
     }
-    const balances = preview(id, now);
     if (balances.frozenCoins !== 0 || (state.diamondWallets[id]?.frozenBalance ?? 0) > 0) throw Error('DELETION_HELD_FUNDS');
     if ([balances.purchasedBalance, balances.giftedBalance, balances.diamonds, balances.frozenCoins]
       .some(value => !Number.isFinite(value) || value < 0)) throw Error('DELETION_INVALID_FUNDS');
@@ -230,5 +232,5 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
     } finally { cleaning = false; }
     if (failed) throw Error('Avatar cleanup incomplete');
   };
-  return { preview, check, request, cancel, executeDue, cleanupAvatars, review, snapshotFor };
+  return { preview, hasDebt, check, request, cancel, executeDue, cleanupAvatars, review, snapshotFor };
 }

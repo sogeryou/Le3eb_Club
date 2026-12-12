@@ -1,14 +1,14 @@
 # 数据存储 · 技术文档
 
-> 状态：已上线代码（JSON v14 单写者、每日快照、S3/R2 上传）/ 开发中（快照卷外备份默认关闭；Postgres 仅离线镜像 + 就绪探针）· 最后核对：main a8062f7（2026-12-12）
+> 状态：PR #53 评审中，以下为卡 1 分支实现，未部署。最后核对于 2026-12-12。
 
 ## 概览
 
-业务真相源是单个 JSON 文件 `storage.json`，由唯一 Express 进程在启动时 `loadState()` 读入内存、逐级 `migrateState()` 升级到 `STORAGE_SCHEMA_VERSION = 14`，之后每次变更调用 `saveState()` 原子整写（临时文件 + `rename`）。每小时检查一次，按 UTC 日写卷内快照；可选把完成快照以内容摘要为键上传到私有 R2/S3。Prisma/Postgres 是 v11→v14 的**关系型镜像**：有完整 schema 与迁移，可用 `pnpm db:import-json` 离线导入核对，运行时只做 `/ready` 的 `SELECT 1` 探针，**不承担业务读写**（`backend/repos/README.md`）。图片走 S3 兼容对象存储（预签名 PUT），未配置时开发环境落本地卷。
+业务真相源是单个 JSON 文件 `storage.json`，由唯一 Express 进程在启动时 `loadState()` 读入内存、逐级 `migrateState()` 升级到 `STORAGE_SCHEMA_VERSION = 15`，之后每次变更调用 `saveState()` 原子整写（临时文件 + `rename`）。每小时检查一次，按 UTC 日写卷内快照；可选把完成快照以内容摘要为键上传到私有 R2/S3。Prisma/Postgres 是 v11→v14 的**关系型镜像**：有完整 schema 与迁移，可用 `pnpm db:import-json` 离线导入核对，运行时只做 `/ready` 的 `SELECT 1` 探针，**不承担业务读写**（`backend/repos/README.md`）。图片走 S3 兼容对象存储（预签名 PUT），未配置时开发环境落本地卷。
 
 ```mermaid
 flowchart LR
-  API[Express 单进程] -- loadState/migrateState --> J[(storage.json v14)]
+  API[Express 单进程] -- loadState/migrateState --> J[(storage.json v15)]
   API -- saveState 原子写 --> J
   J -- 每小时/UTC 日 --> S[snapshots/storage-YYYY-MM-DD.json ×14]
   S -- STORAGE_BACKUP_ENABLED --> R2[(私有桶 backups/...)]
@@ -37,9 +37,9 @@ flowchart LR
 
 **JSON state**：类型 `PersistedState`（`backend/domain/types.ts:140`），默认值 `defaultState()`（`backend/state/jsonState.ts`）。顶层集合：`regionRequests, homeBanners, communityPosts, relationships, socialNotifications, systemNotifications, rechargeOrders, wallets, walletTransactions, diamondWallets, dailyRechargeLimits, users, sessions, companions, conversations, orders, reviews, riskEvents, auditLogs, withdrawalRequests, moderationReports, moderationAppeals, couponTemplates, couponGrants, deviceBans, exposureLogs, tickets`。v12 起必需：`wallets, orders, walletTransactions, users, rechargeOrders, diamondWallets`。
 
-**版本演进**（`migrateState`）：v1→v11 历史整理（时间戳、管理员模板、密码哈希、聊天封禁拆分、优惠券/设备封禁/工单集合）；v12 `BANNER_MANAGE`；v13 落区（`regionRequests`、SUPER_ADMIN 加 `REGION_REVIEW`，未知金币来源视为已购）；v14 注销（`users[].deletion / deletionReview / authVersion`、`accountDeletedAt` 等，可选字段，仅升版本号）。v13 用户字段：`region, nationality, regionDecision, regionStreak, regionReviewRequired, regionRevision, systemLanguage`；钱包 `giftedBalance`；订单 `coinSplit`。#51 增加 `passwordUpdatedAt, tokenEpoch`（未升版本）；#44 增加 `users[].appleSubject?`（可选，未升版本）。**v15 账本**：已定规则，未在 main，PR 待确认。
+**版本演进**（`migrateState`）：v1→v11 历史整理（时间戳、管理员模板、密码哈希、聊天封禁拆分、优惠券/设备封禁/工单集合）；v12 `BANNER_MANAGE`；v13 落区（`regionRequests`、SUPER_ADMIN 加 `REGION_REVIEW`，未知金币来源视为已购）；v14 注销（`users[].deletion / deletionReview / authVersion`、`accountDeletedAt` 等，可选字段，仅升版本号）。v13 用户字段：`region, nationality, regionDecision, regionStreak, regionReviewRequired, regionRevision, systemLanguage`；钱包 `giftedBalance`；订单 `coinSplit`。#51 增加 `passwordUpdatedAt, tokenEpoch`（未升版本）；#44 增加 `users[].appleSubject?`（可选，未升版本）。**v15 账本**：新增 assetLedgerEntries、assetLots、assetAllocationEdges、debtObligations，详见[账本](../asset-ledger/tech.md)。
 
-**Prisma**（`prisma/schema.prisma`，29 个模型）：RegionChangeRequest, CommunityPost, Relationship, SocialNotification, SystemNotification, Conversation, HomeBanner, RechargeOrder, Wallet, WalletTransaction, DiamondWallet, DailyRechargeLimit, User, Session, Companion, Order, Review, RiskEvent, AuditLog, WithdrawalRequest, ModerationReport, ModerationAppeal, CouponTemplate, CouponGrant, DeviceBan, CompanionExposureLog, SupportTicket, PaymentIdempotency, SettlementJob。时间为毫秒数值、金额 `Decimal(30,12)`、嵌套结构存 JSONB。
+**Prisma**（`prisma/schema.prisma`，33 个模型）：AssetLedgerEntry, AssetLot, AssetAllocationEdge, DebtObligation, RegionChangeRequest, CommunityPost, Relationship, SocialNotification, SystemNotification, Conversation, HomeBanner, RechargeOrder, Wallet, WalletTransaction, DiamondWallet, DailyRechargeLimit, User, Session, Companion, Order, Review, RiskEvent, AuditLog, WithdrawalRequest, ModerationReport, ModerationAppeal, CouponTemplate, CouponGrant, DeviceBan, CompanionExposureLog, SupportTicket, PaymentIdempotency, SettlementJob。时间为毫秒数值、金额 `Decimal(30,12)`、嵌套结构存 JSONB。
 
 **迁移目录（按顺序）**：
 1. `20261128101326_initial_v11` — v11 全部 20 集合 + PaymentIdempotency/SettlementJob、核心外键
@@ -49,6 +49,7 @@ flowchart LR
 5. `20261212113000_moderation_appeals_and_report_attachments` — ModerationAppeal、举报处置字段
 6. `20261212123000_password_auth_user_fields` — `passwordUpdatedAt`、`tokenEpoch`
 7. `20261212133000_apple_subject` — `User.appleSubject` 可空唯一列（PR #44，已在 main a8062f7）。
+8. `20261212150000_asset_ledger_card1` — 七科目账本、批次、分配边与欠额单。
 
 **对象键**：`uploads/<userId>/avatars|tickets|reports/<32hex>.<jpg|png|webp>`；备份键 `<STORAGE_BACKUP_PREFIX>/storage-YYYY-MM-DD/<sha256>.json`。本地回退目录：`<DATA_DIR>/avatars`、`ticket-attachments`、`report-attachments`、`community/<postId>`。
 
@@ -100,8 +101,7 @@ flowchart LR
 
 - 单写者：多实例会数据分叉；`numReplicas = 1` 必须保持，直到事务型数据库运行时经审核替换。
 - `STORAGE_BACKEND=postgres/auto` 在代码中未接任何分支（仅 staging 校验要求 `json`），实际含义待确认。
-- `backend/repos/README.md` 仍写「schema v12」，已过时（实际 v14）。
-- v15 账本的字段与迁移名待确认（未在 main）。
+- `backend/repos/README.md` 仍写「schema v12」，已过时（实际 v15）。
 - 嵌套/多态引用未全部建外键；PG 导入未做压力/并发验证。
 - 备份不含图片与 Redis；远端保留/删除策略待主人定；正式环境卷挂载与恢复时效未验证。
 - 非注销流程写盘失败时内存是否全部回滚，待确认。

@@ -74,7 +74,7 @@ export function AccountDeletion({ onBack, token, restrictedStatus }: {
       <p className="text-gray-200">{copy.explanation}</p><p>{copy.chat}</p><p>{copy.coins}</p><p>{copy.conditions}</p>
       <dl className="rounded-2xl border border-white/15 p-5 space-y-3">
         {(['purchasedBalance', 'giftedBalance', 'diamonds'] as const).map((key, i) => <div className="flex justify-between gap-4" key={key}>
-          <dt>{[copy.purchased, copy.gifted, copy.diamonds][i]}</dt><dd>{preview ? preview[key].toLocaleString(locale) : '…'}</dd>
+          <dt>{[copy.purchased, copy.gifted, copy.diamonds][i]}</dt><dd><bdi dir="ltr">{preview ? preview[key].toLocaleString(locale === 'ar' ? 'en' : locale) : '…'}</bdi></dd>
         </div>)}
       </dl><p className="text-sm text-gray-300">{copy.records}</p>
       {preview?.blocker && preview.blocker !== 'DELETION_BLOCKED_BY_DEBT' && <p role="alert" className="text-amber-300">{preview.reviewRequired ? copy.reviewRequired : preview.blocker === 'DELETION_PENDING_REGION_CHANGE' ? copy.pendingRegionChange : copy.blocked}</p>}

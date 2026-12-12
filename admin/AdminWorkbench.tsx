@@ -188,7 +188,7 @@ const METRIC_LABELS: Record<string, string> = {
   totalRechargeUsd: '充值总额(USD)',
   totalOrderCoins: '订单总额(金币)',
   totalRefundCoins: '退款总额(金币)',
-  totalStoreRefundCoins: '商店退款通知(金币)',
+  totalStoreRefundCoins: '商店退款通知总额(金币)',
   totalIncomeCoins: '收入总额(钻石)',
   rechargeUserCount: '充值人数',
   orderPlacerCount: '下单人数',
@@ -232,6 +232,7 @@ const STATUS_LABEL_ZH: Record<string, string> = {
   COMPANION: '陪玩',
   HIGH_FREQUENCY_RECHARGE: '高频充值',
   ORDER_DISPUTE: '订单争议',
+  ACCOUNT_DELETION_CONFLICT: '账号注销冲突',
   NEGATIVE_BALANCE: '负余额'
 };
 
@@ -249,6 +250,7 @@ function formatMaybeTimestamp(value: unknown): string {
 function formatMetricValue(key: string, value: unknown): string {
   if (typeof value === 'number') {
     if (key.toLowerCase().includes('usd')) return `$${value.toFixed(2)}`;
+    if (key === 'totalIncomeCoins') return `${value.toLocaleString('zh-CN')} 钻石`;
     if (key.toLowerCase().includes('coins')) return `${value.toLocaleString('zh-CN')} 金币`;
     return value.toLocaleString('zh-CN');
   }
@@ -1560,6 +1562,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
             <section className={cardClass}>
               <AssetLedgerPanel key={regionFilter} token={token} />
               <h3 className="text-lg font-bold mb-3">财务对账（近 30 天）</h3>
+              <p className="mb-3 text-xs text-gray-400">全平台汇总，不随上方用户筛选变化。充值仅计当前成功的充值单，订单按完成时间统计，退款含商店退款通知。欠额为当前快照。</p>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 {Object.entries(finance?.summary || {}).map(([key, value]) => (
                   <div key={key} className="bg-black/20 border border-white/10 rounded-2xl p-3">
