@@ -43,6 +43,23 @@ enum SocialNotificationKind {
 enum SystemNotificationKind {
   TICKET_REPLY
   TICKET_RESOLVED
+  CONTENT_REMOVED
+  APPEAL_APPROVED
+  APPEAL_REJECTED
+}
+
+enum SystemNotificationTargetType {
+  COMMUNITY_POST
+  COMMUNITY_COMMENT
+}
+
+enum SystemNotificationReasonCode {
+  SPAM
+  NSFW
+  HARASSMENT
+  SCAM
+  COPYRIGHT
+  OTHER
 }
 
 enum HomeBannerRegion {
@@ -346,12 +363,16 @@ model SocialNotification {
 }
 
 model SystemNotification {
-  id            String                 @id
+  id            String                        @id
   recipientId   String
   kind          SystemNotificationKind
-  ticketId      String
-  ticketSubject String
+  ticketId      String?
+  ticketSubject String?
   preview       String?
+  targetType    SystemNotificationTargetType?
+  targetId      String?
+  postId        String?
+  reasonCode    SystemNotificationReasonCode?
   timestamp     Float
   readAt        Float?
 }

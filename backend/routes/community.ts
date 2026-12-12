@@ -68,17 +68,17 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
     next();
   };
   const find = (id: string) => posts.find(post => post.id === id);
-  const visibleOwner = (viewer: string, ownerId: string, accountDeletedAt?: number) =>
-    !ctx.social.blocked(viewer, ownerId) && (Boolean(accountDeletedAt) || ctx.social.visible(viewer, ownerId));
+  const visibleOwner = (viewer: string, ownerId: string) =>
+    !ctx.social.blocked(viewer, ownerId) && ctx.social.visible(viewer, ownerId);
   // Community is per region: a viewer sees posts by authors placed in the region they browse.
   const inViewerRegion = (req: express.Request, authorId: string) =>
     viewerRegion(getUserById(userId(req)), req) === getUserById(authorId)?.region;
   const visiblePost = (id: string, viewer: string, req?: express.Request) => {
     const post = find(id);
-    return post && isContentVisibleToViewer(post, viewer) && visibleOwner(viewer, post.userId, post.accountDeletedAt) && (!req || inViewerRegion(req, post.userId)) ? post : undefined;
+    return post && !post.accountDeletedAt && isContentVisibleToViewer(post, viewer) && visibleOwner(viewer, post.userId) && (!req || inViewerRegion(req, post.userId)) ? post : undefined;
   };
   const visibleComment = (post: StoredCommunityPost, id: string, viewer: string) =>
-    post.comments.find(row => row.id === id && isContentVisibleToViewer(row, viewer) && visibleOwner(viewer, row.userId, row.accountDeletedAt));
+    post.comments.find(row => row.id === id && !row.accountDeletedAt && isContentVisibleToViewer(row, viewer) && visibleOwner(viewer, row.userId));
   const author = (id: string, accountDeletedAt?: number) => {
     const user = getUserById(id);
     if (accountDeletedAt || user?.deletion?.anonymizedAt) return { userId: id, userName: '', userAvatar: '' };
@@ -104,7 +104,8 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
     const canSeeOriginal = !row.accountDeletedAt && (!postTakenDown || viewer === row.userId);
     const comments = postTakenDown
       ? []
-      : row.comments.filter(comment => isContentVisibleToViewer(comment, viewer) && visibleOwner(viewer, comment.userId, comment.accountDeletedAt));
+      // Posts and comments of deleted accounts are not shown and not counted (owner rule, 2026-12-12).
+      : row.comments.filter(comment => !comment.accountDeletedAt && isContentVisibleToViewer(comment, viewer) && visibleOwner(viewer, comment.userId));
     const visibleIds = new Set(comments.map(comment => comment.id));
     const byThread = new Map<string, PostComment[]>();
     for (const comment of comments) {
@@ -114,7 +115,7 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
       byThread.set(comment.threadId, current);
     }
     const canShowTombstone = (comment: StoredCommunityComment) =>
-      Boolean((comment.deletedAt || isContentTakenDown(comment)) && !visibleIds.has(comment.id) && !comment.threadId && byThread.has(comment.id) && visibleOwner(viewer, comment.userId, comment.accountDeletedAt));
+      Boolean((comment.deletedAt || isContentTakenDown(comment)) && !comment.accountDeletedAt && !visibleIds.has(comment.id) && !comment.threadId && byThread.has(comment.id) && visibleOwner(viewer, comment.userId));
     const tombstones = detail && !postTakenDown ? row.comments.filter(canShowTombstone) : [];
     const parentIds = new Set([...visibleIds, ...tombstones.map(comment => comment.id)]);
     const moderation = buildAuthorModerationView(row, 'COMMUNITY_POST', viewer, ctx.moderationAppeals);
@@ -158,7 +159,7 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
   app.get(path, authMiddleware, (req, res) => {
     const actor = userId(req);
     res.set('Cache-Control', 'private, no-store').json(posts
-      .filter(post => isContentVisibleToViewer(post, actor) && visibleOwner(actor, post.userId, post.accountDeletedAt) && inViewerRegion(req, post.userId) &&
+      .filter(post => !post.accountDeletedAt && !isContentTakenDown(post) && isContentVisibleToViewer(post, actor) && visibleOwner(actor, post.userId) && inViewerRegion(req, post.userId) &&
         (req.query.feed !== 'following' || ctx.social.follows(actor, post.userId)) &&
         (typeof req.query.author !== 'string' || req.query.author === post.userId))
       .sort((a, b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id))

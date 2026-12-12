@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useApp } from '../app/AppContext';
 import { businessApi, type DeletionLogin } from '../services/businessApi';
 import { accountDeletionCopy } from './accountDeletionCopy';
+import { PageHeader } from './PageHeader';
 
 const button = 'min-h-11 rounded-xl border border-white/20 px-4 py-3 disabled:opacity-50';
 
@@ -59,13 +60,13 @@ export function AccountDeletion({ onBack, token, restrictedStatus }: {
     } finally { setBusy(false); }
   };
   return <section className="mx-auto max-w-xl space-y-5 p-6 pb-24" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
-    {!requested && <button className={button} onClick={onBack} disabled={busy}>{copy.back}</button>}
-    <h1 className="text-2xl font-bold">{requested ? copy.pending : copy.title}</h1>
+    {requested ? <h1 className="text-2xl font-bold">{copy.pending}</h1>
+      : <div className="-mx-4 -mt-4"><PageHeader title={copy.title} onBack={onBack} backDisabled={busy} /></div>}
     {requested ? <><p>{copy.frozen}</p><p>{copy.deadline}: {new Date(requested).toLocaleString(locale)}</p>
       <button className={button} onClick={() => token ? onBack() : void handleLogout()}>{copy.exit}</button></> : <>
       {restrictedStatus && <p role="status" className="text-amber-200">{copy.restrictedNotice}</p>}
       <p className="text-gray-200">{copy.explanation}</p><p>{copy.chat}</p><p>{copy.coins}</p><p>{copy.conditions}</p>
-      <dl className="rounded-2xl border border-white/15 p-5 space-y-3">
+      <dl className="space-y-2">
         {(['purchasedBalance', 'giftedBalance', 'diamonds'] as const).map((key, i) => <div className="flex justify-between gap-4" key={key}>
           <dt>{[copy.purchased, copy.gifted, copy.diamonds][i]}</dt><dd>{preview ? preview[key].toLocaleString(locale) : '…'}</dd>
         </div>)}
@@ -78,16 +79,21 @@ export function AccountDeletion({ onBack, token, restrictedStatus }: {
       }); }}>
         <label className="flex gap-3 items-start"><input type="checkbox" className="mt-1 size-5 shrink-0" checked={coins} onChange={e => setCoins(e.target.checked)} />{copy.confirmCoins}</label>
         {Boolean(preview?.diamonds) && <label className="flex gap-3 items-start"><input type="checkbox" className="mt-1 size-5 shrink-0" checked={diamonds} onChange={e => setDiamonds(e.target.checked)} />{copy.confirmDiamonds}</label>}
-        <button type="button" className={button} disabled={busy || !preview || Boolean(preview.blocker)} onClick={() => void perform(async () => {
-          if (!activeToken) return;
-          if (Date.now() < sentUntil) { setError(copy.cooldown); return; }
-          const result = await businessApi.sendDeletionCode(activeToken);
-          setSent(true); setSentUntil(Date.now() + result.cooldownSec * 1000);
-        })}>{copy.send}</button>
-        {sent && <p role="status">{copy.sent}</p>}
-        <label className="block">{copy.code}<input className="block mt-2 w-full rounded-xl bg-white/10 p-3" value={code}
-          inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" required
-          onChange={e => setCode(e.target.value.replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) % 16)).replace(/\D/g, ''))} /></label>
+        <div>
+          <label htmlFor="deletion-code" className="block">{copy.code}</label>
+          <div className="mt-2 flex items-center gap-2 rounded-xl bg-white/10 pe-1">
+            <input id="deletion-code" className="min-w-0 flex-1 bg-transparent p-3" value={code}
+              inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" required
+              onChange={e => setCode(e.target.value.replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) % 16)).replace(/\D/g, ''))} />
+            <button type="button" className="min-h-11 shrink-0 px-3 text-sm font-semibold text-purple-300 disabled:opacity-40" disabled={busy || !preview || Boolean(preview.blocker)} onClick={() => void perform(async () => {
+              if (!activeToken) return;
+              if (Date.now() < sentUntil) { setError(copy.cooldown); return; }
+              const result = await businessApi.sendDeletionCode(activeToken);
+              setSent(true); setSentUntil(Date.now() + result.cooldownSec * 1000);
+            })}>{copy.send}</button>
+          </div>
+          {sent && <p role="status" className="mt-2 text-sm text-gray-300">{copy.sent}</p>}
+        </div>
         <button className={button + ' bg-red-500/20 text-red-200 w-full'} disabled={busy || !coins || !preview || Boolean(preview.blocker) ||
           (preview.diamonds > 0 && !diamonds) || code.length !== 6}>{busy ? copy.wait : copy.submit}</button>
       </form>

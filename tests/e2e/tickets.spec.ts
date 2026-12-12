@@ -153,7 +153,11 @@ test('full trilingual support ticket loop with image attachments, notifications,
         await expect(page.getByRole('tab', { name: new RegExp(c.myTicketsTab) })).toHaveAttribute('aria-selected', 'true');
         await expect(page.getByText(plan.issueText)).toBeVisible();
         await expect(page.getByText(c.statuses.OPEN, { exact: true })).toBeVisible();
-        await expect(page.getByText(c.imageCount(1), { exact: true })).toBeVisible();
+        // Flat row: category, one-line summary, status and time only (no reply/image counters).
+        const ticketRow = page.getByRole('region', { name: c.myTicketsTab }).getByRole('button').filter({ hasText: plan.issueText });
+        await expect(ticketRow).toContainText(c.categories.RECHARGE);
+        await expect(ticketRow).toContainText(c.statuses.OPEN);
+        await expect(ticketRow).not.toContainText(/\d+ (reply|replies|image|images)\b|ردود|صورة|yanıt|görsel/);
         await expect(page.locator('div[role="status"].fixed')).toHaveCount(0, { timeout: 6000 });
         await page.evaluate(() => window.scrollTo(0, 0));
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -184,6 +188,8 @@ test('full trilingual support ticket loop with image attachments, notifications,
         const notifBtn = page.getByRole('button', { name: new RegExp(c.systemNotificationTitles.TICKET_REPLY) }).first();
         await expect(notifBtn).toBeVisible();
         await expect(notifBtn).toContainText(plan.adminReply);
+        // No category tag and no "tap to view" hint; the whole row opens the ticket.
+        await expect(notifBtn).not.toContainText(c.categories.RECHARGE);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
         await page.screenshot({ path: path.join(screenshotsDir, `notifications-${plan.locale}.png`), fullPage: true });
 
@@ -191,7 +197,7 @@ test('full trilingual support ticket loop with image attachments, notifications,
         await notifBtn.click();
         await expect(page.getByRole('heading', { name: c.detailTitle })).toBeVisible();
         await expect(page.getByText(plan.adminReply)).toBeVisible();
-        await expect(page.getByText(c.supportBadge, { exact: true })).toBeVisible();
+        await expect(page.getByText(c.supportBadge, { exact: true }).first()).toBeVisible();
         await expect(page.getByText(c.statuses.ASSIGNED, { exact: true })).toBeVisible();
 
         // Confirm initial attached image actually loaded via authenticated blob fetch
@@ -208,7 +214,7 @@ test('full trilingual support ticket loop with image attachments, notifications,
         });
         await page.getByRole('button', { name: c.sendReply, exact: true }).click();
         await expect(page.getByText(plan.followUpText)).toBeVisible();
-        await expect(page.getByText(c.youBadge, { exact: true })).toBeVisible();
+        await expect(page.getByText(c.youBadge, { exact: true })).toHaveCount(2);
         const followUpAttachment = page.locator('img[alt*="followup"]').first();
         await expect(followUpAttachment).toBeVisible();
         await expect.poll(async () => followUpAttachment.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
@@ -228,6 +234,7 @@ test('full trilingual support ticket loop with image attachments, notifications,
         await expect(page.getByText(c.statuses.RESOLVED, { exact: true })).toBeVisible();
         await expect(page.getByText(plan.resolveNote)).toBeVisible();
         await expect(page.getByText(c.resolvedTitle)).toBeVisible();
+        await expect(page.getByRole('button', { name: c.resubmit, exact: true })).toBeVisible();
         await expect(page.getByLabel(c.replyLabel)).toHaveCount(0);
         await page.evaluate(() => window.scrollTo(0, 0));
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

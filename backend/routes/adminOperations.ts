@@ -10,6 +10,9 @@ import {
   serveReportAttachment,
 } from '../domain/moderation.js';
 import type express from 'express';
+import { pushContentNotification } from '../domain/contentNotifications.js';
+import type { ModerationTakedownReasonCode } from '../../shared/moderation.js';
+import type { ContentNotificationKind } from '../../shared/tickets.js';
 import type { AppContext } from '../app/context.js';
 import { cursorPaginate, parseSortDir, sortByKey } from './listQuery.js';
 import { adminBodies, parseAdminBody } from './adminSchemas.js';
@@ -243,6 +246,17 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
   const reqUserId = (req: express.Request) => (req as express.Request & { authUserId: string }).authUserId;
   const auditTargetTypeFor = (targetType: 'COMMUNITY_POST' | 'COMMUNITY_COMMENT') =>
     targetType === 'COMMUNITY_POST' ? 'community_post' as const : 'community_comment' as const;
+  /** Notifies the author in the notification center; deleted accounts are not notified. */
+  const notifyAuthor = (
+    target: { id: string; userId: string; accountDeletedAt?: number },
+    targetType: 'COMMUNITY_POST' | 'COMMUNITY_COMMENT',
+    postId: string,
+    kind: ContentNotificationKind,
+    now: number,
+    reasonCode?: ModerationTakedownReasonCode,
+  ) => target.accountDeletedAt
+    ? () => {}
+    : pushContentNotification(ctx.systemNotifications, { recipientId: target.userId, kind, targetType, targetId: target.id, postId, reasonCode }, now);
 
   const approvePendingAppealForTarget = (
     targetType: 'COMMUNITY_POST' | 'COMMUNITY_COMMENT',
@@ -335,6 +349,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
         const reasonCode = body.reasonCode ?? deriveTakedownReasonCode(r.reason);
         const supportNote = body.supportNote?.trim() || body.note?.trim() || undefined;
         applyContentTakedown(target, { reasonCode, supportNote, adminId, now, reportId: r.id });
+        rollbacks.push(notifyAuthor(target, r.targetType, found.post.id, 'CONTENT_REMOVED', now, reasonCode));
         appendAuditLog(adminId, 'CONTENT_TAKEDOWN', auditTargetTypeFor(r.targetType), target.id, {
           reportId: r.id,
           postId: found.post.id,
@@ -349,6 +364,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
         const approved = approvePendingAppealForTarget(r.targetType, target.id, adminId, now, body.note?.trim());
         if (approved) rollbacks.push(approved.rollback);
         applyContentRestore(target, { adminId, now, latestAppealId: approved?.appeal.id });
+        if (approved) rollbacks.push(notifyAuthor(target, r.targetType, found.post.id, 'APPEAL_APPROVED', now));
         appendAuditLog(adminId, 'CONTENT_RESTORE', auditTargetTypeFor(r.targetType), target.id, {
           reportId: r.id,
           postId: found.post.id,
@@ -413,6 +429,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
       now,
       reportId: body.reportId,
     });
+    const undoNotification = notifyAuthor(target, targetType, found.post.id, 'CONTENT_REMOVED', now, body.reasonCode);
     try {
       appendAuditLog(adminId, 'CONTENT_TAKEDOWN', auditTargetTypeFor(targetType), target.id, {
         postId: found.post.id,
@@ -424,6 +441,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
       persistState();
     } catch (error) {
       target.moderation = prevModeration;
+      undoNotification();
       if (auditLogs.length > auditBefore) auditLogs.splice(0, auditLogs.length - auditBefore);
       throw error;
     }
@@ -459,6 +477,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     const approved = approvePendingAppealForTarget(targetType, target.id, adminId, now, body.note?.trim());
     const auditBefore = auditLogs.length;
     const moderation = applyContentRestore(target, { adminId, now, latestAppealId: approved?.appeal.id });
+    const undoNotification = approved ? notifyAuthor(target, targetType, found.post.id, 'APPEAL_APPROVED', now) : () => {};
     try {
       appendAuditLog(adminId, 'CONTENT_RESTORE', auditTargetTypeFor(targetType), target.id, {
         postId: found.post.id,
@@ -470,6 +489,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     } catch (error) {
       target.moderation = prevModeration;
       approved?.rollback();
+      undoNotification();
       if (auditLogs.length > auditBefore) auditLogs.splice(0, auditLogs.length - auditBefore);
       throw error;
     }
@@ -553,6 +573,9 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     appeal.reviewedAt = now;
     appeal.reviewedBy = adminId;
     if (note) appeal.reviewNote = note;
+    const undoNotification = target && found
+      ? notifyAuthor(target, appeal.targetType, found.post.id, appeal.status === 'APPROVED' ? 'APPEAL_APPROVED' : 'APPEAL_REJECTED', now)
+      : () => {};
 
     try {
       if (body.decision === 'APPROVE_RESTORE' && target && found) {
@@ -586,6 +609,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
       appeal.reviewedBy = prevAppeal.reviewedBy;
       appeal.reviewNote = prevAppeal.reviewNote;
       if (target) target.moderation = prevModeration;
+      undoNotification();
       if (auditLogs.length > auditBefore) auditLogs.splice(0, auditLogs.length - auditBefore);
       throw error;
     }
