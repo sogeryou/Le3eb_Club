@@ -41,8 +41,8 @@
 .wa-required { color: var(--wa-accent); }
 .wa-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 28px; }
 .wa-back {
-  display: grid; place-items: center; width: 44px; height: 44px;
-  border: 1px solid var(--wa-line); border-radius: 14px; background: var(--wa-surface); color: var(--wa-accent);
+  display: grid; place-items: center; width: 44px; height: 44px; margin-inline-start: -10px;
+  border: 0; border-radius: 999px; background: transparent; color: inherit;
 }
 .welcome-auth[dir=rtl] .wa-back svg { transform: rotate(180deg); }
 .wa-stack { display: grid; gap: 12px; }
