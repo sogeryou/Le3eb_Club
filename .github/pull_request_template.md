@@ -9,6 +9,7 @@
 - [ ] `pnpm build`
 - [ ] `pnpm test:e2e`（改了前端或接口时）
 - [ ] 手动验证：<!-- 页面 / 接口 / 账号 -->
+- [ ] 改了功能：已同步更新 docs/wiki 对应板块的 product.md / tech.md
 
 ## 需要注意
 
