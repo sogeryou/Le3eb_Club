@@ -328,6 +328,7 @@ export const TR_SOURCE_LABELS: Record<string, string> = {
   "New Password": "Yeni Şifre",
   "Confirm New Password": "Yeni Şifreyi Onayla",
   "Update Password": "Şifreyi Güncelle",
+  "Set Password": "Şifre Belirle",
   "Bind": "Bağla",
   "Approved policy content has not been published yet.": "Onaylı politika içeriği henüz yayımlanmadı.",
   "Blacklist": "Engellenenler",

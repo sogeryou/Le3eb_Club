@@ -18,6 +18,7 @@ export interface AuthUser {
   role: 'USER' | 'PLAYER' | 'ADMIN';
   adminRoleTemplate?: string;
   permissions?: string[];
+  hasPassword?: boolean;
 }
 
 export interface AuthSession {
@@ -34,6 +35,7 @@ export type WelcomeResult =
   | { kind: 'profile' | 'confirm-google'; ticket: string; email: string };
 export type DeletionLogin = { kind: 'deletion'; cancellationToken: string | null; executeAfter: number };
 export type DeletionRequestLogin = { kind: 'deletion-request'; deletionToken: string; accountStatus: 'FROZEN' | 'RISK_HOLD' };
+export type LoginResult = AuthSession | DeletionLogin | DeletionRequestLogin;
 export type RegistrationProfile = { username: string; gender: 'M' | 'F'; country: string; birthDate: string };
 
 export interface CompanionProfile {
@@ -227,17 +229,40 @@ export const businessApi = {
     return request<unknown>('/api/auth/register', 'POST', { username, email, password, deviceId });
   },
   login(email: string, password: string, deviceId?: string) {
-    return request<AuthSession>('/api/auth/login', 'POST', { email, password, deviceId });
+    return request<LoginResult>('/api/auth/login', 'POST', { email, password, deviceId });
   },
-  sendEmailCode(email: string, purpose: 'login' | 'register' = 'login', deviceId?: string, locale?: string) {
-    return request<{ ok: boolean; purpose: 'login' | 'register'; expiresInSec: number; cooldownSec: number }>(
+  sendEmailCode(email: string, purpose: 'login' | 'register' | 'reset_password' = 'login', deviceId?: string, locale?: string) {
+    return request<{ ok: boolean; purpose: 'login' | 'register' | 'reset_password'; expiresInSec: number; cooldownSec: number }>(
       '/api/auth/email-code/send',
       'POST',
       { email, purpose, deviceId, locale }
     );
   },
   loginWithEmailCode(email: string, code: string, username?: string, deviceId?: string) {
-    return request<AuthSession>('/api/auth/email-code/login', 'POST', { email, code, username, deviceId });
+    return request<LoginResult>('/api/auth/email-code/login', 'POST', { email, code, username, deviceId });
+  },
+  setPassword(token: string, newPassword: string, confirmPassword: string) {
+    return request<{ ok: boolean; session: AuthSession }>(
+      '/api/auth/password/set',
+      'POST',
+      { newPassword, confirmPassword },
+      token,
+    );
+  },
+  changePassword(token: string, currentPassword: string, newPassword: string, confirmPassword: string) {
+    return request<{ ok: boolean; session: AuthSession }>(
+      '/api/auth/password/change',
+      'POST',
+      { currentPassword, newPassword, confirmPassword },
+      token,
+    );
+  },
+  resetPassword(email: string, code: string, newPassword: string, confirmPassword: string, deviceId?: string) {
+    return request<{ ok: boolean }>(
+      '/api/auth/password/reset',
+      'POST',
+      { email, code, newPassword, confirmPassword, deviceId },
+    );
   },
   createTicket(token: string, subject: string, body: string, attachments?: Array<{ key: string; name?: string }>) {
     return request<SupportTicketView>('/api/tickets', 'POST', { subject, body, ...(attachments?.length ? { attachments } : {}) }, token);

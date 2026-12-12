@@ -13,7 +13,7 @@ describe('v11-v14 strict PG import boundary', () => {
   it('validates v13 and v14 snapshots including regions, coin buckets, account deletion, tickets, system notifications, and moderation appeals without mutating schemaVersion', () => {
     const state = defaultState();
     state.users.push({
-      id: 'u', username: 'Name', email: 'a@example.invalid', passwordHash: 'hash', role: 'USER',
+      id: 'u', username: 'Name', email: 'a@example.invalid', passwordHash: 'hash', passwordUpdatedAt: 2, tokenEpoch: 1, role: 'USER',
       region: 'tr', regionRevision: 1, createdAt: 1,
     });
     state.wallets.u = { userId: 'u', balance: 5, giftedBalance: 2, lastUpdated: 1 };

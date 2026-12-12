@@ -56,15 +56,17 @@ export type AppContext = {
   getUserById: (userId: string) => UserEntity | undefined;
   toPublicUser: (
     user:
-      | { id: string; username: string; email: string; role: UserRole; adminRoleTemplate?: string; permissions?: AdminPermission[] }
+      | { id: string; username: string; avatarUrl?: string; email: string; role: UserRole; passwordHash?: string; adminRoleTemplate?: string; permissions?: AdminPermission[] }
       | undefined
   ) => {
     id: string;
     username: string;
+    avatarUrl: string | null;
     email: string;
     role: UserRole;
     adminRoleTemplate?: string;
     permissions: AdminPermission[];
+    hasPassword: boolean;
   } | null;
   getWallet: (userId: string) => Wallet;
   addCoins: (userId: string, amount: number, referenceId: string, description: string) => WalletTransaction;

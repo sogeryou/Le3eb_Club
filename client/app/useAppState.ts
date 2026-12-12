@@ -18,7 +18,8 @@ import { ApiResponseError } from '@shared/apiClient';
 import { communityApi } from '../services/communityApi';
 import type { ModerationTargetType } from '@shared/moderation';
 import { moderationCopy } from '../original/moderationCopy';
-import { businessApi, type AuthUser } from '../services/businessApi';
+import { businessApi, type AuthSession, type AuthUser } from '../services/businessApi';
+import { welcomeCopy } from '../components/auth/welcomeCopy';
 import { useI18n } from '../i18n/I18nProvider';
 import { useDeviceId } from '../hooks/useDeviceId';
 import { type View, BUSINESS_TOKEN_KEY, BUSINESS_UI_AUTH_KEY } from '../router/routes';
@@ -253,7 +254,7 @@ export function useAppState() {
   };
 
   const finishAuthSession = (
-    session: Awaited<ReturnType<typeof businessApi.login>>,
+    session: AuthSession,
     wantsAdmin: boolean,
   ) => {
     if (wantsAdmin && session.user.role !== 'ADMIN') {
@@ -289,10 +290,20 @@ export function useAppState() {
     }
   };
 
-  const enterFromWelcome = (session: Awaited<ReturnType<typeof businessApi.login>>) => {
+  const enterFromWelcome = (session: AuthSession) => {
     pendingNavigationRef.current = null;
     finishAuthSession(session, false);
   };
+
+  const applySessionUpdate = useCallback((session: AuthSession) => {
+    localStorage.setItem(BUSINESS_TOKEN_KEY, session.token);
+    sessionStorage.setItem(BUSINESS_UI_AUTH_KEY, '1');
+    setIsAuthenticated(true);
+    isAuthenticatedRef.current = true;
+    setAuthToken(session.token);
+    authTokenRef.current = session.token;
+    setAuthUser(session.user);
+  }, []);
 
   useEffect(() => {
     if (!authToken) return;
@@ -342,21 +353,29 @@ export function useAppState() {
         authMode === 'LOGIN' && authLoginMethod === 'EMAIL_CODE' && !wantsAdmin;
 
       if (shouldUseEmailCode) {
-        const session = await businessApi.loginWithEmailCode(
+        const result = await businessApi.loginWithEmailCode(
           authEmail,
           authEmailCode,
           authUsername || undefined,
           deviceId || undefined,
         );
-        finishAuthSession(session, wantsAdmin);
+        if ('kind' in result) {
+          setAuthStatus(welcomeCopy[locale === 'ar' ? 'ar' : locale === 'tr' ? 'tr' : 'en'].accountUnavailable);
+          return;
+        }
+        finishAuthSession(result, wantsAdmin);
         return;
       }
 
       if (authMode === 'REGISTER' && !wantsAdmin) {
         await businessApi.register(authUsername, authEmail, authPassword, deviceId || undefined);
       }
-      const session = await businessApi.login(authEmail, authPassword, deviceId || undefined);
-      finishAuthSession(session, wantsAdmin);
+      const result = await businessApi.login(authEmail, authPassword, deviceId || undefined);
+      if ('kind' in result) {
+        setAuthStatus(welcomeCopy[locale === 'ar' ? 'ar' : locale === 'tr' ? 'tr' : 'en'].accountUnavailable);
+        return;
+      }
+      finishAuthSession(result, wantsAdmin);
     } catch (error) {
       setAuthStatus((error as Error).message);
     }
@@ -914,7 +933,7 @@ export function useAppState() {
     pendingNavigationRef, authTokenRef,
     fetchWallet, fetchTransactions, fetchPackages, 
     openAuthModal, openAdminAuthModal, notify, requireAuthAction, handleLogout,
-    handleSendAuthEmailCode, handleAuthSubmit, handleRecharge, enterFromWelcome,
+    handleSendAuthEmailCode, handleAuthSubmit, handleRecharge, enterFromWelcome, applySessionUpdate,
     selectedCategory, setSelectedCategory, searchQuery, setSearchQuery, selectedGame, setSelectedGame,
     selectedServiceCategory, setSelectedServiceCategory, applicationDetails, setApplicationDetails,
     selectedEPal, setSelectedEPal, selectedPost, setSelectedPost, 

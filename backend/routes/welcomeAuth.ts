@@ -38,7 +38,7 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
   const cache = () => getCache();
   const bad = (res: express.Response, status: number, code: string) => ctx.sendError(res, status, code, code);
   const blocked = (user: User | undefined, deviceId?: string) =>
-    isDeviceBanned(ctx.deviceBans, deviceId) || user?.role === 'ADMIN';
+    isDeviceBanned(ctx.deviceBans, deviceId) || user?.role === 'ADMIN' || Boolean(user?.deletion?.anonymizedAt);
   const read = async (key: string): Promise<Proof | null> => {
     const value = await cache().get(key);
     return value ? JSON.parse(value) as Proof : null;
@@ -158,7 +158,7 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
     const user: User = placeAtRegistration({
       ...(parsed.data.nationality ? { nationality: parsed.data.nationality } : {}),
       country: parsed.data.country ?? parsed.data.nationality,
-      birthDate, gender, deviceId, username, id: proof.id, email: proof.email, avatarUrl, role: 'USER', passwordHash: '',
+      birthDate, gender, deviceId, username, id: proof.id, email: proof.email, avatarUrl, role: 'USER', passwordHash: '', tokenEpoch: 0,
       googleSubject: proof.subject, createdAt: now, emailVerifiedAt: now, lastLoginAt: now,
       accountStatus: 'ACTIVE', followCount: 0,
     } as User, placementSignals({ nationality: originCountry, client, ip: ipSignal(h => req.get(h), req.socket.remoteAddress) }), client?.platform, now);

@@ -167,6 +167,7 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
         deletion.avatarCleanupPending = true;
         const tombstone: UserEntity = { id: user.id, username: 'Deleted account', email: `deleted-${randomUUID()}@deleted.invalid`,
           passwordHash: '', role: 'USER', createdAt: user.createdAt, accountStatus: 'FROZEN', authVersion: user.authVersion,
+          ...(user.tokenEpoch !== undefined ? { tokenEpoch: user.tokenEpoch } : {}),
           ...(user.region ? { region: user.region } : {}), deletion };
         for (const key of Object.keys(user)) Reflect.deleteProperty(user, key);
         Object.assign(user, tombstone);
