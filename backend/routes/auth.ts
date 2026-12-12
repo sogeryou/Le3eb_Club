@@ -1,9 +1,10 @@
 import { RegionSignalsSchema } from "../../shared/regions.js";
 import { ipSignal, observeAtLogin, parseClientSignals, placeAtRegistration, placementSignals, registrationOriginCountry } from '../domain/regions.js';
 import type express from 'express';
+import { randomUUID } from 'node:crypto';
 import { EmailCodeLoginBodySchema, EmailCodeSendBodySchema, LoginBodySchema, RegisterBodySchema } from '../../shared/schemas.js';
 import { hashPassword as hashPasswordArgon, verifyPassword as verifyPasswordArgon } from '../auth/password.js';
-import { issueRefreshToken, revokeAccessToken, revokeRefreshToken, rotateRefreshToken, signAccessToken, verifyAccessToken } from '../auth/tokens.js';
+import { issueRefreshToken, revokeAccessToken, revokeRefreshToken, rotateRefreshToken, signAccessToken, verifyAccessToken, signCancellationToken, signDeletionRequestToken } from '../auth/tokens.js';
 import {
   EMAIL_CODE_COOLDOWN_SEC,
   EMAIL_CODE_TTL_SEC,
@@ -32,10 +33,26 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
   });
 
   const issueSessionForUser = async (user: (typeof ctx.users)[number]) => {
-    const access = signAccessToken(user.id, user.role as 'USER' | 'PLAYER' | 'ADMIN');
-    const refresh = await issueRefreshToken(user.id);
+    const restricted = () => user.deletion
+      ? { kind: 'deletion' as const,
+          cancellationToken: !user.deletion.anonymizedAt && Date.now() < user.deletion.executeAfter
+            ? signCancellationToken(user.id, user.deletion.requestId) : null,
+          executeAfter: user.deletion.executeAfter }
+      : { kind: 'deletion-request' as const,
+          deletionToken: signDeletionRequestToken(user.id, user.authVersion ?? 0),
+          accountStatus: user.accountStatus };
+    const isRestrictedStatus = (u: (typeof ctx.users)[number]) =>
+      u.accountStatus === 'FROZEN' || u.accountStatus === 'RISK_HOLD';
+    if (user.deletion || isRestrictedStatus(user)) return restricted();
+    const authVersion = user.authVersion ?? 0;
+    const access = signAccessToken(user.id, user.role as 'USER' | 'PLAYER' | 'ADMIN', authVersion);
+    const refresh = await issueRefreshToken(user.id, authVersion);
+    if (user.deletion || isRestrictedStatus(user) || authVersion !== (user.authVersion ?? 0)) {
+      await revokeRefreshToken(refresh.refreshToken);
+      return restricted();
+    }
     const legacyToken = ctx.createToken();
-    ctx.sessions[legacyToken] = { token: legacyToken, userId: user.id, expiresAt: Date.now() + 24 * 60 * 60 * 1000 };
+    ctx.sessions[legacyToken] = { token: legacyToken, userId: user.id, authVersion, expiresAt: Date.now() + 24 * 60 * 60 * 1000 };
     ctx.persistState();
     return {
       token: access.token,
@@ -62,8 +79,8 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
     const now = Date.now();
     const client = parseClientSignals(req.body?.regionSignals);
     const originCountry = registrationOriginCountry(body);
-    const baseUser: AppContext["users"][number] = {
-      id: `user_${Math.random().toString(36).slice(2, 9)}`,
+    const baseUser: AppContext['users'][number] = {
+      id: 'user_' + randomUUID(),
       username: body.username,
       email,
       passwordHash: await hashPasswordArgon(body.password),
@@ -106,6 +123,12 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
     const verified = await verifyPasswordArgon(body.password, user.passwordHash);
     if (!verified.valid) {
       return ctx.sendError(res, 401, 'AUTH_INVALID_CREDENTIALS', 'Invalid credentials');
+    }
+    if (user.role === 'ADMIN' && (user.accountStatus === 'FROZEN' || user.accountStatus === 'RISK_HOLD')) {
+      return ctx.sendError(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE', 'Account unavailable');
+    }
+    if (user.deletion || user.accountStatus === 'FROZEN' || user.accountStatus === 'RISK_HOLD') {
+      return res.json(await issueSessionForUser(user));
     }
     if (verified.needsRehash) {
       user.passwordHash = await hashPasswordArgon(body.password);
@@ -173,7 +196,7 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
     }
 
     let user = ctx.users.find(u => normalizeAuthEmail(u.email) === email);
-    if (user?.role === 'ADMIN' || user?.accountStatus === 'FROZEN') {
+    if (user?.role === 'ADMIN') {
       return ctx.sendError(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE', 'Account unavailable');
     }
     if (!user && process.env.NODE_ENV === 'production') {
@@ -181,6 +204,9 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
     }
     if (!localVerificationCodeStore.redeem(email, 'login', body.code)) {
       return ctx.sendError(res, 401, 'AUTH_EMAIL_CODE_INVALID', 'Invalid or expired verification code');
+    }
+    if (user && (user.deletion || user.accountStatus === 'FROZEN' || user.accountStatus === 'RISK_HOLD')) {
+      return res.json(await issueSessionForUser(user));
     }
 
     const now = Date.now();
@@ -190,7 +216,7 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
       const username = body.username?.trim() || `user_${Math.random().toString(36).slice(2, 8)}`;
       const originCountry = registrationOriginCountry(body);
       const newUser: AppContext['users'][number] = {
-        id: `user_${Math.random().toString(36).slice(2, 9)}`,
+        id: 'user_' + randomUUID(),
         username,
         email,
         passwordHash: '',
@@ -224,7 +250,11 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
     if (!rotated) return ctx.sendError(res, 401, 'AUTH_REFRESH_INVALID', 'Invalid refresh token');
     const user = ctx.getUserById(rotated.userId);
     if (!user) return ctx.sendError(res, 401, 'AUTH_USER_NOT_FOUND', 'User not found');
-    const access = signAccessToken(user.id, user.role as 'USER' | 'PLAYER' | 'ADMIN');
+    if (user.deletion || user.accountStatus === 'FROZEN' || user.accountStatus === 'RISK_HOLD' || (user.authVersion ?? 0) !== rotated.authVersion) {
+      await revokeRefreshToken(rotated.refreshToken);
+      return ctx.sendError(res, 401, 'AUTH_REFRESH_INVALID', 'Invalid refresh token');
+    }
+    const access = signAccessToken(user.id, user.role as 'USER' | 'PLAYER' | 'ADMIN', user.authVersion ?? 0);
     res.json({ token: access.token, refreshToken: rotated.refreshToken });
   });
 

@@ -35,6 +35,7 @@ import { motion, AnimatePresence } from 'motion/react';
 
 import { CoinIcon, GlassCard, ProfileLoadState, WaveAnimation } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
+import { accountDeletionCopy } from '../../components/accountDeletionCopy';
 
 export function CompanionProfilePage() {
  const { locale: displayLocale } = useI18n();
@@ -61,6 +62,7 @@ export function CompanionProfilePage() {
     navigateTo,
     handleBack,
     handlePlayToggle,
+    locale,
     isInteractionBlocked,
     blockedUsers,
     pendingRelations,
@@ -77,6 +79,7 @@ export function CompanionProfilePage() {
     isProfileMoreOpen,
     setIsProfileMoreOpen,
   } = usePresentation();
+  const deletionCopy = accountDeletionCopy(locale);
   if (!(selectedEPal && !profileUnavailable)) return null;
   return (
             <motion.div
@@ -481,7 +484,7 @@ export function CompanionProfilePage() {
                                           <div className="flex items-center gap-3">
                                             <ResilientImage kind="avatar" src={review.userAvatar} className="w-10 h-10 rounded-full object-cover" referrerPolicy="no-referrer" />
                                             <div>
-                                              <p className="text-sm font-bold">{review.userName}</p>
+                                              <p className="text-sm font-bold">{review.accountDeleted ? deletionCopy.deletedAccount : review.userName}</p>
                                               <div className="flex gap-0.5">
                                                 {[0, 1, 2, 3, 4].map((i) => (
                         <Star key={`profile-review-detail-${review.id}-star-${i}`} className={`w-3 h-3 ${i < review.rating ? 'text-yellow-500 fill-current' : 'text-gray-700'}`} />
@@ -491,7 +494,7 @@ export function CompanionProfilePage() {
                                           </div>
                                           <span className="text-[10px] text-gray-600 font-bold">{review.date}</span>
                                         </div>
-                                        <p className="text-sm text-gray-400 italic">"{review.comment}"</p>
+                                        <p dir="auto" className="text-sm text-gray-400 italic">{review.accountDeleted ? deletionCopy.deletedReview : `"${review.comment}"`}</p>
                                       </GlassCard>
                                     </div>
                                   ))}
@@ -587,7 +590,7 @@ export function CompanionProfilePage() {
                                   className="block text-xs text-gray-400" />
                               </div>
                             </div>
-                            <p className="text-sm text-gray-200 line-clamp-3">{post.content}</p>
+                            <p className="text-sm text-gray-200 line-clamp-3">{post.accountDeleted ? deletionCopy.deletedPost : post.content}</p>
                             {post.images && post.images.length > 0 && (
                               <div className={`grid ${post.images.length > 1 ? 'grid-cols-2' : 'grid-cols-1'} gap-2`}>
                                 {post.images.slice(0, 2).map((img, idx) => (

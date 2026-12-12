@@ -9,6 +9,7 @@ import { businessApi } from '../services/businessApi';
 import { Clock3, Gamepad2, Hourglass, ShoppingBag, Users, MessageCircle } from 'lucide-react';
 import { OriginalOrders } from '../original/OriginalOrders';
 import { SectionTabs } from '../components/SectionNavigation';
+import { accountDeletionCopy } from '../components/accountDeletionCopy';
 
 function formatConversationTime(timestamp: Date, now: Date, locale: string) {
   if (timestamp.toDateString() === now.toDateString()) {
@@ -90,14 +91,14 @@ export function ImView() {
             <ResilientImage kind="avatar" src={row.peer.avatarUrl} className="size-12 shrink-0 rounded-full object-cover" />
             <span className="min-w-0 flex-1 space-y-1">
               <span className="flex min-w-0 items-baseline justify-between gap-2">
-                <strong className="laeeb-nickname min-w-0 flex-1 truncate text-base font-bold"><bdi>{row.peer.displayName}</bdi></strong>
+                <strong className="laeeb-nickname min-w-0 flex-1 truncate text-base font-bold"><bdi>{row.peer.deleted || row.deletedSenderIds?.includes(row.peer.id) ? accountDeletionCopy(locale).deletedAccount : row.peer.displayName}</bdi></strong>
                 {messageTime && <time dateTime={messageTime.toISOString()} className="shrink-0 text-xs tabular-nums text-gray-400">
                   <bdi>{formatConversationTime(messageTime, now, locale)}</bdi>
                 </time>}
               </span>
               <span className="flex min-w-0 items-center gap-2">
                 <span className="min-w-0 flex-1 truncate text-start text-sm text-gray-400" dir="auto">
-                  {row.lastMessage?.content ?? (localizeStatic("New conversation", "محادثة جديدة"))}
+                  {row.lastMessage?.deletedAt ? accountDeletionCopy(locale).deletedMessage : row.lastMessage?.content ?? localizeStatic('New conversation', 'محادثة جديدة')}
                 </span>
                 {badge && <span className={`inline-flex max-w-[55%] shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-bold leading-tight ${badge.tone}`}>
                   <badge.Icon className="size-3 shrink-0" aria-hidden="true" />

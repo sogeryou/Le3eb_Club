@@ -79,6 +79,7 @@ export interface EPalService {
 }
 
 export interface EPalReview {
+  accountDeleted?: boolean;
   id: string;
   userName: string;
   userAvatar: string;
@@ -110,6 +111,7 @@ export interface Playlink {
 }
 
 export interface PostComment {
+  accountDeleted?: boolean;
   id: string;
   userId: string;
   userName: string;
@@ -124,6 +126,7 @@ export interface PostComment {
 }
 
 export interface Post {
+  accountDeleted?: boolean;
   id: string;
   userId: string;
   userName: string;
@@ -181,6 +184,7 @@ export interface RechargePackage {
 export type RechargeStatus = 'PENDING' | 'PAID' | 'SUCCESS' | 'FAILED' | 'REFUNDED';
 
 export interface RechargeOrder {
+  storeRefundEvents?: { channel: 'GOOGLE_PAY' | 'APPLE_PAY'; eventId: string; ledgerId: string; recordedAt: number }[];
   id: string;
   userId: string;
   packageId: string;
@@ -201,8 +205,9 @@ export interface RechargeOrder {
 export interface WalletTransaction {
   id: string;
   userId?: string;
-  type: 'RECHARGE' | 'ORDER_HOLD' | 'ORDER_RELEASE' | 'ORDER_PAY' | 'REFUND' | 'ADMIN_ADJUST' | 'EXCHANGE' | 'WITHDRAW' | 'INCOME' | 'GIFT_PAY' | 'REGION_CLEAR';
-  currency?: "COIN" | "DIAMOND";
+  type: 'RECHARGE' | 'ORDER_HOLD' | 'ORDER_RELEASE' | 'ORDER_PAY' | 'REFUND' | 'ADMIN_ADJUST' | 'EXCHANGE' | 'WITHDRAW' | 'INCOME' | 'GIFT_PAY' | 'REGION_CLEAR' | 'ACCOUNT_FORFEIT' | 'STORE_REFUND';
+  balanceEffect?: 'NONE';
+  currency?: 'COIN' | 'DIAMOND';
   amount: number; // Coins or Diamonds
   balanceSource?: 'frozen';
   /** Signed part of `amount` that moved through the gifted coin bucket; the rest is purchased. */

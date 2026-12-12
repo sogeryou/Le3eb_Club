@@ -18,7 +18,7 @@ export const DATA_DIR = process.env.STORAGE_DATA_DIR
   ? path.resolve(process.env.STORAGE_DATA_DIR)
   : path.join(__dirname, '..', 'data');
 export const DATA_FILE = path.join(DATA_DIR, 'storage.json');
-export const STORAGE_SCHEMA_VERSION = 13;
+export const STORAGE_SCHEMA_VERSION = 14;
 
 export const legacyHashPassword = (password: string, salt = crypto.randomBytes(16).toString('hex')) => {
   const digest = crypto.scryptSync(password, salt, 64).toString('hex');
@@ -264,11 +264,20 @@ export const migrateState = (raw: unknown, isProduction = process.env.NODE_ENV =
   }
 
   if (merged.schemaVersion < 13) {
+    if (!Array.isArray(merged.regionRequests)) merged.regionRequests = [];
     for (const user of merged.users) {
-      if (user.role === "ADMIN" && user.adminRoleTemplate === "SUPER_ADMIN") user.permissions = [...new Set<AdminPermission>([...(user.permissions ?? []), "REGION_REVIEW"])];
+      if (user.role === 'ADMIN' && user.adminRoleTemplate === 'SUPER_ADMIN') {
+        user.permissions = [...new Set<AdminPermission>([...(user.permissions ?? []), 'REGION_REVIEW'])];
+      }
     }
     // Unknown legacy coin provenance is entirely purchased. The offline migration never guesses gifts.
     merged.schemaVersion = 13;
+  }
+
+  if (merged.schemaVersion < 14) {
+    // v13 -> v14 adds account deletion lifecycle fields (optional on users/messages/posts/reviews/recharges);
+    // preserve v13 region/bucket initialization above and bump schema version cleanly.
+    merged.schemaVersion = 14;
   }
 
   if (!isProduction && (!Array.isArray(merged.users) || merged.users.length === 0)) {

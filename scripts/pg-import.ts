@@ -3,7 +3,7 @@ import { snapshotSchema, collectionModels } from './pg-snapshot-schema.js';
 
 type Collection = keyof typeof collectionModels;
 type Row = Record<string, unknown>;
-const ordered: Collection[] = ['users', 'wallets', 'diamondWallets', 'sessions', 'dailyRechargeLimits', 'companions', 'conversations', 'orders', 'reviews', 'rechargeOrders', 'walletTransactions', 'withdrawalRequests', 'riskEvents', 'auditLogs', 'moderationReports', 'couponTemplates', 'couponGrants', 'deviceBans', 'exposureLogs', 'tickets', 'homeBanners', 'communityPosts', 'relationships', 'socialNotifications'];
+const ordered: Collection[] = ['users', 'regionRequests', 'wallets', 'diamondWallets', 'sessions', 'dailyRechargeLimits', 'companions', 'conversations', 'orders', 'reviews', 'rechargeOrders', 'walletTransactions', 'withdrawalRequests', 'riskEvents', 'auditLogs', 'moderationReports', 'couponTemplates', 'couponGrants', 'deviceBans', 'exposureLogs', 'tickets', 'homeBanners', 'communityPosts', 'relationships', 'socialNotifications', 'systemNotifications'];
 
 // JSON edges have no id. Encode the complete natural key without delimiter collisions.
 function identityRow(collection: Collection, value: Row): Row {
@@ -15,7 +15,7 @@ function identityRow(collection: Collection, value: Row): Row {
 export function validateSnapshot(raw: unknown) {
   const result = snapshotSchema.safeParse(raw);
   // Map keys may contain tokens: do not expose validation values or paths.
-  if (!result.success) throw new Error('Invalid schema v11/v12 snapshot');
+  if (!result.success) throw new Error('Invalid schema v11-v14 snapshot');
   const state = result.data;
   for (const collection of ordered) {
     const config = collectionModels[collection];

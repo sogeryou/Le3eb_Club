@@ -16,7 +16,7 @@ const assets = z.object({ purchasedCoins: signed, giftedCoins: natural, diamonds
   activeOrders: z.array(z.string()), unsettledOrders: z.array(z.string()), pendingWithdrawals: z.array(z.string()),
   pendingRecharges: z.array(z.string()), revision: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
 const schema = snapshotSchema.extend({
-  schemaVersion: z.union([z.literal(11), z.literal(12), z.literal(13)]),
+  schemaVersion: z.union([z.literal(11), z.literal(12), z.literal(13), z.literal(14)]),
   users: z.array(snapshotSchema.shape.users.element.extend({
     nationality: CountrySchema.optional(), region: RegionSchema.optional(), regionDecision: decision.optional(),
     regionStreak: z.object({ candidate: RegionSchema.nullable(), since: z.number().finite(), lastAt: z.number().finite(), reviewRequired: z.boolean() }).strict().optional(),
