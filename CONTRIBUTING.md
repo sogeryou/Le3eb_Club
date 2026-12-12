@@ -33,6 +33,10 @@ pnpm install --frozen-lockfile
 3. 推送后开 PR，按模板填写验证方式。CI 通过且至少一人审过后合并，合并方式为 merge commit。
 4. 不要直接推送 `main`。
 
+## 文档
+
+修改功能时，请在同一个 PR 中同步更新 `docs/wiki` 对应板块的 `product.md` 和 `tech.md`。具体规则见[项目 Wiki 的「怎么维护」](docs/wiki/README.md#怎么维护)。
+
 ## CI 检查
 
 每个 PR 都会跑：策略校验、`pnpm lint`、单元测试、集成测试、构建、Playwright E2E，以及生产 Dockerfile 构建。任何一项失败都不能合并。E2E 失败时，在 Actions 页面下载 `playwright-results` 查看截图和 trace。

@@ -1,0 +1,119 @@
+# 个人资料 · 技术文档
+
+> 状态：已上线代码（相册未实现） · 最后核对：main a8062f7（2026-12-12）
+
+## 概览
+
+本人资料读写走 `/api/profile/me`（GET / PATCH，Playlink 用 PUT / DELETE 子路径）；访客看主页走社区的 `/api/community/people/:id`，若对方是已审核陪玩，前端再拉 `/api/companions/:id` 合并服务和评价。头像走通用上传接口：先 `/api/uploads/signed` 拿预签名地址，PUT 到对象存储（S3 或本地 dev-put），再 `/api/uploads/commit` 校验并写入 `user.avatarUrl`。所有写操作改内存 state 后调用 `ctx.persistState()`，失败时回滚并返回 503。
+
+```mermaid
+flowchart LR
+  Me[MePage 头像/昵称] -->|openMyProfile| People[/GET api/community/people/:id/]
+  Other[社区/目录/搜索] --> People
+  People -->|有 companionId| Comp[/GET api/companions/:id/]
+  People --> Page[CompanionProfilePage]
+  Settings[SettingsPage] --> Edit[PersonalProfileEditor]
+  Edit -->|PATCH| PM[/api/profile/me/]
+  Edit --> Avatar[OriginalAvatarUpload]
+  Avatar --> Signed[/POST api/uploads/signed/] --> PUT[S3 或 dev-put] --> Commit[/POST api/uploads/commit/]
+```
+
+## 前端
+
+前端是状态式导航（`navigateTo(View)`），没有 URL 路由；View 名定义在 `client/router/routes.ts`。`SETTINGS_EDIT_PROFILE`、`MANAGE_PLAYLINKS`、`ADD_PLAYLINK`、`SETTINGS` 在 `PROTECTED_VIEWS` 里（需登录），`PROFILE` 不在。
+
+| View | 文件 | 说明 |
+| --- | --- | --- |
+| `PROFILE` | `client/original/pages/CompanionProfilePage.tsx` | 公开主页，分页 Playlink / Service / Post；不可见时 `OriginalPresentation.tsx` 显示 "This account is unavailable." |
+| `SETTINGS_EDIT_PROFILE` | `client/original/PersonalProfileEditor.tsx` | 编辑昵称/地区/简介，性别生日只读，未保存离开弹 `<dialog>` |
+| `MANAGE_PLAYLINKS` | `client/original/pages/ManagePlaylinksPage.tsx` | 名片列表与删除 |
+| `ADD_PLAYLINK` | `client/original/pages/AddPlaylinkPage.tsx` | 新增/编辑；游戏下拉只列 `category === 'GAMES'` 且尚未建卡的游戏 |
+| （弹窗） | `client/original/pages/PlaylinkModal.tsx` | 访客查看名片 |
+| `SETTINGS` | `client/original/pages/SettingsPage.tsx` | 设置入口集合（编辑资料、密码、绑定、语言、通知、缓存、隐私/条款、注销、退出） |
+| `ME` | `client/original/pages/MePage.tsx` | 头像/昵称按钮调用 `openMyProfile` |
+
+其他关键文件：
+- `client/original/usePersonalProfile.ts`：本人资料 hook，只在上面三个本人 View 时读取；`lock` ref 防重复提交；`useActiveSessionGuard` 防止切号后写回旧数据；成功后同步 `authUser.username` 和 `selectedEPal`。
+- `client/services/personalProfileApi.ts`：`read / save / savePlaylink / removePlaylink`。
+- `client/services/businessApi.ts`：`uploadAvatar`（前端先校验类型和 5 MB，只允许 `https://` 或 `/api/uploads/dev-put?` 上传地址）、`getCompanion`。
+- `client/original/SupportingPages.tsx`：`OriginalAvatarUpload`（无裁切）。
+- `client/app/useAppState.ts`：`openCommunityProfile`，以及 `PROFILE` 视图下重新拉 person 与 `communityApi.list({author})` 的 effect；`RELATIONSHIP_UNAVAILABLE` 映射为 `unavailable` 状态。
+- `client/original/presentationModel.tsx`：`openMyProfile`。
+- 注册时的裁切：`client/components/auth/AvatarCropDialog.tsx`、`client/components/auth/avatarCrop.ts`（属 [账号与登录](../auth/tech.md) 板块）。
+
+## 后端接口
+
+| 方法 | 路径 | 作用 | 鉴权 | 主要错误码 |
+| --- | --- | --- | --- | --- |
+| GET | `/api/profile/me` | 读本人资料（含生日、性别、国家） | `authMiddleware` | 403 `PROFILE_UNAVAILABLE` |
+| PATCH | `/api/profile/me` | 改 `username` / `bio` / `country`（strict，多余字段拒绝） | 同上 | 422 `PROFILE_INVALID`，503 `PROFILE_SAVE_FAILED` |
+| PUT | `/api/profile/me/playlinks/:gameId` | 新建或覆盖某游戏名片，置顶 | 同上 | 422 `PLAYLINK_INVALID`，503 `PROFILE_SAVE_FAILED` |
+| DELETE | `/api/profile/me/playlinks/:gameId` | 删除名片（不存在也返回 204） | 同上 | 503 `PROFILE_SAVE_FAILED` |
+| GET | `/api/community/people/:id` | 公开主页数据：id、name、avatarUrl、companionId、bio、playlinks、粉丝/关注数 | `authMiddleware` | 404 `RELATIONSHIP_UNAVAILABLE` |
+| GET | `/api/companions/:id` | 陪玩卡片 + services + 已审核评价 | `optionalAuth`，按区过滤 | 404 `COMPANION_NOT_FOUND` |
+| POST | `/api/uploads/signed` | `purpose: 'avatar'` 时签发头像上传地址 | `authMiddleware` | 400 `UPLOAD_MIME_INVALID`，503 `AVATAR_STORAGE_UNAVAILABLE` |
+| PUT | `/api/uploads/dev-put?key=` | 本地/staging 无 S3 时接收文件 | `authMiddleware` | 404（非本地）、403（key 非本人）、415（内容与类型不符）、409（已存在） |
+| POST | `/api/uploads/commit` | `purpose: 'avatar'` 校验对象后写 `avatarUrl`，201 | `authMiddleware` | 403 `UPLOAD_FORBIDDEN`，422 `AVATAR_UPLOAD_UNVERIFIED`，403 `AUTH_ACCOUNT_UNAVAILABLE`，503 `AVATAR_PROFILE_SAVE_FAILED` |
+| GET | `/api/uploads/avatar/uploads/:owner/avatars/:file` | 私有桶 / 本地模式下代理输出当前头像 | 无 | 404（已注销、非当前头像、公开桶模式） |
+
+本人接口均设置 `Cache-Control: private, no-store`。
+
+## 数据结构
+
+- 运行时 state：`backend/domain/types.ts` 的 user 实体字段 `username`、`avatarUrl`、`profileBio?`、`country?`（居住地，注释写明不作国籍用）、`birthDate?`、`gender?: 'M'|'F'|'U'`、`playlinks?: Playlink[]`。
+- `shared/personalProfile.ts`：`profileBioLimit = 160`、`playlinkNicknameLimit = 48`、`profileCountries`（= `shared/regions.ts` 的 `countryCodes`）、类型 `PersonalProfile`、`ProfileChanges`、`PlaylinkFields`。
+- `shared/types.ts`：`Playlink { id, gameName, posterUrl, nickname?, platform?, server?, rank?, role?, style? }`，`id` 即游戏目录 id。
+- 游戏目录：`shared/games.ts` 的 `GAME_CATALOG`（7 款），`hasServer / hasRank / hasMain` 决定服务端是否保存 server / rank / role。
+- Prisma：`prisma/schema.prisma` 的 `User.avatarUrl`、`User.profileBio`、`User.playlinks (Json)`。迁移：`20261128101326_initial_v11`（avatarUrl）、`20261211002000_current_json_compatibility`（playlinks、profileBio）。
+- 头像对象 key：`uploads/<userId>/avatars/<32位hex>.<jpg|png|webp>`。
+
+## 关键流程与规则在代码里的位置
+
+- 资料校验与保存：`backend/routes/personalProfile.ts`：`profileChanges`、`playlinkFields`（zod）、`owner()`（用 `ctx.social.visible(id, id)` 判本人账号可用）、`save()`（persist 失败回滚）。
+- 简介回退到陪玩介绍：`backend/domain/personalProfile.ts:profileBio`。
+- 昵称规则：`shared/registration.ts:isValidNickname`、`normalizeNickname`。
+- 主页可见性（拉黑、同区、账号可见）：`backend/domain/social.ts:visible`、`person`；主页接口在 `backend/routes/community.ts` 的 `/api/community/people/:id`。
+- 陪玩公开卡片：`backend/domain/publicCompanion.ts:publicCompanion`（仅 APPROVED、未注销、游戏可解析；评分为已审核评价均值）；列表/详情区过滤在 `backend/routes/business.ts:visibleCompanions`。
+- 头像校验：`backend/storage/avatarUpload.ts`：`AVATAR_MAX_BYTES`（5 MB）、`avatarKey`、`isOwnedAvatarKey`、`imageMime`（按文件头识别）、`matchesAvatarMime`。
+- 头像存储与上传路由：`backend/routes/uploads.ts:registerUploadRoutes`、`storeRegistrationAvatar`；对象存储实现在 `backend/storage/objectStore.ts`（`resolveObjectStore`、`S3ObjectStore.presignPut / verifiedAvatarUrl / readAvatar`）。
+- 注销后头像清理：`backend/domain/accountDeletion.ts`（`avatarCleanupPending`）。
+- 路由注册：`backend/server.ts`。
+
+## 配置与环境变量
+
+| 变量 | 用途 |
+| --- | --- |
+| `S3_ENDPOINT`、`S3_REGION`、`S3_BUCKET`、`S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY`、`S3_FORCE_PATH_STYLE` | 头像对象存储 |
+| `S3_PUBLIC_BASE_URL` | 公开桶时头像直链前缀 |
+| `S3_BUCKET_VISIBILITY` | `private` 时头像经 `/api/uploads/avatar/...` 代理输出；既无公开前缀又非 private 时头像上传返回 503 |
+| `NODE_ENV`、`STAGING_MODE` | 非生产或 staging 且无 S3 时启用本地 dev-put 存储 |
+| `STORAGE_BACKEND` | state 持久化后端（json / postgres / auto） |
+
+密钥只在 Railway 环境变量里配置，不进仓库。
+
+## 测试
+
+- 集成：`tests/integration/personal-profile.spec.ts`（本人保存、名片、私密字段不泄露、拉黑可见性）、`tests/integration/s3-avatars.spec.ts`（私有桶、外部 key 拒绝、公开前缀）、`tests/integration/community-relationships.spec.ts`、`tests/integration/regions.spec.ts`。
+- 单元：`tests/unit/avatar-upload.spec.ts`、`tests/unit/avatar-crop.spec.ts`、`tests/unit/account-avatar-cleanup.spec.ts`、`tests/unit/public-companions.spec.ts`。
+- e2e：`tests/e2e/personal-profile.spec.ts`（编辑主页、管理 Playlink、相册隐藏）、`tests/e2e/avatar-resilience.spec.ts`（上传与加载失败兜底）。
+
+## 相关 PR 与设计文档
+
+- [个人主页 PRD](../../product/PRD-Personal-Profile.md)
+- [社区 PRD](../../product/PRD-Community.md)
+- [社区关系计划](../../superpowers/plans/2026-12-06-community-relationships.md)
+- [用户分区设计](../../superpowers/specs/2026-12-11-user-regions-design.md)
+- [注销设计](../../superpowers/specs/2026-12-11-account-deletion-design.md)
+- [Postgres 字段清单](../../postgres-field-inventory.md)
+- 相关 PR 编号：待确认
+- 相关板块：[社区与关系](../community/tech.md) · [用户分区](../regions/tech.md) · [账号注销](../account-deletion/tech.md) · [数据存储](../data-storage/tech.md) · [账号与登录](../auth/tech.md)
+
+## 已知限制 / 待确认
+
+- 相册未实现（`shared/types.ts` 里有 `album?` 字段但无接口）。
+- `platform` 和 `style` 不按游戏 `hasPlatform` 过滤，任何游戏都会保存：是否符合预期待确认。
+- 设置页换头像（`OriginalAvatarUpload`）没有裁切，注册时有。
+- 资料写入没有限流或审核；改昵称是否需要冷却期待确认。
+- `uploadAvatar` 抛出的英文错误经 `notify` 显示，阿语/土耳其语下是否翻译待确认。
+- 未登录访客打开普通玩家主页的行为（`/api/community/people/:id` 需登录）待确认。
+- `/api/uploads/commit` 非 avatar 分支返回的是占位资产（`status: 'PENDING'`），与资料无关但同一接口。

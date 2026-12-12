@@ -1,0 +1,104 @@
+# 账号注销 · 技术文档
+
+> 状态：已上线代码（欠款专用拦截 `DELETION_BLOCKED_BY_DEBT` 待账本卡 1 落地） · 最后核对：main a8062f7（2026-12-12）
+
+## 概览
+
+注销是挂在现有用户记录上的生命周期（`user.deletion` / `user.deletionReview`），不另建任务表。所有变更走 `createAccountDeletion` 里的 `atomic()`：先 `structuredClone(state)`，同步执行，再一次 `persist()`；失败时原地 `restore()`（跳过 `Object.freeze` 的 `moneyPolicy` 快照）。后台定时器每分钟扫描到期申请并执行。
+
+```mermaid
+flowchart LR
+  A[GET /api/account/deletion 预览+revision] --> B[POST /code 邮箱验证码]
+  B --> C[POST /api/account/deletion]
+  C -->|check+revision 一致| D[user.deletion 冷静期 7 天<br/>authVersion+1 清 sessions]
+  C -->|DELETION_ASSETS_CHANGED| X[deletionReview REQUEST + 风险事件]
+  D -->|登录| E[cancel-deletion token] --> F[POST /cancel]
+  D -->|到期 timer executeDue| G{check + 快照一致?}
+  G -->|否| Y[deletionReview EXECUTION 冲突队列]
+  G -->|是| H[ACCOUNT_FORFEIT / 墓碑 / 清正文 / avatarCleanupPending]
+  Y -->|RISK_REVIEW retry| G
+```
+
+## 前端
+
+| 文件 | 作用 |
+| --- | --- |
+| `client/original/pages/SettingsPage.tsx` | 设置页「注销账号」按钮，`deleting` 时渲染 `AccountDeletion` |
+| `client/components/AccountDeletion.tsx` | `AccountDeletion`（预览、勾选、发码、提交）、`DeletionCancellation`（冷静期登录后的撤销页） |
+| `client/components/accountDeletionCopy.ts` | 英 / 阿 / 土文案，含 `deletedAccount`、`deletedMessage`、`deletedPost`、`deletedComment`、`deletedReview` |
+| `client/components/auth/WelcomeAuth.tsx` | 登录返回 `kind: 'deletion'` → 撤销页；`kind: 'deletion-request'` → 受限账号注销页 |
+| `client/services/businessApi.ts` | `deletionPreview`、`sendDeletionCode`、`requestDeletion`、`cancelDeletion`；类型 `DeletionLogin`、`DeletionRequestLogin`（a8062f7 起定义移到 `shared/contracts.ts`，此处重新导出，网页与 App 共用） |
+| `admin/AdminWorkbench.tsx` | `activeNav === 'risks'` 下的「账号注销冲突审核队列」 |
+| `admin/services/adminApi.ts` | `listDeletionConflicts`、`retryDeletionConflict` |
+
+## 后端接口
+
+| 方法 | 路径 | 作用 | 鉴权 | 主要错误码 |
+| --- | --- | --- | --- | --- |
+| GET | `/api/account/deletion` | 返回 `purchasedBalance`、`giftedBalance`、`diamonds`、`frozenCoins`、`revision`、`blocker`、`reviewRequired`、`coolingDays: 7` | 普通登录或 `request-deletion` token | 409 `DELETION_ACCOUNT_RESTRICTED` |
+| POST | `/api/account/deletion/code` | 向账号邮箱发注销验证码（purpose `delete:<userId>`） | 同上 | 429 `AUTH_EMAIL_CODE_COOLDOWN`；503 `AUTH_MAIL_UNAVAILABLE`；409 `DELETION_MANUAL_REVIEW_REQUIRED`/`DELETION_ACCOUNT_CHANGED` |
+| POST | `/api/account/deletion` | `{code, confirmCoins:true, abandonDiamonds, diamondBalance, assetRevision?}`，成功 202 返回 `deletion` | 同上 | 422 `DELETION_CONFIRMATION_REQUIRED`；401 `AUTH_EMAIL_CODE_INVALID`；409 `DELETION_PENDING_ORDER`/`_WITHDRAWAL`/`_PAYMENT`/`_REGION_CHANGE`/`DELETION_HELD_FUNDS`/`DELETION_INVALID_FUNDS`/`DELETION_ASSETS_CHANGED`/`DELETION_BALANCE_CHANGED`/`DELETION_DIAMOND_CONFIRMATION`/`DELETION_ALREADY_REQUESTED`；503 `DELETION_SAVE_FAILED` |
+| POST | `/api/account/deletion/cancel` | 撤销 | `cancel-deletion` token（Bearer） | 401 `AUTH_UNAUTHORIZED`；409 `DELETION_CANCELLATION_EXPIRED` |
+| GET | `/api/admin/account-deletion/conflicts` | 冲突队列：确认快照 vs 实时快照、`blocker`、`reconciliationRequired`、`observedRevision` | `RISK_REVIEW` | — |
+| POST | `/api/admin/account-deletion/conflicts/:userId/retry` | `{observedRevision}`，复核后重试；EXECUTION 阶段会立即 `executeDue()` | `RISK_REVIEW` | 422 `DELETION_REVIEW_INVALID`；409 `DELETION_REVIEW_NOT_FOUND`/`DELETION_REVIEW_STALE`/`DELETION_RECONCILIATION_REQUIRED` |
+
+相关拦截：`/api/admin/risk-events/:id/resolve` 对 `ACCOUNT_DELETION_CONFLICT` 返回 409 `DELETION_CONFLICT_USE_REVIEW_QUEUE`（`backend/routes/adminReview.ts`）；钱包调整、发券（`adminOperations.ts`）、优惠券发放（`ops.ts`）、`/api/recharge/chargeback`（`finance.ts`）对注销中 / 已注销账号返回 409 `DELETION_FUNDS_FROZEN`；改账号状态、改资料返回 409 `DELETION_ACCOUNT_LOCKED`。
+
+## 数据结构
+
+- `user.deletion`（`backend/domain/types.ts`）：`requestId`、`requestedAt`、`executeAfter`、`confirmedDiamonds`、`assetSnapshot{purchasedCoins, giftedCoins, diamonds, revision}`、`communityMediaIds`、`anonymizedAt`、`retentionReviewRequired`、`avatarCleanupPending`、`forfeited`。
+- `user.deletionReview`：`phase: REQUEST | EXECUTION`、`reason`、`expectedRevision`、`observedRevision`、`createdAt`、`riskEventId`、`requestId?`。
+- 内容标记：消息 `deletedAt`（正文置空）；动态 / 评论 / 评价 `accountDeletedAt`。
+- 流水类型 `ACCOUNT_FORFEIT`（每个非零币种一条，id `forfeit_<requestId>_<COIN|DIAMOND>`）；风险事件类型 `ACCOUNT_DELETION_CONFLICT`。
+- 墓碑：`username: 'Deleted account'`、`email: deleted-<uuid>@deleted.invalid`、`passwordHash: ''`、`accountStatus: 'FROZEN'`，仅保留 `id`、`createdAt`、`authVersion`、`tokenEpoch`、`region`、`deletion`。
+- JSON schema v14（`backend/state/jsonState.ts`，v12→v13→v14 顺序升级）；Prisma `User.deletion`、`User.deletionReview`（Json）；迁移目录 `prisma/migrations/20261212053000_regions_and_account_deletion`。
+
+## 关键流程与规则在代码里的位置
+
+| 规则 | 位置 |
+| --- | --- |
+| 冷静期常量 7 天 | `backend/domain/accountDeletion.ts`:`COOLING_MS` |
+| 预览与 revision（钱包、订单、提现、PENDING/PAID 充值、待审改区） | `accountDeletion.ts`:`preview` |
+| 阻塞条件（含负余额 → `DELETION_INVALID_FUNDS`） | `accountDeletion.ts`:`check` |
+| 申请、作废会话 | `accountDeletion.ts`:`request` |
+| 撤销 | `accountDeletion.ts`:`cancel` |
+| 到期执行、作废、墓碑、清正文 | `accountDeletion.ts`:`executeDue` |
+| 冲突入队（去重） | `accountDeletion.ts`:`conflict` |
+| 运营重试 | `accountDeletion.ts`:`review` |
+| 头像 / 动态媒体清理（带重试） | `accountDeletion.ts`:`cleanupAvatars`；`backend/storage/accountAvatars.ts`:`purgeAccountAvatars` |
+| 定时器（启动时 + 每 60 秒） | `backend/server.ts`:`executeAccountDeletions` |
+| 登录时发受限 token | `backend/routes/auth.ts`:`issueSessionForUser`（`restricted()`） |
+| token 签发 / 校验（10 分钟） | `backend/auth/tokens.ts`:`signCancellationToken`、`verifyCancellationToken`、`signDeletionRequestToken`、`verifyDeletionRequestToken` |
+| 验证码 TTL 5 分钟、冷却 60 秒 | `backend/auth/emailCode.ts`:`EMAIL_CODE_TTL_SEC`、`EMAIL_CODE_COOLDOWN_SEC` |
+| 生命周期审计 | `backend/domain/lifecycleAudit.ts`:`appendLifecycleAudit` |
+| 业务不可用判断 | `accountDeletion.ts`:`unavailableForBusiness` |
+
+## 配置与环境变量
+
+本模块没有专用变量。依赖：`JWT_SECRET`（签受限 token）、`RESEND_API_KEY`、`AUTH_EMAIL_FROM`（发验证码邮件，`backend/auth/emailCode.ts`）、`S3_*`（头像 / 媒体清理）、`STORAGE_DATA_DIR`、`STORAGE_SNAPSHOT_KEEP`（快照保留份数，快照里可能含注销前原文）。
+
+## 测试
+
+- 单元：`tests/unit/account-deletion.spec.ts`、`tests/unit/account-deletion-tokens.spec.ts`、`tests/unit/account-avatar-cleanup.spec.ts`、`tests/unit/store-refund.spec.ts`
+- 集成：`tests/integration/account-deletion.spec.ts`
+- E2E：`tests/e2e/account-deletion.spec.ts`
+- 截图：`docs/testing/account-deletion/screenshots/`
+
+## 相关 PR 与设计文档
+
+- PR #46（`sogeryou/account-deletion`，schema v14），依赖 PR #47（区 / 钱包分桶）。
+- [运营与保留清单](../../account-deletion-operations.md)
+- [设计](../../superpowers/specs/2026-12-11-account-deletion-design.md)
+- [实施计划](../../superpowers/plans/2026-12-11-account-deletion.md)、[维护计划](../../superpowers/plans/2026-12-11-account-deletion-maintenance.md)
+- [验收](../../testing/account-deletion/verification.md)
+- PR #44（App 第一阶段登录对注销状态的处理，已合入 main a8062f7）：[App 技术文档](../mobile-app/tech.md)
+- 相关板块：[账号与登录](../auth/tech.md) · [钱包](../wallet/tech.md) · [资产账本](../asset-ledger/tech.md) · [用户分区](../regions/tech.md) · [后台管理](../admin/tech.md) · [法务](../legal/tech.md) · [数据存储](../data-storage/tech.md)
+
+## 已知限制 / 待确认
+
+- **欠款规则未单独实现**：主人定「有退款欠款禁止注销，返回 409 `DELETION_BLOCKED_BY_DEBT`」；当前 `check` 把负已购余额归入 `DELETION_INVALID_FUNDS`，前端显示通用阻塞文案。需随账本卡 1 加专用码与「联系客服」文案。
+- 冷静期内新欠款 → 到期转冲突队列：现有 `executeDue` 会因 `check` 抛错进入 `EXECUTION` 冲突，但冷静期内 `chargeback` 被 409 拒绝、`STORE_REFUND` 不改余额，实际产生欠款的路径：待确认（账本卡 1 定）。
+- 单写进程 JSON；`atomic` 对整个 state 做 `structuredClone`，数据量大时的性能：待确认。
+- `retentionReviewRequired` 永远为 true，系统不宣称「已完全删除」；工单、举报、订单争议文字、旧审计哈希链、JSON 快照、S3 历史版本 / CDN、PG 镜像、外部备份不在自动清理范围。
+- 发码限流器与验证码存储是进程内（`localAuthRateLimiter`、`localVerificationCodeStore`），重启后清空。
+- App 端注销界面未实现。App 第一阶段（PR #44，已在 main）对 `kind: 'deletion'` 只展示 `executeAfter` 并用 `mobile/src/lib/web-links.ts:openWebPath('/')` 打开网站首页（`mobile/src/lib/login-result.ts:loginDestination` → `'web'`），`deletion-request` → `'blocked'`；不保存 `cancellationToken` / `deletionToken`，不调用 `/api/account/deletion/*`。`/api/auth/welcome/email` 对注销中 / 冻结账号会先删除随请求带来的 `googleTicket` / `appleTicket` 再返回受限结果，不绑定新身份。到期执行的 tombstone 会清掉 `googleSubject` 与 `appleSubject`（`backend/domain/accountDeletion.ts` 重建用户对象）。
