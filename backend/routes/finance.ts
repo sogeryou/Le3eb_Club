@@ -6,6 +6,11 @@ import type { RechargeOrder } from '../../shared/types.js';
 import type { AppContext } from '../app/context.js';
 import { getPaymentVerifier, verifyPaymentIdempotent } from '../payments/verifier.js';
 import type { ModerationReport } from '../domain/types.js';
+import {
+  reportAttachmentsInputSchema,
+  serializeModerationReport,
+  verifyReportAttachmentInputs,
+} from '../domain/moderation.js';
 import { loadEnv } from '../config/env.js';
 import { moneyConfig, moneySnapshot, quoteRecharge } from '../policy/moneyConfig.js';
 import { recordStoreRefund, type ExecutedStoreRefund } from '../domain/storeRefund.js';
@@ -207,9 +212,9 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
     return sendError(res, 503, 'WITHDRAWAL_WORKFLOW_UNAVAILABLE', 'Withdrawals are not enabled until the reviewed payout workflow is implemented');
   });
 
-  app.post('/api/moderation/reports', authMiddleware, (req, res) => {
+  app.post('/api/moderation/reports', authMiddleware, async (req, res) => {
     const reporterUserId = (req as any).authUserId as string;
-    const { targetType, targetId, reason } = req.body || {};
+    const { targetType, targetId, reason, attachments: rawAttachments } = req.body || {};
     if (!targetType || !targetId || !reason) {
       return sendError(res, 400, 'REPORT_FIELDS_REQUIRED', 'targetType, targetId, reason required');
     }
@@ -225,8 +230,18 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
       }
       const prior = moderationReports.find(report => report.reporterUserId === reporterUserId &&
         report.targetType === 'USER' && report.targetId === targetId && report.status === 'PENDING');
-      if (prior) return res.json(prior);
+      if (prior) return res.json(serializeModerationReport(prior, 'user'));
     }
+    let parsedAttachments: ReadonlyArray<{ key?: string; name?: string }> | undefined;
+    if (rawAttachments !== undefined) {
+      const checked = reportAttachmentsInputSchema.safeParse(rawAttachments);
+      if (!checked.success) {
+        return sendError(res, 400, 'REPORT_ATTACHMENTS_INVALID', 'Invalid report attachments');
+      }
+      parsedAttachments = checked.data;
+    }
+    const verifiedAttachments = await verifyReportAttachmentInputs(reporterUserId, parsedAttachments, moderationReports, sendError, res);
+    if (!verifiedAttachments) return;
     const rep: ModerationReport = {
       id: `rep_${Math.random().toString(36).slice(2, 10)}`,
       reporterUserId,
@@ -234,12 +249,13 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
       targetId: String(targetId),
       reason: String(reason),
       status: 'PENDING',
-      createdAt: Date.now()
+      createdAt: Date.now(),
+      ...(verifiedAttachments.length ? { attachments: verifiedAttachments } : {}),
     };
     moderationReports.unshift(rep);
     try { persistState(); }
     catch (error) { moderationReports.shift(); throw error; }
-    res.status(201).json(rep);
+    res.set('Cache-Control', 'private, no-store').status(201).json(serializeModerationReport(rep, 'user'));
   });
 
   app.post('/api/admin/recharge/manual', authMiddleware, requireAdmin('RECHARGE_MANUAL'), (req, res) => {

@@ -1,4 +1,5 @@
 import type { MoneyPolicySnapshot } from './money.js';
+import type { ContentModerationView } from './moderation.js';
 
 export interface Message {
   id: string;
@@ -112,6 +113,7 @@ export interface Playlink {
 
 export interface PostComment {
   accountDeleted?: boolean;
+  moderation?: ContentModerationView;
   id: string;
   userId: string;
   userName: string;
@@ -127,6 +129,7 @@ export interface PostComment {
 
 export interface Post {
   accountDeleted?: boolean;
+  moderation?: ContentModerationView;
   id: string;
   userId: string;
   userName: string;

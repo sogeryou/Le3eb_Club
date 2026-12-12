@@ -5,12 +5,12 @@ import { syntheticSnapshot } from '../../scripts/pg-fixture.js';
 import { createAccountDeletion, COOLING_MS } from '../../backend/domain/accountDeletion.js';
 
 function legacyState(version: 11 | 12 | 13 = 12) {
-  const { regionRequests: _regions, systemNotifications: _systemNotifications, ...state } = defaultState();
+  const { regionRequests: _regions, systemNotifications: _systemNotifications, moderationAppeals: _appeals, ...state } = defaultState();
   return { ...state, schemaVersion: version };
 }
 
 describe('v11-v14 strict PG import boundary', () => {
-  it('validates v13 and v14 snapshots including regions, coin buckets, account deletion, tickets, and system notifications without mutating schemaVersion', () => {
+  it('validates v13 and v14 snapshots including regions, coin buckets, account deletion, tickets, system notifications, and moderation appeals without mutating schemaVersion', () => {
     const state = defaultState();
     state.users.push({
       id: 'u', username: 'Name', email: 'a@example.invalid', passwordHash: 'hash', role: 'USER',
@@ -44,17 +44,96 @@ describe('v11-v14 strict PG import boundary', () => {
       preview: 'Looking into it',
       timestamp: 2,
     });
-    state.auditLogs.push({
-      id: 'audit_1',
-      actorUserId: 'admin_1',
-      action: 'TICKET_REPLY',
-      targetType: 'ticket',
-      targetId: 'tk_1',
-      metadata: { responseId: 'tr_1' },
-      timestamp: 2,
-      prevHash: '0',
-      hash: 'h1',
+    state.communityPosts.push({
+      id: 'post_1',
+      clientId: 'client_1',
+      userId: 'u',
+      content: 'Moderated post',
+      gameId: null,
+      timestamp: 1,
+      imageMimes: [],
+      likedBy: [],
+      moderation: {
+        status: 'TAKEN_DOWN',
+        reasonCode: 'SPAM',
+        supportNote: 'Repeated links',
+        takenDownAt: 2,
+        takenDownBy: 'admin_1',
+        reportId: 'rep_1',
+        latestAppealId: 'apl_1',
+      },
+      comments: [{
+        id: 'c_1',
+        clientId: 'cc_1',
+        userId: 'u',
+        content: 'Moderated comment',
+        timestamp: 2,
+        moderation: {
+          status: 'ACTIVE',
+          restoredAt: 4,
+          restoredBy: 'admin_1',
+        },
+      }],
     });
+    state.moderationReports.push({
+      id: 'rep_1',
+      reporterUserId: 'u',
+      targetType: 'COMMUNITY_POST',
+      targetId: 'post_1',
+      targetPostId: 'post_1',
+      reason: 'SPAM',
+      status: 'RESOLVED',
+      createdAt: 1,
+      resolutionNote: 'Confirmed',
+      actionTaken: 'TAKEDOWN',
+      resolvedBy: 'admin_1',
+      resolvedAt: 2,
+      attachments: [{ id: 'ratt_1', key: 'uploads/u/reports/a.png', mime: 'image/png', name: 'proof.png' }],
+    });
+    state.moderationAppeals!.push({
+      id: 'apl_1',
+      targetType: 'COMMUNITY_POST',
+      targetId: 'post_1',
+      postId: 'post_1',
+      authorUserId: 'u',
+      reason: 'Not spam',
+      status: 'PENDING',
+      createdAt: 3,
+      takedownAt: 2,
+    });
+    state.auditLogs.push(
+      {
+        id: 'audit_1',
+        actorUserId: 'admin_1',
+        action: 'TICKET_REPLY',
+        targetType: 'ticket',
+        targetId: 'tk_1',
+        metadata: { responseId: 'tr_1' },
+        timestamp: 2,
+        prevHash: '0',
+        hash: 'h1',
+      },
+      {
+        id: 'audit_2',
+        actorUserId: 'admin_1',
+        action: 'CONTENT_TAKEDOWN',
+        targetType: 'community_post',
+        targetId: 'post_1',
+        timestamp: 2,
+        prevHash: 'h1',
+        hash: 'h2',
+      },
+      {
+        id: 'audit_3',
+        actorUserId: 'u',
+        action: 'APPEAL_SUBMIT',
+        targetType: 'appeal',
+        targetId: 'apl_1',
+        timestamp: 3,
+        prevHash: 'h2',
+        hash: 'h3',
+      },
+    );
     const service = createAccountDeletion(state, () => {});
     service.request('u', true, 1);
     const pending = validateSnapshot(state);
@@ -64,7 +143,12 @@ describe('v11-v14 strict PG import boundary', () => {
     });
     expect(pending.tickets[0]?.attachments).toHaveLength(1);
     expect(pending.systemNotifications).toHaveLength(1);
+    expect(pending.moderationReports[0]?.attachments).toHaveLength(1);
+    expect(pending.moderationAppeals).toHaveLength(1);
+    expect(pending.communityPosts[0]?.moderation?.reasonCode).toBe('SPAM');
     expect(pending.auditLogs.find(a => a.id === 'audit_1')?.targetType).toBe('ticket');
+    expect(pending.auditLogs.find(a => a.id === 'audit_2')?.targetType).toBe('community_post');
+    expect(pending.auditLogs.find(a => a.id === 'audit_3')?.targetType).toBe('appeal');
 
     service.executeDue(1 + COOLING_MS);
     const finalized = validateSnapshot(state);
@@ -84,7 +168,7 @@ describe('v11-v14 strict PG import boundary', () => {
     const { homeBanners, communityPosts, relationships, socialNotifications, ...legacy } = state;
     legacy.schemaVersion = 11;
     expect(validateSnapshot(legacy)).toEqual({
-      ...legacy, regionRequests: [], systemNotifications: [], homeBanners, communityPosts, relationships, socialNotifications,
+      ...legacy, regionRequests: [], systemNotifications: [], moderationAppeals: [], homeBanners, communityPosts, relationships, socialNotifications,
     });
     expect(legacy.schemaVersion).toBe(11);
   });
@@ -119,6 +203,8 @@ describe('v11-v14 strict PG import boundary', () => {
       { ...state, tickets: [{ id: 't', userId: 'u', subject: 's', body: 'b', status: 'OPEN', createdAt: 1, responses: [{ authorId: 'u', body: 123, createdAt: 1 }] }] },
       { ...state, tickets: [{ id: 't', userId: 'u', subject: 's', body: 'b', status: 'OPEN', createdAt: 1, attachments: [{ id: 'a', key: 'k', mime: 'image/gif' }], responses: [] }] },
       { ...state, systemNotifications: [{ id: 'sn', recipientId: 'u', kind: 'TICKET_REPLY', ticketId: 't', ticketSubject: 's', timestamp: 1, extra: true }] },
+      { ...state, moderationAppeals: [{ id: 'apl', targetType: 'COMMUNITY_POST', targetId: 'p', postId: 'p', authorUserId: 'u', reason: 'r', status: 'PENDING', createdAt: 1, takedownAt: 1, extra: true }] },
+      { ...state, moderationReports: [{ id: 'rep', reporterUserId: 'u', targetType: 'COMMUNITY_POST', targetId: 'p', reason: 'SPAM', status: 'PENDING', createdAt: 1, attachments: [{ id: 'a', key: 'k', mime: 'image/gif' }] }] },
     ]) expect(() => validateSnapshot(value)).toThrow();
   });
 

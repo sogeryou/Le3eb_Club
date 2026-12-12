@@ -15,8 +15,56 @@ const decision = z.object({
 const assets = z.object({ purchasedCoins: signed, giftedCoins: natural, diamonds: signed,
   activeOrders: z.array(z.string()), unsettledOrders: z.array(z.string()), pendingWithdrawals: z.array(z.string()),
   pendingRecharges: z.array(z.string()), revision: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
+const contentModeration = z.object({
+  status: z.enum(['ACTIVE', 'TAKEN_DOWN']),
+  reasonCode: z.enum(['SPAM', 'NSFW', 'HARASSMENT', 'SCAM', 'COPYRIGHT', 'OTHER']).optional(),
+  supportNote: z.string().optional(),
+  reason: z.string().optional(),
+  takenDownAt: z.number().finite().optional(),
+  takenDownBy: z.string().optional(),
+  restoredAt: z.number().finite().optional(),
+  restoredBy: z.string().optional(),
+  reportId: z.string().optional(),
+  latestAppealId: z.string().optional(),
+}).strict();
+const reportAttachment = z.object({
+  id: z.string(),
+  key: z.string(),
+  mime: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+  name: z.string().optional(),
+}).strict();
+const moderationAppeal = z.object({
+  id: z.string(),
+  targetType: z.enum(['COMMUNITY_POST', 'COMMUNITY_COMMENT']),
+  targetId: z.string(),
+  postId: z.string(),
+  authorUserId: z.string(),
+  reason: z.string(),
+  status: z.enum(['PENDING', 'APPROVED', 'REJECTED']),
+  createdAt: z.number().finite(),
+  reviewedAt: z.number().finite().optional(),
+  reviewedBy: z.string().optional(),
+  reviewNote: z.string().optional(),
+  takedownAt: z.number().finite(),
+}).strict();
 const schema = snapshotSchema.extend({
   schemaVersion: z.union([z.literal(11), z.literal(12), z.literal(13), z.literal(14)]),
+  communityPosts: z.array(snapshotSchema.shape.communityPosts.removeDefault().element.extend({
+    accountDeletedAt: z.number().finite().optional(),
+    moderation: contentModeration.optional(),
+    comments: z.array(snapshotSchema.shape.communityPosts.removeDefault().element.shape.comments.element.extend({
+      accountDeletedAt: z.number().finite().optional(),
+      moderation: contentModeration.optional(),
+    })),
+  })).optional(),
+  moderationReports: z.array(snapshotSchema.shape.moderationReports.element.extend({
+    targetPostId: z.string().optional(),
+    actionTaken: z.enum(['NONE', 'TAKEDOWN', 'RESTORE']).optional(),
+    resolvedBy: z.string().optional(),
+    resolvedAt: z.number().finite().optional(),
+    attachments: z.array(reportAttachment).optional(),
+  })),
+  moderationAppeals: z.array(moderationAppeal).optional(),
   users: z.array(snapshotSchema.shape.users.element.extend({
     nationality: CountrySchema.optional(), region: RegionSchema.optional(), regionDecision: decision.optional(),
     regionStreak: z.object({ candidate: RegionSchema.nullable(), since: z.number().finite(), lastAt: z.number().finite(), reviewRequired: z.boolean() }).strict().optional(),
@@ -39,7 +87,13 @@ const schema = snapshotSchema.extend({
     expectedRevision: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   }).strict()).optional(),
   auditLogs: z.array(snapshotSchema.shape.auditLogs.element.extend({
-    targetType: z.union([snapshotSchema.shape.auditLogs.element.shape.targetType, z.literal('ticket')]),
+    targetType: z.union([
+      snapshotSchema.shape.auditLogs.element.shape.targetType,
+      z.literal('ticket'),
+      z.literal('community_post'),
+      z.literal('community_comment'),
+      z.literal('appeal'),
+    ]),
   })),
   tickets: z.array(snapshotSchema.shape.tickets.element.extend({
     updatedAt: z.number().finite().optional(),

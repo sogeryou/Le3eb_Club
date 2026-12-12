@@ -210,6 +210,9 @@ enum AuditLogTargetType {
   report
   banner
   ticket
+  community_post
+  community_comment
+  appeal
 }
 
 enum WithdrawalRequestStatus {
@@ -230,6 +233,23 @@ enum ModerationReportStatus {
   PENDING
   RESOLVED
   DISMISSED
+}
+
+enum ModerationReportActionTaken {
+  NONE
+  TAKEDOWN
+  RESTORE
+}
+
+enum ModerationAppealTargetType {
+  COMMUNITY_POST
+  COMMUNITY_COMMENT
+}
+
+enum ModerationAppealStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }
 
 enum CouponTemplateType {
@@ -292,6 +312,7 @@ model RegionChangeRequest {
 
 model CommunityPost {
   accountDeletedAt Float?
+  moderation       Json?
   id               String  @id
   clientId         String
   userId           String
@@ -468,6 +489,7 @@ model User {
   couponGrants         CouponGrant[]          @relation("CouponGrantuserId")
   supportTickets       SupportTicket[]        @relation("SupportTicketuserId")
   moderationReports    ModerationReport[]     @relation("ModerationReportreporterUserId")
+  moderationAppeals    ModerationAppeal[]     @relation("ModerationAppealauthorUserId")
   regionChangeRequests RegionChangeRequest[]  @relation("RegionChangeRequestuserId")
 }
 
@@ -609,17 +631,40 @@ model WithdrawalRequest {
 }
 
 model ModerationReport {
-  id             String                     @id
+  id             String                       @id
   reporterUserId String
   targetType     ModerationReportTargetType
   targetId       String
+  targetPostId   String?
   reason         String
   status         ModerationReportStatus
   createdAt      Float
   resolutionNote String?
-  reporterUser   User                       @relation("ModerationReportreporterUserId", fields: [reporterUserId], references: [id], onDelete: Restrict)
+  actionTaken    ModerationReportActionTaken?
+  resolvedBy     String?
+  resolvedAt     Float?
+  attachments    Json?
+  reporterUser   User                         @relation("ModerationReportreporterUserId", fields: [reporterUserId], references: [id], onDelete: Restrict)
 
   @@index([reporterUserId])
+}
+
+model ModerationAppeal {
+  id           String                     @id
+  targetType   ModerationAppealTargetType
+  targetId     String
+  postId       String
+  authorUserId String
+  reason       String
+  status       ModerationAppealStatus
+  createdAt    Float
+  reviewedAt   Float?
+  reviewedBy   String?
+  reviewNote   String?
+  takedownAt   Float
+  authorUser   User                       @relation("ModerationAppealauthorUserId", fields: [authorUserId], references: [id], onDelete: Restrict)
+
+  @@index([authorUserId])
 }
 
 model CouponTemplate {
