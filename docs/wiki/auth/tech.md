@@ -1,0 +1,154 @@
+# 账号与登录 · 技术文档
+
+> 状态：已上线代码（邮箱验证码 / 密码 / Google / JWT 会话）；Apple 登录与 App 浏览器 OAuth 第一阶段已合入（PR #44，main a8062f7），网页端无 Apple 入口 · 最后核对：main a8062f7（2026-12-12）
+
+## 概览
+
+前端未登录时 `AppRoot` 直接渲染 `WelcomeAuth`。公开入口统一走 `/api/auth/welcome/*`：邮箱验证码、Google 或 Apple 身份（Apple 仅 App 使用）先换成「已有账号的会话」或「20 分钟注册票据（ticket，存 Redis 缓存）」，再凭 ticket 上传头像并提交资料完成注册。密码登录 / 重置 / 设置 / 修改走 `/api/auth/*`。会话 = JWT access token（默认 900 秒）+ 不透明 refresh token（Redis，默认 30 天）+ 兼容用 legacy session（JSON state，24 小时）。用户的 `tokenEpoch` 自增即可让所有旧令牌失效。
+
+```mermaid
+flowchart LR
+  A[WelcomeAuth] -->|email-code/send| B[6 位码 内存存储]
+  A -->|welcome/email 码| C{邮箱已存在?}
+  A -->|welcome/google/start + google| G{googleSubject 已绑?}
+  G -->|是| S[session]
+  G -->|同邮箱已存在 或 非权威邮箱| CG[ticket kind=confirm-google] -->|再验邮箱码 + googleTicket| C
+  G -->|新 Gmail| P[ticket kind=profile]
+  C -->|是| S
+  C -->|否| P
+  P -->|welcome/avatar 可选| P
+  P -->|welcome/complete| R[placeAtRegistration 落区 + 建钱包] --> S
+  A2[App] -->|welcome/apple/start + welcome/apple（iOS）或 welcome/browser/*（安卓 Apple、双端 Google）| AP{appleSubject 已绑?}
+  AP -->|是| S
+  AP -->|同邮箱已存在| CA[ticket kind=confirm-apple] -->|再验邮箱码 + appleTicket| C
+  AP -->|新邮箱| P
+  S -.FROZEN/RISK_HOLD/注销中.-> D[kind=deletion / deletion-request]
+```
+
+## 前端
+
+| 文件 | 作用 |
+| --- | --- |
+| `client/app/AppRoot.tsx` | `if (!authUser) return <WelcomeAuth />` 登录门禁 |
+| `client/components/auth/WelcomeAuth.tsx` | 欢迎 / 邮箱 / 验证码 / 资料 / 重置 各屏（`Screen` 状态机），错误码到文案映射 `errorCopy`（a8062f7 起 `AUTH_GOOGLE_ALREADY_LINKED` 映射为 `accountUnavailable`）；无 Apple 按钮 |
+| `client/components/auth/welcomeCopy.ts` | 欢迎页 en / tr / ar 文案 |
+| `client/components/auth/GoogleEntry.tsx` | 按界面语言加载 Google Identity Services 脚本并渲染按钮 |
+| `client/components/auth/AvatarCropDialog.tsx`、`avatarCrop.ts` | 注册头像裁剪 |
+| `client/components/auth/BirthDatePicker.tsx` | 生日选择（UTC） |
+| `client/components/auth/passwordCopy.ts` | 设置 / 修改密码页三语文案、`formatRetryWait` |
+| `client/components/auth/AuthModal.tsx` | 仅后台 `/admin` 使用的密码登录弹窗（`client/app/AdminRoute.tsx`） |
+| `client/original/pages/ChangePasswordPage.tsx` | 视图 `SETTINGS_CHANGE_PASSWORD`；按 `authUser.hasPassword` 切换设置 / 修改 |
+| `client/original/pages/SettingsPage.tsx` | 设置页入口、退出登录 |
+| `client/original/pages/LinkedAccountsPage.tsx` | 视图 `SETTINGS_LINKED_ACCOUNTS`，第三方绑定行为演示，未接后端 |
+| `client/app/useAppState.ts` | `restoreSession`、`finishAuthSession`、`enterFromWelcome`、`applySessionUpdate`、`handleLogout` |
+| `client/services/businessApi.ts` | 所有 auth 调用；`/api/auth/*` 请求自动附加 `regionSignals`（platform / systemLanguage / timezone）；`AuthUser`、`AuthSession`、`WelcomeResult`、`LoginResult` 等类型 a8062f7 起改为从 `shared/contracts.ts` 重新导出 |
+| `mobile/src/app/login.tsx`、`mobile/src/lib/auth.ts:providerLogin` | App 登录页：邮箱验证码、Google（系统浏览器）、Apple（iOS 原生 `expo-apple-authentication`，安卓走浏览器）；详见 [App 技术文档](../mobile-app/tech.md) |
+
+令牌存储：`localStorage[BUSINESS_TOKEN_KEY]` 存 access token，`sessionStorage[BUSINESS_UI_AUTH_KEY]` 标记 UI 已登录（常量在 `client/router/routes.ts`）。网页端**不保存也不调用** refresh token。
+
+## 后端接口
+
+注册入口：`backend/routes/auth.ts:registerAuthRoutes`（内部调用 `backend/routes/welcomeAuth.ts:registerWelcomeAuth`）。所有 `/api/auth/*` 先校验 `regionSignals`，不合法返回 422 `REGION_SIGNALS_INVALID`。
+
+| 方法 | 路径 | 作用 | 鉴权 | 主要错误码 |
+| --- | --- | --- | --- | --- |
+| POST | /api/auth/email-code/send | 发 6 位码，`purpose`：login / register / reset_password（`shared/schemas.ts:EmailCodePurposeSchema`） | 无 | 403 DEVICE_BANNED；429 AUTH_EMAIL_CODE_COOLDOWN；503 AUTH_MAIL_UNAVAILABLE |
+| POST | /api/auth/welcome/email | 用码换会话或 ticket；可带 `googleTicket` 或 `appleTicket`（二选一）完成同邮箱关联 | 无 | 422 AUTH_FIELDS_INVALID；401 AUTH_EMAIL_CODE_INVALID / AUTH_PROOF_EXPIRED；403 AUTH_ACCOUNT_UNAVAILABLE；409 AUTH_ACCOUNT_CHANGED / AUTH_GOOGLE_ALREADY_LINKED / AUTH_APPLE_ALREADY_LINKED |
+| POST | /api/auth/welcome/google/start | 返回 `clientId` 与一次性 nonce（缓存 600 秒） | 无 | 503 AUTH_GOOGLE_UNAVAILABLE |
+| POST | /api/auth/welcome/google | 校验 Google ID token，返回会话或 ticket | 无 | 401 AUTH_PROOF_EXPIRED / AUTH_GOOGLE_INVALID；409 AUTH_GOOGLE_ALREADY_LINKED；403 AUTH_ACCOUNT_UNAVAILABLE |
+| POST | /api/auth/welcome/apple/start | 签发 Apple nonce（缓存 600 秒）；缺 `APPLE_AUTH_CLIENT_ID` 时不可用 | 无 | 503 AUTH_APPLE_UNAVAILABLE |
+| POST | /api/auth/welcome/apple | iOS 原生 Apple：校验 identity token，返回会话或 ticket（`confirm-apple` / `profile`） | 无（nonce） | 422 AUTH_FIELDS_INVALID / AUTH_EMAIL_REQUIRED；401 AUTH_PROOF_EXPIRED / AUTH_APPLE_INVALID；403 AUTH_ACCOUNT_UNAVAILABLE；503 AUTH_APPLE_UNAVAILABLE |
+| POST | /api/auth/welcome/browser/start | App 系统浏览器 OAuth 开始（Google 双端、Apple 安卓），10 分钟事务 | 无 | 422 AUTH_FIELDS_INVALID；503 AUTH_GOOGLE_UNAVAILABLE / AUTH_APPLE_UNAVAILABLE |
+| GET/POST | /api/auth/welcome/browser/callback | 供应商回调，签 60 秒一次性码并 303 回 `club.le3eb.mobile://oauth` | state | 400 AUTH_FIELDS_INVALID；401 AUTH_PROOF_EXPIRED |
+| POST | /api/auth/welcome/browser/result | App 用 state + code + verifier 换结果（原子消费） | 一次性码 | 422 AUTH_FIELDS_INVALID；401 AUTH_PROOF_EXPIRED / AUTH_PROVIDER_FAILED；409 AUTH_GOOGLE_ALREADY_LINKED |
+| POST | /api/auth/welcome/avatar | 原始图片体上传注册头像 | `Bearer <ticket>`（kind=profile） | 401 AUTH_PROOF_EXPIRED；422 AUTH_AVATAR_INVALID |
+| POST | /api/auth/welcome/complete | 提交资料、落区、建用户与钱包，201 返回会话 | `Bearer <ticket>` | 422 AUTH_PROFILE_INVALID / AUTH_AVATAR_REQUIRED；409 AUTH_ACCOUNT_CHANGED；401 AUTH_PROOF_EXPIRED |
+| POST | /api/auth/login | 邮箱 + 密码登录 | 无 | 401 AUTH_INVALID_CREDENTIALS（带 `remainingAttempts`）；429 AUTH_LOGIN_RATE_LIMITED（`Retry-After`）；403 DEVICE_BANNED / AUTH_ACCOUNT_UNAVAILABLE |
+| POST | /api/auth/password/reset | 码 + 新密码重置 | 无 | 422 AUTH_PASSWORD_WEAK / AUTH_PASSWORD_MISMATCH；401 AUTH_EMAIL_CODE_INVALID |
+| POST | /api/auth/password/set | 无密码账号首次设置，返回新会话 | access token | 409 AUTH_PASSWORD_ALREADY_SET；422 WEAK / MISMATCH；403 AUTH_ACCOUNT_UNAVAILABLE |
+| POST | /api/auth/password/change | 校验当前密码后修改，返回新会话 | access token | 409 AUTH_PASSWORD_NOT_SET；401 AUTH_CURRENT_PASSWORD_INVALID；429 AUTH_LOGIN_RATE_LIMITED；422 AUTH_PASSWORD_UNCHANGED |
+| POST | /api/auth/refresh | 轮换 refresh token，签新 access | 无（body 带 refreshToken） | 401 AUTH_REFRESH_INVALID / AUTH_USER_NOT_FOUND |
+| POST | /api/auth/logout | 撤销当前 access jti、legacy session、refresh | access token | 401 AUTH_UNAUTHORIZED |
+| GET | /api/auth/session | 返回 `toPublicUser`（含 `hasPassword`） | access token | 404 AUTH_USER_NOT_FOUND |
+| POST | /api/auth/register | 旧版密码注册；**生产返回 410 AUTH_USE_WELCOME** | 无 | 409 AUTH_EMAIL_EXISTS |
+| POST | /api/auth/email-code/login | 旧版验证码登录；生产中邮箱不存在时 410 AUTH_USE_WELCOME | 无 | 401 AUTH_EMAIL_CODE_INVALID；403 AUTH_ACCOUNT_UNAVAILABLE |
+
+`/api/auth/welcome/*` 未捕获异常统一 503 `AUTH_UNAVAILABLE`，且全部 `Cache-Control: no-store`（`/welcome/browser/*` 另加 `Referrer-Policy: no-referrer`）。Google / Apple 身份结果共用 `welcomeAuth.ts` 内的 `identityResult`：已绑 subject 直接登录（Google 还要求邮箱一致，否则 409）；无邮箱 422 `AUTH_EMAIL_REQUIRED`；同邮箱已有账号发 `confirm-<provider>` ticket；Apple 新邮箱直接发 `profile` ticket。冻结 / 风控暂扣 / 注销中的账号登录成功时不发正常会话，而是返回 `{ kind: 'deletion', cancellationToken, executeAfter }` 或 `{ kind: 'deletion-request', deletionToken, accountStatus }`（10 分钟有效的 scoped JWT）。
+
+## 数据结构
+
+- **业务数据仍存 JSON state**：用户类型在 `backend/domain/types.ts`，auth 相关字段 `email`、`passwordHash`（argon2id；旧 scrypt `salt:digest` 兼容并在登录时重哈希）、`password`（旧明文字段，`backend/state/jsonState.ts:normalizeUserPassword` 迁移后删除）、`passwordUpdatedAt`、`tokenEpoch`、`authVersion`、`googleSubject`、`appleSubject`（a8062f7 新增，可选，不升 schemaVersion）、`emailVerifiedAt`、`deviceId`、`lastLoginAt`、`country`、`nationality`、`birthDate`、`gender`、`region` / `regionDecision`；legacy 会话在 state `sessions` 字典。
+- **Redis / 缓存键**（`backend/cache/redis.ts:getCache`）：`rt:<refreshToken>`、`revoked:<jti>`、`auth:pwfail:{login|change}:<id>`、`welcome:proof:<ticket>`（及 `:avatar`）、`welcome:google:<nonce>`、`welcome:apple:<nonce>`、`welcome:browser:<state>`（及 `:callback`）。
+- **验证码**：进程内存 `InMemoryVerificationCodeStore`（键 `purpose:email`，存 salted SHA-256）。
+- **shared**：`shared/contracts.ts`（`AuthUser`、`AuthSession`、`WelcomeResult` 含 `confirm-apple`、`DeletionLogin`、`DeletionRequestLogin`、`LoginResult`、`RegistrationProfile`，网页与 App 共用）、`shared/browserAuth.ts`（`MOBILE_AUTH_REDIRECT`、`browserAuthExchange`）、`shared/passwordPolicy.ts`（`isStrongPassword`、`PASSWORD_MIN_LENGTH=8`、`PASSWORD_MAX_LENGTH=128`）、`shared/registration.ts`（`isAdultBirthDate`、`isValidNickname`、`REGISTRATION_AVATAR_LIMIT`、`DEFAULT_REGISTRATION_AVATAR`）、`shared/schemas.ts`（各 Body schema）、`shared/regions.ts`（`countryCodes`、`RegistrationCountrySchema` 允许 `ZZ`、`RegionSignalsSchema`）。
+- **Prisma**（为迁移 Postgres 准备，业务尚未切换）：`prisma/schema.prisma` 的 `model User`（上述字段，`email`、`googleSubject`、`appleSubject` 唯一）、`model Session`；迁移目录 `prisma/migrations/20261212123000_password_auth_user_fields`、`20261212053000_regions_and_account_deletion`、`20261212133000_apple_subject`（已在 main）。
+
+## 关键流程与规则在代码里的位置
+
+| 规则 | 位置 |
+| --- | --- |
+| 发码 TTL 300 秒、冷却 60 秒、最多 5 次尝试、一次性 | `backend/auth/emailCode.ts`：`EMAIL_CODE_*` 常量、`InMemoryVerificationCodeStore.redeem`、`InMemoryAuthRateLimiter.checkEmailCodeSend` |
+| 邮件投递（Resend，缺配置时生产报错、开发写日志） | `backend/auth/emailCode.ts:deliverEmailCode`、`ConsoleMailSender` |
+| 邮件三语文案 | `backend/auth/emailCopy.ts:verificationEmail` |
+| 重置码防枚举（不可用账号也返回 200） | `backend/routes/auth.ts` 的 `/api/auth/email-code/send` 分支 |
+| 密码哈希 / 校验 / 重哈希 | `backend/auth/password.ts:hashPassword`、`verifyPassword` |
+| 失败锁定（默认 5 次 / 900 秒） | `backend/auth/passwordLoginLimit.ts:recordPasswordFailure`、`checkPasswordLockout` |
+| 改密后全端下线 | `backend/routes/auth.ts:revokeAllUserSessions`（`tokenEpoch++`、清 legacy、撤当前 jti、清失败计数） |
+| 发会话 / 受限会话 | `backend/routes/auth.ts:issueSessionForUser` |
+| JWT 签发校验、refresh 轮换、注销用 scoped token | `backend/auth/tokens.ts` |
+| 请求鉴权（JWT 优先，回退 legacy session；校验 authVersion / epoch / deletion） | `backend/server.ts:authMiddleware` |
+| Google ID token 校验（RS256、aud、iss、nonce、`email_verified`；gmail 或有 `hd` 视为权威邮箱） | `backend/auth/googleIdentity.ts:verifyGoogleIdentity` |
+| 同邮箱关联、Google / Apple 冲突 | `backend/routes/welcomeAuth.ts` 的 `/welcome/email`（`googleTicket` / `appleTicket` 分支）与 `identityResult` |
+| Apple identity token 校验（JWKS 缓存 1 小时、RS256、iss、aud、nonce；带邮箱时要求 `email_verified`） | `backend/auth/appleIdentity.ts:verifyAppleIdentity` |
+| App 系统浏览器 OAuth（Google PKCE、Apple `form_post`、一次性码） | `backend/routes/browserIdentity.ts:registerBrowserIdentity` |
+| 注册资料校验（18 岁、昵称、性别确认、国家必填） | `backend/routes/welcomeAuth.ts` 的 `profile` schema |
+| 注册落区 / 登录只观察不迁区 | `backend/domain/regions.ts:registrationOriginCountry`、`placeAtRegistration`、`observeAtLogin` |
+| 注册头像存储 | `backend/routes/uploads.ts:storeRegistrationAvatar`、`backend/storage/avatarUpload.ts:imageMime` |
+| 设备封禁拦截 | `backend/routes/ops.ts:isDeviceBanned` |
+
+## 配置与环境变量
+
+| 变量 | 用途 |
+| --- | --- |
+| `JWT_SECRET` | 签名密钥；生产必须 ≥64 位（`backend/config/env.ts`） |
+| `JWT_ACCESS_TTL_SEC` / `JWT_REFRESH_TTL_SEC` | access / refresh 有效期（默认 900 / 2592000） |
+| `REDIS_URL` | refresh、撤销、失败计数、welcome ticket 缓存；生产要求 |
+| `RESEND_API_KEY` / `AUTH_EMAIL_FROM` | 验证码邮件发送；生产缺失则 503 |
+| `GOOGLE_AUTH_CLIENT_ID` | Google Web 客户端；缺失时 Google 返回 503 |
+| `GOOGLE_AUTH_CLIENT_SECRET` / `GOOGLE_AUTH_REDIRECT_URI` | App 系统浏览器 Google 登录（secret 只在服务器；回调须 HTTPS） |
+| `APPLE_AUTH_CLIENT_ID` | iOS 原生 Apple 登录 audience（bundle ID）；缺失时 Apple 返回 503 |
+| `APPLE_AUTH_SERVICE_ID` / `APPLE_AUTH_REDIRECT_URI` | 安卓浏览器 Apple 登录（Services ID、HTTPS form_post 回调） |
+| `PASSWORD_LOGIN_MAX_ATTEMPTS` / `PASSWORD_LOGIN_LOCKOUT_SEC` | 锁定次数（1–50）与时长（5–86400 秒） |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | 首位管理员引导账号 |
+| `NODE_ENV` | `production` 时关闭旧注册入口、邮件不回退日志 |
+
+密钥只放 Railway 环境变量，不进仓库。
+
+## 测试
+
+- 单元：`tests/unit/password-auth.spec.ts`、`tests/unit/google-identity.spec.ts`、`tests/unit/welcome-google-regions.spec.ts`、`tests/unit/account-deletion-tokens.spec.ts`、`tests/unit/apple-identity.spec.ts`、`tests/unit/apple-account.spec.ts`、`tests/unit/google-account.spec.ts`、`tests/unit/browser-identity.spec.ts`
+- 集成：`tests/integration/password-auth.spec.ts`、`tests/integration/welcome-auth.spec.ts`、`tests/integration/confirm-google.spec.ts`、`tests/integration/admin-authorization.spec.ts`、`tests/integration/apple-auth.spec.ts`、`tests/integration/google-browser-auth.spec.ts`
+- e2e：`tests/e2e/welcome-auth.spec.ts`、`tests/e2e/password-auth.spec.ts`
+- 截图证据：`docs/testing/password/screenshots/`（登录 / 重置 / 设置 / 修改密码三语）
+
+## 相关 PR 与设计文档
+
+- [欢迎页与免密注册计划及验收记录](../../superpowers/plans/2026-11-22-welcome-auth.md)
+- [Card 8 前端设计](../../superpowers/specs/2026-11-12-card8-original-frontend-design.md)
+- [用户分区设计](../../superpowers/specs/2026-12-11-user-regions-design.md) · [user-regions.md](../../user-regions.md)
+- [账号注销设计](../../superpowers/specs/2026-12-11-account-deletion-design.md)
+- [LAUNCH.md](../../LAUNCH.md)（环境变量表、Resend / Google 上线清单） · [STAGING.md](../../STAGING.md)
+- `backend/auth/README.md`（模块边界说明，部分内容已过时：现已接 Resend，不再只是控制台输出）
+- PR #44（App 第一阶段：Apple 登录、浏览器 OAuth、`appleSubject`，已合入 main a8062f7）：见 [App 技术文档](../mobile-app/tech.md)、[App 第一阶段计划](../../superpowers/plans/2026-12-11-mobile-phase-1.md)
+- 其他相关 PR 编号：待确认
+- 相关板块：[用户分区](../regions/tech.md) · [账号注销](../account-deletion/tech.md) · [个人资料](../profile/tech.md) · [多语言与 RTL](../i18n/tech.md) · [法务与政策页](../legal/tech.md) · [后台管理](../admin/tech.md) · [数据存储](../data-storage/tech.md)
+
+## 已知限制 / 待确认
+
+- Apple 登录：后端路由（`/welcome/apple*`、`/welcome/browser/*`）与 App 端入口已在 main；网页欢迎页无 Apple 按钮，网页是否要接待确认。真实 Apple / Google 登录未在真机验证；iOS 原生需 Apple 开发者账号。
+- 网页端不调用 `/api/auth/refresh`，access token 过期后 `restoreSession` 失败即退出；线上 `JWT_ACCESS_TTL_SEC` 实际取值待确认。
+- 验证码存在进程内存：重启丢失、多实例不共享；`checkLoginAttempt` 为空实现（验证码登录不限流，只靠单码 5 次上限）。
+- 发码接口接受 `register` 用途，但兑换时只认 `login` / `reset_password`，`register` 码实际无法使用，待确认是否清理。
+- Google 校验依赖 `googleIdentity.ts` 的 RS256 公钥缓存；同邮箱关联线上未逐项复现（见计划文档验收记录）。
+- `LinkedAccountsPage` 的绑定 / 解绑为旧展示层演示，未接后端，是否下线待确认。
+- 登录成功时会话签发与 legacy session 双写，legacy 机制何时移除待确认。

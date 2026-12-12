@@ -1,0 +1,124 @@
+# 陪玩与订单 · 技术文档
+
+> 状态：已上线代码 · 最后核对：main a8062f7（2026-12-12）
+
+## 概览
+
+下单时 `orderFunding.reserve` 冻结金币（`fundingStatus: 'HELD'`，记 `coinSplit`），状态机推进到完成时 `complete` 把冻结标为 `SPENT` 并给陪玩加 `settlementDiamonds` 钻石；取消/超时走 `cancel` 按 `coinSplit` 退回原桶（`RELEASED`）。所有状态变更经 `commit()`：一次 `persistState()`，失败时回滚订单、钱包、钻石钱包、优惠券、风控事件、流水和审计。超时不靠定时任务，而是在下单、列表、操作订单时调用 `expireDue()` 惰性处理。
+
+```mermaid
+stateDiagram-v2
+  [*] --> CREATED: POST /api/orders (reserve, HELD)
+  CREATED --> ACCEPTED: accept
+  CREATED --> CANCELLED: cancel / reject / 15 分钟 ACCEPT_TIMEOUT
+  ACCEPTED --> IN_SERVICE: 双方 start
+  ACCEPTED --> CANCELLED: cancel / 15 分钟 START_TIMEOUT
+  ACCEPTED --> DISPUTED: report-start-issue
+  IN_SERVICE --> AWAITING_COMPLETION: submit-completion (截图)
+  IN_SERVICE --> COMPLETED: 买家 complete
+  IN_SERVICE --> CANCELLED: abort (COMPANION_STOPPED)
+  AWAITING_COMPLETION --> COMPLETED: 买家 complete(proofId)
+  AWAITING_COMPLETION --> DISPUTED: dispute (1-3 附件)
+  DISPUTED --> CANCELLED: 后台 FORCE_CANCEL (ADMIN_CANCELLED)
+  DISPUTED --> COMPLETED: 后台 SETTLE_DISPUTE
+```
+
+## 前端
+
+| 文件 | 作用 |
+| --- | --- |
+| `client/views/OrderConfirmView.tsx` | 视图 `ORDER_CONFIRM`：选服务、确认框、`requestId` 防重、错误提示 |
+| `client/views/ImDetailView.tsx` + `client/views/ChatOrderPanel.tsx` | 聊天页内订单卡片与操作 |
+| `client/original/OriginalOrders.tsx` | `MY_ORDERS` / `PURCHASE_HISTORY`（买家）、`PLAYER_ORDERS`（陪玩）、`ORDER_DETAIL`；评价表单 |
+| `client/views/OrderCompletionActions.tsx` | 提交截图、查看截图、确认完成、争议附件、停止服务 |
+| `client/components/CancelOrderDialog.tsx` | 取消确认框 |
+| `client/lib/resolveOrderContext.ts` | 订单上下文解析 |
+| `client/original/PlayerReviewPages.tsx` | 陪玩收入/评价页 |
+| `client/services/businessApi.ts` | `createOrder`、`updateOrder`、`confirmOrderCompletion`、争议/截图上传、`createReview` 等 |
+| `admin/AdminWorkbench.tsx` | 后台「订单管理」：查看凭证、退款关闭/强制取消、判给陪玩 |
+
+## 后端接口
+
+| 方法 | 路径 | 作用 | 鉴权 | 主要错误码 |
+| --- | --- | --- | --- | --- |
+| POST | `/api/orders` | 下单并冻结 | 登录 | 403 `ORDER_ACTION_BLOCKED`、409 `ORDER_REQUEST_MISMATCH`、404 `ORDER_COMPANION_NOT_FOUND`（含跨区）、409 `ORDER_COMPANION_UNAVAILABLE`、409 `ORDER_RELATION_UNAVAILABLE`、409 `ORDER_SELF_BOOKING`、409 `ORDER_COMPANION_NOT_APPROVED`、409 `ORDER_GAME_REQUIRES_REVIEW`、409 `ORDER_SERVICE_UNAVAILABLE`、422 `PRICE_OUT_OF_LEVEL_BAND`、400 `COUPON_*`、409 `WALLET_PURCHASED_DEBT_BLOCKED`、409 `WALLET_INSUFFICIENT_BALANCE` |
+| GET | `/api/orders` | 本人买/卖的订单（先 `expireDue`） | 登录 | — |
+| POST | `/api/orders/:id/accept` | 陪玩接单 | 登录（陪玩） | 403 `ORDER_FORBIDDEN`、409 `ORDER_INVALID_TRANSITION`、403 `ORDER_ACTION_BLOCKED` |
+| POST | `/api/orders/:id/start` | 确认开始 | 登录（双方） | 409 `ORDER_INVALID_TRANSITION` |
+| POST | `/api/orders/:id/report-start-issue` | 开始异常转审核 | 登录（双方） | 400 `VALIDATION_ERROR`、409 `ORDER_INVALID_TRANSITION` |
+| POST | `/api/orders/:id/submit-completion` | 上传完成截图（raw 图片体） | 登录（陪玩） | 400 `ORDER_PROOF_INVALID` |
+| GET | `/api/orders/:id/completion-proof`、`/api/orders/:id/dispute-attachments/:attachmentId` | 读凭证 | 登录（双方） | 404 `ORDER_PROOF_NOT_FOUND` |
+| POST | `/api/orders/:id/complete` | 买家确认完成并结算 | 登录（买家） | 409 `ORDER_PROOF_REVIEW_REQUIRED`、409 `ORDER_SETTLEMENT_CLOSED`、409 `ORDER_COMPANION_UNAVAILABLE` |
+| POST | `/api/orders/:id/cancel` | 取消（CREATED 仅买家） | 登录 | 403 `ORDER_FORBIDDEN` |
+| POST | `/api/orders/:id/reject` | 陪玩拒单 | 登录（陪玩） | 409 `ORDER_INVALID_TRANSITION` |
+| POST | `/api/orders/:id/abort` | 陪玩中止服务 | 登录（陪玩） | 409 `ORDER_INVALID_TRANSITION` |
+| POST | `/api/orders/:id/dispute` | 买家争议（multipart：`reason` + `attachments`） | 登录（买家） | 400/413 `ORDER_DISPUTE_ATTACHMENTS_INVALID`、400 `VALIDATION_ERROR` |
+| POST | `/api/reviews` | 写评价 | 登录（买家） | 403 `REVIEW_BUYER_ONLY`、409 `REVIEW_ORDER_NOT_COMPLETED`、409 `REVIEW_ALREADY_EXISTS`、400 `REVIEW_FEEDBACK_INVALID` |
+| GET | `/api/reviews` | 本人写的 / 收到的评价 | 登录 | — |
+| GET | `/api/dashboard/business` | 订单与评价汇总 | 登录 | — |
+| GET | `/api/admin/orders` | 后台订单列表（按区） | `ORDER_OPERATE` | — |
+| POST | `/api/admin/orders/:id/action` | `FORCE_CANCEL` / `SETTLE_DISPUTE` / `RESOLVE_DISPUTE` | `ORDER_OPERATE` | 409 `ORDER_ALREADY_SETTLED`、409 `ORDER_DISPUTE_NOT_SETTLEABLE`、409 `ORDER_FUNDING_REQUIRES_RESOLUTION` |
+| GET | `/api/admin/orders/:id/completion-proof` 等 | 后台读凭证 | `ORDER_OPERATE` | 404 `ORDER_PROOF_NOT_FOUND` |
+
+路由文件：`backend/routes/business.ts`、`backend/routes/adminReview.ts`。
+
+## 数据结构
+
+- `PersistedState.orders`（`backend/domain/types.ts`，`OrderEntity`）：`status`、`totalPrice`、`moneyPolicy` 快照、`settlementDiamonds`、`fundingStatus`（`HELD`/`SPENT`/`RELEASED`）、`coinSplit`、`acceptBy`、`startBy`、`buyerStartConfirmedAt`/`companionStartConfirmedAt`、`startTimedOutFor`、`startException`、`completionProof`、`disputeReason`、`disputeAttachments`、`serviceDisputedAt`、`cancellationReason`、`settlementDone`、`createRequestId`/`createRequestSignature`。
+- `PersistedState.reviews`：`rating`、`content`、`status`（`PENDING`/`APPROVED`/`REJECTED`）、`moderationReason`、`accountDeletedAt`。
+- `shared/schemas.ts`：`CreateOrderSchema`（`quantity` 1–100、`requestId` 8–80 位）、`ReportStartIssueSchema`（reason ≤500）。
+- `shared/reviews.ts`：`reviewFeedbackLimit = 500`。`shared/disputeAttachments.ts`：最多 3 个，图片 5MB，视频 200MB。
+- 凭证文件存本地目录 `backend/data/order-proofs/`（权限 0600），不在对象存储。
+- Prisma：`Order`、`Review`、`RiskEvent`；枚举 `OrderStatus`、`OrderFundingStatus`、`OrderCancellationReason`、`OrderStartTimedOutFor`、`ReviewStatus`。迁移：`prisma/migrations/20261128101326_initial_v11`、`20261211002000_current_json_compatibility`。
+
+## 关键流程与规则在代码里的位置
+
+| 规则 | 位置 |
+| --- | --- |
+| 冻结 / 退回 / 结算 / 超时 | `backend/domain/orderFunding.ts`：`reserve`、`cancel`、`complete`、`expireDue`、`commit`；`ACCEPT_ORDER_WINDOW_MS`、`START_CONFIRMATION_WINDOW_MS`（各 15 分钟） |
+| 欠款禁下单 | `backend/routes/business.ts` `POST /api/orders` + `orderFunding.reserve` 抛 `WALLET_PURCHASED_DEBT_BLOCKED` |
+| 同区限制 | `backend/domain/regionScope.ts`：`companionRegion`、`viewerRegion` |
+| 价格区间 | `backend/policy/leveling.ts`：`levelFromHourlyRate`、`assertRateInLevelBand` |
+| 结算钻石 | `business.ts`：`settlementDiamonds = floor(totalPrice × orderDiamondsPerCoin)` |
+| 状态与权限校验 | `business.ts`：`actionOrder()` |
+| 争议附件嗅探 | `backend/storage/disputeAttachment.ts`：`disputeAttachmentMime` |
+| 评价敏感词 | `business.ts`：`MODERATION_BLOCKLIST` |
+| 争议开风控事件 | `orderFunding.moveToReview` → `createRiskEvent('ORDER_DISPUTE')` |
+| 陪玩排序 / 等级周结算 | `backend/algo/m6Exposure.ts`、`backend/algo/m5LevelEngine.ts`、`backend/jobs/settlementCron.ts` |
+
+## 配置与环境变量
+
+| 变量 | 用途 |
+| --- | --- |
+| `MONEY_POLICY_JSON` | 改 `orderDiamondsPerCoin` 等，只影响新订单 |
+| `SETTLEMENT_CRON_DISABLED`、`SETTLEMENT_TZ` | 陪玩等级周结算任务开关和时区 |
+| `STORAGE_DATA_DIR` | JSON 数据目录（凭证目录不跟随，见下） |
+
+## 测试
+
+- 单元：`tests/unit/order-funding.spec.ts`、`tests/unit/public-companions.spec.ts`
+- 集成：`tests/integration/core-journey.spec.ts`、`tests/integration/admin-operations.spec.ts`
+- 回归：`tests/regression/companion-pricing-band.spec.ts`
+- E2E：`tests/e2e/order-funding.spec.ts`、`tests/e2e/companion-review.spec.ts`、`tests/e2e/live-companions.spec.ts`
+- 算法金标：`tests/golden/m5`、`tests/golden/m6`
+
+## 相关 PR 与设计文档
+
+- [卡 1：陪玩发现与下单](../../card-1-plan.md)
+- [卡 2：图片与陪玩详情](../../card-2-verification.md)
+- [卡 3：私信](../../card-3-verification.md)
+- [卡 4：陪玩人工审核](../../card-4-verification.md)
+- [卡 5：金额配置](../../card-5-verification.md)
+- [卡 8 验收](../../testing/card8/verification.md)
+- 相关板块：[聊天](../chat/tech.md) · [钱包](../wallet/tech.md) · [资产账本](../asset-ledger/tech.md) · [用户分区](../regions/tech.md) · [后台管理](../admin/tech.md) · [数据存储](../data-storage/tech.md)
+
+## 已知限制 / 待确认
+
+- `AWAITING_COMPLETION` 无超时自动确认——是否要自动确认、多久，待确认。
+- 价格区间按 `LEVEL_TIERS` 的美元区间（5–60）校验，而 `unitPrice` 同时被当作金币价算 `totalPrice`——单位是否一致待确认。
+- `POST /api/reviews` 未校验 `rating` 在 1–5（`Number(rating || 5)`）。
+- `ORDER_HOLD` + `ORDER_PAY` 双记负数导致流水求和双扣；账本卡 1 修。
+- 凭证目录固定为 `backend/data/order-proofs/`，不随 `STORAGE_DATA_DIR` 变化——部署卷是否覆盖待确认。
+- `RESOLVE_DISPUTE` 只处理无冻结的历史争议单。
+- 优惠券逻辑仍在下单接口里，但功能已暂停（主人定）；前端不传 `couponGrantId`。
+- `settlementCron` 调用时传空统计，周结算实际未生效。

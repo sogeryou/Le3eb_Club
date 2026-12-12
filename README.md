@@ -1,5 +1,7 @@
 # le3eb_club
 
+[项目 Wiki](docs/wiki/README.md)
+
 开发流程与合并要求见[参与开发](CONTRIBUTING.md)，后端接手与故障定位见[后端接手指南](docs/backend-maintenance.md)。
 
 ## 愿景与定位
