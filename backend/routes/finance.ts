@@ -1,6 +1,7 @@
 import { frozenCoinsFor } from '../domain/orderFunding.js';
 import { coinSplit, purchasedDebt, walletFrom } from '../domain/coinBuckets.js';
 import type express from 'express';
+import { z } from 'zod';
 import type { RechargeOrder } from '../../shared/types.js';
 import type { AppContext } from '../app/context.js';
 import { getPaymentVerifier, verifyPaymentIdempotent } from '../payments/verifier.js';
@@ -12,6 +13,14 @@ import {
 } from '../domain/moderation.js';
 import { loadEnv } from '../config/env.js';
 import { moneyConfig, moneySnapshot, quoteRecharge } from '../policy/moneyConfig.js';
+import { recordStoreRefund, type ExecutedStoreRefund } from '../domain/storeRefund.js';
+
+const StoreRefundSchema = z.object({
+  transactionId: z.string().trim().min(1).max(128),
+  channel: z.enum(['GOOGLE_PAY', 'APPLE_PAY']),
+  eventId: z.string().trim().min(1).max(128),
+  executed: z.literal(true),
+}).strict();
 
 export function registerFinanceRoutes(app: express.Application, ctx: AppContext) {
   const sandboxEnabled = () => loadEnv().NODE_ENV !== 'production' && loadEnv().PAYMENT_PROVIDER === 'sandbox';
@@ -255,6 +264,7 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
 
     if (!order) return sendError(res, 404, 'RECHARGE_ORDER_NOT_FOUND', 'Order not found');
     if (order.sandboxOnly && !sandboxEnabled()) return sendError(res, 503, 'REAL_RECHARGE_UNAVAILABLE', 'Sandbox orders cannot be credited outside the sandbox');
+    if (getUserById(order.userId)?.deletion) return sendError(res, 409, 'DELETION_FUNDS_FROZEN', 'Account deletion freezes funds');
     if (verificationLocks.has(order.id)) return sendError(res, 409, 'RECHARGE_VERIFICATION_BUSY', 'Verification already in progress');
     if (order.status !== 'PENDING') return sendError(res, 400, 'RECHARGE_ORDER_STATE_INVALID', 'Order not in pending state');
 
@@ -273,12 +283,32 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
     }
   });
 
+  app.post('/api/admin/finance/store-refunds', authMiddleware, requireAdmin('FINANCE_RECON'), (req, res) => {
+    const parsed = StoreRefundSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return sendError(res, 422, 'STORE_REFUND_INVALID', 'Provide transactionId, channel (GOOGLE_PAY|APPLE_PAY), eventId, and executed: true');
+    }
+    try {
+      const result = recordStoreRefund(ctx, persistState, (req as any).authUserId, parsed.data as ExecutedStoreRefund);
+      return res.status(result.alreadyRecorded ? 200 : 201).json({ status: 'REFUNDED', balanceEffect: 'NONE', ...result });
+    } catch (error) {
+      const code = error instanceof Error && error.message.startsWith('STORE_REFUND_') ? error.message : 'STORE_REFUND_SAVE_FAILED';
+      const status = code === 'STORE_REFUND_ORDER_NOT_FOUND' ? 404
+        : code === 'STORE_REFUND_EXECUTION_REQUIRED' ? 422
+        : code === 'STORE_REFUND_SAVE_FAILED' ? 503 : 409;
+      return sendError(res, status, code, code);
+    }
+  });
+
   app.post('/api/recharge/chargeback', authMiddleware, requireAdmin('RECHARGE_MANUAL'), (req, res) => {
     const { transactionId } = req.body;
     const order = rechargeOrders.find(o => o.transactionId === transactionId);
 
     if (!order || order.status !== 'SUCCESS') {
       return sendError(res, 404, 'RECHARGE_SUCCESS_ORDER_NOT_FOUND', 'Successful order with this transaction ID not found');
+    }
+    if (getUserById(order.userId)?.deletion) {
+      return sendError(res, 409, 'DELETION_FUNDS_FROZEN', 'Account deletion freezes funds');
     }
 
     const now = Date.now();

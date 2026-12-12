@@ -12,6 +12,8 @@ import { AvatarCropDialog } from './AvatarCropDialog';
 import { GoogleEntry } from './GoogleEntry';
 import { welcomeCopy } from './welcomeCopy';
 import './welcomeAuth.css';
+import { AccountDeletion, DeletionCancellation } from '../AccountDeletion';
+import type { DeletionLogin, DeletionRequestLogin } from '../../services/businessApi';
 
 
 const photoTypes = new Map([['png', 'image/png'], ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'], ['webp', 'image/webp']]);
@@ -37,6 +39,8 @@ export function WelcomeAuth() {
   const language = locale === 'ar' ? 'ar' : locale === 'tr' ? 'tr' : 'en';
   const copy = welcomeCopy[language];
   const [screen, setScreen] = useState<Screen>('welcome');
+  const [deletion, setDeletion] = useState<DeletionLogin | null>(null);
+  const [deletionRequest, setDeletionRequest] = useState<DeletionRequestLogin | null>(null);
   const [register, setRegister] = useState(false);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -98,6 +102,8 @@ export function WelcomeAuth() {
     move('code');
   };
   const continueWith = async (result: WelcomeResult) => {
+    if (result.kind === 'deletion') { setDeletion(result); return; }
+    if (result.kind === 'deletion-request') { setDeletionRequest(result); return; }
     if (result.kind === 'session') { enterFromWelcome(result.session); return; }
     setEmail(result.email);
     setPending(result);
@@ -160,6 +166,11 @@ export function WelcomeAuth() {
     year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC',
   }).format(new Date(birthDate + 'T00:00:00Z'));
 
+  if (deletion) return <DeletionCancellation proof={deletion} onExit={() => { setDeletion(null); setCode(''); setScreen('welcome'); }} />;
+  if (deletionRequest) return <main className="min-h-screen bg-[#0f071a] text-white">
+    <AccountDeletion token={deletionRequest.deletionToken} restrictedStatus={deletionRequest.accountStatus}
+      onBack={() => { setDeletionRequest(null); setCode(''); setScreen('welcome'); }} />
+  </main>;
   return <main className="welcome-auth" dir={language === 'ar' ? 'rtl' : 'ltr'} lang={language}>
     <div className="wa-panel">
     <label className="mb-4 flex items-center justify-end gap-2 text-sm text-gray-300">

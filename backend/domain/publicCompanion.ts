@@ -7,7 +7,7 @@ export function publicCompanion(
   orders: OrderEntity[],
   reviews: ReviewEntity[],
 ) {
-  if (companion.status !== 'APPROVED' || !user || user.id !== companion.userId) return null;
+  if (companion.status !== 'APPROVED' || !user || user.deletion || user.id !== companion.userId) return null;
   const game = resolveStoredGame(companion.gameName);
   if (!game) return null;
   const visibleReviews = reviews.filter(r => r.companionId === companion.id && r.status === 'APPROVED');

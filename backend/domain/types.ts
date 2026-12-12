@@ -11,7 +11,7 @@ import type { DisputeAttachmentMime } from '../../shared/disputeAttachments.js';
 import type { Playlink, RechargeOrder, Wallet, WalletTransaction } from '../../shared/types.js';
 import type { DirectMessage } from '../../shared/directMessages.js';
 import type { MoneyPolicySnapshot } from '../../shared/money.js';
-import type { CouponGrant, CouponTemplate, DeviceBan, ExposureLog, SupportTicket } from '../routes/ops.js';
+import type { CouponGrant, CouponTemplate, DeviceBan, ExposureLog, StoredSystemNotification, SupportTicket } from '../routes/ops.js';
 
 export type UserRole = 'USER' | 'PLAYER' | 'ADMIN';
 export type AccountStatus = 'ACTIVE' | 'FROZEN' | 'RISK_HOLD';
@@ -142,6 +142,7 @@ export type PersistedState = {
   communityPosts: StoredCommunityPost[];
   relationships: RelationshipEdge[];
   socialNotifications: StoredSocialNotification[];
+  systemNotifications?: StoredSystemNotification[];
   conversations: {
     id: string;
     participants: [string, string];
@@ -159,6 +160,23 @@ export type PersistedState = {
   users: Array<{
     id: string;
     username: string;
+    authVersion?: number;
+    deletionReview?: {
+      phase: 'REQUEST' | 'EXECUTION'; reason: string; expectedRevision: string; observedRevision: string;
+      createdAt: number; riskEventId: string; requestId?: string;
+    };
+    deletion?: {
+      requestId: string;
+      requestedAt: number;
+      executeAfter: number;
+      confirmedDiamonds: number;
+      assetSnapshot: { purchasedCoins: number; giftedCoins: number; diamonds: number; revision: string };
+      communityMediaIds?: string[];
+      anonymizedAt?: number;
+      retentionReviewRequired?: boolean;
+      avatarCleanupPending?: boolean;
+      forfeited?: { purchasedCoins: number; giftedCoins: number; diamonds: number };
+    };
     avatarUrl?: string;
     email: string;
     passwordHash: string;
@@ -189,7 +207,7 @@ export type PersistedState = {
     deviceModel?: string;
     banModules?: Partial<Record<BanModuleKey, boolean>>;
   }>;
-  sessions: Record<string, { token: string; userId: string; expiresAt: number }>;
+  sessions: Record<string, { token: string; userId: string; expiresAt: number; authVersion?: number }>;
   companions: Array<{
     id: string;
     userId: string;
@@ -243,6 +261,7 @@ export type PersistedState = {
     updatedAt?: number;
   }>;
   reviews: Array<{
+    accountDeletedAt?: number;
     id: string;
     orderId: string;
     userId: string;
@@ -256,7 +275,7 @@ export type PersistedState = {
   }>;
   riskEvents: Array<{
     id: string;
-    type: 'HIGH_FREQUENCY_RECHARGE' | 'ORDER_DISPUTE' | 'NEGATIVE_BALANCE';
+    type: 'HIGH_FREQUENCY_RECHARGE' | 'ORDER_DISPUTE' | 'NEGATIVE_BALANCE' | 'ACCOUNT_DELETION_CONFLICT';
     relatedEntityId: string;
     severity: 'LOW' | 'MEDIUM' | 'HIGH';
     status: 'OPEN' | 'RESOLVED';
@@ -280,6 +299,7 @@ export type PersistedState = {
       | 'withdrawal'
       | 'report'
       | 'banner'
+      | 'ticket'
       | 'community_post'
       | 'community_comment'
       | 'appeal';

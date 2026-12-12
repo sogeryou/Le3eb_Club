@@ -48,7 +48,7 @@ const moderationAppeal = z.object({
   takedownAt: z.number().finite(),
 }).strict();
 const schema = snapshotSchema.extend({
-  schemaVersion: z.union([z.literal(11), z.literal(12), z.literal(13)]),
+  schemaVersion: z.union([z.literal(11), z.literal(12), z.literal(13), z.literal(14)]),
   communityPosts: z.array(snapshotSchema.shape.communityPosts.removeDefault().element.extend({
     accountDeletedAt: z.number().finite().optional(),
     moderation: contentModeration.optional(),
@@ -57,14 +57,6 @@ const schema = snapshotSchema.extend({
       moderation: contentModeration.optional(),
     })),
   })).optional(),
-  auditLogs: z.array(snapshotSchema.shape.auditLogs.element.extend({
-    targetType: z.union([
-      snapshotSchema.shape.auditLogs.element.shape.targetType,
-      z.literal('community_post'),
-      z.literal('community_comment'),
-      z.literal('appeal'),
-    ]),
-  })),
   moderationReports: z.array(snapshotSchema.shape.moderationReports.element.extend({
     targetPostId: z.string().optional(),
     actionTaken: z.enum(['NONE', 'TAKEDOWN', 'RESTORE']).optional(),
@@ -93,6 +85,33 @@ const schema = snapshotSchema.extend({
     status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED']), createdAt: z.number().finite(), expiresAt: z.number().finite(),
     reviewedAt: z.number().finite().optional(), reviewedBy: z.string().optional(), reviewReason: z.string().optional(),
     expectedRevision: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  }).strict()).optional(),
+  auditLogs: z.array(snapshotSchema.shape.auditLogs.element.extend({
+    targetType: z.union([
+      snapshotSchema.shape.auditLogs.element.shape.targetType,
+      z.literal('ticket'),
+      z.literal('community_post'),
+      z.literal('community_comment'),
+      z.literal('appeal'),
+    ]),
+  })),
+  tickets: z.array(snapshotSchema.shape.tickets.element.extend({
+    updatedAt: z.number().finite().optional(),
+    attachments: z.array(z.object({
+      id: z.string(), key: z.string(), mime: z.enum(['image/jpeg', 'image/png', 'image/webp']), name: z.string().optional(),
+    }).strict()).optional(),
+    responses: z.array(z.object({
+      id: z.string().optional(), authorId: z.string(), authorRole: z.enum(['USER', 'ADMIN']).optional(),
+      body: z.string(), createdAt: z.number().finite(),
+      attachments: z.array(z.object({
+        id: z.string(), key: z.string(), mime: z.enum(['image/jpeg', 'image/png', 'image/webp']), name: z.string().optional(),
+      }).strict()).optional(),
+    }).strict()),
+  })),
+  systemNotifications: z.array(z.object({
+    id: z.string(), recipientId: z.string(), kind: z.enum(['TICKET_REPLY', 'TICKET_RESOLVED']),
+    ticketId: z.string(), ticketSubject: z.string(), preview: z.string().optional(),
+    timestamp: z.number().finite(), readAt: z.number().finite().optional(),
   }).strict()).optional(),
 });
 

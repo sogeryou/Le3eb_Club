@@ -25,7 +25,7 @@ const statusFor: Record<string, number> = {
   REGION_USER_NOT_FOUND: 404, REGION_REQUEST_NOT_FOUND: 404, REGION_TARGET_INVALID: 422, REGION_CONSENT_REQUIRED: 422,
   REGION_REASON_REQUIRED: 422, REGION_ASSETS_CHANGED: 409, REGION_REQUEST_PENDING: 409, REGION_REQUEST_CLOSED: 409,
   REGION_REQUEST_EXPIRED: 409, REGION_REQUEST_STALE: 409, REGION_ASSETS_PENDING: 409, REGION_DIAMONDS_REQUIRE_WAIVER: 409,
-  REGION_BALANCE_INVALID: 409, REGION_REVIEW_FORBIDDEN: 403, REGION_STORAGE_UNAVAILABLE: 503,
+  REGION_BALANCE_INVALID: 409, REGION_DELETION_PENDING: 409, REGION_REVIEW_FORBIDDEN: 403, REGION_STORAGE_UNAVAILABLE: 503,
 };
 
 /**
@@ -103,7 +103,7 @@ export function registerRegionRoutes(app: express.Application, ctx: AppContext) 
   /** Accounts the server could not place, plus placed accounts whose signals kept pointing elsewhere. */
   app.get('/api/admin/regions/review-queue', ...review, (req, res) => {
     const region = byRegion(req);
-    const rows = ctx.users.filter(u => u.role !== 'ADMIN' && (!u.region || u.regionReviewRequired) && (req.query.region === 'unplaced' ? !u.region : !region || u.region === region ||
+    const rows = ctx.users.filter(u => u.role !== 'ADMIN' && !u.deletion && (!u.region || u.regionReviewRequired) && (req.query.region === 'unplaced' ? !u.region : !region || u.region === region ||
       u.regionDecision?.region === region || u.regionStreak?.candidate === region))
       .sort((a, b) => (b.regionDecision?.decidedAt ?? b.createdAt) - (a.regionDecision?.decidedAt ?? a.createdAt))
       .map(u => ({ id: u.id, username: u.username, email: u.email, region: u.region ?? null, nationality: u.nationality ?? null,
@@ -117,6 +117,7 @@ export function registerRegionRoutes(app: express.Application, ctx: AppContext) 
     if (!body.success) return sendError(res, 422, 'REGION_REASON_REQUIRED', 'Choose a region and give a reason');
     const user = getUserById(req.params.id);
     if (!user || user.role === 'ADMIN') return sendError(res, 404, 'REGION_USER_NOT_FOUND', 'User not found');
+    if (user.deletion || user.deletionReview) return sendError(res, 409, 'REGION_DELETION_PENDING', 'Account deletion is pending or completed');
     if (user.region) return sendError(res, 409, 'REGION_ALREADY_PLACED', 'Placed accounts change region only through a change request');
     const before = { ...user };
     const companions = ctx.companions.flatMap((row, i) => row.userId === user.id && !row.region ? [{ row, i }] : []);
@@ -142,6 +143,7 @@ export function registerRegionRoutes(app: express.Application, ctx: AppContext) 
     if (!body.success) return sendError(res, 422, 'REGION_REASON_REQUIRED', 'Give a reason');
     const user = getUserById(req.params.id);
     if (!user?.region) return sendError(res, 404, 'REGION_USER_NOT_FOUND', 'User not found');
+    if (user.deletion) return sendError(res, 409, 'REGION_DELETION_PENDING', 'Account deletion is pending or completed');
     const before = { flag: user.regionReviewRequired, streak: user.regionStreak };
     user.regionReviewRequired = false;
     user.regionStreak = undefined;

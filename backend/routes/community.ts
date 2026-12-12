@@ -81,7 +81,7 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
     post.comments.find(row => row.id === id && isContentVisibleToViewer(row, viewer) && visibleOwner(viewer, row.userId, row.accountDeletedAt));
   const author = (id: string, accountDeletedAt?: number) => {
     const user = getUserById(id);
-    if (accountDeletedAt) return { userId: id, userName: '', userAvatar: '' };
+    if (accountDeletedAt || user?.deletion?.anonymizedAt) return { userId: id, userName: '', userAvatar: '' };
     return { userId: id, userName: user?.username ?? 'Deleted user', userAvatar: user?.avatarUrl ?? '' };
   };
   const describeComment = (row: StoredCommunityComment, viewer: string, visibleIds: Set<string>): PostComment => {
@@ -203,6 +203,7 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
           'COMMUNITY_IMAGE_INVALID', 'Use up to 9 JPEG, PNG or WebP images, 5 MB each and 30 MB total');
       }
       if (res.destroyed) return;
+      if (getUserById(userId(req))?.deletion) return sendError(res, 403, 'COMMUNITY_RESTRICTED', 'Account unavailable');
       const data = parseMetadata(fields.metadata?.[0]);
       const images = files.images ?? [];
       if (!data?.success || (!data.data.content && !images.length) ||
@@ -346,7 +347,9 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
   async function report(req: express.Request, res: express.Response) {
     const reporterUserId = userId(req);
     const post = visiblePost(req.params.id, reporterUserId);
-    if (!post || post.accountDeletedAt || isContentTakenDown(post)) return sendError(res, 404, 'COMMUNITY_NOT_FOUND', 'Post not found');
+    if (!post || isContentTakenDown(post) || (!req.params.commentId && post.accountDeletedAt)) {
+      return sendError(res, 404, 'COMMUNITY_NOT_FOUND', 'Post not found');
+    }
     const comment = req.params.commentId ? visibleComment(post, req.params.commentId, reporterUserId) : undefined;
     if (req.params.commentId && (!comment || comment.accountDeletedAt || isContentTakenDown(comment))) {
       return sendError(res, 404, 'COMMUNITY_COMMENT_NOT_FOUND', 'Comment not found');

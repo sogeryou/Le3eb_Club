@@ -61,11 +61,14 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     res.set('Cache-Control', 'private, no-store');
     return req.headers.authorization?.startsWith('Bearer ') ? authMiddleware(req, res, next) : next();
   };
-  // Region isolation happens before ranking, search and pagination: other regions' companions never enter the pool.
+  // Region isolation happens before ranking, search and pagination: other regions' companions and deleted accounts never enter the pool.
   const visibleCompanions = (req: express.Request) => {
     const region = viewerRegion(authUserOf(req), req);
-    return companions.filter(row => !!region && !ctx.social.blocked(viewer(req), row.userId) &&
-      companionRegion(row, getUserById(row.userId)) === region);
+    return companions.filter(row => {
+      const owner = getUserById(row.userId);
+      return !!region && !owner?.deletion && !ctx.social.blocked(viewer(req), row.userId) &&
+        companionRegion(row, owner) === region;
+    });
   };
 
   app.post('/api/companions/apply', authMiddleware, zValidate(CompanionApplySchema), (req, res) => {
@@ -234,9 +237,11 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       ...card,
       services: bookableServices(companion, card.gameName),
       reviews: reviews.filter(r => r.companionId === companion.id && r.status === 'APPROVED').map(r => ({
-        id: r.id, rating: r.rating, content: r.content, createdAt: r.createdAt,
-        displayName: getUserById(r.userId)?.username ?? null,
-        avatarUrl: getUserById(r.userId)?.avatarUrl ?? null,
+        id: r.id, rating: r.rating, content: r.accountDeletedAt ? '' : r.content,
+        ...(r.accountDeletedAt ? { accountDeleted: true } : {}),
+        createdAt: r.createdAt,
+        displayName: getUserById(r.userId)?.deletion ? null : getUserById(r.userId)?.username ?? null,
+        avatarUrl: getUserById(r.userId)?.deletion ? null : getUserById(r.userId)?.avatarUrl ?? null,
       })),
     });
   });
@@ -298,6 +303,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     }
     const companion = companions.find(c => c.id === body.companionId);
     if (!companion) return sendError(res, 404, 'ORDER_COMPANION_NOT_FOUND', 'Companion not found');
+    if (getUserById(companion.userId)?.deletion) return sendError(res, 409, 'ORDER_COMPANION_UNAVAILABLE', 'Companion unavailable');
     if (ctx.social.blocked(userId, companion.userId)) {
       return sendError(res, 409, 'ORDER_RELATION_UNAVAILABLE', 'This service is unavailable to book');
     }
@@ -387,7 +393,8 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       if (!buyer && companion?.userId !== userId) return [];
       const counterpart = getUserById(buyer ? companion?.userId ?? '' : order.userId);
       return [{ ...order, gameName: order.gameName || resolveStoredGame(order.serviceName)?.name || companion?.gameName, serviceUnit: order.serviceUnit || 'hour',
-        peer: { id: buyer ? order.companionId : order.userId, username: counterpart?.username ?? null, avatarUrl: counterpart?.avatarUrl ?? null },
+        peer: { id: buyer ? order.companionId : order.userId, username: counterpart?.deletion ? null : counterpart?.username ?? null,
+          avatarUrl: counterpart?.deletion ? null : counterpart?.avatarUrl ?? null },
         ...(order.status === 'ACCEPTED' ? { startBy: startConfirmationDeadline(order), serverTime }
           : order.status === 'IN_SERVICE' ? { serverTime } : {}),
       }];
@@ -648,7 +655,12 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
   app.get('/api/reviews', authMiddleware, (req, res) => {
     const userId = (req as any).authUserId as string;
     const companion = companions.find(c => c.userId === userId);
-    const list = reviews.filter(r => r.userId === userId || (companion && r.companionId === companion.id));
+    const list = reviews.filter(r => r.userId === userId || (companion && r.companionId === companion.id))
+      .map(r => ({
+        ...r,
+        content: r.accountDeletedAt ? '' : r.content,
+        ...(r.accountDeletedAt ? { accountDeleted: true } : {}),
+      }));
     res.json(list);
   });
 

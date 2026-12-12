@@ -1,7 +1,7 @@
 import type { SocialState } from '../domain/social.js';
 import type express from 'express';
 import type { RechargePackage, Wallet, WalletTransaction } from '../../shared/types.js';
-import type { CouponGrant, CouponTemplate, DeviceBan, ExposureLog, SupportTicket } from '../routes/ops.js';
+import type { CouponGrant, CouponTemplate, DeviceBan, ExposureLog, StoredSystemNotification, SupportTicket } from '../routes/ops.js';
 import type {
   AdminPermission,
   BanModuleKey,
@@ -45,6 +45,7 @@ export type AppContext = {
   deviceBans: DeviceBan[];
   exposureLogs: ExposureLog[];
   tickets: SupportTicket[];
+  systemNotifications: StoredSystemNotification[];
   exposureImpressions24h: Map<string, number>;
   exposureClicks24h: Map<string, number>;
   persistState: () => void;

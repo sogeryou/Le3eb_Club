@@ -228,6 +228,7 @@ export function useAppState() {
     setTransactions([]);
     setSelectedOrder(null);
     setChatTarget(null);
+    setFeedbackRouteTarget(null);
     setCurrentMessages([]);
     setChatSessions([]);
     setImOrders([]);
@@ -586,7 +587,7 @@ export function useAppState() {
     }
   };
   const screenState = useScreenState();
-  const { activeServiceId, epalToUnfollow, favorites, imOrders, loadingMore, playingEPalId, setActiveServiceId, setChatSessions, setChatTarget, setCurrentMessages, setEpalToUnfollow, setFavorites, setImOrders, setImSearchQuery, setImTab, setIsImSearchExpanded, setMessageInput, setOrderQuantity, setPlayingEPalId, setProfileTab, setReviewSortOrder, setSelectedCoupon, setSelectedOrder, setSelectedRatingFilter, setSelectedReviewTag, setSelectedVariant, setShowImServiceCards, setShowOngoingOrderWarning, setShowOrderDetailModal, setShowPlaylinkModal, setShowReviewFilterModal, setShowReviewModal, setShowUnfollowModal, setViewHistory, viewHistory } = screenState;
+  const { activeServiceId, epalToUnfollow, favorites, imOrders, loadingMore, playingEPalId, setActiveServiceId, setChatSessions, setChatTarget, setCurrentMessages, setEpalToUnfollow, setFavorites, setFeedbackRouteTarget, setImOrders, setImSearchQuery, setImTab, setIsImSearchExpanded, setMessageInput, setOrderQuantity, setPlayingEPalId, setProfileTab, setReviewSortOrder, setSelectedCoupon, setSelectedOrder, setSelectedRatingFilter, setSelectedReviewTag, setSelectedVariant, setShowImServiceCards, setShowOngoingOrderWarning, setShowOrderDetailModal, setShowPlaylinkModal, setShowReviewFilterModal, setShowReviewModal, setShowUnfollowModal, setViewHistory, viewHistory } = screenState;
   const discoveryState = useCompanionDiscovery({ authToken, authTokenRef, setActiveServiceId, setGames, setSelectedEPal });
   const { EPALS, detailRequest, reloadDetail, reloadDiscovery, setDetailStatus } = discoveryState;
 
@@ -750,6 +751,9 @@ export function useAppState() {
       setFocusCommentInput(data.focusInput || false);
     }
     if (view === 'GAME_DETAIL') setSelectedGame(data);
+    if (view === 'FEEDBACK') {
+      setFeedbackRouteTarget(data && typeof data === 'object' ? { tab: data.tab, ticketId: data.ticketId } : null);
+    }
     if (view === 'PROFILE') {
       if (!data || (!options?.companionDetailLoaded && !EPALS.some(item => item.id === data.id))) return;
       setSelectedEPal(data);

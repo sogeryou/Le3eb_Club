@@ -27,11 +27,11 @@ import { CommunityPostMeta } from '../CommunityPostMeta';
 
 import { PostImageGrid } from '../PostImageGrid';
 import { ModerationBanner } from '../ModerationNotice';
-import { useModerationCopy } from '../moderationCopy';
 
 
 
 import { usePresentation } from '../presentationModel';
+import { accountDeletionCopy } from '../../components/accountDeletionCopy';
 
 export function CommunityPage() {
   const localizeStatic = useSourceCopy();
@@ -48,6 +48,7 @@ export function CommunityPage() {
     submitModerationAppeal,
     navigateTo,
     selectedLanguage,
+    locale,
     relationProfile,
     openCommunityProfile,
     changeRelationship,
@@ -59,7 +60,7 @@ export function CommunityPage() {
     restoreCommunityFeedScroll,
     community,
   } = usePresentation();
-  const modCopy = useModerationCopy();
+  const deletionCopy = accountDeletionCopy(locale);
   return (
             <section key="community" className="mx-auto max-w-2xl">
               <header className="sticky top-0 z-50 bg-[#0f071a]/95 backdrop-blur-md">
@@ -116,7 +117,7 @@ export function CommunityPage() {
                       <div className="flex items-center gap-3">
                         <div className="relative grid size-11 shrink-0 place-items-center">
                           <ResilientImage src={post.userAvatar} kind="avatar" alt="" className="size-10 rounded-full object-cover" />
-                          {authUser && authUser.id !== post.userId && !followedEPals.has(relationProfile(post.userId)) && (
+                          {authUser && !post.accountDeleted && authUser.id !== post.userId && !followedEPals.has(relationProfile(post.userId)) && (
                             <button type="button"
                               aria-label={(localizeStatic("Follow ", "متابعة ")) + post.userName}
                               disabled={pendingRelations.size > 0}
@@ -129,15 +130,22 @@ export function CommunityPage() {
                           )}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <button type="button" aria-label={post.accountDeleted ? community.viewPost(modCopy.accountDeletedAuthor) : authUser?.id !== post.userId ? 'Profile: ' + post.userName : community.viewPost(post.userName)}
+                          <button type="button" aria-label={post.accountDeleted ? community.viewPost(deletionCopy.deletedAccount) : authUser?.id !== post.userId ? 'Profile: ' + post.userName : community.viewPost(post.userName)}
                             onClick={() => !post.accountDeleted && authUser?.id !== post.userId ? openCommunityProfile(post.userId) : navigateTo('POST_DETAIL', { post })} className="flex min-h-11 max-w-full flex-col items-start justify-center rounded-lg text-start hover:text-purple-200">
-                            <bdi className="max-w-full truncate font-bold">{post.accountDeleted ? modCopy.accountDeletedAuthor : post.userName}</bdi>
+                            <bdi className="max-w-full truncate font-bold">{post.accountDeleted ? deletionCopy.deletedAccount : post.userName}</bdi>
                             <CommunityPostMeta timestamp={post.timestamp} editedAt={post.editedAt} gameName={post.gameName} />
                           </button>
                         </div>
                       </div>
                       {post.accountDeleted ? (
-                        <p dir="auto" className="text-sm italic text-gray-400">{modCopy.accountDeletedPost}</p>
+                        <>
+                          <p dir="auto" className="text-sm italic text-gray-400">{deletionCopy.deletedPost}</p>
+                          <div className="flex items-center gap-4 text-sm text-gray-300">
+                            <button type="button" onClick={() => navigateTo('POST_DETAIL', { post })} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1.5 hover:text-purple-200">
+                              <MessageSquare aria-hidden="true" className="size-4" />{community.comments} {post.comments}
+                            </button>
+                          </div>
+                        </>
                       ) : post.moderation?.status === 'TAKEN_DOWN' ? (
                         <ModerationBanner
                           targetType="COMMUNITY_POST"

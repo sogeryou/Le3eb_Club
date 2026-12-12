@@ -27,11 +27,11 @@ import { CommunityPostMeta } from '../CommunityPostMeta';
 
 import { PostImageGrid } from '../PostImageGrid';
 import { ModerationBanner } from '../ModerationNotice';
-import { useModerationCopy } from '../moderationCopy';
 
 
 
 import { usePresentation } from '../presentationModel';
+import { accountDeletionCopy } from '../../components/accountDeletionCopy';
 
 export function PostDetailPage() {
   const {
@@ -47,10 +47,11 @@ export function PostDetailPage() {
     handleBack,
     EPALS,
     selectedLanguage,
+    locale,
     communityCommentFocus,
     community,
   } = usePresentation();
-  const modCopy = useModerationCopy();
+  const deletionCopy = accountDeletionCopy(locale);
   if (!(selectedPost)) return null;
   const isPostTakenDown = !selectedPost.accountDeleted && selectedPost.moderation?.status === 'TAKEN_DOWN';
   return (
@@ -66,12 +67,12 @@ export function PostDetailPage() {
                 <div className="flex flex-wrap items-center gap-3">
                   <ResilientImage src={selectedPost.userAvatar} kind="avatar" alt="" className="size-11 shrink-0 rounded-full object-cover" />
                   <div className="min-w-0 flex-1">
-                    <div className="break-words font-bold"><bdi>{selectedPost.accountDeleted ? modCopy.accountDeletedAuthor : selectedPost.userName}</bdi></div>
+                    <div className="break-words font-bold"><bdi>{selectedPost.accountDeleted ? deletionCopy.deletedAccount : selectedPost.userName}</bdi></div>
                     <CommunityPostMeta timestamp={selectedPost.timestamp} editedAt={selectedPost.editedAt} gameName={selectedPost.gameName} />
                   </div>
                 </div>
                 {selectedPost.accountDeleted ? (
-                  <p dir="auto" className="text-sm italic text-gray-400">{modCopy.accountDeletedPost}</p>
+                  <p dir="auto" className="text-sm italic text-gray-400">{deletionCopy.deletedPost}</p>
                 ) : isPostTakenDown && selectedPost.moderation ? (
                   <ModerationBanner
                     targetType="COMMUNITY_POST"

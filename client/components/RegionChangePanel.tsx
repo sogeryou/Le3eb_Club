@@ -41,20 +41,20 @@ export const regionCopy = {
     status: 'الحالة', reviewNote: 'سبب القرار', requestNote: 'سبب المستخدم', history: 'سجل الطلبات' },
   tr: { title: 'Topluluk bölgesi', current: 'Mevcut bölge', target: 'Hedef bölge', reason: 'Gerekçe', submit: 'Bölge değişikliği iste',
     names: { ar: 'Arapça bölgesi', tr: 'Türkçe bölgesi', en: 'Uluslararası bölge' },
-    walletPurchased: 'Satın alınan altın', walletGifted: 'Hediye altın', giftedFirst: 'Önce hediye altınlar harcanır.',
-    purchasedDebt: 'Satın alınan altın borcu',
+    walletPurchased: 'Satın alınan jeton', walletGifted: 'Hediye jeton', giftedFirst: 'Önce hediye jetonlar harcanır.',
+    purchasedDebt: 'Satın alınan jeton borcu',
     spendingPaused: 'Harcama durduruldu',
-    debtBlocked: 'Borç kapatılana kadar tüm harcamalar engellidir (hediye altınlar dahil).',
+    debtBlocked: 'Borç kapatılana kadar tüm harcamalar engellidir (hediye jetonlar dahil).',
     defaultFallback: 'Varsayılan bölge atandı · inceleme bekleniyor',
-    operationsNotice: 'Onaydan sonra satın alınan altınlar korunur ve hediye altınlar silinir. Çekilmemiş elmaslar onayda yalnızca kullanıcının açık feragatiyle sıfırlanır; mevcut ön koşullar geçerlidir. Tamamlanmamış sipariş varsa istek onaylanamaz.',
+    operationsNotice: 'Onaydan sonra satın alınan jetonlar korunur ve hediye jetonlar silinir. Çekilmemiş elmaslar onayda yalnızca kullanıcının açık feragatiyle sıfırlanır; mevcut ön koşullar geçerlidir. Tamamlanmamış sipariş varsa istek onaylanamaz.',
     reviewDiamonds: 'Çekilmemiş elmas · onayda açık feragatle sıfırlanır',
-    purchased: 'Satın alınan altın · korunur', gifted: 'Hediye altın · silinir', diamonds: 'Elmas', orders: 'Tamamlanmamış siparişler',
-    notice: 'Satın alınan altınlar korunur. Hediye altınlar kalıcı olarak silinir. Önce tüm siparişleri tamamlayın veya iptal edip iade edin. Elmasları kapatın, çekin veya açıkça vazgeçin. Geçmişiniz korunur.',
-    consent: 'Onaylandığında hediye altınların kalıcı olarak silineceğini anlıyorum.', waive: 'Bu istek onaylandığında yukarıda gösterilen tüm elmaslarımdan açıkça vazgeçiyorum.',
+    purchased: 'Satın alınan jeton · korunur', gifted: 'Hediye jeton · silinir', diamonds: 'Elmas', orders: 'Tamamlanmamış siparişler',
+    notice: 'Satın alınan jetonlar korunur. Hediye jetonlar kalıcı olarak silinir. Önce tüm siparişleri tamamlayın veya iptal edip iade edin. Elmasları kapatın, çekin veya açıkça vazgeçin. Geçmişiniz korunur.',
+    consent: 'Onaylandığında hediye jetonların kalıcı olarak silineceğini anlıyorum.', waive: 'Bu istek onaylandığında yukarıda gösterilen tüm elmaslarımdan açıkça vazgeçiyorum.',
     approved: 'Onaylandı', rejected: 'Reddedildi', expired: 'Süresi doldu', pending: 'Operasyon incelemesi bekleniyor', refresh: 'Bakiyeleri yenile', failed: 'İşlem tamamlanamadı. Bakiyeleri yenileyin; siparişleri, çekimleri, onayı ve yetkileri kontrol edin.',
     admin: 'Bölge incelemesi', approve: 'Onayla', reject: 'Reddet', unplaced: 'Bölge ataması bekleniyor', place: 'Bölgeyi doğrula', dismiss: 'Mevcut bölgeyi koru', all: 'Tüm bölgeler', none: 'Bekleyen inceleme yok', snapshot: 'Kullanıcının onayladığı bakiyeler', live: 'Şu anki gerçek bakiyeler',
     pages: 'İnceleme sayfaları', previous: 'Önceki', next: 'Sonraki',
-    clearGifts: 'Bölge değişikliği · hediye altınlar silindi', clearDiamonds: 'Bölge değişikliği · vazgeçilen elmaslar silindi',
+    clearGifts: 'Bölge değişikliği · hediye jetonlar silindi', clearDiamonds: 'Bölge değişikliği · vazgeçilen elmaslar silindi',
     status: 'Durum', reviewNote: 'Karar gerekçesi', requestNote: 'Kullanıcı gerekçesi', history: 'İstek geçmişi' },
 } as const;
 export function useRegionCopy() { const { locale } = useI18n(); return regionCopy[locale === 'ar' || locale === 'tr' ? locale : 'en']; }
@@ -74,8 +74,8 @@ export function formatPurchasedDebtNotice(locale: string, debt?: number): string
   }
   if (locale === 'tr') {
     return amount !== undefined
-      ? `İade nedeniyle satın alınan altın bakiyenizde ${amount} açık var. Açık kapatılana kadar tüm harcamalar (hediye altınlar dahil) durduruldu.`
-      : 'İade nedeniyle satın alınan altın bakiyeniz eksiye düştü. Açık kapatılana kadar tüm harcamalar (hediye altınlar dahil) durduruldu.';
+      ? `İade nedeniyle satın alınan jeton bakiyenizde ${amount} açık var. Açık kapatılana kadar tüm harcamalar (hediye jetonlar dahil) durduruldu.`
+      : 'İade nedeniyle satın alınan jeton bakiyeniz eksiye düştü. Açık kapatılana kadar tüm harcamalar (hediye jetonlar dahil) durduruldu.';
   }
   return amount !== undefined
     ? `Due to a refund, your purchased coins are short by ${amount}. All spending (including gifted coins) is paused until repaid.`

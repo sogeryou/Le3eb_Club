@@ -20,7 +20,9 @@ const Query = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
 }).refine(q => q.before === undefined || q.after === undefined);
 const actor = (req: Request) => (req as Request & { authUserId: string }).authUserId;
-const publicMessage = ({ sequence, senderId, content, createdAt }: DirectMessage): DirectMessage => ({ sequence, senderId, content, createdAt });
+const publicMessage = ({ sequence, senderId, content, createdAt, deletedAt }: DirectMessage): DirectMessage => ({
+  sequence, senderId, content: deletedAt ? '' : content, createdAt, ...(deletedAt ? { deletedAt } : {}),
+});
 
 export function ensureDirectConversation(conversations: PersistedState['conversations'], userId: string, peerId: string, now = Date.now()) {
   const existing = conversations.find(c => c.participants.includes(userId) && c.participants.includes(peerId));
@@ -52,9 +54,11 @@ export function registerConversationRoutes(app: Application, ctx: AppContext, ex
       .sort((a, b) => (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt))[0] : undefined;
     return {
       id: c.id,
-      readOnly: ctx.social.blocked(userId, peerId) || crossRegionReadOnly(userId, peerId),
+      deletedSenderIds: c.participants.filter(id => Boolean(getUserById(id)?.deletion?.anonymizedAt)),
+      readOnly: Boolean(peer?.deletion) || ctx.social.blocked(userId, peerId) || crossRegionReadOnly(userId, peerId),
       ...(order && activeStatus(order.status) ? { orderStatus: order.status, hasNewOrder: order.status === 'CREATED' && order.userId !== userId } : {}),
-      peer: { id: peerId, displayName: peer?.username ?? '—', avatarUrl: peer?.avatarUrl ?? null },
+      peer: { id: peerId, displayName: peer?.deletion ? '—' : peer?.username ?? '—', avatarUrl: peer?.deletion ? null : peer?.avatarUrl ?? null,
+        ...(peer?.deletion ? { deleted: true } : {}) },
       lastMessage: last ? publicMessage(last) : null,
       updatedAt: Math.max(last?.createdAt ?? c.createdAt, order?.updatedAt ?? order?.createdAt ?? 0),
       unreadCount: c.messages.slice(c.readThrough[userId] ?? 0).filter(m => m.senderId !== userId).length,
@@ -100,6 +104,7 @@ export function registerConversationRoutes(app: Application, ctx: AppContext, ex
     else return sendError(res, 400, 'CHAT_TARGET_REQUIRED', 'Provide one participant');
     if (peerId === userId) return sendError(res, 400, 'CHAT_SELF_NOT_ALLOWED', 'Cannot message yourself');
     if (!getUserById(peerId)) return sendError(res, 404, 'CHAT_PEER_NOT_FOUND', 'Participant not found');
+    if (getUserById(peerId)?.deletion) return sendError(res, 404, 'CHAT_PEER_NOT_FOUND', 'Participant not found');
     if (!('orderId' in body.data) && ctx.social.blocked(userId, peerId)) return sendError(res, 403, 'CHAT_ACTION_BLOCKED', 'Chat is unavailable');
     // Existing threads may be opened read-only; no new cross-region threads.
     if (differentRegions(getUserById(userId), getUserById(peerId)) &&
@@ -171,6 +176,7 @@ export function registerConversationRoutes(app: Application, ctx: AppContext, ex
     if (!c) return sendError(res, 404, 'CHAT_NOT_FOUND', 'Conversation not found');
     if (!c.participants.includes(userId)) return sendError(res, 403, 'CHAT_FORBIDDEN', 'Conversation access denied');
     if (getBanError(getUserById(userId), 'PRIVATE_CHAT')) return sendError(res, 403, 'CHAT_ACTION_BLOCKED', 'Chat is unavailable');
+    if (c.participants.some(id => getUserById(id)?.deletion)) return sendError(res, 403, 'CHAT_ACTION_BLOCKED', 'Chat is unavailable');
     if (c.participants.some(peer => peer !== userId && ctx.social.blocked(userId, peer))) {
       return sendError(res, 403, 'CHAT_ACTION_BLOCKED', 'Chat is unavailable');
     }

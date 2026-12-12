@@ -53,6 +53,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     createdAt: u.createdAt,
     lastLoginAt: u.lastLoginAt ?? u.createdAt,
     accountStatus: u.accountStatus ?? 'ACTIVE',
+    deletion: u.deletion ?? null,
     followCount: u.followCount ?? 0,
     deviceId: u.deviceId || '',
     deviceModel: u.deviceModel || '',
@@ -120,6 +121,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
   app.post('/api/admin/operations/users/:id/wallet-adjust', authMiddleware, requireAdmin('RECHARGE_MANUAL'), (req, res) => {
     const u = users.find(x => x.id === req.params.id);
     if (!u) return sendError(res, 404, 'ADMIN_USER_NOT_FOUND', 'User not found');
+    if (u.deletion) return sendError(res, 409, 'DELETION_FUNDS_FROZEN', 'Account deletion freezes funds');
     // Deltas must be whole numbers sent as JSON numbers: Number('abc') is NaN, and
     // NaN slips past the `next < 0` balance guard and would be persisted.
     const body = parseAdminBody(adminBodies.walletAdjust, req, res, sendError, 'ADMIN_REASON_INVALID', 'reason must be text of at most 500 characters');
@@ -152,6 +154,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
   app.post('/api/admin/operations/users/:id/voucher', authMiddleware, requireAdmin('RECHARGE_MANUAL'), (req, res) => {
     const u = users.find(x => x.id === req.params.id);
     if (!u) return sendError(res, 404, 'ADMIN_USER_NOT_FOUND', 'User not found');
+    if (u.deletion) return sendError(res, 409, 'DELETION_FUNDS_FROZEN', 'Account deletion freezes funds');
     const body = parseAdminBody(adminBodies.voucher, req, res, sendError, 'ADMIN_VOUCHER_COINS_INVALID', 'coins must be a whole number from 1 to 1,000,000');
     if (!body) return;
     const coins = body.coins;
@@ -167,6 +170,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     const u = users.find(x => x.id === req.params.id);
     if (!u) return sendError(res, 404, 'ADMIN_USER_NOT_FOUND', 'User not found');
     if (u.role === 'ADMIN') return sendError(res, 400, 'ADMIN_ACCOUNT_STATUS_FORBIDDEN', 'Cannot change admin account here');
+    if (u.deletion) return sendError(res, 409, 'DELETION_ACCOUNT_LOCKED', 'Cannot modify account status during or after deletion');
     const body = parseAdminBody(adminBodies.accountStatus, req, res, sendError, 'ADMIN_ACCOUNT_STATUS_INVALID', 'Invalid accountStatus or banModules');
     if (!body) return;
     u.accountStatus = body.accountStatus;
@@ -182,6 +186,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     const u = users.find(x => x.id === req.params.id);
     if (!u) return sendError(res, 404, 'ADMIN_USER_NOT_FOUND', 'User not found');
     if (u.role === 'ADMIN') return sendError(res, 400, 'ADMIN_PROFILE_EDIT_FORBIDDEN', 'Cannot edit admin profile here');
+    if (u.deletion) return sendError(res, 409, 'DELETION_ACCOUNT_LOCKED', 'Cannot modify profile during or after deletion');
     const body = parseAdminBody(adminBodies.profile, req, res, sendError, 'ADMIN_PROFILE_INVALID', 'Invalid profile fields');
     if (!body) return;
     const { username, gender, phone, country } = body;
@@ -529,7 +534,10 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     const note = body.note?.trim() ?? '';
     const found = findModerationTarget(communityPosts, appeal.targetType, appeal.targetId, appeal.postId);
     const target = found ? (found.kind === 'COMMUNITY_POST' ? found.post : found.comment) : null;
-    if (body.decision === 'APPROVE_RESTORE' && (!found || !target || target.deletedAt)) {
+    if (
+      body.decision === 'APPROVE_RESTORE' &&
+      (!found || !target || target.deletedAt || target.accountDeletedAt || ctx.getUserById(appeal.authorUserId)?.deletion?.anonymizedAt)
+    ) {
       return sendError(res, 409, 'MODERATION_TARGET_UNAVAILABLE', 'Target content is no longer available to restore');
     }
     const prevAppeal = {

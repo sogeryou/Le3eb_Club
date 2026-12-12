@@ -483,4 +483,48 @@ describe.sequential('content moderation takedown, appeals, and private report at
     expect(otherView.moderation).toBeUndefined();
     expect((await api(post.images[0], reporterToken)).status).toBe(404);
   });
+
+  it('blocks appeal APPROVE_RESTORE when the author account was deleted after submitting the appeal', async () => {
+    const post = await createPost(authorToken, 'Content appealed before account deletion');
+
+    const td = await api(`/api/admin/moderation/posts/${post.id}/takedown`, contentAdminToken, 'POST', {
+      reasonCode: 'SPAM',
+      supportNote: 'Spam review',
+    });
+    expect(td.status).toBe(200);
+
+    const appealRes = await api('/api/community/appeals', authorToken, 'POST', {
+      targetType: 'COMMUNITY_POST',
+      targetId: post.id,
+      reason: 'Please restore before I delete my account',
+    });
+    expect(appealRes.status).toBe(201);
+    const appeal = await appealRes.json() as { id: string };
+
+    // Simulate PR #46 account deletion completing while appeal is still PENDING
+    const storagePath = path.join(fx.app.root, 'backend/data/storage.json');
+    const diskState = JSON.parse(readFileSync(storagePath, 'utf8'));
+    const storedPost = diskState.communityPosts.find((p: { id: string }) => p.id === post.id);
+    storedPost.content = '';
+    storedPost.imageMimes = [];
+    storedPost.accountDeletedAt = Date.now() - 1000;
+    writeFileSync(storagePath, JSON.stringify(diskState, null, 2));
+    await fx.app.restart();
+
+    // Admin cannot APPROVE_RESTORE an appeal for content whose author account was deleted
+    const approveRes = await api(`/api/admin/moderation/appeals/${appeal.id}/decision`, contentAdminToken, 'POST', {
+      decision: 'APPROVE_RESTORE',
+      note: 'Attempt restore after account deletion',
+    });
+    expect(approveRes.status).toBe(409);
+    expect((await approveRes.json()).error.code).toBe('MODERATION_TARGET_UNAVAILABLE');
+
+    // Admin can still close the stale pending appeal via REJECT
+    const rejectRes = await api(`/api/admin/moderation/appeals/${appeal.id}/decision`, contentAdminToken, 'POST', {
+      decision: 'REJECT',
+      note: 'Account deleted',
+    });
+    expect(rejectRes.status).toBe(200);
+    expect((await rejectRes.json()).accountDeleted).toBe(true);
+  });
 });
