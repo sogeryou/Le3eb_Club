@@ -1,6 +1,12 @@
 # 账号注销 · 技术文档
 
-> 状态：已上线代码（欠款专用拦截 `DELETION_BLOCKED_BY_DEBT` 待账本卡 1 落地） · 最后核对：main a8062f7（2026-12-12）
+> 状态：PR #53 评审中，以下为卡 1 分支实现，未部署。最后核对于 2026-12-12。
+
+## 欠款与客服入口
+
+普通登录用户可从欠额提示打开站内工单。冻结或风控暂挂账号重新登录后只能申请注销，提示中的链接打开邮件客户端，收件人为 support@le3eb.club。冷静期内的拒付仍可产生欠款，到期转人工复核。
+
+`FROZEN`、`RISK_HOLD` 重新登录签发 600 秒的 `request-deletion`，仅可预览、发码和申请。工单读写要求普通业务凭证。账号状态变更后，旧普通凭证失效，重新登录领取对应的专用凭证。冷静期仅可用独立凭证撤销。预览、发码及提交优先检查欠款，保留已有复核记录。后两者返回 409 `DELETION_BLOCKED_BY_DEBT`。
 
 ## 概览
 
@@ -37,7 +43,7 @@ flowchart LR
 | --- | --- | --- | --- | --- |
 | GET | `/api/account/deletion` | 返回 `purchasedBalance`、`giftedBalance`、`diamonds`、`frozenCoins`、`revision`、`blocker`、`reviewRequired`、`coolingDays: 7` | 普通登录或 `request-deletion` token | 409 `DELETION_ACCOUNT_RESTRICTED` |
 | POST | `/api/account/deletion/code` | 向账号邮箱发注销验证码（purpose `delete:<userId>`） | 同上 | 429 `AUTH_EMAIL_CODE_COOLDOWN`；503 `AUTH_MAIL_UNAVAILABLE`；409 `DELETION_MANUAL_REVIEW_REQUIRED`/`DELETION_ACCOUNT_CHANGED` |
-| POST | `/api/account/deletion` | `{code, confirmCoins:true, abandonDiamonds, diamondBalance, assetRevision?}`，成功 202 返回 `deletion` | 同上 | 422 `DELETION_CONFIRMATION_REQUIRED`；401 `AUTH_EMAIL_CODE_INVALID`；409 `DELETION_PENDING_ORDER`/`_WITHDRAWAL`/`_PAYMENT`/`_REGION_CHANGE`/`DELETION_HELD_FUNDS`/`DELETION_INVALID_FUNDS`/`DELETION_ASSETS_CHANGED`/`DELETION_BALANCE_CHANGED`/`DELETION_DIAMOND_CONFIRMATION`/`DELETION_ALREADY_REQUESTED`；503 `DELETION_SAVE_FAILED` |
+| POST | `/api/account/deletion` | `{code, confirmCoins:true, abandonDiamonds, diamondBalance, assetRevision?}`，成功 202 返回 `deletion` | 同上 | 422 `DELETION_CONFIRMATION_REQUIRED`；401 `AUTH_EMAIL_CODE_INVALID`；409 `DELETION_PENDING_ORDER`/`_WITHDRAWAL`/`_PAYMENT`/`_REGION_CHANGE`/`DELETION_HELD_FUNDS`/`DELETION_INVALID_FUNDS`/`DELETION_BLOCKED_BY_DEBT`/`DELETION_ASSETS_CHANGED`/`DELETION_BALANCE_CHANGED`/`DELETION_DIAMOND_CONFIRMATION`/`DELETION_ALREADY_REQUESTED`；503 `DELETION_SAVE_FAILED` |
 | POST | `/api/account/deletion/cancel` | 撤销 | `cancel-deletion` token（Bearer） | 401 `AUTH_UNAUTHORIZED`；409 `DELETION_CANCELLATION_EXPIRED` |
 | GET | `/api/admin/account-deletion/conflicts` | 冲突队列：确认快照 vs 实时快照、`blocker`、`reconciliationRequired`、`observedRevision` | `RISK_REVIEW` | — |
 | POST | `/api/admin/account-deletion/conflicts/:userId/retry` | `{observedRevision}`，复核后重试；EXECUTION 阶段会立即 `executeDue()` | `RISK_REVIEW` | 422 `DELETION_REVIEW_INVALID`；409 `DELETION_REVIEW_NOT_FOUND`/`DELETION_REVIEW_STALE`/`DELETION_RECONCILIATION_REQUIRED` |
@@ -51,7 +57,7 @@ flowchart LR
 - 内容标记：消息 `deletedAt`（正文置空）；动态 / 评论 / 评价 `accountDeletedAt`。
 - 流水类型 `ACCOUNT_FORFEIT`（每个非零币种一条，id `forfeit_<requestId>_<COIN|DIAMOND>`）；风险事件类型 `ACCOUNT_DELETION_CONFLICT`。
 - 墓碑：`username: 'Deleted account'`、`email: deleted-<uuid>@deleted.invalid`、`passwordHash: ''`、`accountStatus: 'FROZEN'`，仅保留 `id`、`createdAt`、`authVersion`、`tokenEpoch`、`region`、`deletion`。
-- JSON schema v14（`backend/state/jsonState.ts`，v12→v13→v14 顺序升级）；Prisma `User.deletion`、`User.deletionReview`（Json）；迁移目录 `prisma/migrations/20261212053000_regions_and_account_deletion`。
+- JSON schema v15（`backend/state/jsonState.ts`，v12→v13→v14→v15 顺序升级）；Prisma `User.deletion`、`User.deletionReview`（Json）；迁移目录 `prisma/migrations/20261212053000_regions_and_account_deletion`。
 
 ## 关键流程与规则在代码里的位置
 
@@ -59,7 +65,7 @@ flowchart LR
 | --- | --- |
 | 冷静期常量 7 天 | `backend/domain/accountDeletion.ts`:`COOLING_MS` |
 | 预览与 revision（钱包、订单、提现、PENDING/PAID 充值、待审改区） | `accountDeletion.ts`:`preview` |
-| 阻塞条件（含负余额 → `DELETION_INVALID_FUNDS`） | `accountDeletion.ts`:`check` |
+| 阻塞条件（欠额 → `DELETION_BLOCKED_BY_DEBT`） | `accountDeletion.ts`:`check` |
 | 申请、作废会话 | `accountDeletion.ts`:`request` |
 | 撤销 | `accountDeletion.ts`:`cancel` |
 | 到期执行、作废、墓碑、清正文 | `accountDeletion.ts`:`executeDue` |
@@ -96,8 +102,6 @@ flowchart LR
 
 ## 已知限制 / 待确认
 
-- **欠款规则未单独实现**：主人定「有退款欠款禁止注销，返回 409 `DELETION_BLOCKED_BY_DEBT`」；当前 `check` 把负已购余额归入 `DELETION_INVALID_FUNDS`，前端显示通用阻塞文案。需随账本卡 1 加专用码与「联系客服」文案。
-- 冷静期内新欠款 → 到期转冲突队列：现有 `executeDue` 会因 `check` 抛错进入 `EXECUTION` 冲突，但冷静期内 `chargeback` 被 409 拒绝、`STORE_REFUND` 不改余额，实际产生欠款的路径：待确认（账本卡 1 定）。
 - 单写进程 JSON；`atomic` 对整个 state 做 `structuredClone`，数据量大时的性能：待确认。
 - `retentionReviewRequired` 永远为 true，系统不宣称「已完全删除」；工单、举报、订单争议文字、旧审计哈希链、JSON 快照、S3 历史版本 / CDN、PG 镜像、外部备份不在自动清理范围。
 - 发码限流器与验证码存储是进程内（`localAuthRateLimiter`、`localVerificationCodeStore`），重启后清空。

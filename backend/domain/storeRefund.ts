@@ -1,12 +1,11 @@
 import { createHash } from 'node:crypto';
-import type { PersistedState } from './types.js';
+import { createAssetLedgerService, type LedgerStateSlice } from './assetLedger.js';
 import { appendLifecycleAudit } from './lifecycleAudit.js';
 
-type RefundState = Pick<PersistedState, 'rechargeOrders' | 'walletTransactions' | 'wallets' | 'auditLogs'>;
 export type ExecutedStoreRefund = { transactionId: string; channel: 'GOOGLE_PAY' | 'APPLE_PAY'; eventId: string; executed: true };
 
 /** Records an already executed full store refund. Never invokes a store or moves available balances. */
-export function recordStoreRefund(state: RefundState, persist: () => void, actor: string, input: ExecutedStoreRefund, now = Date.now()) {
+export function recordStoreRefund(state: LedgerStateSlice, persist: () => void, actor: string, input: ExecutedStoreRefund, now = Date.now()) {
   if (input.executed !== true) throw Error('STORE_REFUND_EXECUTION_REQUIRED');
   const order = state.rechargeOrders.find(row => row.transactionId === input.transactionId && ['SUCCESS', 'REFUNDED'].includes(row.status))
     ?? state.rechargeOrders.find(row => row.transactionId === input.transactionId);
@@ -31,7 +30,11 @@ export function recordStoreRefund(state: RefundState, persist: () => void, actor
       referenceId: order.id, timestamp: now, description: 'Already executed store refund; no available balance movement' });
     appendLifecycleAudit(state, actor, 'STORE_REFUND_EVENT_RECORDED', 'recharge', order.id,
       { channel: input.channel, eventHash: createHash('sha256').update(input.eventId).digest('hex'), ledgerId }, now);
-    persist();
+    if (order.storeRefundEvents?.length) persist();
+    else createAssetLedgerService(state, persist).recordStoreRefundNotice({
+      userId: order.userId, rechargeOrderId: order.id, channel: input.channel, eventId: input.eventId,
+      coins: order.coins, actorId: actor, timestamp: now,
+    });
   } catch (error) {
     state.rechargeOrders[index] = order;
     state.walletTransactions.splice(0, state.walletTransactions.length - ledgerCount);

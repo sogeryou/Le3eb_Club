@@ -58,6 +58,7 @@ export async function startAdminFixtureApp() {
   state.riskEvents.push(FIXTURES.riskEvent);
   state.withdrawalRequests.push(FIXTURES.withdrawal, FIXTURES.withdrawalTooLarge);
   state.moderationReports.push(FIXTURES.report);
+  state.schemaVersion = 14; // Import the synthetic opening balances on restart.
   state.diamondWallets.local_buyer_1.balance = 100;
   const fixtureDir = mkdtempSync(path.join(tmpdir(), 'le3eb-admin-fixture-'));
   const fixture = path.join(fixtureDir, 'storage.json');

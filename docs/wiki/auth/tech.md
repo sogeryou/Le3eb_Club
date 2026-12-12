@@ -96,7 +96,7 @@ flowchart LR
 | 改密后全端下线 | `backend/routes/auth.ts:revokeAllUserSessions`（`tokenEpoch++`、清 legacy、撤当前 jti、清失败计数） |
 | 发会话 / 受限会话 | `backend/routes/auth.ts:issueSessionForUser` |
 | JWT 签发校验、refresh 轮换、注销用 scoped token | `backend/auth/tokens.ts` |
-| 请求鉴权（JWT 优先，回退 legacy session；校验 authVersion / epoch / deletion） | `backend/server.ts:authMiddleware` |
+| 请求鉴权（JWT 优先，回退 legacy session；校验 authVersion / epoch / deletion / accountStatus） | `backend/server.ts:authMiddleware` |
 | Google ID token 校验（RS256、aud、iss、nonce、`email_verified`；gmail 或有 `hd` 视为权威邮箱） | `backend/auth/googleIdentity.ts:verifyGoogleIdentity` |
 | 同邮箱关联、Google / Apple 冲突 | `backend/routes/welcomeAuth.ts` 的 `/welcome/email`（`googleTicket` / `appleTicket` 分支）与 `identityResult` |
 | Apple identity token 校验（JWKS 缓存 1 小时、RS256、iss、aud、nonce；带邮箱时要求 `email_verified`） | `backend/auth/appleIdentity.ts:verifyAppleIdentity` |
@@ -152,3 +152,7 @@ flowchart LR
 - Google 校验依赖 `googleIdentity.ts` 的 RS256 公钥缓存；同邮箱关联线上未逐项复现（见计划文档验收记录）。
 - `LinkedAccountsPage` 的绑定 / 解绑为旧展示层演示，未接后端，是否下线待确认。
 - 登录成功时会话签发与 legacy session 双写，legacy 机制何时移除待确认。
+
+## PR #53 受限会话复验
+
+普通 JWT 和旧版会话每次请求按实时账号状态鉴权。冻结或风控暂挂均返回 401，包括未轮换版本的旧快照。后台切换状态时递增 `authVersion` 并清除用户旧版会话，解限后需重新登录。刷新校验状态和版本。仅编辑模块封禁不触发全局失效。注销和撤销仍使用各自专用凭证，见[隔离回归](../../testing/asset-ledger/reconciliation.md)。

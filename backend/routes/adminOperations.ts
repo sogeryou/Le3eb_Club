@@ -35,8 +35,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     sendError,
     getWallet,
     lifetimeRechargeUsdForUser,
-    adjustCoinsDelta,
-    adjustDiamondDelta,
+    ledger,
     appendAuditLog,
   } = ctx;
 
@@ -139,16 +138,11 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     // cannot leave a coin change already applied.
     if (coinDelta < 0 && getWallet(u.id).balance + coinDelta < 0) return sendError(res, 400, 'WALLET_ADJUST_FAILED', '金币余额不足');
     if (diamondDelta < 0 && (diamondWallets[u.id]?.balance ?? 0) + diamondDelta < 0) return sendError(res, 400, 'WALLET_ADJUST_FAILED', '钻石余额不足');
-    if (coinDelta !== 0) {
-      const r = adjustCoinsDelta(u.id, coinDelta, `adm_${Date.now()}`, `[后台调账] ${reason}`, body.coinBucket ?? 'GIFTED');
-      if (r.ok === false) return sendError(res, 400, 'WALLET_ADJUST_FAILED', r.error);
-    }
-    if (diamondDelta !== 0) {
-      const r = adjustDiamondDelta(u.id, diamondDelta, `adm_d_${Date.now()}`, `[后台调账-钻石] ${reason}`);
-      if (r.ok === false) return sendError(res, 400, 'WALLET_ADJUST_FAILED', r.error);
-    }
-    appendAuditLog((req as any).authUserId, 'USER_WALLET_ADJUST', 'user', u.id, { coinDelta, diamondDelta, reason, coinBucket: body.coinBucket ?? 'GIFTED' });
-    persistState();
+    const actorId = (req as any).authUserId;
+    const coinBucket = body.coinBucket ?? 'GIFTED';
+    ledger.recordAdminAdjust({ userId: u.id, coinDelta, diamondDelta, reason, actorId, coinBucket }, {
+      beforePersist: () => appendAuditLog(actorId, 'USER_WALLET_ADJUST', 'user', u.id, { coinDelta, diamondDelta, reason, coinBucket }),
+    });
     res.json({ ok: true, wallet: getWallet(u.id), diamondWallet: diamondWallets[u.id] || { userId: u.id, balance: 0, lastUpdated: Date.now() } });
   });
   app.post('/api/admin/operations/users/:id/voucher', authMiddleware, requireAdmin('RECHARGE_MANUAL'), (req, res) => {
@@ -159,11 +153,11 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     if (!body) return;
     const coins = body.coins;
     const code = body.code || 'MANUAL';
-    const ref = `voucher_${Date.now()}`;
-    const r = adjustCoinsDelta(u.id, coins, ref, `[代金券] ${code}`);
-    if (r.ok === false) return sendError(res, 400, 'ADMIN_VOUCHER_GRANT_FAILED', r.error);
-    appendAuditLog((req as any).authUserId, 'USER_VOUCHER_GRANT', 'user', u.id, { coins, code });
-    persistState();
+    const actorId = (req as any).authUserId;
+    ledger.recordRewardGrant({ userId: u.id, amount: coins, rewardId: crypto.randomUUID(), actorId,
+      description: `[代金券] ${code}`, sourceType: 'VOUCHER' }, {
+      beforePersist: () => appendAuditLog(actorId, 'USER_VOUCHER_GRANT', 'user', u.id, { coins, code }),
+    });
     res.json({ ok: true, wallet: getWallet(u.id) });
   });
   app.post('/api/admin/operations/users/:id/account-status', authMiddleware, requireAdmin('RISK_REVIEW'), (req, res) => {
@@ -173,6 +167,13 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     if (u.deletion) return sendError(res, 409, 'DELETION_ACCOUNT_LOCKED', 'Cannot modify account status during or after deletion');
     const body = parseAdminBody(adminBodies.accountStatus, req, res, sendError, 'ADMIN_ACCOUNT_STATUS_INVALID', 'Invalid accountStatus or banModules');
     if (!body) return;
+    // Reopening an account must not revive pre-restriction access, refresh or legacy sessions.
+    if ((u.accountStatus ?? 'ACTIVE') !== body.accountStatus) {
+      u.authVersion = (u.authVersion ?? 0) + 1;
+      for (const [token, session] of Object.entries(ctx.sessions)) {
+        if (session.userId === u.id) delete ctx.sessions[token];
+      }
+    }
     u.accountStatus = body.accountStatus;
     if (body.banModules) u.banModules = body.banModules;
     appendAuditLog((req as any).authUserId, 'USER_ACCOUNT_STATUS', 'user', u.id, {
@@ -224,20 +225,36 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     if (!body) return;
     const decision = body.decision;
     const note = body.note ?? '';
-    if (decision === 'APPROVE') {
+    const fromFrozen = ctx.ledgerState.assetLedgerEntries?.some(entry => entry.userId === w.userId &&
+      entry.referenceId === w.id && entry.category === 'WITHDRAW_HOLD') ?? false;
+    if (decision === 'APPROVE' && !fromFrozen) {
       const bal = diamondWallets[w.userId]?.balance ?? 0;
       if (bal < w.diamondAmount) return sendError(res, 400, 'WALLET_INSUFFICIENT_DIAMONDS', 'Insufficient diamond balance');
-      const r = adjustDiamondDelta(w.userId, -w.diamondAmount, w.id, `提现通过 ${w.id}`);
-      if (r.ok === false) return sendError(res, 400, 'WITHDRAWAL_REVIEW_FAILED', r.error);
-      w.status = 'APPROVED';
-    } else {
-      w.status = 'REJECTED';
     }
-    w.reviewedAt = Date.now();
-    w.reviewedBy = (req as any).authUserId;
-    w.adminNote = note;
-    appendAuditLog((req as any).authUserId, `WITHDRAW_${decision}`, 'withdrawal', w.id, { status: w.status, note });
-    persistState();
+    const actorId = (req as any).authUserId;
+    const before = { ...w };
+    const beforePersist = () => {
+      w.status = decision === 'APPROVE' ? 'APPROVED' : 'REJECTED';
+      w.reviewedAt = Date.now();
+      w.reviewedBy = actorId;
+      w.adminNote = note;
+      appendAuditLog(actorId, `WITHDRAW_${decision}`, 'withdrawal', w.id, { status: w.status, note });
+    };
+    const rollbackExternal = () => { withdrawalRequests[withdrawalRequests.indexOf(w)] = before; };
+    const details = { userId: w.userId, withdrawalId: w.id, actorId };
+    if (decision === 'APPROVE') {
+      ledger.recordWithdrawalSettle({ ...details, diamondAmount: w.diamondAmount, fromFrozen }, { beforePersist, rollbackExternal });
+    } else if (fromFrozen) {
+      ledger.recordWithdrawalRelease(details, { beforePersist, rollbackExternal });
+    } else {
+      const auditCount = ctx.auditLogs.length;
+      try { beforePersist(); persistState(); }
+      catch (error) {
+        rollbackExternal();
+        ctx.auditLogs.splice(0, ctx.auditLogs.length - auditCount);
+        throw error;
+      }
+    }
     res.json(w);
   });
   const reqUserId = (req: express.Request) => (req as express.Request & { authUserId: string }).authUserId;

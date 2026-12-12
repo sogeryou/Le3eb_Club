@@ -1,3 +1,5 @@
+import { createAssetLedgerService, migrateStateToV15 } from '../../backend/domain/assetLedger.js';
+import { defaultState } from '../../backend/state/jsonState.js';
 import { describe, expect, it, vi } from 'vitest';
 import { ACCEPT_ORDER_WINDOW_MS, createOrderFunding, frozenCoinsFor } from '../../backend/domain/orderFunding.js';
 import type { OrderEntity } from '../../backend/domain/types.js';
@@ -9,11 +11,13 @@ const order: OrderEntity = {
 };
 
 function fixture() {
-  const ctx: Parameters<typeof createOrderFunding>[0] = {
+  const state = { ...defaultState(),
     orders: [], walletTransactions: [], diamondWallets: {}, couponGrants: [], auditLogs: [],
     wallets: { buyer: { userId: 'buyer', balance: 100, lastUpdated: 1_000 } },
     riskEvents: [], createRiskEvent: vi.fn(), persistState: vi.fn(), appendAuditLog: vi.fn(),
   };
+  migrateStateToV15(state);
+  const ctx = { ...state, ledger: createAssetLedgerService(state, () => ctx.persistState()) };
   return { ctx, funding: createOrderFunding(ctx) };
 }
 

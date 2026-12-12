@@ -1,6 +1,10 @@
 # 后台管理 · 技术文档
 
-> 状态：已上线代码（完整后台统一重做：已定规则待开发） · 最后核对：main a8062f7（2026-12-12）
+> 状态：PR #53 评审中，以下为卡 1 分支实现，未部署。最后核对于 2026-12-12。
+
+## 财务核对
+
+`FINANCE_RECON` 接口见[账本技术文档](../asset-ledger/tech.md)。`adminAccess.ts` 的全平台对账和 `adminReports.ts` 共用 `reportTime`。订单优先按完成时间归属，旧单回退到更新时间或创建时间。保留字段 `totalIncomeCoins`（钻石）、`totalStoreRefundCoins`（金币）和风控枚举 `ACCOUNT_DELETION_CONFLICT`。
 
 ## 概览
 
@@ -41,7 +45,7 @@ flowchart LR
 | GET | `/api/admin/operations/users`、`/:id` | 用户列表 / 详情 | ADMIN（无权限点） | 404 `ADMIN_USER_NOT_FOUND` |
 | POST | `/api/admin/operations/users/:id/wallet-adjust` | 调金币 / 钻石，`coinBucket` 默认 GIFTED | `RECHARGE_MANUAL` | 400 `ADMIN_WALLET_DELTA_INVALID`；409 `DELETION_FUNDS_FROZEN` |
 | POST | `/api/admin/operations/users/:id/voucher` | 发代金券 | `RECHARGE_MANUAL` | 409 `DELETION_FUNDS_FROZEN` |
-| POST | `/api/admin/operations/users/:id/account-status` | 状态 + `banModules` | `RISK_REVIEW` | 409 `DELETION_ACCOUNT_LOCKED` |
+| POST | `/api/admin/operations/users/:id/account-status` | 状态 + `banModules`。状态变更时递增 `authVersion`，清除该用户旧版会话 | `RISK_REVIEW` | 409 `DELETION_ACCOUNT_LOCKED` |
 | POST | `/api/admin/operations/users/:id/profile` | 改昵称等 | `RISK_REVIEW` | 409 `ADMIN_USERNAME_TAKEN`/`DELETION_ACCOUNT_LOCKED` |
 | GET/POST | `/api/admin/operations/withdrawals`、`/:id/review` | 提现列表 / 审核 | `FINANCE_RECON` | 400 `WITHDRAWAL_NOT_PENDING` |
 | GET/POST | `/api/admin/operations/reports`、`/:id/resolve`、`/:reportId/attachments/:attachmentId` | 举报列表 / 处理（可带 TAKEDOWN/RESTORE）/ 附件 | `REVIEW_MODERATE` | 404 `REPORT_NOT_FOUND`；400 `REPORT_ACTION_INVALID` |

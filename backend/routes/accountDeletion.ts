@@ -32,15 +32,18 @@ export function registerAccountDeletion(app: Application, ctx: AppContext, servi
     const userId = actor(req);
     const user = ctx.getUserById(userId)!;
     if (user.role === 'ADMIN') return fail(res, Error('DELETION_ACCOUNT_RESTRICTED'));
-    let blocker: string | null = user.deletionReview ? 'DELETION_MANUAL_REVIEW_REQUIRED' : null;
+    const balances = service.preview(userId);
+    let blocker: string | null = service.hasDebt(userId, balances) ? 'DELETION_BLOCKED_BY_DEBT'
+      : user.deletionReview ? 'DELETION_MANUAL_REVIEW_REQUIRED' : null;
     if (!blocker) {
       try { service.check(userId); } catch (error) { blocker = (error as Error).message; }
     }
-    res.json({ ...service.preview(userId), blocker, reviewRequired: Boolean(user.deletionReview), coolingDays: 7 });
+    res.json({ ...balances, blocker, reviewRequired: Boolean(user.deletionReview), coolingDays: 7 });
   });
   app.post('/api/account/deletion/code', deletionRequestAuth, async (req, res) => {
     const user = ctx.getUserById(actor(req))!;
     if (user.role === 'ADMIN') return fail(res, Error('DELETION_ACCOUNT_RESTRICTED'));
+    if (service.hasDebt(user.id)) return fail(res, Error('DELETION_BLOCKED_BY_DEBT'));
     if (user.deletionReview) return fail(res, Error('DELETION_MANUAL_REVIEW_REQUIRED'));
     const email = user.email;
     const purpose = `delete:${user.id}` as const;
@@ -58,6 +61,7 @@ export function registerAccountDeletion(app: Application, ctx: AppContext, servi
     return res.json({ ok: true, cooldownSec: EMAIL_CODE_COOLDOWN_SEC });
   });
   app.post('/api/account/deletion', deletionRequestAuth, (req, res) => {
+    if (service.hasDebt(actor(req))) return fail(res, Error('DELETION_BLOCKED_BY_DEBT'));
     const body = z.object({
       code: z.string().regex(/^\d{6}$/),
       confirmCoins: z.literal(true),
