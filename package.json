@@ -23,7 +23,10 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate:dev": "prisma migrate dev",
     "prisma:migrate:deploy": "prisma migrate deploy",
-    "db:import-json": "tsx scripts/migrate-json-to-pg.ts"
+    "db:import-json": "tsx scripts/migrate-json-to-pg.ts",
+    "mobile:typecheck": "pnpm --filter @le3eb/mobile typecheck",
+    "mobile:lint": "pnpm --filter @le3eb/mobile lint",
+    "mobile:test": "pnpm --filter @le3eb/mobile test"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.682.0",

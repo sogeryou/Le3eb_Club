@@ -472,6 +472,7 @@ model User {
   profileBio           String?
   playlinks            Json?
   googleSubject        String?                @unique
+  appleSubject         String?                @unique
   emailVerifiedAt      Float?
   lastLoginAt          Float?
   accountStatus        UserAccountStatus?

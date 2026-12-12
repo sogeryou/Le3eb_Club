@@ -1,0 +1,11 @@
+import { mobileDictionary, type MobileMessageKey } from '../../../shared/mobileMessages';
+export const locales = ['en', 'ar', 'tr'] as const;
+export type MobileLocale = typeof locales[number];
+export const languageTags = { en: 'en-US', ar: 'ar-SA', tr: 'tr-TR' } as const;
+export const normalizeLocale = (value: string | null): MobileLocale => locales.includes(value as MobileLocale) ? value as MobileLocale : 'en';
+export const direction = (locale: MobileLocale) => locale === 'ar' ? 'rtl' : 'ltr';
+export const translate = (locale: MobileLocale, key: MobileMessageKey) => mobileDictionary[locale][key];
+export const formatNumber = (locale: MobileLocale, value: number) => new Intl.NumberFormat(languageTags[locale], { maximumFractionDigits: 2 }).format(value);
+export const formatDate = (locale: MobileLocale, value: number) => new Intl.DateTimeFormat(languageTags[locale], { year: 'numeric', month: 'short', day: 'numeric' }).format(value);
+export const localeUpper = (locale: MobileLocale, value: string) => value.toLocaleUpperCase(languageTags[locale]);
+export const localeLower = (locale: MobileLocale, value: string) => value.toLocaleLowerCase(languageTags[locale]);
