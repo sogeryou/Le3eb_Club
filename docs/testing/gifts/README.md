@@ -4,7 +4,7 @@
 
 ## 390 × 844 浏览器实拍
 
-Playwright Chromium 访问真实页面和 API。每种语言使用独立临时服务，初始 30 赠送、20 已购。先通过接口送 29 朵玫瑰，再从陪玩主页送 2 朵，最后从聊天送 1 朵。余额从 50 降至 18。金币支出截图从上到下为纯已购 1、赠送 1 · 已购 1、纯赠送 29。收礼人的钻石流水不展示付款来源。阿语检查 RTL、返回箭头和金额顺序。未连接外部图片服务，头像使用默认图。
+Playwright Chromium 访问真实页面和 API。每个用例使用独立临时服务和虚构昵称 Sami、Noor。正常送礼流程初始 30 赠送、20 已购。先通过接口送 29 朵玫瑰，再从陪玩主页送 2 朵，最后从聊天送 1 朵。余额从 50 降至 18。金币支出截图从上到下为纯已购 1、赠送 1 · 已购 1、纯赠送 29。收礼人的钻石流水不展示付款来源。阿语检查 RTL、返回箭头和金额顺序。未连接外部图片服务，头像使用默认图。
 
 | 界面 | English | العربية | Türkçe |
 | --- | --- | --- | --- |
@@ -13,11 +13,16 @@ Playwright Chromium 访问真实页面和 API。每种语言使用独立临时�
 | 消息 | [en](en-messages.png) | [ar](ar-messages.png) | [tr](tr-messages.png) |
 | 金币支出 | [en](en-payment.png) | [ar](ar-payment.png) | [tr](tr-payment.png) |
 | 钻石收入 | [en](en-income.png) | [ar](ar-income.png) | [tr](tr-income.png) |
+| 余额不足 | [en](en-shortfall.png) | [ar](ar-shortfall.png) | [tr](tr-shortfall.png) |
+
+余额不足用例以 50 金币选 7 颗星，总价 140，显示还差 90。差额数字独立按从左到右排版。点击主按钮进入钱包，再打开充值套餐，送礼请求数仍为 1，余额仍为 50，未产生支出。测试不购买套餐。
+
+再次打开面板后，调整数量恢复发送。改选 6 朵玫瑰后模拟服务端成功、客户端没有收到响应，重试沿用同一个请求号。最终只有一笔 6 金币的送礼支出，余额 44。
 
 ## 复现
 
 ```sh
-pnpm exec vitest run tests/integration/gifts.spec.ts
+pnpm exec vitest run tests/unit/gift-shortfall.spec.ts tests/integration/gifts.spec.ts
 GIFT_CAPTURE=1 pnpm exec playwright test tests/e2e/gifts.spec.ts
 ```
 

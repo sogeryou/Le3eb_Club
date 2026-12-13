@@ -1,21 +1,30 @@
 import { randomUUID } from 'node:crypto';
-import { test, expect } from '@playwright/test';
+import { test, expect, type APIRequestContext } from '@playwright/test';
 import type { PersistedState } from '../../backend/domain/types';
 import { ledgerFixture } from '../helpers/ledgerFixture';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
 import { giftCopy } from '../../client/components/giftCopy';
+
+async function giftAccounts(request: APIRequestContext, origin: string) {
+  const login = async (account: string, username: string) => {
+    const { token } = await (await request.post(origin + '/api/auth/login', {
+      data: { email: account + '@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD },
+    })).json();
+    const update = await request.patch(origin + '/api/profile/me', {
+      headers: { Authorization: 'Bearer ' + token }, data: { username },
+    });
+    expect(update.status()).toBe(200);
+    return token as string;
+  };
+  return { token: await login('buyer1', 'Sami'), player: await login('pubg', 'Noor') };
+}
 
 for (const locale of ['en', 'ar', 'tr'] as const) {
   test(`profile, chat and all three gift funding combinations in ${locale} at 390px`, async ({ browser, request }, info) => {
     test.setTimeout(180000);
     const app = await ledgerFixture(true);
     try {
-      const { token } = await (await request.post(app.origin + '/api/auth/login', {
-        data: { email: 'buyer1@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD },
-      })).json();
-      const player = (await (await request.post(app.origin + '/api/auth/login', {
-        data: { email: 'pubg@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD },
-      })).json()).token;
+      const { token, player } = await giftAccounts(request, app.origin);
       // Leave one gifted coin so the profile sends a mixed gift and chat uses purchased coins.
       const setup = await request.post(app.origin + '/api/gifts/send', {
         headers: { Authorization: 'Bearer ' + token },
@@ -38,7 +47,7 @@ for (const locale of ['en', 'ar', 'tr'] as const) {
         await page.screenshot({ path: process.env.GIFT_CAPTURE ? 'docs/testing/gifts/' + name : info.outputPath(name), animations: 'disabled' });
       };
       await page.goto(app.origin);
-      await page.getByRole('heading', { name: '[LOCAL] PUBG Player', exact: true }).first().click();
+      await page.getByRole('heading', { name: 'Noor', exact: true }).first().click();
       const button = page.getByRole('button', { name: copy.title, exact: true });
       await expect(button).toBeVisible();
       const dialog = page.getByRole('dialog', { name: copy.title });
@@ -99,53 +108,86 @@ for (const locale of ['en', 'ar', 'tr'] as const) {
       ]);
     } finally { await app.stop(); }
   });
-}
 
-test('Arabic shortfall puts the minus left of both digits and opens recharge at 390px', async ({ page, request }, info) => {
-  test.setTimeout(120000);
-  const app = await ledgerFixture(true);
-  try {
-    const { token } = await (await request.post(app.origin + '/api/auth/login', {
-      data: { email: 'buyer1@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD },
-    })).json();
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
-    await page.addInitScript(token => {
-      localStorage.setItem('le3eb_locale', 'ar');
-      localStorage.setItem('business_workbench_token', token);
-      sessionStorage.setItem('business_ui_authenticated', '1');
-    }, token);
-    await page.goto(app.origin);
-    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-    await page.getByRole('heading', { name: '[LOCAL] PUBG Player', exact: true }).first().click();
-    await page.getByRole('button', { name: giftCopy.ar.title, exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: giftCopy.ar.title });
-    await dialog.getByRole('button', { name: /نجمة/ }).click();
-    for (let i = 1; i < 7; i++) await dialog.getByRole('button', { name: '+', exact: true }).click();
-    await dialog.getByRole('button', { name: /^إرسال/ }).click();
-    const alert = dialog.getByRole('alert');
-    const amount = alert.locator('bdi');
-    await expect(alert).toHaveCSS('direction', 'rtl');
-    await expect(amount).toHaveText('−90');
-    // React may split the sign and value into separate text nodes. Measure each rendered glyph.
-    const [minus, nine, zero] = await amount.evaluate(el => {
-      const range = document.createRange();
-      return Array.from(el.childNodes).flatMap(node => Array.from(node.textContent ?? '', (_, i) => {
-        range.setStart(node, i);
-        range.setEnd(node, i + 1);
-        return range.getBoundingClientRect().left;
-      }));
-    });
-    expect(minus).toBeLessThan(nine);
-    expect(nine).toBeLessThan(zero);
-    await expect(amount).toHaveAttribute('dir', 'ltr');
-    await page.screenshot({ path: process.env.GIFT_CAPTURE ? 'docs/testing/gifts/ar-shortfall.png' : info.outputPath('ar-shortfall.png'),
-      animations: 'disabled' });
-    await alert.getByRole('button', { name: giftCopy.ar.recharge }).click();
-    await expect(dialog).toHaveCount(0);
-    await page.getByRole('button', { name: 'شحن العملات', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'شحن العملات' })).toBeVisible();
-    await expect(page.locator('[data-recharge-package]').first()).toBeEnabled();
-    expect(app.state().wallets.local_buyer_1.balance).toBe(50);
-  } finally { await app.stop(); }
-});
+  test(`gift shortfall, recharge and reselection in ${locale} at 390px`, async ({ page, request }, info) => {
+    test.setTimeout(120000);
+    const app = await ledgerFixture(true);
+    try {
+      const { token } = await giftAccounts(request, app.origin);
+      const copy = giftCopy[locale];
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
+      await page.addInitScript(({ token, locale }) => {
+        localStorage.setItem('le3eb_locale', locale);
+        localStorage.setItem('business_workbench_token', token);
+        sessionStorage.setItem('business_ui_authenticated', '1');
+      }, { token, locale });
+      const requests: string[] = [];
+      page.on('request', req => {
+        if (req.url().endsWith('/api/gifts/send')) requests.push(req.postDataJSON().requestId);
+      });
+      const dialog = page.getByRole('dialog', { name: copy.title });
+      const open = async () => {
+        await page.goto(app.origin);
+        await page.getByRole('heading', { name: 'Noor', exact: true }).first().click();
+        await page.getByRole('button', { name: copy.title, exact: true }).click();
+        await dialog.getByRole('button', { name: /🌟/ }).click();
+        for (let i = 1; i < 7; i++) await dialog.getByRole('button', { name: '+', exact: true }).click();
+      };
+      const send = dialog.getByRole('button', { name: new RegExp('^' + copy.send) });
+      const topUp = dialog.getByRole('button', { name: copy.recharge, exact: true });
+      const alert = dialog.getByRole('alert');
+      await open();
+      await send.click();
+      await expect(alert).toHaveText({
+        en: 'You need 90 more coins', ar: 'ينقصك 90 عملة', tr: '90 jeton daha gerekiyor',
+      }[locale]);
+      await expect(alert.locator('bdi')).toHaveAttribute('dir', 'ltr');
+      await expect(alert.locator('bdi')).toHaveText('90');
+      await expect(alert.locator('button, a')).toHaveCount(0);
+      await expect(dialog).toContainText('140');
+      await expect(send).toHaveCount(0);
+      await expect(topUp).toBeVisible();
+      await expect(dialog).not.toContainText('[LOCAL]');
+      expect(requests).toHaveLength(1);
+      const name = locale + '-shortfall.png';
+      await page.screenshot({ path: process.env.GIFT_CAPTURE ? 'docs/testing/gifts/' + name : info.outputPath(name), animations: 'disabled' });
+      await topUp.click();
+      await expect(dialog).toHaveCount(0);
+      const recharge = { en: 'Recharge Coins', ar: 'شحن العملات', tr: 'Jeton Yükle' }[locale];
+      await page.getByRole('button', { name: recharge, exact: true }).click();
+      await expect(page.getByRole('heading', { name: recharge })).toBeVisible();
+      await expect(page.locator('[data-recharge-package]').first()).toBeEnabled();
+      expect(requests).toHaveLength(1);
+      const before: PersistedState = app.state();
+      expect(before.wallets.local_buyer_1.balance).toBe(50);
+      expect(before.walletTransactions.some(tx => tx.type === 'GIFT_PAY')).toBe(false);
+
+      await open();
+      await send.click();
+      await expect(topUp).toBeVisible();
+      await dialog.getByRole('button', { name: '−', exact: true }).click();
+      await expect(alert).toHaveCount(0);
+      await expect(send).toContainText('120');
+      await send.click();
+      await expect(topUp).toBeVisible();
+      await dialog.getByRole('button', { name: /🌹/ }).click();
+      await expect(topUp).toHaveCount(0);
+      await expect(alert).toHaveCount(0);
+      // Drop the response after the service commits. A retry must use the same request ID.
+      await page.route('**/api/gifts/send', async route => {
+        await route.fetch();
+        await route.abort();
+      }, { times: 1 });
+      await send.click();
+      await dialog.getByRole('button', { name: new RegExp('^' + copy.retry) }).click();
+      await expect(dialog).toHaveCount(0);
+      expect(requests).toHaveLength(5);
+      expect(requests[4]).toBe(requests[3]);
+      expect(new Set(requests).size).toBe(4);
+      const after: PersistedState = app.state();
+      expect(after.wallets.local_buyer_1.balance).toBe(44);
+      expect(after.walletTransactions.filter(tx => tx.type === 'GIFT_PAY')).toHaveLength(1);
+    } finally { await app.stop(); }
+  });
+}
