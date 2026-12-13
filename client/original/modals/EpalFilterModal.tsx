@@ -1,42 +1,10 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+import { GameFields } from '../GameFields';
 
 import { SourceLabel } from '../SourceLabel';
 
-
-
-
-
-
-import { playsGame } from '../../app/companionDiscovery';
-
-
 import React from 'react';
-import { ChevronRight, ArrowLeft } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-
-
-
-
-
-
 
 import { usePresentation } from '../presentationModel';
 
@@ -48,10 +16,6 @@ export function EpalFilterModal() {
     setEpalFilters,
     showEpalFilterModal,
     setShowEpalFilterModal,
-    setShowRankSelectorModal,
-    setShowServerSelectorModal,
-    setShowPlatformSelectorModal,
-    EPALS,
   } = usePresentation();
   return (
         <AnimatePresence>
@@ -134,58 +98,8 @@ export function EpalFilterModal() {
                   </div>
                 </div>
 
-                {/* Dynamic Filters (Server, Platform, Rank) */}
-                {(() => {
-                  const gameEpals = EPALS.filter(e => playsGame(e.game, selectedGame));
-                  const playlinks = gameEpals.flatMap(e => e.playlinks || []).filter(pl => playsGame(pl.gameName, selectedGame));
-
-                  const servers = Array.from(new Set(playlinks.map(pl => pl.server).filter(Boolean)));
-                  const platforms = Array.from(new Set(playlinks.map(pl => pl.platform).filter(Boolean)));
-                  const ranks = Array.from(new Set(playlinks.map(pl => pl.rank).filter(Boolean)));
-
-                  return (
-                    <div className="space-y-10">
-                      {servers.length > 0 && (
-                        <div className="space-y-4">
-                          <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.2em]"><SourceLabel text="Server" /></h3>
-                          <button
-                            onClick={() => setShowServerSelectorModal(true)}
-                            className="w-full flex items-center justify-between px-6 py-4 bg-white/5 border border-white/10 rounded-2xl text-sm font-bold text-white transition-all hover:bg-white/10"
-                          >
-                            <span>{epalFilters.server === 'ALL' ? <SourceLabel text={"All Servers"} /> : epalFilters.server}</span>
-                            <ChevronRight className="w-4 h-4 text-gray-500" />
-                          </button>
-                        </div>
-                      )}
-
-                      {platforms.length > 0 && (
-                        <div className="space-y-4">
-                          <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.2em]"><SourceLabel text="Platform" /></h3>
-                          <button
-                            onClick={() => setShowPlatformSelectorModal(true)}
-                            className="w-full flex items-center justify-between px-6 py-4 bg-white/5 border border-white/10 rounded-2xl text-sm font-bold text-white transition-all hover:bg-white/10"
-                          >
-                            <span>{epalFilters.platform === 'ALL' ? <SourceLabel text={"All Platforms"} /> : epalFilters.platform}</span>
-                            <ChevronRight className="w-4 h-4 text-gray-500" />
-                          </button>
-                        </div>
-                      )}
-
-                      {ranks.length > 0 && (
-                        <div className="space-y-4">
-                          <h3 className="text-xs font-black text-gray-500 uppercase tracking-[0.2em]"><SourceLabel text="Rank" /></h3>
-                          <button
-                            onClick={() => setShowRankSelectorModal(true)}
-                            className="w-full flex items-center justify-between px-6 py-4 bg-white/5 border border-white/10 rounded-2xl text-sm font-bold text-white transition-all hover:bg-white/10"
-                          >
-                            <span>{epalFilters.rank === 'ALL' ? <SourceLabel text={"All Ranks"} /> : epalFilters.rank}</span>
-                            <ChevronRight className="w-4 h-4 text-gray-500" />
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
+                <GameFields prefix="filter" game={selectedGame} values={epalFilters} empty="ALL"
+                  onChange={(key, value) => setEpalFilters(prev => ({ ...prev, [key]: value }))} />
               </div>
 
               {/* Fixed Footer */}
@@ -197,7 +111,7 @@ export function EpalFilterModal() {
                     priceRange: [0, 100],
                     server: 'ALL',
                     platform: 'ALL',
-                    rank: 'ALL',
+                    role: 'ALL', style: 'ALL', rank: 'ALL',
                   })}
                   className="flex-1 py-5 bg-white/5 border border-white/10 rounded-2xl font-black text-gray-400 uppercase tracking-widest text-xs active:scale-95 transition-all"
                 >

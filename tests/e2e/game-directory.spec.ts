@@ -1,3 +1,5 @@
+import { GAME_CATALOG } from '../../shared/games';
+import { expectGameCovers } from '../helpers/gameCovers';
 import type { Page } from '@playwright/test';
 import { LEGACY_ADMIN, expect, test } from '../helpers/legacyE2e';
 
@@ -7,7 +9,7 @@ const copy = {
 } as const;
 type Locale = keyof typeof copy;
 
-/** The "Trending Realms" section on Home, which lists every catalog game as a card with its online count. */
+/** The "Trending Realms" section on Home, which previews the first eight games as a card with its online count. */
 const trending = (page: Page, locale: Locale) =>
   page.locator('section').filter({ has: page.getByRole('heading', { name: copy[locale].trending, exact: true }) });
 /** A game card's caption: the game name and its "<n> Online" count. */
@@ -26,7 +28,7 @@ test('real catalog, zero/one online companion and game-scoped listing', async ({
   const readGames = async () => (await (await request.get('/api/games?region=ar')).json()) as { id: string; name: string; onlineCompanions: number }[];
   expect(await (await request.get('/api/companions')).json()).toEqual([]);
   const initial = await readGames();
-  expect(initial).toHaveLength(7);
+  expect(initial).toHaveLength(32);
   expect(initial.every(game => game.onlineCompanions === 0)).toBe(true);
   const nameOf = (id: string) => initial.find(game => game.id === id)!.name;
   await page.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
@@ -44,16 +46,19 @@ test('real catalog, zero/one online companion and game-scoped listing', async ({
     sessionStorage.setItem('business_ui_authenticated', '1');
   }, token);
 
-  // Zero companions (Arabic default): every real catalog game is listed with 0 online,
+  // Zero companions (Arabic default): each preview game is listed with 0 online,
   // there are no demo companions, and a game page shows the empty state.
   await page.goto('/');
-  for (const game of initial) {
+  for (const game of initial.slice(0, 8)) {
     await expect(gameCard(page, 'ar', game.name).getByText(onlineCount('ar', 0))).toBeVisible();
   }
-  await expect(trending(page, 'ar').getByText(onlineCount('ar', '\\d+'))).toHaveCount(7);
+  await expect(trending(page, 'ar').getByText(onlineCount('ar', '\\d+'))).toHaveCount(8);
   await expect(page.getByRole('heading', { name: 'رفقاء متاحون' })).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('zero-companions.png'), animations: 'disabled', fullPage: true });
-  await gameCard(page, 'ar', nameOf('roblox')).click();
+  await expectGameCovers(trending(page, 'ar'), GAME_CATALOG.slice(0, 8));
+  await page.getByRole('button', { name: 'عرض الكل', exact: true }).first().click();
+  await expectGameCovers(page.locator('section[id^="letter-"]'));
+  await page.getByRole('button', { name: nameOf('roblox'), exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: nameOf('roblox') })).toBeVisible();
   await expect(page.getByText(copy.ar.empty, { exact: true })).toBeVisible();
   await expect(page.getByText(/League Pro|Tactical Duo|Battle Royale|Open World|4\.2k/)).toHaveCount(0);
@@ -62,12 +67,27 @@ test('real catalog, zero/one online companion and game-scoped listing', async ({
 
   // The companion application only offers the real catalog games.
   await page.reload();
+  await page.getByRole('button', { name: 'Community', exact: true }).first().click();
+  await page.getByRole('button', { name: 'All games', exact: true }).click();
+  const picker = page.getByRole('dialog');
+  await expect(picker.getByRole('listitem')).toHaveCount(initial.length + 1);
+  await expectGameCovers(picker);
+  await picker.getByRole('searchbox').fill('CS2');
+  await picker.getByRole('button', { name: 'Counter-Strike 2' }).click();
+  await expect(page.getByRole('button', { name: 'Counter-Strike 2', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Me', exact: true }).click();
   await page.getByRole('button', { name: /Become a Player/i }).click();
   await expect(page.getByRole('heading', { name: 'Choose Your Game' })).toBeVisible();
   for (const game of initial) await expect(page.getByRole('button', { name: game.name, exact: true })).toBeVisible();
   await expect(page.getByText(/League Pro|Tactical Duo|Battle Royale|Open World/)).toHaveCount(0);
+  await expectGameCovers(page.locator('button').filter({ has: page.locator('img[src^="/game"]') }));
   await page.screenshot({ path: info.outputPath('application-catalog.png'), animations: 'disabled', fullPage: true });
+  await page.getByRole('button', { name: 'Valorant', exact: true }).click();
+  await page.getByRole('button', { name: 'Next Step' }).click();
+  await expect(page.locator('#application-platform option')).toHaveText(['—', 'PC', 'Console']);
+  await expect(page.locator('#application-role option')).toHaveText(['—', 'Duelist', 'Initiator', 'Controller', 'Sentinel']);
+  const saved = await request.put('/api/profile/me/playlinks/pubg', { headers: auth(token), data: { nickname: 'Nova', role: 'Support', rank: 'Gold' } });
+  expect(saved.ok()).toBeTruthy();
   const invalid = await request.post('/api/companions/apply', { headers: auth(token), data: { gameName: 'Open World', intro: 'Not supported', hourlyRate: 7 } });
   expect(invalid.status()).toBe(422);
   const applied = await request.post('/api/companions/apply', { headers: auth(token), data: { gameName: 'PUBG Mobile', intro: 'Local catalog verification', hourlyRate: 7 } });
@@ -80,13 +100,23 @@ test('real catalog, zero/one online companion and game-scoped listing', async ({
   // Home loads the directory once per session, so reload to pick up the approval.
   await page.reload();
   await expect(gameCard(page, 'en', nameOf('pubg')).getByText(onlineCount('en', 1))).toBeVisible();
-  for (const game of initial.filter(game => game.id !== 'pubg')) {
+  for (const game of initial.slice(0, 8).filter(game => game.id !== 'pubg')) {
     await expect(gameCard(page, 'en', game.name).getByText(onlineCount('en', 0))).toBeVisible();
   }
   await gameCard(page, 'en', nameOf('pubg')).click();
   await expect(page.getByRole('heading', { level: 1, name: nameOf('pubg') })).toBeVisible();
   await expect(page.getByText(onlineCount('en', 1))).toBeVisible();
   await expect(page.getByRole('heading', { name: username, exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  await expect(page.locator('#filter-platform')).toHaveCount(0);
+  await page.locator('#filter-role').selectOption('Support');
+  await page.getByRole('button', { name: 'Apply Filters' }).click();
+  await expect(page.getByRole('heading', { name: username, exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  await page.locator('#filter-role').selectOption('Sniper');
+  await page.getByRole('button', { name: 'Apply Filters' }).click();
+  await expect(page.getByText(copy.en.empty, { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Reset Filters' }).click();
   await page.screenshot({ path: info.outputPath('one-pubg-companion.png'), animations: 'disabled', fullPage: true });
   await page.reload();
   await gameCard(page, 'en', nameOf('fc')).click();

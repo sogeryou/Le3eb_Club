@@ -30,6 +30,7 @@ export type WelcomeResult =
 export type RegistrationProfile = { username: string; gender: 'M' | 'F'; country: string; birthDate: string };
 
 export interface PublicCompanion {
+  gamePreferences?: Partial<Record<import('./gameOptions.js').GameField, string>>;
   id: string;
   userId?: string;
   gameId: string;

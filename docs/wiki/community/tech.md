@@ -1,6 +1,6 @@
 # 社区与关系 · 技术文档
 
-> 状态：已上线代码 · 最后核对：main a8062f7（2026-12-12）
+> 状态：已上线代码 · 最后核对：a93b77e + 事项 45（2026-12-13，待发布）
 
 ## 概览
 
@@ -31,7 +31,7 @@ flowchart LR
 | 联系人 / 黑名单 | `client/original/pages/ContactsPage.tsx`、`client/original/pages/BlacklistPage.tsx`、`client/original/modals/BlockConfirmModal.tsx`、`UnblockConfirmModal.tsx`、`UnfollowModal.tsx` |
 | 关系状态与文案 | `client/hooks/useRelationships.ts`、`client/lib/relationshipCopy.ts` |
 | 首页 / Banner | `client/original/pages/HomeFeedPage.tsx`、`client/views/HomeBanners.tsx` |
-| 游戏目录 / 详情 | `client/app/state/useGameDirectory.ts`、`client/components/GameAlphabetIndex.tsx`、`client/original/pages/GameDetailPage.tsx` |
+| 游戏目录 / 详情 | `client/original/GameDirectoryGrid.tsx`、`client/app/state/useGameDirectory.ts`、`client/components/GameAlphabetIndex.tsx`、`client/original/pages/GameDetailPage.tsx` |
 | 数据加载、排序 | `client/app/useAppState.ts`（`filteredPosts`、社区列表/详情 effect、`applyCommunityWrite`） |
 | API 客户端 | `client/services/communityApi.ts`、`client/services/socialApi.ts` |
 | 文案 | `client/original/communityCopy.ts` |
@@ -87,7 +87,9 @@ flowchart LR
 | 通知去重（24h 合并 FOLLOW/POST_LIKE/COMMENT_LIKE，不通知自己） | `backend/domain/social.ts` 的 `addEvent` |
 | Banner 区过滤（无区隐藏、陪玩目标同区） | `backend/routes/homeBanners.ts` 的 `inRegion`、`targetAvailable`、`visible` |
 | Banner 乐观锁、审计 | `homeBanners.ts` 的 `save`（`expectedRevision`）、`commit`（`BANNER_CREATE/EDIT/PUBLISH/UNPUBLISH`） |
-| 游戏目录在线数 | `backend/domain/gameDirectory.ts` 的 `gameDirectory`；路由 `backend/routes/business.ts`（`/api/games`） |
+| 游戏目录在线数 | `backend/domain/gameDirectory.ts` 的 `gameDirectory`，`GET /api/games` 返回每款游戏的 imageUrl、options 和在线数。已有七款沿用基线文件，新增游戏默认取 /games/{id}.svg，别名由 resolveStoredGame 解析到同一资源 |
+| 陪玩筛选 | `backend/domain/publicCompanion.ts` 从当前游戏名片投影 `gamePreferences`，仅含配置内选项。筛选、申请与名片共用 `client/original/GameFields.tsx`。切换游戏清空专属条件 |
+| 社区筛选 | `CommunityGamePicker` 接收同一 GAMES，按游戏 ID 筛选。发布时由 `backend/routes/community.ts` 核验目录 |
 | 热门/最新/关注排序（前端） | `client/app/useAppState.ts` 的 `filteredPosts` |
 | 注销后内容清空 | `backend/domain/accountDeletion.ts`（帖子/评论置 `accountDeletedAt`） |
 | 拉黑影响陪玩/下单 | `backend/routes/business.ts`（`social.blocked`） |
@@ -123,3 +125,5 @@ flowchart LR
 - `client/views/HomeBanners.tsx` 请求 `/api/home/banners` 不带 `Authorization`，服务端按 `Accept-Language` / `?region=` 判区，已登录用户可能看到与账号区不一致的 Banner —— 待确认是否为预期。
 - `COMMUNITY_RESTRICTED` 的 message 直接用 `getBanError` 的中文文案（如「账号已冻结」）；前端未针对此 code 做专门文案（client 内 grep 无命中），被限制用户只看到通用的发布/评论失败提示 —— 待确认是否需要专门提示。
 - 计划文档写「作者可编辑文本/分类」，代码为 PATCH 405 不可编辑；以代码为准。
+
+[事项 45 三语前后实拍、配置依据与旧值示例](../../testing/playlink/README.md)

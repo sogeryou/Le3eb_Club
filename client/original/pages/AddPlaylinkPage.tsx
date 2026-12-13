@@ -1,33 +1,8 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 import React from 'react';
 
 import { motion } from 'motion/react';
 
-
-
 import { AddPlaylinkView } from '../PlaylinkViews';
-
-
 
 import { usePresentation } from '../presentationModel';
 
@@ -44,7 +19,8 @@ export function AddPlaylinkPage() {
               key="add_playlink"
             >
               <AddPlaylinkView
-                games={GAMES.filter(game => game.category === 'GAMES' && (game.id === editingPlaylinkId || !myPlaylinks.some(link => link.id === game.id)))}
+                games={GAMES.filter(game => game.category === 'GAMES')}
+                links={myPlaylinks}
                 busy={personal.busy}
                 onBack={handleBack}
                 initialData={editingPlaylinkId ? myPlaylinks.find(l => l.id === editingPlaylinkId) : undefined}

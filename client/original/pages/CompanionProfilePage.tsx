@@ -1,3 +1,4 @@
+import { gameLabel } from '@shared/gameOptions';
 import { IdLabel } from '../../components/IdLabel';
 import { CountLabel } from '../../i18n/count';
 import { localizeServiceUnit } from '../../i18n/serviceUnit';
@@ -25,7 +26,7 @@ import { ResilientImage } from '../../components/ResilientImage';
 
 
 import React from 'react';
-import { Gamepad2, Star, MessageSquare, ChevronRight, Play, ArrowLeft, CheckCircle2, MapPin, Heart, Venus, Mars, Copy, Check, Edit2, Layout, Monitor, Smartphone, ChevronDown, ChevronUp, MoreHorizontal, Flag, Ban } from 'lucide-react';
+import { Gamepad2, Star, MessageSquare, ChevronRight, Play, ArrowLeft, CheckCircle2, MapPin, Heart, Venus, Mars, Copy, Check, Edit2, Layout, ChevronDown, ChevronUp, MoreHorizontal, Flag, Ban } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 
@@ -525,7 +526,7 @@ export function CompanionProfilePage() {
                           setSelectedPlaylinkId(pl.id);
                           setShowPlaylinkModal(true);
                         }}
-                        className="relative aspect-[16/6] rounded-2xl overflow-hidden group active:scale-[0.98] transition-all border border-white/5"
+                        className="relative flex min-h-36 flex-col justify-between gap-4 p-4 rounded-2xl overflow-hidden group active:scale-[0.98] transition-all border border-white/5"
                       >
                         <ResilientImage
                           src={pl.posterUrl}
@@ -535,26 +536,19 @@ export function CompanionProfilePage() {
                         <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/20 to-transparent" />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
 
-                        <div className="absolute top-4 left-4 right-4 flex justify-between items-start">
+                        <div className="relative flex justify-between items-start">
                           <div className="space-y-1 text-start">
                             <span className="text-[10px] font-bold text-purple-400 normal-case tracking-widest bg-purple-500/10 backdrop-blur-md px-2 py-0.5 rounded border border-purple-500/20">
-                              {pl.gameName}
+                              <bdi>{pl.gameName}</bdi>
                             </span>
-                            <h3 className="text-lg font-black text-white tracking-tight normal-case">{pl.nickname}</h3>
+                            <h3 className="text-lg font-black text-white tracking-tight normal-case [overflow-wrap:anywhere]"><bdi>{pl.nickname}</bdi></h3>
                           </div>
-                          {pl.platform && (
-                            <div className="w-8 h-8 bg-black/40 backdrop-blur-md rounded-xl border border-white/10 flex items-center justify-center">
-                              {pl.platform === 'PC' && <Monitor className="w-4 h-4 text-white" />}
-                              {pl.platform === 'PS' && <Gamepad2 className="w-4 h-4 text-white" />}
-                              {pl.platform === 'Mobile' && <Smartphone className="w-4 h-4 text-white" />}
-                            </div>
-                          )}
                         </div>
 
-                        <div className="absolute bottom-4 left-4 right-4 flex flex-nowrap gap-2 overflow-hidden">
-                          {[pl.rank, pl.server, pl.role, pl.style].filter(Boolean).map((tag, idx) => (
+                        <div className="relative flex flex-wrap gap-2">
+                          {[pl.rank, pl.server, pl.role, pl.platform, pl.style].filter(Boolean).map((tag, idx) => (
                             <span key={`playlink-tag-${pl.id}-${idx}`} className="text-[9px] font-bold text-white/90 normal-case tracking-wider bg-white/10 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10 whitespace-nowrap shrink-0">
-                              {tag}
+                              {gameLabel(tag!, displayLocale)}
                             </span>
                           ))}
                         </div>

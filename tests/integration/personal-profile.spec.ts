@@ -55,9 +55,13 @@ it('saves owner profile and game cards, protects private fields, and applies blo
   expect((await request(playlink, owner, 'PUT', { nickname: ' ' })).status).toBe(422);
   expect((await request(playlink, owner, 'PUT', { nickname: 'Squad One', posterUrl: 'https://example.com' })).status).toBe(422);
   expect((await request(playlink, owner, 'PUT', { nickname: 'Squad One' })).status).toBe(200);
-  expect((await request(playlink, owner, 'PUT', { nickname: 'Squad Two', platform: 'Mobile' })).status).toBe(200);
+  for (const invalid of [{ platform: 'Mobile' }, { role: 'ADC' }, { rank: 'Iron' }, { server: 'Mars' }, { style: 'Passive' }, { rank: ' Gold ' }]) {
+    expect((await request(playlink, owner, 'PUT', { nickname: 'Invalid', ...invalid })).status).toBe(422);
+  }
+  expect((await read()).playlinks[0].nickname).toBe('Squad One');
+  expect((await request(playlink, owner, 'PUT', { nickname: 'Squad Two', rank: 'Gold' })).status).toBe(200);
   expect(await (await request(publicProfile, visitor)).json()).toMatchObject({
-    playlinks: [{ id: 'pubg', nickname: 'Squad Two', gameName: 'PUBG Mobile', posterUrl: '/game-pubg.jpg', platform: 'Mobile' }],
+    playlinks: [{ id: 'pubg', nickname: 'Squad Two', gameName: 'PUBG Mobile', posterUrl: '/game-pubg.jpg', rank: 'Gold' }],
   });
   expect(await (await request(me, visitor)).json()).toMatchObject({ playlinks: [] });
   expect(app.state().users.find((user: { id: string }) => user.id === ownerId)).toMatchObject({ username: draft.username, country: draft.country, profileBio: draft.bio, playlinks: [{ id: 'pubg', nickname: 'Squad Two' }] });
@@ -68,3 +72,21 @@ it('saves owner profile and game cards, protects private fields, and applies blo
   expect((await request(playlink, owner, 'DELETE')).status).toBe(204);
   expect(await (await request(publicProfile, other)).json()).toMatchObject({ playlinks: [] });
 });
+
+it('accepts configured options across the catalog and rejects cross-game fields', async () => {
+  const { GAME_CATALOG } = await import('../../shared/games.js');
+  const owner = await login('buyer2');
+  for (const game of GAME_CATALOG) {
+    const path = me + '/playlinks/' + game.id;
+    const choices = Object.fromEntries(Object.entries(game.options!).map(([key, values]) => [key, values.at(-1)]));
+    const response = await request(path, owner, 'PUT', { nickname: 'Nova', ...choices });
+    expect(response.status, game.id).toBe(200);
+    expect((await response.json()).playlinks[0]).toMatchObject({ id: game.id, ...choices });
+    for (const field of ['rank', 'role', 'server', 'platform', 'style']) {
+      expect((await request(path, owner, 'PUT', { nickname: 'Nova', [field]: 'invalid' })).status, game.id + field).toBe(422);
+    }
+  }
+  for (const [game, field] of [['codm', { server: 'Europe' }], ['fc', { style: 'Carry' }], ['roblox', { platform: 'Switch' }], ['lol', { platform: 'PC' }], ['val', { role: 'Jungle' }]] as const) {
+    expect((await request(me + '/playlinks/' + game, owner, 'PUT', { nickname: 'Nova', ...field })).status).toBe(422);
+  }
+}, 30_000);

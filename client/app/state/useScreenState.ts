@@ -47,12 +47,9 @@ export function useScreenState() {
     priceRange: [0, 100] as [number, number],
     server: 'ALL' as string,
     platform: 'ALL' as string,
-    rank: 'ALL' as string,
+    role: 'ALL', style: 'ALL', rank: 'ALL' as string,
   });
   const [showEpalFilterModal, setShowEpalFilterModal] = useState(false);
-  const [showRankSelectorModal, setShowRankSelectorModal] = useState(false);
-  const [showServerSelectorModal, setShowServerSelectorModal] = useState(false);
-  const [showPlatformSelectorModal, setShowPlatformSelectorModal] = useState(false);
   const [isImSearchExpanded, setIsImSearchExpanded] = useState(false);
   const [chatSessions, setChatSessions] = useState<ChatSession[]>([]);
   const [chatTarget, setChatTarget] = useState<{ companionId: string } | { orderId: string } | { conversationId: string } | { userId: string } | null>(null);
@@ -169,12 +166,9 @@ export function useScreenState() {
     setShowImServiceCards,
     setShowOngoingOrderWarning,
     setShowOrderDetailModal,
-    setShowPlatformSelectorModal,
     setShowPlaylinkModal,
-    setShowRankSelectorModal,
     setShowReviewFilterModal,
     setShowReviewModal,
-    setShowServerSelectorModal,
     setShowServiceDetails,
     setShowServiceTypeModal,
     setShowStatusModal,
@@ -189,12 +183,9 @@ export function useScreenState() {
     showImServiceCards,
     showOngoingOrderWarning,
     showOrderDetailModal,
-    showPlatformSelectorModal,
     showPlaylinkModal,
-    showRankSelectorModal,
     showReviewFilterModal,
     showReviewModal,
-    showServerSelectorModal,
     showServiceDetails,
     showServiceTypeModal,
     showStatusModal,

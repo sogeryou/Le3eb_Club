@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import type express from 'express';
 import formidable, { multipart } from 'formidable';
 import { z } from 'zod';
-import { GAME_CATALOG } from '../../shared/games.js';
+import { GAME_CATALOG, publicPlaylinks } from '../../shared/games.js';
 import { communityCommentLimit, communityMaxImageBytes, communityMaxImages, communityMaxTotalBytes, communityPostLimit } from '../../shared/community.js';
 import type { Post, PostComment } from '../../shared/types.js';
 import type { AppContext } from '../app/context.js';
@@ -326,7 +326,7 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
     const relationships = ctx.social.snapshot(id);
     const owner = ctx.getUserById(id);
     res.set('Cache-Control', 'private, no-store').json({
-      ...person, bio: owner ? profileBio(ctx, owner) : '', playlinks: owner?.playlinks ?? [], followers: relationships.followers.length, following: relationships.following.length,
+      ...person, bio: owner ? profileBio(ctx, owner) : '', playlinks: publicPlaylinks(owner?.playlinks), followers: relationships.followers.length, following: relationships.following.length,
     });
   });
 

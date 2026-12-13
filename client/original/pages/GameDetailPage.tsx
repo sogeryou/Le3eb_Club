@@ -1,38 +1,22 @@
+import { gameFields, gameLabel } from '@shared/gameOptions';
+import { useI18n } from '../../i18n/I18nProvider';
 import { SourceLabel } from '../SourceLabel';
 import { useSourceCopy } from '../../i18n/sourceCopy';
 
-
-
-
-
-
-
-
-
-
 import { ResilientImage } from '../../components/ResilientImage';
 
-
-
-
-
 import { playsGame } from '../../app/companionDiscovery';
-
 
 import React from 'react';
 import { Search, ArrowLeft, Filter } from 'lucide-react';
 import { motion } from 'motion/react';
 
-
-
-
-
 import { EPalCard } from '../companionCards';
-
 
 import { usePresentation } from '../presentationModel';
 
 export function GameDetailPage() {
+  const { locale } = useI18n();
   const localizeStatic = useSourceCopy();
   const {
     backLabel,
@@ -123,18 +107,8 @@ export function GameDetailPage() {
                       if (epalFilters.gender !== 'ALL' && e.gender !== epalFilters.gender) return false;
                       if (e.price < epalFilters.priceRange[0] || e.price > epalFilters.priceRange[1]) return false;
 
-                      // For Server, Platform, Rank, we check playlinks
-                      if (epalFilters.server !== 'ALL' || epalFilters.platform !== 'ALL' || epalFilters.rank !== 'ALL') {
-                        const matchingPlaylink = e.playlinks?.find(pl =>
-                          playsGame(pl.gameName, selectedGame)
-                        );
-                        if (!matchingPlaylink) return false;
-                        if (epalFilters.server !== 'ALL' && matchingPlaylink.server !== epalFilters.server) return false;
-                        if (epalFilters.platform !== 'ALL' && matchingPlaylink.platform !== epalFilters.platform) return false;
-                        if (epalFilters.rank !== 'ALL' && matchingPlaylink.rank !== epalFilters.rank) return false;
-                      }
-
-                      return true;
+                      return gameFields.every(key =>
+                        epalFilters[key] === 'ALL' || e.gamePreferences?.[key] === epalFilters[key]);
                     })
                     .sort((a, b) => {
                       if (epalSortBy === 'ORDERS') {
@@ -158,7 +132,7 @@ export function GameDetailPage() {
                             priceRange: [0, 100],
                             server: 'ALL',
                             platform: 'ALL',
-                            rank: 'ALL',
+                            role: 'ALL', style: 'ALL', rank: 'ALL',
                           })}
                           className="text-purple-400 font-bold text-sm"
                         >
@@ -168,17 +142,9 @@ export function GameDetailPage() {
                   }
 
                   return filteredEpals.map(epal => {
-                    const playlink = epal.playlinks?.find(pl =>
-                      playsGame(pl.gameName, selectedGame)
-                    );
-
-                    let badgeText = undefined;
-                    if (selectedGame?.category !== 'CHILLING') {
-                      if (epalFilters.rank !== 'ALL') badgeText = playlink?.rank;
-                      else if (epalFilters.server !== 'ALL') badgeText = playlink?.server;
-                      else if (epalFilters.platform !== 'ALL') badgeText = playlink?.platform;
-                      else badgeText = playlink?.rank || playlink?.role || playlink?.server;
-                    }
+                    const active = gameFields.find(key => epalFilters[key] !== 'ALL');
+                    const value = active ? epal.gamePreferences?.[active] : epal.gamePreferences?.rank;
+                    const badgeText = value && gameLabel(value, locale);
 
                     return (
                       <EPalCard
