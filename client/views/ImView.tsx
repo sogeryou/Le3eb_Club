@@ -1,3 +1,4 @@
+import { giftText } from '../components/giftCopy';
 import { intlLocale } from '../i18n/format';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { useEffect, useState } from 'react';
@@ -98,7 +99,7 @@ export function ImView() {
               </span>
               <span className="flex min-w-0 items-center gap-2">
                 <span className="min-w-0 flex-1 truncate text-start text-sm text-gray-400" dir="auto">
-                  {row.lastMessage?.deletedAt ? accountDeletionCopy(locale).deletedMessage : row.lastMessage?.content ?? localizeStatic('New conversation', 'محادثة جديدة')}
+                  {row.lastMessage?.deletedAt ? accountDeletionCopy(locale).deletedMessage : row.lastMessage?.gift ? giftText(row.lastMessage.gift, locale) : row.lastMessage?.content ?? localizeStatic('New conversation', 'محادثة جديدة')}
                 </span>
                 {badge && <span className={`inline-flex max-w-[55%] shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-bold leading-tight ${badge.tone}`}>
                   <badge.Icon className="size-3 shrink-0" aria-hidden="true" />

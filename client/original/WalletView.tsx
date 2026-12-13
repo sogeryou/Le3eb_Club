@@ -1,3 +1,4 @@
+import { giftCopy, giftText } from '../components/giftCopy';
 import { formatPurchasedDebtNotice, useRegionCopy, walletDisplayState } from '../components/RegionChangePanel';
 import { intlLocale } from '../i18n/format';
 import { useSourceCopy } from '../i18n/sourceCopy';
@@ -356,8 +357,8 @@ export const WalletView = ({
                         <Smile className="w-5 h-5" />
                       </div>
                       <div>
-                        <p className="font-bold text-white text-sm">{label('Gifting unavailable')}</p>
-                        <p className="text-xs text-gray-500">{label('No gift purchases or gift income are supported in this version.')}</p>
+                        <p className="font-bold text-white text-sm">{giftCopy[locale].income}</p>
+                        <p className="text-xs text-gray-500">{giftCopy[locale].earn}</p>
                       </div>
                     </div>
                   </GlassCard>
@@ -401,7 +402,8 @@ export const WalletView = ({
                       </div>
                       <div>
                         <div className="text-white font-bold text-sm">{
-                          tx.type === 'REFUND' ? historyLabels.refund
+                          tx.gift ? (tx.type === 'GIFT_PAY' ? giftCopy[locale].sent : giftCopy[locale].income)
+                            : tx.type === 'REFUND' ? historyLabels.refund
                             : tx.type === 'STORE_REFUND' ? historyLabels.notice
                             : tx.type === 'RECHARGE' ? historyLabels.recharge
                             : tx.type === 'INCOME' ? (tx.description === 'Order income' ? label('Order income') : historyLabels.income)
@@ -413,6 +415,18 @@ export const WalletView = ({
                             : tx.type === 'ADMIN_ADJUST' ? label('Wallet adjustment')
                             : label(tx.description)
                         }</div>
+                        {tx.gift && <div className="text-xs text-gray-300">
+                          <p>{giftText(tx.gift, locale)}</p>
+                          {tx.gift.payment && <p data-testid="gift-sources">
+                            {tx.gift.payment.gifted > 0 && <>
+                              {tx.gift.payment.purchased > 0 ? giftCopy[locale].gifted : regionLabels.walletGifted} <LtrAmount>{tx.gift.payment.gifted}</LtrAmount>
+                            </>}
+                            {tx.gift.payment.gifted > 0 && tx.gift.payment.purchased > 0 && ' · '}
+                            {tx.gift.payment.purchased > 0 && <>
+                              {tx.gift.payment.gifted > 0 ? giftCopy[locale].purchased : regionLabels.walletPurchased} <LtrAmount>{tx.gift.payment.purchased}</LtrAmount>
+                            </>}
+                          </p>}
+                        </div>}
                         {tx.remainingDebtAfter !== undefined && tx.type !== 'RECHARGE' &&
                           <p className="text-xs text-amber-200">{historyLabels.left} <LocalizedNumber value={tx.remainingDebtAfter} /></p>}
                         {tx.type === 'ADMIN_ADJUST' && (

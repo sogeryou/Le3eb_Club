@@ -1727,6 +1727,8 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
   }
 
   function recordGiftSend(params: {
+    receipt?: Omit<import('../../shared/gifts.js').GiftReceipt, 'payment'>;
+    requestId?: string;
     senderUserId: string;
     recipientUserId: string;
     giftId: string;
@@ -1804,6 +1806,8 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
         id: randomUUID(),
         userId: params.senderUserId,
         type: 'GIFT_PAY',
+        ...(params.receipt && params.requestId ? { gift: { ...params.receipt,
+          payment: { requestId: params.requestId, gifted: fromGifted, purchased: fromPurchased } } } : {}),
         currency: 'COIN',
         amount: -coinAmount,
         balanceAfter: senderSnap.totalCoins,
@@ -1871,6 +1875,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
           referenceId: params.giftId,
           timestamp: now,
           description: `Gift income ${params.giftId}`,
+          ...(params.receipt ? { gift: params.receipt } : {}),
         });
       }
 

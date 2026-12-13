@@ -1,3 +1,5 @@
+import { GiftButton } from '../components/GiftButton';
+import { giftText } from '../components/giftCopy';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { relationshipCopy } from '../lib/relationshipCopy';
 import React, { useEffect, useRef, useState } from 'react';
@@ -224,13 +226,15 @@ export function ImDetailView() {
               </p>
             ) : <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
               <div className={`max-w-[85%] rounded-2xl px-4 py-3 ${mine ? 'bg-purple-600 rounded-tr-sm' : 'bg-white/10 rounded-tl-sm'}`}>
-                <p dir="auto" className="whitespace-pre-wrap break-words">{entry.deletedAt ? accountDeletionCopy(locale).deletedMessage : entry.content}</p>
+                <p dir="auto" className="whitespace-pre-wrap break-words">{entry.deletedAt ? accountDeletionCopy(locale).deletedMessage : entry.gift ? giftText(entry.gift, locale) : entry.content}</p>
               </div>
             </div>}
           </React.Fragment>;
         })}
       </div>
       {blocked ? <p role="status" className="border-t border-white/10 bg-[#1a0b2e] p-4 text-center text-sm text-gray-300">{relationshipLabels.messagingUnavailable}</p> : <form onSubmit={submit} className="p-4 bg-[#1a0b2e] border-t border-white/10 flex items-center gap-3">
+        {conversation.peer.giftCompanionId && <GiftButton companionId={conversation.peer.giftCompanionId}
+          name={conversation.peer.displayName} onSent={() => setRevision(value => value + 1)}/>}
         <textarea rows={1} className="min-w-0 flex-1 rounded-2xl bg-white/5 border border-white/10 p-3 resize-none" placeholder={localizeStatic("Type a message…", "اكتب رسالة…")} aria-label={localizeStatic("Message", "رسالة")} maxLength={2000} value={draft} disabled={busy} onChange={event => setDraft(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();void submit(event as unknown as React.FormEvent);}}} />
         <button aria-label={localizeStatic("Send", "إرسال")} className="size-11 shrink-0 rounded-full bg-purple-600 text-white flex items-center justify-center disabled:opacity-50" disabled={busy || !draft.trim()}><Send className="w-5 h-5"/></button>
       </form>}

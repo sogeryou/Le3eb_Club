@@ -209,6 +209,7 @@ export interface RechargeOrder {
 }
 
 export interface WalletTransaction {
+  gift?: import('./gifts.js').GiftReceipt;
   id: string;
   userId?: string;
   type: 'RECHARGE' | 'DEBT_REPAY' | 'ORDER_HOLD' | 'ORDER_RELEASE' | 'ORDER_PAY' | 'REFUND' | 'REWARD_GRANT' | 'ADMIN_ADJUST' | 'EXCHANGE' | 'WITHDRAW' | 'INCOME' | 'GIFT_PAY' | 'REGION_CLEAR' | 'ACCOUNT_FORFEIT' | 'STORE_REFUND';

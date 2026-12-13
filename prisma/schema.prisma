@@ -525,6 +525,7 @@ model Wallet {
 }
 
 model WalletTransaction {
+  gift               Json?
   id                 String                          @id
   userId             String?
   type               WalletTransactionType

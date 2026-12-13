@@ -1,103 +1,37 @@
-# 礼物 · 技术文档
+# 礼物 · 技术说明
 
-> 状态：已定规则，待开发（本文是计划方案；下文标「现有」的是 main 上已存在、会复用的模块） · 最后核对：main a8062f7（2026-12-12）
+## API
 
-## 概览
+`GET /api/gifts/catalog` 读取 `shared/gifts.ts` 中启用的项目。每项有稳定 ID、三语名称、图标和正整数金币价。改价或下架随代码发布。
 
-计划：新增 `POST /api/gifts/send`。在一次同步提交里完成：校验 → 按「先赠送后已购」从送礼人扣金币 → 按 `orderDiamondsPerCoin` 给收礼陪玩加钻石 → 写两条流水（送礼人 `GIFT_PAY`，含 `giftedAmount`；收礼人钻石收入）→ 写礼物记录和聊天事件 → 单次 `persistState()`；任一步失败全量回滚。账本卡 1 合入后，改为走 `AssetLedgerService` 的 `GIFT_SEND` / `GIFT_INCOME` 分录和 `SPEND_GIFT` / `MINT_DIAMOND` 边。
+`POST /api/gifts/send` 使用普通登录令牌。以下是一次请求体。
 
-```mermaid
-sequenceDiagram
-  participant C as 客户端(聊天/陪玩主页)
-  participant API as POST /api/gifts/send (计划)
-  participant W as 钱包两桶 coinBuckets
-  participant L as 资产账本(卡1)
-  C->>API: giftId, quantity, recipientId, requestId
-  API->>API: 同区 / 欠款 / 注销 / 封禁 / 风控 / 拉黑 校验
-  API->>W: debitSplit(先赠送后已购)
-  API->>L: GIFT_SEND + GIFT_INCOME（同一事务）
-  API-->>C: 新余额 + 礼物记录
+```json
+{"requestId":"3e4d5400-b36b-4b56-9492-81a19186637c","companionId":"local_cp_pubg","giftId":"star","unitPrice":20,"quantity":2}
 ```
 
-## 前端
+- 首次提交返回 201 和 `referenceId`，同一用户相同请求重放返回 200 和原 ID，换参数返回 409。重试先查已提交的付款凭据，避免目录变化导致重复扣款。
+- 严格拒绝额外字段、数量非整数或超范围、下架礼物及旧报价。服务器按目录计算总额和钻石数，客户端不能传结算金额或收款账号。
+- 普通会话中间件拒绝注销、冻结和风控。送礼再检查所有模块禁令。收礼资格由 `backend/domain/gifts.ts` 校验，账户和陪玩区必须都匹配。不可用收礼人统一返回 404。欠款与余额不足复用钱包 409 错误。
 
-现有（会复用或替换）：
-- `client/original/OriginalPresentation.tsx`：礼物面板占位（`showGiftPanel`，只显示「暂未开放」，当前无入口打开）。
-- `client/app/state/useWalletAndApplication.ts`：已有 `showGiftPanel`、`selectedGiftId`、`giftQuantity` 状态。
-- `client/original/WalletView.tsx`：钻石页「Gifting unavailable」说明，开放后要改。
-- `client/original/source-labels.ts`：相关阿语文案。
+## 余额不足的前端处理
 
-计划改动：
-- 聊天入口：`client/views/ImDetailView.tsx`（输入区加礼物按钮）。
-- 陪玩主页入口：`client/original/pages/CompanionProfilePage.tsx`。
-- 新增礼物面板组件与 `businessApi.sendGift()`（`client/services/businessApi.ts`）。
-- 钱包流水展示 `GIFT_PAY` 与礼物收入，显示赠送/已购各扣多少。
+只有 `WALLET_INSUFFICIENT_BALANCE` 会将发送按钮替换成打开钱包的充值按钮。没有额外行内链接。客户端只用已知可用余额显示正数差额，使用 `bdi dir="ltr"` 隔离数字。英语区分单复数，阿语按数词类别选择文案，土耳其语数字后使用单数。余额未知或差额非正时仅显示通用不足提示。金额校验和扣款仍由服务端执行。
 
-## 后端接口（计划）
+改数量或礼物会清除错误和原请求号。网络故障重试保留同一请求号，欠款、封禁与风控继续沿用原限制。
 
-| 方法 | 路径 | 作用 | 鉴权 | 主要错误码（计划） |
-| --- | --- | --- | --- | --- |
-| GET | `/api/gifts/catalog` | 返回礼物目录（三语名、价格、图标） | 无 / 可选登录 | — |
-| POST | `/api/gifts/send` | 送礼 | 登录 | 409 `WALLET_PURCHASED_DEBT_BLOCKED`、409 `WALLET_INSUFFICIENT_BALANCE`、404 收礼人不存在或跨区、403 封禁/风控、409 注销中、409 幂等冲突 |
-| GET | 后台送礼流水 | 运营查询 | 待定权限 | — |
+## 一致性与追溯
 
-路径、错误码名均为计划，待开发时确定。欠款错误码沿用现有 `WALLET_PURCHASED_DEBT_BLOCKED`（账本设计第 6 节要求送礼入口同步接入该拦截）。
+单进程 JSON 写入模型下，查重至提交无异步间隙。每次成交有独立的 referenceId，同一交易组写 GIFT_SEND 和 GIFT_INCOME。账本从赠送、已购批次依次 FIFO 扣减，SPEND_GIFT 和 MINT_DIAMOND 边记录资金来源和钻石批次。按当时 orderDiamondsPerCoin 结算，保留 policyId。充值追溯可按来源批次查看送礼金额和衍生钻石。
 
-## 数据结构
+`WalletTransaction.gift` 保存成交名称、图标、目录 ID、数量、单价、陪玩 ID、钻石及按当时 diamondsPerUsd 折算的 giftIncomeUsd。仅 GIFT_PAY 的 payment 有请求 ID 和赠送、已购两个非负数。零值照常保存，仅钱包视图省略未使用的来源。收款沿用 DIAMOND / INCOME。业务面板汇总本人全部历史 giftIncomeUsd，周结算仍沿用仓库原有占位任务，未启用自动升级。
 
-现有：
-- `shared/types.ts` `WalletTransaction.type` 已含 `'GIFT_PAY'`；字段 `giftedAmount`、`giftedBalanceAfter`、`currency` 可直接用来记「赠送扣多少」。
-- Prisma 枚举 `WalletTransactionType` 已含 `GIFT_PAY`。
-- `backend/routes/ops.ts`：后台看板 `giftCoins` 统计 `GIFT_PAY` 流水。
-- `backend/routes/adminReports.ts`：陪玩报表 `giftIncomeCoins` 目前写死 0。
-- `backend/policy/settlement.ts` `POINT_WEIGHTS.giftIncomeUsd`、`backend/algo/m5LevelEngine.ts` `giftIncomeUsd`：等级积分里的礼物收入项。
+账本验证双方余额后通过 beforePersist 追加结构化私信，复用会话未读提醒。普通消息接口不能写 gift。注销时沿用消息脱敏。单次原子替换 JSON 文件失败时，账本还原双方钱包、分录、资金边、批次和流水，rollbackExternal 还原消息和本次新建会话。
 
-计划新增：
-- 礼物目录配置文件（参照 `shared/games.ts` 的 `GAME_CATALOG` 写法，放 `shared/`），每项：`id`、`price`（金币）、三语 `name`（`ar`/`en`/`tr`）、图标、上下架。
-- `PersistedState.giftRecords`：`id`、`senderId`、`recipientId`、`giftId`、`quantity`、`totalCoins`、`coinSplit { purchased, gifted }`、`diamonds`、`moneyPolicy` 快照、`requestId`、`createdAt`。
-- 聊天送礼事件：现有 `shared/directMessages.ts` 的 `ConversationOrderEvent` 只有订单事件，需新增礼物事件类型或消息种类。
-- 收礼钻石流水：卡 1 前用 `INCOME` + `referenceId = giftRecord.id`（与订单收入同类型，需靠 `referenceId` 区分）；卡 1 后用 `GIFT_INCOME`。
-- JSON schema 版本、Prisma 模型与迁移目录：开发时定。
+## 存储及回滚
 
-## 关键流程与规则在代码里的位置（会复用的现有模块）
+JSON v15 使用可选字段，旧记录无需补写。PG 镜像增加可空 WalletTransaction.gift JSONB，会话内消息仍为 JSON。严格导入校验同步支持两种快照。只提交迁移文件，未连接实际数据库。多实例写入需先引入数据库事务和唯一约束。
 
-| 规则 | 复用位置 |
-| --- | --- |
-| 先扣赠送再扣已购 | `backend/domain/coinBuckets.ts`：`debitSplit`、`applyDelta`、`walletFrom`、`ledgerBuckets` |
-| 欠款拦截 | `coinBuckets.hasPurchasedDebt` |
-| 原子提交 + 回滚模板 | `backend/domain/orderFunding.ts`：`commit()`（扣金币 + 加钻石 + 流水 + 回滚） |
-| 结算比例 1 金币 = 1 钻石 | `backend/policy/moneyConfig.ts`：`moneyConfig.orderDiamondsPerCoin`、`moneySnapshot` |
-| 同区校验 | `backend/domain/regionScope.ts`：`differentRegions`、`companionRegion` |
-| 拉黑校验 | `ctx.social.blocked`（同下单） |
-| 封禁 / 冻结 / 注销 | `backend/server.ts`：`getBanError`（注意：`RISK_HOLD` 目前只拦充值/提现，送礼需单独判 `accountStatus === 'RISK_HOLD'`；`BanModuleKey` 无礼物模块，是否新增待确认） |
-| 幂等 | 仿 `POST /api/orders` 的 `requestId` + 签名 |
-| 账本（卡 1 后） | `GIFT_SEND`、`GIFT_INCOME`、`SPEND_GIFT`、`MINT_DIAMOND`（最大余额法分摊），见 [资产账本技术文档](../asset-ledger/tech.md) |
+回滚先停送礼写入、备份并核对两条流水和分配边，再回退代码。保留全部已提交流水、批次和可空列，旧页面可显示私信回退文本。旧版严格导入器不认识新字段，导入新快照时需保留新版校验器和镜像。禁止用历史余额覆盖现有资金。
 
-## 配置与环境变量
-
-- 现有 `MONEY_POLICY_JSON`：`orderDiamondsPerCoin` 同时决定收礼钻石比例。
-- 礼物目录走仓库内配置文件，不用环境变量。
-
-## 测试（计划）
-
-- 单元：送礼扣桶顺序（只有赠送 / 混合 / 只有已购）、流水记录赠送/已购拆分、钻石按比例取整、失败回滚。
-- 集成：跨区拒绝、欠款拒绝、注销中拒绝、封禁/冻结/风控拒绝、余额不足、幂等重复提交只扣一次、并发送礼。
-- E2E：三语送礼弹窗（阿语 RTL）、聊天页和陪玩主页两个入口、陪玩钻石流水出现礼物收入。
-- 卡 1 合入后：`assertLedgerInvariants` 每例通过；对应用例 `I-FLOW-03`（测试用例文档）。
-
-## 相关 PR 与设计文档
-
-- [资产账本卡 1 设计](../../superpowers/specs/2026-12-12-asset-ledger-card1-design.md)（在分支 sogeryou/asset-ledger-card1，尚未合入 main；3.3 节送礼分录、4.2 节分摊）
-- [卡 3：私信](../../card-3-verification.md)
-- [卡 5：金额配置](../../card-5-verification.md)
-- [用户分区说明](../../user-regions.md)
-- 相关板块：[资产账本](../asset-ledger/tech.md) · [聊天](../chat/tech.md) · [钱包](../wallet/tech.md) · [陪玩与订单](../orders/tech.md) · [用户分区](../regions/tech.md)
-
-## 已知限制 / 待确认
-
-- 收礼对象是否限陪玩（规则写「同区用户」，钻石只有陪玩能用）。
-- 礼物目录是否分区、价格是否分区。
-- 送礼后是否允许撤回 / 退款。
-- 是否新增 `BanModuleKey` 礼物模块（目前没有）。
-- 卡 1 未合入前上线，收礼钻石流水暂用 `INCOME` 还是先等卡 1。
-- 礼物收入是否计入陪玩等级积分（`giftIncomeUsd` 权重已存在）。
+[产品说明](product.md) · [隔离测试与实拍](../../testing/gifts/README.md)

@@ -677,6 +677,8 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       userId,
       role: users.find(u => u.id === userId)?.role || 'USER',
       wallet: getWallet(userId),
+      giftIncomeUsd: ctx.walletTransactions.reduce((sum, tx) =>
+        tx.userId === userId && tx.type === 'INCOME' && tx.gift ? sum.plus(tx.gift.giftIncomeUsd) : sum, new Decimal(0)).toNumber(),
       diamondWallet: diamondWallets[userId] || { userId, balance: 0, lastUpdated: Date.now() },
       companion: companion || null,
       orderSummary: {

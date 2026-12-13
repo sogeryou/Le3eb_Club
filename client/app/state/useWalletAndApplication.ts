@@ -40,17 +40,13 @@ export function createEmptyApplicationDraft() {
   };
 }
 
-/** Gifts, coins and withdrawal form, the user role, and the companion application status and draft. */
+/** Coins and withdrawal form, the user role, and the companion application status and draft. */
 export function useWalletAndApplication({ authToken, authUser, currentView, selectedPost }: {
   authToken: string;
   authUser: AuthUser;
   currentView: View;
   selectedPost: Post;
 }) {
-  const [showGiftPanel, setShowGiftPanel] = useState(false);
-  const [selectedGiftId, setSelectedGiftId] = useState<number | null>(0);
-  const [giftQuantity, setGiftQuantity] = useState(1);
-  const [showQuantitySelector, setShowQuantitySelector] = useState(false);
   const [userCoins, setUserCoins] = useState(0);
   const [userDiamonds, setUserDiamonds] = useState(0);
   const [withdrawAmount, setWithdrawAmount] = useState('');
@@ -101,7 +97,6 @@ export function useWalletAndApplication({ authToken, authUser, currentView, sele
     applyGameSearchQuery,
     commentInputRef,
     focusCommentInput,
-    giftQuantity,
     isPlayerOnline,
     myCompanion,
     myCompanionError,
@@ -110,19 +105,14 @@ export function useWalletAndApplication({ authToken, authUser, currentView, sele
     playerApplicationStatus,
     playerApplicationStep,
     recordCompanionApplication,
-    selectedGiftId,
     setApplyGameSearchQuery,
     setCompanionStatusRefresh,
     setFocusCommentInput,
-    setGiftQuantity,
     setIsPlayerOnline,
     setPlayerApplicationData,
     setPlayerApplicationStatus,
     setPlayerApplicationStep,
-    setSelectedGiftId,
     setShowGameSelectorModal,
-    setShowGiftPanel,
-    setShowQuantitySelector,
     setUserCoins,
     setUserDiamonds,
     setUserRole,
@@ -130,8 +120,6 @@ export function useWalletAndApplication({ authToken, authUser, currentView, sele
     setWithdrawAmount,
     setWithdrawSubmitting,
     showGameSelectorModal,
-    showGiftPanel,
-    showQuantitySelector,
     userCoins,
     userDiamonds,
     userRole,

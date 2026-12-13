@@ -1,4 +1,5 @@
 export type DirectMessage = {
+  gift?: import('./gifts.js').GiftMessage;
   sequence: number;
   senderId: string;
   content: string;
@@ -12,7 +13,7 @@ export type ConversationSummary = {
   id: string;
   readOnly?: boolean;
   deletedSenderIds?: string[];
-  peer: { id: string; displayName: string; avatarUrl: string | null; deleted?: boolean };
+  peer: { giftCompanionId?: string; id: string; displayName: string; avatarUrl: string | null; deleted?: boolean };
   lastMessage: DirectMessage | null;
   unreadCount: number;
   orderStatus?: ConversationOrderStatus;
