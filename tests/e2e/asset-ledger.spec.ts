@@ -5,6 +5,7 @@ import type { PersistedState } from '../../backend/domain/types';
 import { ledgerFixture } from '../helpers/ledgerFixture';
 import { BUSINESS_TOKEN_KEY, BUSINESS_UI_AUTH_KEY } from '../../client/router/routes';
 import { accountDeletionCopy } from '../../client/components/accountDeletionCopy';
+import { regionCopy } from '../../client/components/RegionChangePanel';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
 
 async function expectSignedAmount(locator: Locator, value: number) {
@@ -86,10 +87,10 @@ test('real debt, ticket entry, automatic repayments and finance review', async (
         if (stage === 'debt-ledger') {
           await expect(page.getByRole('alert')).toContainText(locale === 'ar' ? 'تلقائيًا' : locale === 'tr' ? 'otomatik' : 'automatically');
         }
-        if (locale === 'ar' && stage !== 'repay-cleared') {
-          const purchased = page.locator('p').filter({ hasText: 'العملات المشتراة:' }).locator('bdi');
-          await expectSignedAmount(purchased, stage === 'debt-ledger' ? -80 : -30);
-          await purchased.locator('..').screenshot({ path: path.join(evidence, 'purchased-' + stage + '-ar.png'), animations: 'disabled' });
+        if (stage !== 'repay-cleared') {
+          // The wallet shows the debt as one plain line; the purchased split never goes negative.
+          await expect(page.getByRole('alert')).toHaveText(regionCopy[locale as keyof typeof regionCopy].debtLine(stage === 'debt-ledger' ? '80' : '30'));
+          await expect(page.getByText(regionCopy[locale as keyof typeof regionCopy].walletSplit('0', '30'), { exact: true })).toBeVisible();
         }
         await capture(page, 'wallet-' + stage + '-' + locale);
         await page.locator('button:has(svg.lucide-history)').first().click();

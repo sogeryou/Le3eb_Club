@@ -66,12 +66,12 @@ export function AccountDeletion({ onBack, token, restrictedStatus }: {
       : <div className="-mx-4 -mt-4"><PageHeader title={copy.title} onBack={onBack} backDisabled={busy} /></div>}
     {requested ? <><p>{copy.frozen}</p><p>{copy.deadline}: {new Date(requested).toLocaleString(locale)}</p>
       <button className={button} onClick={() => token ? onBack() : void handleLogout()}>{copy.exit}</button></> : <>
-      {preview?.blocker === 'DELETION_BLOCKED_BY_DEBT' && <aside role="alert" className="rounded-2xl border border-amber-300/30 bg-amber-400/10 p-4 text-amber-100">
-        <p>{copy.debt}</p>
-        {restrictedStatus ? <a className={button + ' mt-3 inline-block'} href={'mailto:' + LEGAL_CONTACT_EMAIL}>{copy.contact}</a> :
-        <button type="button" className={button + ' mt-3 bg-amber-200 text-slate-950 font-bold'}
+      {preview?.blocker === 'DELETION_BLOCKED_BY_DEBT' && <p role="alert" className="text-amber-300">
+        <span>{copy.debt}</span>{' '}
+        {restrictedStatus ? <a className="font-semibold text-purple-300 underline underline-offset-2" href={'mailto:' + LEGAL_CONTACT_EMAIL}>{copy.contact}</a> :
+        <button type="button" className="inline min-h-0 p-0 font-semibold text-purple-300 underline underline-offset-2"
           onClick={() => navigateTo('FEEDBACK')}>{copy.contact}</button>}
-      </aside>}
+      </p>}
       {restrictedStatus && <p role="status" className="text-amber-200">{copy.restrictedNotice}</p>}
       <p className="text-gray-200">{copy.explanation}</p><p>{copy.chat}</p><p>{copy.coins}</p><p>{copy.conditions}</p>
       <dl className="space-y-2">
