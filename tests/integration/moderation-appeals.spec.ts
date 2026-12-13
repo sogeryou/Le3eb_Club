@@ -506,7 +506,7 @@ describe.sequential('content moderation takedown, appeals, and private report at
     // Deleted accounts are not notified
     const notices = await (await api('/api/notifications/system', authorToken)).json() as Array<{ content?: { targetId: string } }>;
     expect(notices.some(n => n.content?.targetId === post.id)).toBe(false);
-  });
+  }, 30_000); // Includes a full disposable server restart.
 
   it('blocks appeal APPROVE_RESTORE when the author account was deleted after submitting the appeal', async () => {
     const post = await createPost(authorToken, 'Content appealed before account deletion');
@@ -550,5 +550,5 @@ describe.sequential('content moderation takedown, appeals, and private report at
     });
     expect(rejectRes.status).toBe(200);
     expect((await rejectRes.json()).accountDeleted).toBe(true);
-  });
+  }, 30_000); // Includes a full disposable server restart.
 });
