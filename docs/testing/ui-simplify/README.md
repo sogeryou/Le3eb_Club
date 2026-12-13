@@ -17,8 +17,9 @@ SHOT_PHASE=after  pnpm exec playwright test -c scripts/ui-simplify/playwright.co
 | 04 | `settings`、`region-page` | 账户组里的「社区地区」行和子页面 |
 | 05 | — | 地区审核不变，没有截图 |
 | 06 | `wallet` | 可用金币 + 「购买 · 赠送」一行 |
-| 07 | `wallet-debt` | 余额下一行欠款提示，没有负数、徽章和红框 |
+| 07 | `wallet-debt` | 余额下一行欠款提示（含「新充值自动还款」），没有负数、徽章和红框。改前是 #53 合入前的 main；#53 合入时的钱包（红框 + 扣款顺序）见 `docs/testing/asset-ledger/screenshots` 在 main 7043a84 的版本 |
 | 08 | `account-deletion` | 返回箭头 + 标题，验证码旁的文字按钮，三行平铺余额 |
+| 08 | `account-deletion-debt` | 有退款欠款时：一行提示，末尾「联系客服」文字链接，没有提示框。改前取自 #53 合入时的实拍（main 7043a84 的 `docs/testing/asset-ledger/screenshots/deletion-blocked-debt-*.png`，欠额 80）；改后为 Omar Saleh，欠额 300 |
 | 09 | `community-feed`、`post-comments` | 已注销账号的帖子和评论不出现，评论数不计入 |
 | 10 | `feedback-list` | 平铺行：类别、摘要、状态、时间 |
 | 11 | `ticket-detail` | 聊天式对话，底部一行字 + 「重新提交」 |

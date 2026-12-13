@@ -18,6 +18,7 @@ import { sourceCopy } from '../../client/i18n/sourceCopy';
 import { welcomeCopy } from '../../client/components/auth/welcomeCopy';
 import { ticketCopy } from '../../client/original/ticketCopy';
 import { accountDeletionCopy } from '../../client/components/accountDeletionCopy';
+import { createAssetLedgerService } from '../../backend/domain/assetLedger';
 import { regionCopy } from '../../client/components/RegionChangePanel';
 import { LOCAL_SEED_PASSWORD } from '../seed-local';
 import { isolatedApp } from '../../tests/helpers/isolatedApp';
@@ -113,8 +114,24 @@ test('capture ui-simplify screenshots', async ({ browser }) => {
       const now = Date.now();
       for (const user of state.users) if (NAMES[user.id]) user.username = NAMES[user.id];
       for (const companion of state.companions) companion.intro = 'Friendly duo partner, available most evenings.';
-      state.wallets.local_buyer_1 = { ...state.wallets.local_buyer_1, balance: 1250, giftedBalance: 250, lastUpdated: now };
-      state.wallets.local_buyer_2 = { ...state.wallets.local_buyer_2, balance: -300, giftedBalance: 0, lastUpdated: now };
+      // Balances go through the asset ledger so the startup reconciliation accepts them:
+      // Layla has 1,000 purchased + 250 gifted; Omar spent 300 purchased coins, then the recharge was refunded (debt 300).
+      const ledger = createAssetLedgerService(state, () => {});
+      const t = now - 60_000;
+      const recharge = (userId: string, id: string, coins: number) => {
+        state.rechargeOrders.push({ id, transactionId: 'receipt-' + id, userId, status: 'SUCCESS', coins, amount: coins / 100,
+          packageId: 'usd_' + coins / 100, paymentMethod: 'APPLE_PAY', timestamp: t });
+        ledger.recordRecharge({ userId, amount: coins, rechargeOrderId: id, description: 'Recharge', timestamp: t });
+      };
+      recharge('local_buyer_1', 'shot-layla', 1000);
+      ledger.recordRewardGrant({ userId: 'local_buyer_1', rewardId: 'shot-reward-layla', amount: 250, linkedRechargeOrderId: 'shot-layla', timestamp: t + 1, description: 'Reward' });
+      recharge('local_buyer_2', 'shot-omar', 300);
+      state.orders.push({ id: 'shot-order-omar', userId: 'local_buyer_2', companionId: 'local_cp_pubg', serviceName: 'PUBG', quantity: 1, unitPrice: 300,
+        totalPrice: 300, status: 'COMPLETED', createdAt: t + 1, settlementDone: true, settlementDiamonds: 300 });
+      ledger.recordOrderComplete({ buyerUserId: 'local_buyer_2', companionUserId: 'local_player_pubg', orderId: 'shot-order-omar',
+        totalPrice: 300, held: false, settlementDiamonds: 300, timestamp: t + 2 });
+      ledger.recordRefundClawback({ userId: 'local_buyer_2', rechargeOrderId: 'shot-omar', amount: 300, description: 'Refund', timestamp: t + 3 });
+      state.rechargeOrders.find((order: { id: string }) => order.id === 'shot-omar').status = 'REFUNDED';
       for (const post of state.communityPosts) {
         if (post.userId === 'local_player_ff') Object.assign(post, { content: '', clientId: '', imageMimes: [], accountDeletedAt: now });
         for (const row of post.comments) if (row.userId === 'local_player_ff') Object.assign(row, { content: '', clientId: '', accountDeletedAt: now });
@@ -230,6 +247,17 @@ test('capture ui-simplify screenshots', async ({ browser }) => {
         await button(page, d.title).click();
         await page.waitForTimeout(600);
         await shot(page, '08', 'account-deletion', locale, true);
+        await context.close();
+      }
+
+      // 8. Account deletion page with a refund debt: one line with a "Contact support" link.
+      {
+        const { context, page } = await open(browser, omar, locale);
+        await goMe(page, locale, s('Settings'));
+        await button(page, d.title).click();
+        await expect(page.getByRole('alert')).toContainText(d.debt);
+        await expect(page.getByRole('button', { name: d.contact })).toBeVisible();
+        await shot(page, '08', 'account-deletion-debt', locale, true);
         await context.close();
       }
 
