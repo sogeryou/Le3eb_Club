@@ -109,6 +109,7 @@ export interface BusinessReview {
 }
 
 export interface BusinessDashboard {
+  giftIncomeUsd: number;
   userId: string;
   role: AuthUser['role'];
   wallet: WalletType;
@@ -137,6 +138,10 @@ async function request<T>(path: string, method: HttpMethod, body?: unknown, toke
 }
 
 export const businessApi = {
+  gifts() { return request<import('@shared/gifts').GiftItem[]>('/api/gifts/catalog', 'GET'); },
+  sendGift(token: string, body: import('@shared/gifts').GiftRequest) {
+    return request<{ referenceId: string }>('/api/gifts/send', 'POST', body, token);
+  },
   deletionPreview(token: string) {
     return request<{ purchasedBalance: number; giftedBalance: number; diamonds: number; revision: string; blocker: string | null; reviewRequired?: boolean }>('/api/account/deletion', 'GET', undefined, token);
   },

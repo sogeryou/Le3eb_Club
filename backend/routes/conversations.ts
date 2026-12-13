@@ -5,6 +5,7 @@ import type { AppContext } from '../app/context.js';
 import type { PersistedState } from '../domain/types.js';
 import type { ConversationOrderEvent, ConversationOrderStatus, DirectMessage } from '../../shared/directMessages.js';
 import { startConfirmationDeadline } from '../domain/orderFunding.js';
+import { giftRecipient } from '../domain/gifts.js';
 import { differentRegions } from '../domain/regionScope.js';
 
 const Create = z.union([
@@ -20,8 +21,8 @@ const Query = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
 }).refine(q => q.before === undefined || q.after === undefined);
 const actor = (req: Request) => (req as Request & { authUserId: string }).authUserId;
-const publicMessage = ({ sequence, senderId, content, createdAt, deletedAt }: DirectMessage): DirectMessage => ({
-  sequence, senderId, content: deletedAt ? '' : content, createdAt, ...(deletedAt ? { deletedAt } : {}),
+const publicMessage = ({ sequence, senderId, content, createdAt, deletedAt, gift }: DirectMessage): DirectMessage => ({
+  ...(gift && !deletedAt ? { gift } : {}), sequence, senderId, content: deletedAt ? '' : content, createdAt, ...(deletedAt ? { deletedAt } : {}),
 });
 
 export function ensureDirectConversation(conversations: PersistedState['conversations'], userId: string, peerId: string, now = Date.now()) {
@@ -49,6 +50,8 @@ export function registerConversationRoutes(app: Application, ctx: AppContext, ex
   const summary = (c: Conversation, userId: string, includeOrders = false) => {
     const peerId = c.participants.find(id => id !== userId)!;
     const peer = getUserById(peerId);
+    const giftCompanionId = ctx.companions.find(row => row.userId === peerId &&
+      giftRecipient(ctx, getUserById(userId), row))?.id;
     const last = c.messages[c.messages.length - 1];
     const order = includeOrders ? ordersBetween(userId, peerId).filter(order => activeStatus(order.status))
       .sort((a, b) => (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt))[0] : undefined;
@@ -57,7 +60,7 @@ export function registerConversationRoutes(app: Application, ctx: AppContext, ex
       deletedSenderIds: c.participants.filter(id => Boolean(getUserById(id)?.deletion?.anonymizedAt)),
       readOnly: Boolean(peer?.deletion) || ctx.social.blocked(userId, peerId) || crossRegionReadOnly(userId, peerId),
       ...(order && activeStatus(order.status) ? { orderStatus: order.status, hasNewOrder: order.status === 'CREATED' && order.userId !== userId } : {}),
-      peer: { id: peerId, displayName: peer?.deletion ? '—' : peer?.username ?? '—', avatarUrl: peer?.deletion ? null : peer?.avatarUrl ?? null,
+      peer: { ...(giftCompanionId ? { giftCompanionId } : {}), id: peerId, displayName: peer?.deletion ? '—' : peer?.username ?? '—', avatarUrl: peer?.deletion ? null : peer?.avatarUrl ?? null,
         ...(peer?.deletion ? { deleted: true } : {}) },
       lastMessage: last ? publicMessage(last) : null,
       updatedAt: Math.max(last?.createdAt ?? c.createdAt, order?.updatedAt ?? order?.createdAt ?? 0),

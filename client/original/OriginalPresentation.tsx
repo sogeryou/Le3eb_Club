@@ -96,8 +96,6 @@ export default function OriginalPresentation() {
     setSelectedGame,
     selectedEPal,
     selectedPost,
-    showGiftPanel,
-    setShowGiftPanel,
     selectedPlaylinkId,
     showPlaylinkModal,
     viewHistory,
@@ -372,11 +370,6 @@ return (
 
         {/* Review Filter Modal */}
         <ReviewFilterModal />
-
-        {/* Gift Panel */}
-        <AnimatePresence>
-          {showGiftPanel && <motion.div key="gift-unavailable" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="fixed inset-0 z-[200] bg-black/80 backdrop-blur-md flex items-end"><div className="w-full p-8 rounded-t-[32px] bg-[#1a0b2e] border-t border-white/10 space-y-4"><button aria-label={localizeStatic("Close gifts")} onClick={()=>setShowGiftPanel(false)}><X/></button><h2 className="text-xl font-bold">{localizeStatic('Gifts', 'الهدايا')}</h2><p className="text-gray-400">{localizeStatic('Gifting is not available yet.', 'إرسال الهدايا غير متاح بعد.')}</p></div></motion.div>}
-        </AnimatePresence>
 
         {/* Game Selector Modal */}
         <GameSelectorModal />

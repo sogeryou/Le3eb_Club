@@ -20,7 +20,7 @@
 | 钱包 | 已购/赠送金币、钻石、充值、欠款 | 已上线代码（真实充值未开） | [产品](wallet/product.md) | [技术](wallet/tech.md) |
 | 陪玩与订单 | 下单、接单、完成、评价、争议 | 已上线代码 | [产品](orders/product.md) | [技术](orders/tech.md) |
 | 退款追偿与资产账本 | 金币流向可追溯、欠款自动还 | 开发中 | [产品](asset-ledger/product.md) | [技术](asset-ledger/tech.md) |
-| 礼物 | 聊天和陪玩主页送礼 | 规则已定，待开发 | [产品](gifts/product.md) | [技术](gifts/tech.md) |
+| 礼物 | 聊天和陪玩主页送礼 | 卡 E 已实现，待验收 | [产品](gifts/product.md) | [技术](gifts/tech.md) |
 | 社区与关系 | 动态、首页 Banner、关注和拉黑、游戏目录 | 已上线代码 | [产品](community/product.md) | [技术](community/tech.md) |
 | 聊天 | 私信和会话列表 | 已上线代码 | [产品](chat/product.md) | [技术](chat/tech.md) |
 | 客服工单与站内通知 | 提交反馈、客服回复、通知中心 | 已上线代码 | [产品](support-tickets/product.md) | [技术](support-tickets/tech.md) |

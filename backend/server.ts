@@ -1,3 +1,4 @@
+import { registerGiftRoutes } from './routes/gifts.js';
 import { registerLedgerRoutes } from './routes/assetLedger.js';
 import { createAssetLedgerService, migrateStateToV15 } from './domain/assetLedger.js';
 import { countryRegion } from './domain/regions.js';
@@ -452,6 +453,7 @@ async function startServer() {
   };
 
   registerLedgerRoutes(app, appContext);
+  registerGiftRoutes(app, appContext);
   registerRegionRoutes(app, appContext);
   registerAuthRoutes(app, appContext);
   const accountDeletion = createAccountDeletion(state, persistState);

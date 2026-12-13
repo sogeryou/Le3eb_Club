@@ -1,3 +1,4 @@
+import { GiftButton } from '../../components/GiftButton';
 import { gameLabel } from '@shared/gameOptions';
 import { IdLabel } from '../../components/IdLabel';
 import { CountLabel } from '../../i18n/count';
@@ -640,7 +641,8 @@ export function CompanionProfilePage() {
 
               {/* Floating Profile Actions */}
               {!ownProfile && <div className="fixed bottom-0 left-0 right-0 z-50 px-6 pb-8 pt-4 pointer-events-none">
-                <div className="flex gap-4 max-w-md mx-auto pointer-events-auto">
+                <div className="flex gap-2 max-w-md mx-auto pointer-events-auto">
+                  {selectedEPal.services?.length ? <GiftButton companionId={selectedEPal.id} name={selectedEPal.name}/> : null}
                   <button
                     onClick={() => {
                       if (!selectedEPal) return;
