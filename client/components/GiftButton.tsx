@@ -5,7 +5,7 @@ import { ApiResponseError } from '@shared/apiClient';
 import { useApp } from '../app/AppContext';
 import { businessApi } from '../services/businessApi';
 import { giftCopy } from './giftCopy';
-import { useRegionCopy, walletDisplayState } from './RegionChangePanel';
+import { walletDisplayState } from './RegionChangePanel';
 
 export function GiftButton({ companionId, name, onSent }: { companionId: string; name: string; onSent?: () => void }) {
   const { locale, authToken, openAuthModal } = useApp();
@@ -23,7 +23,6 @@ function GiftDialog({ token, companionId, name, close, onSent }: {
 }) {
   const { locale, wallet, fetchWallet, fetchTransactions, navigateTo, notify } = useApp();
   const copy = giftCopy[locale];
-  const labels = useRegionCopy();
   const balance = walletDisplayState(wallet);
   const dialog = useRef<HTMLDialogElement>(null);
   const retry = useRef<GiftRequest | null>(null);
@@ -72,12 +71,11 @@ function GiftDialog({ token, companionId, name, close, onSent }: {
     onCancel={event => { event.preventDefault(); if (!busy) close(); }}
     className="fixed inset-x-0 top-auto bottom-0 mx-auto mb-0 w-full max-w-md max-h-[92dvh] rounded-t-3xl bg-[#180e27] p-5 pb-8 text-white backdrop:bg-black/65">
     <header className="flex items-center gap-3">
-      <button type="button" className={step} disabled={busy} aria-label={copy.back} onClick={close}><ArrowLeft className="rtl:rotate-180"/></button>
+      <button type="button" className="grid size-11 shrink-0 place-items-center disabled:opacity-30" disabled={busy} aria-label={copy.back} onClick={close}><ArrowLeft className="rtl:rotate-180"/></button>
       <div className="min-w-0"><h2 className="font-bold text-lg">{copy.title}</h2><p dir="auto" className="text-sm truncate text-gray-300">{name}</p></div>
     </header>
     <fieldset disabled={busy} className="mt-5">
       <div className="flex justify-between text-sm text-gray-300"><span>{copy.coins}</span><bdi>{wallet ? balance.available : '—'}</bdi></div>
-      <p className="mt-1 text-xs text-gray-400">{labels.giftedFirst}</p>
       <div className="my-4 divide-y divide-white/10">
         {items.map((row, i) => <button key={row.id} type="button" aria-pressed={i === index}
           className="flex w-full items-center gap-3 py-3 text-start aria-pressed:text-purple-300"

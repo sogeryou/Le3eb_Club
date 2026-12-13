@@ -18,7 +18,7 @@
 
 单进程 JSON 写入模型下，查重至提交无异步间隙。每次成交有独立的 referenceId，同一交易组写 GIFT_SEND 和 GIFT_INCOME。账本从赠送、已购批次依次 FIFO 扣减，SPEND_GIFT 和 MINT_DIAMOND 边记录资金来源和钻石批次。按当时 orderDiamondsPerCoin 结算，保留 policyId。充值追溯可按来源批次查看送礼金额和衍生钻石。
 
-`WalletTransaction.gift` 保存成交名称、图标、目录 ID、数量、单价、陪玩 ID、钻石及按当时 diamondsPerUsd 折算的 giftIncomeUsd。仅 GIFT_PAY 的 payment 有请求 ID 和赠送、已购两个非负数。收款沿用 DIAMOND / INCOME。业务面板汇总本人全部历史 giftIncomeUsd，周结算仍沿用仓库原有占位任务，未启用自动升级。
+`WalletTransaction.gift` 保存成交名称、图标、目录 ID、数量、单价、陪玩 ID、钻石及按当时 diamondsPerUsd 折算的 giftIncomeUsd。仅 GIFT_PAY 的 payment 有请求 ID 和赠送、已购两个非负数。零值照常保存，仅钱包视图省略未使用的来源。收款沿用 DIAMOND / INCOME。业务面板汇总本人全部历史 giftIncomeUsd，周结算仍沿用仓库原有占位任务，未启用自动升级。
 
 账本验证双方余额后通过 beforePersist 追加结构化私信，复用会话未读提醒。普通消息接口不能写 gift。注销时沿用消息脱敏。单次原子替换 JSON 文件失败时，账本还原双方钱包、分录、资金边、批次和流水，rollbackExternal 还原消息和本次新建会话。
 

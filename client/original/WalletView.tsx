@@ -417,10 +417,15 @@ export const WalletView = ({
                         }</div>
                         {tx.gift && <div className="text-xs text-gray-300">
                           <p>{giftText(tx.gift, locale)}</p>
-                          {tx.gift.payment && <>
-                            <p>{regionLabels.walletGifted} <LtrAmount>{tx.gift.payment.gifted}</LtrAmount></p>
-                            <p>{regionLabels.walletPurchased} <LtrAmount>{tx.gift.payment.purchased}</LtrAmount></p>
-                          </>}
+                          {tx.gift.payment && <p data-testid="gift-sources">
+                            {tx.gift.payment.gifted > 0 && <>
+                              {tx.gift.payment.purchased > 0 ? giftCopy[locale].gifted : regionLabels.walletGifted} <LtrAmount>{tx.gift.payment.gifted}</LtrAmount>
+                            </>}
+                            {tx.gift.payment.gifted > 0 && tx.gift.payment.purchased > 0 && ' · '}
+                            {tx.gift.payment.purchased > 0 && <>
+                              {tx.gift.payment.gifted > 0 ? giftCopy[locale].purchased : regionLabels.walletPurchased} <LtrAmount>{tx.gift.payment.purchased}</LtrAmount>
+                            </>}
+                          </p>}
                         </div>}
                         {tx.remainingDebtAfter !== undefined && tx.type !== 'RECHARGE' &&
                           <p className="text-xs text-amber-200">{historyLabels.left} <LocalizedNumber value={tx.remainingDebtAfter} /></p>}
