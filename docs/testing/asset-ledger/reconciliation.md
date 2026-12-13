@@ -32,7 +32,7 @@
 
 ## 注销与权限
 
-普通会话从设置进入注销，英、阿、土三语点击客服按钮均打开工单表单，见同目录 screenshots 下的 deletion-support-ticket 图片。集成测试另验证欠额账号可创建并查看本人新工单。FROZEN 或 RISK_HOLD 重新登录仅得 10 分钟 request-deletion 凭证，工单列表、详情、新建及追问均为 401，客服入口为 mailto:support@le3eb.club，需要本机邮件客户端。更改账号状态后旧普通凭证失效，解除限制后需要重新登录。冷静期登录仅提供撤销能力，到期欠额进入冲突队列。移动端通过 Web 处理注销。
+普通会话从设置进入注销，英、阿、土三语点击客服按钮均打开工单表单（PR #54 起为欠款提示行末的文字链接），见同目录 screenshots 下的 deletion-support-ticket 图片。集成测试另验证欠额账号可创建并查看本人新工单。FROZEN 或 RISK_HOLD 重新登录仅得 10 分钟 request-deletion 凭证，工单列表、详情、新建及追问均为 401，客服入口为 mailto:support@le3eb.club，需要本机邮件客户端。更改账号状态后旧普通凭证失效，解除限制后需要重新登录。冷静期登录仅提供撤销能力，到期欠额进入冲突队列。移动端通过 Web 处理注销。
 
 ## 会话复验
 
@@ -48,4 +48,4 @@
 
 ## 阿语金额
 
-在 390 × 844 Chromium 上，56f80b6 的已购行原本使用行内 bdi，实测负号、8、0 的横坐标依次为 258.11、264.73、274.23 CSS 像素，本机未复现尾随负号。现由钱包、流水和注销页共用独立 LTR 行内块。E2E 用 Range 检查实际字符横坐标递增，并断言方向与隔离样式。参见[已购 −80](screenshots/purchased-debt-ledger-ar.png)、[还款后 −30](screenshots/purchased-repay-partial-ar.png)、[钱包全页](screenshots/wallet-debt-ledger-ar.png)和[注销预览](screenshots/deletion-blocked-debt-ar.png)。
+在 390 × 844 Chromium 上，56f80b6 的已购行原本使用行内 bdi，实测负号、8、0 的横坐标依次为 258.11、264.73、274.23 CSS 像素，本机未复现尾随负号。现由钱包、流水和注销页共用独立 LTR 行内块。E2E 用 Range 检查实际字符横坐标递增，并断言方向与隔离样式。PR #54 从简后钱包不再显示已购负数，欠额只在余额下一行字里出现，已购负数只在流水和注销预览中出现。参见[钱包全页](screenshots/wallet-debt-ledger-ar.png)和[注销预览](screenshots/deletion-blocked-debt-ar.png)。

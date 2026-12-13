@@ -1,6 +1,6 @@
 # 退款追偿与资产账本 · 技术文档
 
-> 状态：PR #53 评审中，以下为卡 1 分支实现，未部署。最后核对于 2026-12-12。
+> 状态：已上线代码（PR #53 已合入，未部署） · 最后核对：PR #54（基于 main 7043a84，2026-12-13）
 
 ## 概览
 
@@ -21,7 +21,7 @@ flowchart LR
 
 ## 前端
 
-- `client/original/WalletView.tsx`：欠款横幅、「消费已暂停」。
+- `client/original/WalletView.tsx`：余额下一行欠款提示（`regionCopy.debtLine`，含「新充值自动还款」），无横幅和徽章（PR #54）。
 - `client/components/RegionChangePanel.tsx`：`walletDisplayState()`、`formatPurchasedDebtNotice()`（三语欠款文案）。
 - `client/views/OrderConfirmView.tsx`：捕获 `WALLET_PURCHASED_DEBT_BLOCKED` 显示欠款说明。
 - `client/components/AccountDeletion.tsx`：注销页显示各余额。
