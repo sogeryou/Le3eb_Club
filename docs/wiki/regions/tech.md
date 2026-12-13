@@ -1,6 +1,6 @@
 # 落区与多区隔离 · 技术文档
 
-> 状态：已上线代码（App 第一阶段上报 platform / systemLanguage / timezone 已合入 main；第 2 阶段原生信号采集开发中） · 最后核对：PR #54（基于 main 7043a84，2026-12-13）
+> 状态：已上线代码（App 第一阶段上报 platform / systemLanguage / timezone 已合入 main；第 2 阶段原生信号采集开发中） · 最后核对：PR #54（基于 main 724f773，2026-12-13）
 
 ## 概览
 
