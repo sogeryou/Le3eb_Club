@@ -1,3 +1,4 @@
+import { createAssetLedgerService } from '../../backend/domain/assetLedger';
 import { expect, test } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -209,10 +210,12 @@ test('renders three-language deletion notices for posts, comments, reviews and t
       const svc = createAccountDeletion(fixture, () => {});
       svc.request(buyer.user.id, true, Date.now() - COOLING_MS - 1000);
       // Seed an execution-phase conflict on buyer2 by changing balance after request.
-      fixture.wallets[buyer2.user.id] = { userId: buyer2.user.id, balance: 200, giftedBalance: 50, lastUpdated: Date.now() };
-      fixture.diamondWallets[buyer2.user.id] = { userId: buyer2.user.id, balance: 40, lastUpdated: Date.now() };
-      svc.request(buyer2.user.id, true, Date.now() - COOLING_MS - 1000);
-      fixture.wallets[buyer2.user.id].balance = 250;
+      const ledger = createAssetLedgerService(fixture, () => {});
+      const userId = buyer2.user.id;
+      ledger.recordAdminAdjust({ userId, coinDelta: 150, coinBucket: 'PURCHASED', diamondDelta: 40, reason: 'fixture' });
+      ledger.recordRewardGrant({ userId, amount: 50, rewardId: 'seed', description: 'fixture' });
+      svc.request(userId, true, Date.now() - COOLING_MS - 1000);
+      ledger.recordAdminAdjust({ userId, coinDelta: 50, coinBucket: 'PURCHASED', reason: 'conflict' });
       writeFileSync(path.join(app.root, 'backend/data/storage.json'), JSON.stringify(fixture));
     });
 

@@ -1,4 +1,4 @@
-# Schema v11-v14 persistent field inventory
+# Schema v11-v15 persistent field inventory
 
 Sources: backend/domain/types.ts, backend/routes/ops.ts, shared/regions.ts, shared/types.ts, shared/directMessages.ts, shared/money.ts, shared/tickets.ts, shared/moderation.ts; shared/schemas.ts contains request validation, not the persisted snapshot schema. README data/storage describes JSON as the sole business store.
 
@@ -12,9 +12,13 @@ Sources: backend/domain/types.ts, backend/routes/ops.ts, shared/regions.ts, shar
 | conversations | Conversation | id | id, participants, messages, readThrough, createdAt |
 | homeBanners | HomeBanner | id | id, published, revision, title, order, target, startsAt, endsAt, region, imageKey, mime |
 | rechargeOrders | RechargeOrder | id | storeRefundEvents, id, userId, packageId, amount, coins, paymentMethod, status, transactionId, timestamp, riskFlag, riskReason, grossCoins, channelFeeUsd, moneyPolicy, sandboxOnly |
-| wallets | Wallet | userId (map key) | userId, balance, giftedBalance, purchasedBalance, purchasedDebt, spendingBlockedByDebt, frozenCoins, lastUpdated |
-| walletTransactions | WalletTransaction | id | id, userId, type, balanceEffect, currency, amount, balanceSource, giftedAmount, giftedBalanceAfter, balanceAfter, referenceId, timestamp, description |
-| diamondWallets | DiamondWallet | userId (map key) | userId, balance, lastUpdated |
+| wallets | Wallet | userId (map key) | userId, balance, giftedBalance, purchasedAvailable, recoverableDebt, frozenPurchased, frozenGifted, purchasedBalance, purchasedDebt, spendingBlockedByDebt, frozenCoins, lastUpdated |
+| walletTransactions | WalletTransaction | id | id, userId, type, balanceEffect, currency, amount, balanceSource, giftedAmount, giftedBalanceAfter, balanceAfter, repaidDebtAmount, remainingDebtAfter, referenceId, timestamp, description |
+| diamondWallets | DiamondWallet | userId (map key) | userId, balance, frozenBalance, lastUpdated |
+| assetLedgerEntries | AssetLedgerEntry | id | id, seq, txGroupId, idempotencyKey, userId, category, balanceEffect, currency, deltas, snapshotsAfter, referenceType, referenceId, reversalOfEntryId, description, actorId, timestamp |
+| assetLots | AssetLot | id | id, seq, userId, assetType, bucket, sourceType, sourceRefId, originLedgerEntryId, initialAmount, remainingAmount, heldAmount, createdAt, refundedAt |
+| assetAllocationEdges | AssetAllocationEdge | id | id, seq, txGroupId, ledgerEntryId, edgeType, fromLotId, toLotId, targetType, targetId, amount, derivedAmount, policyId, createdAt |
+| debtObligations | DebtObligation | id | id, userId, originRefundEntryId, rechargeOrderId, originLotId, principalAmount, repaidAmount, remainingAmount, status, createdAt, settledAt |
 | dailyRechargeLimits | DailyRechargeLimit | userId (map key) | amount, lastReset |
 | users | User | id | id, username, authVersion, deletionReview, deletion, avatarUrl, email, passwordHash, password, passwordUpdatedAt, tokenEpoch, role, adminRoleTemplate, permissions, createdAt, gender, phone, country, nationality, region, regionDecision, regionStreak, regionReviewRequired, regionRevision, systemLanguage, birthDate, profileBio, playlinks, googleSubject, appleSubject, emailVerifiedAt, lastLoginAt, accountStatus, followCount, deviceId, deviceModel, banModules |
 | sessions | Session | token (map key) | token, userId, expiresAt, authVersion |
@@ -38,4 +42,4 @@ Numeric epoch milliseconds and day reset values retain their source units as Flo
 
 Core users/companions/orders/reviews/coupons/wallet/region-request/moderation ownership uses restrictive FKs. Audit/risk/transaction references are polymorphic or may be historical/system IDs and are intentionally scalar. Exposure viewer/companion, withdrawal reviewer, device-ban creator and ticket assignee IDs remain historical scalar references. Recharge transactionId is not globally unique: failed attempts can share a provider reference in current JSON semantics. Review orderId, user email and optional Google and Apple subjects are unique.
 
-PaymentIdempotency and SettlementJob are reserved infrastructure tables with no persisted JSON collection. schemaVersion and localSeedOnly are snapshot metadata. Relationship edges acquire a deterministic id from the JSON encoding of [actorId, userId, type], without modifying the source. The seven newer optional collections default to empty when absent, matching the current JSON loader; source schemaVersion (11-14) is retained and no runtime permission/password/region migration is run. Field coverage derives from the type definitions; the authorized real staging v12 daily snapshot passed isolated sanitized acceptance as recorded in postgres-phase-1-followup.md. Real historical v11 data remains unavailable; v11 compatibility has synthetic evidence only.
+PaymentIdempotency and SettlementJob are reserved infrastructure tables with no persisted JSON collection. schemaVersion and localSeedOnly are snapshot metadata. Relationship edges acquire a deterministic id from the JSON encoding of [actorId, userId, type], without modifying the source. The eleven newer optional collections default to empty when absent, matching the current JSON loader; source schemaVersion (11-15) is retained and no runtime permission/password/region migration is run. Field coverage derives from the type definitions; the authorized real staging v12 daily snapshot passed isolated sanitized acceptance as recorded in postgres-phase-1-followup.md. Real historical v11 data remains unavailable; v11 compatibility has synthetic evidence only.

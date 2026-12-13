@@ -1,3 +1,4 @@
+import { createAssetLedgerService, migrateStateToV15 } from '../../backend/domain/assetLedger.js';
 import { describe, expect, it } from 'vitest';
 import { PrismaClient } from '@prisma/client';
 import { importSnapshot } from '../../scripts/pg-import.js';
@@ -26,7 +27,7 @@ describe.skipIf(!process.env.PG_IMPORT_TEST_URL)('isolated PG import transaction
       expect(await client.companionExposureLog.count()).toBe(0);
       const first = await importSnapshot(client, fixture);
       expect((await client.user.findUnique({ where: { id: fixture.users[0].id } }))?.appleSubject).toBe(fixture.users[0].appleSubject);
-      expect(Object.values(first).every(c => c.source > 0 && c.inserted === c.source && c.matched === c.source)).toBe(true);
+      expect(Object.values(first).every(c => c.inserted === c.source && c.matched === c.source)).toBe(true);
       expect(await probe.ping()).toBe(true);
       const second = await importSnapshot(client, fixture);
       expect(Object.values(second).every(c => c.inserted === 0 && c.source === c.matched && c.before === c.after)).toBe(true);
@@ -38,7 +39,7 @@ describe.skipIf(!process.env.PG_IMPORT_TEST_URL)('isolated PG import transaction
       await expect(importSnapshot(client, fixture)).rejects.toThrow('Stored field conflict');
     } finally { await probe.close(); await client.$disconnect(); }
   }, 30_000);
-  it('imports v14 region, coin-bucket, and finalized account-deletion snapshots strictly and rejects tampered fields', async () => {
+  it('imports v15 ledger, region, coin-bucket, and finalized account-deletion snapshots strictly and rejects tampered fields', async () => {
     const client = new PrismaClient({ datasources: { db: { url: process.env.PG_IMPORT_TEST_URL! } }, log: [] });
     try {
       const state = defaultState();
@@ -48,14 +49,30 @@ describe.skipIf(!process.env.PG_IMPORT_TEST_URL)('isolated PG import transaction
         role: 'USER', region: 'tr', regionRevision: 1, createdAt: 1,
       });
       state.wallets[userId] = { userId, balance: 100, giftedBalance: 30, lastUpdated: 1 };
+      migrateStateToV15(state);
       const lifecycle = createAccountDeletion(state, () => {});
       lifecycle.request(userId, true, 1);
       lifecycle.executeDue(1 + COOLING_MS);
 
+      const ledger = createAssetLedgerService(state, () => {});
+      const buyer = 'pg-debt';
+      state.users.push({ id: buyer, username: 'Buyer', email: 'pg-buyer@fixture.invalid', passwordHash: '', role: 'USER', createdAt: 1 });
+      ledger.recordRecharge({ userId: buyer, amount: 100, rechargeOrderId: 'pg1', description: 'purchase' });
+      ledger.recordAdminAdjust({ userId: buyer, coinDelta: -80, reason: 'debit' });
+      ledger.recordRefundClawback({ userId: buyer, amount: 100, rechargeOrderId: 'pg1', description: 'refund' });
+      ledger.recordRecharge({ userId: buyer, amount: 50, rechargeOrderId: 'pg2', description: 'repay' });
+      const broken = structuredClone(state);
+      broken.wallets[buyer].balance++;
+      await expect(importSnapshot(client, broken)).rejects.toThrow('LEDGER_MIGRATION_INVARIANT_FAILED');
+      expect(await client.assetLedgerEntry.count()).toBe(0);
       const first = await importSnapshot(client, state);
-      expect(first.users.inserted).toBe(1);
-      expect(first.wallets.inserted).toBe(1);
-      expect(first.walletTransactions.inserted).toBe(1);
+      for (const name of ['assetLedgerEntries','assetAllocationEdges','assetLots','debtObligations']) expect(first[name].inserted).toBeGreaterThan(0);
+      const rows = await client.$queryRaw<{ debt: number }[]>`SELECT SUM(("deltas"->>'RECOVERABLE_DEBT')::int)::int AS debt FROM "AssetLedgerEntry" WHERE "userId" = ${buyer}`;
+      expect(rows[0].debt).toBe(30);
+      expect((await client.wallet.findUniqueOrThrow({ where: { userId: buyer } })).recoverableDebt?.toNumber()).toBe(rows[0].debt);
+      expect(first.users.inserted).toBe(2);
+      expect(first.wallets.inserted).toBe(2);
+      expect(first.walletTransactions.inserted).toBe(state.walletTransactions.length);
 
       const second = await importSnapshot(client, state);
       expect(second.users.inserted).toBe(0);

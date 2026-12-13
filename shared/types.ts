@@ -208,7 +208,7 @@ export interface RechargeOrder {
 export interface WalletTransaction {
   id: string;
   userId?: string;
-  type: 'RECHARGE' | 'ORDER_HOLD' | 'ORDER_RELEASE' | 'ORDER_PAY' | 'REFUND' | 'ADMIN_ADJUST' | 'EXCHANGE' | 'WITHDRAW' | 'INCOME' | 'GIFT_PAY' | 'REGION_CLEAR' | 'ACCOUNT_FORFEIT' | 'STORE_REFUND';
+  type: 'RECHARGE' | 'DEBT_REPAY' | 'ORDER_HOLD' | 'ORDER_RELEASE' | 'ORDER_PAY' | 'REFUND' | 'REWARD_GRANT' | 'ADMIN_ADJUST' | 'EXCHANGE' | 'WITHDRAW' | 'INCOME' | 'GIFT_PAY' | 'REGION_CLEAR' | 'ACCOUNT_FORFEIT' | 'STORE_REFUND';
   balanceEffect?: 'NONE';
   currency?: 'COIN' | 'DIAMOND';
   amount: number; // Coins or Diamonds
@@ -217,6 +217,8 @@ export interface WalletTransaction {
   giftedAmount?: number;
   giftedBalanceAfter?: number;
   balanceAfter?: number;
+  repaidDebtAmount?: number;
+  remainingDebtAfter?: number;
   referenceId?: string; // Order ID or Recharge ID
   timestamp: number;
   description: string;
@@ -227,6 +229,10 @@ export interface Wallet {
   balance: number; // Total coins: purchased + gifted.
   /** Gifted part of `balance` (campaigns, compensation, operator grants). Absent = 0. */
   giftedBalance?: number;
+  purchasedAvailable?: number;
+  recoverableDebt?: number;
+  frozenPurchased?: number;
+  frozenGifted?: number;
   purchasedBalance?: number;
   purchasedDebt?: number;
   spendingBlockedByDebt?: boolean;

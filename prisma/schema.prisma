@@ -1,4 +1,4 @@
-// Schema v11-v14 mirror. Epoch timestamps remain numeric milliseconds. Nested snapshots remain JSON.
+// Schema v11-v15 mirror. Epoch timestamps remain numeric milliseconds. Nested snapshots remain JSON.
 generator client {
   provider = "prisma-client-js"
 }
@@ -66,10 +66,12 @@ enum RechargeOrderStatus {
 
 enum WalletTransactionType {
   RECHARGE
+  DEBT_REPAY
   ORDER_HOLD
   ORDER_RELEASE
   ORDER_PAY
   REFUND
+  REWARD_GRANT
   ADMIN_ADJUST
   EXCHANGE
   WITHDRAW
@@ -91,6 +93,112 @@ enum WalletTransactionCurrency {
 
 enum WalletTransactionBalanceSource {
   frozen
+}
+
+enum AssetLedgerEntryCategory {
+  RECHARGE
+  DEBT_REPAY
+  ORDER_HOLD
+  ORDER_RELEASE
+  ORDER_PAY
+  REWARD_GRANT
+  ADMIN_ADJUST
+  REGION_CLEAR
+  ACCOUNT_FORFEIT
+  ORDER_INCOME
+  GIFT_SEND
+  GIFT_INCOME
+  REWARD_CLAWBACK
+  REFUND_CLAWBACK
+  STORE_REFUND_NOTICE
+  WITHDRAW_HOLD
+  WITHDRAW_RELEASE
+  WITHDRAW_SETTLE
+  OPENING_MIGRATION
+}
+
+enum AssetLedgerEntryBalanceEffect {
+  NONE
+  POSTED
+}
+
+enum AssetLedgerEntryCurrency {
+  COIN
+  DIAMOND
+}
+
+enum AssetLedgerEntryReferenceType {
+  RECHARGE
+  REFUND
+  ORDER
+  GIFT
+  REWARD
+  DEBT
+  WITHDRAWAL
+  REGION_REQUEST
+  ACCOUNT_DELETION
+  ADMIN_ACTION
+  MIGRATION
+}
+
+enum AssetLotAssetType {
+  COIN
+  DIAMOND
+}
+
+enum AssetLotBucket {
+  DIAMOND
+  PURCHASED
+  GIFTED
+}
+
+enum AssetLotSourceType {
+  RECHARGE
+  REWARD_GRANT
+  ORDER_INCOME
+  GIFT_INCOME
+  OPENING_MIGRATION
+  VOUCHER
+  ADMIN_PURCHASED
+  ADMIN_GIFTED
+  ADMIN_DIAMOND
+}
+
+enum AssetAllocationEdgeEdgeType {
+  DEBT_REPAY
+  REGION_CLEAR
+  ACCOUNT_FORFEIT
+  REWARD_CLAWBACK
+  WITHDRAW_HOLD
+  WITHDRAW_RELEASE
+  WITHDRAW_SETTLE
+  HOLD
+  HOLD_RELEASE
+  SPEND_ORDER
+  SPEND_GIFT
+  MINT_DIAMOND
+  REWARD_LINK
+  REFUND_RECLAIM
+  REFUND_EXPOSURE
+  ADMIN_DEDUCT
+}
+
+enum AssetAllocationEdgeTargetType {
+  REFUND
+  ADMIN_ADJUST
+  ORDER
+  GIFT
+  REWARD
+  DEBT
+  WITHDRAWAL
+  ACCOUNT_DELETION
+  REGION_TRANSFER
+}
+
+enum DebtObligationStatus {
+  OPEN
+  PARTIALLY_REPAID
+  SETTLED
 }
 
 enum UserRole {
@@ -222,8 +330,8 @@ enum WithdrawalRequestStatus {
 }
 
 enum ModerationReportTargetType {
-  USER
   ORDER
+  USER
   COMPANION
   COMMUNITY_POST
   COMMUNITY_COMMENT
@@ -404,6 +512,10 @@ model Wallet {
   userId                String   @id
   balance               Decimal  @db.Decimal(30, 12)
   giftedBalance         Decimal? @db.Decimal(30, 12)
+  purchasedAvailable    Decimal? @db.Decimal(30, 12)
+  recoverableDebt       Decimal? @db.Decimal(30, 12)
+  frozenPurchased       Decimal? @db.Decimal(30, 12)
+  frozenGifted          Decimal? @db.Decimal(30, 12)
   purchasedBalance      Decimal? @db.Decimal(30, 12)
   purchasedDebt         Decimal? @db.Decimal(30, 12)
   spendingBlockedByDebt Boolean?
@@ -423,16 +535,90 @@ model WalletTransaction {
   giftedAmount       Decimal?                        @db.Decimal(30, 12)
   giftedBalanceAfter Decimal?                        @db.Decimal(30, 12)
   balanceAfter       Decimal?                        @db.Decimal(30, 12)
+  repaidDebtAmount   Decimal?                        @db.Decimal(30, 12)
+  remainingDebtAfter Decimal?                        @db.Decimal(30, 12)
   referenceId        String?
   timestamp          Float
   description        String
 }
 
 model DiamondWallet {
-  userId      String  @id
-  balance     Decimal @db.Decimal(30, 12)
-  lastUpdated Float
-  user        User    @relation("DiamondWalletuserId", fields: [userId], references: [id], onDelete: Restrict)
+  userId        String   @id
+  balance       Decimal  @db.Decimal(30, 12)
+  frozenBalance Decimal? @db.Decimal(30, 12)
+  lastUpdated   Float
+  user          User     @relation("DiamondWalletuserId", fields: [userId], references: [id], onDelete: Restrict)
+}
+
+model AssetLedgerEntry {
+  id                String                        @id
+  seq               Float                         @unique
+  txGroupId         String
+  idempotencyKey    String                        @unique
+  userId            String
+  category          AssetLedgerEntryCategory
+  balanceEffect     AssetLedgerEntryBalanceEffect
+  currency          AssetLedgerEntryCurrency
+  deltas            Json
+  snapshotsAfter    Json
+  referenceType     AssetLedgerEntryReferenceType
+  referenceId       String
+  reversalOfEntryId String?
+  description       String
+  actorId           String?
+  timestamp         Float
+
+  @@index([userId])
+}
+
+model AssetLot {
+  id                  String             @id
+  seq                 Float              @unique
+  userId              String
+  assetType           AssetLotAssetType
+  bucket              AssetLotBucket
+  sourceType          AssetLotSourceType
+  sourceRefId         String
+  originLedgerEntryId String
+  initialAmount       Decimal            @db.Decimal(30, 12)
+  remainingAmount     Decimal            @db.Decimal(30, 12)
+  heldAmount          Decimal            @db.Decimal(30, 12)
+  createdAt           Float
+  refundedAt          Float?
+
+  @@index([userId])
+}
+
+model AssetAllocationEdge {
+  id            String                        @id
+  seq           Float                         @unique
+  txGroupId     String
+  ledgerEntryId String
+  edgeType      AssetAllocationEdgeEdgeType
+  fromLotId     String
+  toLotId       String?
+  targetType    AssetAllocationEdgeTargetType
+  targetId      String
+  amount        Decimal                       @db.Decimal(30, 12)
+  derivedAmount Decimal?                      @db.Decimal(30, 12)
+  policyId      String?
+  createdAt     Float
+}
+
+model DebtObligation {
+  id                  String               @id
+  userId              String
+  originRefundEntryId String
+  rechargeOrderId     String
+  originLotId         String
+  principalAmount     Decimal              @db.Decimal(30, 12)
+  repaidAmount        Decimal              @db.Decimal(30, 12)
+  remainingAmount     Decimal              @db.Decimal(30, 12)
+  status              DebtObligationStatus
+  createdAt           Float
+  settledAt           Float?
+
+  @@index([userId])
 }
 
 model DailyRechargeLimit {

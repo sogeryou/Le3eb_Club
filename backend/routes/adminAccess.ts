@@ -1,3 +1,4 @@
+import { reportTime } from './adminReports.js';
 import type express from 'express';
 import type { AppContext } from '../app/context.js';
 import { cursorPaginate, parseSortDir, sortByKey } from './listQuery.js';
@@ -67,7 +68,7 @@ export function registerAdminAccessRoutes(app: express.Application, ctx: AppCont
     const start = Number(req.query.start || 0);
     const end = Number(req.query.end || Date.now());
     const txRecords = walletTransactions.filter(tx => tx.timestamp >= start && tx.timestamp <= end);
-    const completedOrders = orders.filter(order => order.status === 'COMPLETED' && (order.completedAt || 0) >= start && (order.completedAt || 0) <= end);
+    const completedOrders = orders.filter(order => order.status === 'COMPLETED' && reportTime(order) >= start && reportTime(order) <= end);
     const successfulRecharges = rechargeOrders.filter(order => order.status === 'SUCCESS' && order.timestamp >= start && order.timestamp <= end);
     const totalRechargeUsd = successfulRecharges.reduce((sum, order) => sum + order.amount, 0);
     const totalOrderCoins = completedOrders.reduce((sum, order) => sum + order.totalPrice, 0);

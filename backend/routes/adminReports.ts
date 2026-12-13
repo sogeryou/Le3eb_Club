@@ -18,7 +18,7 @@ export function createOrderEnricher(users: AppContext['users'], companions: AppC
   };
 }
 
-const reportTime = (o: AppContext['orders'][number]) => o.completedAt || o.updatedAt || o.createdAt;
+export const reportTime = (o: AppContext['orders'][number]) => o.completedAt || o.updatedAt || o.createdAt;
 
 export function registerAdminReportRoutes(
   app: Express,

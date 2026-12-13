@@ -8,6 +8,7 @@ import {
   type PersistedState,
   type UserEntity,
 } from '../domain/types.js';
+import { migrateStateToV15, protectLedger, verifyLedgerInvariants } from '../domain/assetLedger.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -18,7 +19,7 @@ export const DATA_DIR = process.env.STORAGE_DATA_DIR
   ? path.resolve(process.env.STORAGE_DATA_DIR)
   : path.join(__dirname, '..', 'data');
 export const DATA_FILE = path.join(DATA_DIR, 'storage.json');
-export const STORAGE_SCHEMA_VERSION = 14;
+export const STORAGE_SCHEMA_VERSION = 15;
 
 export const legacyHashPassword = (password: string, salt = crypto.randomBytes(16).toString('hex')) => {
   const digest = crypto.scryptSync(password, salt, 64).toString('hex');
@@ -52,6 +53,10 @@ export const defaultState = (): PersistedState => ({
   wallets: {},
   walletTransactions: [],
   diamondWallets: {},
+  assetLedgerEntries: [],
+  assetLots: [],
+  assetAllocationEdges: [],
+  debtObligations: [],
   dailyRechargeLimits: {},
   users: [],
   sessions: {},
@@ -82,6 +87,10 @@ export const sanitizePersistedState = (s: PersistedState) => {
   if (!Array.isArray(s.walletTransactions)) (s as any).walletTransactions = [];
   if (!s.wallets || typeof s.wallets !== 'object' || Array.isArray(s.wallets)) (s as any).wallets = {};
   if (!s.diamondWallets || typeof s.diamondWallets !== 'object' || Array.isArray(s.diamondWallets)) (s as any).diamondWallets = {};
+  if (!Array.isArray(s.assetLedgerEntries)) s.assetLedgerEntries = [];
+  if (!Array.isArray(s.assetLots)) s.assetLots = [];
+  if (!Array.isArray(s.assetAllocationEdges)) s.assetAllocationEdges = [];
+  if (!Array.isArray(s.debtObligations)) s.debtObligations = [];
   if (!s.dailyRechargeLimits || typeof s.dailyRechargeLimits !== 'object' || Array.isArray(s.dailyRechargeLimits)) {
     (s as any).dailyRechargeLimits = {};
   }
@@ -282,6 +291,13 @@ export const migrateState = (raw: unknown, isProduction = process.env.NODE_ENV =
     merged.schemaVersion = 14;
   }
 
+  if (merged.schemaVersion < 15) {
+    // v14 -> v15 initializes append-only 7-account asset ledger opening balances, lots, held edges, and debts idempotently.
+    sanitizePersistedState(merged);
+    migrateStateToV15(merged);
+    merged.schemaVersion = 15;
+  }
+
   if (!isProduction && (!Array.isArray(merged.users) || merged.users.length === 0)) {
     merged.users = structuredClone(base.users);
   }
@@ -289,6 +305,7 @@ export const migrateState = (raw: unknown, isProduction = process.env.NODE_ENV =
   merged.users.forEach(normalizeUserPassword);
   sanitizePersistedState(merged);
   merged.schemaVersion = STORAGE_SCHEMA_VERSION;
+  protectLedger(merged)();
   return merged;
 };
 
@@ -298,7 +315,7 @@ const REQUIRED_CURRENT_COLLECTIONS = [
   'wallets', 'orders', 'walletTransactions', 'users', 'rechargeOrders', 'diamondWallets',
 ] as const;
 
-function validateStoredCollections(snapshot: Record<string, unknown>) {
+export function validateStoredCollections(snapshot: Record<string, unknown>) {
   const version = Object.hasOwn(snapshot, 'schemaVersion') ? snapshot.schemaVersion : 1;
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1 || version > STORAGE_SCHEMA_VERSION) {
     throw new Error('Invalid storage.json: unsupported schemaVersion.');
@@ -311,6 +328,10 @@ function validateStoredCollections(snapshot: Record<string, unknown>) {
     throw new Error('Invalid storage.json: no business collections.');
   }
 
+  for (const key of ['assetLedgerEntries','assetLots','assetAllocationEdges','debtObligations']) {
+    if (version === 15 && !Array.isArray(snapshot[key])) throw Error('Invalid storage.json: missing ' + key);
+    if (version < 15 && Array.isArray(snapshot[key]) && snapshot[key].length) throw Error('LEDGER_VERSION_INVALID');
+  }
   for (const [key, fallback] of Object.entries(defaultState())) {
     if (key === 'schemaVersion' || !Object.hasOwn(snapshot, key)) continue;
     const value = snapshot[key];
@@ -350,12 +371,14 @@ export const loadState = (): PersistedState => {
   }
   validateStoredCollections(parsed as Record<string, unknown>);
   const migrated = migrateState(parsed);
+  if (!verifyLedgerInvariants(migrated).balanced) throw Error('LEDGER_STARTUP_RECONCILIATION_FAILED');
   saveState(migrated);
   return migrated;
 };
 
 export const saveState = (state: PersistedState) => {
   sanitizePersistedState(state);
+  const committed = protectLedger(state);
   // A crash during a write must leave the previous complete financial state readable.
   const temporary = DATA_FILE + '.' + crypto.randomUUID() + '.tmp';
   try {
@@ -363,6 +386,7 @@ export const saveState = (state: PersistedState) => {
       encoding: 'utf-8', mode: 0o600,
     });
     fs.renameSync(temporary, DATA_FILE);
+    committed();
   } catch (error) {
     try { fs.rmSync(temporary, { force: true }); } catch { /* keep the original write error */ }
     throw error;

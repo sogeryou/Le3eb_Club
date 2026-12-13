@@ -1,3 +1,4 @@
+import { createAssetLedgerService } from './assetLedger.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { PersistedState, UserEntity } from './types.js';
 import { appendLifecycleAudit } from './lifecycleAudit.js';
@@ -44,7 +45,15 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
       .filter(r => r.userId === id && r.status === 'PENDING' && r.expiresAt > now)
       .map(r => r.id)
       .sort();
-    const revision = createHash('sha256').update(JSON.stringify({ wallet, diamonds: state.diamondWallets[id],
+    // Exclude derived v15 fields so upgrading a pending v14 request does not change its revision.
+    const legacyWallet = wallet && { ...wallet };
+    if (legacyWallet) {
+      delete legacyWallet.purchasedAvailable;
+      delete legacyWallet.recoverableDebt;
+      delete legacyWallet.frozenPurchased;
+      delete legacyWallet.frozenGifted;
+    }
+    const revision = createHash('sha256').update(JSON.stringify({ wallet: legacyWallet, diamonds: state.diamondWallets[id],
       orders: state.orders.filter(o => o.userId === id || state.companions.some(c => c.id === o.companionId && c.userId === id))
         .map(o => [o.id, o.status, o.settlementDone, o.fundingStatus]),
       pendingWithdrawals: state.withdrawalRequests.filter(w => w.userId === id && w.status === 'PENDING').map(w => w.id),
@@ -54,7 +63,12 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
     return { purchasedBalance: balance - giftedBalance, giftedBalance, diamonds, revision,
       frozenCoins: wallet?.frozenCoins ?? 0 };
   };
+  const hasDebt = (id: string, balances = preview(id)) =>
+    balances.purchasedBalance < 0 || (state.wallets[id]?.recoverableDebt ?? 0) > 0 ||
+    Boolean(state.debtObligations?.some(d => d.userId === id && d.remainingAmount > 0));
   const check = (id: string, now = Date.now()) => {
+    const balances = preview(id, now);
+    if (hasDebt(id, balances)) throw Error('DELETION_BLOCKED_BY_DEBT');
     const companionIds = new Set(state.companions.filter(c => c.userId === id).map(c => c.id));
     if (state.orders.some(o => (o.userId === id || companionIds.has(o.companionId)) &&
       (!['COMPLETED', 'CANCELLED'].includes(o.status) || o.fundingStatus === 'HELD' ||
@@ -64,8 +78,7 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
     if ((state.regionRequests ?? []).some(r => r.userId === id && r.status === 'PENDING' && r.expiresAt > now)) {
       throw Error('DELETION_PENDING_REGION_CHANGE');
     }
-    const balances = preview(id, now);
-    if (balances.frozenCoins !== 0) throw Error('DELETION_HELD_FUNDS');
+    if (balances.frozenCoins !== 0 || (state.diamondWallets[id]?.frozenBalance ?? 0) > 0) throw Error('DELETION_HELD_FUNDS');
     if ([balances.purchasedBalance, balances.giftedBalance, balances.diamonds, balances.frozenCoins]
       .some(value => !Number.isFinite(value) || value < 0)) throw Error('DELETION_INVALID_FUNDS');
     return balances;
@@ -147,19 +160,9 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
       }
       atomic(() => {
         const balances = check(user.id, now);
-        for (const [currency, amount] of [['COIN', state.wallets[user.id]?.balance ?? 0], ['DIAMOND', balances.diamonds]] as const) {
-          if (amount > 0) state.walletTransactions.unshift({ id: `forfeit_${deletion.requestId}_${currency}`, userId: user.id,
-            type: 'ACCOUNT_FORFEIT', currency, amount: -amount, balanceAfter: 0,
-            ...(currency === 'COIN' ? { giftedAmount: -balances.giftedBalance, giftedBalanceAfter: 0 } : {}),
-            referenceId: deletion.requestId, timestamp: now, description: 'Account closure forfeiture' });
-        }
-        const wallet = state.wallets[user.id];
-        if (wallet) {
-          wallet.balance = 0;
-          if ('giftedBalance' in wallet) wallet.giftedBalance = 0;
-          wallet.lastUpdated = now;
-        }
-        if (state.diamondWallets[user.id]) Object.assign(state.diamondWallets[user.id], { balance: 0, lastUpdated: now });
+        createAssetLedgerService(state, persist).recordAccountForfeit({
+          userId: user.id, requestId: deletion.requestId, timestamp: now,
+        }, { persist: false });
         deletion.forfeited = { purchasedCoins: balances.purchasedBalance, giftedCoins: balances.giftedBalance, diamonds: balances.diamonds };
         deletion.anonymizedAt = now;
         // Structured identity is removed; chat free text and external replicas need separately approved handling.
@@ -229,5 +232,5 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
     } finally { cleaning = false; }
     if (failed) throw Error('Avatar cleanup incomplete');
   };
-  return { preview, check, request, cancel, executeDue, cleanupAvatars, review, snapshotFor };
+  return { preview, hasDebt, check, request, cancel, executeDue, cleanupAvatars, review, snapshotFor };
 }

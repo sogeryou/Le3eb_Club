@@ -1,9 +1,10 @@
+import { verifyLedgerInvariants, type LedgerStateSlice } from '../backend/domain/assetLedger.js';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { snapshotSchema, collectionModels } from './pg-snapshot-schema.js';
 
 type Collection = keyof typeof collectionModels;
 type Row = Record<string, unknown>;
-const ordered: Collection[] = ['users', 'regionRequests', 'wallets', 'diamondWallets', 'sessions', 'dailyRechargeLimits', 'companions', 'conversations', 'orders', 'reviews', 'rechargeOrders', 'walletTransactions', 'withdrawalRequests', 'riskEvents', 'auditLogs', 'moderationReports', 'moderationAppeals', 'couponTemplates', 'couponGrants', 'deviceBans', 'exposureLogs', 'tickets', 'homeBanners', 'communityPosts', 'relationships', 'socialNotifications', 'systemNotifications'];
+const ordered: Collection[] = ['users', 'regionRequests', 'wallets', 'diamondWallets', 'sessions', 'dailyRechargeLimits', 'companions', 'conversations', 'orders', 'reviews', 'rechargeOrders', 'walletTransactions', 'withdrawalRequests', 'riskEvents', 'auditLogs', 'moderationReports', 'moderationAppeals', 'couponTemplates', 'couponGrants', 'deviceBans', 'exposureLogs', 'tickets', 'homeBanners', 'communityPosts', 'relationships', 'socialNotifications', 'systemNotifications', 'assetLedgerEntries', 'assetLots', 'assetAllocationEdges', 'debtObligations'];
 
 // JSON edges have no id. Encode the complete natural key without delimiter collisions.
 function identityRow(collection: Collection, value: Row): Row {
@@ -27,6 +28,11 @@ export function validateSnapshot(raw: unknown) {
       seen.add(identity);
       if (!config.array && collection !== 'dailyRechargeLimits' && row[config.key] !== mapKey) throw new Error(`Map identity mismatch in ${collection}`);
     }
+  }
+  if (state.schemaVersion < 15 && (state.assetLedgerEntries.length || state.assetLots.length ||
+      state.assetAllocationEdges.length || state.debtObligations.length)) throw Error('LEDGER_VERSION_INVALID');
+  if (state.schemaVersion === 15 && !verifyLedgerInvariants(state as LedgerStateSlice).balanced) {
+    throw Error('LEDGER_MIGRATION_INVARIANT_FAILED');
   }
   return state;
 }

@@ -1,3 +1,4 @@
+import { migrateStateToV15 } from '../../backend/domain/assetLedger.js';
 import { expect, it } from 'vitest';
 import { defaultState } from '../../backend/state/jsonState.js';
 import { recordStoreRefund } from '../../backend/domain/storeRefund.js';
@@ -33,6 +34,7 @@ it('rejects cross-order event reuse, ambiguous legacy refunds, and matches paid 
   const state = defaultState();
   state.wallets.u = { userId: 'u', balance: 500, giftedBalance: 100, lastUpdated: 1 };
   state.diamondWallets.u = { userId: 'u', balance: 75, lastUpdated: 1 };
+  migrateStateToV15(state);
   state.rechargeOrders.push(
     { id: 'failed-1', userId: 'u', transactionId: 'tx-shared', packageId: 'p', amount: 10, coins: 100, paymentMethod: 'GOOGLE_PAY', status: 'FAILED', timestamp: 1 },
     { id: 'paid-1', userId: 'u', transactionId: 'tx-shared', packageId: 'p', amount: 10, coins: 100, paymentMethod: 'GOOGLE_PAY', status: 'SUCCESS', timestamp: 2 },

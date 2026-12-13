@@ -6,3 +6,8 @@ export function LocalizedNumber({ value, options }: { value: number | string; op
   const number = typeof value === 'number' ? value : Number(value);
   return Number.isFinite(number) ? new Intl.NumberFormat(intlLocale(locale), options).format(number) : String(value);
 }
+
+// Keep the sign and digits in one box when an Arabic label precedes the amount.
+export function LtrAmount({ children }: { children: import('react').ReactNode }) {
+  return <bdi dir="ltr" className="inline-block whitespace-nowrap [unicode-bidi:isolate]">{children}</bdi>;
+}

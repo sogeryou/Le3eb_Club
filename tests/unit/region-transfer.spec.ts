@@ -1,3 +1,4 @@
+import { createAssetLedgerService, migrateStateToV15 } from '../../backend/domain/assetLedger.js';
 import { expect, it } from 'vitest';
 import { defaultState } from '../../backend/state/jsonState.js';
 import { regionAssets, submitRegionChange, reviewRegionChange } from '../../backend/domain/regionTransfer.js';
@@ -8,8 +9,9 @@ function fixture() {
   state.users.push({ id: 'u', username: 'Test', email: 'test@example.invalid', passwordHash: '', role: 'USER', createdAt: 1, region: 'ar' });
   state.wallets.u = { userId: 'u', balance: 100, giftedBalance: 30, lastUpdated: 1 };
   state.diamondWallets.u = { userId: 'u', balance: 20, lastUpdated: 1 };
+  migrateStateToV15(state);
   let saves = 0;
-  const ctx = { ...state, getUserById: (id: string) => state.users.find(u => u.id === id),
+  const ctx = { ...state, ledger: createAssetLedgerService(state, () => ctx.persistState()), getUserById: (id: string) => state.users.find(u => u.id === id),
     persistState: () => { saves++; }, appendAuditLog: (actorUserId: string, action: string, targetType: 'user', targetId: string, metadata: Record<string, unknown>) => {
       state.auditLogs.unshift({ id: 'a', actorUserId, action, targetType, targetId, metadata, timestamp: 1, prevHash: 'GENESIS', hash: createHash('sha256').update(action).digest('hex') });
     } };

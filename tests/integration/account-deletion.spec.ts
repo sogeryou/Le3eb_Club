@@ -76,16 +76,16 @@ it('returns 409 without partial rollback when requesting deletion after placing 
   expect((await call(`/api/orders/${order.id}/cancel`, buyer.token, {})).status).toBe(200);
 }, 30000);
 
-it('allows frozen accounts to verify for deletion-request-only capability while preserving operational bans', async () => {
+it.each(['FROZEN', 'RISK_HOLD'])('preserves %s through deletion-only verification and cancellation', async accountStatus => {
   const admin = await loginAs(adminEmail);
   const buyer2 = app.state().users.find((u: { email: string }) => u.email === buyer2Email);
   expect((await call(`/api/admin/operations/users/${buyer2.id}/account-status`, admin.token, {
-    accountStatus: 'FROZEN', banModules: { POST: true },
+    accountStatus, banModules: { POST: true },
   })).status).toBe(200);
 
   // Password login grants only a deletion-request capability, never a normal session.
   const pwdRestricted = await loginAs(buyer2Email);
-  expect(pwdRestricted).toMatchObject({ kind: 'deletion-request', accountStatus: 'FROZEN' });
+  expect(pwdRestricted).toMatchObject({ kind: 'deletion-request', accountStatus });
   expect(pwdRestricted.token).toBeUndefined();
   expect(pwdRestricted.refreshToken).toBeUndefined();
   expect(pwdRestricted.deletionToken).toBeTypeOf('string');
@@ -98,10 +98,10 @@ it('allows frozen accounts to verify for deletion-request-only capability while 
   expect((await call('/api/auth/email-code/send', undefined, { email: buyer2Email })).status).toBe(200);
   const emailLoginCode = await mailCode('login', buyer2Email);
   const welcomeRestricted = await (await call('/api/auth/welcome/email', undefined, { email: buyer2Email, code: emailLoginCode })).json();
-  expect(welcomeRestricted).toMatchObject({ kind: 'deletion-request', accountStatus: 'FROZEN' });
+  expect(welcomeRestricted).toMatchObject({ kind: 'deletion-request', accountStatus });
   expect(welcomeRestricted.token).toBeUndefined();
 
-  // Frozen user can preview, request email code, and submit deletion using deletionToken.
+  // Restricted user can preview, request email code, and submit deletion using deletionToken.
   const preview = await (await call('/api/account/deletion', pwdRestricted.deletionToken)).json();
   expect(preview.blocker).toBeNull();
   await app.restart(); // clear email code cooldown
@@ -118,13 +118,13 @@ it('allows frozen accounts to verify for deletion-request-only capability while 
   expect((await call(`/api/admin/operations/users/${buyer2.id}/account-status`, admin.token, { accountStatus: 'ACTIVE' })).status).toBe(409);
   expect((await call(`/api/admin/operations/users/${buyer2.id}/profile`, admin.token, { username: 'Resurrected' })).status).toBe(409);
 
-  // During cooling, login yields cancellation-only capability; cancellation preserves FROZEN + banModules.
+  // During cooling, login yields cancellation-only capability; cancellation preserves status + banModules.
   const pendingLogin = await loginAs(buyer2Email);
   expect(pendingLogin.kind).toBe('deletion');
   expect((await call('/api/account/deletion/cancel', pendingLogin.cancellationToken, {})).status).toBe(200);
   const restored = app.state().users.find((u: { id: string }) => u.id === buyer2.id);
   expect(restored.deletion).toBeUndefined();
-  expect(restored.accountStatus).toBe('FROZEN');
+  expect(restored.accountStatus).toBe(accountStatus);
   expect(restored.banModules).toEqual({ POST: true });
 
   // ADMIN cannot request deletion.

@@ -11,6 +11,12 @@ import type { DisputeAttachmentMime } from '../../shared/disputeAttachments.js';
 import type { Playlink, RechargeOrder, Wallet, WalletTransaction } from '../../shared/types.js';
 import type { DirectMessage } from '../../shared/directMessages.js';
 import type { MoneyPolicySnapshot } from '../../shared/money.js';
+import type {
+  AssetAllocationEdge,
+  AssetLedgerEntry,
+  AssetLot,
+  DebtObligation,
+} from '../../shared/assetLedger.js';
 import type { CouponGrant, CouponTemplate, DeviceBan, ExposureLog, StoredSystemNotification, SupportTicket } from '../routes/ops.js';
 
 export type UserRole = 'USER' | 'PLAYER' | 'ADMIN';
@@ -155,7 +161,11 @@ export type PersistedState = {
   rechargeOrders: RechargeOrder[];
   wallets: Record<string, Wallet>;
   walletTransactions: WalletTransaction[];
-  diamondWallets: Record<string, { userId: string; balance: number; lastUpdated: number }>;
+  diamondWallets: Record<string, { userId: string; balance: number; frozenBalance?: number; lastUpdated: number }>;
+  assetLedgerEntries?: AssetLedgerEntry[];
+  assetLots?: AssetLot[];
+  assetAllocationEdges?: AssetAllocationEdge[];
+  debtObligations?: DebtObligation[];
   dailyRechargeLimits: Record<string, { amount: number; lastReset: number }>;
   users: Array<{
     id: string;

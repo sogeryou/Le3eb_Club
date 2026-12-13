@@ -1,3 +1,4 @@
+import { migrateStateToV15 } from '../../backend/domain/assetLedger.js';
 import { describe, expect, it } from 'vitest';
 import { defaultState } from '../../backend/state/jsonState.js';
 import { validateSnapshot } from '../../scripts/pg-import.js';
@@ -12,6 +13,7 @@ function legacyState(version: 11 | 12 | 13 = 12) {
 describe('v11-v14 strict PG import boundary', () => {
   it('validates v13 and v14 snapshots including regions, coin buckets, account deletion, tickets, system notifications, and moderation appeals without mutating schemaVersion', () => {
     const state = defaultState();
+    state.schemaVersion = 14;
     state.users.push({
       id: 'u', username: 'Name', email: 'a@example.invalid', passwordHash: 'hash', passwordUpdatedAt: 2, tokenEpoch: 1, role: 'USER',
       region: 'tr', regionRevision: 1, createdAt: 1,
@@ -134,10 +136,13 @@ describe('v11-v14 strict PG import boundary', () => {
         hash: 'h3',
       },
     );
+    expect(validateSnapshot(state).schemaVersion).toBe(14);
+    migrateStateToV15(state);
+    state.schemaVersion = 15;
     const service = createAccountDeletion(state, () => {});
     service.request('u', true, 1);
     const pending = validateSnapshot(state);
-    expect(pending.schemaVersion).toBe(14);
+    expect(pending.schemaVersion).toBe(15);
     expect(pending.users[0]?.deletion?.assetSnapshot).toEqual({
       purchasedCoins: 3, giftedCoins: 2, diamonds: 0, revision: state.users[0].deletion!.assetSnapshot.revision,
     });
@@ -152,7 +157,7 @@ describe('v11-v14 strict PG import boundary', () => {
 
     service.executeDue(1 + COOLING_MS);
     const finalized = validateSnapshot(state);
-    expect(finalized.schemaVersion).toBe(14);
+    expect(finalized.schemaVersion).toBe(15);
     expect(finalized.users[0]?.deletion?.anonymizedAt).toBe(1 + COOLING_MS);
     expect(finalized.users[0]?.region).toBe('tr');
 
@@ -197,7 +202,7 @@ describe('v11-v14 strict PG import boundary', () => {
     const state = defaultState();
     for (const value of [
       { ...state, schemaVersion: 10 },
-      { ...state, schemaVersion: 15 },
+      { ...state, schemaVersion: 16 },
       { ...state, reviews: undefined },
       { ...state, unknownCollection: [] },
       // Unknown field on a user or wallet must be rejected rather than silently stripped.

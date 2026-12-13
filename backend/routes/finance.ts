@@ -1,5 +1,5 @@
 import { frozenCoinsFor } from '../domain/orderFunding.js';
-import { coinSplit, purchasedDebt, walletFrom } from '../domain/coinBuckets.js';
+import { coinSplit, purchasedDebt } from '../domain/coinBuckets.js';
 import type express from 'express';
 import { z } from 'zod';
 import type { RechargeOrder } from '../../shared/types.js';
@@ -41,8 +41,7 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
     getUserById,
     getBanError,
     getWallet,
-    addCoins,
-    adjustDiamondDelta,
+    ledger,
     appendAuditLog,
     createRiskEvent,
   } = ctx;
@@ -127,7 +126,7 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
     verificationLocks.add(transactionId);
     try {
 
-    order.transactionId = transactionId;
+    const previousOrder = { ...order };
 
     if (status === 'SUCCESS') {
       const verifier = getPaymentVerifier();
@@ -148,6 +147,7 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
 
       if (recentOrders.length > 3) {
         order.status = 'PENDING';
+        order.transactionId = transactionId;
         order.riskFlag = true;
         order.riskReason = 'High frequency recharge';
         createRiskEvent('HIGH_FREQUENCY_RECHARGE', order.id, 'HIGH', 'Recharge held due to high frequency in short window');
@@ -155,21 +155,31 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
         return res.json({ status: 'PENDING', message: 'Order held for review' });
       }
 
-      order.status = 'SUCCESS';
-      addCoins(order.userId, order.coins, order.id, `Recharge: ${order.amount} USD`);
-
-      const today = new Date().setHours(0, 0, 0, 0);
-      if (dailyRechargeLimits[order.userId]) {
-        dailyRechargeLimits[order.userId].amount += order.amount;
-      }
-      persistState();
+      const limit = dailyRechargeLimits[order.userId];
+      const oldAmount = limit?.amount;
+      ledger.recordRecharge({ userId: order.userId, amount: order.coins, rechargeOrderId: order.id,
+        description: `Recharge: ${order.amount} USD` }, {
+        beforePersist() {
+          order.status = 'SUCCESS';
+          order.transactionId = transactionId;
+          if (limit) limit.amount += order.amount;
+        },
+        rollbackExternal() {
+          delete order.transactionId;
+          Object.assign(order, previousOrder);
+          if (limit) limit.amount = oldAmount;
+        },
+      });
 
       res.json({ status: 'SUCCESS', coins: order.coins });
     } else {
       order.status = 'FAILED';
+      order.transactionId = transactionId;
       persistState();
       res.json({ status: 'FAILED' });
     }
+    } catch {
+      return sendError(res, 503, 'RECHARGE_VERIFICATION_FAILED', 'Unable to verify or save recharge');
     } finally {
       verificationLocks.delete(order.id);
       verificationLocks.delete(transactionId);
@@ -182,6 +192,8 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
     const split = coinSplit(wallet);
     res.json({
       ...wallet,
+      ...ledger.readUserAccounts(userId),
+      purchasedCoins: split.purchased,
       purchasedBalance: split.purchased,
       giftedBalance: split.gifted,
       purchasedDebt: purchasedDebt(split),
@@ -205,7 +217,15 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
       }
       return entry.type !== 'ORDER_PAY' || entry.amount < 0;
     });
-    res.json(txs);
+    const query = z.object({
+      cursor: z.coerce.number().int().nonnegative().default(0),
+      pageSize: z.coerce.number().int().positive().max(200).optional(),
+      category: z.string().optional(),
+    }).safeParse(req.query);
+    if (!query.success) return sendError(res, 400, 'LEDGER_QUERY_INVALID', 'Invalid history filters');
+    const { category, cursor, pageSize } = query.data;
+    const rows = category ? txs.filter(tx => tx.type === category) : txs;
+    res.json(rows.slice(cursor, pageSize ? cursor + pageSize : undefined));
   });
 
   app.post('/api/wallet/withdraw-requests', authMiddleware, (req, res) => {
@@ -270,10 +290,15 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
 
     if (action !== 'APPROVE' && action !== 'REJECT') return sendError(res, 400, 'RECHARGE_ACTION_INVALID', 'Use APPROVE or REJECT');
     if (action === 'APPROVE') {
-      order.status = 'SUCCESS';
-      addCoins(order.userId, order.coins, order.id, `Manual Credit by Admin ${(req as any).authUserId}`);
-      appendAuditLog((req as any).authUserId, 'RECHARGE_APPROVE', 'recharge', order.id, { status: order.status });
-      persistState();
+      const actorId = (req as any).authUserId;
+      ledger.recordRecharge({ userId: order.userId, amount: order.coins, rechargeOrderId: order.id,
+        description: `Manual Credit by Admin ${actorId}`, actorId }, {
+        beforePersist() {
+          order.status = 'SUCCESS';
+          appendAuditLog(actorId, 'RECHARGE_APPROVE', 'recharge', order.id, { status: order.status });
+        },
+        rollbackExternal() { order.status = 'PENDING'; },
+      });
       res.json({ status: 'SUCCESS' });
     } else {
       order.status = 'FAILED';
@@ -289,7 +314,7 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
       return sendError(res, 422, 'STORE_REFUND_INVALID', 'Provide transactionId, channel (GOOGLE_PAY|APPLE_PAY), eventId, and executed: true');
     }
     try {
-      const result = recordStoreRefund(ctx, persistState, (req as any).authUserId, parsed.data as ExecutedStoreRefund);
+      const result = recordStoreRefund(ctx.ledgerState, persistState, (req as any).authUserId, parsed.data as ExecutedStoreRefund);
       return res.status(result.alreadyRecorded ? 200 : 201).json({ status: 'REFUNDED', balanceEffect: 'NONE', ...result });
     } catch (error) {
       const code = error instanceof Error && error.message.startsWith('STORE_REFUND_') ? error.message : 'STORE_REFUND_SAVE_FAILED';
@@ -302,61 +327,23 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
 
   app.post('/api/recharge/chargeback', authMiddleware, requireAdmin('RECHARGE_MANUAL'), (req, res) => {
     const { transactionId } = req.body;
-    const order = rechargeOrders.find(o => o.transactionId === transactionId);
+    const order = typeof transactionId === 'string' && transactionId.trim()
+      ? rechargeOrders.find(o => o.transactionId === transactionId && o.status === 'SUCCESS') : undefined;
 
     if (!order || order.status !== 'SUCCESS') {
       return sendError(res, 404, 'RECHARGE_SUCCESS_ORDER_NOT_FOUND', 'Successful order with this transaction ID not found');
     }
-    if (getUserById(order.userId)?.deletion) {
+    if (getUserById(order.userId)?.deletion?.anonymizedAt) {
       return sendError(res, 409, 'DELETION_FUNDS_FROZEN', 'Account deletion freezes funds');
     }
-
-    const now = Date.now();
-    const before = getWallet(order.userId);
-    const split = coinSplit(before);
-    const afterSplit = { ...split, purchased: split.purchased - order.coins };
-    const wallet = walletFrom(order.userId, afterSplit, now, before);
-    const txCount = walletTransactions.length;
-    const auditCount = ctx.auditLogs.length;
-    const riskCount = ctx.riskEvents.length;
-
-    order.status = 'REFUNDED';
-    // A chargeback reverses a purchase, so it comes out of the purchased bucket (it may go negative).
-    ctx.wallets[order.userId] = wallet;
-    try {
-      walletTransactions.unshift({
-        id: `tx_cb_${Math.random().toString(36).substr(2, 9)}`,
-        userId: order.userId,
-        type: 'REFUND',
-        amount: -order.coins,
-        balanceAfter: wallet.balance,
-        giftedBalanceAfter: afterSplit.gifted,
-        referenceId: order.id,
-        timestamp: now,
-        description: `Chargeback for Transaction ${transactionId}`
-      });
-      appendAuditLog((req as any).authUserId, 'RECHARGE_CHARGEBACK', 'recharge', order.id, {
-        transactionId,
-        purchasedBalanceAfter: afterSplit.purchased,
-        purchasedDebt: purchasedDebt(afterSplit),
-      });
-      if (afterSplit.purchased < 0 || wallet.balance < 0) {
-        createRiskEvent(
-          'NEGATIVE_BALANCE',
-          order.id,
-          'HIGH',
-          `Purchased coin debt after chargeback: purchased=${afterSplit.purchased}, gifted=${afterSplit.gifted}, total=${wallet.balance}`
-        );
-      }
-      persistState();
-    } catch (error) {
-      order.status = 'SUCCESS';
-      ctx.wallets[order.userId] = before;
-      walletTransactions.splice(0, walletTransactions.length - txCount);
-      ctx.auditLogs.splice(0, ctx.auditLogs.length - auditCount);
-      ctx.riskEvents.splice(0, ctx.riskEvents.length - riskCount);
-      throw error;
-    }
+    const actorId = (req as any).authUserId;
+    ledger.recordRefundClawback({ userId: order.userId, rechargeOrderId: order.id, amount: order.coins,
+      actorId, description: `Chargeback for Transaction ${transactionId}` }, {
+      beforePersist() { order.status = 'REFUNDED'; },
+      rollbackExternal() { order.status = 'SUCCESS'; },
+    });
+    const wallet = ctx.wallets[order.userId];
+    const afterSplit = coinSplit(wallet);
 
     res.json({
       status: 'REFUNDED',
