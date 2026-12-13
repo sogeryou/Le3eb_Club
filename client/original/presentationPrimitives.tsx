@@ -1,7 +1,7 @@
-import { useBackLabel } from './backLabel';
+import { PageHeader } from '../components/PageHeader';
 import { SourceLabel } from './SourceLabel';
 import React from 'react';
-import { ArrowLeft, HelpCircle } from 'lucide-react';
+import { HelpCircle } from 'lucide-react';
 import { motion } from 'motion/react';
 
 export const GlassCard = ({ children, className = "", ...props }: { children: React.ReactNode, className?: string, [key: string]: any }) => (
@@ -75,18 +75,10 @@ export const SettingsSubPage: React.FC<{
   stickyHeader?: boolean;
 }> = ({ title, onBack, children, rightElement, stickyHeader }) => (
   <div className="min-h-screen pb-20 bg-[#0f071a]">
-    <div className={`${stickyHeader ? 'sticky top-0 z-[60] bg-[#0f071a]/80 backdrop-blur-md border-b border-white/5' : ''} p-6 pb-4`}>
-      <div className="flex items-center justify-between relative">
-        <button aria-label={useBackLabel()} onClick={onBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 bg-white/5 rounded-xl border border-white/10 relative z-10 transition-all active:scale-95">
-          <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
-        </button>
-        <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2 whitespace-nowrap">{title}</h1>
-        <div className="relative z-10 flex items-center justify-end">
-          {rightElement || <div className="w-10" />}
-        </div>
-      </div>
+    <div className={stickyHeader ? 'sticky top-0 z-[60] bg-[#0f071a]/80 backdrop-blur-md border-b border-white/5' : ''}>
+      <PageHeader title={title} onBack={onBack} end={rightElement} />
     </div>
-    <div className="p-6 pt-0 space-y-6">
+    <div className="p-6 pt-2 space-y-6">
       {children}
     </div>
   </div>

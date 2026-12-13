@@ -489,6 +489,7 @@ async function startServer() {
     exposureLogs,
     tickets,
     systemNotifications,
+    communityPosts: state.communityPosts,
     auditLogs,
     walletTransactions,
     persistState,

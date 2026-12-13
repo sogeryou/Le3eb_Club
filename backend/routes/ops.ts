@@ -1,4 +1,6 @@
 import { adminRegionMatches } from "../domain/regionScope.js";
+import { findModerationTarget } from "../domain/moderation.js";
+import type { ModerationTakedownReasonCode, ModerationTargetType } from "../../shared/moderation.js";
 import type express from 'express';
 import crypto from 'crypto';
 import { z } from 'zod';
@@ -12,7 +14,7 @@ import {
   type TicketAttachmentView,
   type TicketImageMime,
 } from '../../shared/tickets.js';
-import type { PersistedState } from '../domain/types.js';
+import type { PersistedState, StoredCommunityPost } from '../domain/types.js';
 import { zValidate } from '../middleware/validate.js';
 import { getPaymentVerifier, verifyPaymentIdempotent } from '../payments/verifier.js';
 import { manualPayoutMarkPaid } from '../payments/payout.js';
@@ -97,9 +99,15 @@ export type StoredSystemNotification = {
   id: string;
   recipientId: string;
   kind: SystemNotificationKind;
-  ticketId: string;
-  ticketSubject: string;
+  /** Ticket notifications only. Records written before content notifications always have them. */
+  ticketId?: string;
+  ticketSubject?: string;
   preview?: string;
+  /** Content moderation notifications only (CONTENT_REMOVED, APPEAL_APPROVED, APPEAL_REJECTED). */
+  targetType?: ModerationTargetType;
+  targetId?: string;
+  postId?: string;
+  reasonCode?: ModerationTakedownReasonCode;
   timestamp: number;
   readAt?: number;
 };
@@ -158,6 +166,7 @@ type OpsCtx = {
   exposureLogs: ExposureLog[];
   tickets: SupportTicket[];
   systemNotifications: StoredSystemNotification[];
+  communityPosts: StoredCommunityPost[];
   auditLogs?: unknown[];
   walletTransactions: Array<{ type: string; amount: number; timestamp: number; userId?: string }>;
   persistState: () => void;
@@ -214,13 +223,23 @@ function serializeTicket(ticket: SupportTicket, scope: 'user' | 'admin'): Suppor
   };
 }
 
-function serializeSystemNotification(item: StoredSystemNotification): SystemNotification {
+function serializeSystemNotification(item: StoredSystemNotification, excerptFor: (item: StoredSystemNotification) => string | undefined): SystemNotification {
+  const excerpt = item.targetType ? excerptFor(item) : undefined;
   return {
     id: item.id,
     kind: item.kind,
-    ticketId: item.ticketId,
-    ticketSubject: item.ticketSubject,
+    ...(item.ticketId ? { ticketId: item.ticketId } : {}),
+    ...(item.ticketSubject ? { ticketSubject: item.ticketSubject } : {}),
     ...(item.preview ? { preview: item.preview } : {}),
+    ...(item.targetType && item.targetId && item.postId ? {
+      content: {
+        targetType: item.targetType,
+        targetId: item.targetId,
+        postId: item.postId,
+        ...(item.reasonCode ? { reasonCode: item.reasonCode } : {}),
+        ...(excerpt ? { excerpt } : {}),
+      },
+    } : {}),
     timestamp: item.timestamp,
     read: Boolean(item.readAt),
   };
@@ -483,12 +502,23 @@ export function registerOpsRoutes(app: express.Application, ctx: OpsCtx) {
 
   // --- User System Notifications ---
 
+  // Only the author receives content notifications, so the excerpt is their own text; it is read live
+  // (never copied into the notification) and disappears once the content is deleted or anonymized.
+  const contentExcerpt = (item: StoredSystemNotification) => {
+    if (!item.targetType || !item.targetId || !item.postId) return undefined;
+    const found = findModerationTarget(ctx.communityPosts, item.targetType, item.targetId, item.postId);
+    const target = found ? (found.kind === 'COMMUNITY_POST' ? found.post : found.comment) : undefined;
+    if (!target || target.deletedAt || target.accountDeletedAt || target.userId !== item.recipientId) return undefined;
+    const text = target.content.trim().replace(/\s+/g, ' ');
+    return text ? text.slice(0, 80) : undefined;
+  };
+
   app.get('/api/notifications/system', ctx.authMiddleware, (req, res) => {
     const userId = (req as express.Request & { authUserId?: string }).authUserId!;
     const list = ctx.systemNotifications
       .filter(item => item.recipientId === userId)
       .sort((a, b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id))
-      .map(serializeSystemNotification);
+      .map(item => serializeSystemNotification(item, contentExcerpt));
     res.set('Cache-Control', 'private, no-store').json(list);
   });
 

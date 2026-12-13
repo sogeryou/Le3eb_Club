@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isStrongPassword } from '../../shared/passwordPolicy';
+import { isStrongPassword, PASSWORD_LEGACY_MAX_LENGTH, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '../../shared/passwordPolicy';
+import { ChangePasswordBodySchema, LoginBodySchema } from '../../shared/schemas';
 import { hashPassword, verifyPassword } from '../../backend/auth/password';
 import { legacyHashPassword } from '../../backend/state/jsonState';
 import { verificationEmail } from '../../backend/auth/emailCopy';
@@ -22,7 +23,32 @@ describe('password policy and argon2 hashing', () => {
     expect(isStrongPassword('a'.repeat(128) + '1')).toBe(false);
     expect(isStrongPassword('Player2026')).toBe(true);
     expect(isStrongPassword('كلمة1234')).toBe(true);
-    expect(isStrongPassword(LOCAL_SEED_PASSWORD)).toBe(true);
+  });
+
+  it('accepts 8-20 characters for new passwords (owner rule, 2026-12-12)', () => {
+    expect([PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH]).toEqual([8, 20]);
+    expect(isStrongPassword('abcdef1')).toBe(false);
+    expect(isStrongPassword('abcdefg1')).toBe(true);
+    expect(isStrongPassword('a'.repeat(19) + '1')).toBe(true);
+    expect(isStrongPassword('a'.repeat(20) + '1')).toBe(false);
+    // The local seed password predates the rule: 22 characters, still valid for login only.
+    expect(LOCAL_SEED_PASSWORD.length).toBeGreaterThan(PASSWORD_MAX_LENGTH);
+    expect(isStrongPassword(LOCAL_SEED_PASSWORD)).toBe(false);
+  });
+
+  it('keeps accepting longer existing passwords at sign-in and as the current password', () => {
+    const legacy = 'a'.repeat(PASSWORD_LEGACY_MAX_LENGTH - 1) + '1';
+    expect(LoginBodySchema.safeParse({ email: 'player@example.com', password: legacy }).success).toBe(true);
+    expect(ChangePasswordBodySchema.safeParse({ currentPassword: legacy, newPassword: 'Player2026' }).success).toBe(true);
+    expect(LoginBodySchema.safeParse({ email: 'player@example.com', password: legacy + 'x' }).success).toBe(false);
+  });
+
+  it('states the 8-20 rule in every language', () => {
+    for (const locale of ['en', 'ar', 'tr'] as const) {
+      expect(welcomeCopy[locale].passwordRule).toMatch(/8.{1,6}20/);
+      expect(passwordCopy[locale].ruleHint).toMatch(/8.{1,6}20/);
+      expect(passwordCopy[locale].errWeak).not.toContain('128');
+    }
   });
 
   it('hashes with argon2id and flags legacy scrypt hashes for rehash', async () => {

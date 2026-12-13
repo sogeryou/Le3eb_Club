@@ -1,10 +1,10 @@
 # 账号注销 · 技术文档
 
-> 状态：PR #53 评审中，以下为卡 1 分支实现，未部署。最后核对于 2026-12-12。
+> 状态：已上线代码（欠款拦截 `DELETION_BLOCKED_BY_DEBT` 随 PR #53 合入，未部署） · 最后核对：PR #54（基于 main 724f773，2026-12-13）
 
 ## 欠款与客服入口
 
-普通登录用户可从欠额提示打开站内工单。冻结或风控暂挂账号重新登录后只能申请注销，提示中的链接打开邮件客户端，收件人为 support@le3eb.club。冷静期内的拒付仍可产生欠款，到期转人工复核。
+欠款提示在 `client/components/AccountDeletion.tsx` 里渲染为一行 `<p role="alert">`，末尾「联系客服」为文字链接（普通会话 `navigateTo('FEEDBACK')`，受限会话 `mailto:`）。普通登录用户可从欠额提示打开站内工单。冻结或风控暂挂账号重新登录后只能申请注销，提示中的链接打开邮件客户端，收件人为 support@le3eb.club。冷静期内的拒付仍可产生欠款，到期转人工复核。
 
 `FROZEN`、`RISK_HOLD` 重新登录签发 600 秒的 `request-deletion`，仅可预览、发码和申请。工单读写要求普通业务凭证。账号状态变更后，旧普通凭证失效，重新登录领取对应的专用凭证。冷静期仅可用独立凭证撤销。预览、发码及提交优先检查欠款，保留已有复核记录。后两者返回 409 `DELETION_BLOCKED_BY_DEBT`。
 
@@ -30,7 +30,7 @@ flowchart LR
 | 文件 | 作用 |
 | --- | --- |
 | `client/original/pages/SettingsPage.tsx` | 设置页「注销账号」按钮，`deleting` 时渲染 `AccountDeletion` |
-| `client/components/AccountDeletion.tsx` | `AccountDeletion`（预览、勾选、发码、提交）、`DeletionCancellation`（冷静期登录后的撤销页） |
+| `client/components/AccountDeletion.tsx` | `AccountDeletion`（预览、勾选、发码、提交；头部 `PageHeader`，发码是验证码输入框旁的文字按钮，余额是三行 `dl`）、`DeletionCancellation`（冷静期登录后的撤销页） |
 | `client/components/accountDeletionCopy.ts` | 英 / 阿 / 土文案，含 `deletedAccount`、`deletedMessage`、`deletedPost`、`deletedComment`、`deletedReview` |
 | `client/components/auth/WelcomeAuth.tsx` | 登录返回 `kind: 'deletion'` → 撤销页；`kind: 'deletion-request'` → 受限账号注销页 |
 | `client/services/businessApi.ts` | `deletionPreview`、`sendDeletionCode`、`requestDeletion`、`cancelDeletion`；类型 `DeletionLogin`、`DeletionRequestLogin`（a8062f7 起定义移到 `shared/contracts.ts`，此处重新导出，网页与 App 共用） |
@@ -54,7 +54,7 @@ flowchart LR
 
 - `user.deletion`（`backend/domain/types.ts`）：`requestId`、`requestedAt`、`executeAfter`、`confirmedDiamonds`、`assetSnapshot{purchasedCoins, giftedCoins, diamonds, revision}`、`communityMediaIds`、`anonymizedAt`、`retentionReviewRequired`、`avatarCleanupPending`、`forfeited`。
 - `user.deletionReview`：`phase: REQUEST | EXECUTION`、`reason`、`expectedRevision`、`observedRevision`、`createdAt`、`riskEventId`、`requestId?`。
-- 内容标记：消息 `deletedAt`（正文置空）；动态 / 评论 / 评价 `accountDeletedAt`。
+- 内容标记：消息 `deletedAt`（正文置空）；动态 / 评论 / 评价 `accountDeletedAt`。社区接口把带 `accountDeletedAt` 的帖子和评论直接过滤（列表不返回、详情 404、评论不计数、不留 tombstone），见 `backend/routes/community.ts` 的 `visiblePost` / `visibleComment` / `describe`。
 - 流水类型 `ACCOUNT_FORFEIT`（每个非零币种一条，id `forfeit_<requestId>_<COIN|DIAMOND>`）；风险事件类型 `ACCOUNT_DELETION_CONFLICT`。
 - 墓碑：`username: 'Deleted account'`、`email: deleted-<uuid>@deleted.invalid`、`passwordHash: ''`、`accountStatus: 'FROZEN'`，仅保留 `id`、`createdAt`、`authVersion`、`tokenEpoch`、`region`、`deletion`。
 - JSON schema v15（`backend/state/jsonState.ts`，v12→v13→v14→v15 顺序升级）；Prisma `User.deletion`、`User.deletionReview`（Json）；迁移目录 `prisma/migrations/20261212053000_regions_and_account_deletion`。

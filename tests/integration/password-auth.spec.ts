@@ -283,8 +283,8 @@ describe('password auth lifecycle and session revocation', () => {
     const resetRes = await call('/api/auth/password/reset', 'POST', {
       email: resetEmail,
       code: resetMail.code,
-      newPassword: 'RecoveredPassword2026!',
-      confirmPassword: 'RecoveredPassword2026!',
+      newPassword: 'Recovered2026!',
+      confirmPassword: 'Recovered2026!',
     });
     expect(resetRes.status).toBe(200);
     expect(resetRes.body).toEqual({ ok: true });
@@ -293,8 +293,8 @@ describe('password auth lifecycle and session revocation', () => {
     expect((await call('/api/auth/password/reset', 'POST', {
       email: resetEmail,
       code: resetMail.code,
-      newPassword: 'RecoveredPassword2027!',
-      confirmPassword: 'RecoveredPassword2027!',
+      newPassword: 'Recovered2027!',
+      confirmPassword: 'Recovered2027!',
     })).status).toBe(401);
 
     // All prior sessions (access, refresh, legacy) on BOTH devices are immediately invalid.
@@ -306,9 +306,36 @@ describe('password auth lifecycle and session revocation', () => {
 
     // Old password rejected, new password accepted, hash is argon2id.
     expect((await call('/api/auth/login', 'POST', { email: resetEmail, password: 'InitialPassword2026!' })).status).toBe(401);
-    expect((await call('/api/auth/login', 'POST', { email: resetEmail, password: 'RecoveredPassword2026!' })).status).toBe(200);
+    expect((await call('/api/auth/login', 'POST', { email: resetEmail, password: 'Recovered2026!' })).status).toBe(200);
     const persisted = app.state().users.find((u: { email: string }) => u.email === resetEmail);
     expect(persisted.passwordHash).toMatch(/^\$argon2id\$/);
+  });
+
+  it('keeps existing passwords longer than 20 characters working and applies 8-20 on the next change', async () => {
+    // The seed accounts were created with a 22-character password before the 8-20 rule.
+    const buyer = LOCAL_SEED_ACCOUNTS.find(a => a.id === 'local_buyer_2')!;
+    expect(LOCAL_SEED_PASSWORD.length).toBeGreaterThan(20);
+    const session = await call('/api/auth/login', 'POST', { email: buyer.email, password: LOCAL_SEED_PASSWORD });
+    expect(session.status).toBe(200);
+    const token = (session.body as SessionResponse).token;
+
+    const tooLong = 'Abcdefghij1234567890x';
+    expect(tooLong.length).toBe(21);
+    const rejected = await call('/api/auth/password/change', 'POST', {
+      currentPassword: LOCAL_SEED_PASSWORD, newPassword: tooLong, confirmPassword: tooLong,
+    }, token);
+    expect(rejected.status).toBe(422);
+    expect(rejected.body.error.code).toBe('AUTH_PASSWORD_WEAK');
+    expect((await call('/api/auth/login', 'POST', { email: buyer.email, password: LOCAL_SEED_PASSWORD })).status).toBe(200);
+
+    const exact = 'Abcdefghij123456789x';
+    expect(exact.length).toBe(20);
+    const changed = await call('/api/auth/password/change', 'POST', {
+      currentPassword: LOCAL_SEED_PASSWORD, newPassword: exact, confirmPassword: exact,
+    }, token);
+    expect(changed.status).toBe(200);
+    expect((await call('/api/auth/login', 'POST', { email: buyer.email, password: exact })).status).toBe(200);
+    expect((await call('/api/auth/login', 'POST', { email: buyer.email, password: LOCAL_SEED_PASSWORD })).status).toBe(401);
   });
 
   it('locks password login after 5 consecutive failures and clears lockout upon password reset', async () => {
@@ -346,10 +373,10 @@ describe('password auth lifecycle and session revocation', () => {
     expect((await call('/api/auth/password/reset', 'POST', {
       email,
       code,
-      newPassword: 'UnlockedPassword2026!',
-      confirmPassword: 'UnlockedPassword2026!',
+      newPassword: 'Unlocked2026!',
+      confirmPassword: 'Unlocked2026!',
     })).status).toBe(200);
-    expect((await call('/api/auth/login', 'POST', { email, password: 'UnlockedPassword2026!' })).status).toBe(200);
+    expect((await call('/api/auth/login', 'POST', { email, password: 'Unlocked2026!' })).status).toBe(200);
   });
 
   it('restricts frozen accounts to deletion-request only and blocks refresh, password change, and password reset', async () => {

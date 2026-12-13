@@ -11,8 +11,6 @@ import { ModerationBanner } from './ModerationNotice';
 import { ResilientImage } from '../components/ResilientImage';
 import { RelativeEventTime } from '../components/RelativeEventTime';
 import { useCommunityCopy, type CommunityLanguage } from './communityCopy';
-import { useApp } from '../app/AppContext';
-import { accountDeletionCopy } from '../components/accountDeletionCopy';
 
 export function CommunityComments({ post, language, status, authUserId, focusCommentId, onRetry, onLike, onComment, onAppeal }: {
   post: Post;
@@ -26,8 +24,6 @@ export function CommunityComments({ post, language, status, authUserId, focusCom
   onAppeal?: (input: { targetType: ModerationTargetType; targetId: string; postId: string; reason: string }) => Promise<void>;
 }) {
   const localizeStatic = useSourceCopy();
-  const { locale } = useApp();
-  const deletionCopy = accountDeletionCopy(locale);
   const copy = useCommunityCopy(language);
   const [sort, setSort] = useState<'likes' | 'time'>('likes');
   const sortLabel = sort === 'likes' ? copy.sortByLikes : copy.sortByTime;
@@ -91,20 +87,6 @@ export function CommunityComments({ post, language, status, authUserId, focusCom
 
   function commentRow(comment: PostComment, nested = false) {
     if (comment.deleted) return <p className="ms-12 py-2 text-sm text-gray-400">{localizeStatic('Comment deleted', 'تم حذف التعليق')}</p>;
-    if (comment.accountDeleted) {
-      return (
-        <div id={'community-comment-' + comment.id} className="flex items-start gap-3 py-1.5">
-          {!nested && <ResilientImage src="" kind="avatar" alt="" className="size-9 shrink-0 rounded-full object-cover" />}
-          <span className="min-w-0 flex-1">
-            <bdi className="block break-words text-sm font-semibold text-gray-400">{deletionCopy.deletedAccount}</bdi>
-            <span className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-gray-400">
-              <RelativeEventTime timestamp={comment.timestamp} className="whitespace-nowrap" />
-            </span>
-            <span dir="auto" className="mt-1 block text-sm italic text-gray-400">{deletionCopy.deletedComment}</span>
-          </span>
-        </div>
-      );
-    }
     if (comment.moderation?.status === 'TAKEN_DOWN') {
       return (
         <div id={'community-comment-' + comment.id} className="space-y-2 py-1.5">
@@ -133,15 +115,6 @@ export function CommunityComments({ post, language, status, authUserId, focusCom
     const expanded = target?.id === comment.id;
     return (
       <div id={'community-comment-' + comment.id} className="space-y-2">
-        {comment.moderation?.status === 'RESTORED' && (
-          <ModerationBanner
-            targetType="COMMUNITY_COMMENT"
-            targetId={comment.id}
-            postId={post.id}
-            moderation={comment.moderation}
-            compact
-          />
-        )}
         <div className="flex items-start gap-1">
           <button
             type="button"

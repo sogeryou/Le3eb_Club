@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { snapshotSchema } from '../../scripts/pg-snapshot-schema.js';
 import { CountrySchema, RegionSchema } from '../../shared/regions.js';
+import { moderationTakedownReasonCodes } from '../../shared/moderation.js';
 
 // Reuse the strict pre-region snapshot contract without changing the PostgreSQL
 // importer. Validate the original object; never write a stripped/defaulted parse.
@@ -109,8 +110,11 @@ const schema = snapshotSchema.extend({
     }).strict()),
   })),
   systemNotifications: z.array(z.object({
-    id: z.string(), recipientId: z.string(), kind: z.enum(['TICKET_REPLY', 'TICKET_RESOLVED']),
-    ticketId: z.string(), ticketSubject: z.string(), preview: z.string().optional(),
+    id: z.string(), recipientId: z.string(),
+    kind: z.enum(['TICKET_REPLY', 'TICKET_RESOLVED', 'CONTENT_REMOVED', 'APPEAL_APPROVED', 'APPEAL_REJECTED']),
+    ticketId: z.string().optional(), ticketSubject: z.string().optional(), preview: z.string().optional(),
+    targetType: z.enum(['COMMUNITY_POST', 'COMMUNITY_COMMENT']).optional(), targetId: z.string().optional(),
+    postId: z.string().optional(), reasonCode: z.enum(moderationTakedownReasonCodes).optional(),
     timestamp: z.number().finite(), readAt: z.number().finite().optional(),
   }).strict()).optional(),
 });

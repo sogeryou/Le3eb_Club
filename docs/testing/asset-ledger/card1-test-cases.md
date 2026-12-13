@@ -138,10 +138,10 @@
 
 | 用例 ID | 覆盖语言 | 页面路径与操作流程 | 核心 UI / 文案 / 交互断言 | 验收截图输出 |
 | --- | --- | --- | --- | --- |
-| **E2E-USER-01** | `en`, `ar` (RTL), `tr` | 构造欠额 `80` + 赠币 `30` 用户 → 登录进入钱包首页（`WalletView`）→ 打开流水历史（`History`） | ① 可用显示 `0`、顶部醒目显示待追偿欠额 `80` 横幅与赠币 `30` 提示；② 历史页显示 `REFUND` 扣回与欠额记录；③ **无原始错误码/英文泄露/中文泄露**；④ `ar` 保持 `dir="rtl"` 且图标/数字无重叠溢出；⑤ 日期统一公历（`gregory`） | `docs/testing/asset-ledger/screenshots/wallet-debt-ledger-{en,ar,tr}.png` |
+| **E2E-USER-01** | `en`, `ar` (RTL), `tr` | 构造欠额 `80` + 赠币 `30` 用户 → 登录进入钱包首页（`WalletView`）→ 打开流水历史（`History`） | ① 可用显示 `0`、余额下一行欠款提示（欠额 `80`，新充值自动还款），拆分显示「已购 0 · 赠送 30」（PR #54 从简）；② 历史页显示 `REFUND` 扣回与欠额记录；③ **无原始错误码/英文泄露/中文泄露**；④ `ar` 保持 `dir="rtl"` 且图标/数字无重叠溢出；⑤ 日期统一公历（`gregory`） | `docs/testing/asset-ledger/screenshots/wallet-debt-ledger-{en,ar,tr}.png` |
 | **E2E-USER-02** | `en`, `ar` (RTL), `tr` | 欠额 `80` 状态下进入下单确认页（`OrderConfirmView`）点击提交订单 | 消费被后端 `409` 拦截，前端展示本地化「请先充值抵扣待追偿欠额」提示，不展示原始 `WALLET_PURCHASED_DEBT_BLOCKED` 键名 | 复用或校验下单阻断横幅断言 |
-| **E2E-USER-03** | `en`, `ar` (RTL), `tr` | 用户发起 Sandbox 充值 `50` 金币（不足还清 `80`）→ 刷新钱包与流水历史 | ① 欠额更新为 `30`，仍显示欠额拦截横幅；② 流水历史清晰展示「充值 `+50`」与「自动抵扣待追偿欠额 `-50`（剩余欠额 `30`）」；三语文案完整无截断 | `docs/testing/asset-ledger/screenshots/wallet-repay-partial-{en,ar,tr}.png` |
-| **E2E-USER-04** | `en`, `ar` (RTL), `tr` | 用户再次 Sandbox 充值 `50` 金币（抵清剩余 `30`，余 `20` 可用）→ 刷新钱包与流水历史 → 下单消费 `15` 金币 | ① 欠额横幅消失，钱包恢复显示已购 `20` + 赠币 `30`；② 流水展示「充值 `+50`」与「自动抵扣欠额 `-30`（欠额已清零）」；③ 重新下单 `15` 成功（先花赠币，赠币剩 `15`） | `docs/testing/asset-ledger/screenshots/wallet-repay-cleared-{en,ar,tr}.png` |
+| **E2E-USER-03** | `en`, `ar` (RTL), `tr` | 用户发起 Sandbox 充值 `50` 金币（不足还清 `80`）→ 刷新钱包与流水历史 | ① 欠额更新为 `30`，仍显示一行欠款提示；② 流水历史清晰展示「充值 `+50`」与「自动抵扣待追偿欠额 `-50`（剩余欠额 `30`）」；三语文案完整无截断 | `docs/testing/asset-ledger/screenshots/wallet-repay-partial-{en,ar,tr}.png` |
+| **E2E-USER-04** | `en`, `ar` (RTL), `tr` | 用户再次 Sandbox 充值 `50` 金币（抵清剩余 `30`，余 `20` 可用）→ 刷新钱包与流水历史 → 下单消费 `15` 金币 | ① 欠款提示消失，钱包恢复显示已购 `20` + 赠币 `30`；② 流水展示「充值 `+50`」与「自动抵扣欠额 `-30`（欠额已清零）」；③ 重新下单 `15` 成功（先花赠币，赠币剩 `15`） | `docs/testing/asset-ledger/screenshots/wallet-repay-cleared-{en,ar,tr}.png` |
 
 | **E2E-USER-05** | `en`, `ar` (RTL), `tr` | 欠额用户进入「设置 → 注销账号」页面，查看欠额拒登提示并点击「联系客服」入口 | ① 明确提示未结清欠款并禁用提交注销按钮；② 点击客服入口直接跳转至 PR #49 客服工单/反馈提交页；③ 三语自然表达无英文/中文/错误码泄露，`ar` 保持 `dir="rtl"` | `docs/testing/asset-ledger/screenshots/deletion-blocked-debt-{en,ar,tr}.png` |
 

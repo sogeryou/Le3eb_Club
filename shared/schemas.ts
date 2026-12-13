@@ -1,19 +1,20 @@
 import { CountrySchema, RegistrationCountrySchema, RegionSignalsSchema, RegionSchema } from "./regions.js";
 import { z } from 'zod';
+import { PASSWORD_LEGACY_MAX_LENGTH } from './passwordPolicy.js';
 
 export const RegisterBodySchema = z.object({
   country: RegistrationCountrySchema.optional(),
   nationality: CountrySchema.optional(),
   username: z.string().min(2).max(32),
   email: z.string().email(),
-  password: z.string().min(8).max(128),
+  password: z.string().min(8).max(PASSWORD_LEGACY_MAX_LENGTH),
   deviceId: z.string().max(128).optional(),
   regionSignals: RegionSignalsSchema.optional(),
 });
 
 export const LoginBodySchema = z.object({
   email: z.string().email(),
-  password: z.string().min(1).max(128),
+  password: z.string().min(1).max(PASSWORD_LEGACY_MAX_LENGTH),
   deviceId: z.string().max(128).optional(),
   regionSignals: RegionSignalsSchema.optional(),
 });
@@ -39,23 +40,23 @@ export const EmailCodeLoginBodySchema = z.object({
 });
 
 export const SetPasswordBodySchema = z.object({
-  newPassword: z.string().min(1).max(128),
-  confirmPassword: z.string().min(1).max(128).optional(),
+  newPassword: z.string().min(1).max(PASSWORD_LEGACY_MAX_LENGTH),
+  confirmPassword: z.string().min(1).max(PASSWORD_LEGACY_MAX_LENGTH).optional(),
   regionSignals: RegionSignalsSchema.optional(),
 });
 
 export const ChangePasswordBodySchema = z.object({
-  currentPassword: z.string().min(1).max(128),
-  newPassword: z.string().min(1).max(128),
-  confirmPassword: z.string().min(1).max(128).optional(),
+  currentPassword: z.string().min(1).max(PASSWORD_LEGACY_MAX_LENGTH),
+  newPassword: z.string().min(1).max(PASSWORD_LEGACY_MAX_LENGTH),
+  confirmPassword: z.string().min(1).max(PASSWORD_LEGACY_MAX_LENGTH).optional(),
   regionSignals: RegionSignalsSchema.optional(),
 });
 
 export const PasswordResetBodySchema = z.object({
   email: z.string().trim().email().max(254),
   code: z.string().regex(/^\d{6}$/),
-  newPassword: z.string().min(1).max(128),
-  confirmPassword: z.string().min(1).max(128).optional(),
+  newPassword: z.string().min(1).max(PASSWORD_LEGACY_MAX_LENGTH),
+  confirmPassword: z.string().min(1).max(PASSWORD_LEGACY_MAX_LENGTH).optional(),
   deviceId: z.string().max(128).optional(),
   regionSignals: RegionSignalsSchema.optional(),
 });

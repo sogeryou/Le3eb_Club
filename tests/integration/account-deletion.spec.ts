@@ -408,12 +408,26 @@ it('executes due requests after restart, forfeits unwithdrawn diamonds, redacts 
   expect(app.state().walletTransactions.some((t: { userId: string; type: string; currency: string; amount: number }) =>
     t.userId === session.user.id && t.type === 'ACCOUNT_FORFEIT' && t.currency === 'DIAMOND' && t.amount === -120)).toBe(true);
 
-  // Community post, own comment, and review return accountDeleted marker and zero original body; peer comment stays!
-  const detail = await (await call(`/api/community/posts/${post.id}`, peer.token)).json();
-  expect(detail).toMatchObject({ id: post.id, content: '', accountDeleted: true, images: [] });
-  expect(detail.commentsList.find((c: { content: string }) => c.content === 'Peer comment stays intact')).toBeTruthy();
-  expect(detail.commentsList.find((c: { accountDeleted?: boolean }) => c.accountDeleted)).toMatchObject({ content: '', accountDeleted: true });
-  expect(JSON.stringify(detail)).not.toContain('Buyer1 secret');
+  // Posts and comments of deleted accounts are not shown anywhere and leave no placeholder.
+  expect((await call(`/api/community/posts/${post.id}`, peer.token)).status).toBe(404);
+  const feed = await (await call('/api/community/posts', peer.token)).json();
+  expect(feed.some((p: { id: string }) => p.id === post.id)).toBe(false);
+  expect(JSON.stringify(feed)).not.toContain('Buyer1 secret');
+
+  // On a live post, the deleted account's comment is dropped and not counted; the peer's comment stays.
+  const peerPostId = post.id + '_peer';
+  await app.restart({}, () => {
+    const fixture = app.state();
+    const stored = fixture.communityPosts.find((p: { id: string }) => p.id === post.id);
+    fixture.communityPosts.unshift({
+      ...stored, id: peerPostId, userId: peer.user.id, content: 'Peer post stays', accountDeletedAt: undefined, images: [], imageMimes: [],
+    });
+    writeFileSync(path.join(app.root, 'backend/data/storage.json'), JSON.stringify(fixture));
+  });
+  const peerPost = await (await call(`/api/community/posts/${peerPostId}`, peer.token)).json();
+  expect(peerPost.commentsList.map((c: { content: string }) => c.content)).toEqual(['Peer comment stays intact']);
+  expect(peerPost.comments).toBe(1);
+  expect(JSON.stringify(peerPost)).not.toContain('Buyer1 secret');
 
   const companionDetail = await (await call(`/api/companions/${companion.id}`, peer.token)).json();
   const redactedReview = companionDetail.reviews.find((r: { id: string }) => r.id === reviewId);

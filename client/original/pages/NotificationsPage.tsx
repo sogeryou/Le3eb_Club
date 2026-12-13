@@ -1,18 +1,21 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Bell, CheckCheck, ChevronRight, LifeBuoy } from 'lucide-react';
+import { ArrowLeft, Bell, CheckCheck } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { SystemNotification } from '@shared/tickets';
 import { useSourceCopy } from '../../i18n/sourceCopy';
 import { RelativeEventTime } from '../../components/RelativeEventTime';
 import { CommunityNotifications } from '../CommunityNotifications';
 import { SourceLabel } from '../SourceLabel';
-import { formatTicketSubject, useTicketCopy } from '../ticketCopy';
+import { useTicketCopy } from '../ticketCopy';
+import { useModerationCopy } from '../moderationCopy';
+import { communityApi } from '../../services/communityApi';
 import { usePresentation } from '../presentationModel';
 import { useApp } from '../../app/AppContext';
 
 export function NotificationsPage() {
   const localizeStatic = useSourceCopy();
   const ticketCopy = useTicketCopy();
+  const moderation = useModerationCopy();
   const { notify } = useApp();
   const {
     backLabel,
@@ -42,12 +45,32 @@ export function NotificationsPage() {
       if (!item.read) {
         await markSystemNotificationsRead(item.id);
       }
-      navigateTo('FEEDBACK', { tab: 'MY_TICKETS', ticketId: item.ticketId });
+      if (item.content && authToken) {
+        // Removal and appeal results open the author's own content, where they can appeal.
+        const { postId, targetType, targetId } = item.content;
+        navigateTo('POST_DETAIL', {
+          post: await communityApi.detail(authToken, postId),
+          ...(targetType === 'COMMUNITY_COMMENT' ? { commentId: targetId } : {}),
+        });
+      } else if (item.ticketId) {
+        navigateTo('FEEDBACK', { tab: 'MY_TICKETS', ticketId: item.ticketId });
+      }
     } catch {
       notify(ticketCopy.genericError);
     } finally {
       setBusyId(null);
     }
+  };
+
+  // One line under the title: the reason or the content for moderation results, the reply for tickets.
+  const systemDetail = (item: SystemNotification) => {
+    if (item.content) {
+      const reason = item.kind === 'CONTENT_REMOVED' && item.content.reasonCode
+        ? `${moderation.reasonLabel}: ${moderation.takedownReasons[item.content.reasonCode]}`
+        : '';
+      return [reason, item.content.excerpt].filter(Boolean).join(' · ');
+    }
+    return item.preview ?? '';
   };
 
   return (
@@ -133,49 +156,36 @@ export function NotificationsPage() {
             </div>
           ) : (
             <ul className="divide-y divide-white/5">
-              {systemNotifications.map(item => (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    disabled={busyId === item.id}
-                    onClick={() => void handleOpenSystemNotification(item)}
-                    className="w-full px-3 py-4 flex items-start gap-3 text-start rounded-xl hover:bg-white/5 active:bg-white/10 transition-colors"
-                  >
-                    <div className={`mt-0.5 size-10 shrink-0 rounded-2xl flex items-center justify-center ${
-                      item.kind === 'TICKET_RESOLVED'
-                        ? 'bg-emerald-500/15 text-emerald-300'
-                        : 'bg-purple-500/15 text-purple-300'
-                    }`}>
-                      <LifeBuoy className="size-5" />
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <h3 className={`text-sm font-bold leading-snug ${item.read ? 'text-gray-300' : 'text-white'}`}>
-                          {ticketCopy.systemNotificationTitles[item.kind]}
-                        </h3>
-                        <RelativeEventTime timestamp={item.timestamp} className="shrink-0 text-[11px] text-gray-400" />
+              {systemNotifications.map(item => {
+                const detail = systemDetail(item);
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      disabled={busyId === item.id}
+                      onClick={() => void handleOpenSystemNotification(item)}
+                      className="w-full px-2 py-4 flex items-start gap-3 text-start hover:bg-white/5 active:bg-white/10 transition-colors"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className={`text-sm font-bold leading-snug ${item.read ? 'text-gray-300' : 'text-white'}`}>
+                            {ticketCopy.systemNotificationTitles[item.kind]}
+                          </h3>
+                          <RelativeEventTime timestamp={item.timestamp} className="shrink-0 text-[11px] text-gray-400" />
+                        </div>
+                        {detail && (
+                          <p className="text-xs text-gray-400 line-clamp-2 break-words">
+                            <bdi>{detail}</bdi>
+                          </p>
+                        )}
                       </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[11px] font-semibold text-purple-200">
-                          <bdi>{formatTicketSubject(item.ticketSubject, ticketCopy)}</bdi>
-                        </span>
-                        <span className="text-[11px] text-gray-500">{ticketCopy.tapToViewTicket}</span>
-                      </div>
-                      {item.preview && (
-                        <p className="text-xs text-gray-400 line-clamp-2 break-words">
-                          <bdi>{item.preview}</bdi>
-                        </p>
-                      )}
-                    </div>
-                    <div className="shrink-0 flex items-center gap-1.5 self-center">
                       {!item.read && (
-                        <span aria-label={ticketCopy.unreadLabel} className="size-2 rounded-full bg-red-500 shadow-[0_0_10px_rgba(239,68,68,0.5)]" />
+                        <span aria-label={ticketCopy.unreadLabel} className="mt-1.5 size-2 shrink-0 rounded-full bg-red-500" />
                       )}
-                      <ChevronRight className="size-4 text-gray-500 rtl:rotate-180" />
-                    </div>
-                  </button>
-                </li>
-              ))}
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
