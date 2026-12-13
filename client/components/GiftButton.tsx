@@ -91,7 +91,7 @@ function GiftDialog({ token, companionId, name, close, onSent }: {
         <button type="button" aria-label="+" disabled={quantity >= MAX_GIFTS} className={step} onClick={() => { change(); setQuantity(quantity + 1); }}><Plus size={18}/></button>
       </div>}
       {error && <p role="alert" className="mt-4 text-sm text-amber-200">{error === 'WALLET_INSUFFICIENT_BALANCE' ? <>
-        {copy.low} {total > balance.available && <bdi>−{total - balance.available}</bdi>} · <button type="button" className="underline" onClick={() => { close(); navigateTo('WALLET'); }}>{copy.recharge}</button></>
+        {copy.low} {total > balance.available && <bdi dir="ltr">−{total - balance.available}</bdi>} · <button type="button" className="underline" onClick={() => { close(); navigateTo('WALLET'); }}>{copy.recharge}</button></>
         : error === 'WALLET_PURCHASED_DEBT_BLOCKED' ? copy.debt : error === 'GIFT_CHANGED' ? copy.changed
         : error.startsWith('GIFT_') || error === 'AUTH_UNAUTHORIZED' ? copy.unavailable : copy.failed}</p>}
       {item && <button type="button" className="mt-5 min-h-12 w-full rounded-2xl bg-purple-600 font-bold disabled:opacity-50" onClick={send}>
