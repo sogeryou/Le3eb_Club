@@ -257,6 +257,19 @@ test('capture ui-simplify screenshots', async ({ browser }) => {
         await button(page, d.title).click();
         await expect(page.getByRole('alert')).toContainText(d.debt);
         await expect(page.getByRole('button', { name: d.contact })).toBeVisible();
+        // Signed amounts keep #53's LtrAmount: the purchased row is an isolated LTR bdi reading "-300", also in Arabic.
+        const purchased = page.locator('dl dd').first().locator('bdi[dir="ltr"]');
+        await expect(purchased).toHaveText('-300');
+        expect(await purchased.evaluate(el => el.textContent)).toBe('-300');
+        expect(await purchased.evaluate(el => {
+          // Characters must run left to right on screen: '-' first, then 3, 0, 0.
+          const text = el.firstChild!; const xs: number[] = [];
+          for (let i = 0; i < (text.textContent ?? '').length; i++) {
+            const range = document.createRange(); range.setStart(text, i); range.setEnd(text, i + 1);
+            xs.push(range.getBoundingClientRect().left);
+          }
+          return xs.every((x, i) => i === 0 || x > xs[i - 1]);
+        })).toBe(true);
         await shot(page, '08', 'account-deletion-debt', locale, true);
         await context.close();
       }
