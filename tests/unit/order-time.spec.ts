@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatOrderDate, formatOrderTime, startsAfterEnd, withinDayRange } from '../../client/lib/orderTime';
+import { formatOrderDate, formatOrderTime, serviceEndTime, startsAfterEnd, withinDayRange } from '../../client/lib/orderTime';
 
 describe('order times', () => {
   it('formats every order time as YYYY/MM/DD HH:mm in local time', () => {
@@ -9,6 +9,13 @@ describe('order times', () => {
 
   it('shows a dash for a time that has not happened', () => {
     for (const missing of [undefined, null, 0, Number.NaN]) expect(formatOrderTime(missing)).toBe('—');
+  });
+
+  it('takes the recorded service end, and falls back to the completion time on older servers', () => {
+    expect(serviceEndTime({ serviceEndedAt: 5, completedAt: 9 })).toBe(5);
+    expect(serviceEndTime({ serviceEndedAt: null, completedAt: 9 })).toBeNull();
+    expect(serviceEndTime({ completedAt: 9 })).toBe(9);
+    expect(serviceEndTime({})).toBeNull();
   });
 
   it('formats a picked day the same way', () => {

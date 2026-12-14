@@ -8,6 +8,14 @@ export function formatOrderTime(timestamp?: number | null): string {
   return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+/**
+ * When the service ended. Servers that record the moment send `serviceEndedAt` (null while the
+ * service is still running); older ones only know when the order was completed.
+ */
+export function serviceEndTime(order: { serviceEndedAt?: number | null; completedAt?: number | null }): number | null {
+  return order.serviceEndedAt !== undefined ? order.serviceEndedAt : order.completedAt ?? null;
+}
+
 /** A picked day (YYYY-MM-DD) in the same style as order times: 2026/12/13. */
 export function formatOrderDate(day: string): string {
   return day.split('-').join('/');

@@ -1,9 +1,12 @@
 import path from 'node:path';
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect as baseExpect, test, type Browser, type Page } from '@playwright/test';
 import { BUSINESS_TOKEN_KEY } from '../../client/router/routes';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
 import { isolatedApp } from '../helpers/isolatedApp';
 
+// The page polls a disposable server that shares the runner with the browser;
+// a list can take longer than the default five seconds to arrive.
+const expect = baseExpect.configure({ timeout: 15_000 });
 const orderTime = /^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}$/;
 const copy = {
   en: { messages: 'Messages', orders: 'Orders', tabs: 'Messages and orders', me: 'Me', history: 'Purchase History', playerCenter: 'Player Center',
@@ -121,7 +124,8 @@ test('orders and messages follow the v4 layout in English, Arabic and Turkish', 
       await expect(rows.first().locator('dd')).toHaveText(awaitingId);
       await expect(rows.nth(5).locator('dd')).toHaveText(orderTime);
       await expect(rows.nth(6).locator('dd')).toHaveText(orderTime);
-      await expect(rows.nth(7).locator('dd')).toHaveText('—');
+      // The service ends when the screenshot is sent; servers that do not record that moment show a dash until completion.
+      await expect(rows.nth(7).locator('dd')).toHaveText(/^(—|\d{4}\/\d{2}\/\d{2} \d{2}:\d{2})$/);
       if (locale === 'en') {
         await expect(rows.locator('dt')).toHaveText(['Order ID', 'Service Name', 'Quantity', 'Unit Price', 'Total Amount', 'Order Time', 'Service start', 'Service end']);
         await expect(buyerPage.getByText('Companion', { exact: true })).toHaveCount(0);
@@ -139,6 +143,13 @@ test('orders and messages follow the v4 layout in English, Arabic and Turkish', 
       await buyerPage.getByRole('button', { name: text.me, exact: true }).click();
       await buyerPage.getByRole('button', { name: text.history, exact: true }).click();
       await expect(buyerPage.locator('article')).toHaveCount(3);
+      if (locale === 'en') {
+        // A service that is still running has no end time yet.
+        await buyerPage.locator('article').filter({ hasText: 'Ongoing' }).getByRole('button').click();
+        await expect(buyerPage.locator('dl > div').nth(6).locator('dd')).toHaveText(orderTime);
+        await expect(buyerPage.locator('dl > div').nth(7).locator('dd')).toHaveText('—');
+        await buyerPage.getByRole('button', { name: text.back, exact: true }).click();
+      }
       await buyerPage.locator('article').filter({ hasText: text.completed }).getByRole('button').click();
       await expect(buyerPage.locator('dl > div').nth(7).locator('dd')).toHaveText(orderTime);
       await expect(buyerPage.getByText('Great round reviews.', { exact: true })).toBeVisible();

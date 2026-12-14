@@ -14,7 +14,7 @@ import { CancelOrderDialog } from '../components/CancelOrderDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DateRangeSheet } from '../components/DateRangeSheet';
 import { PageHeader } from '../components/PageHeader';
-import { formatOrderTime, withinDayRange } from '../lib/orderTime';
+import { formatOrderTime, serviceEndTime, withinDayRange } from '../lib/orderTime';
 import { reviewFeedbackLimit } from '@shared/reviews';
 import { OrderCompletionActions, orderActionBar, orderActionButton, orderActionButtons } from '../views/OrderCompletionActions';
 
@@ -244,7 +244,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
    [selected.fundingStatus === 'RELEASED' ? (localizeStatic("Refunded", "المبلغ المُعاد")) : (localizeStatic("Total Amount", "المجموع")), <span key="total" className="font-bold text-white">{amount(selected.totalPrice)}</span>],
    [localizeStatic("Order Time", "وقت الطلب"), <bdi key="created" dir="ltr">{formatOrderTime(selected.createdAt)}</bdi>],
    [localizeStatic("Service start", "بدء الخدمة"), <bdi key="started" dir="ltr">{formatOrderTime(selected.startedAt)}</bdi>],
-   [localizeStatic("Service end", "انتهاء الخدمة"), <bdi key="ended" dir="ltr">{formatOrderTime(selected.completedAt)}</bdi>],
+   [localizeStatic("Service end", "انتهاء الخدمة"), <bdi key="ended" dir="ltr">{formatOrderTime(serviceEndTime(selected))}</bdi>],
   ] : [];
   const waiting = selected?.status === 'ACCEPTED' && (buyerView ? selected.buyerStartConfirmedAt : selected.companionStartConfirmedAt);
   return <section key="order_detail" className="min-h-screen bg-[#0f071a]">
