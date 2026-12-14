@@ -68,6 +68,15 @@ test('orders and messages follow the v4 layout in English, Arabic and Turkish', 
       return box ? Math.round(812 - box.y - box.height) : -1;
     }).toBe(0);
 
+    // The tab underline slides over on a JS animation too. It has to come to rest exactly under the
+    // selected tab, which in Arabic is the mirrored one; returns how far off it is as "dx,dwidth".
+    const underline = (target: Page, name: string) => expect.poll(() => target.getByRole('group', { name, exact: true }).evaluate(group => {
+      const selected = group.querySelector('button[aria-pressed="true"]')!.getBoundingClientRect();
+      const lines = group.querySelectorAll('[data-tab-underline]');
+      const line = lines[0]?.getBoundingClientRect();
+      return lines.length === 1 && line ? `${Math.round(line.x - selected.x) + 0},${Math.round(line.width - selected.width) + 0}` : `${lines.length} underlines`;
+    })).toBe('0,0');
+
     // One order per stage. The proof is a real screenshot so the order page has something to show.
     const proof = await page.goto(app.origin).then(() => page.screenshot({ type: 'png' }));
     async function order(stage: 'CREATED' | 'ACCEPTED' | 'IN_SERVICE' | 'AWAITING_COMPLETION' | 'COMPLETED') {
@@ -113,8 +122,14 @@ test('orders and messages follow the v4 layout in English, Arabic and Turkish', 
       await expect(chat.locator('span[role="img"]')).toHaveCount(1);
       await expect(tabs.getByRole('button').first().locator('.sr-only')).toHaveCount(1);
       if (locale === 'en') await expect(chat.getByRole('img', { name: '1 unread', exact: true })).toBeVisible();
+      await underline(buyerPage, text.tabs);
       await shot(buyerPage, 'messages-' + locale);
       await tabs.getByRole('button', { name: text.orders, exact: true }).click();
+      await expect(tabs.getByRole('button', { name: text.orders, exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await underline(buyerPage, text.tabs);
+      // Arabic lays the tabs out right to left, so Orders and its underline sit on the left half.
+      const side = await tabs.locator('[data-tab-underline]').evaluate(line => line.getBoundingClientRect().x < innerWidth / 2 ? 'left' : 'right');
+      expect(side).toBe(locale === 'ar' ? 'left' : 'right');
       await expect(buyerPage.locator('article')).toHaveCount(3);
       await expect(buyerPage.getByRole('group', { name: text.owners, exact: true })).toHaveCount(0);
       if (locale === 'en') {

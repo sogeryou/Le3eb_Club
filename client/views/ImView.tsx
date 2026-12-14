@@ -64,7 +64,7 @@ export function ImView() {
           <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-red-500" />
           <span className="sr-only">{activity}</span>
         </>}
-        {imTab === tab.id && <motion.span aria-hidden="true" layoutId="im-tab-underline"
+        {imTab === tab.id && <motion.span aria-hidden="true" data-tab-underline layoutId="im-tab-underline"
           className="pointer-events-none absolute inset-x-0 -bottom-px h-[3px] rounded-t-full bg-purple-500" />}
       </button>)}
     </div>
