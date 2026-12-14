@@ -11,9 +11,15 @@ const profileChanges = z.object({
   username: z.string().max(128).refine(isValidNickname).transform(normalizeNickname).optional(),
   bio: z.string().trim().max(profileBioLimit).optional(),
   country: z.string().refine(value => profileCountries.includes(value)).optional(),
-  // Checked in the handler: an under-18 or malformed date gets its own error code.
-  birthDate: z.string().max(10).optional(),
+  // Any value gets this far; the handler answers a wrong type, an over-long, malformed, too-early or under-18 date with its own error code.
+  birthDate: z.unknown().optional(),
 }).strict();
+
+/** Dates of birth before this are refused when a profile is edited. */
+const earliestBirthDate = '1900-01-01';
+/** The date when it is a real YYYY-MM-DD date from 1900 on that makes its owner at least 18, otherwise null. */
+const validBirthDate = (value: unknown) =>
+  typeof value === 'string' && value >= earliestBirthDate && isAdultBirthDate(value) ? value : null;
 
 const optionalLabel = z.string().min(1).max(48).optional();
 const playlinkFields = z.object({
@@ -78,8 +84,9 @@ export function registerPersonalProfileRoutes(app: Application, ctx: AppContext)
     if (!user) return;
     const payload = profileChanges.safeParse(req.body);
     if (!payload.success) return ctx.sendError(res, 422, 'PROFILE_INVALID', 'Check the nickname, region or bio and try again');
-    const { username, bio, country, birthDate } = payload.data;
-    if (birthDate !== undefined && !isAdultBirthDate(birthDate)) {
+    const { username, bio, country } = payload.data;
+    const birthDate = payload.data.birthDate === undefined ? undefined : validBirthDate(payload.data.birthDate);
+    if (birthDate === null) {
       return ctx.sendError(res, 422, 'PROFILE_BIRTHDATE_INVALID', 'Enter a valid date of birth. You must be at least 18');
     }
     const changes = {

@@ -103,9 +103,13 @@ it('lets the owner change birthday and country, and refuses anyone under 18', as
 
   expect(await patch({ birthDate: '1995-03-09', country: 'TR' })).toMatchObject({ status: 200, body: { birthDate: '1995-03-09', country: 'TR' } });
   expect(await patch({ birthDate: adult })).toMatchObject({ status: 200, body: { birthDate: adult } });
-  for (const birthDate of [tooYoung, '2999-01-01', '1995-02-30', '95-03-09', '1995/03/09', '']) {
-    expect(await patch({ birthDate }), birthDate).toMatchObject({ status: 422, body: { error: { code: 'PROFILE_BIRTHDATE_INVALID' } } });
+  // Malformed, too long, not a string, or before 1900: all answered with the birthday's own error code.
+  for (const birthDate of [tooYoung, '2999-01-01', '1995-02-30', '95-03-09', '1995/03/09', '', '1995-03-09T00:00:00Z', ' 1995-03-09',
+    '1899-12-31', '1000-01-01', 19950309, null, true, ['1995-03-09'], { year: 1995 }]) {
+    expect(await patch({ birthDate }), JSON.stringify(birthDate)).toMatchObject({ status: 422, body: { error: { code: 'PROFILE_BIRTHDATE_INVALID' } } });
   }
+  expect(await patch({ birthDate: '1900-01-01' })).toMatchObject({ status: 200, body: { birthDate: '1900-01-01' } });
+  expect(await patch({ birthDate: adult })).toMatchObject({ status: 200, body: { birthDate: adult } });
   // A refused birthday changes nothing, including the other fields sent with it.
   expect(await patch({ birthDate: tooYoung, country: 'AE' })).toMatchObject({ status: 422 });
   expect(await patch({ country: 'XX' })).toMatchObject({ status: 422, body: { error: { code: 'PROFILE_INVALID' } } });
@@ -128,6 +132,11 @@ it('stores play style as cleaned free text of up to 20 characters for any game',
 
   // Values from the old fixed list still save and read back unchanged.
   expect(style(await put('pubg', { style: 'Team-player' }), 'pubg')).toBe('Team-player');
+  // Joined emoji, emoji-style symbols, keycaps and Persian words keep the invisible characters that hold them together.
+  const joined = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466} \u2764\uFE0F 1\uFE0F\u20E3';
+  expect(style(await put('pubg', { style: `\u200B${joined}\u200D ` }), 'pubg')).toBe(joined);
+  const persian = '\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645';
+  expect(style(await put('fc', { style: persian }), 'fc')).toBe(persian);
   // Free text, including for a game that never had a style list; whitespace and invisible characters are cleaned.
   const cleaned = await put('fc', { style: '  هجوم\u200b  سريع\n\u202e! ' });
   expect(cleaned.status).toBe(200);

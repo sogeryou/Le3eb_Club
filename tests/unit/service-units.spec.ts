@@ -25,6 +25,12 @@ describe('service pricing unit', () => {
     expect(['hour', 'Hour ', 'hours', '小时'].map(parseServiceUnit)).toEqual(['hour', 'hour', 'hour', 'hour']);
     expect(['match', 'MATCH', 'game', '局'].map(parseServiceUnit)).toEqual(['match', 'match', 'match', 'match']);
     expect([undefined, null, '', 7, 'session', '30min'].map(parseServiceUnit)).toEqual([null, null, null, null, null, null]);
+    // Names every JavaScript object inherits are not units.
+    for (const inherited of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf', ' Constructor ']) {
+      expect(parseServiceUnit(inherited), inherited).toBeNull();
+      expect(normalizeServiceUnit(inherited), inherited).toBe('hour');
+      expect(AdminOperatorPatchSchema.safeParse({ services: [{ id: 's', name: 'S', unitPrice: 8, unit: inherited }] }).success, inherited).toBe(false);
+    }
     expect([undefined, '', 'session', '小时', '局', 'match'].map(normalizeServiceUnit)).toEqual(['hour', 'hour', 'hour', 'hour', 'match', 'match']);
   });
 
@@ -129,11 +135,32 @@ describe('free-text play style', () => {
 
   it('cleans invisible characters and whitespace and counts characters, not bytes', () => {
     expect(cleanPlayStyle('  Rush\t\n B  ')).toBe('Rush B');
-    expect(cleanPlayStyle('a​‮b\u0000c﻿')).toBe('ab c');
-    expect(cleanPlayStyle(' ​­ ')).toBe('');
+    expect(cleanPlayStyle('a\u200B\u202Eb\u0000c\uFEFF')).toBe('ab c');
+    expect(cleanPlayStyle(' \u200B\u00AD ')).toBe('');
     expect(cleanPlayStyle('é')).toBe('é');
     expect(playStyleLength('😀'.repeat(20))).toBe(playStyleLimit);
     expect(playStyleLength('هجوم سريع')).toBe(9);
+  });
+
+  it('keeps the joiners and variation selectors that emoji and Persian need, and nothing else invisible', () => {
+    const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}';
+    const heart = '\u2764\uFE0F';
+    const keycap = '1\uFE0F\u20E3';
+    const persian = '\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645'; // می‌خواهم, with a zero-width non-joiner
+    for (const kept of [family + ' team', heart, keycap, heart + '\u200D\u{1F525}', persian, '\u{1F44D}\u{1F3FD}']) {
+      expect(cleanPlayStyle(kept), kept).toBe(kept);
+      expect(cleanPlayStyle(`  \u200B${kept}\u2060\t`), kept).toBe(kept);
+    }
+    // Control, bidirectional-override and other invisible characters still go.
+    expect(cleanPlayStyle(`a\u0000\u202E\u200B\u2060\uFEFF\u00AD\u{E0041}b ${heart}`)).toBe(`a b ${heart}`);
+    // A joiner or selector with nothing to act on is dropped, so invisible-only input is still empty.
+    for (const empty of ['\u200D', '\u200C\u200C', '\uFE0F', ' \u200D\uFE0F \u200C ', '\u200B\u200D\u2060']) expect(cleanPlayStyle(empty), JSON.stringify(empty)).toBe('');
+    expect(cleanPlayStyle('\u200Da\u200D\u200D\u200Db\u200C \uFE0Fc\uFE0F\uFE0F\u200D')).toBe('a\u200Db c\uFE0F');
+    // The limit counts code points, kept joiners and selectors included.
+    expect(playStyleLength(family)).toBe(7);
+    expect(playStyleLength(keycap)).toBe(3);
+    expect(validOptions(pubg, { style: family + family + ' squad' })).toEqual({ style: family + family + ' squad' });
+    expect(validOptions(pubg, { style: family + family + family })).toEqual({});
   });
 
   it('keeps any style up to 20 characters on every game and drops longer ones', () => {

@@ -114,7 +114,11 @@ describe.sequential('v4: pricing unit, order times, order list filters and my re
   it('accepts only hour or match from operators and reads older unit labels as one of the two', async () => {
     const operator = '/api/admin/companions/local_cp_fc/operator';
     const service = { id: 'ranked', name: 'Ranked', unitPrice: 8 };
-    expect((await call('PATCH', operator, admin, { services: [{ ...service, unit: 'fortnight' }] })).status).toBe(400);
+    // Unknown labels are refused, including names every JavaScript object inherits.
+    for (const unit of ['fortnight', 'constructor', '__proto__', 'toString']) {
+      expect((await call('PATCH', operator, admin, { services: [{ ...service, unit }] })).status, unit).toBe(400);
+    }
+    expect(app.state().companions.find((row: { id: string }) => row.id === 'local_cp_fc').services).toBeUndefined();
     expect((await call('PATCH', operator, admin, { services: [{ ...service, unit: '局' }] })).body)
       .toMatchObject({ hourlyRate: 8, serviceUnit: 'match', services: [{ ...service, unit: 'match' }] });
     expect((await call('GET', '/api/companions/local_cp_fc', buyer)).body).toMatchObject({ serviceUnit: 'match', services: [{ unit: 'match' }] });

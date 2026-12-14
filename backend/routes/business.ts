@@ -106,7 +106,9 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
         return res.json(companionView(existing));
       }
       existing.serviceUnit = serviceUnit;
-      // The first configured service is the base price (the operator patch keeps them equal); keep it in step with this edit.
+      // When services are configured, an order that names none is still charged hourlyRate, and the first service is treated as that
+      // base price: an operator patch that sends a service list copies its first price and unit onto the companion (one that sends
+      // only hourlyRate leaves the list as it was). Keep the first service in step with this edit, by position.
       if (existing.services?.length) {
         existing.services = [{ ...existing.services[0], unitPrice: hourlyRate, unit: serviceUnit }, ...existing.services.slice(1)];
       }
