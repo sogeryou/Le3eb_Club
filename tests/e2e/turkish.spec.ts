@@ -52,7 +52,10 @@ test('Turkish seven-page walkthrough, locale switching and mocked Google entry',
     await page.getByRole('button', { name: 'Hizmet', exact: true }).click();
     await expect(page.getByText('/ saat', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('0 Sipariş', { exact: true })).toBeVisible();
-    await expect(page.getByText('0 Değerlendirme', { exact: true })).toBeVisible();
+    // The profile's reviews block is only a heading and a link to the full list, where the count lives.
+    await expect(page.getByRole('heading', { name: 'Kullanıcı Değerlendirmeleri', exact: true })).toBeVisible();
+    await expect(page.getByText('0 Değerlendirme', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Tümünü Gör', exact: true })).toBeVisible();
     await shot('03-companion');
     await page.getByRole('button', { name: 'Sohbet', exact: true }).click();
     await page.getByRole('button', { name: 'Sohbet seçenekleri', exact: true }).click();

@@ -89,7 +89,7 @@ function ServiceCards({ services, activeId, onActive, playing, onPlay }: {
                     {variant && <>
                       <span aria-hidden="true">·</span>
                       <span className="inline-flex items-center gap-1">
-                        <CoinIcon className="size-3" /><LocalizedNumber value={variant.price} /> / {localizeServiceUnit(variant.unit, locale)}
+                        <CoinIcon className="size-3" /><LocalizedNumber value={variant.price} /> <span>/ {localizeServiceUnit(variant.unit, locale)}</span>
                       </span>
                     </>}
                   </p>
@@ -417,7 +417,7 @@ export function CompanionProfilePage() {
                           <span className="min-w-0 flex-1">
                             <span className="block truncate font-semibold text-white"><bdi>{v.name}</bdi></span>
                             <span className="flex items-center gap-1 text-[13.5px] text-gray-400">
-                              <LocalizedNumber value={v.price} /> <CoinIcon /> / {localizeServiceUnit(v.unit, displayLocale)}
+                              <LocalizedNumber value={v.price} /> <CoinIcon /> <span>/ {localizeServiceUnit(v.unit, displayLocale)}</span>
                             </span>
                           </span>
                         );
