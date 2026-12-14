@@ -12,6 +12,7 @@ import { type View } from '../../router/routes';
 
 
 import type { OrderListSelection } from '../useAppState';
+import { localDay } from '../../lib/orderTime';
 
 /** Plain screen state: profile tabs and modals, review filters, chat and order lists, wallet tabs, companion filters and search. */
 export function useScreenState() {
@@ -38,7 +39,7 @@ export function useScreenState() {
   const [imTab, setImTab] = useState<'MESSAGE' | 'ORDER'>('MESSAGE');
   const [imSearchQuery, setImSearchQuery] = useState('');
   const [walletTab, setWalletTab] = useState<'ALL' | 'RECHARGE' | 'ORDER'>('ALL');
-  const [walletDate, setWalletDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [walletDate, setWalletDate] = useState<string>(localDay());
   const [selectedApplyGameCategory, setSelectedApplyGameCategory] = useState<string>('GAMES');
   const [epalSortBy, setEpalSortBy] = useState<'DEFAULT' | 'ORDERS' | 'SCORE'>('DEFAULT');
   const [epalFilters, setEpalFilters] = useState({

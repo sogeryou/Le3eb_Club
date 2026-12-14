@@ -30,7 +30,7 @@ stateDiagram-v2
 | `client/views/OrderConfirmView.tsx` | 视图 `ORDER_CONFIRM`：选服务、确认框、`requestId` 防重、错误提示 |
 | `client/views/ImDetailView.tsx` + `client/views/ChatOrderPanel.tsx` | 聊天页内订单卡片与操作 |
 | `client/original/OriginalOrders.tsx` | 同一个订单列表：`MY_ORDERS` / `PURCHASE_HISTORY`（默认 My orders）、`PLAYER_ORDERS`（默认 Customer orders）、消息页 Orders 标签（`embedded`）；`ORDER_DETAIL`；评价表单。前进进入列表时重置到入口对应的子标签，返回时保留 |
-| `client/lib/orderTime.ts` | 订单时间格式 `YYYY/MM/DD HH:mm`、日期范围判断（`startsAfterEnd`、`withinDayRange`）、服务结束时间（`serviceEndTime`：响应里有 `serviceEndedAt` 就用它，没有这个字段时退回 `completedAt`） |
+| `client/lib/orderTime.ts` | 订单时间格式 `YYYY/MM/DD HH:mm`、日期范围判断（`startsAfterEnd`、`withinDayRange`）、本地日期（`localDay`、`isFutureDay`：日期滚轮的默认值和「不能选未来」都用它，不用 `toISOString()` 的 UTC 日期）、服务结束时间（`serviceEndTime`：响应里有 `serviceEndedAt` 就用它，没有这个字段时退回 `completedAt`） |
 | `client/components/DateRangeSheet.tsx` + `client/original/DatePickerModal.tsx` | 订单日期范围弹层和日期滚轮；滚轮先改草稿，点 Confirm 才生效，起始晚于结束时不能确认（钱包流水共用同一个滚轮，判断在 `presentationModel.dateRangeInvalid`） |
 | `client/views/OrderCompletionActions.tsx` | 提交截图、查看截图、确认完成、争议附件、停止服务 |
 | `client/components/CancelOrderDialog.tsx`、`client/components/ConfirmDialog.tsx` | 取消确认框、通用二次确认框（拒单用） |

@@ -504,6 +504,7 @@ export const TR_SOURCE_LABELS: Record<string, string> = {
   "Could not load conversations.": "Sohbetler yüklenemedi.",
   "New conversation": "Yeni sohbet",
   "No messages yet": "Henüz mesaj yok",
+  "Could not load orders. Try again.": "Siparişler yüklenemedi. Tekrar deneyin.",
   "Service Completed": "Hizmet Tamamlandı",
   "Dispute Order": "Siparişe İtiraz Et",
   "Stop Service": "Hizmeti Durdur",

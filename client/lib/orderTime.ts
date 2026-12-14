@@ -16,6 +16,19 @@ export function serviceEndTime(order: { serviceEndedAt?: number | null; complete
   return order.serviceEndedAt !== undefined ? order.serviceEndedAt : order.completedAt ?? null;
 }
 
+/**
+ * The calendar day (YYYY-MM-DD) on the user's own clock. `toISOString()` gives the UTC day, which
+ * east of UTC is still yesterday for the first hours after local midnight.
+ */
+export function localDay(date: Date = new Date()): string {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** True when a picked day (YYYY-MM-DD) is after the user's own today. */
+export function isFutureDay(day: string, now: Date = new Date()): boolean {
+  return day > localDay(now);
+}
+
 /** A picked day (YYYY-MM-DD) in the same style as order times: 2026/12/13. */
 export function formatOrderDate(day: string): string {
   return day.split('-').join('/');

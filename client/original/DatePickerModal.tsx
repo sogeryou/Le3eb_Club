@@ -4,8 +4,8 @@ import { useSourceCopy } from '../i18n/sourceCopy';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { PresentationContext } from './presentationModel';
+import { isFutureDay, localDay } from '../lib/orderTime';
 
-const isoDay = (date: Date) => date.toISOString().split('T')[0];
 const daysInMonth = (year: number, month: number) => new Date(year, month, 0).getDate();
 
 export const DatePickerModal = ({
@@ -34,14 +34,14 @@ export const DatePickerModal = ({
   const eighteenYearsAgoYear = currentYear - 18;
 
   // The wheel edits a draft; nothing changes outside until Confirm.
-  const [draft, setDraft] = useState(value || isoDay(now));
+  const [draft, setDraft] = useState(value || localDay(now));
   const [year, month, day] = draft.split('-');
   const columns = useRef<(HTMLDivElement | null)[]>([]);
   const model = useContext(PresentationContext);
   const invalid = startsAfterEnd ? startsAfterEnd(draft) : model?.dateRangeInvalid(draft) ?? false;
 
   useEffect(() => {
-    if (isOpen) setDraft(value || isoDay(new Date()));
+    if (isOpen) setDraft(value || localDay());
     // Only a fresh opening resets the draft.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
@@ -57,7 +57,7 @@ export const DatePickerModal = ({
   const pick = (y: string, m: string, d: string) => {
     const clampedDay = String(Math.min(Number(d), daysInMonth(Number(y), Number(m)))).padStart(2, '0');
     const next = `${y}-${m}-${clampedDay}`;
-    setDraft(mode !== 'BIRTHDAY' && new Date(next) > now ? isoDay(now) : next);
+    setDraft(mode !== 'BIRTHDAY' && isFutureDay(next) ? localDay() : next);
   };
 
   const t_local = useSourceCopy();
@@ -92,7 +92,7 @@ export const DatePickerModal = ({
             <div className="w-12 h-1.5 bg-white/10 rounded-full mx-auto mb-4" />
 
             <div className="px-8 flex items-center justify-between mb-2">
-              <button onClick={onClose} className="min-h-11 text-gray-500 font-bold text-sm transition-colors hover:text-white">{t_local('Cancel', 'إلغاء')}</button>
+              <button onClick={onClose} className="min-h-11 min-w-11 text-gray-500 font-bold text-sm transition-colors hover:text-white">{t_local('Cancel', 'إلغاء')}</button>
               <h3 className="text-white font-black uppercase tracking-widest text-sm">{title}</h3>
               <div className="w-10" />
             </div>

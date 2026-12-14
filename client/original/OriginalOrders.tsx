@@ -26,6 +26,8 @@ const orderFilters = {
 } satisfies Record<NonNullable<OrderListSelection['status']>, BusinessOrder['status'][]>;
 type OrderFilter = keyof typeof orderFilters;
 const orderOwners = ['buyer', 'customer'] as const;
+// Marks a failed first load; the message itself is written in the reader's language when shown.
+const loadFailed = 'LOAD_FAILED';
 const progressSteps = ['CREATED', 'ACCEPTED', 'IN_SERVICE', 'AWAITING_COMPLETION', 'COMPLETED'] as const;
 
 function displayStatus(order: BusinessOrder): BusinessOrder['status'] {
@@ -88,7 +90,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
   }
   Promise.all([businessApi.listOrders(authToken),detail ? businessApi.listReviews(authToken) : Promise.resolve([])])
    .then(([rows,feedback])=>{if(active){applyOrders(rows);setReviews(feedback);}})
-   .catch(error=>{if(active)setError((error as Error).message);}).finally(()=>{if(active)setLoading(false);});
+   .catch(()=>{if(active)setError(loadFailed);}).finally(()=>{if(active)setLoading(false);});
   async function refreshOrders() {
    if (!authToken || polling || lock.current || document.visibilityState === 'hidden') return;
    const version = orderRevision.current;
@@ -123,10 +125,10 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
    await fetchWallet();
    await fetchTransactions();
   } catch (error) {
-   const code = (error as Error).message;
-   const message = code === 'ORDER_INVALID_TRANSITION'
-    ? (localizeStatic("The order status changed. Check the latest update.", "تغيّرت حالة الطلب، تحقق من آخر تحديث.")) : code;
-   setError(message);
+   // Never show a raw error code or the browser's own network message.
+   setError((error as Error).message === 'ORDER_INVALID_TRANSITION'
+    ? localizeStatic("The order status changed. Check the latest update.", "تغيّرت حالة الطلب، تحقق من آخر تحديث.")
+    : localizeStatic("Could not update the order. Try again.", "تعذّر تحديث الطلب. حاول مجدداً."));
   } finally { lock.current = false; setBusy(false); }
  }
  const label=(status:string)=>({CREATED:localizeStatic("Pending", "قيد الانتظار"),ACCEPTED:localizeStatic("Awaiting start", "بانتظار البدء"),IN_SERVICE:localizeStatic("Ongoing", "جارٍ التنفيذ"),AWAITING_COMPLETION:localizeStatic("Awaiting confirmation", "بانتظار تأكيد المشتري"),COMPLETED:localizeStatic("Completed", "مكتمل"),CANCELLED:localizeStatic("Cancelled", "ملغي"),DISPUTED:localizeStatic("Disputing", "قيد النزاع")}[status]??status);
@@ -223,7 +225,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
 
  const notices = <>
   {loading&&<p role="status" className="py-3 text-sm text-gray-400">{localizeStatic("Loading orders…", "جارٍ تحميل الطلبات…")}</p>}
-  {error&&<p role="alert" className="py-3 text-sm text-red-300">{error} <button onClick={()=>setRevision(value=>value+1)} className="min-h-11 underline">{localizeStatic("Retry", "إعادة المحاولة")}</button></p>}
+  {error&&<p role="alert" className="py-3 text-sm text-red-300">{error === loadFailed ? localizeStatic("Could not load orders. Try again.", "تعذّر تحميل الطلبات. حاول مجدداً.") : error} <button onClick={()=>setRevision(value=>value+1)} className="min-h-11 underline">{localizeStatic("Retry", "إعادة المحاولة")}</button></p>}
  </>;
 
  if (detail) {

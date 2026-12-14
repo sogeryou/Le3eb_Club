@@ -8,7 +8,7 @@ import { useBackLabel } from './backLabel';
 
 import { usePersonalProfile } from './usePersonalProfile';
 import { relationshipCopy } from '../lib/relationshipCopy';
-import { startsAfterEnd } from '../lib/orderTime';
+import { isFutureDay, localDay, startsAfterEnd } from '../lib/orderTime';
 
 
 
@@ -199,7 +199,7 @@ const community = useCommunityCopy(selectedLanguage);
 const onOpenDatePicker = (id: string, value: string, title: string) => {
     let defaultValue = value;
     if (!defaultValue) {
-      defaultValue = new Date().toISOString().split('T')[0];
+      defaultValue = localDay();
     }
     setDatePickerTarget({ id, value: defaultValue, title });
   };
@@ -217,8 +217,7 @@ const handleDateChange = (newDate: string) => {
     if (!datePickerTarget) return;
 
     // Common check: Prevent future dates across all pickers (except if we ever allow future)
-    const isFuture = new Date(newDate) > new Date();
-    const validatedDate = isFuture ? new Date().toISOString().split('T')[0] : newDate;
+    const validatedDate = isFutureDay(newDate) ? localDay() : newDate;
     if (dateRangeInvalid(validatedDate)) return;
 
     setDatePickerTarget(prev => prev ? { ...prev, value: validatedDate } : null);
