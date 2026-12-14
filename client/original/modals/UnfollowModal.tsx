@@ -1,5 +1,5 @@
 import { useSourceCopy } from '../../i18n/sourceCopy';
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { usePresentation } from '../presentationModel';
 
@@ -12,6 +12,20 @@ export function UnfollowModal() {
     epalToUnfollow,
     confirmUnfollow,
   } = usePresentation();
+  const open = showUnfollowModal && Boolean(epalToUnfollow);
+  const cancel = useRef<HTMLButtonElement>(null);
+  // Focus moves into the dialog and back to the key that opened it; Escape cancels.
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement;
+    cancel.current?.focus({ preventScroll: true });
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setShowUnfollowModal(false); };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
+    };
+  }, [open, setShowUnfollowModal]);
   return (
         <AnimatePresence>
           {showUnfollowModal && epalToUnfollow && (
@@ -36,6 +50,7 @@ export function UnfollowModal() {
                   </h3>
                   <div className="mt-5 flex gap-2.5">
                     <button
+                      ref={cancel}
                       onClick={() => setShowUnfollowModal(false)}
                       className="h-12 flex-1 rounded-[14px] bg-white/[0.08] font-bold text-white"
                     >{copy('Cancel', 'إلغاء')}</button>

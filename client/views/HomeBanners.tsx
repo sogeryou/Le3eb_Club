@@ -192,7 +192,7 @@ export function HomeBanners({ refreshKey }: { refreshKey: number }) {
         {count > 1 && renderSlide(slides[0], count, true)}
       </div>
       {count > 1 && (
-        <div className="mt-1 flex flex-wrap justify-center">
+        <div className="-mb-1.5 flex flex-wrap justify-center">
           {slides.map((banner, slideIndex) => (
             <button
               key={banner.id}
@@ -200,7 +200,7 @@ export function HomeBanners({ refreshKey }: { refreshKey: number }) {
               aria-label={banner.title}
               aria-current={slideIndex === activeIndex ? 'true' : undefined}
               onClick={() => selectSlide(slideIndex)}
-              className="grid h-8 min-w-6 place-items-center rounded-full px-1"
+              className="grid size-11 place-items-center rounded-full"
             >
               <span aria-hidden="true" className={`h-1.5 rounded-full transition-all duration-300 ${slideIndex === activeIndex ? 'w-5 bg-purple-400' : 'w-1.5 bg-white/30'}`} />
             </button>

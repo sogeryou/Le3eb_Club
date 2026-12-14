@@ -72,7 +72,7 @@ export function AllReviewsPage() {
                   <div>
                     <div className="flex gap-0.5">{stars(`summary-${selectedEPal.id}`, Math.floor(selectedEPal.rating), 'size-[15px]')}</div>
                     <div className="mt-0.5 text-[13px] text-gray-400">
-                      <LocalizedNumber value={selectedEPal.orderCount} /> <CountLabel noun="reviews" arabic="تقييمات" />
+                      <LocalizedNumber value={selectedEPal.reviews?.length ?? 0} /> <CountLabel noun="reviews" arabic="تقييمات" />
                     </div>
                   </div>
                 </div>

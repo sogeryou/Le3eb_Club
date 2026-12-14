@@ -126,7 +126,11 @@ function VoiceKey({ isPlaying, onPlayToggle, corner }: Pick<CompanionRowProps, '
 
 const rating = (value: number) => <LocalizedNumber value={value} options={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} />;
 
-/** Home list row: avatar, name, "★ rating · game", hourly price and a book key. No card, no review count. */
+/**
+ * Home list row: avatar, name, "★ rating · game", hourly price and a book key. No card, no review count.
+ * The rating appears once there is a review. Names and games take their own text direction (dir="auto"),
+ * so an overlong Latin name on an Arabic page loses its end to the ellipsis, not its beginning.
+ */
 export const CompanionRow: React.FC<CompanionRowProps & { game?: string }> = ({ epal, onProfileClick, onOrderClick, isPlaying, onPlayToggle, orderLabel, game }) => (
   <div className="flex min-h-[4.5rem] cursor-pointer items-center gap-3 py-2.5" onClick={onProfileClick}>
     <div className="relative shrink-0">
@@ -136,12 +140,14 @@ export const CompanionRow: React.FC<CompanionRowProps & { game?: string }> = ({ 
     </div>
     <div className="min-w-0 flex-1">
       <h4 className="truncate text-base font-semibold leading-snug text-white">
-        <button type="button" className="max-w-full truncate text-start align-bottom"><bdi>{epal.name}</bdi></button>
+        <button type="button" dir="auto" className="max-w-full truncate align-bottom">{epal.name}</button>
       </h4>
       <p className="flex min-w-0 items-center gap-1 text-[13px] text-gray-400">
-        <Star className="size-3.5 shrink-0 fill-current text-yellow-500" aria-hidden="true" />
-        <span className="shrink-0">{rating(epal.rating)}</span>
-        {game && <><span aria-hidden="true">·</span><span className="truncate"><bdi>{game}</bdi></span></>}
+        {epal.rating > 0 && <>
+          <Star className="size-3.5 shrink-0 fill-current text-yellow-500" aria-hidden="true" />
+          <span className="shrink-0">{rating(epal.rating)}</span>
+        </>}
+        {game && <>{epal.rating > 0 && <span aria-hidden="true">·</span>}<span dir="auto" className="min-w-0 truncate">{game}</span></>}
       </p>
     </div>
     <div className="shrink-0 text-end leading-tight">
@@ -178,12 +184,14 @@ export const GameCompanionRow: React.FC<CompanionRowProps & { detail?: string }>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-baseline gap-1.5">
           <h4 className="min-w-0 truncate text-[17px] font-bold leading-6 text-white">
-            <button type="button" className="max-w-full truncate text-start align-bottom"><bdi>{epal.name}</bdi></button>
+            <button type="button" dir="auto" className="max-w-full truncate align-bottom">{epal.name}</button>
           </h4>
-          <span className="shrink-0 text-[15px] leading-6 text-yellow-500" aria-hidden="true">★</span>
-          <span className="shrink-0 text-[13px] font-semibold leading-6 text-gray-400">{rating(epal.rating)}</span>
+          {epal.rating > 0 && <>
+            <span className="shrink-0 text-[15px] leading-6 text-yellow-500" aria-hidden="true">★</span>
+            <span className="shrink-0 text-[13px] font-semibold leading-6 text-gray-400">{rating(epal.rating)}</span>
+          </>}
         </div>
-        {detail && <p className="truncate text-sm text-gray-200"><bdi>{detail}</bdi></p>}
+        {detail && <p className="flex min-w-0 text-sm text-gray-200"><span dir="auto" className="min-w-0 truncate">{detail}</span></p>}
         <p className="text-[13px] text-gray-500"><LocalizedNumber value={epal.orderCount} /> <CountLabel noun="Orders" arabic="طلبات" /></p>
       </div>
       <button

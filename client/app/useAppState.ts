@@ -438,6 +438,9 @@ export function useAppState() {
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
   const [POSTS, setPosts] = useState<Post[]>([]);
   const [profilePosts, setProfilePosts] = useState<Post[]>([]);
+  const [profilePostsStatus, setProfilePostsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [profilePostsVersion, setProfilePostsVersion] = useState(0);
+  const retryProfilePosts = () => setProfilePostsVersion(value => value + 1);
   const [profileReadState, setProfileReadState] = useState<'loading' | 'ready' | 'unavailable' | 'error'>('loading');
   const [profileReadVersion, setProfileReadVersion] = useState(0);
   const retryProfileRead = () => setProfileReadVersion(value => value + 1);
@@ -688,11 +691,14 @@ export function useAppState() {
     setProfilePosts([]);
     if (currentView !== 'PROFILE' || !authToken || !profileUserId) return;
     let active = true;
+    setProfilePostsStatus('loading');
     void communityApi.list(authToken, {author: profileUserId}).then(result => {
-      if (active) setProfilePosts(result);
-    }).catch(() => {});
+      if (!active) return;
+      setProfilePosts(result);
+      setProfilePostsStatus('ready');
+    }).catch(() => { if (active) setProfilePostsStatus('error'); });
     return () => { active = false; };
-  }, [authToken, currentView, profileUserId]);
+  }, [authToken, currentView, profileUserId, profilePostsVersion]);
 
   const filteredPosts = useMemo(() => {
     let posts = [...POSTS];
@@ -943,7 +949,7 @@ export function useAppState() {
     handleWithdrawSubmit, 
     communityTab, setCommunityTab, 
     copied, setCopied, followedEPals, followersOfMe, mutualFollowers, blockedUsers, profilesForContacts, blockedAccounts: relationships.blocked, relationshipStatus, retryRelationships,
-    relationProfile, openCommunityProfile, changeRelationship, pendingRelations, profilePosts, profileReadState, retryProfileRead, communityCommentFocus,
+    relationProfile, openCommunityProfile, changeRelationship, pendingRelations, profilePosts, profilePostsStatus, retryProfilePosts, profileReadState, retryProfileRead, communityCommentFocus,
     communityStatus, postStatus, setCommunityRefresh, setPostRefresh, restoreCommunityFeedScroll,
     publishCommunityPost, deleteCommunityPost, deleteCommunityComment, likeCommunityPost, likeCommunityComment, commentOnCommunityPost, submitModerationAppeal,
     filteredPosts, toggleFollow, confirmUnfollow, copyToClipboard, observer, lastElementRef, legendEPals,

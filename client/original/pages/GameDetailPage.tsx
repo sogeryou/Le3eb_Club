@@ -14,6 +14,7 @@ import { GameCompanionRow } from '../companionCards';
 import { EPAL_FILTER_DEFAULTS, epalFiltersActive } from '../modals/EpalFilterModal';
 
 import { usePresentation } from '../presentationModel';
+import { useApp } from '../../app/AppContext';
 
 export function GameDetailPage() {
   const { locale } = useI18n();
@@ -33,6 +34,7 @@ export function GameDetailPage() {
     EPALS,
     t,
   } = usePresentation();
+  const { discoveryStatus, reloadDiscovery } = useApp();
   const filtered = epalFiltersActive(epalFilters, epalSortBy);
   const filteredEpals = EPALS
     .filter(e => playsGame(e.game, selectedGame))
@@ -86,10 +88,19 @@ export function GameDetailPage() {
               </div>
 
               <div className="px-4 pt-1.5">
-                {filteredEpals.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center gap-3 py-16 text-gray-500">
+                {discoveryStatus === 'error' ? (
+                  <div role="alert" className="flex flex-col items-center justify-center gap-1 py-16 text-center text-sm text-gray-300">
+                    <p className="font-bold">{localizeStatic("Could not load the directory.", "تعذر تحميل الدليل.")}</p>
+                    <button type="button" onClick={() => void reloadDiscovery()} className="min-h-11 min-w-11 px-3 font-bold text-purple-300">
+                      {localizeStatic("Retry", "إعادة المحاولة")}
+                    </button>
+                  </div>
+                ) : filteredEpals.length === 0 && discoveryStatus === 'loading' ? (
+                  <p role="status" className="py-16 text-center text-sm text-gray-400">{localizeStatic("Loading companions…", "جارٍ التحميل…")}</p>
+                ) : filteredEpals.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center gap-3 py-16 text-center text-gray-500">
                     <Search className="w-12 h-12 opacity-20" />
-                    <p className="font-bold">{t('noEPalsFound')}</p>
+                    <p className="font-bold">{filtered ? t('noEPalsFound') : localizeStatic("No companions for this game yet", "لا يوجد رفقاء لهذه اللعبة بعد")}</p>
                     {filtered && (
                       <button
                         onClick={() => {

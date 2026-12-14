@@ -15,7 +15,7 @@ import { RelativeEventTime } from '../../components/RelativeEventTime';
 
 import { ResilientImage } from '../../components/ResilientImage';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MessageSquare, ChevronRight, Play, ArrowLeft, MapPin, Venus, Mars, Copy, Check, Edit2, Gamepad2, MoreHorizontal, Flag, Ban } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -29,8 +29,9 @@ const OWN_STATUS: Record<string, PresenceStatus> = { ONLINE: 'Online', PLAYING: 
 
 /**
  * Service cards. With several games the cards sit in one swipeable row and the
- * card resting at the start edge is the active service; with one game the card
- * fills the row.
+ * card nearest the start edge is the active service, in both directions: scrolling
+ * the row selects the card, and a selection made elsewhere moves the row. With one
+ * game the card fills the row.
  */
 function ServiceCards({ services, activeId, onActive, playing, onPlay }: {
   services: EPalService[];
@@ -42,20 +43,29 @@ function ServiceCards({ services, activeId, onActive, playing, onPlay }: {
   const { locale } = useI18n();
   const copy = useSourceCopy();
   const row = useRef<HTMLDivElement>(null);
-  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
   const multiple = services.length > 1;
   const activeIndex = Math.max(0, services.findIndex(service => service.id === activeId));
   const step = (element: HTMLDivElement) => {
     const first = element.firstElementChild as HTMLElement | null;
     return first ? first.offsetWidth + 12 : 1;
   };
-  useEffect(() => () => clearTimeout(settle.current), []);
-  const scrollTo = (index: number) => {
+  const indexAt = (element: HTMLDivElement) =>
+    Math.max(0, Math.min(services.length - 1, Math.round(Math.abs(element.scrollLeft) / step(element))));
+  const scrollTo = (index: number, behavior: ScrollBehavior = 'smooth') => {
     const element = row.current;
     if (!element) return;
     const direction = getComputedStyle(element).direction === 'rtl' ? -1 : 1;
-    element.scrollTo({ left: direction * index * step(element), behavior: 'smooth' });
+    element.scrollTo({ left: direction * index * step(element), behavior });
   };
+  // The row always shows the selected service. It remounts at the first card when the
+  // tab is reopened or the order page is left, and the selection can also change from
+  // outside (the order page, a detail reload), so bring the selected card back into place.
+  useLayoutEffect(() => {
+    const element = row.current;
+    if (!multiple || !element || indexAt(element) === activeIndex) return;
+    scrollTo(activeIndex, 'instant');
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- only the selected card and the card count matter
+  }, [activeIndex, services.length, multiple]);
   return (
     <>
       <div
@@ -63,9 +73,9 @@ function ServiceCards({ services, activeId, onActive, playing, onPlay }: {
         data-service-cards
         onScroll={({ currentTarget }) => {
           if (!multiple) return;
-          const index = Math.max(0, Math.min(services.length - 1, Math.round(Math.abs(currentTarget.scrollLeft) / step(currentTarget))));
-          clearTimeout(settle.current);
-          settle.current = setTimeout(() => { if (services[index].id !== activeId) onActive(services[index].id); }, 90);
+          // No waiting for the scroll to settle: Play must never order a card that has already left.
+          const id = services[indexAt(currentTarget)].id;
+          if (id !== activeId) onActive(id);
         }}
         className={multiple ? '-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 no-scrollbar' : ''}
       >
@@ -74,6 +84,7 @@ function ServiceCards({ services, activeId, onActive, playing, onPlay }: {
           return (
             <div
               key={`profile-service-${service.id}`}
+              data-service-card={service.id}
               onClick={() => { if (multiple && index !== activeIndex) scrollTo(index); }}
               className={`relative overflow-hidden rounded-2xl bg-white/5 ${multiple ? 'w-[min(300px,82vw)] shrink-0 cursor-pointer snap-start' : 'w-full'}`}
             >
@@ -82,9 +93,11 @@ function ServiceCards({ services, activeId, onActive, playing, onPlay }: {
                 <div className="absolute inset-0 flex flex-col justify-end gap-0.5 bg-gradient-to-t from-black/85 via-black/20 to-transparent p-3.5 text-white">
                   <h3 className="text-xl font-bold leading-tight"><bdi>{service.name}</bdi></h3>
                   <p className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-white/90">
-                    <span className="text-yellow-500" aria-hidden="true">★</span>
-                    <span><LocalizedNumber value={service.rating} options={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} /></span>
-                    <span aria-hidden="true">·</span>
+                    {service.rating > 0 && <>
+                      <span className="text-yellow-500" aria-hidden="true">★</span>
+                      <span><LocalizedNumber value={service.rating} options={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} /></span>
+                      <span aria-hidden="true">·</span>
+                    </>}
                     <span><LocalizedNumber value={service.orderCount} /> <CountLabel noun="Orders" arabic="طلبات" /></span>
                     {variant && <>
                       <span aria-hidden="true">·</span>
@@ -122,7 +135,7 @@ function ServiceCards({ services, activeId, onActive, playing, onPlay }: {
 }
 
 export function CompanionProfilePage() {
- const { locale: displayLocale } = useI18n();
+ const { locale: displayLocale, t: message } = useI18n();
   const localizeStatic = useSourceCopy();
   const { setEpalToUnfollow } = useApp();
   const {
@@ -155,6 +168,9 @@ export function CompanionProfilePage() {
     blockedUsers,
     pendingRelations,
     profilePosts,
+    profilePostsStatus,
+    retryProfilePosts,
+    community,
     submitModerationAppeal,
     profileReadState,
     retryProfileRead,
@@ -307,7 +323,7 @@ export function CompanionProfilePage() {
                       className={`min-h-11 min-w-[92px] shrink-0 rounded-full px-4 text-sm font-bold text-white transition-colors disabled:opacity-60 ${
                         following ? 'bg-white/10' : 'bg-purple-600'}`}
                     >
-                      {following ? localizeStatic("Following", "تتابعه")
+                      {following ? (displayLocale === 'tr' ? message('community.following') : localizeStatic("Following", "تتابعه"))
                         : followersOfMe.has(selectedEPal.id) ? localizeStatic("Follow back", "رد المتابعة")
                         : localizeStatic("Follow", "متابعة")}
                     </button>
@@ -460,10 +476,11 @@ export function CompanionProfilePage() {
                 {profileTab === 'Playlink' && (
                   <div className="pt-3">
                     {ownProfile && <button type="button" onClick={() => navigateTo('MANAGE_PLAYLINKS')}
-                      className="mb-3 flex h-[42px] w-full items-center justify-center gap-2 rounded-[14px] bg-white/[0.08] text-sm font-bold text-white">
+                      className="mb-3 flex h-11 w-full items-center justify-center gap-2 rounded-[14px] bg-white/[0.08] text-sm font-bold text-white">
                       <Gamepad2 className="size-[18px]" aria-hidden="true" />{localizeStatic("Manage Playlinks", "إدارة روابط اللعب")}
                     </button>}
-                    {!selectedEPal.playlinks && <ProfileLoadState failed={profileReadState === 'error'} retry={retryProfileRead} />}
+                    {!selectedEPal.playlinks && <ProfileLoadState failed={profileReadState === 'error'} retry={retryProfileRead}
+                      message={ownProfile ? undefined : localizeStatic("Could not load this profile.", "تعذر تحميل هذا الملف الشخصي.")} />}
                     {selectedEPal.playlinks?.length === 0 && <p className="py-10 text-center text-sm text-gray-400">{localizeStatic("No Playlinks Found", "لا توجد روابط لعب")}</p>}
                     <div className="grid grid-cols-2 gap-2.5">
                       {selectedEPal.playlinks?.map((pl) => (
@@ -494,9 +511,16 @@ export function CompanionProfilePage() {
 
                 {profileTab === 'Post' && (
                   <div className="divide-y divide-white/[0.06]">
-                    {profilePosts.length === 0 && (
+                    {profilePosts.length === 0 && (profilePostsStatus === 'error' ? (
+                      <div role="alert" className="space-y-1 py-8 text-center text-sm">
+                        <p>{community.loadError}</p>
+                        <button type="button" onClick={retryProfilePosts} className="min-h-11 min-w-11 rounded-xl px-3 font-semibold text-purple-300">{community.retry}</button>
+                      </div>
+                    ) : profilePostsStatus === 'loading' ? (
+                      <p role="status" className="py-10 text-center text-sm text-gray-400">{community.loading}</p>
+                    ) : (
                       <p className="py-10 text-center text-sm text-gray-400">{localizeStatic("No posts yet", "لا توجد منشورات بعد")}</p>
-                    )}
+                    ))}
                     {profilePosts.map((post) => (
                       <div
                         key={post.id}
@@ -543,7 +567,7 @@ export function CompanionProfilePage() {
                                 compact
                               />
                             )}
-                            <p dir="auto" className="text-[15px] text-gray-100 line-clamp-3">{post.content}</p>
+                            <p dir="auto" className="text-[15px] text-gray-100 line-clamp-3 [overflow-wrap:anywhere]">{post.content}</p>
                             {post.images && post.images.length > 0 && (
                               <div className={`grid ${post.images.length > 1 ? 'grid-cols-2' : 'grid-cols-1'} gap-2`}>
                                 {post.images.slice(0, 2).map((img, idx) => (
