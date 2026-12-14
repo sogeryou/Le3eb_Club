@@ -1,51 +1,16 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-import { SourceLabel } from '../SourceLabel';
-
-
-import { ResilientImage } from '../../components/ResilientImage';
-
-
-
-
-
+import { useSourceCopy } from '../../i18n/sourceCopy';
 import React from 'react';
-
 import { motion, AnimatePresence } from 'motion/react';
-
-
-
-
-
-
-import { GlassCard } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
 
+/** Second confirmation before unfollowing: a title and two actions, nothing else. */
 export function UnfollowModal() {
+  const copy = useSourceCopy();
   const {
     showUnfollowModal,
     setShowUnfollowModal,
     epalToUnfollow,
     confirmUnfollow,
-    t,
   } = usePresentation();
   return (
         <AnimatePresence>
@@ -56,36 +21,30 @@ export function UnfollowModal() {
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 onClick={() => setShowUnfollowModal(false)}
-                className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[200]"
+                className="fixed inset-0 bg-black/60 z-[200]"
               />
               <motion.div
-                initial={{ opacity: 0, scale: 0.9, y: 20 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.9, y: 20 }}
+                initial={{ opacity: 0, scale: 0.96 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.96 }}
                 className="fixed inset-0 flex items-center justify-center z-[201] p-6 pointer-events-none"
               >
-                <GlassCard className="w-full max-w-xs p-6 space-y-6 pointer-events-auto shadow-2xl border-white/20 bg-[#1a0b2e]/90">
-                  <div className="space-y-2 text-center">
-                    <div className="w-16 h-16 rounded-2xl overflow-hidden mx-auto border-2 border-purple-500/30">
-                      <ResilientImage kind="avatar" src={epalToUnfollow.avatarUrl} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-                    </div>
-                    <h3 className="text-lg font-bold"><SourceLabel text={"Unfollow"} /> {epalToUnfollow.name}?</h3>
-                    <p className="text-xs text-gray-400">{t('unfollowConfirm')}</p>
-                  </div>
-
-                  <div className="flex flex-col gap-3">
-                    <button
-                      onClick={confirmUnfollow}
-                      className="w-full py-3 rounded-xl bg-red-500/20 border border-red-500/50 text-red-400 font-bold text-sm active:scale-95 transition-all"
-                    >
-                      <SourceLabel text={"Unfollow"} />
-                    </button>
+                <div role="alertdialog" aria-modal="true" aria-labelledby="unfollow-title"
+                  className="pointer-events-auto w-full max-w-xs rounded-2xl bg-[#1a0b2e] p-5">
+                  <h3 id="unfollow-title" className="text-center text-[17px] font-bold [overflow-wrap:anywhere]">
+                    {copy('Unfollow {0}?', 'إلغاء متابعة {0}؟', { 0: epalToUnfollow.name })}
+                  </h3>
+                  <div className="mt-5 flex gap-2.5">
                     <button
                       onClick={() => setShowUnfollowModal(false)}
-                      className="w-full py-3 rounded-xl bg-white/5 border border-white/10 text-white font-bold text-sm active:scale-95 transition-all"
-                    ><SourceLabel text="Cancel" /></button>
+                      className="h-12 flex-1 rounded-[14px] bg-white/[0.08] font-bold text-white"
+                    >{copy('Cancel', 'إلغاء')}</button>
+                    <button
+                      onClick={confirmUnfollow}
+                      className="h-12 flex-1 rounded-[14px] bg-red-500 font-bold text-white"
+                    >{copy('Unfollow', 'إلغاء المتابعة')}</button>
                   </div>
-                </GlassCard>
+                </div>
               </motion.div>
             </>
           )}

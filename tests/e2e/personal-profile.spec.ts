@@ -32,7 +32,20 @@ test('edits the personal homepage, manages Playlinks and hides Album for owners 
     await page.getByRole('button', { name: 'Edit Profile' }).click();
     await page.getByRole('textbox', { name: 'Nickname' }).fill('Sami QA');
     await page.getByRole('textbox', { name: 'Bio' }).fill('Squad tactics and rotations');
-    await page.getByRole('combobox', { name: 'Country / Region' }).selectOption('SA');
+    // Birthday cannot be saved yet, so it stays read-only; country is one row that opens a bottom sheet.
+    await expect(page.getByRole('combobox')).toHaveCount(0);
+    await page.getByRole('button', { name: /^Country \/ Region/ }).click();
+    const countries = page.getByRole('dialog', { name: 'Country / Region' });
+    await countries.getByRole('option', { name: 'Egypt', exact: true }).click();
+    await countries.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(page.getByRole('button', { name: /^Country \/ Region/ })).not.toContainText('Egypt');
+    await page.getByRole('button', { name: /^Country \/ Region/ }).click();
+    const saudi = countries.getByRole('option', { name: 'Saudi Arabia', exact: true });
+    await saudi.click();
+    await expect(saudi).toHaveAttribute('aria-selected', 'true');
+    await countries.getByRole('button', { name: 'Confirm', exact: true }).click();
+    await expect(countries).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Country \/ Region/ })).toContainText('Saudi Arabia');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
     await expect(page.getByText(/album/i)).toHaveCount(0);
@@ -95,7 +108,7 @@ test('edits the personal homepage, manages Playlinks and hides Album for owners 
     await page.getByRole('button', { name: 'Edit Profile' }).click();
     await expect(page.getByRole('textbox', { name: 'Nickname' })).toHaveValue('Sami QA');
     await expect(page.getByRole('textbox', { name: 'Bio' })).toHaveValue('Squad tactics and rotations');
-    await expect(page.getByRole('combobox', { name: 'Country / Region' })).toHaveValue('SA');
+    await expect(page.getByRole('button', { name: /^Country \/ Region/ })).toContainText('Saudi Arabia');
   } finally {
     await visitorContext.close();
     await app.stop();

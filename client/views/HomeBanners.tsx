@@ -1,6 +1,5 @@
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { apiUrl, readJsonResponse } from '@shared/apiClient';
 import { GAME_CATALOG } from '@shared/games';
 import type { BannerTarget, PublicBanner } from '@shared/homeBanners';
@@ -51,15 +50,55 @@ export function HomeBanners({ refreshKey }: { refreshKey: number }) {
   }, [banners]);
 
   const slides = banners.filter(row => !failedImages.has(row.imageUrl));
-  if (slides.length === 0) return null;
-  const activeIndex = Math.min(index, slides.length - 1);
+  const count = slides.length;
+  const activeIndex = count ? Math.min(index, count - 1) : 0;
+  const drag = useRef<{ x: number; left: number; id: number; moved: boolean } | null>(null);
+  const suppressClick = useRef(false);
+  const [paused, setPaused] = useState(false);
+
+  // One slide width; the track's own direction (RTL or LTR) decides the scroll sign.
+  const offsetOf = (element: HTMLDivElement, slide: number) => (ar ? -1 : 1) * slide * element.clientWidth;
+  const slideAt = (element: HTMLDivElement) => element.clientWidth
+    ? Math.round(Math.abs(element.scrollLeft) / element.clientWidth) : 0;
 
   function selectSlide(next: number) {
     const element = track.current;
     if (!element) return;
     const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
-    element.scrollTo({ left: (ar ? -1 : 1) * next * element.clientWidth, behavior });
+    element.scrollTo({ left: offsetOf(element, next), behavior });
   }
+
+  // Auto-advance about every 4 seconds. The last position is a copy of the first
+  // banner, so the carousel keeps moving forward and loops without a jump back.
+  useEffect(() => {
+    if (count < 2 || paused || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const timer = setInterval(() => {
+      const element = track.current;
+      if (!element || document.hidden || drag.current) return;
+      selectSlide(slideAt(element) + 1);
+    }, 4_000);
+    return () => clearInterval(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- selectSlide only reads refs and the locale
+  }, [count, paused, ar]);
+
+  // After settling on the trailing copy, silently return to the real first banner.
+  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(settle.current), []);
+  function onTrackScroll(element: HTMLDivElement) {
+    const position = slideAt(element);
+    setIndex(count ? position % count : 0);
+    clearTimeout(settle.current);
+    if (position >= count && count > 1) {
+      settle.current = setTimeout(() => {
+        if (drag.current || slideAt(element) < count) return;
+        element.style.scrollSnapType = 'none';
+        element.scrollTo({ left: 0, behavior: 'instant' });
+        element.style.scrollSnapType = '';
+      }, 160);
+    }
+  }
+
+  if (count === 0) return null;
 
   async function openTarget(target: Exclude<BannerTarget, { type: 'none' }>) {
     pending.current?.abort();
@@ -83,59 +122,76 @@ export function HomeBanners({ refreshKey }: { refreshKey: number }) {
     }
   }
 
+  const renderSlide = (banner: PublicBanner, slideIndex: number, copy = false) => {
+    const target = banner.target;
+    const image = (
+      <img
+        src={apiUrl(banner.imageUrl)}
+        alt={copy ? '' : banner.title}
+        decoding="async"
+        draggable={false}
+        className="size-full object-cover"
+        onError={() => setFailedImages(previous => new Set(previous).add(banner.imageUrl))}
+      />
+    );
+    return (
+      <div key={copy ? 'loop-copy' : banner.id} aria-hidden={copy || undefined}
+        className="aspect-[5/2] max-h-[280px] w-full shrink-0 snap-start overflow-hidden sm:aspect-[4/1]">
+        {target.type === 'none' ? image : (
+          <button
+            type="button"
+            className="block size-full focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-purple-300"
+            tabIndex={!copy && slideIndex === activeIndex ? 0 : -1}
+            onClick={() => void openTarget(target)}
+          >
+            {image}
+          </button>
+        )}
+      </div>
+    );
+  };
+
   return (
-    <section aria-label={localizeStatic("Home banners", "عروض الصفحة الرئيسية")} className="relative">
+    <section aria-label={localizeStatic("Home banners", "عروض الصفحة الرئيسية")} aria-roledescription="carousel" className="relative"
+      onPointerEnter={event => { if (event.pointerType === 'mouse') setPaused(true); }}
+      onPointerLeave={event => { if (event.pointerType === 'mouse') setPaused(false); }}
+      onFocusCapture={event => { if (event.target.matches(':focus-visible')) setPaused(true); }}
+      onBlurCapture={() => setPaused(false)}
+      onTouchStart={() => setPaused(true)} onTouchEnd={() => setPaused(false)} onTouchCancel={() => setPaused(false)}>
       <div
         ref={track}
         dir={ar ? 'rtl' : 'ltr'}
-        onScroll={({ currentTarget }) => {
-          if (currentTarget.clientWidth) setIndex(Math.round(Math.abs(currentTarget.scrollLeft) / currentTarget.clientWidth));
+        data-banner-track
+        onScroll={({ currentTarget }) => onTrackScroll(currentTarget)}
+        onPointerDown={event => {
+          if (event.pointerType !== 'mouse' || event.button !== 0 || count < 2) return;
+          drag.current = { x: event.clientX, left: event.currentTarget.scrollLeft, id: event.pointerId, moved: false };
         }}
-        className="flex snap-x snap-mandatory overflow-x-auto rounded-2xl bg-white/5 no-scrollbar"
+        onPointerMove={event => {
+          const state = drag.current;
+          if (!state) return;
+          const dx = event.clientX - state.x;
+          if (!state.moved && Math.abs(dx) > 4) {
+            state.moved = true;
+            event.currentTarget.style.scrollSnapType = 'none';
+            event.currentTarget.setPointerCapture(state.id);
+          }
+          if (state.moved) event.currentTarget.scrollLeft = state.left - dx;
+        }}
+        onPointerUp={event => endDrag(event.currentTarget, event.clientX)}
+        onPointerCancel={event => endDrag(event.currentTarget, event.clientX)}
+        onClickCapture={event => {
+          if (!suppressClick.current) return;
+          suppressClick.current = false;
+          event.preventDefault();
+          event.stopPropagation();
+        }}
+        className={`flex snap-x snap-mandatory overflow-x-auto rounded-2xl bg-white/5 no-scrollbar select-none ${count > 1 ? 'cursor-grab active:cursor-grabbing' : ''}`}
       >
-        {slides.map((banner, slideIndex) => {
-          const target = banner.target;
-          const image = (
-            <img
-              src={apiUrl(banner.imageUrl)}
-              alt={banner.title}
-              decoding="async"
-              className="size-full object-cover"
-              onError={() => setFailedImages(previous => new Set(previous).add(banner.imageUrl))}
-            />
-          );
-          return (
-            <div key={banner.id} className="aspect-[5/2] max-h-[280px] w-full shrink-0 snap-start overflow-hidden sm:aspect-[4/1]">
-              {target.type === 'none' ? image : (
-                <button
-                  type="button"
-                  className="block size-full focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-purple-300"
-                  tabIndex={slideIndex === activeIndex ? 0 : -1}
-                  onClick={() => void openTarget(target)}
-                >
-                  {image}
-                </button>
-              )}
-            </div>
-          );
-        })}
+        {slides.map((banner, slideIndex) => renderSlide(banner, slideIndex))}
+        {count > 1 && renderSlide(slides[0], count, true)}
       </div>
-      {slides.length > 1 && <>
-        {[
-          { offset: -1, label: localizeStatic("Previous banner", "البانر السابق"), icon: ar ? ChevronRight : ChevronLeft, side: 'start-3' },
-          { offset: 1, label: localizeStatic("Next banner", "البانر التالي"), icon: ar ? ChevronLeft : ChevronRight, side: 'end-3' },
-        ].map(({ offset, label, icon: Icon, side }) => (
-          <button
-            key={offset}
-            type="button"
-            aria-label={label}
-            disabled={activeIndex + offset < 0 || activeIndex + offset >= slides.length}
-            onClick={() => selectSlide(activeIndex + offset)}
-            className={`absolute top-1/2 ${side} hidden size-10 -translate-y-1/2 place-items-center rounded-full bg-black/75 text-white hover:bg-black disabled:invisible sm:grid`}
-          >
-            <Icon className="size-5" aria-hidden="true" />
-          </button>
-        ))}
+      {count > 1 && (
         <div className="mt-1 flex flex-wrap justify-center">
           {slides.map((banner, slideIndex) => (
             <button
@@ -144,13 +200,28 @@ export function HomeBanners({ refreshKey }: { refreshKey: number }) {
               aria-label={banner.title}
               aria-current={slideIndex === activeIndex ? 'true' : undefined}
               onClick={() => selectSlide(slideIndex)}
-              className="grid size-8 place-items-center rounded-full"
+              className="grid h-8 min-w-6 place-items-center rounded-full px-1"
             >
-              <span aria-hidden="true" className={`h-1.5 rounded-full ${slideIndex === activeIndex ? 'w-5 bg-purple-400' : 'w-1.5 bg-white/40'}`} />
+              <span aria-hidden="true" className={`h-1.5 rounded-full transition-all duration-300 ${slideIndex === activeIndex ? 'w-5 bg-purple-400' : 'w-1.5 bg-white/30'}`} />
             </button>
           ))}
         </div>
-      </>}
+      )}
     </section>
   );
+
+  function endDrag(element: HTMLDivElement, clientX: number) {
+    const state = drag.current;
+    if (!state) return;
+    drag.current = null;
+    element.style.scrollSnapType = '';
+    if (!state.moved) return;
+    suppressClick.current = true;
+    setTimeout(() => { suppressClick.current = false; }, 0);
+    const dx = clientX - state.x;
+    const from = element.clientWidth ? Math.round(Math.abs(state.left) / element.clientWidth) : 0;
+    // Dragging against the reading direction moves forward: left in LTR, right in RTL.
+    const step = Math.abs(dx) > 40 ? ((ar ? dx > 0 : dx < 0) ? 1 : -1) : 0;
+    selectSlide(Math.max(0, Math.min(count, from + step)));
+  }
 }

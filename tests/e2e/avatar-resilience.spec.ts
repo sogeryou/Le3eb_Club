@@ -64,7 +64,9 @@ test('avatar upload, fallback and persisted companion image', async ({ app, brow
       await own.getByRole('button', { name: 'Me', exact: true }).click();
       await own.getByRole('button', { name: 'Settings', exact: true }).click();
       await own.getByRole('button', { name: 'Edit Profile', exact: true }).click();
-      await own.getByLabel('Upload avatar').setInputFiles('client/public/game-fc.jpg');
+      // There is no separate upload button: the avatar itself is the picker.
+      await expect(own.getByRole('button', { name: /Upload avatar/i })).toHaveCount(0);
+      await own.getByLabel('Change avatar').setInputFiles('client/public/game-fc.jpg');
       await expect(own.getByText('Avatar updated.')).toBeVisible();
       await expect(own.getByRole('img', { name: 'Avatar', exact: true })).toHaveAttribute('src', /^\/api\/uploads\/avatar\//);
     } finally {

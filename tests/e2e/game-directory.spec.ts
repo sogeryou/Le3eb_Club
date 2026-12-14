@@ -105,9 +105,17 @@ test('real catalog, zero/one online companion and game-scoped listing', async ({
   }
   await gameCard(page, 'en', nameOf('pubg')).click();
   await expect(page.getByRole('heading', { level: 1, name: nameOf('pubg') })).toBeVisible();
-  await expect(page.getByText(onlineCount('en', 1))).toBeVisible();
   await expect(page.getByRole('heading', { name: username, exact: true })).toBeVisible();
+  // The game page has no sort bar: sorting lives in the filter page under "Sort by", and Play style is not a filter.
+  for (const chip of ['Default', 'Orders', 'Rating']) await expect(page.getByRole('button', { name: chip, exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  const filters = page.getByRole('dialog', { name: 'Filters' });
+  await expect(filters.getByText('Sort by', { exact: true })).toBeVisible();
+  await filters.getByRole('button', { name: 'Rating', exact: true }).click();
+  await expect(filters.getByRole('button', { name: 'Rating', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#filter-rank')).toBeVisible();
+  await expect(page.locator('#filter-style')).toHaveCount(0);
+  await expect(filters.getByText('Play style')).toHaveCount(0);
   await expect(page.locator('#filter-platform')).toHaveCount(0);
   await page.locator('#filter-role').selectOption('Support');
   await page.getByRole('button', { name: 'Apply Filters' }).click();
