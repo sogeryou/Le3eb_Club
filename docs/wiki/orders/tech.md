@@ -135,3 +135,4 @@ stateDiagram-v2
 - 优惠券逻辑仍在下单接口里，但功能已暂停（主人定）；前端不传 `couponGrantId`。
 - 按局收费沿用按小时的等级价格区间（字段名仍叫 `hourlyRate`）和数量上限 100——是否单独定区间待确认。
 - `settlementCron` 调用时传空统计，周结算实际未生效。
+- 语音问候没有任何存储：`POST /api/companions/apply` 只收 `gameName`、`intro`、`hourlyRate`、`serviceLanguage`、`serviceUnit`；`companions[]` 没有语音字段；上传接口（`/api/uploads/*`）只有头像、举报证据、工单附件三种用途，都不收音频；前端申请页的 `voiceUrl` 恒为空串，录音按钮接的是「暂不可用」。所以陪玩列表、排行、主页接口都不返回语音地址。要做需要：录音上传接口（格式、时长、大小上限）、存储位置、是否过审后才公开、公开读取方式——待确认。
