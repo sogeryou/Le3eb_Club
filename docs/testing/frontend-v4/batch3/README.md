@@ -10,7 +10,7 @@ FRONTEND_V4_CAPTURE=1 pnpm exec playwright test tests/e2e/orders-redesign.spec.t
 
 | 画面 | 看什么 |
 |---|---|
-| `messages` | 消息页顶部两个等宽标签 Messages / Orders；会话行是头像、名字、时间、最后一条消息 |
+| `messages` | 消息页顶部两个等宽标签 Messages / Orders；会话行是头像、名字、时间、最后一条消息；未读时消息加粗、行尾和 Messages 标签上各有一个圆点 |
 | `orders-tab` | 消息页的 Orders 标签：买家只有 My orders，不显示待接单；状态用 All / Ongoing / Disputing / Completed 筛选；时间是 `2026/12/15 01:07` |
 | `customer-orders` | 陪玩从 Player Center 进入同一个列表的 Customer orders：每行有客户名字，待接单的带 Accept / Decline |
 | `decline-confirm` | 点 Decline 先弹二次确认（只拍了英语） |

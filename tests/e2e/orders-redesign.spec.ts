@@ -92,6 +92,10 @@ test('orders and messages follow the v4 layout in English, Arabic and Turkish', 
     await order('IN_SERVICE');
     const pendingA = await order('CREATED');
     const pendingB = await order('CREATED');
+    // A message the buyer has not read yet, so the list row shows its time and the unread dot.
+    const inbox = await (await page.request.get(app.origin + '/api/conversations', { headers: buyer })).json();
+    const conversation = inbox.find((row: { peer: { displayName: string } }) => row.peer.displayName.includes('PUBG'));
+    await post(`/api/conversations/${conversation.id}/messages`, player, { content: 'Ready when you are' });
     const status = async (id: string) => (await (await page.request.get(app.origin + '/api/orders', { headers: buyer })).json())
       .find((row: { id: string }) => row.id === id);
 
@@ -102,7 +106,13 @@ test('orders and messages follow the v4 layout in English, Arabic and Turkish', 
       await buyerPage.getByRole('button', { name: text.messages, exact: true }).click();
       const tabs = buyerPage.getByRole('group', { name: text.tabs, exact: true });
       await expect(tabs.getByRole('button')).toHaveCount(2);
-      await expect(buyerPage.getByRole('button', { name: /\[LOCAL\] PUBG Player/ })).toBeVisible();
+      // Each row: avatar, name with the time beside it, the last message, and a dot while it is unread.
+      const chat = buyerPage.getByRole('button', { name: /\[LOCAL\] PUBG Player/ });
+      await expect(chat.getByText('Ready when you are', { exact: true })).toHaveCSS('font-weight', '600');
+      await expect(chat.locator('time')).toHaveText(/\S/);
+      await expect(chat.locator('span[role="img"]')).toHaveCount(1);
+      await expect(tabs.getByRole('button').first().locator('.sr-only')).toHaveCount(1);
+      if (locale === 'en') await expect(chat.getByRole('img', { name: '1 unread', exact: true })).toBeVisible();
       await shot(buyerPage, 'messages-' + locale);
       await tabs.getByRole('button', { name: text.orders, exact: true }).click();
       await expect(buyerPage.locator('article')).toHaveCount(3);
