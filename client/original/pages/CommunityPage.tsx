@@ -36,7 +36,8 @@ export function CommunityPage() {
                   </button>
                   </SectionTitleBar>
                 </div>
-                {/* Feed tabs and the game filter share one row. Tabs keep their full labels; a long game name is cut short. */}
+                {/* Feed tabs and the game filter share one row. Tabs keep their full labels and the filter label is cut short first;
+                    only when even the bare filter does not fit do the tabs scroll sideways. */}
                 <div className="flex items-center gap-2 border-b border-white/10 px-4 sm:px-6">
                   <div className="min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>div]:gap-[clamp(0.75rem,4.2vw,1.375rem)] [&_button]:shrink-0 [&_button]:whitespace-nowrap [&_button]:px-0">
                     <SectionTabs label={community.feed} selected={communityTab} onSelect={setCommunityTab} options={[
@@ -50,7 +51,7 @@ export function CommunityPage() {
                     aria-haspopup="dialog"
                     aria-expanded={showCommunityGames}
                     onClick={() => setShowCommunityGames(true)}
-                    className="group flex h-11 min-w-[4.5rem] flex-1 items-center justify-end rounded-full focus-visible:outline-2 focus-visible:outline-purple-400"
+                    className="group flex h-11 min-w-14 flex-1 items-center justify-end rounded-full focus-visible:outline-2 focus-visible:outline-purple-400"
                   >
                     {/* 44px touch target around a 32px chip. */}
                     <span className="inline-flex h-8 min-w-0 max-w-[9.5rem] items-center gap-1 rounded-full bg-white/[0.07] ps-2.5 pe-2 text-[13px] font-semibold text-gray-300 group-hover:bg-white/10">
