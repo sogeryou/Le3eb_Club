@@ -89,7 +89,9 @@ describe.sequential('v4: pricing unit, order times, order list filters and my re
     expect(listed.find(row => row.id === 'local_cp_pubg')).toMatchObject({ serviceUnit: 'match', services: [{ unit: 'match' }] });
     expect(listed.find(row => row.id === 'local_cp_fc')).toMatchObject({ serviceUnit: 'hour', services: [{ unit: 'hour' }] });
     const ranked = (await call('GET', '/api/companions/rankings', buyer)).body as { companionId: string; serviceUnit: string }[];
-    expect(ranked.find(row => row.companionId === 'local_cp_pubg')?.serviceUnit).toBe('match');
+    // The ranking shows a subset that changes by the hour (pool quotas and an hourly seed), so check whichever rows come back.
+    expect(ranked.length).toBeGreaterThan(0);
+    for (const row of ranked) expect(row).toMatchObject({ serviceUnit: row.companionId === 'local_cp_pubg' ? 'match' : 'hour' });
 
     // Quantity counts the unit: 3 matches at 7 coins a match, 2 hours at 7 coins an hour.
     const perMatch = await order('local_cp_pubg', 3);
