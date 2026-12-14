@@ -46,6 +46,7 @@ export function MarkAllReadModal() {
     unavailable,
     notificationTab,
     markSystemNotificationsRead,
+    socialMarkAllRead,
     isMarkReadConfirmOpen,
     setIsMarkReadConfirmOpen,
   } = usePresentation();
@@ -83,6 +84,14 @@ export function MarkAllReadModal() {
                         if (notificationTab === 'SYSTEM') {
                           try {
                             await markSystemNotificationsRead();
+                          } finally {
+                            setIsMarkReadConfirmOpen(false);
+                          }
+                          return;
+                        }
+                        if (notificationTab === 'SOCIAL') {
+                          try {
+                            await socialMarkAllRead.current?.();
                           } finally {
                             setIsMarkReadConfirmOpen(false);
                           }

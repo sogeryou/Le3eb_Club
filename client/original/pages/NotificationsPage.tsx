@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
-import { ArrowLeft, Bell, CheckCheck } from 'lucide-react';
+import { useState } from 'react';
+import { CheckCheck } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { SystemNotification } from '@shared/tickets';
 import { useSourceCopy } from '../../i18n/sourceCopy';
 import { RelativeEventTime } from '../../components/RelativeEventTime';
+import { PageHeader } from '../../components/PageHeader';
+import { EqualTabs } from '../../components/SectionNavigation';
 import { CommunityNotifications } from '../CommunityNotifications';
 import { SourceLabel } from '../SourceLabel';
 import { useTicketCopy } from '../ticketCopy';
@@ -18,7 +20,6 @@ export function NotificationsPage() {
   const moderation = useModerationCopy();
   const { notify } = useApp();
   const {
-    backLabel,
     authToken,
     handleBack,
     navigateTo,
@@ -33,6 +34,7 @@ export function NotificationsPage() {
     systemNotificationsFailed,
     reloadSystemNotifications,
     markSystemNotificationsRead,
+    socialUnread,
   } = usePresentation();
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -73,89 +75,59 @@ export function NotificationsPage() {
     return item.preview ?? '';
   };
 
+  const tabUnread = {
+    ORDER: notifications.some(n => n.type === 'ORDER' && n.unread),
+    SOCIAL: socialUnread || notifications.some(n => n.type === 'SOCIAL' && n.unread),
+    SYSTEM: hasUnreadSystem,
+  };
+  const orderNotifications = notifications.filter(n => n.type === 'ORDER');
+  const emptyLine = 'px-7 py-14 text-center text-sm text-gray-400';
+
   return (
     <motion.div
       key="notifications"
-      className="min-h-screen pb-20 bg-[#0f071a]"
+      className="mx-auto min-h-screen max-w-2xl bg-[#0f071a] pb-20"
     >
-      {/* Header */}
-      <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md px-6 py-4 flex items-center justify-between border-b border-white/5">
-        <div className="flex items-center gap-4">
-          <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
-            <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
-          </button>
-          <h1 className="text-xl font-bold"><SourceLabel text={"Notifications"} /></h1>
-        </div>
-        {notificationTab !== 'SOCIAL' && (
+      <div className="sticky top-0 z-50 bg-[#0f071a]/95 backdrop-blur-md">
+        <PageHeader title={<SourceLabel text={"Notifications"} />} onBack={handleBack} end={
           <button
             type="button"
-            disabled={notificationTab === 'SYSTEM' && !hasUnreadSystem}
+            disabled={notificationTab !== 'ORDER' && !tabUnread[notificationTab]}
             onClick={() => setIsMarkReadConfirmOpen(true)}
-            className="p-2 text-gray-500 hover:text-purple-400 transition-colors disabled:opacity-40"
+            className="grid size-11 place-items-center rounded-full hover:bg-white/10 disabled:opacity-40"
             title={ticketCopy.markAllRead}
             aria-label={ticketCopy.markAllRead}
           >
-            <CheckCheck className="w-6 h-6" />
+            <CheckCheck aria-hidden="true" className="size-6" />
           </button>
-        )}
+        } />
+        <EqualTabs label={localizeStatic("Notifications")} selected={notificationTab} onSelect={setNotificationTab}
+          options={(['ORDER', 'SOCIAL', 'SYSTEM'] as const).map(tab => ({ id: tab, label: notificationLabels[tab], unread: tabUnread[tab] }))} />
       </div>
 
-      {/* Tabs */}
-      <div className="flex px-6 pt-6 border-b border-white/5">
-        {(['ORDER', 'SOCIAL', 'SYSTEM'] as const).map((tab) => {
-          const hasUnread = tab === 'SYSTEM'
-            ? hasUnreadSystem
-            : notifications.some(n => n.type === tab && n.unread);
-          return (
-            <button
-              key={`notif-tab-${tab}`}
-              type="button"
-              onClick={() => setNotificationTab(tab)}
-              className={`flex-1 pb-4 text-xs font-black uppercase tracking-widest relative ${
-                notificationTab === tab ? 'text-white' : 'text-gray-500'
-              }`}
-            >
-              {notificationLabels[tab]}
-              {hasUnread && (
-                <span className="absolute top-0 end-[20%] w-2 h-2 rounded-full bg-red-500 border border-[#0f071a]" />
-              )}
-              {notificationTab === tab && (
-                <div className="absolute bottom-0 left-1/4 right-1/4 h-0.5 bg-purple-500 rounded-full" />
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* List */}
       {notificationTab === 'SOCIAL' ? (
         <CommunityNotifications key={authToken ?? 'guest'} />
       ) : notificationTab === 'SYSTEM' ? (
-        <section aria-label={ticketCopy.systemNotificationsLabel} className="px-4 py-3">
+        <section aria-label={ticketCopy.systemNotificationsLabel}>
           {systemNotificationsFailed ? (
-            <div role="alert" className="px-2 py-6 text-center text-sm text-gray-300 space-y-2">
+            <div role="alert" className="space-y-2 px-4 py-6 text-center text-sm text-gray-300">
               <p>{ticketCopy.genericError}</p>
               <button
                 type="button"
                 onClick={reloadSystemNotifications}
-                className="min-h-11 px-4 rounded-xl bg-white/10 text-purple-200 font-semibold hover:bg-white/15"
+                className="min-h-11 rounded-xl bg-white/10 px-4 font-semibold text-purple-200 hover:bg-white/15"
               >
                 {ticketCopy.retry}
               </button>
             </div>
           ) : systemNotificationsLoading && systemNotifications.length === 0 ? (
-            <p role="status" className="px-2 py-8 text-center text-sm text-gray-400">
+            <p role="status" className="px-4 py-8 text-center text-sm text-gray-400">
               {ticketCopy.systemNotificationsLoading}
             </p>
           ) : systemNotifications.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 text-center space-y-4">
-              <div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center">
-                <Bell className="w-8 h-8 text-gray-600" />
-              </div>
-              <p className="text-gray-500 font-bold text-xs">{ticketCopy.systemNotificationsEmpty}</p>
-            </div>
+            <p className={emptyLine}>{ticketCopy.systemNotificationsEmpty}</p>
           ) : (
-            <ul className="divide-y divide-white/5">
+            <ul className="divide-y divide-white/[0.07]">
               {systemNotifications.map(item => {
                 const detail = systemDetail(item);
                 return (
@@ -164,17 +136,17 @@ export function NotificationsPage() {
                       type="button"
                       disabled={busyId === item.id}
                       onClick={() => void handleOpenSystemNotification(item)}
-                      className="w-full px-2 py-4 flex items-start gap-3 text-start hover:bg-white/5 active:bg-white/10 transition-colors"
+                      className="flex min-h-16 w-full items-start gap-3 px-4 py-3 text-start transition-colors hover:bg-white/5 active:bg-white/10 sm:px-6"
                     >
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex items-start justify-between gap-2">
-                          <h3 className={`text-sm font-bold leading-snug ${item.read ? 'text-gray-300' : 'text-white'}`}>
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <h3 className={`text-[15px] font-semibold leading-snug ${item.read ? 'text-gray-300' : 'text-white'}`}>
                             {ticketCopy.systemNotificationTitles[item.kind]}
                           </h3>
-                          <RelativeEventTime timestamp={item.timestamp} className="shrink-0 text-[11px] text-gray-400" />
+                          <RelativeEventTime timestamp={item.timestamp} className="shrink-0 text-xs text-gray-400" />
                         </div>
                         {detail && (
-                          <p className="text-xs text-gray-400 line-clamp-2 break-words">
+                          <p className="line-clamp-2 break-words text-[13.5px] text-gray-400">
                             <bdi>{detail}</bdi>
                           </p>
                         )}
@@ -189,39 +161,25 @@ export function NotificationsPage() {
             </ul>
           )}
         </section>
+      ) : orderNotifications.length === 0 ? (
+        <p className={emptyLine}>{localizeStatic("No notifications yet", "لا توجد إشعارات بعد")}</p>
       ) : (
-        <div className="space-y-1">
-          {notifications
-            .filter(n => n.type === notificationTab)
-            .map((notif) => (
-              <div
-                key={`notif-item-${notif.id}`}
-                onClick={() => unavailable()}
-                className="px-6 py-5 relative transition-all active:bg-white/5 cursor-pointer flex gap-4"
-              >
-                <div className="flex-1 space-y-1">
-                  <div className="flex items-center justify-between">
-                    <h3 className={`font-bold transition-colors ${notif.unread ? 'text-white' : 'text-gray-400'}`}>{notif.title}</h3>
-                    <span className="text-[10px] font-bold text-gray-600">{notif.time}</span>
-                  </div>
-                  <p className="text-xs leading-relaxed text-gray-500">{notif.content}</p>
-                </div>
-                {notif.unread && (
-                  <div className="shrink-0 flex items-center">
-                    <div className="w-2 h-2 rounded-full bg-red-500 shadow-[0_0_10px_rgba(239,68,68,0.5)]" />
-                  </div>
-                )}
-              </div>
-            ))}
-          {notifications.filter(n => n.type === notificationTab).length === 0 && (
-            <div className="flex flex-col items-center justify-center py-20 text-center space-y-4">
-              <div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center">
-                <Bell className="w-8 h-8 text-gray-600" />
-              </div>
-              <p className="text-gray-500 font-bold uppercase tracking-widest text-xs">{localizeStatic("No notifications yet", "لا توجد إشعارات بعد")}</p>
-            </div>
-          )}
-        </div>
+        <ul className="divide-y divide-white/[0.07]">
+          {orderNotifications.map(notif => (
+            <li key={`notif-item-${notif.id}`}>
+              <button type="button" onClick={() => unavailable()} className="flex min-h-16 w-full items-start gap-3 px-4 py-3 text-start hover:bg-white/5 active:bg-white/10 sm:px-6">
+                <span className="min-w-0 flex-1 space-y-0.5">
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className={`text-[15px] font-semibold ${notif.unread ? 'text-white' : 'text-gray-300'}`}>{notif.title}</span>
+                    <span className="shrink-0 text-xs text-gray-400">{notif.time}</span>
+                  </span>
+                  <span className="block text-[13.5px] text-gray-400">{notif.content}</span>
+                </span>
+                {notif.unread && <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-red-500" />}
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
     </motion.div>
   );

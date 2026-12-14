@@ -146,6 +146,10 @@ const [showSubmissionToast, setShowSubmissionToast] = useState<{ show: boolean; 
 const [showPlaylinkSelection, setShowPlaylinkSelection] = useState(false);
  const [notificationTab, setNotificationTab] = useState<'ORDER' | 'SOCIAL' | 'SYSTEM'>('SOCIAL');
  const [isMarkReadConfirmOpen, setIsMarkReadConfirmOpen] = useState(false);
+ // The Social list owns its rows; it reports unread state and registers its "mark all" here
+ // so the page header button and the shared confirmation can reach it.
+ const [socialUnread, setSocialUnread] = useState(false);
+ const socialMarkAllRead = useRef<(() => Promise<void>) | null>(null);
  const [systemNotifications, setSystemNotifications] = useState<SystemNotification[]>([]);
  const [systemNotificationsLoading, setSystemNotificationsLoading] = useState(false);
  const [systemNotificationsFailed, setSystemNotificationsFailed] = useState(false);
@@ -562,6 +566,9 @@ const handleDateChange = (newDate: string) => {
     setNotificationTab,
     isMarkReadConfirmOpen,
     setIsMarkReadConfirmOpen,
+    socialUnread,
+    setSocialUnread,
+    socialMarkAllRead,
     systemNotifications,
     systemNotificationsLoading,
     systemNotificationsFailed,

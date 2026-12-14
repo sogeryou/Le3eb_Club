@@ -143,9 +143,9 @@ export function CommunityContentMenu({ post, commentId, commentUserId }: { post:
   }
 
   return <div className={commentId ? 'shrink-0' : 'relative ms-auto'}>
-    {commentId ? <button type="button" aria-label={owner ? labels.delete : localizeStatic('Report comment', 'إبلاغ عن تعليق')} className="grid size-11 place-items-center rounded-lg text-gray-400 hover:bg-white/5" onClick={() => { setError(false); setUploadError(null); setMode(owner ? 'delete' : 'report'); }}>{owner ? <Trash2 size={15} /> : <Flag size={15} />}</button>
+    {commentId ? <button type="button" aria-label={owner ? labels.delete : localizeStatic('Report comment', 'إبلاغ عن تعليق')} className="grid size-11 place-items-center rounded-lg text-gray-400 hover:bg-white/5" onClick={() => { setError(false); setUploadError(null); setMode(owner ? 'delete' : 'report'); }}>{owner ? <Trash2 aria-hidden="true" size={18} /> : <Flag aria-hidden="true" size={18} />}</button>
       : <button type="button" aria-label={localizeStatic('Post options', 'خيارات المنشور')} aria-expanded={open} onClick={() => setOpen(value => !value)}
-        className="grid size-11 place-items-center rounded-lg hover:bg-white/5"><MoreHorizontal size={22} /></button>}
+        className="grid size-11 place-items-center rounded-full hover:bg-white/10"><MoreHorizontal aria-hidden="true" size={22} /></button>}
     {open && <div className="absolute end-0 top-full z-10 grid min-w-36 rounded-xl border border-white/15 bg-[#1a1027] p-1 shadow-lg">
       <button type="button" className={control + ' whitespace-nowrap text-start hover:bg-white/10'} onClick={() => {
         setError(false);
