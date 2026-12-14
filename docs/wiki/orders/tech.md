@@ -34,6 +34,7 @@ stateDiagram-v2
 | `client/components/CancelOrderDialog.tsx` | 取消确认框 |
 | `client/lib/resolveOrderContext.ts` | 订单上下文解析 |
 | `client/original/PlayerReviewPages.tsx` | 陪玩收入/评价页 |
+| `client/original/pages/ApplyPlayerPage.tsx` + `ApplyPlatformSheet.tsx` + `PlayerServiceFormPage.tsx` | 视图 `APPLY_PLAYER`（四步申请）和 `APPLY_PLAYER_SERVICE_FORM`（服务表单）；新增文案在 `client/original/applyCopy.ts`，可选单位列表 `serviceUnits` 也在那里；提交只调 `applyCompanion(gameName, intro, hourlyRate)` |
 | `client/services/businessApi.ts` | `createOrder`、`updateOrder`、`confirmOrderCompletion`、争议/截图上传、`createReview` 等 |
 | `admin/AdminWorkbench.tsx` | 后台「订单管理」：查看凭证、退款关闭/强制取消、判给陪玩 |
 
@@ -99,7 +100,7 @@ stateDiagram-v2
 - 单元：`tests/unit/order-funding.spec.ts`、`tests/unit/public-companions.spec.ts`
 - 集成：`tests/integration/core-journey.spec.ts`、`tests/integration/admin-operations.spec.ts`
 - 回归：`tests/regression/companion-pricing-band.spec.ts`
-- E2E：`tests/e2e/order-funding.spec.ts`、`tests/e2e/companion-review.spec.ts`、`tests/e2e/live-companions.spec.ts`
+- E2E：`tests/e2e/order-funding.spec.ts`、`tests/e2e/companion-review.spec.ts`、`tests/e2e/live-companions.spec.ts`、`tests/e2e/apply-service-form.spec.ts`（申请四步和服务表单，英语 + 阿语 RTL）
 - 算法金标：`tests/golden/m5`、`tests/golden/m6`
 
 ## 相关 PR 与设计文档
