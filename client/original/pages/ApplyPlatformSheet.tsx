@@ -56,7 +56,7 @@ export function ApplyPlatformSheet({ title, options, value, cancelLabel, confirm
               if (event.key === 'ArrowUp') { event.preventDefault(); select(index - 1); }
               if (event.key === 'Enter') { event.preventDefault(); onConfirm(options[index].value); }
             }}
-            className="relative h-full snap-y snap-mandatory overflow-y-auto py-[88px] text-center outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="relative h-full snap-y snap-mandatory overflow-y-auto overscroll-contain py-[88px] text-center outline-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {options.map((option, position) => (
               <div
