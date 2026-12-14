@@ -104,10 +104,10 @@ export function MePage() {
                 </div>
 
                 {isAuthenticated && <div className="flex flex-wrap gap-x-5 text-sm text-gray-300">
-                  <button type="button" className="min-h-11" onClick={() => { setContactsTab('FOLLOWERS'); navigateTo('CONTACTS'); }}>
+                  <button type="button" className="min-h-11 min-w-11" onClick={() => { setContactsTab('FOLLOWERS'); navigateTo('CONTACTS'); }}>
                     <strong><LocalizedNumber value={followersOfMe.size} /></strong> <CountLabel noun="Followers" arabic="متابعون" />
                   </button>
-                  <button type="button" className="min-h-11" onClick={() => { setContactsTab('FOLLOWING'); navigateTo('CONTACTS'); }}>
+                  <button type="button" className="min-h-11 min-w-11" onClick={() => { setContactsTab('FOLLOWING'); navigateTo('CONTACTS'); }}>
                     <strong><LocalizedNumber value={followedEPals.size} /></strong> <CountLabel noun="Following" arabic="يتابع" />
                   </button>
                 </div>}

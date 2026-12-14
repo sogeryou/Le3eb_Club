@@ -16,3 +16,5 @@ pnpm exec playwright test -c scripts/frontend-v4-b5/playwright.config.ts
 | `04-my-reports-*.png` | 点 My reports 弹出的举报记录 |
 | `05-account-deletion-*.png` | 注销页：金币一个总数 + Diamond balance |
 | `06-order-confirm-*.png` | 确认下单：价格摘要没有 Discount 行 |
+| `07-wallet-recharge-closed-*.png` | 充值关闭（线上状态）的钱包：金币包置灰、点不动，下面一行「真实充值暂不可用」 |
+| `08-my-reports-long-*.png` | 举报记录很多时：列表在弹层里滚动，关闭按钮一直看得见 |

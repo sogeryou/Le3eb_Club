@@ -85,8 +85,8 @@ export function AccountDeletion({ onBack, token, restrictedStatus }: {
         const result = await businessApi.requestDeletion(activeToken, code, diamonds, preview.diamonds, preview.revision);
         setRequested(result.executeAfter);
       }); }}>
-        <label className="flex gap-3 items-start"><input type="checkbox" className="mt-1 size-5 shrink-0" checked={coins} onChange={e => setCoins(e.target.checked)} />{copy.confirmCoins}</label>
-        {Boolean(preview?.diamonds) && <label className="flex gap-3 items-start"><input type="checkbox" className="mt-1 size-5 shrink-0" checked={diamonds} onChange={e => setDiamonds(e.target.checked)} />{copy.confirmDiamonds}</label>}
+        <label className="flex min-h-11 items-center gap-3"><input type="checkbox" className="size-5 shrink-0" checked={coins} onChange={e => setCoins(e.target.checked)} />{copy.confirmCoins}</label>
+        {Boolean(preview?.diamonds) && <label className="flex min-h-11 items-center gap-3"><input type="checkbox" className="size-5 shrink-0" checked={diamonds} onChange={e => setDiamonds(e.target.checked)} />{copy.confirmDiamonds}</label>}
         <div>
           <label htmlFor="deletion-code" className="block">{copy.code}</label>
           <div className="mt-2 flex items-center gap-2 rounded-xl bg-white/10 pe-1">

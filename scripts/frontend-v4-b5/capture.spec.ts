@@ -1,6 +1,6 @@
 /**
  * Screenshot evidence for redesign v4, batch 5 (docs/testing/frontend-v4-b5):
- * Me, wallet, settings, My reports, account deletion and order confirmation,
+ * Me, wallet (open and with recharge closed), settings, My reports, account deletion and order confirmation,
  * at a 390px phone width in English, Arabic (RTL) and Turkish.
  *
  *   pnpm exec playwright test -c scripts/frontend-v4-b5/playwright.config.ts
@@ -132,6 +132,15 @@ test('capture batch 5 screenshots', async ({ browser }) => {
         await button(page, myReports[locale]).click();
         await expect(page.getByRole('dialog', { name: myReports[locale] }).getByRole('listitem').first()).toBeVisible();
         await shot(page, '04-my-reports', locale);
+        await page.getByRole('dialog').getByRole('button', { name: s('Close', 'إغلاق'), exact: true }).click();
+        // A long list: it scrolls inside the dialog and Close stays on screen.
+        await page.route('**/api/community/reports', route => route.fulfill({ json: Array.from({ length: 30 }, (_, i) => ({
+          id: 'report-' + i, targetType: (['COMMUNITY_POST', 'COMMUNITY_COMMENT', 'USER'] as const)[i % 3], targetId: 'target-' + i,
+          reason: 'SPAM', status: (['PENDING', 'RESOLVED', 'DISMISSED'] as const)[i % 3], createdAt: Date.now() - (i + 1) * 3_600_000,
+        })) }));
+        await button(page, myReports[locale]).click();
+        await expect(page.getByRole('dialog', { name: myReports[locale] }).getByRole('listitem')).toHaveCount(30);
+        await shot(page, '08-my-reports-long', locale);
         await context.close();
       }
 
@@ -155,6 +164,18 @@ test('capture batch 5 screenshots', async ({ browser }) => {
         await shot(page, '06-order-confirm', locale, true);
         await context.close();
       }
+    }
+
+    // Recharge closed, which is what production answers: the coin packs are greyed out.
+    await app.restart({ PAYMENT_PROVIDER: 'appstore' });
+    layla = await login('buyer1@local.le3eb.invalid');
+    for (const locale of LOCALES) {
+      const { context, page } = await open(browser, layla, locale);
+      await button(page, meTab[locale]).click();
+      await button(page, sourceCopy(locale, 'Wallet')).click();
+      await expect(page.locator('[data-recharge-package]').first()).toHaveCSS('opacity', '0.4');
+      await shot(page, '07-wallet-recharge-closed', locale, true);
+      await context.close();
     }
   } finally {
     await app.stop();

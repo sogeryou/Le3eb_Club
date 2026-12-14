@@ -30,11 +30,13 @@ flowchart LR
 | 文件 | 作用 |
 | --- | --- |
 | `client/original/pages/WalletPage.tsx` | 视图 `WALLET` 入口，组装 `WalletView` |
-| `client/original/WalletView.tsx` | 金币/钻石标签、余额区（可用金币；欠款时一行 `role="alert"` 的 `debtLine`）、套餐（充值直接在这里选，`RECHARGE` 视图、`RechargeView`、`RechargePage`、`MoneyPolicyNotice` 已删除；非沙盒时套餐下一行「真实充值暂不可用」）、历史流水与筛选；第 66 行按 `currency`/`type` 猜币种 |
+| `client/original/WalletView.tsx` | 金币/钻石标签、余额区（可用金币；欠款时一行 `role="alert"` 的 `debtLine`）、套餐（充值直接在这里选，`RECHARGE` 视图、`RechargeView`、`RechargePage`、`MoneyPolicyNotice` 已删除；非沙盒时套餐置灰禁用，下面一行「真实充值暂不可用」；充值进行中套餐也禁用）、历史流水与筛选；第 66 行按 `currency`/`type` 猜币种 |
 | `client/hooks/useMoneyPolicy.ts` | 拉 `/api/money/policy` |
 | `client/components/RegionChangePanel.tsx` | `walletDisplayState()`、`formatDebtNotice()`、三语钱包文案 |
 | `client/original/SupportingPages.tsx` | `OriginalWithdraw` / `OriginalExchange`：空功能页 |
 | `client/app/state/useWalletAndApplication.ts` | 钱包相关前端状态 |
+| `client/components/rechargeCopy.ts` | 充值提示的三语文案；`rechargeFailureText` 把接口错误码和浏览器网络错误换成用户能看懂的话，原始文本不上屏 |
+| `client/app/useAppState.ts` 的 `handleRecharge` | 充值流程；用 `rechargeInFlight` 这个 ref 防重入（同一帧里点两下只发一次 `/api/recharge/create`）。后端的 `/api/recharge/create` 没有幂等键，防重只在前端 |
 | `client/services/businessApi.ts` | 钱包/充值 API 封装 |
 | `admin/services/adminApi.ts` | 后台调账、商店退款登记、对账 |
 

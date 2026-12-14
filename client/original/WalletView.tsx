@@ -1,4 +1,5 @@
 import { giftCopy, giftText } from '../components/giftCopy';
+import { rechargeCopy } from '../components/rechargeCopy';
 import { useRegionCopy, walletDisplayState } from '../components/RegionChangePanel';
 import { intlLocale } from '../i18n/format';
 import { useSourceCopy } from '../i18n/sourceCopy';
@@ -45,8 +46,10 @@ export const WalletView = ({
   const displayWallet = walletDisplayState(wallet);
   const localizeStatic = useSourceCopy();
   const [showHistory, setShowHistory] = useState(false);
-  const { locale, fetchTransactions } = useApp();
+  const { locale, fetchTransactions, isRecharging } = useApp();
   const policy = useMoneyPolicy();
+  // Production always answers 'unavailable'; the packs stay on the page, greyed out.
+  const rechargeClosed = Boolean(policy && policy.rechargeMode !== 'sandbox');
   const label = localizeStatic;
   const historyLabels = locale === 'ar'
     ? { refund: 'استرداد قيمة الشحن', repay: 'سداد تلقائي', left: 'المبلغ المتبقي', recharge: 'شحن', reward: 'مكافأة', notice: 'استرداد من المتجر دون تغيير الرصيد', income: 'أرباح' }
@@ -229,13 +232,13 @@ export const WalletView = ({
               <div className="flex bg-white/5 p-1 rounded-2xl border border-white/10 w-full">
                 <button
                   onClick={() => setWalletTab('COINS')}
-                  className={`flex-1 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${walletTab === 'COINS' ? 'bg-purple-600 text-white shadow-lg shadow-purple-500/20' : 'text-gray-500 hover:text-gray-300'}`}
+                  className={`min-h-11 flex-1 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${walletTab === 'COINS' ? 'bg-purple-600 text-white shadow-lg shadow-purple-500/20' : 'text-gray-500 hover:text-gray-300'}`}
                 >
                   {label('Coins')}
                 </button>
                 <button
                   onClick={() => setWalletTab('DIAMONDS')}
-                  className={`flex-1 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${walletTab === 'DIAMONDS' ? 'bg-purple-600 text-white shadow-lg shadow-purple-500/20' : 'text-gray-500 hover:text-gray-300'}`}
+                  className={`min-h-11 flex-1 py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all ${walletTab === 'DIAMONDS' ? 'bg-purple-600 text-white shadow-lg shadow-purple-500/20' : 'text-gray-500 hover:text-gray-300'}`}
                 >
                   {label('Diamonds')}
                 </button>
@@ -262,9 +265,9 @@ export const WalletView = ({
                       <button
                         key={`wallet-recharge-package-${pkg.id}`}
                         data-recharge-package={pkg.id}
-                        disabled={policy?.rechargeMode !== 'sandbox'}
+                        disabled={policy?.rechargeMode !== 'sandbox' || isRecharging}
                         onClick={() => onSelectPackage(pkg, detectPaymentMethod())}
-                        className="relative p-6 rounded-3xl border-2 bg-white/5 border-white/10 hover:bg-white/10 hover:border-purple-500/50 transition-all flex flex-col items-center gap-3 active:scale-95 group"
+                        className={`relative p-6 rounded-3xl border-2 bg-white/5 border-white/10 transition-all flex flex-col items-center gap-3 ${rechargeClosed ? 'cursor-not-allowed opacity-40 grayscale' : 'hover:bg-white/10 hover:border-purple-500/50 active:scale-95 group'}`}
                       >
                         {Number(pkg.bonus) > 0 && (
                           <div className="absolute -top-2 -right-2 bg-yellow-500 text-yellow-950 text-[10px] font-black px-2 py-1 rounded-full shadow-lg z-10">
@@ -280,7 +283,7 @@ export const WalletView = ({
                     ))}
                   </div>
                   {policy && policy.rechargeMode !== 'sandbox' && (
-                    <p role="status" className="px-2 text-sm text-gray-400">{localizeStatic("Real recharge is not available.", "الشحن الحقيقي غير متاح حالياً.")}</p>
+                    <p role="status" className="px-2 text-sm text-gray-400">{rechargeCopy[locale].closed}</p>
                   )}
                 </div>
               </>
@@ -351,13 +354,13 @@ export const WalletView = ({
               <div className="flex bg-white/5 p-1 rounded-2xl border border-white/10 w-full">
                 <button
                   onClick={() => setWalletTab('COINS')}
-                  className={`flex-1 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${walletTab === 'COINS' ? 'bg-purple-600 text-white shadow-lg' : 'text-gray-500'}`}
+                  className={`min-h-11 flex-1 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${walletTab === 'COINS' ? 'bg-purple-600 text-white shadow-lg' : 'text-gray-500'}`}
                 >
                   {label('Coins')}
                 </button>
                 <button
                   onClick={() => setWalletTab('DIAMONDS')}
-                  className={`flex-1 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${walletTab === 'DIAMONDS' ? 'bg-purple-600 text-white shadow-lg' : 'text-gray-500'}`}
+                  className={`min-h-11 flex-1 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${walletTab === 'DIAMONDS' ? 'bg-purple-600 text-white shadow-lg' : 'text-gray-500'}`}
                 >
                   {label('Diamonds')}
                 </button>

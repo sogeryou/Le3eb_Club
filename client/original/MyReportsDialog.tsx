@@ -26,11 +26,13 @@ export function MyReportsDialog({ onClose }: { onClose: () => void }) {
     return () => { active = false; };
   }, [authToken]);
 
+  // The list scrolls inside the dialog, so Close below it stays on screen however long the list is.
+  // 9.5rem in its max height = dialog padding + title + Close.
   return <CommunityDialog title={localizeStatic("My reports", "بلاغاتي")} onClose={onClose}>
     {failed ? <p role="alert" className="text-sm text-gray-300">{localizeStatic("Could not complete the action. Try again.", "تعذر إكمال الإجراء. حاول مجددًا.")}</p>
       : !reports ? <p role="status" className="text-sm text-gray-400">{localizeStatic("Loading…", "جارٍ التحميل…")}</p>
       : reports.length === 0 ? <p className="text-sm text-gray-400">{localizeStatic("No reports submitted yet.", "لا توجد بلاغات بعد.")}</p>
-      : <ul className="divide-y divide-white/10">{reports.map(report => <li key={report.id} className="flex justify-between gap-3 py-3 text-sm">
+      : <ul className="max-h-[calc(85dvh-9.5rem)] divide-y divide-white/10 overflow-y-auto overscroll-contain">{reports.map(report => <li key={report.id} className="flex justify-between gap-3 py-3 text-sm">
         <div>{report.targetType === 'COMMUNITY_POST' ? (localizeStatic("Post", "منشور")) : report.targetType === 'COMMUNITY_COMMENT' ? (localizeStatic("Comment", "تعليق")) : (localizeStatic("Account", "حساب"))}
           <RelativeEventTime timestamp={report.createdAt} className="block text-xs text-gray-400" /></div>
         <span className="text-purple-200">{reportStatus[report.status] ? localizeStatic(reportStatus[report.status][0], reportStatus[report.status][1]) : report.status}</span>
