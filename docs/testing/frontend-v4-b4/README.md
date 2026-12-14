@@ -18,4 +18,16 @@ pnpm exec playwright test -c scripts/frontend-v4-b4/playwright.config.ts
 | 删除服务二次确认 | [en](08-apply-delete-service-en.png) | [ar](08-apply-delete-service-ar.png) | [tr](08-apply-delete-service-tr.png) |
 | 申请审核中 | [en](09-apply-pending-en.png) | [ar](09-apply-pending-ar.png) | [tr](09-apply-pending-tr.png) |
 
+独立验收后修的几处（同一条命令生成）：
+
+| 页面 | English | العربية (RTL) | Türkçe |
+|---|---|---|---|
+| 第 1 步：搜索无结果时有提示，不再是空白 | [en](10-apply-step1-no-results-en.png) | [ar](10-apply-step1-no-results-ar.png) | [tr](10-apply-step1-no-results-tr.png) |
+| Play style：输入 3 个家庭组合表情（21 个码点），保留完整的 2 个，不切坏 | [en](11-apply-play-style-emoji-en.png) | [ar](11-apply-play-style-emoji-ar.png) | [tr](11-apply-play-style-emoji-tr.png) |
+| 必填提示：在上一条提示快到时出现，2 秒后仍在显示 | [en](12-service-form-required-toast-en.png) | [ar](12-service-form-required-toast-ar.png) | [tr](12-service-form-required-toast-tr.png) |
+| Player Center：返回按钮 44×44 | [en](13-player-center-en.png) | [ar](13-player-center-ar.png) | [tr](13-player-center-tr.png) |
+| Game Services：排序、试听、开关、设置、删除都不小于 44×44 | [en](14-game-services-en.png) | [ar](14-game-services-ar.png) | [tr](14-game-services-tr.png) |
+
+服务表单的单位下拉见上表「服务表单（空）」「服务表单（已填）」，现在是 76×44 左右的整块可点区域。
+
 没有做、需要后端的两项：价格单位 `/ match`（申请接口只存一个每小时价格）和 Playlink 详情里的 Play style 自行输入（保存接口只接受游戏预设选项）。
