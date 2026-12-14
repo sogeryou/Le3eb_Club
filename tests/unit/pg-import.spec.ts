@@ -1,4 +1,4 @@
-import { migrateStateToV15 } from '../../backend/domain/assetLedger.js';
+import { migrateStateToV16 } from '../../backend/domain/assetLedger.js';
 import { describe, expect, it } from 'vitest';
 import { defaultState } from '../../backend/state/jsonState.js';
 import { validateSnapshot } from '../../scripts/pg-import.js';
@@ -137,14 +137,14 @@ describe('v11-v14 strict PG import boundary', () => {
       },
     );
     expect(validateSnapshot(state).schemaVersion).toBe(14);
-    migrateStateToV15(state);
-    state.schemaVersion = 15;
+    migrateStateToV16(state);
+    state.schemaVersion = 16;
     const service = createAccountDeletion(state, () => {});
     service.request('u', true, 1);
     const pending = validateSnapshot(state);
-    expect(pending.schemaVersion).toBe(15);
+    expect(pending.schemaVersion).toBe(16);
     expect(pending.users[0]?.deletion?.assetSnapshot).toEqual({
-      purchasedCoins: 3, giftedCoins: 2, diamonds: 0, revision: state.users[0].deletion!.assetSnapshot.revision,
+      coins: 5, diamonds: 0, revision: state.users[0].deletion!.assetSnapshot.revision,
     });
     expect(pending.tickets[0]?.attachments).toHaveLength(1);
     expect(pending.systemNotifications).toHaveLength(1);
@@ -157,7 +157,7 @@ describe('v11-v14 strict PG import boundary', () => {
 
     service.executeDue(1 + COOLING_MS);
     const finalized = validateSnapshot(state);
-    expect(finalized.schemaVersion).toBe(15);
+    expect(finalized.schemaVersion).toBe(16);
     expect(finalized.users[0]?.deletion?.anonymizedAt).toBe(1 + COOLING_MS);
     expect(finalized.users[0]?.region).toBe('tr');
 
@@ -202,7 +202,7 @@ describe('v11-v14 strict PG import boundary', () => {
     const state = defaultState();
     for (const value of [
       { ...state, schemaVersion: 10 },
-      { ...state, schemaVersion: 16 },
+      { ...state, schemaVersion: 17 },
       { ...state, reviews: undefined },
       { ...state, unknownCollection: [] },
       // Unknown field on a user or wallet must be rejected rather than silently stripped.

@@ -1,14 +1,14 @@
 # 数据存储 · 技术文档
 
-> 状态：已上线代码（JSON v15 单写者、每日快照、S3/R2 上传）/ 开发中（快照卷外备份默认关闭；Postgres 仅离线镜像 + 就绪探针）· 最后核对：PR #54（基于 main 724f773，2026-12-13）
+> 最后核对：单余额与运营转区分支（2026-12-14，待审核）
 
 ## 概览
 
-业务真相源是单个 JSON 文件 `storage.json`，由唯一 Express 进程在启动时 `loadState()` 读入内存、逐级 `migrateState()` 升级到 `STORAGE_SCHEMA_VERSION = 15`，之后每次变更调用 `saveState()` 原子整写（临时文件 + `rename`）。每小时检查一次，按 UTC 日写卷内快照；可选把完成快照以内容摘要为键上传到私有 R2/S3。Prisma/Postgres 是 v11→v14 的**关系型镜像**：有完整 schema 与迁移，可用 `pnpm db:import-json` 离线导入核对，运行时只做 `/ready` 的 `SELECT 1` 探针，**不承担业务读写**（`backend/repos/README.md`）。图片走 S3 兼容对象存储（预签名 PUT），未配置时开发环境落本地卷。
+业务真相源是单个 JSON 文件 `storage.json`，由唯一 Express 进程在启动时 `loadState()` 读入内存、逐级 `migrateState()` 升级到 `STORAGE_SCHEMA_VERSION = 16`，之后每次变更调用 `saveState()` 原子整写（临时文件 + `rename`）。每小时检查一次，按 UTC 日写卷内快照；可选把完成快照以内容摘要为键上传到私有 R2/S3。Prisma/Postgres 是 v11→v16 的**关系型镜像**：有完整 schema 与迁移，可用 `pnpm db:import-json` 离线导入核对，运行时只做 `/ready` 的 `SELECT 1` 探针，**不承担业务读写**（`backend/repos/README.md`）。图片走 S3 兼容对象存储（预签名 PUT），未配置时开发环境落本地卷。
 
 ```mermaid
 flowchart LR
-  API[Express 单进程] -- loadState/migrateState --> J[(storage.json v15)]
+  API[Express 单进程] -- loadState/migrateState --> J[(storage.json v16)]
   API -- saveState 原子写 --> J
   J -- 每小时/UTC 日 --> S[snapshots/storage-YYYY-MM-DD.json ×14]
   S -- STORAGE_BACKUP_ENABLED --> R2[(私有桶 backups/...)]
@@ -103,7 +103,22 @@ flowchart LR
 
 - 单写者：多实例会数据分叉；`numReplicas = 1` 必须保持，直到事务型数据库运行时经审核替换。
 - `STORAGE_BACKEND=postgres/auto` 在代码中未接任何分支（仅 staging 校验要求 `json`），实际含义待确认。
-- `backend/repos/README.md` 仍写「schema v12」，已过时（实际 v15）。
+- `backend/repos/README.md` 仍写「schema v12」，已过时（实际 v16）。
 - 嵌套/多态引用未全部建外键；PG 导入未做压力/并发验证。
 - 备份不含图片与 Redis；远端保留/删除策略待主人定；正式环境卷挂载与恢复时效未验证。
 - 非注销流程写盘失败时内存是否全部回滚，待确认。
+
+## v16 单余额迁移和回滚
+
+JSON 是单写者的业务源。停写后对独立副本预演，核对版本、源和目标 SHA-256、钱包数及新增分录、批次、边和欠款单数量。只接受 v14、v15、v16。每个钱包逐一验证净额和冻结额，账本再验证订单占款、批次流向、对应欠款和余额。旧分录不改，欠款抵扣追加 DEBT_REPAY 分录和边。旧 balance 已含欠款，不能再减一次。60 奖励和 40 欠款原净额为 20，升级后可用 20，欠款 0。在途充值和原订单状态不变。
+
+以下命令仅面向离线副本。manifest 含完整原始快照，权限 0600，须私密保管，禁止提交。省略 --apply 仅预演。已升级快照重复执行不会再入账。回滚检查前后哈希，若已有新交易则拒绝覆盖，须先独立对账。旧应用恢复前需先恢复原快照。
+
+```sh
+pnpm exec tsx scripts/ledger-migration.ts --file ./copy.json
+pnpm exec tsx scripts/ledger-migration.ts --file ./copy.json --manifest ./v16.backup.json --apply
+pnpm exec tsx scripts/ledger-migration.ts --file ./copy.json --manifest ./v16.backup.json --rollback
+pnpm exec tsx scripts/ledger-migration.ts --file ./copy.json --manifest ./v16.backup.json --rollback --apply
+```
+
+PG 仅供离线镜像。20261214150000_unified_coins 追加可空 Wallet.availableCoins、COIN 批次和 ADMIN_COIN / REGION_TRANSFER 来源，保留原枚举和列。在空白隔离镜像应用 Prisma 迁移后导入同一 v16 副本，严格核对并重复导入验证。不要覆盖有冲突的行。回滚使用原镜像或从原始 JSON 重建空白镜像，新增结构可以保留。服务启动也会在内存升级旧状态，下次持久化即写 v16，因此升级前必须保留原始副本。

@@ -1,5 +1,6 @@
+import { coinSplit, purchasedDebt } from './coinBuckets.js';
 import { appendLifecycleAudit } from './lifecycleAudit.js';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import type {
   AssetAllocationEdge,
   AssetAllocationEdgeType,
@@ -18,7 +19,6 @@ import type {
 } from '../../shared/assetLedger.js';
 import type { RechargeOrder, Wallet, WalletTransaction } from '../../shared/types.js';
 import type { PersistedState } from './types.js';
-import { coinSplit, purchasedDebt, type CoinBucket, type CoinSplit } from './coinBuckets.js';
 
 export type LedgerStateSlice = Pick<
   PersistedState,
@@ -38,11 +38,11 @@ export type LedgerStateSlice = Pick<
   | 'debtObligations'
 >;
 
-type SevenAccounts = {
-  purchasedAvailable: number;
-  giftedAvailable: number;
-  frozenPurchased: number;
-  frozenGifted: number;
+type Accounts = {
+  availableCoins: number;
+
+  frozenCoins: number;
+
   recoverableDebt: number;
   diamondAvailable: number;
   diamondFrozen: number;
@@ -114,76 +114,50 @@ export function assertNonNegativeSafeInt(value: unknown, code = 'LEDGER_AMOUNT_I
   return value;
 }
 
-export function readUserAccounts(state: Pick<LedgerStateSlice, 'wallets' | 'diamondWallets' | 'orders'>, userId: string): SevenAccounts {
+export function readUserAccounts(state: Pick<LedgerStateSlice, 'wallets' | 'diamondWallets' | 'orders'>, userId: string): Accounts {
   const wallet = state.wallets[userId];
   const diamondWallet = state.diamondWallets[userId];
-  const split = coinSplit(wallet);
-  const purchasedAvailable =
-    typeof wallet?.purchasedAvailable === 'number' ? wallet.purchasedAvailable : Math.max(0, split.purchased);
-  const recoverableDebt =
-    typeof wallet?.recoverableDebt === 'number' ? wallet.recoverableDebt : purchasedDebt(split);
-  const giftedAvailable = split.gifted;
-  let frozenPurchased = wallet?.frozenPurchased;
-  let frozenGifted = wallet?.frozenGifted;
-  if (frozenPurchased === undefined || frozenGifted === undefined) {
-    let fp = 0;
-    let fg = 0;
-    for (const order of state.orders) {
-      if (order.userId === userId && order.fundingStatus === 'HELD') {
-        fp += order.coinSplit?.purchased ?? order.totalPrice;
-        fg += order.coinSplit?.gifted ?? 0;
-      }
-    }
-    if (frozenPurchased === undefined) frozenPurchased = fp;
-    if (frozenGifted === undefined) frozenGifted = fg;
-  }
+  const recoverableDebt = wallet?.recoverableDebt ?? Math.max(0, -(wallet?.balance ?? 0));
+  const availableCoins = wallet?.availableCoins ?? (wallet?.balance ?? 0) + recoverableDebt;
+  const frozenCoins = wallet?.frozenCoins ?? state.orders.reduce((sum, order) =>
+    order.userId === userId && order.fundingStatus === 'HELD' ? sum + order.totalPrice : sum, 0);
+
   const diamondAvailable = diamondWallet?.balance ?? 0;
   const diamondFrozen = diamondWallet?.frozenBalance ?? 0;
   return {
-    purchasedAvailable,
-    giftedAvailable,
-    frozenPurchased,
-    frozenGifted,
+    availableCoins,
+    frozenCoins,
     recoverableDebt,
     diamondAvailable,
     diamondFrozen,
   };
 }
 
-export function toBalanceSnapshot(accounts: SevenAccounts): LedgerBalanceSnapshot {
-  const purchasedCoins = accounts.purchasedAvailable - accounts.recoverableDebt;
-  const totalCoins = purchasedCoins + accounts.giftedAvailable;
-  return {
-    ...accounts,
-    purchasedCoins,
-    totalCoins,
-  };
+export function toBalanceSnapshot(accounts: Accounts): LedgerBalanceSnapshot {
+  return { ...accounts, totalCoins: accounts.availableCoins - accounts.recoverableDebt };
+
 }
 
 function applyAccountsToWallets(
   state: Pick<LedgerStateSlice, 'wallets' | 'diamondWallets'>,
   userId: string,
-  accounts: SevenAccounts,
+  accounts: Accounts,
   now: number,
   touchCoin: boolean,
   touchDiamond: boolean,
 ) {
   if (touchCoin || state.wallets[userId]) {
-    const purchasedCoins = accounts.purchasedAvailable - accounts.recoverableDebt;
-    const totalCoins = purchasedCoins + accounts.giftedAvailable;
-    const prev = state.wallets[userId];
+    const totalCoins = accounts.availableCoins - accounts.recoverableDebt;
+
     const next: Wallet = {
-      ...(prev ?? {}),
       userId,
       balance: totalCoins,
-      purchasedAvailable: accounts.purchasedAvailable,
+      availableCoins: accounts.availableCoins,
       recoverableDebt: accounts.recoverableDebt,
-      frozenPurchased: accounts.frozenPurchased,
-      frozenGifted: accounts.frozenGifted,
+      frozenCoins: accounts.frozenCoins,
       lastUpdated: now,
     };
-    if (accounts.giftedAvailable > 0 || prev?.giftedBalance !== undefined) next.giftedBalance = accounts.giftedAvailable;
-    else delete next.giftedBalance;
+
     state.wallets[userId] = next;
   }
   if (touchDiamond || state.diamondWallets[userId]) {
@@ -200,12 +174,10 @@ function applyAccountsToWallets(
   }
 }
 
-function applyDeltasToAccounts(base: SevenAccounts, deltas: LedgerDeltas): SevenAccounts {
-  const next: SevenAccounts = {
-    purchasedAvailable: base.purchasedAvailable + (deltas.PURCHASED_AVAILABLE ?? 0),
-    giftedAvailable: base.giftedAvailable + (deltas.GIFTED_AVAILABLE ?? 0),
-    frozenPurchased: base.frozenPurchased + (deltas.COIN_FROZEN_PURCHASED ?? 0),
-    frozenGifted: base.frozenGifted + (deltas.COIN_FROZEN_GIFTED ?? 0),
+function applyDeltasToAccounts(base: Accounts, deltas: LedgerDeltas): Accounts {
+  const next: Accounts = {
+    availableCoins: base.availableCoins + (deltas.COIN_AVAILABLE ?? 0),
+    frozenCoins: base.frozenCoins + (deltas.COIN_FROZEN ?? 0),
     recoverableDebt: base.recoverableDebt + (deltas.RECOVERABLE_DEBT ?? 0),
     diamondAvailable: base.diamondAvailable + (deltas.DIAMOND_AVAILABLE ?? 0),
     diamondFrozen: base.diamondFrozen + (deltas.DIAMOND_FROZEN ?? 0),
@@ -267,10 +239,8 @@ function compareDebtsFifo(a: DebtObligation, b: DebtObligation): number {
 
 function isCoinDelta(deltas: LedgerDeltas): boolean {
   return (
-    deltas.PURCHASED_AVAILABLE !== undefined ||
-    deltas.GIFTED_AVAILABLE !== undefined ||
-    deltas.COIN_FROZEN_PURCHASED !== undefined ||
-    deltas.COIN_FROZEN_GIFTED !== undefined ||
+    deltas.COIN_AVAILABLE !== undefined ||
+    deltas.COIN_FROZEN !== undefined ||
     deltas.RECOVERABLE_DEBT !== undefined
   );
 }
@@ -364,12 +334,10 @@ export function verifyLedgerInvariants(state: LedgerStateSlice, filterUserId?: s
   }
 
   // Aggregate POSTED deltas per user
-  const deltaSums = new Map<string, SevenAccounts>();
-  const zeroAccounts = (): SevenAccounts => ({
-    purchasedAvailable: 0,
-    giftedAvailable: 0,
-    frozenPurchased: 0,
-    frozenGifted: 0,
+  const deltaSums = new Map<string, Accounts>();
+  const zeroAccounts = (): Accounts => ({
+    availableCoins: 0,
+    frozenCoins: 0,
     recoverableDebt: 0,
     diamondAvailable: 0,
     diamondFrozen: 0,
@@ -388,16 +356,20 @@ export function verifyLedgerInvariants(state: LedgerStateSlice, filterUserId?: s
       sum = zeroAccounts();
       deltaSums.set(entry.userId, sum);
     }
-    sum.purchasedAvailable += entry.deltas.PURCHASED_AVAILABLE ?? 0;
-    sum.giftedAvailable += entry.deltas.GIFTED_AVAILABLE ?? 0;
-    sum.frozenPurchased += entry.deltas.COIN_FROZEN_PURCHASED ?? 0;
-    sum.frozenGifted += entry.deltas.COIN_FROZEN_GIFTED ?? 0;
+    const delta = unifiedDeltas(entry.deltas);
+    if (!entry.snapshotsAfter || Object.values(entry.deltas).some(v => !Number.isSafeInteger(v))) {
+      violations.push({ invariant: 'INV-1:INVALID_ENTRY', entityId: entry.id, expected: 'integer deltas and snapshot', actual: entry.deltas });
+      continue;
+    }
+    sum.availableCoins += delta.COIN_AVAILABLE ?? 0;
+    sum.frozenCoins += delta.COIN_FROZEN ?? 0;
+
     sum.recoverableDebt += entry.deltas.RECOVERABLE_DEBT ?? 0;
     sum.diamondAvailable += entry.deltas.DIAMOND_AVAILABLE ?? 0;
     sum.diamondFrozen += entry.deltas.DIAMOND_FROZEN ?? 0;
     const snapshot = toBalanceSnapshot(sum);
     if (Object.entries(snapshot).some(([k,v]) => !Number.isSafeInteger(v) ||
-        entry.snapshotsAfter?.[k as keyof LedgerBalanceSnapshot] !== v)) {
+        unifiedSnapshot(entry.snapshotsAfter)[k as keyof ReturnType<typeof unifiedSnapshot>] !== v)) {
       violations.push({ invariant: 'INV-1:SNAPSHOT_MISMATCH', entityId: entry.id, expected: snapshot, actual: entry.snapshotsAfter });
     }
   }
@@ -424,7 +396,7 @@ export function verifyLedgerInvariants(state: LedgerStateSlice, filterUserId?: s
   const scopedLots = filterUserId ? lots.filter(l => l.userId === filterUserId) : lots;
   const lotSumsByUser = new Map<
     string,
-    { purchasedRem: number; giftedRem: number; diamondRem: number; purchasedHeld: number; giftedHeld: number; diamondHeld: number }
+    { coinRem: number; diamondRem: number; coinHeld: number; diamondHeld: number }
   >();
   for (const lot of scopedLots) {
     const outflow = lotOutflow.get(lot.id) ?? 0;
@@ -448,15 +420,13 @@ export function verifyLedgerInvariants(state: LedgerStateSlice, filterUserId?: s
     }
     let agg = lotSumsByUser.get(lot.userId);
     if (!agg) {
-      agg = { purchasedRem: 0, giftedRem: 0, diamondRem: 0, purchasedHeld: 0, giftedHeld: 0, diamondHeld: 0 };
+      agg = { coinRem: 0, diamondRem: 0, coinHeld: 0, diamondHeld: 0 };
       lotSumsByUser.set(lot.userId, agg);
     }
-    if (lot.bucket === 'PURCHASED') {
-      agg.purchasedRem += lot.remainingAmount;
-      agg.purchasedHeld += lot.heldAmount;
-    } else if (lot.bucket === 'GIFTED') {
-      agg.giftedRem += lot.remainingAmount;
-      agg.giftedHeld += lot.heldAmount;
+    if (lot.assetType === 'COIN') {
+      agg.coinRem += lot.remainingAmount;
+      agg.coinHeld += lot.heldAmount;
+
     } else if (lot.bucket === 'DIAMOND') {
       agg.diamondRem += lot.remainingAmount;
       agg.diamondHeld += lot.heldAmount;
@@ -493,11 +463,9 @@ export function verifyLedgerInvariants(state: LedgerStateSlice, filterUserId?: s
     const summed = deltaSums.get(uid) ?? zeroAccounts();
 
     // INV-1: Balance === Sum(POSTED deltas)
-    const keys: Array<keyof SevenAccounts> = [
-      'purchasedAvailable',
-      'giftedAvailable',
-      'frozenPurchased',
-      'frozenGifted',
+    const keys: Array<keyof Accounts> = [
+      'availableCoins',
+      'frozenCoins',
       'recoverableDebt',
       'diamondAvailable',
       'diamondFrozen',
@@ -513,21 +481,21 @@ export function verifyLedgerInvariants(state: LedgerStateSlice, filterUserId?: s
       }
     }
 
-    // INV-2: Mutual exclusion between purchasedAvailable and recoverableDebt
-    if (stored.purchasedAvailable > 0 && stored.recoverableDebt > 0) {
+    // INV-2: Mutual exclusion between availableCoins and recoverableDebt
+    if (stored.availableCoins > 0 && stored.recoverableDebt > 0) {
       violations.push({
-        invariant: 'INV-2:PURCHASED_DEBT_MUTUAL_EXCLUSION',
+        invariant: 'INV-2:DEBT_MUTUAL_EXCLUSION',
         entityId: uid,
-        expected: 'purchasedAvailable === 0 || recoverableDebt === 0',
-        actual: { purchasedAvailable: stored.purchasedAvailable, recoverableDebt: stored.recoverableDebt },
+        expected: 'availableCoins === 0 || recoverableDebt === 0',
+        actual: { availableCoins: stored.availableCoins, recoverableDebt: stored.recoverableDebt },
       });
     }
 
     // INV-3: Legacy compatibility identities
     const wallet = state.wallets[uid];
     if (wallet) {
-      const expectedPurchasedCoins = stored.purchasedAvailable - stored.recoverableDebt;
-      const expectedTotal = expectedPurchasedCoins + stored.giftedAvailable;
+      const expectedTotal = stored.availableCoins - stored.recoverableDebt;
+
       if (!Number.isSafeInteger(expectedTotal) || wallet.balance !== expectedTotal) {
         violations.push({
           invariant: 'INV-3:WALLET_BALANCE_IDENTITY',
@@ -536,60 +504,46 @@ export function verifyLedgerInvariants(state: LedgerStateSlice, filterUserId?: s
           actual: wallet.balance,
         });
       }
-      if ((wallet.giftedBalance ?? 0) !== stored.giftedAvailable) {
-        violations.push({
-          invariant: 'INV-3:GIFTED_BALANCE_IDENTITY',
-          entityId: uid,
-          expected: stored.giftedAvailable,
-          actual: wallet.giftedBalance ?? 0,
-        });
-      }
+
     }
 
     // INV-4: Frozen accounts === HELD orders
-    let heldPurchased = 0;
-    let heldGifted = 0;
+    let heldCoins = 0;
+
     for (const order of state.orders) {
       if (order.userId === uid && order.fundingStatus === 'HELD') {
-        heldPurchased += order.coinSplit?.purchased ?? order.totalPrice;
-        heldGifted += order.coinSplit?.gifted ?? 0;
+        heldCoins += order.totalPrice;
+
       }
     }
-    if (stored.frozenPurchased !== heldPurchased || stored.frozenGifted !== heldGifted) {
+    if (stored.frozenCoins !== heldCoins) {
       violations.push({
         invariant: 'INV-4:HELD_ORDERS_MISMATCH',
         entityId: uid,
-        expected: { frozenPurchased: heldPurchased, frozenGifted: heldGifted },
-        actual: { frozenPurchased: stored.frozenPurchased, frozenGifted: stored.frozenGifted },
+        expected: heldCoins, actual: stored.frozenCoins,
       });
     }
 
     // INV-5: User lot totals === available/frozen accounts
     const lotAgg = lotSumsByUser.get(uid) ?? {
-      purchasedRem: 0,
-      giftedRem: 0,
+      coinRem: 0,
       diamondRem: 0,
-      purchasedHeld: 0,
-      giftedHeld: 0,
+      coinHeld: 0,
       diamondHeld: 0,
     };
     if (
-      lotAgg.purchasedRem !== stored.purchasedAvailable ||
-      lotAgg.giftedRem !== stored.giftedAvailable ||
+      lotAgg.coinRem !== stored.availableCoins ||
       lotAgg.diamondRem !== stored.diamondAvailable ||
-      lotAgg.purchasedHeld !== stored.frozenPurchased ||
-      lotAgg.giftedHeld !== stored.frozenGifted ||
+      lotAgg.coinHeld !== stored.frozenCoins ||
       lotAgg.diamondHeld !== stored.diamondFrozen
     ) {
       violations.push({
         invariant: 'INV-5:USER_LOT_SUM_MISMATCH',
         entityId: uid,
         expected: {
-          purchasedRem: stored.purchasedAvailable,
-          giftedRem: stored.giftedAvailable,
+          coinRem: stored.availableCoins,
           diamondRem: stored.diamondAvailable,
-          purchasedHeld: stored.frozenPurchased,
-          giftedHeld: stored.frozenGifted,
+          coinHeld: stored.frozenCoins,
           diamondHeld: stored.diamondFrozen,
         },
         actual: lotAgg,
@@ -666,7 +620,7 @@ export function migrateStateToV15(state: LedgerStateSlice, now = Date.now()): { 
       assertNonNegativeSafeInt(value);
     }
 
-    const accounts: SevenAccounts = {
+    const accounts = {
       purchasedAvailable,
       giftedAvailable,
       frozenPurchased,
@@ -678,7 +632,9 @@ export function migrateStateToV15(state: LedgerStateSlice, now = Date.now()): { 
 
     if (diamondFrozen) throw Error('LEDGER_UNKNOWN_LEGACY_DIAMOND_HOLD');
     const ts = wallet?.lastUpdated ?? diamondWallet?.lastUpdated ?? heldOrders[0]?.createdAt ?? now;
-    applyAccountsToWallets(state, uid, accounts, ts, Boolean(wallet || frozenPurchased || frozenGifted), Boolean(diamondWallet));
+    if (wallet || frozenPurchased || frozenGifted) state.wallets[uid] = {
+      ...wallet, userId: uid, balance: purchasedAvailable + giftedAvailable - recoverableDebt, purchasedAvailable,
+      frozenPurchased, frozenGifted, recoverableDebt, lastUpdated: ts };
 
     const hasNonZero =
       purchasedAvailable > 0 ||
@@ -711,9 +667,9 @@ export function migrateStateToV15(state: LedgerStateSlice, now = Date.now()): { 
       userId: uid,
       category: 'OPENING_MIGRATION',
       balanceEffect: 'POSTED',
-      currency: isCoinDelta(deltas) ? 'COIN' : 'DIAMOND',
+      currency: isCoinDelta(unifiedDeltas(deltas)) ? 'COIN' : 'DIAMOND',
       deltas,
-      snapshotsAfter: toBalanceSnapshot(accounts),
+      snapshotsAfter: { ...accounts, purchasedCoins: purchasedAvailable - recoverableDebt, totalCoins: purchasedAvailable + giftedAvailable - recoverableDebt },
       referenceType: 'MIGRATION',
       referenceId: 'v15_opening',
       description: 'Opening balance migration from schema v14 to v15',
@@ -863,13 +819,65 @@ export function migrateStateToV15(state: LedgerStateSlice, now = Date.now()): { 
   return { migratedUsers };
 }
 
+/** Fold legacy entries on read. Never rewrite their deltas, snapshots or lot provenance. */
+export function unifiedDeltas(d: LedgerDeltas): LedgerDeltas {
+  const { PURCHASED_AVAILABLE, GIFTED_AVAILABLE, COIN_FROZEN_PURCHASED, COIN_FROZEN_GIFTED, ...rest } = d;
+  if ((rest.COIN_AVAILABLE !== undefined && (PURCHASED_AVAILABLE !== undefined || GIFTED_AVAILABLE !== undefined)) ||
+      (rest.COIN_FROZEN !== undefined && (COIN_FROZEN_PURCHASED !== undefined || COIN_FROZEN_GIFTED !== undefined)))
+    throw Error('LEDGER_MIXED_ACCOUNT_FORMAT');
+  if (PURCHASED_AVAILABLE !== undefined || GIFTED_AVAILABLE !== undefined)
+    rest.COIN_AVAILABLE = (PURCHASED_AVAILABLE ?? 0) + (GIFTED_AVAILABLE ?? 0);
+  if (COIN_FROZEN_PURCHASED !== undefined || COIN_FROZEN_GIFTED !== undefined)
+    rest.COIN_FROZEN = (COIN_FROZEN_PURCHASED ?? 0) + (COIN_FROZEN_GIFTED ?? 0);
+  return pruneZeroDeltas(rest);
+}
+export function unifiedSnapshot(s: LedgerBalanceSnapshot) {
+  return { availableCoins: s.availableCoins ?? (s.purchasedAvailable ?? 0) + (s.giftedAvailable ?? 0),
+    frozenCoins: s.frozenCoins ?? (s.frozenPurchased ?? 0) + (s.frozenGifted ?? 0),
+    recoverableDebt: s.recoverableDebt, totalCoins: s.totalCoins,
+    diamondAvailable: s.diamondAvailable, diamondFrozen: s.diamondFrozen };
+}
+
+export function migrateStateToV16(state: LedgerStateSlice, now = Date.now()) {
+  const result = migrateStateToV15(state, now);
+  unifyCoins(state);
+  return result;
+}
+
+export function unifyCoins(state: LedgerStateSlice) {
+  let sequence = 0;
+  // Deterministic IDs keep the dry-run and applied snapshot byte-identical.
+  const ledger = createAssetLedgerService(state, () => {}, () =>
+    createHash('sha256').update('v16:' + sequence++).digest('hex'));
+  for (const [id, wallet] of Object.entries(state.wallets)) {
+    if (wallet.availableCoins !== undefined) continue;
+    const gifted = assertNonNegativeSafeInt(wallet.giftedBalance ?? 0);
+    const debt = assertNonNegativeSafeInt(wallet.recoverableDebt ?? Math.max(0, gifted - wallet.balance));
+    const purchased = assertNonNegativeSafeInt(wallet.purchasedAvailable ?? Math.max(0, wallet.balance - gifted));
+    const availableCoins = assertNonNegativeSafeInt(purchased + gifted);
+    const frozenCoins = assertNonNegativeSafeInt(assertNonNegativeSafeInt(wallet.frozenPurchased ?? 0)
+      + assertNonNegativeSafeInt(wallet.frozenGifted ?? 0));
+    if (!Number.isSafeInteger(wallet.balance) || availableCoins - debt !== wallet.balance ||
+        (wallet.frozenCoins !== undefined && wallet.frozenCoins !== frozenCoins)) throw Error('COIN_MIGRATION_CONFLICT:' + id);
+    state.wallets[id] = { ...wallet, availableCoins, frozenCoins, recoverableDebt: debt };
+    if (debt && availableCoins) {
+      ledger.repayOpeningDebt(id, Math.max(wallet.lastUpdated, state.assetLedgerEntries?.at(-1)?.timestamp ?? 0));
+      // Preserve the pre-cutover fields for reconciliation. Only v16 projections drive spending.
+      state.wallets[id] = { ...wallet, ...state.wallets[id] };
+    }
+    const after = readUserAccounts(state, id);
+    if (after.availableCoins - after.recoverableDebt !== wallet.balance || after.frozenCoins !== frozenCoins ||
+        state.wallets[id].balance !== wallet.balance) throw Error('COIN_MIGRATION_IMBALANCE:' + id);
+  }
+}
+
 export type AtomicHooks = {
   persist?: boolean;
   beforePersist?: () => void;
   rollbackExternal?: () => void;
 };
 
-export function createAssetLedgerService(state: LedgerStateSlice, persistState: () => void) {
+export function createAssetLedgerService(state: LedgerStateSlice, persistState: () => void, nextId: () => string = randomUUID) {
   ensureLedgerCollections(state);
 
   const nextEntrySeq = () => {
@@ -908,7 +916,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
 
     const savedLots = lots.map(l => ({ ...l }));
     const savedDebts = debts.map(d => ({ ...d }));
-    const txGroupId = `txg_${randomUUID()}`;
+    const txGroupId = `txg_${nextId()}`;
 
     try {
       const result = fn(txGroupId);
@@ -957,12 +965,14 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
     const sameCat = existing.category === expected.category;
     const sameRef = existing.referenceId === expected.referenceId;
     const sameDeltas = expected.deltas
-      ? JSON.stringify(pruneZeroDeltas(existing.deltas)) === JSON.stringify(pruneZeroDeltas(expected.deltas))
+      ? JSON.stringify(unifiedDeltas(existing.deltas)) === JSON.stringify(pruneZeroDeltas(expected.deltas))
       : true;
     if (!sameUser || !sameCat || !sameRef || !sameDeltas) {
       throw new Error('LEDGER_IDEMPOTENCY_CONFLICT');
     }
-    return existing;
+    return existing.deltas.GIFTED_AVAILABLE !== undefined || existing.deltas.PURCHASED_AVAILABLE !== undefined ||
+      existing.deltas.COIN_FROZEN_GIFTED !== undefined || existing.deltas.COIN_FROZEN_PURCHASED !== undefined
+      ? { ...existing, deltas: unifiedDeltas(existing.deltas) } : existing;
   }
 
   function postEntry(params: {
@@ -979,7 +989,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
     description: string;
     actorId?: string;
     timestamp: number;
-  }): { entry: AssetLedgerEntry; accountsAfter: SevenAccounts } {
+  }): { entry: AssetLedgerEntry; accountsAfter: Accounts } {
     const { entries } = ensureLedgerCollections(state);
     if (entries.some(e => e.idempotencyKey === params.idempotencyKey)) {
       throw new Error('LEDGER_IDEMPOTENCY_CONFLICT');
@@ -998,7 +1008,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
       );
     }
     const entry: AssetLedgerEntry = deepFreeze({
-      id: `led_${randomUUID()}`,
+      id: `led_${nextId()}`,
       seq: nextEntrySeq(),
       txGroupId: params.txGroupId,
       idempotencyKey: params.idempotencyKey,
@@ -1022,7 +1032,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
   function createLot(params: {
     userId: string;
     assetType: 'COIN' | 'DIAMOND';
-    bucket: 'PURCHASED' | 'GIFTED' | 'DIAMOND';
+    bucket: 'COIN' | 'DIAMOND';
     sourceType: AssetLotSourceType;
     sourceRefId: string;
     originLedgerEntryId: string;
@@ -1061,7 +1071,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
     createdAt: number;
   }): AssetAllocationEdge {
     const edge: AssetAllocationEdge = deepFreeze({
-      id: `edge_${randomUUID()}`,
+      id: `edge_${nextId()}`,
       seq: nextEdgeSeq(),
       txGroupId: params.txGroupId,
       ledgerEntryId: params.ledgerEntryId,
@@ -1081,14 +1091,14 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
 
   function allocateFromBucketFifo(
     userId: string,
-    bucket: 'PURCHASED' | 'GIFTED' | 'DIAMOND',
+    bucket: 'COIN' | 'DIAMOND',
     amount: number,
     mode: 'CONSUME' | 'HOLD',
     preferLotId?: string,
   ): Array<{ lot: AssetLot; amount: number }> {
     if (amount === 0) return [];
     const candidates = state.assetLots!
-      .filter(l => l.userId === userId && l.bucket === bucket && l.remainingAmount > 0)
+      .filter(l => l.userId === userId && l.assetType === bucket && l.remainingAmount > 0)
       .sort((a, b) => {
         if (preferLotId) {
           if (a.id === preferLotId && b.id !== preferLotId) return -1;
@@ -1128,7 +1138,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
     repaymentDetails: Array<{ debtId: string; lotId: string; amount: number }>;
   } {
     const accounts = readUserAccounts(state, params.userId);
-    const repayTotal = Math.min(accounts.purchasedAvailable, accounts.recoverableDebt);
+    const repayTotal = Math.min(accounts.availableCoins, accounts.recoverableDebt);
     if (repayTotal <= 0) {
       return {
         repayEntry: null,
@@ -1144,7 +1154,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
 
     const lotAllocations = allocateFromBucketFifo(
       params.userId,
-      'PURCHASED',
+      'COIN',
       repayTotal,
       'CONSUME',
       params.preferLotId,
@@ -1159,7 +1169,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
       balanceEffect: 'POSTED',
       currency: 'COIN',
       deltas: {
-        PURCHASED_AVAILABLE: -repayTotal,
+        COIN_AVAILABLE: -repayTotal,
         RECOVERABLE_DEBT: -repayTotal,
       },
       referenceType: 'DEBT',
@@ -1207,13 +1217,12 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
 
     const snap = toBalanceSnapshot(accountsAfter);
     state.walletTransactions.unshift({
-      id: `tx_repay_${randomUUID().slice(0, 12)}`,
+      id: `tx_repay_${nextId().slice(0, 12)}`,
       userId: params.userId,
       type: 'DEBT_REPAY',
       currency: 'COIN',
       amount: -repayTotal,
       balanceAfter: snap.totalCoins,
-      giftedBalanceAfter: snap.giftedAvailable,
       repaidDebtAmount: repayTotal,
       remainingDebtAfter: snap.recoverableDebt,
       referenceId: params.sourceRefId,
@@ -1268,7 +1277,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
       userId: params.userId,
       category: 'RECHARGE',
       referenceId: params.rechargeOrderId,
-      deltas: { PURCHASED_AVAILABLE: amount },
+      deltas: { COIN_AVAILABLE: amount },
     });
     if (existing) {
       const lot = state.assetLots!.find(l => l.originLedgerEntryId === existing.id) ?? null;
@@ -1284,7 +1293,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
         category: 'RECHARGE',
         balanceEffect: 'POSTED',
         currency: 'COIN',
-        deltas: { PURCHASED_AVAILABLE: amount },
+        deltas: { COIN_AVAILABLE: amount },
         referenceType: 'RECHARGE',
         referenceId: params.rechargeOrderId,
         description: params.description,
@@ -1295,7 +1304,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
       const lot = createLot({
         userId: params.userId,
         assetType: 'COIN',
-        bucket: 'PURCHASED',
+        bucket: 'COIN',
         sourceType: 'RECHARGE',
         sourceRefId: params.rechargeOrderId,
         originLedgerEntryId: entry.id,
@@ -1311,7 +1320,6 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
         currency: 'COIN',
         amount,
         balanceAfter: snapBeforeRepay.totalCoins,
-        giftedBalanceAfter: snapBeforeRepay.giftedAvailable,
         referenceId: params.rechargeOrderId,
         timestamp: now,
         description: params.description,
@@ -1362,28 +1370,22 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
       referenceId: params.orderId,
     });
     if (existing) {
-      if ((existing.deltas.COIN_FROZEN_PURCHASED ?? 0) + (existing.deltas.COIN_FROZEN_GIFTED ?? 0) !== amount) {
+      if ((existing.deltas.COIN_FROZEN ?? 0) !== amount) {
         throw Error('LEDGER_IDEMPOTENCY_CONFLICT');
       }
       return {
         idempotentReplay: true,
         entry: existing,
-        coinSplit: {
-          purchased: existing.deltas.COIN_FROZEN_PURCHASED ?? 0,
-          gifted: existing.deltas.COIN_FROZEN_GIFTED ?? 0,
-        },
       };
     }
 
     return runAtomic([params.userId], txGroupId => {
       const before = readUserAccounts(state, params.userId);
-      if (before.recoverableDebt > 0) throw new Error('WALLET_PURCHASED_DEBT_BLOCKED');
-      if (before.purchasedAvailable + before.giftedAvailable < amount) throw new Error('WALLET_INSUFFICIENT_BALANCE');
+      if (before.recoverableDebt > 0) throw new Error('WALLET_DEBT_BLOCKED');
+      if (before.availableCoins < amount) throw new Error('WALLET_INSUFFICIENT_BALANCE');
 
-      const fromGifted = Math.min(before.giftedAvailable, amount);
-      const fromPurchased = amount - fromGifted;
-      const giftedAllocs = allocateFromBucketFifo(params.userId, 'GIFTED', fromGifted, 'HOLD');
-      const purchasedAllocs = allocateFromBucketFifo(params.userId, 'PURCHASED', fromPurchased, 'HOLD');
+      const fromCoins = amount;
+      const coinAllocs = allocateFromBucketFifo(params.userId, 'COIN', fromCoins, 'HOLD');
 
       const { entry, accountsAfter } = postEntry({
         txGroupId,
@@ -1393,10 +1395,8 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
         balanceEffect: 'POSTED',
         currency: 'COIN',
         deltas: {
-          GIFTED_AVAILABLE: -fromGifted,
-          COIN_FROZEN_GIFTED: fromGifted,
-          PURCHASED_AVAILABLE: -fromPurchased,
-          COIN_FROZEN_PURCHASED: fromPurchased,
+          COIN_AVAILABLE: -fromCoins,
+          COIN_FROZEN: fromCoins,
         },
         referenceType: 'ORDER',
         referenceId: params.orderId,
@@ -1404,7 +1404,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
         timestamp: now,
       });
 
-      for (const alloc of [...giftedAllocs, ...purchasedAllocs]) {
+      for (const alloc of coinAllocs) {
         appendEdge({
           txGroupId,
           ledgerEntryId: entry.id,
@@ -1425,8 +1425,6 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
         currency: 'COIN',
         amount: -amount,
         balanceAfter: snap.totalCoins,
-        ...(fromGifted > 0 ? { giftedAmount: -fromGifted } : {}),
-        giftedBalanceAfter: snap.giftedAvailable,
         referenceId: params.orderId,
         timestamp: now,
         description: 'Order funds held',
@@ -1435,7 +1433,6 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
       return {
         idempotentReplay: false,
         entry,
-        coinSplit: { purchased: fromPurchased, gifted: fromGifted } as CoinSplit,
       };
     }, hooks);
   }
@@ -1460,13 +1457,13 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
 
     return runAtomic([params.userId], txGroupId => {
       const heldAllocs = activeHoldAllocationsForOrder(params.orderId);
-      let releasePurchased = 0;
-      let releaseGifted = 0;
+      let releasedCoins = 0;
+
       for (const item of heldAllocs) {
-        if (item.lot.bucket === 'PURCHASED') releasePurchased += item.amount;
-        else if (item.lot.bucket === 'GIFTED') releaseGifted += item.amount;
+        if (item.lot.assetType === 'COIN') releasedCoins += item.amount;
+
       }
-      const totalRelease = releasePurchased + releaseGifted;
+      const totalRelease = releasedCoins;
       if (totalRelease <= 0) {
         throw new Error('LEDGER_NO_HELD_FUNDS');
       }
@@ -1484,10 +1481,8 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
         balanceEffect: 'POSTED',
         currency: 'COIN',
         deltas: {
-          COIN_FROZEN_GIFTED: -releaseGifted,
-          GIFTED_AVAILABLE: releaseGifted,
-          COIN_FROZEN_PURCHASED: -releasePurchased,
-          PURCHASED_AVAILABLE: releasePurchased,
+          COIN_FROZEN: -releasedCoins,
+          COIN_AVAILABLE: releasedCoins,
         },
         referenceType: 'ORDER',
         referenceId: params.orderId,
@@ -1517,14 +1512,12 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
         currency: 'COIN',
         amount: totalRelease,
         balanceAfter: snap.totalCoins,
-        ...(releaseGifted > 0 ? { giftedAmount: releaseGifted } : {}),
-        giftedBalanceAfter: snap.giftedAvailable,
         referenceId: params.orderId,
         timestamp: now,
         description: 'Order funds released',
       });
 
-      // INV-2: Released purchased coins immediately auto-repay any open recoverable debt
+      // INV-2: Released coins immediately auto-repay any open recoverable debt
       const repay = autoRepayDebtInternal({
         txGroupId,
         userId: params.userId,
@@ -1568,44 +1561,43 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
     });
     if (existing) {
       const incomeEntry = state.assetLedgerEntries!.find(e => e.txGroupId === existing.txGroupId && e.category === 'ORDER_INCOME') ?? null;
-      const purchased = -(existing.deltas[params.held ? 'COIN_FROZEN_PURCHASED' : 'PURCHASED_AVAILABLE'] ?? 0);
-      const gifted = -(existing.deltas[params.held ? 'COIN_FROZEN_GIFTED' : 'GIFTED_AVAILABLE'] ?? 0);
-      if (purchased + gifted !== totalPrice || (incomeEntry?.deltas.DIAMOND_AVAILABLE ?? 0) !== settlementDiamonds ||
+      const spent = -(existing.deltas[params.held ? 'COIN_FROZEN' : 'COIN_AVAILABLE'] ?? 0);
+
+      if (spent !== totalPrice || (incomeEntry?.deltas.DIAMOND_AVAILABLE ?? 0) !== settlementDiamonds ||
           (incomeEntry && incomeEntry.userId !== params.companionUserId)) throw Error('LEDGER_IDEMPOTENCY_CONFLICT');
       const diamondLot = state.assetLots!.find(l => l.originLedgerEntryId === incomeEntry?.id) ?? null;
-      return { idempotentReplay: true, payEntry: existing, incomeEntry, diamondLot, coinSplit: { purchased, gifted } };
+      return { idempotentReplay: true, payEntry: existing, incomeEntry, diamondLot };
     }
 
     return runAtomic([params.buyerUserId, params.companionUserId], txGroupId => {
-      let spentPurchased = 0;
-      let spentGifted = 0;
+      let spentCoins = 0;
+
       let spendAllocations: Array<{ lot: AssetLot; amount: number; seq: number }>;
 
       if (params.held) {
         const heldAllocs = activeHoldAllocationsForOrder(params.orderId);
         for (const item of heldAllocs) {
           item.lot.heldAmount -= item.amount;
-          if (item.lot.bucket === 'PURCHASED') spentPurchased += item.amount;
-          else if (item.lot.bucket === 'GIFTED') spentGifted += item.amount;
+          if (item.lot.assetType === 'COIN') spentCoins += item.amount;
+
         }
-        if (spentPurchased + spentGifted !== totalPrice) {
+        if (spentCoins !== totalPrice) {
           throw new Error('LEDGER_HELD_AMOUNT_MISMATCH');
         }
         spendAllocations = heldAllocs;
       } else {
         const before = readUserAccounts(state, params.buyerUserId);
-        if (before.recoverableDebt > 0) throw new Error('WALLET_PURCHASED_DEBT_BLOCKED');
-        if (before.purchasedAvailable + before.giftedAvailable < totalPrice) throw new Error('WALLET_INSUFFICIENT_BALANCE');
-        spentGifted = Math.min(before.giftedAvailable, totalPrice);
-        spentPurchased = totalPrice - spentGifted;
-        const gAllocs = allocateFromBucketFifo(params.buyerUserId, 'GIFTED', spentGifted, 'CONSUME');
-        const pAllocs = allocateFromBucketFifo(params.buyerUserId, 'PURCHASED', spentPurchased, 'CONSUME');
-        spendAllocations = [...gAllocs, ...pAllocs].map((a, idx) => ({ lot: a.lot, amount: a.amount, seq: idx + 1 }));
+        if (before.recoverableDebt > 0) throw new Error('WALLET_DEBT_BLOCKED');
+        if (before.availableCoins < totalPrice) throw new Error('WALLET_INSUFFICIENT_BALANCE');
+        spentCoins = totalPrice;
+
+        const coinAllocs = allocateFromBucketFifo(params.buyerUserId, 'COIN', spentCoins, 'CONSUME');
+        spendAllocations = coinAllocs.map((a, idx) => ({ lot: a.lot, amount: a.amount, seq: idx + 1 }));
       }
 
       const payDeltas: LedgerDeltas = params.held
-        ? { COIN_FROZEN_GIFTED: -spentGifted, COIN_FROZEN_PURCHASED: -spentPurchased }
-        : { GIFTED_AVAILABLE: -spentGifted, PURCHASED_AVAILABLE: -spentPurchased };
+        ? { COIN_FROZEN: -spentCoins }
+        : { COIN_AVAILABLE: -spentCoins };
 
       const { entry: payEntry, accountsAfter: buyerAfter } = postEntry({
         txGroupId,
@@ -1647,8 +1639,6 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
         amount: -totalPrice,
         ...(params.held ? { balanceSource: 'frozen' as const } : {}),
         balanceAfter: buyerSnap.totalCoins,
-        ...(!params.held && spentGifted > 0 ? { giftedAmount: -spentGifted } : {}),
-        giftedBalanceAfter: buyerSnap.giftedAvailable,
         referenceId: params.orderId,
         timestamp: now,
         description: 'Order payment',
@@ -1721,7 +1711,6 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
         payEntry,
         incomeEntry,
         diamondLot,
-        coinSplit: { purchased: spentPurchased, gifted: spentGifted } as CoinSplit,
       };
     }, hooks);
   }
@@ -1750,7 +1739,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
     });
     if (existing) {
       const incomeEntry = state.assetLedgerEntries!.find(e => e.txGroupId === existing.txGroupId && e.category === 'GIFT_INCOME') ?? null;
-      if (-(existing.deltas.PURCHASED_AVAILABLE ?? 0) - (existing.deltas.GIFTED_AVAILABLE ?? 0) !== coinAmount ||
+      if (-(existing.deltas.COIN_AVAILABLE ?? 0) !== coinAmount ||
           (incomeEntry?.deltas.DIAMOND_AVAILABLE ?? 0) !== diamondAmount ||
           (incomeEntry && incomeEntry.userId !== params.recipientUserId)) throw Error('LEDGER_IDEMPOTENCY_CONFLICT');
       const diamondLot = state.assetLots!.find(l => l.originLedgerEntryId === incomeEntry?.id) ?? null;
@@ -1759,13 +1748,11 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
 
     return runAtomic([params.senderUserId, params.recipientUserId], txGroupId => {
       const before = readUserAccounts(state, params.senderUserId);
-      if (before.recoverableDebt > 0) throw new Error('WALLET_PURCHASED_DEBT_BLOCKED');
-      if (before.purchasedAvailable + before.giftedAvailable < coinAmount) throw new Error('WALLET_INSUFFICIENT_BALANCE');
+      if (before.recoverableDebt > 0) throw new Error('WALLET_DEBT_BLOCKED');
+      if (before.availableCoins < coinAmount) throw new Error('WALLET_INSUFFICIENT_BALANCE');
 
-      const fromGifted = Math.min(before.giftedAvailable, coinAmount);
-      const fromPurchased = coinAmount - fromGifted;
-      const gAllocs = allocateFromBucketFifo(params.senderUserId, 'GIFTED', fromGifted, 'CONSUME');
-      const pAllocs = allocateFromBucketFifo(params.senderUserId, 'PURCHASED', fromPurchased, 'CONSUME');
+      const fromCoins = coinAmount;
+      const coinAllocs = allocateFromBucketFifo(params.senderUserId, 'COIN', fromCoins, 'CONSUME');
 
       const { entry: sendEntry, accountsAfter: senderAfter } = postEntry({
         txGroupId,
@@ -1775,8 +1762,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
         balanceEffect: 'POSTED',
         currency: 'COIN',
         deltas: {
-          GIFTED_AVAILABLE: -fromGifted,
-          PURCHASED_AVAILABLE: -fromPurchased,
+          COIN_AVAILABLE: -fromCoins,
         },
         referenceType: 'GIFT',
         referenceId: params.giftId,
@@ -1786,7 +1772,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
       });
 
       const spendEdges: AssetAllocationEdge[] = [];
-      for (const alloc of [...gAllocs, ...pAllocs]) {
+      for (const alloc of coinAllocs) {
         spendEdges.push(
           appendEdge({
             txGroupId,
@@ -1807,12 +1793,10 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
         userId: params.senderUserId,
         type: 'GIFT_PAY',
         ...(params.receipt && params.requestId ? { gift: { ...params.receipt,
-          payment: { requestId: params.requestId, gifted: fromGifted, purchased: fromPurchased } } } : {}),
+          payment: { requestId: params.requestId, coins: coinAmount } } } : {}),
         currency: 'COIN',
         amount: -coinAmount,
         balanceAfter: senderSnap.totalCoins,
-        ...(fromGifted > 0 ? { giftedAmount: -fromGifted } : {}),
-        giftedBalanceAfter: senderSnap.giftedAvailable,
         referenceId: params.giftId,
         timestamp: now,
         description: params.description ?? `Gift sent ${params.giftId}`,
@@ -1901,7 +1885,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
       userId: params.userId,
       category: 'REWARD_GRANT',
       referenceId: params.rewardId,
-      deltas: { GIFTED_AVAILABLE: amount },
+      deltas: { COIN_AVAILABLE: amount },
     });
     if (existing) {
       const lot = state.assetLots!.find(l => l.originLedgerEntryId === existing.id) ?? null;
@@ -1916,7 +1900,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
         category: 'REWARD_GRANT',
         balanceEffect: 'POSTED',
         currency: 'COIN',
-        deltas: { GIFTED_AVAILABLE: amount },
+        deltas: { COIN_AVAILABLE: amount },
         referenceType: 'REWARD',
         referenceId: params.rewardId,
         description: params.description,
@@ -1927,7 +1911,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
       const rewardLot = createLot({
         userId: params.userId,
         assetType: 'COIN',
-        bucket: 'GIFTED',
+        bucket: 'COIN',
         sourceType: params.sourceType ?? 'REWARD_GRANT',
         sourceRefId: params.rewardId,
         originLedgerEntryId: entry.id,
@@ -1961,13 +1945,13 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
         type: 'REWARD_GRANT',
         currency: 'COIN',
         amount,
-        giftedAmount: amount,
         balanceAfter: snap.totalCoins,
-        giftedBalanceAfter: snap.giftedAvailable,
         referenceId: params.rewardId,
         timestamp: now,
         description: params.description,
       });
+      autoRepayDebtInternal({ txGroupId, userId: params.userId, sourceRefId: params.rewardId,
+        sourceLabel: 'reward', idempotencyKeyPrefix: idempotencyKey, timestamp: now, preferLotId: rewardLot.id });
 
       return { idempotentReplay: false, entry, lot: rewardLot };
     }, hooks);
@@ -1990,11 +1974,11 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
       referenceId: params.lotId,
     });
     if (existing) {
-      return { idempotentReplay: true, entry: existing, clawedBack: Math.abs(existing.deltas.GIFTED_AVAILABLE ?? 0) };
+      return { idempotentReplay: true, entry: existing, clawedBack: Math.abs(existing.deltas.COIN_AVAILABLE ?? 0) };
     }
 
     return runAtomic([params.userId], txGroupId => {
-      const lot = state.assetLots!.find(l => l.id === params.lotId && l.userId === params.userId && l.bucket === 'GIFTED');
+      const lot = state.assetLots!.find(l => l.id === params.lotId && l.userId === params.userId && l.sourceType === 'REWARD_GRANT');
       if (!lot) throw new Error('LEDGER_LOT_NOT_FOUND');
       const requested = params.amount !== undefined ? assertPositiveSafeInt(params.amount) : lot.remainingAmount;
       const take = Math.min(lot.remainingAmount, requested);
@@ -2008,7 +1992,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
         category: 'REWARD_CLAWBACK',
         balanceEffect: 'POSTED',
         currency: 'COIN',
-        deltas: { GIFTED_AVAILABLE: -take },
+        deltas: { COIN_AVAILABLE: -take },
         referenceType: 'REWARD',
         referenceId: params.lotId,
         description: params.reason,
@@ -2034,9 +2018,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
         type: 'ADMIN_ADJUST',
         currency: 'COIN',
         amount: -take,
-        giftedAmount: -take,
         balanceAfter: snap.totalCoins,
-        giftedBalanceAfter: snap.giftedAvailable,
         referenceId: lot.sourceRefId,
         timestamp: now,
         description: params.reason,
@@ -2064,14 +2046,14 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
       referenceId: params.rechargeOrderId,
     });
     if (existing) {
-      if ((existing.deltas.RECOVERABLE_DEBT ?? 0) - (existing.deltas.PURCHASED_AVAILABLE ?? 0) !== amount) {
+      if ((existing.deltas.RECOVERABLE_DEBT ?? 0) - (existing.deltas.COIN_AVAILABLE ?? 0) !== amount) {
         throw Error('LEDGER_IDEMPOTENCY_CONFLICT');
       }
       const debt = state.debtObligations!.find(d => d.originRefundEntryId === existing.id) ?? null;
       return {
         idempotentReplay: true,
         entry: existing,
-        reclaimed: Math.abs(existing.deltas.PURCHASED_AVAILABLE ?? 0),
+        reclaimed: Math.abs(existing.deltas.COIN_AVAILABLE ?? 0),
         reclaimedFromOriginLot: 0,
         reclaimedFromOtherLots: 0,
         debtCreated: existing.deltas.RECOVERABLE_DEBT ?? 0,
@@ -2096,12 +2078,12 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
       const purchase = state.rechargeOrders.find(r => r.id === params.rechargeOrderId);
       if ((purchase && (purchase.userId !== params.userId || purchase.coins !== amount || purchase.storeRefundEvents?.length)) ||
           (originLot && amount !== originLot.initialAmount)) throw Error('LEDGER_REFUND_MISMATCH');
-      const reclaimed = Math.min(before.purchasedAvailable, amount);
+      const reclaimed = Math.min(before.availableCoins, amount);
       const newDebt = amount - reclaimed;
 
       const reclaimedAllocs =
         reclaimed > 0
-          ? allocateFromBucketFifo(params.userId, 'PURCHASED', reclaimed, 'CONSUME', originLot?.id)
+          ? allocateFromBucketFifo(params.userId, 'COIN', reclaimed, 'CONSUME', originLot?.id)
           : [];
 
       let reclaimedFromOriginLot = 0;
@@ -2121,7 +2103,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
         balanceEffect: 'POSTED',
         currency: 'COIN',
         deltas: {
-          ...(reclaimed > 0 ? { PURCHASED_AVAILABLE: -reclaimed } : {}),
+          ...(reclaimed > 0 ? { COIN_AVAILABLE: -reclaimed } : {}),
           ...(newDebt > 0 ? { RECOVERABLE_DEBT: newDebt } : {}),
         },
         referenceType: 'REFUND',
@@ -2175,13 +2157,13 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
 
       const snap = toBalanceSnapshot(accountsAfter);
       appendLifecycleAudit(state, params.actorId ?? 'system', 'RECHARGE_CHARGEBACK', 'recharge', params.rechargeOrderId, {
-        ...(purchase?.transactionId ? { transactionId: purchase.transactionId } : {}), purchasedBalanceAfter: snap.purchasedCoins,
-        purchasedDebt: snap.recoverableDebt, ledgerEntryId: entry.id, ...(debtObligation ? { debtId: debtObligation.id } : {}),
+        ...(purchase?.transactionId ? { transactionId: purchase.transactionId } : {}), balanceAfter: snap.totalCoins,
+        recoverableDebt: snap.recoverableDebt, ledgerEntryId: entry.id, ...(debtObligation ? { debtId: debtObligation.id } : {}),
       }, now);
       if (debtObligation) state.riskEvents.unshift({
         id: 'risk_' + randomUUID(), type: 'NEGATIVE_BALANCE', relatedEntityId: params.rechargeOrderId,
         severity: 'HIGH', status: 'OPEN', createdAt: now,
-        description: `Purchased coin debt after chargeback: purchased=${snap.purchasedCoins}, gifted=${snap.giftedAvailable}, total=${snap.totalCoins}`,
+        description: `Refund debt: ${snap.recoverableDebt}`,
       });
       state.walletTransactions.unshift({
         id: `tx_cb_${randomUUID().slice(0, 12)}`,
@@ -2190,7 +2172,6 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
         currency: 'COIN',
         amount: -amount,
         balanceAfter: snap.totalCoins,
-        giftedBalanceAfter: snap.giftedAvailable,
         ...(newDebt > 0 ? { remainingDebtAfter: snap.recoverableDebt } : {}),
         referenceId: params.rechargeOrderId,
         timestamp: now,
@@ -2461,7 +2442,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
   function recordAdminAdjust(params: {
     userId: string;
     coinDelta?: number;
-    coinBucket?: CoinBucket;
+
     diamondDelta?: number;
     reason: string;
     referenceId?: string;
@@ -2478,7 +2459,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
       throw new Error('LEDGER_AMOUNT_INVALID');
     }
     const now = params.timestamp ?? Date.now();
-    const bucket: CoinBucket = params.coinBucket ?? 'GIFTED';
+
     const refId = params.referenceId ?? params.idempotencyKey ?? `adm_${randomUUID()}`;
     const idempotencyKey = params.idempotencyKey ?? `admin:adjust:${refId}`;
     const priorCoin = findIdempotentEntry(idempotencyKey + ':coin', {
@@ -2489,8 +2470,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
     });
     if (priorCoin || priorDiamond) {
       const posted = priorCoin?.deltas;
-      if ((posted?.PURCHASED_AVAILABLE ?? 0) + (posted?.GIFTED_AVAILABLE ?? 0) !== coinDelta ||
-          (coinDelta > 0 && (posted?.PURCHASED_AVAILABLE ?? 0) !== (bucket === 'PURCHASED' ? coinDelta : 0)) ||
+      if ((posted?.COIN_AVAILABLE ?? 0) !== coinDelta ||
           (priorDiamond?.deltas.DIAMOND_AVAILABLE ?? 0) !== diamondDelta) throw Error('LEDGER_IDEMPOTENCY_CONFLICT');
       const repayEntry = state.assetLedgerEntries!.find(e => e.category === 'DEBT_REPAY' && e.txGroupId === priorCoin?.txGroupId) ?? null;
       return { coinEntry: priorCoin, diamondEntry: priorDiamond, repayEntry, repaidDebt: Math.abs(repayEntry?.deltas.RECOVERABLE_DEBT ?? 0) };
@@ -2501,9 +2481,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
       // Pre-validate both coin & diamond before mutating either
       if (coinDelta < 0) {
         const deduct = -coinDelta;
-        if (before.recoverableDebt > 0) {
-          if (before.giftedAvailable < deduct) throw new Error('金币余额不足');
-        } else if (before.purchasedAvailable + before.giftedAvailable < deduct) {
+        if (before.recoverableDebt > 0 || before.availableCoins < deduct) {
           throw new Error('金币余额不足');
         }
       }
@@ -2518,7 +2496,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
 
       if (coinDelta > 0) {
         const deltas: LedgerDeltas =
-          bucket === 'PURCHASED' ? { PURCHASED_AVAILABLE: coinDelta } : { GIFTED_AVAILABLE: coinDelta };
+          { COIN_AVAILABLE: coinDelta };
         const posted = postEntry({
           txGroupId,
           idempotencyKey: `${idempotencyKey}:coin`,
@@ -2537,8 +2515,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
         const lot = createLot({
           userId: params.userId,
           assetType: 'COIN',
-          bucket,
-          sourceType: bucket === 'PURCHASED' ? 'ADMIN_PURCHASED' : 'ADMIN_GIFTED',
+          bucket: 'COIN', sourceType: 'ADMIN_COIN',
           sourceRefId: refId,
           originLedgerEntryId: coinEntry.id,
           initialAmount: coinDelta,
@@ -2552,15 +2529,13 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
           currency: 'COIN',
           amount: coinDelta,
           balanceAfter: snap.totalCoins,
-          ...(bucket === 'GIFTED' ? { giftedAmount: coinDelta } : {}),
-          giftedBalanceAfter: snap.giftedAvailable,
           referenceId: refId,
           timestamp: now,
           description: params.reason,
         };
         state.walletTransactions.unshift(adjustTx);
 
-        if (bucket === 'PURCHASED' && before.recoverableDebt > 0) {
+        if (before.recoverableDebt > 0) {
           const repay = autoRepayDebtInternal({
             txGroupId,
             userId: params.userId,
@@ -2580,10 +2555,8 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
         }
       } else if (coinDelta < 0) {
         const deduct = -coinDelta;
-        const fromGifted = Math.min(before.giftedAvailable, deduct);
-        const fromPurchased = deduct - fromGifted;
-        const gAllocs = allocateFromBucketFifo(params.userId, 'GIFTED', fromGifted, 'CONSUME');
-        const pAllocs = allocateFromBucketFifo(params.userId, 'PURCHASED', fromPurchased, 'CONSUME');
+        const fromCoins = deduct;
+        const coinAllocs = allocateFromBucketFifo(params.userId, 'COIN', fromCoins, 'CONSUME');
 
         const posted = postEntry({
           txGroupId,
@@ -2593,8 +2566,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
           balanceEffect: 'POSTED',
           currency: 'COIN',
           deltas: {
-            ...(fromGifted > 0 ? { GIFTED_AVAILABLE: -fromGifted } : {}),
-            ...(fromPurchased > 0 ? { PURCHASED_AVAILABLE: -fromPurchased } : {}),
+            ...(fromCoins > 0 ? { COIN_AVAILABLE: -fromCoins } : {}),
           },
           referenceType: 'ADMIN_ACTION',
           referenceId: refId,
@@ -2603,7 +2575,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
           timestamp: now,
         });
         coinEntry = posted.entry;
-        for (const alloc of [...gAllocs, ...pAllocs]) {
+        for (const alloc of coinAllocs) {
           appendEdge({
             txGroupId,
             ledgerEntryId: coinEntry.id,
@@ -2623,8 +2595,6 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
           currency: 'COIN',
           amount: coinDelta,
           balanceAfter: snap.totalCoins,
-          ...(fromGifted > 0 ? { giftedAmount: -fromGifted } : {}),
-          giftedBalanceAfter: snap.giftedAvailable,
           referenceId: refId,
           timestamp: now,
           description: params.reason,
@@ -2718,6 +2688,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
   function recordRegionClear(params: {
     userId: string;
     regionRequestId: string;
+    targetCoins: number;
     actorId?: string;
     idempotencyKey?: string;
     timestamp?: number;
@@ -2729,50 +2700,24 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
       const before = readUserAccounts(state, params.userId);
       const entriesCreated: AssetLedgerEntry[] = [];
 
-      if (before.giftedAvailable > 0) {
-        const gAmount = before.giftedAvailable;
-        const allocs = allocateFromBucketFifo(params.userId, 'GIFTED', gAmount, 'CONSUME');
-        const posted = postEntry({
-          txGroupId,
-          idempotencyKey: `${idempotencyKey}:coin`,
-          userId: params.userId,
-          category: 'REGION_CLEAR',
-          balanceEffect: 'POSTED',
-          currency: 'COIN',
-          deltas: { GIFTED_AVAILABLE: -gAmount },
-          referenceType: 'REGION_REQUEST',
-          referenceId: params.regionRequestId,
-          description: '改区清空赠送金币',
-          actorId: params.actorId,
-          timestamp: now,
-        });
-        entriesCreated.push(posted.entry);
-        for (const alloc of allocs) {
-          appendEdge({
-            txGroupId,
-            ledgerEntryId: posted.entry.id,
-            edgeType: 'REGION_CLEAR',
-            fromLotId: alloc.lot.id,
-            targetType: 'REGION_TRANSFER',
-            targetId: params.regionRequestId,
-            amount: alloc.amount,
-            createdAt: now,
-          });
-        }
-        const snap = toBalanceSnapshot(posted.accountsAfter);
-        state.walletTransactions.unshift({
-          id: randomUUID(),
-          userId: params.userId,
-          type: 'REGION_CLEAR',
-          currency: 'COIN',
-          amount: -gAmount,
-          giftedAmount: -gAmount,
-          giftedBalanceAfter: 0,
-          balanceAfter: snap.totalCoins,
-          referenceId: params.regionRequestId,
-          timestamp: now,
-          description: '改区清空赠送金币',
-        });
+      const delta = assertNonNegativeSafeInt(params.targetCoins) - before.availableCoins;
+      if (delta) {
+        const allocs = delta < 0 ? allocateFromBucketFifo(params.userId, 'COIN', -delta, 'CONSUME') : [];
+        const description = 'Region transfer';
+        const { entry } = postEntry({ txGroupId, idempotencyKey: idempotencyKey + ':coin',
+          userId: params.userId, category: 'REGION_CLEAR', balanceEffect: 'POSTED', currency: 'COIN',
+          deltas: { COIN_AVAILABLE: delta }, referenceType: 'REGION_REQUEST', referenceId: params.regionRequestId,
+          description, actorId: params.actorId, timestamp: now });
+        entriesCreated.push(entry);
+        if (delta > 0) createLot({ userId: params.userId, assetType: 'COIN', bucket: 'COIN',
+          sourceType: 'REGION_TRANSFER', sourceRefId: params.regionRequestId, originLedgerEntryId: entry.id,
+          initialAmount: delta, createdAt: now });
+        for (const alloc of allocs) appendEdge({ txGroupId, ledgerEntryId: entry.id, edgeType: 'REGION_CLEAR',
+          fromLotId: alloc.lot.id, targetType: 'REGION_TRANSFER', targetId: params.regionRequestId,
+          amount: alloc.amount, createdAt: now });
+        state.walletTransactions.unshift({ id: randomUUID(), userId: params.userId, type: 'REGION_CLEAR',
+          currency: 'COIN', amount: delta, balanceAfter: params.targetCoins, referenceId: params.regionRequestId,
+          timestamp: now, description });
       }
 
       if (before.diamondAvailable > 0) {
@@ -2788,7 +2733,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
           deltas: { DIAMOND_AVAILABLE: -dAmount },
           referenceType: 'REGION_REQUEST',
           referenceId: params.regionRequestId,
-          description: '改区清空钻石（本人已确认放弃）',
+          description: 'Region transfer · diamonds cleared',
           actorId: params.actorId,
           timestamp: now,
         });
@@ -2814,7 +2759,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
           balanceAfter: 0,
           referenceId: params.regionRequestId,
           timestamp: now,
-          description: '改区清空钻石（本人已确认放弃）',
+          description: 'Region transfer · diamonds cleared',
         });
       }
 
@@ -2833,15 +2778,16 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
     return runAtomic([params.userId], txGroupId => {
       const before = readUserAccounts(state, params.userId);
       if (before.recoverableDebt > 0) throw new Error('DELETION_BLOCKED_BY_DEBT');
-      if (before.frozenPurchased > 0 || before.frozenGifted > 0 || before.diamondFrozen > 0) {
+
+      if (before.frozenCoins || before.diamondFrozen) {
         throw new Error('DELETION_HELD_FUNDS');
       }
 
       const entriesCreated: AssetLedgerEntry[] = [];
-      const totalCoins = before.purchasedAvailable + before.giftedAvailable;
+      const totalCoins = before.availableCoins;
       if (totalCoins > 0) {
-        const pAllocs = allocateFromBucketFifo(params.userId, 'PURCHASED', before.purchasedAvailable, 'CONSUME');
-        const gAllocs = allocateFromBucketFifo(params.userId, 'GIFTED', before.giftedAvailable, 'CONSUME');
+        const coinAllocs = allocateFromBucketFifo(params.userId, 'COIN', before.availableCoins, 'CONSUME');
+
         const posted = postEntry({
           txGroupId,
           idempotencyKey: `${idempotencyKey}:coin`,
@@ -2850,8 +2796,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
           balanceEffect: 'POSTED',
           currency: 'COIN',
           deltas: {
-            ...(before.purchasedAvailable > 0 ? { PURCHASED_AVAILABLE: -before.purchasedAvailable } : {}),
-            ...(before.giftedAvailable > 0 ? { GIFTED_AVAILABLE: -before.giftedAvailable } : {}),
+            ...(before.availableCoins > 0 ? { COIN_AVAILABLE: -before.availableCoins } : {}),
           },
           referenceType: 'ACCOUNT_DELETION',
           referenceId: params.requestId,
@@ -2860,7 +2805,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
           timestamp: now,
         });
         entriesCreated.push(posted.entry);
-        for (const alloc of [...pAllocs, ...gAllocs]) {
+        for (const alloc of coinAllocs) {
           appendEdge({
             txGroupId,
             ledgerEntryId: posted.entry.id,
@@ -2879,8 +2824,6 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
           currency: 'COIN',
           amount: -totalCoins,
           balanceAfter: 0,
-          giftedAmount: -before.giftedAvailable,
-          giftedBalanceAfter: 0,
           referenceId: params.requestId,
           timestamp: now,
           description: 'Account closure forfeiture',
@@ -2935,6 +2878,11 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
   }
 
   return {
+    repayOpeningDebt(userId: string, timestamp: number) {
+      return runAtomic([userId], txGroupId => autoRepayDebtInternal({ userId, txGroupId,
+        sourceLabel: 'opening balance', sourceRefId: 'v16', idempotencyKeyPrefix: 'migration:v16:' + userId,
+        timestamp, actorId: 'system' }), { persist: false });
+    },
     recordRecharge,
     recordOrderHold,
     recordOrderRelease,

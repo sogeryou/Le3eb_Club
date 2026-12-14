@@ -4,7 +4,6 @@ import { motion } from 'motion/react';
 import { AccountDeletion } from '../../components/AccountDeletion';
 import { accountDeletionCopy } from '../../components/accountDeletionCopy';
 import { PageHeader } from '../../components/PageHeader';
-import { useRegionCopy } from '../../components/RegionChangePanel';
 import { useApp } from '../../app/AppContext';
 import { SourceLabel } from '../SourceLabel';
 import { usePresentation } from '../presentationModel';
@@ -12,7 +11,6 @@ import { usePresentation } from '../presentationModel';
 export function SettingsPage() {
   const [deleting, setDeleting] = useState(false);
   const { locale, authUser } = useApp();
-  const regionLabels = useRegionCopy();
   const {
     handleLogout,
     cacheSize,
@@ -59,13 +57,6 @@ export function SettingsPage() {
                     >
                       <span className="font-bold text-gray-300"><SourceLabel text={"Linked Accounts"} /></span>
                       <ChevronRight className="w-4 h-4 text-gray-600 group-hover:translate-x-1 transition-transform" />
-                    </button>
-                    <button
-                      onClick={() => navigateTo('SETTINGS_REGION')}
-                      className="w-full flex items-center justify-between p-5 hover:bg-white/5 rounded-2xl transition-all group"
-                    >
-                      <span className="font-bold text-gray-300">{regionLabels.title}</span>
-                      <ChevronRight className="w-4 h-4 text-gray-600 rtl:rotate-180 group-hover:translate-x-1 rtl:group-hover:-translate-x-1 transition-transform" />
                     </button>
                   </div>
                 </div>

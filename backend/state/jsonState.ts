@@ -8,7 +8,7 @@ import {
   type PersistedState,
   type UserEntity,
 } from '../domain/types.js';
-import { migrateStateToV15, protectLedger, verifyLedgerInvariants } from '../domain/assetLedger.js';
+import { migrateStateToV16, unifyCoins, protectLedger, verifyLedgerInvariants } from '../domain/assetLedger.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -19,7 +19,7 @@ export const DATA_DIR = process.env.STORAGE_DATA_DIR
   ? path.resolve(process.env.STORAGE_DATA_DIR)
   : path.join(__dirname, '..', 'data');
 export const DATA_FILE = path.join(DATA_DIR, 'storage.json');
-export const STORAGE_SCHEMA_VERSION = 15;
+export const STORAGE_SCHEMA_VERSION = 16;
 
 export const legacyHashPassword = (password: string, salt = crypto.randomBytes(16).toString('hex')) => {
   const digest = crypto.scryptSync(password, salt, 64).toString('hex');
@@ -294,8 +294,11 @@ export const migrateState = (raw: unknown, isProduction = process.env.NODE_ENV =
   if (merged.schemaVersion < 15) {
     // v14 -> v15 initializes append-only 7-account asset ledger opening balances, lots, held edges, and debts idempotently.
     sanitizePersistedState(merged);
-    migrateStateToV15(merged);
-    merged.schemaVersion = 15;
+    migrateStateToV16(merged);
+    merged.schemaVersion = 16;
+  } else if (merged.schemaVersion === 15) {
+    unifyCoins(merged);
+    merged.schemaVersion = 16;
   }
 
   if (!isProduction && (!Array.isArray(merged.users) || merged.users.length === 0)) {
@@ -329,7 +332,7 @@ export function validateStoredCollections(snapshot: Record<string, unknown>) {
   }
 
   for (const key of ['assetLedgerEntries','assetLots','assetAllocationEdges','debtObligations']) {
-    if (version === 15 && !Array.isArray(snapshot[key])) throw Error('Invalid storage.json: missing ' + key);
+    if (version >= 15 && !Array.isArray(snapshot[key])) throw Error('Invalid storage.json: missing ' + key);
     if (version < 15 && Array.isArray(snapshot[key]) && snapshot[key].length) throw Error('LEDGER_VERSION_INVALID');
   }
   for (const [key, fallback] of Object.entries(defaultState())) {

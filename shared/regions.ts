@@ -27,7 +27,7 @@ export type RegionDecision = {
   signals?: Record<string, string | boolean>; decidedAt?: number; source?: 'registration' | 'migration';
 };
 export type RegionStreak = { candidate: Region | null; since: number; lastAt: number; reviewRequired: boolean };
-/** Purchased coins are kept on a region change; gifted coins are cleared; diamonds need a payout or an explicit waiver. */
+/** Immutable historical v13-v15 application snapshot. No new applications are accepted. */
 export type RegionAssetSnapshot = {
   purchasedCoins: number; giftedCoins: number; diamonds: number;
   activeOrders: string[]; unsettledOrders: string[]; pendingWithdrawals: string[]; pendingRecharges: string[]; revision: string;

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { planLedgerV15Migration, rollbackLedgerV15Migration, type LedgerMigrationManifest } from '../backend/domain/ledgerMigration.js';
+import { planLedgerV16Migration, rollbackLedgerV16Migration, type LedgerMigrationManifest } from '../backend/domain/ledgerMigration.js';
 
 function replaceSnapshot(file: string, expected: string, content: string) {
   const tmp = file + '.' + randomUUID() + '.tmp';
@@ -37,7 +37,7 @@ function main() {
       process.exit(1);
     }
     const manifest = JSON.parse(fs.readFileSync(path.resolve(manifestPath), 'utf-8')) as LedgerMigrationManifest;
-    const restored = rollbackLedgerV15Migration(raw, manifest);
+    const restored = rollbackLedgerV16Migration(raw, manifest);
     if (apply) {
       replaceSnapshot(absFile, raw, restored);
       console.log(`Rolled back ${absFile} to sourceHash=${manifest.sourceHash}`);
@@ -47,7 +47,7 @@ function main() {
     return;
   }
 
-  const { migratedJson, manifest } = planLedgerV15Migration(raw);
+  const { migratedJson, manifest } = planLedgerV16Migration(raw);
   if (!apply) {
     console.log(
       JSON.stringify(
@@ -69,11 +69,11 @@ function main() {
     return;
   }
 
-  if (manifest.sourceSchemaVersion === 15) return;
-  const backup = path.resolve(manifestPath ?? absFile + '.v14-manifest.json');
+  if (manifest.sourceSchemaVersion === 16) return;
+  const backup = path.resolve(manifestPath ?? absFile + '.v16-manifest.json');
   fs.writeFileSync(backup, JSON.stringify(manifest, null, 2), { flag: 'wx', mode: 0o600 });
   replaceSnapshot(absFile, raw, migratedJson);
-  console.log(`Applied v15 migration to ${absFile} (targetHash=${manifest.targetHash})`);
+  console.log(`Applied v16 migration to ${absFile} (targetHash=${manifest.targetHash})`);
 }
 
 main();

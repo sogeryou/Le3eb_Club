@@ -219,10 +219,10 @@ test('renders three-language deletion notices for posts, comments, reviews and t
       // Seed an execution-phase conflict on buyer2 by changing balance after request.
       const ledger = createAssetLedgerService(fixture, () => {});
       const userId = buyer2.user.id;
-      ledger.recordAdminAdjust({ userId, coinDelta: 150, coinBucket: 'PURCHASED', diamondDelta: 40, reason: 'fixture' });
+      ledger.recordAdminAdjust({ userId, coinDelta: 150, diamondDelta: 40, reason: 'fixture' });
       ledger.recordRewardGrant({ userId, amount: 50, rewardId: 'seed', description: 'fixture' });
       svc.request(userId, true, Date.now() - COOLING_MS - 1000);
-      ledger.recordAdminAdjust({ userId, coinDelta: 50, coinBucket: 'PURCHASED', reason: 'conflict' });
+      ledger.recordAdminAdjust({ userId, coinDelta: 50, reason: 'conflict' });
       writeFileSync(path.join(app.root, 'backend/data/storage.json'), JSON.stringify(fixture));
     });
 
@@ -282,7 +282,7 @@ test('renders three-language deletion notices for posts, comments, reviews and t
       await conflictQueue.getByRole('button', { name: '核对用户资产' }).click();
       await expect(adminPage.getByRole('dialog')).toBeVisible();
       await expect(adminPage.getByRole('dialog')).toContainText(buyer2.user.email);
-      await expect(adminPage.getByRole('dialog')).toContainText('已购金币 200 · 赠送金币 50');
+      await expect(adminPage.getByRole('dialog')).toContainText('250');
     } finally {
       await adminPage.close();
     }

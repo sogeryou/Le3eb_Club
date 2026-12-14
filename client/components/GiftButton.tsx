@@ -106,7 +106,7 @@ function GiftDialog({ token, companionId, name, close, onSent }: {
         <button type="button" className={primary} onClick={() => { close(); navigateTo('WALLET'); }}>{copy.recharge}</button>
       </> : <>
         {error && <p role="alert" className="mt-4 text-sm text-amber-200">
-          {error === 'WALLET_PURCHASED_DEBT_BLOCKED' ? copy.debt : error === 'GIFT_CHANGED' ? copy.changed
+          {error === 'WALLET_DEBT_BLOCKED' ? copy.debt : error === 'GIFT_CHANGED' ? copy.changed
             : error.startsWith('GIFT_') || error === 'AUTH_UNAUTHORIZED' ? copy.unavailable : copy.failed}
         </p>}
         {item && <button type="button" className={primary} onClick={send}>

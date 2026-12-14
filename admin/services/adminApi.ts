@@ -145,8 +145,8 @@ export const adminApi = {
         createdAt: number;
         expectedRevision: string;
         observedRevision: string;
-        confirmedSnapshot: { purchasedCoins: number; giftedCoins: number; diamonds: number; revision: string } | null;
-        currentSnapshot: { purchasedCoins: number; giftedCoins: number; diamonds: number; revision: string };
+        confirmedSnapshot: { coins: number; diamonds: number; revision: string } | null;
+        currentSnapshot: { coins: number; diamonds: number; revision: string };
         blocker: string | null;
         reconciliationRequired: boolean;
       }>;

@@ -75,7 +75,7 @@ export function registerGiftRoutes(app: Application, ctx: AppContext) {
       });
       return res.status(201).json({ referenceId });
     } catch (error) {
-      if (error instanceof Error && ['WALLET_PURCHASED_DEBT_BLOCKED', 'WALLET_INSUFFICIENT_BALANCE'].includes(error.message)) {
+      if (error instanceof Error && ['WALLET_DEBT_BLOCKED', 'WALLET_INSUFFICIENT_BALANCE'].includes(error.message)) {
         return sendError(res, 409, error.message, 'Wallet unavailable');
       }
       throw error;

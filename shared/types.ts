@@ -230,8 +230,9 @@ export interface WalletTransaction {
 
 export interface Wallet {
   userId: string;
-  balance: number; // Total coins: purchased + gifted.
-  /** Gifted part of `balance` (campaigns, compensation, operator grants). Absent = 0. */
+  balance: number; // Net coins, already reduced by outstanding debt.
+  availableCoins?: number;
+  /** Legacy v15 storage fields are read only during migration. */
   giftedBalance?: number;
   purchasedAvailable?: number;
   recoverableDebt?: number;

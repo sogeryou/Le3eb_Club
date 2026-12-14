@@ -119,6 +119,7 @@ export interface BusinessDashboard {
   reviewSummary: { total: number; approved: number; rejected: number };
 }
 
+import { BUSINESS_TOKEN_KEY } from '../router/routes';
 import { apiUrl, readJsonResponse } from '@shared/apiClient';
 
 type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT';
@@ -143,7 +144,7 @@ export const businessApi = {
     return request<{ referenceId: string }>('/api/gifts/send', 'POST', body, token);
   },
   deletionPreview(token: string) {
-    return request<{ purchasedBalance: number; giftedBalance: number; diamonds: number; revision: string; blocker: string | null; reviewRequired?: boolean }>('/api/account/deletion', 'GET', undefined, token);
+    return request<{ balance: number; diamonds: number; revision: string; blocker: string | null; reviewRequired?: boolean }>('/api/account/deletion', 'GET', undefined, token);
   },
   sendDeletionCode(token: string) { return request<{ cooldownSec: number }>('/api/account/deletion/code', 'POST', {}, token); },
   requestDeletion(token: string, code: string, abandonDiamonds: boolean, diamondBalance: number, assetRevision?: string) {
@@ -368,7 +369,7 @@ export const businessApi = {
     return request<BusinessOrder[]>('/api/orders', 'GET', undefined, token);
   },
   getMoneyPolicy() {
-    return request<PublicMoneyPolicy>('/api/money/policy', 'GET');
+    return request<PublicMoneyPolicy>('/api/money/policy', 'GET', undefined, localStorage.getItem(BUSINESS_TOKEN_KEY) ?? undefined);
   },
   openConversation(token: string, target: { companionId: string } | { orderId: string } | { userId: string }) {
     return request<ConversationSummary>('/api/conversations', 'POST', target, token);
@@ -393,7 +394,7 @@ export const businessApi = {
     return request<BusinessReview[]>('/api/reviews', 'GET', undefined, token);
   },
   listRechargePackages() {
-    return request<RechargePackage[]>('/api/recharge/packages', 'GET');
+    return request<RechargePackage[]>('/api/recharge/packages', 'GET', undefined, localStorage.getItem(BUSINESS_TOKEN_KEY) ?? undefined);
   },
   createRechargeOrder(token: string, packageId: string, paymentMethod: 'GOOGLE_PAY' | 'APPLE_PAY', policyId?: string) {
     return request<RechargeOrder>('/api/recharge/create', 'POST', { packageId, paymentMethod, policyId }, token);

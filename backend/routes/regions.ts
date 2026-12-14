@@ -1,37 +1,23 @@
 import type express from 'express';
 import { z } from 'zod';
-import { RegionSchema, type RegionChangeRequest } from '../../shared/regions.js';
+import { RegionSchema } from '../../shared/regions.js';
 import type { AppContext } from '../app/context.js';
-import { regionAssets, reviewRegionChange, submitRegionChange } from '../domain/regionTransfer.js';
+import { previewTransfer, confirmTransfer } from '../domain/regionTransfer.js';
 import { regionPolicy } from '../domain/regions.js';
 import { cursorPaginate } from './listQuery.js';
 
-const SubmitBody = z.object({
-  target: RegionSchema,
-  reason: z.string().trim().min(1).max(500),
-  waiveDiamonds: z.boolean(),
-  acknowledgedAssetLoss: z.literal(true),
-  expectedRevision: z.string().regex(/^[a-f0-9]{64}$/),
-}).strict();
-const DecisionBody = z.object({
-  decision: z.enum(['APPROVE', 'REJECT']),
-  reason: z.string().trim().min(1).max(500),
-  expectedRevision: z.string().regex(/^[a-f0-9]{64}$/),
-}).strict();
+const Preview = z.object({ target: RegionSchema, reason: z.string().trim().min(1).max(500) }).strict();
+const Confirm = Preview.extend({ token: z.string().regex(/^[a-f0-9]{64}$/), expiresAt: z.number().int().safe(), confirmed: z.literal(true) });
 const PlacementBody = z.object({ region: RegionSchema, reason: z.string().trim().min(1).max(500) }).strict();
 const DismissBody = z.object({ reason: z.string().trim().min(1).max(500) }).strict();
 
 const statusFor: Record<string, number> = {
-  REGION_USER_NOT_FOUND: 404, REGION_REQUEST_NOT_FOUND: 404, REGION_TARGET_INVALID: 422, REGION_CONSENT_REQUIRED: 422,
-  REGION_REASON_REQUIRED: 422, REGION_ASSETS_CHANGED: 409, REGION_REQUEST_PENDING: 409, REGION_REQUEST_CLOSED: 409,
-  REGION_REQUEST_EXPIRED: 409, REGION_REQUEST_STALE: 409, REGION_ASSETS_PENDING: 409, REGION_DIAMONDS_REQUIRE_WAIVER: 409,
-  REGION_BALANCE_INVALID: 409, REGION_DELETION_PENDING: 409, REGION_REVIEW_FORBIDDEN: 403, REGION_STORAGE_UNAVAILABLE: 503,
+  REGION_USER_NOT_FOUND: 404, REGION_TARGET_INVALID: 422,
+  REGION_REASON_REQUIRED: 422, REGION_ASSETS_CHANGED: 409,
+  REGION_REQUEST_EXPIRED: 409, REGION_ASSETS_PENDING: 409,
+  REGION_BALANCE_INVALID: 409, REGION_DELETION_PENDING: 409, REGION_REVIEW_FORBIDDEN: 403,
 };
 
-/**
- * Region change requests (user side) and the operations review desk (admin side).
- * Users cannot change their own region; they ask, and a REGION_REVIEW operator decides.
- */
 export function registerRegionRoutes(app: express.Application, ctx: AppContext) {
   app.use('/api/admin', (req, res, next) => {
     if (req.query.region !== undefined && !['ar', 'tr', 'en', 'unplaced'].includes(String(req.query.region))) return ctx.sendError(res, 422, 'REGION_FILTER_INVALID', 'Invalid region filter');
@@ -44,18 +30,6 @@ export function registerRegionRoutes(app: express.Application, ctx: AppContext) 
     if (!(code in statusFor)) throw error;
     return sendError(res, statusFor[code], code, code);
   };
-  const expire = (now = Date.now()) => {
-    const expired = ctx.regionRequests.flatMap((r, i) => r.status === 'PENDING' && r.expiresAt <= now ? [{ r, i }] : []);
-    if (!expired.length) return;
-    for (const { r, i } of expired) ctx.regionRequests[i] = { ...r, status: 'EXPIRED' };
-    try { persistState(); } catch (error) { for (const { r, i } of expired) ctx.regionRequests[i] = r; throw error; }
-  };
-  const describe = (r: RegionChangeRequest) => {
-    const user = getUserById(r.userId);
-    return { ...r, user: user ? { id: user.id, username: user.username, email: user.email, region: user.region ?? null,
-      nationality: user.nationality ?? null, isCompanion: ctx.companions.some(c => c.userId === user.id) } : null,
-    liveAssets: r.status === 'PENDING' ? regionAssets(ctx, r.userId) : undefined };
-  };
   const byRegion = (req: express.Request) => {
     const parsed = RegionSchema.safeParse(req.query.region);
     return parsed.success ? parsed.data : undefined;
@@ -65,39 +39,34 @@ export function registerRegionRoutes(app: express.Application, ctx: AppContext) 
   app.get('/api/regions/me', authMiddleware, (req, res) => {
     const user = getUserById(actor(req));
     if (!user) return sendError(res, 404, 'REGION_USER_NOT_FOUND', 'User not found');
-    expire();
-    const requests = ctx.regionRequests.filter(r => r.userId === user.id).sort((a, b) => b.createdAt - a.createdAt);
-    res.json({ region: user.region ?? null, reviewPending: !user.region, assets: regionAssets(ctx, user.id),
-      pendingRequest: requests.find(r => r.status === 'PENDING') ?? null, history: requests.slice(0, 10) });
-  });
-
-  app.post('/api/regions/change-requests', authMiddleware, (req, res) => {
-    const body = SubmitBody.safeParse(req.body);
-    if (!body.success) return sendError(res, 422, 'REGION_REQUEST_INVALID', 'Choose a target region, give a reason and confirm the asset notice');
-    expire();
-    try { res.status(201).json(submitRegionChange(ctx, actor(req), body.data as Parameters<typeof submitRegionChange>[2])); }
-    catch (error) { fail(res, error); }
+    res.json({ region: user.region ?? null, reviewPending: !user.region });
   });
 
   const review = [authMiddleware, requireAdmin('REGION_REVIEW')];
+  const disabled: express.RequestHandler = (_req, res) => {
+    sendError(res, 403, 'REGION_REQUEST_DISABLED', 'Region requests are closed');
+  };
+  app.all('/api/regions/change-requests', authMiddleware, disabled);
+  app.all(['/api/admin/regions/change-requests', '/api/admin/regions/change-requests/:id/decision'], ...review, disabled);
 
-  app.get('/api/admin/regions/change-requests', ...review, (req, res) => {
-    expire();
-    const status = String(req.query.status || '');
-    const region = byRegion(req);
-    const rows = ctx.regionRequests.filter(r => (!status || r.status === status) &&
-      (req.query.region === 'unplaced' ? r.from === null : !region || r.from === region || r.target === region))
-      .sort((a, b) => b.createdAt - a.createdAt).map(describe);
-    res.json(cursorPaginate(rows, req.query.page, req.query.pageSize, req.query.cursor));
+  app.get('/api/admin/regions/users', ...review, (req, res) => {
+    const search = String(req.query.search ?? '').trim().toLowerCase();
+    const rows = ctx.users.filter(u => u.role !== 'ADMIN' && u.region && !u.deletion && !u.deletionReview &&
+      (u.id.toLowerCase().includes(search) || u.username.toLowerCase().includes(search)))
+      .map(({ id, username, region }) => ({ id, username, region }));
+    res.json(cursorPaginate(rows, req.query.page, 20, req.query.cursor));
   });
-
-  app.post('/api/admin/regions/change-requests/:id/decision', ...review, (req, res) => {
-    const body = DecisionBody.safeParse(req.body);
-    if (!body.success) return sendError(res, 422, 'REGION_REASON_REQUIRED', 'Choose approve or reject and give a reason');
-    try {
-      const result = reviewRegionChange(ctx, req.params.id, actor(req), body.data.decision, body.data.reason, body.data.expectedRevision);
-      res.json(describe(result));
-    } catch (error) { fail(res, error); }
+  app.post('/api/admin/regions/users/:id/transfer/preview', ...review, (req, res) => {
+    const body = Preview.safeParse(req.body);
+    if (!body.success) return sendError(res, 422, 'REGION_REQUEST_INVALID', 'Target and reason required');
+    try { res.json(previewTransfer(ctx, actor(req), req.params.id, { target: body.data.target!, reason: body.data.reason! })); }
+    catch (error) { fail(res, error); }
+  });
+  app.post('/api/admin/regions/users/:id/transfer/confirm', ...review, (req, res) => {
+    const body = Confirm.safeParse(req.body);
+    if (!body.success) return sendError(res, 422, 'REGION_CONFIRMATION_REQUIRED', 'Confirm the current preview');
+    try { res.json(confirmTransfer(ctx, actor(req), req.params.id, body.data as Parameters<typeof confirmTransfer>[3])); }
+    catch (error) { fail(res, error); }
   });
 
   /** Accounts the server could not place, plus placed accounts whose signals kept pointing elsewhere. */
@@ -111,14 +80,14 @@ export function registerRegionRoutes(app: express.Application, ctx: AppContext) 
     res.json(cursorPaginate(rows, req.query.page, req.query.pageSize, req.query.cursor));
   });
 
-  /** Place an account that has no region yet. Placed accounts only move through a change request. */
+  /** Place an account that has no region yet. Placed accounts only move through an operator transfer. */
   app.post('/api/admin/regions/users/:id/placement', ...review, (req, res) => {
     const body = PlacementBody.safeParse(req.body);
     if (!body.success) return sendError(res, 422, 'REGION_REASON_REQUIRED', 'Choose a region and give a reason');
     const user = getUserById(req.params.id);
     if (!user || user.role === 'ADMIN') return sendError(res, 404, 'REGION_USER_NOT_FOUND', 'User not found');
     if (user.deletion || user.deletionReview) return sendError(res, 409, 'REGION_DELETION_PENDING', 'Account deletion is pending or completed');
-    if (user.region) return sendError(res, 409, 'REGION_ALREADY_PLACED', 'Placed accounts change region only through a change request');
+    if (user.region) return sendError(res, 409, 'REGION_ALREADY_PLACED', 'Placed accounts change region only through an operator transfer');
     const before = { ...user };
     const companions = ctx.companions.flatMap((row, i) => row.userId === user.id && !row.region ? [{ row, i }] : []);
     Object.assign(user, { region: body.data.region, regionReviewRequired: false, regionRevision: (user.regionRevision ?? 0) + 1 });

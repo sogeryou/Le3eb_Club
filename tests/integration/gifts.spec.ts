@@ -8,7 +8,7 @@ import { buildRefundTrace, verifyLedgerInvariants } from '../../backend/domain/a
 import type { PersistedState } from '../../backend/domain/types.js';
 
 it('authorizes gifts, rolls back failed persistence and reconciles concurrent retries across restarts', async () => {
-  const app = await ledgerFixture();
+  const app = await ledgerFixture(false, false, true);
   const file = path.join(app.root, 'backend/data/storage.json');
   const call = async (route: string, token = '', data?: object) => {
     const response = await fetch(app.origin + '/api/' + route, {
@@ -57,13 +57,13 @@ it('authorizes gifts, rolls back failed persistence and reconciles concurrent re
     expect(state.diamondWallets.local_player_pubg.balance).toBe(before.diamondWallets.local_player_pubg.balance + 40);
     const rows = state.walletTransactions.filter(tx => tx.referenceId === referenceId);
     expect(rows).toHaveLength(2);
-    expect(rows[1]).toMatchObject({ type: 'GIFT_PAY', amount: -40, gift: { payment: { gifted: 30, purchased: 10 } } });
+    expect(rows[1]).toMatchObject({ type: 'GIFT_PAY', amount: -40, gift: { payment: { coins: 40 } } });
     expect(rows[0]).toMatchObject({ type: 'INCOME', currency: 'DIAMOND', amount: 40, gift: { giftIncomeUsd: 40 / 150 } });
     expect(rows[0].gift?.payment).toBeUndefined();
     expect((await call('dashboard/business', player)).body.giftIncomeUsd).toBe(40 / 150);
     expect((await call('conversations', player)).body[0]).toMatchObject({ unreadCount: 1, lastMessage: { gift: { quantity: 2 } } });
     expect(buildRefundTrace(state, 'receipt-0')?.downstream.gifts).toContainEqual(expect.objectContaining({
-      giftId: referenceId, fundedByOriginLotCoins: 10, derivedDiamonds: 10, recipientUserId: 'local_player_pubg',
+      giftId: referenceId, fundedByOriginLotCoins: 20, derivedDiamonds: 20, recipientUserId: 'local_player_pubg',
     }));
     await app.restart({}, () => {
       state.companions.find(c => c.id === 'local_cp_fc')!.region = 'tr';
@@ -89,7 +89,7 @@ it('authorizes gifts, rolls back failed persistence and reconciles concurrent re
     expect((await send({ requestId: randomUUID(), companionId: 'local_cp_freefire' })).status).toBe(404);
     expect((await send({}, player)).status).toBe(403);
     expect((await call('recharge/chargeback', admin, { transactionId: 'receipt-0' })).status).toBe(200);
-    expect((await send({ requestId: randomUUID() })).body.error.code).toBe('WALLET_PURCHASED_DEBT_BLOCKED');
+    expect((await send({ requestId: randomUUID() })).body.error.code).toBe('WALLET_DEBT_BLOCKED');
     expect(verifyLedgerInvariants(app.state()).balanced).toBe(true);
   } finally { await app.stop(); }
 }, 90000);
