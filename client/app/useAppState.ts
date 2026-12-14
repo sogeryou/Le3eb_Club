@@ -32,7 +32,8 @@ import { resolveOrderContext } from '../lib/resolveOrderContext';
 export type OrderListSelection = {
   userId: string;
   owner?: 'buyer' | 'customer';
-  status?: 'ALL' | 'CREATED' | 'IN_SERVICE' | 'DISPUTED' | 'COMPLETED';
+  /** IN_SERVICE is the "Ongoing" filter: every accepted order that has not finished. */
+  status?: 'ALL' | 'IN_SERVICE' | 'DISPUTED' | 'COMPLETED';
 };
 
 export function useAppState() {

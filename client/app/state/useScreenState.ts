@@ -35,7 +35,7 @@ export function useScreenState() {
   const [selectedReviewTag, setSelectedReviewTag] = useState<string | null>(null);
   const [selectedRatingFilter, setSelectedRatingFilter] = useState<number | null>(null);
   const [showReviewFilterModal, setShowReviewFilterModal] = useState(false);
-  const [imTab, setImTab] = useState<'MESSAGE' | 'ORDER' | 'FRIENDS'>('MESSAGE');
+  const [imTab, setImTab] = useState<'MESSAGE' | 'ORDER'>('MESSAGE');
   const [imSearchQuery, setImSearchQuery] = useState('');
   const [walletTab, setWalletTab] = useState<'ALL' | 'RECHARGE' | 'ORDER'>('ALL');
   const [walletDate, setWalletDate] = useState<string>(new Date().toISOString().slice(0, 10));

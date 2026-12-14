@@ -1,6 +1,6 @@
 # 聊天 · 技术文档
 
-> 状态：已上线代码 · 最后核对：main a8062f7（2026-12-12）
+> 状态：已上线代码 · 最后核对：main f190b10（2026-12-15）
 
 ## 概览
 
@@ -24,14 +24,14 @@ sequenceDiagram
 | 内容 | 文件 |
 | --- | --- |
 | 视图 | `client/router/routes.ts` 的 `IM`、`IM_DETAIL`（均在 `PROTECTED_VIEWS`，需登录） |
-| 会话列表（Message / Friends / Order 三标签） | `client/views/ImView.tsx` |
+| 会话列表（Messages / Orders 两个标签） | `client/views/ImView.tsx` |
 | 会话详情、发送、轮询、拉黑菜单 | `client/views/ImDetailView.tsx`（`mergeMessages`、`orderEventLabels`、`poll`） |
 | 会话内订单面板 | `client/views/ChatOrderPanel.tsx`、`client/views/OrderCompletionActions.tsx` |
 | 时间分隔格式 | `client/lib/chatTime.ts`、`client/original/presentationChatTime.ts` |
 | 注销提示三语 | `client/components/accountDeletionCopy.ts`（`deletedAccount`、`deletedMessage`） |
 | 拉黑文案 | `client/lib/relationshipCopy.ts`（`messagingUnavailable` 等） |
 | API 客户端 | `client/services/businessApi.ts`：`openConversation`、`listConversations`、`conversationMessages`、`sendConversationMessage`、`markConversationRead` |
-| 进入点 | `client/original/pages/CompanionProfilePage.tsx`（`companionId` / `userId`）、`client/original/OriginalOrders.tsx` 与 `client/views/OrderConfirmView.tsx`（`orderId`）、`ImView` 好友列表（`userId`） |
+| 进入点 | `client/original/pages/CompanionProfilePage.tsx`（`companionId` / `userId`）、`client/original/OriginalOrders.tsx` 与 `client/views/OrderConfirmView.tsx`（`orderId`） |
 
 ## 后端接口
 

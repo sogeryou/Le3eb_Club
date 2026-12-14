@@ -3,27 +3,30 @@ import { intlLocale } from '../i18n/format';
 import { useI18n } from '../i18n/I18nProvider';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { localizeServiceUnit } from '../i18n/serviceUnit';
-import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Calendar, ChevronRight, Search, FileText, Gamepad2, MessageCircle, SlidersHorizontal, Star } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowLeft, Calendar, Check, ChevronRight, Copy, MessageCircle, Search, Star } from 'lucide-react';
 import { useApp } from '../app/AppContext';
 import type { OrderListSelection } from '../app/useAppState';
 import { businessApi, type BusinessOrder, type BusinessReview } from '../services/businessApi';
 import { ResilientImage } from '../components/ResilientImage';
-import { GlassCard } from '../components/ui/GlassCard';
 import { CoinIcon } from '../components/ui/CoinIcon';
 import { CancelOrderDialog } from '../components/CancelOrderDialog';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { DateRangeSheet } from '../components/DateRangeSheet';
+import { PageHeader } from '../components/PageHeader';
+import { formatOrderTime, withinDayRange } from '../lib/orderTime';
 import { reviewFeedbackLimit } from '@shared/reviews';
-import { OrderCompletionActions } from '../views/OrderCompletionActions';
+import { OrderCompletionActions, orderActionBar, orderActionButton, orderActionButtons } from '../views/OrderCompletionActions';
 
 const orderFilters = {
  ALL: [],
- CREATED: ['CREATED', 'ACCEPTED'],
- IN_SERVICE: ['IN_SERVICE', 'AWAITING_COMPLETION', 'DISPUTED'],
+ IN_SERVICE: ['ACCEPTED', 'IN_SERVICE', 'AWAITING_COMPLETION', 'DISPUTED'],
  DISPUTED: ['DISPUTED'],
  COMPLETED: ['COMPLETED'],
 } satisfies Record<NonNullable<OrderListSelection['status']>, BusinessOrder['status'][]>;
 type OrderFilter = keyof typeof orderFilters;
 const orderOwners = ['buyer', 'customer'] as const;
+const progressSteps = ['CREATED', 'ACCEPTED', 'IN_SERVICE', 'AWAITING_COMPLETION', 'COMPLETED'] as const;
 
 function displayStatus(order: BusinessOrder): BusinessOrder['status'] {
  const resolvedDispute = order.status === 'CANCELLED' && order.cancellationReason === 'ADMIN_CANCELLED' &&
@@ -31,17 +34,21 @@ function displayStatus(order: BusinessOrder): BusinessOrder['status'] {
  return resolvedDispute ? 'COMPLETED' : order.status;
 }
 
-/** Source App.tsx PURCHASE_HISTORY / PLAYER_ORDERS / ORDER_DETAIL card structure, live API data. */
+/**
+ * The one order list (My orders / Customer orders) behind Me > Purchase History,
+ * Player Center > Customer orders and the Messages > Orders tab, plus the order page.
+ */
 export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?: boolean; key?: string; mode?: 'buyer' | 'player' | 'detail' }) {
  const { locale: displayLocale } = useI18n();
-  const localizeStatic = useSourceCopy();
+ const localizeStatic = useSourceCopy();
  const app=useApp(); const ar=app.locale==='ar';
  const [orders,setOrders]=useState<BusinessOrder[]>([]), [reviews,setReviews]=useState<BusinessReview[]>([]);
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[revision,setRevision]=useState(0),[busy,setBusy]=useState(false);
- const [search,setSearch]=useState(''),[expanded,setExpanded]=useState(false),[showDates,setShowDates]=useState(false),[start,setStart]=useState(''),[end,setEnd]=useState('');
+ const [search,setSearch]=useState(''),[expanded,setExpanded]=useState(false),[showDates,setShowDates]=useState(false),[dates,setDates]=useState({ start: '', end: '' });
  const [reviewOrder,setReviewOrder]=useState<BusinessOrder|null>(null),[rating,setRating]=useState(5),[content,setContent]=useState('');
  const [reviewError, setReviewError] = useState('');
  const [cancelId, setCancelId] = useState<string>();
+ const [declineId, setDeclineId] = useState<string>();
  const lock=useRef(false);
  const orderRevision = useRef(0);
  const player=mode==='player';
@@ -55,6 +62,15 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
  function updateSelection(changes: Omit<OrderListSelection, 'userId'>) {
   if (authUser) setOrderListSelection({ ...selection, ...changes, userId: authUser.id });
  }
+
+ useEffect(() => {
+  // Each entry opens on its own tab (Me: My orders, Player Center: Customer orders);
+  // coming back from an order keeps what was chosen.
+  if (!embedded && !detail && app.pageDirection === 'forward' && authUser) {
+   setOrderListSelection({ userId: authUser.id, owner: player ? 'customer' : 'buyer' });
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, []);
 
  useEffect(()=>{
   let active=true;setOrders([]);setReviews([]);setLoading(true);setError('');
@@ -120,18 +136,18 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
  const selectedReview = selected && reviewed(selected);
  const reviewAuthor = selectedReview?.userId === authUser?.id ? authUser : selected?.peer;
  const buyerView = selected?.userId === authUser?.id;
- const peerRole = buyerView ? (localizeStatic("Companion", "الرفيق")) : (localizeStatic("Buyer", "المشتري"));
  const displayUnit = localizeServiceUnit(selected?.serviceUnit || 'hour', app.locale);
- const visibleStatuses: readonly BusinessOrder['status'][] = orderFilters[orderFilter];
+ const visibleStatuses: readonly BusinessOrder['status'][] = orderFilters[orderFilter] ?? [];
  const filtered=orders.filter(order=>{
   const status = displayStatus(order);
   if (status === 'CANCELLED') return false;
   if ((order.userId === authUser?.id) !== (ownerView === 'buyer')) return false;
-  if (orderFilter !== 'ALL' && !visibleStatuses.includes(status)) return false;
+  // A buyer's order joins My orders once the companion has accepted it.
+  if (ownerView === 'buyer' && status === 'CREATED') return false;
+  if (visibleStatuses.length && !visibleStatuses.includes(status)) return false;
   if(search&&!`${order.serviceName} ${order.id}`.toLocaleLowerCase(intlLocale(displayLocale)).includes(search.toLocaleLowerCase(intlLocale(displayLocale))))return false;
-  if(start&&(!order.createdAt||order.createdAt<new Date(start).getTime()))return false;
-  if(end&&(!order.createdAt||order.createdAt>new Date(end).getTime()+86400000))return false;
-  return true;
+  // The Orders tab under Messages has no date control, so a range never applies there.
+  return embedded || withinDayRange(order.createdAt, dates.start, dates.end);
  });
  const closedLabels = {
    REJECTED: localizeStatic("Declined", "مرفوض"), ACCEPT_TIMEOUT: undefined,
@@ -141,13 +157,20 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
  const amount = (value: number, unitLabel?: string) => <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
    <bdi>{value}</bdi><span className="inline-flex" role="img" aria-label={localizeStatic("Coins", "عملة")}><CoinIcon /></span>{unitLabel && <bdi>/ {unitLabel}</bdi>}
  </span>;
- const status = (order: BusinessOrder) => {
+ const statusText = (order: BusinessOrder) => {
   const orderStatus = displayStatus(order);
-  return <span className={`inline-flex items-center self-start shrink-0 whitespace-nowrap rounded-md bg-purple-500/20 px-2 py-1 text-[10px] leading-4 font-black text-purple-300 ${ar ? '' : 'uppercase tracking-widest'}`}>
-     {orderStatus === 'CANCELLED' && order.cancellationReason
-       ? closedLabels[order.cancellationReason] || label('CANCELLED') : label(orderStatus)}
-   </span>;
+  return orderStatus === 'CANCELLED' && order.cancellationReason
+   ? closedLabels[order.cancellationReason] || label('CANCELLED') : label(orderStatus);
  };
+ const statusTone = (order: BusinessOrder) => ({ COMPLETED: 'text-gray-400', DISPUTED: 'text-amber-300', CANCELLED: 'text-rose-300' } as Record<string, string>)[displayStatus(order)] ?? 'text-purple-300';
+ const mine = (order: BusinessOrder) => order.companionId === app.myCompanion?.id && order.userId !== authUser?.id;
+ const primary = `${orderActionButton} bg-purple-600`;
+ const secondary = `${orderActionButton} bg-white/10`;
+ const declining = orders.find(order => order.id === declineId && order.status === 'CREATED');
+ const declineDialog = <ConfirmDialog ar={ar} busy={busy} danger open={!!declining} title={localizeStatic("Decline order", "رفض الطلب")}
+  onDismiss={() => setDeclineId(undefined)}
+  onConfirm={() => { setDeclineId(undefined); if (declining) void changeOrder(declining, 'reject'); }} />;
+
  if (reviewOrder) {
   const dismiss = () => { setReviewOrder(null); window.scrollTo(0, 0); };
   return <section className="min-h-dvh bg-[#0f071a]">
@@ -197,55 +220,89 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
    </form>
   </section>;
  }
- return <section key={detail?'order_detail':player?'player_orders':'purchase_history'} className={embedded ? "pt-2" : `min-h-screen bg-[#0f071a] p-6 pb-20 ${detail ? 'space-y-6' : 'space-y-3'}`}>
-  {!embedded&&<header className={`sticky top-0 z-40 backdrop-blur-md bg-[#0f071a]/80 -mx-6 px-6 py-4 border-b border-white/5 items-center ${expanded&&!detail?'flex gap-2':'grid grid-cols-[1fr_auto_1fr]'}`}>
-   <button aria-label={localizeStatic("Back", "رجوع")} onClick={app.handleBack} className="grid size-11 shrink-0 place-items-center justify-self-start rounded-xl border border-white/10 bg-white/5"><ArrowLeft className="w-5 h-5 rtl:rotate-180"/></button>
-   {expanded&&!detail?<input autoFocus aria-label={localizeStatic("Search orders", "بحث الطلبات")} value={search} onChange={event=>setSearch(event.target.value)} placeholder={localizeStatic("Search orders…", "بحث الطلبات…")} className="flex-1 min-w-0 bg-white/5 rounded-xl p-3"/>:<h1 className="text-center text-lg font-bold sm:text-xl">{detail?(localizeStatic("Order Details", "تفاصيل الطلب")):player?(localizeStatic("My Order", "طلبات اللاعب")):(localizeStatic("Purchase History", "سجل المشتريات"))}</h1>}
-   {!detail&&<div className="flex shrink-0 justify-self-end"><button aria-label={localizeStatic("Search orders", "بحث الطلبات")} onClick={()=>setExpanded(value=>!value)} className="p-1.5 text-gray-400 sm:p-2"><Search className="w-5 h-5"/></button><button aria-label={localizeStatic("Filter dates", "تصفية التاريخ")} onClick={()=>setShowDates(value=>!value)} className="p-1.5 text-gray-400 sm:p-2"><Calendar className="w-5 h-5"/></button></div>}
-  </header>}
-  {loading&&<p role="status" className="text-gray-400">{localizeStatic("Loading orders…", "جارٍ تحميل الطلبات…")}</p>}
-  {error&&<p role="alert" className="text-red-300">{error} <button onClick={()=>setRevision(value=>value+1)} className="underline">{localizeStatic("Retry", "إعادة المحاولة")}</button></p>}
-  {detail?selected&&<>
-   <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl overflow-hidden p-6 space-y-6">
-    <div className="flex items-center gap-3">
-     <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-purple-600/20"><Gamepad2 className="size-6 text-purple-400" aria-hidden="true" /></div>
-     <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-      <h2 className="text-lg font-black"><bdi>{selected.gameName || selected.serviceName}</bdi></h2>
-      <p className="mt-1 text-[10px] text-gray-400"><IdLabel value={selected.id} /></p>
+
+ const notices = <>
+  {loading&&<p role="status" className="py-3 text-sm text-gray-400">{localizeStatic("Loading orders…", "جارٍ تحميل الطلبات…")}</p>}
+  {error&&<p role="alert" className="py-3 text-sm text-red-300">{error} <button onClick={()=>setRevision(value=>value+1)} className="min-h-11 underline">{localizeStatic("Retry", "إعادة المحاولة")}</button></p>}
+ </>;
+
+ if (detail) {
+  const orderStatus = selected ? displayStatus(selected) : undefined;
+  const stepIndex = orderStatus === 'DISPUTED' ? 3 : progressSteps.indexOf(orderStatus as typeof progressSteps[number]);
+  const stepLabels = [
+   localizeStatic("Order placed", "تم تقديم الطلب"), localizeStatic("Accepted", "تم القبول"),
+   localizeStatic("Service started", "بدأت الخدمة"), label('AWAITING_COMPLETION'), label('COMPLETED'),
+  ];
+  const peerId = selected ? selected.peer?.id ?? (buyerView ? selected.companionId : selected.userId) : '';
+  const serviceLine = selected?.gameName && selected.gameName !== selected.serviceName
+   ? `${selected.gameName} · ${selected.serviceName}` : selected?.serviceName;
+  const rows: [string, ReactNode][] = selected ? [
+   [localizeStatic("Order ID", "رقم الطلب"), selected.id],
+   [localizeStatic("Service Name", "اسم الخدمة"), serviceLine],
+   [localizeStatic("Quantity", "الكمية"), selected.quantity],
+   [localizeStatic("Unit Price", "سعر الوحدة"), amount(selected.unitPrice, displayUnit)],
+   [selected.fundingStatus === 'RELEASED' ? (localizeStatic("Refunded", "المبلغ المُعاد")) : (localizeStatic("Total Amount", "المجموع")), <span key="total" className="font-bold text-white">{amount(selected.totalPrice)}</span>],
+   [localizeStatic("Order Time", "وقت الطلب"), <bdi key="created" dir="ltr">{formatOrderTime(selected.createdAt)}</bdi>],
+   [localizeStatic("Service start", "بدء الخدمة"), <bdi key="started" dir="ltr">{formatOrderTime(selected.startedAt)}</bdi>],
+   [localizeStatic("Service end", "انتهاء الخدمة"), <bdi key="ended" dir="ltr">{formatOrderTime(selected.completedAt)}</bdi>],
+  ] : [];
+  const waiting = selected?.status === 'ACCEPTED' && (buyerView ? selected.buyerStartConfirmedAt : selected.companionStartConfirmedAt);
+  return <section key="order_detail" className="min-h-screen bg-[#0f071a]">
+   <PageHeader sticky title={localizeStatic("Order Details", "تفاصيل الطلب")} onBack={app.handleBack} />
+   <div className="px-4">
+    {notices}
+    {selected && <>
+     <div className="flex items-center gap-3 py-2">
+      <ResilientImage kind="avatar" src={selected.peer?.avatarUrl} className="size-12 shrink-0 rounded-full object-cover" />
+      <div className="min-w-0 flex-1">
+       {selected.peer?.username && <p className="laeeb-nickname truncate text-base font-bold"><bdi>{selected.peer.username}</bdi></p>}
+       <p className="flex items-center text-[13px] text-gray-400">
+        <span className="min-w-0 break-all"><IdLabel value={peerId} /></span>
+        <button type="button" aria-label={localizeStatic("Copy ID", "نسخ المعرّف")} onClick={() => app.copyToClipboard(peerId)}
+         className="-my-3 grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400">
+         {app.copied ? <Check className="size-4 text-purple-300" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
+        </button>
+       </p>
+      </div>
+      <button type="button" aria-label={localizeStatic("Chat", "محادثة")} onClick={()=>chat(selected)} className="grid size-11 shrink-0 place-items-center rounded-full text-purple-300 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400"><MessageCircle className="size-5" aria-hidden="true" /></button>
      </div>
-     {status(selected)}
-    </div>
-    <div className="flex items-center gap-3 border-t border-white/5 pt-5">
-     <ResilientImage kind="avatar" src={selected.peer?.avatarUrl} className="size-10 shrink-0 rounded-full object-cover" />
-     <div className="min-w-0 flex-1">
-      <p className="text-xs text-gray-400">{peerRole}</p>
-      {selected.peer?.username && <p className="laeeb-nickname truncate text-sm font-bold"><bdi>{selected.peer.username}</bdi></p>}
-      <p className="break-all text-[10px] text-gray-400"><IdLabel value={selected.peer?.id ?? (buyerView ? selected.companionId : selected.userId)} /></p>
-     </div>
-     <button type="button" aria-label={localizeStatic("Chat", "محادثة")} onClick={()=>chat(selected)} className="grid size-11 shrink-0 place-items-center rounded-xl border border-purple-400/20 bg-purple-500/10 text-purple-300 hover:bg-purple-500/20 focus-visible:outline-2 focus-visible:outline-purple-400"><MessageCircle className="size-5" aria-hidden="true" /></button>
-    </div>
-    <div className="pt-6 border-t border-white/5 space-y-3">{[
-     [localizeStatic("Service Name", "اسم الخدمة"),selected.serviceName],
-     [localizeStatic("Order Time", "وقت الطلب"),selected.createdAt?new Date(selected.createdAt).toLocaleString(intlLocale(app.locale)):'—'],
-     [localizeStatic("Unit Price", "سعر الوحدة"),amount(selected.unitPrice, displayUnit)],[localizeStatic("Quantity", "الكمية"),selected.quantity],
-     [selected.fundingStatus === 'RELEASED' ? (localizeStatic("Refunded", "المبلغ المُعاد")) : (localizeStatic("Total Amount", "المجموع")),amount(selected.totalPrice)],
-     ...(selected.startedAt === undefined ? [] : [[localizeStatic("Service started", "وقت بدء الخدمة"), new Date(selected.startedAt).toLocaleString(intlLocale(app.locale))]]),
-    ].map(([key,value])=><div key={String(key)} className="flex justify-between gap-3"><span className="shrink-0 text-xs font-medium text-gray-400">{key}</span><span className="min-w-0 text-end text-sm font-bold [overflow-wrap:anywhere]">{typeof value === 'string' ? <bdi>{value}</bdi> : value}</span></div>)}</div>
-   </div>
-   <div className="space-y-3">
-    {selected.status === 'CREATED' && !buyerView && selected.companionId === app.myCompanion?.id && <>
-      <button disabled={busy} type="button" className="w-full rounded-2xl bg-purple-600 py-4 font-bold" onClick={() => void changeOrder(selected, 'accept')}>{localizeStatic("Accept", "قبول")}</button>
-      <button disabled={busy} type="button" className="w-full rounded-2xl border border-white/10 bg-white/5 py-4 font-bold" onClick={() => void changeOrder(selected, 'reject')}>{localizeStatic("Decline", "رفض")}</button>
-    </>}
-    {selected.status === 'ACCEPTED' && <>
-      {(buyerView ? selected.buyerStartConfirmedAt : selected.companionStartConfirmedAt)
-        ? <p role="status" className="text-center text-sm text-gray-300">{localizeStatic("Waiting for the other participant to confirm.", "بانتظار تأكيد الطرف الآخر.")}</p>
-        : <button disabled={busy} type="button" className="w-full rounded-2xl bg-purple-600 py-4 font-bold" onClick={() => void changeOrder(selected, 'start')}>{localizeStatic("Confirm start", "تأكيد البدء")}</button>}
-      <button disabled={busy} type="button" className="w-full rounded-2xl border border-white/10 bg-white/5 py-4 font-bold" onClick={() => setCancelId(selected.id)}>{localizeStatic("Cancel Order", "إلغاء الطلب")}</button>
-      <CancelOrderDialog ar={ar} busy={busy} open={cancelId === selected.id} onDismiss={() => setCancelId(undefined)}
-        onConfirm={() => {setCancelId(undefined); void changeOrder(selected);}}/>
-    </>}
-    {authToken && <OrderCompletionActions key={selected.id} order={selected} buyer={buyerView}
+
+     {orderStatus === 'CANCELLED'
+      ? <p className="py-3 font-semibold text-rose-300">{statusText(selected)}</p>
+      : <>
+       <ol aria-label={localizeStatic("Order status", "حالة الطلب")} className="pb-1 pt-4">
+        {stepLabels.map((text, index) => <li key={text} aria-current={index === stepIndex ? 'step' : undefined}
+         className={`relative flex gap-3 pb-[18px] text-[14.5px] last:pb-0 ${index > stepIndex ? 'text-gray-500' : index === stepIndex ? 'font-bold text-white' : 'text-white'}`}>
+         <span aria-hidden="true" className={`relative z-[1] mt-1 size-3 shrink-0 rounded-full ${index <= stepIndex ? 'bg-purple-500' : 'bg-white/15'}`} />
+         {index < stepLabels.length - 1 && <span aria-hidden="true" className={`absolute -bottom-1 start-[5px] top-3.5 w-0.5 ${index < stepIndex ? 'bg-purple-500' : 'bg-white/15'}`} />}
+         <span>{text}</span>
+        </li>)}
+       </ol>
+       {orderStatus === 'DISPUTED' && <p className="pt-2 text-sm text-amber-300">
+        {label('DISPUTED')} · {localizeStatic("Coins stay on hold while support reviews the order.", "تبقى العملات مجمّدة بينما يراجع فريق الدعم الطلب.")}
+       </p>}
+      </>}
+
+     <dl className="pt-4">{rows.map(([key, value]) => <div key={key} className="flex min-h-11 items-center justify-between gap-3 border-b border-white/10 py-2.5 text-[14.5px] first:border-t">
+      <dt className="shrink-0 text-gray-300">{key}</dt>
+      <dd className="min-w-0 text-end text-gray-400 [overflow-wrap:anywhere]">{typeof value === 'string' ? <bdi>{value}</bdi> : value}</dd>
+     </div>)}</dl>
+
+     {selectedReview && (buyerView || selectedReview.status === 'APPROVED') && <div className="flex gap-3 pt-5">
+      <ResilientImage kind="avatar" src={reviewAuthor?.avatarUrl} className="size-10 shrink-0 rounded-full object-cover" />
+      <div className="min-w-0 flex-1">
+       <div className="flex items-baseline justify-between gap-3">
+        <p className="laeeb-nickname truncate text-sm font-bold"><bdi>{reviewAuthor?.username || (localizeStatic("Buyer", "المشتري"))}</bdi></p>
+        {selectedReview.createdAt > 0 && <time className="shrink-0 text-xs text-gray-400"><bdi dir="ltr">{formatOrderTime(selectedReview.createdAt)}</bdi></time>}
+       </div>
+       <div className="flex gap-0.5 pt-1" role="img" aria-label={localizeStatic("{0} out of 5", "{0} من 5", {0: selectedReview.rating})}>
+        {[0,1,2,3,4].map(index => <Star key={index} aria-hidden="true" className={`size-3.5 ${index < selectedReview.rating ? 'fill-current text-yellow-500' : 'text-gray-700'}`} />)}
+       </div>
+       {selectedReview.content && <p dir="auto" className="whitespace-pre-wrap break-words pt-1.5 text-sm text-gray-300">{selectedReview.content}</p>}
+      </div>
+     </div>}
+
+     {authToken && <OrderCompletionActions key={selected.id} order={selected} buyer={buyerView}
       companion={selected.companionId === app.myCompanion?.id} token={authToken} ar={ar} onChange={updated => {
        orderRevision.current += 1;
        setOrders(rows => rows.map(row => row.id === updated.id ? { ...row, ...updated } : row));
@@ -256,68 +313,80 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
         window.scrollTo(0, 0);
        }
       }} />}
-    {selected.status === 'CREATED' && buyerView && <>
-     <button type="button" aria-haspopup="dialog" disabled={busy} onClick={() => setCancelId(selected.id)}
-      className="w-full py-5 rounded-2xl border border-white/10 bg-white/5 font-black">{localizeStatic("Cancel Order", "إلغاء الطلب")}</button>
-     <CancelOrderDialog ar={ar} busy={busy} open={cancelId === selected.id}
-      onDismiss={() => setCancelId(undefined)}
-      onConfirm={() => {
-       setCancelId(undefined);
-       void changeOrder(selected);
-      }} />
-    </>}
-    {selectedReview && (buyerView || selectedReview.status === 'APPROVED') && <GlassCard className="space-y-3 p-4">
-     <div className="flex items-start justify-between gap-3">
-      <div className="flex min-w-0 items-center gap-3">
-       <ResilientImage kind="avatar" src={reviewAuthor?.avatarUrl} className="size-10 shrink-0 rounded-full object-cover" />
-       <div className="min-w-0">
-        <p className="laeeb-nickname truncate text-sm font-bold"><bdi>{reviewAuthor?.username || (localizeStatic("Buyer", "المشتري"))}</bdi></p>
-        <div className="flex gap-0.5" role="img" aria-label={localizeStatic("{0} out of 5", "{0} من 5", {0: selectedReview.rating})}>
-         {[0,1,2,3,4].map(index => <Star key={index} aria-hidden="true" className={`size-3 ${index < selectedReview.rating ? 'fill-current text-yellow-500' : 'text-gray-700'}`} />)}
-        </div>
-       </div>
+
+     {selected.status === 'CREATED' && mine(selected) && <div className={orderActionBar}><div className={orderActionButtons}>
+      <button disabled={busy} type="button" className={primary} onClick={() => void changeOrder(selected, 'accept')}>{localizeStatic("Accept", "قبول")}</button>
+      <button disabled={busy} type="button" aria-haspopup="dialog" className={secondary} onClick={() => setDeclineId(selected.id)}>{localizeStatic("Decline", "رفض")}</button>
+     </div></div>}
+     {selected.status === 'ACCEPTED' && <div className={orderActionBar}>
+      {waiting && <p role="status" className="pb-2 text-center text-sm text-gray-300">{localizeStatic("Waiting for the other participant to confirm.", "بانتظار تأكيد الطرف الآخر.")}</p>}
+      <div className={orderActionButtons}>
+       {!waiting && <button disabled={busy} type="button" className={primary} onClick={() => void changeOrder(selected, 'start')}>{localizeStatic("Confirm start", "تأكيد البدء")}</button>}
+       <button disabled={busy} type="button" aria-haspopup="dialog" className={secondary} onClick={() => setCancelId(selected.id)}>{localizeStatic("Cancel Order", "إلغاء الطلب")}</button>
       </div>
-      {selectedReview.createdAt > 0 && <time className="shrink-0 text-[10px] font-bold text-gray-400">{new Date(selectedReview.createdAt).toLocaleDateString(intlLocale(app.locale))}</time>}
-     </div>
-     {selectedReview.content && <p dir="auto" className="whitespace-pre-wrap break-words text-sm italic text-gray-400">“{selectedReview.content}”</p>}
-    </GlassCard>}
+     </div>}
+     {selected.status === 'CREATED' && buyerView && <div className={orderActionBar}>
+      <button type="button" aria-haspopup="dialog" disabled={busy} onClick={() => setCancelId(selected.id)} className={secondary}>{localizeStatic("Cancel Order", "إلغاء الطلب")}</button>
+     </div>}
+     <CancelOrderDialog ar={ar} busy={busy} open={cancelId === selected.id && (selected.status === 'CREATED' || selected.status === 'ACCEPTED')}
+      onDismiss={() => setCancelId(undefined)}
+      onConfirm={() => { setCancelId(undefined); void changeOrder(selected); }} />
+     {declineDialog}
+    </>}
    </div>
-  </>:<>
-   {showDates&&<div className="grid grid-cols-2 gap-4 p-4 bg-white/5 rounded-2xl border border-white/10"><label className="text-xs text-gray-400">{localizeStatic("Start Date", "من")}<input aria-label={localizeStatic("Start Date")} type="date" value={start} onChange={event=>setStart(event.target.value)} className="w-full p-3 rounded-xl bg-[#0f071a] text-white"/></label><label className="text-xs text-gray-400">{localizeStatic("End Date", "إلى")}<input aria-label={localizeStatic("End Date")} type="date" value={end} onChange={event=>setEnd(event.target.value)} className="w-full p-3 rounded-xl bg-[#0f071a] text-white"/></label></div>}
-   <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-white/10 pb-2">
-    <div role="group" aria-label={localizeStatic("Order ownership", "جهة الطلب")} className="flex min-w-0 items-center gap-2">
-     {(isCompanion ? orderOwners : orderOwners.slice(0, 1)).map(value => <button key={value} type="button"
-       aria-pressed={ownerView === value} onClick={() => updateSelection({ owner: value })}
-       className={`min-h-11 rounded-lg px-2.5 py-2 text-start text-xs font-bold sm:text-sm ${ownerView === value ? 'bg-purple-500/20 text-purple-100' : 'text-gray-400 hover:text-white'}`}>
-       {value === 'buyer' ? (localizeStatic("My Orders", "طلباتي")) : (localizeStatic("Customer Orders", "طلبات العملاء"))}
-     </button>)}
-    </div>
-    <div className="relative max-w-full">
-     <SlidersHorizontal aria-hidden="true" className="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-purple-300"/>
-     <select aria-label={localizeStatic("Order status", "حالة الطلب")} value={orderFilter} onChange={event=>updateSelection({ status: event.target.value as OrderFilter })}
-       className="min-h-11 max-w-full rounded-lg border border-white/10 bg-[#1a1025] pe-2 ps-7 text-xs font-semibold text-white">
-      {(Object.keys(orderFilters) as OrderFilter[]).map(value => <option key={value} value={value}>
-       {value === 'ALL' ? (localizeStatic("All", "الكل")) : label(value)}
-      </option>)}
-     </select>
-    </div>
+  </section>;
+ }
+
+ return <section key={player?'player_orders':'purchase_history'} className={embedded ? '' : 'min-h-screen bg-[#0f071a]'}>
+  {!embedded && <PageHeader sticky title={localizeStatic("Purchase History", "سجل المشتريات")} onBack={app.handleBack} end={<>
+   <button type="button" aria-label={localizeStatic("Search orders", "بحث الطلبات")} aria-expanded={expanded}
+    onClick={() => { setExpanded(value => !value); setSearch(''); }}
+    className="grid size-11 place-items-center rounded-full text-gray-300 hover:bg-white/10"><Search className="size-5" aria-hidden="true" /></button>
+   <button type="button" aria-label={localizeStatic("Filter dates", "تصفية التاريخ")} aria-haspopup="dialog" onClick={() => setShowDates(true)}
+    className={`grid size-11 place-items-center rounded-full hover:bg-white/10 ${dates.start || dates.end ? 'text-purple-300' : 'text-gray-300'}`}><Calendar className="size-5" aria-hidden="true" /></button>
+  </>} />}
+  <div className={embedded ? 'pt-2' : 'px-4 pb-6'}>
+   {expanded && !embedded && <input autoFocus aria-label={localizeStatic("Search orders", "بحث الطلبات")} value={search} onChange={event=>setSearch(event.target.value)}
+    placeholder={localizeStatic("Search orders…", "بحث الطلبات…")} className="mb-3 block h-11 w-full min-w-0 rounded-xl bg-white/5 px-3.5 text-[15px] outline-none placeholder:text-gray-500 focus:ring-2 focus:ring-purple-500" />}
+   {isCompanion && <div role="group" aria-label={localizeStatic("Order ownership", "جهة الطلب")} className="mb-2 flex rounded-xl bg-white/5 p-[3px]">
+    {orderOwners.map(value => <button key={value} type="button" aria-pressed={ownerView === value} onClick={() => updateSelection({ owner: value })}
+     className={`min-h-11 min-w-0 flex-1 rounded-[9px] px-2 text-center text-sm font-semibold leading-tight focus-visible:outline-2 focus-visible:outline-purple-400 ${ownerView === value ? 'bg-white/15 text-white' : 'text-gray-400'}`}>
+     {value === 'buyer' ? (localizeStatic("My Orders", "طلباتي")) : (localizeStatic("Customer Orders", "طلبات العملاء"))}
+    </button>)}
+   </div>}
+   <div role="group" aria-label={localizeStatic("Order status", "حالة الطلب")} className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
+    {(Object.keys(orderFilters) as OrderFilter[]).map(value => <button key={value} type="button" aria-pressed={orderFilter === value}
+     onClick={() => updateSelection({ status: value })} className="group flex min-h-11 shrink-0 items-center focus-visible:outline-none">
+     <span className={`flex h-[34px] items-center whitespace-nowrap rounded-full px-3.5 text-sm font-semibold group-focus-visible:outline-2 group-focus-visible:outline-purple-400 ${orderFilter === value ? 'bg-white text-[#0f071a]' : 'bg-white/5 text-gray-200'}`}>
+      {value === 'ALL' ? (localizeStatic("All", "الكل")) : label(value)}
+     </span>
+    </button>)}
    </div>
-   <div className="divide-y divide-white/10">{filtered.map(order => (
-    <article key={order.id}>
+   {notices}
+   <div>{filtered.map(order => {
+    const pending = order.status === 'CREATED' && mine(order);
+    return <article key={order.id} className="border-b border-white/10">
      <button type="button" onClick={() => open(order)}
-      className="flex min-h-14 w-full items-center gap-2 px-1 py-2.5 text-start hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-purple-400">
-      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-       <span className="block text-sm font-bold"><bdi>{order.serviceName}</bdi></span>
-       <span className="block text-[10px] text-gray-400">{order.createdAt ? new Date(order.createdAt).toLocaleString(intlLocale(app.locale)) : '—'}</span>
+      className="flex min-h-16 w-full items-center gap-2 py-2.5 text-start focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-purple-400">
+      <span className="min-w-0 flex-1">
+       <span className="block truncate text-[15px] font-semibold"><bdi>{order.serviceName}</bdi></span>
+       <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[13px] text-gray-400">
+        {ownerView === 'customer' && order.peer?.username && <><bdi className="laeeb-nickname min-w-0 truncate">{order.peer.username}</bdi><span aria-hidden="true">·</span></>}
+        <bdi dir="ltr" className="shrink-0">{formatOrderTime(order.createdAt)}</bdi>
+       </span>
       </span>
-      <span className="flex shrink-0 items-center gap-2">
-       {status(order)}
-       <ChevronRight className="size-4 shrink-0 text-gray-400 rtl:rotate-180" aria-hidden="true" />
-      </span>
+      <span className={`max-w-[6.25rem] shrink-0 text-end text-[13px] font-semibold leading-tight ${statusTone(order)}`}>{statusText(order)}</span>
+      <ChevronRight className="size-4 shrink-0 text-gray-500 rtl:rotate-180" aria-hidden="true" />
      </button>
-    </article>
-   ))}</div>
-   {!loading&&!error&&!filtered.length&&<div className="flex flex-col items-center py-20 space-y-4 text-gray-500"><FileText className="w-16 h-16"/><p className="font-bold">{localizeStatic("No orders found", "لا توجد طلبات")}</p></div>}
-  </>}
+     {pending && <div className="grid grid-cols-2 gap-2 pb-3">
+      <button type="button" disabled={busy} onClick={() => void changeOrder(order, 'accept')} className="min-h-11 rounded-[14px] bg-purple-600 px-2 font-bold disabled:opacity-50">{localizeStatic("Accept", "قبول")}</button>
+      <button type="button" disabled={busy} aria-haspopup="dialog" onClick={() => setDeclineId(order.id)} className="min-h-11 rounded-[14px] bg-white/10 px-2 font-bold disabled:opacity-50">{localizeStatic("Decline", "رفض")}</button>
+     </div>}
+    </article>;
+   })}</div>
+   {!loading&&!error&&!filtered.length&&<p className="py-14 text-center font-bold text-gray-300">{localizeStatic("No orders found", "لا توجد طلبات")}</p>}
+  </div>
+  {declineDialog}
+  {!embedded && <DateRangeSheet open={showDates} ar={ar} range={dates} onChange={setDates} onClose={() => setShowDates(false)} />}
  </section>;
 }

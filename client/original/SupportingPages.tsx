@@ -58,7 +58,7 @@ export function OriginalPlayerCenter({ ranking }: { ranking?: PlayerRanking | nu
   ? ledger.reduce((total, entry) => entry.type === 'INCOME' && entry.timestamp >= start ? total + entry.amount : total, 0)
   : ranking?.weeklyStats.totalIncome;
  const entries = [
-  { route: 'PLAYER_ORDERS', label: localizeStatic("My Order", "طلباتي"), Icon: FileText, tone: 'bg-blue-500/10 text-blue-300' },
+  { route: 'PLAYER_ORDERS', label: localizeStatic("Customer Orders", "طلبات العملاء"), Icon: FileText, tone: 'bg-blue-500/10 text-blue-300' },
   { route: 'PLAYER_SERVICES', label: localizeStatic("Game Services", "خدمات الألعاب"), Icon: Gamepad2, tone: 'bg-purple-500/15 text-purple-300' },
   { route: 'INCOME_REVIEW', label: localizeStatic("Income Review", "مراجعة الدخل"), Icon: BarChart3, tone: 'bg-emerald-500/10 text-emerald-300' },
   { route: 'CUSTOMER_REVIEW', label: localizeStatic("Customer Review", "تقييمات العملاء"), Icon: Users, tone: 'bg-sky-500/10 text-sky-300' },

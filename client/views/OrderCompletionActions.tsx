@@ -5,6 +5,10 @@ import { disputeAttachmentLimit, disputeAttachmentSizes, isDisputeAttachmentMime
 import { businessApi, type BusinessOrder } from '../services/businessApi';
 
 type Action = 'confirm' | 'submit' | 'dispute' | 'abort';
+/** The order page's action bar: pinned to the bottom of the screen, buttons side by side. */
+export const orderActionBar = 'sticky bottom-0 z-30 -mx-4 mt-5 border-t border-white/10 bg-[#0f071a] px-4 pb-4 pt-2.5';
+export const orderActionButtons = 'grid grid-flow-col auto-cols-fr gap-2.5';
+export const orderActionButton = 'min-h-12 w-full rounded-[14px] px-2 py-2.5 text-[15px] font-bold leading-tight disabled:opacity-50';
 const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
 const maxImageBytes = 5 * 1024 * 1024;
 const disputeAttachmentAccept = [...Object.keys(disputeAttachmentSizes), '.mov', '.mp4'].join(',');
@@ -158,26 +162,34 @@ export function OrderCompletionActions({ order, buyer, companion, token, ar, onC
     }
   }
 
-  const primary = 'w-full rounded-xl bg-purple-600 px-3 py-3 font-bold disabled:opacity-50';
-  const secondary = 'w-full rounded-xl border border-white/10 bg-white/5 px-3 py-3 font-bold disabled:opacity-50';
+  const primary = `${orderActionButton} bg-purple-600`;
+  const secondary = `${orderActionButton} bg-white/10`;
   if (!serving && !awaiting && !proofId) return null;
-  return <div className="space-y-3">
-    {proofId && <div className="rounded-xl border border-white/10 bg-white/5 p-4">
-      <h3 className="text-sm font-bold">{localizeStatic("Completion screenshot", "إثبات إكمال الخدمة")}</h3>
-      {proofUrl && !proofError && <a href={proofUrl} target="_blank" rel="noopener noreferrer" className="mt-2 block rounded-lg focus-visible:outline-2 focus-visible:outline-purple-400">
-        <img className="max-h-64 w-full rounded-lg object-contain" src={proofUrl} onLoad={() => setDecodedProofUrl(proofUrl)} onError={() => setProofError(true)} alt={localizeStatic("Service completion screenshot", "لقطة إكمال الخدمة")} />
+  const buyerActs = buyer && (serving || awaiting);
+  const companionActs = companion && serving;
+  const showNotice = !!notice && (serving || awaiting);
+  // The screenshot closes the order's details; the actions stay pinned to the bottom of the screen.
+  return <>
+    {proofId && <section className="pt-5">
+      <h2 className="pb-2 text-[13px] font-semibold text-gray-400">{localizeStatic("Completion screenshot", "إثبات إكمال الخدمة")}</h2>
+      {proofUrl && !proofError && <a href={proofUrl} target="_blank" rel="noopener noreferrer" className="block rounded-xl focus-visible:outline-2 focus-visible:outline-purple-400">
+        <img className="max-h-64 w-full rounded-xl object-contain" src={proofUrl} onLoad={() => setDecodedProofUrl(proofUrl)} onError={() => setProofError(true)} alt={localizeStatic("Service completion screenshot", "لقطة إكمال الخدمة")} />
       </a>}
-      {proofError && <button type="button" onClick={() => setProofRetry(value => value + 1)} className="mt-2 text-sm text-purple-300 underline">{localizeStatic("Reload screenshot", "إعادة تحميل اللقطة")}</button>}
+      {proofError && <button type="button" onClick={() => setProofRetry(value => value + 1)} className="min-h-11 text-sm text-purple-300 underline">{localizeStatic("Reload screenshot", "إعادة تحميل اللقطة")}</button>}
+    </section>}
+    {(buyerActs || companionActs || showNotice) && <div className={orderActionBar}>
+      {showNotice && <p role="status" className="pb-2 text-sm text-purple-200">{notice}</p>}
+      <div className={orderActionButtons}>
+        {buyerActs && <>
+          <button type="button" className={primary} aria-haspopup="dialog" disabled={busy || (awaiting && !proofReady)} onClick={() => open('confirm')}>{title.confirm}</button>
+          {awaiting && <button type="button" className={secondary} aria-haspopup="dialog" disabled={busy} onClick={() => open('dispute')}>{title.dispute}</button>}
+        </>}
+        {companionActs && <>
+          <button type="button" className={primary} aria-haspopup="dialog" disabled={busy} onClick={() => open('submit')}>{title.submit}</button>
+          <button type="button" className={secondary} aria-haspopup="dialog" disabled={busy} onClick={() => open('abort')}>{title.abort}</button>
+        </>}
+      </div>
     </div>}
-    {notice && (serving || awaiting) && <p role="status" className="text-sm text-purple-200">{notice}</p>}
-    {buyer && (serving || awaiting) && <>
-      <button type="button" className={primary} aria-haspopup="dialog" disabled={busy || (awaiting && !proofReady)} onClick={() => open('confirm')}>{title.confirm}</button>
-      {awaiting && <button type="button" className={secondary} aria-haspopup="dialog" disabled={busy} onClick={() => open('dispute')}>{title.dispute}</button>}
-    </>}
-    {companion && serving && <>
-      <button type="button" className={primary} aria-haspopup="dialog" disabled={busy} onClick={() => open('submit')}>{title.submit}</button>
-      <button type="button" className={secondary} aria-haspopup="dialog" disabled={busy} onClick={() => open('abort')}>{title.abort}</button>
-    </>}
     <dialog ref={dialog} aria-labelledby="complete-order-title" dir={ar ? 'rtl' : 'ltr'} onClose={() => { setIntent(null); setFile(undefined); setAttachments([]); }} onCancel={event => { if (locked.current) event.preventDefault(); }}
       className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-2xl border border-white/10 bg-[#1a0b2e] p-5 text-white backdrop:bg-black/65">
       {intent && <form className="space-y-4" onSubmit={submit}>
@@ -237,5 +249,5 @@ export function OrderCompletionActions({ order, buyer, companion, token, ar, onC
         </div>
       </form>}
     </dialog>
-  </div>;
+  </>;
 }
