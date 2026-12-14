@@ -6,6 +6,7 @@ import {
   type ContentModerationView,
   type ModerationTakedownReasonCode,
   type ModerationTargetType,
+  type MyReportView,
   type ReportAttachmentView,
 } from '../../shared/moderation.js';
 import type { SendError } from '../app/context.js';
@@ -211,6 +212,22 @@ export function serializeModerationReport(report: ModerationReport, scope: 'user
   return {
     ...rest,
     ...(safeAttachments ? { attachments: safeAttachments } : {}),
+  };
+}
+
+/** What a reporter sees of their own report: no staff identity and no internal resolution note. */
+export function serializeOwnReport(report: ModerationReport): MyReportView {
+  const attachments = serializeReportAttachments(report.id, report.attachments, 'user');
+  return {
+    id: report.id,
+    targetType: report.targetType,
+    targetId: report.targetId,
+    ...(report.targetPostId ? { targetPostId: report.targetPostId } : {}),
+    reason: report.reason,
+    status: report.status,
+    createdAt: report.createdAt,
+    resolvedAt: report.resolvedAt ?? null,
+    ...(attachments ? { attachments } : {}),
   };
 }
 

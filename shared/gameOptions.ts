@@ -3,6 +3,26 @@ export type GameField = typeof gameFields[number];
 export type GameOptions = Partial<Record<GameField, readonly string[]>>;
 export type GameGroup = 'competitive' | 'sports' | 'casual' | 'strategy';
 
+/** Play style is free text. The catalog's style lists are suggestions, and values saved from them stay valid. */
+export const playStyleLimit = 20;
+
+/**
+ * Removes invisible and control characters, collapses whitespace and trims.
+ * The result is what gets stored; an empty result means no play style.
+ */
+export function cleanPlayStyle(value: string) {
+  return value.normalize('NFC')
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ')
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, '')
+    .replace(/\s+/gu, ' ')
+    .trim();
+}
+
+/** Length in characters (code points), so a 20-character Arabic or emoji style is not cut short. */
+export function playStyleLength(value: string) {
+  return Array.from(value).length;
+}
+
 // Stable English keys are also persisted values. Never persist a translated caption.
 const translations: Record<string, [string, string]> = {
   rank: ['الرتبة', 'Rütbe'], server: ['الخادم', 'Sunucu'], role: ['الدور', 'Rol'],

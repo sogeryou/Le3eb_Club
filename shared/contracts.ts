@@ -40,11 +40,25 @@ export interface PublicCompanion {
   avatarUrl: string | null;
   intro: string;
   hourlyRate: number;
+  /** What `hourlyRate` is charged per. */
+  serviceUnit?: import('./serviceUnits.js').ServiceUnit;
   availability: 'ONLINE' | 'OFFLINE' | 'BUSY';
   rating: number | null;
   completedOrderCount: number;
   services?: { id: string; name: string; unitPrice: number; unit: string }[];
   reviews?: { id: string; rating: number; content: string; accountDeleted?: boolean; createdAt: number; displayName: string | null; avatarUrl: string | null }[];
+}
+
+/** Carried by every row of GET /api/orders and by GET /api/orders/:id, next to the stored order fields. */
+export interface OrderServiceFields {
+  /** What `quantity` counts and `unitPrice` is charged per. */
+  serviceUnit: import('./serviceUnits.js').ServiceUnit;
+  /** Both parties confirmed the start. Null until then. */
+  serviceStartedAt: number | null;
+  /** The order left "in service" (proof handed in, completed, stopped or cancelled). Null until then. */
+  serviceEndedAt: number | null;
+  /** Which side of the order the signed-in user is on. */
+  viewerRole: 'buyer' | 'companion';
 }
 
 export type DirectoryGame = Game & { onlineCompanions: number };

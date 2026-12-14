@@ -38,7 +38,7 @@ it('saves owner profile and game cards, protects private fields, and applies blo
   expect(await read()).toMatchObject({ id: ownerId, bio: '', country: 'SA', birthDate: null, gender: null, playlinks: [] });
   expect((await request(me, owner, 'PATCH', { username: 'bad 🌟' })).status).toBe(422);
   expect((await request(me, visitor, 'PATCH', { id: ownerId, username: 'Wrong Owner' })).status).toBe(422);
-  expect((await request(me, owner, 'PATCH', { birthDate: '2000-01-01' })).status).toBe(422);
+  expect((await request(me, owner, 'PATCH', { gender: 'M' })).status).toBe(422);
   const legacyPublic = '/api/community/people/local_player_pubg';
   const legacy = await request(legacyPublic, owner).then(response => response.json());
   expect(legacy.bio).not.toBe('');
@@ -55,7 +55,7 @@ it('saves owner profile and game cards, protects private fields, and applies blo
   expect((await request(playlink, owner, 'PUT', { nickname: ' ' })).status).toBe(422);
   expect((await request(playlink, owner, 'PUT', { nickname: 'Squad One', posterUrl: 'https://example.com' })).status).toBe(422);
   expect((await request(playlink, owner, 'PUT', { nickname: 'Squad One' })).status).toBe(200);
-  for (const invalid of [{ platform: 'Mobile' }, { role: 'ADC' }, { rank: 'Iron' }, { server: 'Mars' }, { style: 'Passive' }, { rank: ' Gold ' }]) {
+  for (const invalid of [{ platform: 'Mobile' }, { role: 'ADC' }, { rank: 'Iron' }, { server: 'Mars' }, { rank: ' Gold ' }]) {
     expect((await request(playlink, owner, 'PUT', { nickname: 'Invalid', ...invalid })).status).toBe(422);
   }
   expect((await read()).playlinks[0].nickname).toBe('Squad One');
@@ -82,11 +82,77 @@ it('accepts configured options across the catalog and rejects cross-game fields'
     const response = await request(path, owner, 'PUT', { nickname: 'Nova', ...choices });
     expect(response.status, game.id).toBe(200);
     expect((await response.json()).playlinks[0]).toMatchObject({ id: game.id, ...choices });
-    for (const field of ['rank', 'role', 'server', 'platform', 'style']) {
+    for (const field of ['rank', 'role', 'server', 'platform']) {
       expect((await request(path, owner, 'PUT', { nickname: 'Nova', [field]: 'invalid' })).status, game.id + field).toBe(422);
     }
   }
-  for (const [game, field] of [['codm', { server: 'Europe' }], ['fc', { style: 'Carry' }], ['roblox', { platform: 'Switch' }], ['lol', { platform: 'PC' }], ['val', { role: 'Jungle' }]] as const) {
+  for (const [game, field] of [['codm', { server: 'Europe' }], ['roblox', { platform: 'Switch' }], ['lol', { platform: 'PC' }], ['val', { role: 'Jungle' }]] as const) {
     expect((await request(me + '/playlinks/' + game, owner, 'PUT', { nickname: 'Nova', ...field })).status).toBe(422);
   }
 }, 30_000);
+
+it('lets the owner change birthday and country, and refuses anyone under 18', async () => {
+  const { latestBirthDate } = await import('../../shared/registration.js');
+  const owner = await login('freefire');
+  const patch = async (changes: object) => {
+    const response = await request(me, owner, 'PATCH', changes);
+    return { status: response.status, body: await response.json() };
+  };
+  const adult = latestBirthDate();
+  const tooYoung = new Date(new Date(adult + 'T00:00:00Z').getTime() + 86_400_000).toISOString().slice(0, 10);
+
+  expect(await patch({ birthDate: '1995-03-09', country: 'TR' })).toMatchObject({ status: 200, body: { birthDate: '1995-03-09', country: 'TR' } });
+  expect(await patch({ birthDate: adult })).toMatchObject({ status: 200, body: { birthDate: adult } });
+  for (const birthDate of [tooYoung, '2999-01-01', '1995-02-30', '95-03-09', '1995/03/09', '']) {
+    expect(await patch({ birthDate }), birthDate).toMatchObject({ status: 422, body: { error: { code: 'PROFILE_BIRTHDATE_INVALID' } } });
+  }
+  // A refused birthday changes nothing, including the other fields sent with it.
+  expect(await patch({ birthDate: tooYoung, country: 'AE' })).toMatchObject({ status: 422 });
+  expect(await patch({ country: 'XX' })).toMatchObject({ status: 422, body: { error: { code: 'PROFILE_INVALID' } } });
+  const saved = app.state().users.find((user: { id: string }) => user.id === 'local_player_ff');
+  expect(saved).toMatchObject({ birthDate: adult, country: 'TR', region: 'ar' });
+  // Birthday and country stay private to the owner.
+  const viewed = await (await request('/api/community/people/local_player_ff', await login('fc'))).json();
+  expect(viewed).not.toHaveProperty('birthDate');
+  expect(viewed).not.toHaveProperty('country');
+});
+
+it('stores play style as cleaned free text of up to 20 characters for any game', async () => {
+  const owner = await login('fc');
+  const put = async (game: string, fields: object) => {
+    const response = await request(me + '/playlinks/' + game, owner, 'PUT', { nickname: 'Nova', ...fields });
+    return { status: response.status, body: await response.json() };
+  };
+  const style = (result: { body: { playlinks: { id: string; style?: string }[] } }, game: string) =>
+    result.body.playlinks.find(link => link.id === game)?.style;
+
+  // Values from the old fixed list still save and read back unchanged.
+  expect(style(await put('pubg', { style: 'Team-player' }), 'pubg')).toBe('Team-player');
+  // Free text, including for a game that never had a style list; whitespace and invisible characters are cleaned.
+  const cleaned = await put('fc', { style: '  هجوم\u200b  سريع\n\u202e! ' });
+  expect(cleaned.status).toBe(200);
+  expect(style(cleaned, 'fc')).toBe('هجوم سريع !');
+  expect(style(await put('pubg', { style: '12345678901234567890' }), 'pubg')).toBe('12345678901234567890');
+  expect(style(await put('pubg', { style: '😀'.repeat(20) }), 'pubg')).toBe('😀'.repeat(20));
+  // Blank means no play style.
+  const blank = await put('pubg', { style: ' \u200b ' });
+  expect(blank.status).toBe(200);
+  expect(style(blank, 'pubg')).toBeUndefined();
+
+  for (const tooLong of ['123456789012345678901', '😀'.repeat(21), 'x'.repeat(201)]) {
+    expect((await put('pubg', { style: tooLong })).status, tooLong).toBe(422);
+  }
+  expect(await put('pubg', { style: '123456789012345678901' })).toMatchObject({ body: { error: { code: 'PLAYLINK_STYLE_INVALID' } } });
+  expect((await put('pubg', { style: 7 })).status).toBe(422);
+
+  expect((await put('pubg', { style: 'Rush B <3', rank: 'Gold' })).status).toBe(200);
+  const visitor = await login('buyer2');
+  const viewed = await (await request('/api/community/people/local_player_fc', visitor)).json();
+  expect(viewed.playlinks).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: 'pubg', style: 'Rush B <3', rank: 'Gold' }),
+    expect.objectContaining({ id: 'fc', style: 'هجوم سريع !' }),
+  ]));
+  // The companion card shows the style from the playlink of the companion's own game.
+  const card = await (await request('/api/companions/local_cp_fc', visitor)).json();
+  expect(card.gamePreferences).toMatchObject({ style: 'هجوم سريع !' });
+});

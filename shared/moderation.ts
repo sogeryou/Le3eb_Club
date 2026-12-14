@@ -28,6 +28,20 @@ export interface ReportAttachmentView {
   url: string;
 }
 
+/** One row of GET /api/moderation/reports: a report the signed-in user filed. */
+export interface MyReportView {
+  id: string;
+  targetType: 'USER' | 'ORDER' | 'COMPANION' | 'COMMUNITY_POST' | 'COMMUNITY_COMMENT';
+  targetId: string;
+  /** Present for a reported comment: the post it belongs to. */
+  targetPostId?: string;
+  reason: string;
+  status: 'PENDING' | 'RESOLVED' | 'DISMISSED';
+  createdAt: number;
+  resolvedAt: number | null;
+  attachments?: ReportAttachmentView[];
+}
+
 export type ModerationTargetType = 'COMMUNITY_POST' | 'COMMUNITY_COMMENT';
 export type ModerationAppealStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 

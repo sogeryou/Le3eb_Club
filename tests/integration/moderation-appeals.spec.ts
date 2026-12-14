@@ -411,13 +411,14 @@ describe.sequential('content moderation takedown, appeals, and private report at
     });
     expect(tdRes.status).toBe(200);
 
-    // Non-author does NOT see the taken-down comment's text/author (only redacted tombstone keeping reply)
+    // Non-author does NOT get the taken-down comment at all, not even a placeholder; the reply stays, listed at the top level
     const otherPost = await (await api(`/api/community/posts/${post.id}`, reporterToken)).json();
     expect(otherPost.comments).toBe(1);
-    const tombstone = otherPost.commentsList.find((c: { id: string }) => c.id === commentId);
-    expect(tombstone).toMatchObject({ id: commentId, deleted: true, content: '', userId: '', userName: '' });
-    expect(tombstone.moderation).toBeUndefined();
-    expect(tombstone.replies).toHaveLength(1);
+    expect(otherPost.commentsList.find((c: { id: string }) => c.id === commentId)).toBeUndefined();
+    expect(otherPost.commentsList).toHaveLength(1);
+    expect(otherPost.commentsList[0]).toMatchObject({ content: 'Reply stays attached without leaking parent', replies: [] });
+    expect(otherPost.commentsList[0]).not.toHaveProperty('deleted');
+    expect(JSON.stringify(otherPost)).not.toContain('Author comment to moderate');
 
     // Comment author sees moderation takedown state + muted original comment text and submits an appeal
     const authorPost = await (await api(`/api/community/posts/${post.id}`, authorToken)).json();

@@ -1,5 +1,5 @@
 import type { Game, Playlink } from './types.js';
-import { gameFields, type GameOptions, type GameGroup } from './gameOptions.js';
+import { cleanPlayStyle, gameFields, playStyleLength, playStyleLimit, type GameOptions, type GameGroup } from './gameOptions.js';
 
 const medals = ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond'];
 const regions = ['Middle East', 'Europe', 'Asia', 'North America', 'South America', 'Southeast Asia'];
@@ -105,8 +105,13 @@ export function sameGame(left: string | null | undefined, right: string | null |
 }
 
 export function validOptions(game: Game, data: Partial<Playlink>) {
-  return Object.fromEntries(gameFields.flatMap(field => {
+  return Object.fromEntries(gameFields.flatMap((field): [string, string][] => {
     const value = data[field];
+    if (field === 'style') {
+      // Free text for every game; a value over the limit is dropped, never truncated.
+      const style = typeof value === 'string' ? cleanPlayStyle(value) : '';
+      return style && playStyleLength(style) <= playStyleLimit ? [[field, style]] : [];
+    }
     return value && game.options?.[field]?.includes(value) ? [[field, value]] : [];
   })) as Partial<Record<typeof gameFields[number], string>>;
 }

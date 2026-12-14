@@ -64,7 +64,9 @@ describe('game page companion matching', () => {
 it('projects only supported values and canonical artwork without rewriting old cards', () => {
   const legacy = { id: 'pubg', gameName: 'PUBG', posterUrl: '/old.jpg', nickname: 'Nova', rank: 'Gold', platform: 'Mobile', role: 'ADC', style: 'Passive' };
   const snapshot = structuredClone(legacy);
-  expect(publicPlaylinks([legacy])).toEqual([{ id: 'pubg', gameName: 'PUBG Mobile', posterUrl: '/game-pubg.jpg', nickname: 'Nova', rank: 'Gold' }]);
+  // Play style is free text, so a value outside the old list is shown; the other fields stay fixed choices.
+  expect(publicPlaylinks([legacy])).toEqual([{ id: 'pubg', gameName: 'PUBG Mobile', posterUrl: '/game-pubg.jpg', nickname: 'Nova', rank: 'Gold', style: 'Passive' }]);
+  expect(publicPlaylinks([{ ...legacy, style: 'x'.repeat(21) }])[0]).not.toHaveProperty('style');
   expect(legacy).toEqual(snapshot);
 });
 

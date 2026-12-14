@@ -1,6 +1,6 @@
 # 内容审核、下架、申诉与举报 · 技术文档
 
-> 状态：用户端与后台接口已上线代码；后台 UI 只覆盖举报处理 · 最后核对：PR #54（基于 main 724f773，2026-12-13）
+> 状态：用户端与后台接口已上线代码；后台 UI 只覆盖举报处理 · 最后核对：v4 后端配合分支（2026-12-15，待审核）
 
 ## 概览
 
@@ -42,6 +42,7 @@ stateDiagram-v2
 | POST | `/api/community/posts/:id/comments/:commentId/report` | 举报评论 | 登录 | `COMMUNITY_COMMENT_NOT_FOUND` 等 |
 | POST | `/api/moderation/reports` | 举报 `USER` / `ORDER` / `COMPANION`（`backend/routes/finance.ts`） | 登录 | `REPORT_FIELDS_REQUIRED`、`REPORT_TARGET_TYPE_INVALID`、`REPORT_TARGET_UNAVAILABLE` 404、`REPORT_REASON_INVALID`、`REPORT_ATTACHMENTS_INVALID` |
 | GET | `/api/community/reports` | 我的举报（仅帖子/评论/USER） | 登录 | — |
+| GET | `/api/moderation/reports` | 设置页「My reports」：本人全部举报（五种对象），新的在前；只读。每行 `id`、`targetType`、`targetId`、`targetPostId?`、`reason`、`status`、`createdAt`、`resolvedAt`（未处理为 `null`）、`attachments?`；不含处理人和内部备注（`serializeOwnReport`，类型 `shared/moderation.ts` 的 `MyReportView`） | 登录 | — |
 | GET | `/api/moderation/reports/:reportId/attachments/:attachmentId` | 举报人看自己的证据图 | 登录 + 举报人本人 | `REPORT_NOT_FOUND`、`REPORT_ATTACHMENT_FORBIDDEN` 403、`REPORT_ATTACHMENT_NOT_FOUND` |
 | POST | `/api/community/appeals` | 作者申诉 `{targetType, targetId, postId?, reason 1–1000}` | 登录 + 作者本人 | `APPEAL_REASON_INVALID` 400、`MODERATION_TARGET_NOT_FOUND` 404、`MODERATION_APPEAL_FORBIDDEN` 403、`CONTENT_NOT_TAKEN_DOWN` 409、`APPEAL_ALREADY_PENDING` 409、`APPEAL_ALREADY_DECIDED` 409 |
 | GET | `/api/community/appeals` | 我的申诉 | 登录 | — |

@@ -5,7 +5,10 @@ export const profileBioLimit = 160;
 export const playlinkNicknameLimit = 48;
 export const profileCountries = countryCodes;
 
-export type ProfileChanges = { username?: string; bio?: string; country?: string };
+export { cleanPlayStyle, playStyleLength, playStyleLimit } from './gameOptions.js';
+
+/** `birthDate` is YYYY-MM-DD and must make the user at least 18. */
+export type ProfileChanges = { username?: string; bio?: string; country?: string; birthDate?: string };
 export type PlaylinkFields = Pick<Playlink, 'nickname' | 'platform' | 'server' | 'rank' | 'role' | 'style'> & { nickname: string };
 
 export type PersonalProfile = {
