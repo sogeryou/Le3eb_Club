@@ -36,14 +36,15 @@ export function CommunityPage() {
                   </button>
                   </SectionTitleBar>
                 </div>
-                {/* Feed tabs and the game filter share one row. Tabs keep their full labels and the filter label is cut short first;
-                    only when even the bare filter does not fit do the tabs scroll sideways. */}
+                {/* Feed tabs and the game filter share one row. Type and gaps tighten on narrow phones so every label shows in full.
+                    Where the row still cannot fit (very large text), "All games" drops out whole, leaving the icons; a chosen
+                    game's name is shortened instead, and the tabs scroll sideways last. */}
                 <div className="flex items-center gap-2 border-b border-white/10 px-4 sm:px-6">
-                  <div className="min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>div]:gap-[clamp(0.75rem,4.2vw,1.375rem)] [&_button]:shrink-0 [&_button]:whitespace-nowrap [&_button]:px-0">
+                  <div className="min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>div]:gap-[clamp(0.625rem,calc(8.4vw_-_1.125rem),1.375rem)] [&_button]:shrink-0 [&_button]:whitespace-nowrap [&_button]:px-0 [&_button]:text-[length:clamp(0.875rem,3.85vw,0.9375rem)]">
                     <SectionTabs label={community.feed} selected={communityTab} onSelect={setCommunityTab} options={[
                       { id: 'TRENDING', label: t('trending') },
                       { id: 'LATEST', label: t('latest') },
-                      { id: 'FOLLOWING', label: t('following') },
+                      { id: 'FOLLOWING', label: community.following },
                     ]} />
                   </div>
                   <button
@@ -51,13 +52,14 @@ export function CommunityPage() {
                     aria-haspopup="dialog"
                     aria-expanded={showCommunityGames}
                     onClick={() => setShowCommunityGames(true)}
-                    className="group flex h-11 min-w-14 flex-1 items-center justify-end rounded-full focus-visible:outline-2 focus-visible:outline-purple-400"
+                    className={`group flex h-11 flex-1 items-center justify-end rounded-full focus-visible:outline-2 focus-visible:outline-purple-400 ${selectedGame ? 'min-w-[6.25rem]' : 'min-w-[3.25rem]'}`}
                   >
-                    {/* 44px touch target around a 32px chip. */}
-                    <span className="inline-flex h-8 min-w-0 max-w-[9.5rem] items-center gap-1 rounded-full bg-white/[0.07] ps-2.5 pe-2 text-[13px] font-semibold text-gray-300 group-hover:bg-white/10">
-                      <Gamepad2 aria-hidden="true" className="size-3.5 shrink-0" />
-                      <bdi className="truncate">{selectedGame?.name ?? community.allGames}</bdi>
-                      <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
+                    {/* 44px touch target around a 32px chip. The chip is one 32px line: a label that does not fit beside
+                        the icon wraps onto a second line, which is clipped, so it is never cut mid-word. */}
+                    <span className={`relative flex h-8 max-w-full min-w-0 items-center gap-x-1 overflow-hidden rounded-full bg-white/[0.07] ps-2.5 pe-[1.625rem] text-[length:clamp(0.75rem,3.4vw,0.8125rem)] font-semibold text-gray-300 group-hover:bg-white/10 ${selectedGame ? '' : 'flex-wrap content-start'}`}>
+                      <span className="flex h-8 shrink-0 items-center"><Gamepad2 aria-hidden="true" className="size-3.5" /></span>
+                      <bdi className={selectedGame ? 'min-w-0 truncate' : 'whitespace-nowrap leading-8'}>{selectedGame?.name ?? community.allGames}</bdi>
+                      <ChevronDown aria-hidden="true" className="absolute end-2 top-1/2 size-3.5 -translate-y-1/2" />
                     </span>
                   </button>
                 </div>

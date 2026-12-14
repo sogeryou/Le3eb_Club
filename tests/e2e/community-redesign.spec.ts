@@ -50,17 +50,75 @@ async function expectTouchTargets(scope: Locator, label: string, gaps = true) {
   }
 }
 const noSidewaysScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+const WIDTHS = [360, 430, 390];
+/**
+ * The game filter chip never shows a label cut mid-word: the label is either there in full or, when the
+ * row has no room for it (very wide fonts), gone altogether. Whenever the row has room it must be there.
+ */
+async function expectFilterLabel(filter: Locator, label: string) {
+  const state = await filter.evaluate(button => {
+    const chip = button.firstElementChild!;
+    const text = chip.querySelector('bdi')!;
+    const icon = chip.firstElementChild!;
+    const style = getComputedStyle(chip);
+    const [c, t] = [chip.getBoundingClientRect(), text.getBoundingClientRect()];
+    const needed = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + icon.getBoundingClientRect().width + parseFloat(style.columnGap) + t.width;
+    return {
+      whole: t.top >= c.top - 1 && t.bottom <= c.bottom + 1 && t.left >= c.left - 0.5 && t.right <= c.right + 0.5 && text.scrollWidth <= text.clientWidth + 1,
+      gone: t.top >= c.bottom - 1,
+      room: button.getBoundingClientRect().width >= needed + 0.5,
+      width: button.getBoundingClientRect().width, height: button.getBoundingClientRect().height,
+    };
+  });
+  expect(state.whole || state.gone, `${label}: filter label is whole or absent, never cut`).toBe(true);
+  if (state.room) expect(state.whole, `${label}: filter label shows in full when it fits`).toBe(true);
+  expect(state.width, `${label}: filter width`).toBeGreaterThanOrEqual(44);
+  expect(state.height, `${label}: filter height`).toBeGreaterThanOrEqual(44);
+  return state.whole;
+}
+/**
+ * Equal-width tabs: one line, no label cut, the row filled edge to edge. Tabs are equal unless a label is
+ * wider than a third of the row, and then that tab is exactly as wide as its label needs.
+ */
+async function expectEqualTabs(tabList: Locator[], label: string, rowWidth: number) {
+  const tabs = await Promise.all(tabList.map(tab => tab.evaluate(node => {
+    const text = node.querySelector('span span')!;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const [rect, ink] = [node.getBoundingClientRect(), range.getBoundingClientRect()];
+    const style = getComputedStyle(node);
+    return { width: rect.width, height: rect.height, top: rect.top, inside: ink.left >= rect.left - 0.5 && ink.right <= rect.right + 0.5,
+      cut: text.scrollWidth > text.clientWidth + 1, needs: ink.width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) };
+  })));
+  for (const tab of tabs) {
+    expect(tab.cut, `${label}: tab label cut`).toBe(false);
+    expect(tab.inside, `${label}: tab label inside its tab`).toBe(true);
+    expect(tab.width, `${label}: tab width`).toBeGreaterThanOrEqual(44);
+    expect(tab.height, `${label}: tab height`).toBeGreaterThanOrEqual(44);
+    expect(Math.abs(tab.top - tabs[0].top), `${label}: tabs on one line`).toBeLessThan(1);
+  }
+  const total = tabs.reduce((sum, tab) => sum + tab.width, 0);
+  expect(Math.abs(total - rowWidth), `${label}: tabs fill the row`).toBeLessThan(1.5);
+  const share = rowWidth / tabs.length;
+  if (tabs.every(tab => tab.needs <= share)) {
+    expect(Math.max(...tabs.map(tab => tab.width)) - Math.min(...tabs.map(tab => tab.width)), `${label}: equal widths`).toBeLessThan(1);
+  } else {
+    for (const tab of tabs.filter(item => item.needs > share)) expect(Math.abs(tab.width - tab.needs), `${label}: long tab hugs its label`).toBeLessThan(1.5);
+  }
+}
 
 test('community, post, composer, notifications and contacts follow the v4 prototype in en/ar/tr', async ({ browser }) => {
   test.setTimeout(240_000);
   const app = await isolatedApp({ client: true, startupTimeoutMs: 90_000 });
   if (shotDir) mkdirSync(shotDir, { recursive: true });
-  const shot = async (page: Page, name: string, locale: Locale) => {
+  const shot = async (page: Page, name: string, locale: Locale, clipHeight?: number) => {
     if (!shotDir) return;
     // Park the pointer so no control is captured in its hover state.
     await page.mouse.move(195, 3);
     await page.waitForTimeout(400);
-    await page.screenshot({ path: path.join(shotDir, `${name}-${locale}.png`), animations: 'disabled' });
+    const width = page.viewportSize()!.width;
+    await page.screenshot({ path: path.join(shotDir, `${name}-${locale}.png`), animations: 'disabled',
+      ...(clipHeight ? { clip: { x: 0, y: 0, width, height: clipHeight } } : {}) });
   };
   const api = async (method: string, url: string, token?: string, body?: unknown) => {
     const res = await fetch(app.origin + url, {
@@ -161,12 +219,51 @@ test('community, post, composer, notifications and contacts follow the v4 protot
         const commentCount = squadCard.getByRole('button', { name: new RegExp('^' + c.comments + ' \\d+$') });
         await expect(commentCount).toHaveText('5');
         await expectTouchTargets(squadCard, `${locale} feed card`);
-        // Turkish tab labels are long: with a wide system font the tabs may scroll under the filter, so a
-        // clipped tab's box can overlap it. English and Arabic must fit without scrolling.
-        const tabsFit = await feedTabs.evaluate(group => group.parentElement!.scrollWidth <= group.parentElement!.clientWidth);
-        if (locale !== 'tr') expect(tabsFit, `${locale} feed tabs fit beside the filter`).toBe(true);
-        await expectTouchTargets(page.locator('header').filter({ has: filter }), `${locale} feed header`, tabsFit);
+        // At 360, 390 and 430 the three tabs sit beside the filter without scrolling, on one line, and the
+        // filter label is never cut.
+        for (const width of WIDTHS) {
+          await page.setViewportSize({ width, height: 844 });
+          const at = `${locale} feed header at ${width}`;
+          const tabsFit = await feedTabs.evaluate(group => group.parentElement!.scrollWidth <= group.parentElement!.clientWidth);
+          expect(tabsFit, `${at}: tabs fit beside the filter`).toBe(true);
+          expect((await box(feedTabs)).height, `${at}: tabs on one line`).toBeLessThanOrEqual(48);
+          const labelShown = await expectFilterLabel(filter, at);
+          await expectTouchTargets(page.locator('header').filter({ has: filter }), at);
+          expect(await noSidewaysScroll(page), `${at}: no sideways scroll`).toBe(true);
+          if (width !== 390) await shot(page, `community-${width}${labelShown ? '' : '-compact'}`, locale, 300);
+        }
         await shot(page, 'community', locale);
+        // With a game chosen the chip shows its name, shortened only when the row has no room for all of it,
+        // and the tabs never start scrolling because of it.
+        await page.setViewportSize({ width: 360, height: 844 });
+        const chosenFilter = page.locator('header button[aria-haspopup="dialog"]');
+        const feedPicker = page.getByRole('dialog', { name: c.selectGame });
+        for (const game of ['Dota 2', 'Call of Duty: Warzone']) {
+          await chosenFilter.click();
+          await feedPicker.getByRole('button', { name: game, exact: true }).click();
+          await expect(chosenFilter).toHaveAccessibleName(game);
+          const chosen = await chosenFilter.evaluate(node => {
+            const chip = node.firstElementChild!;
+            const text = chip.querySelector('bdi')!;
+            const range = document.createRange();
+            range.selectNodeContents(text);
+            const style = getComputedStyle(chip);
+            const [box, row] = [chip.getBoundingClientRect(), node.parentElement!.getBoundingClientRect()];
+            const needed = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + chip.firstElementChild!.getBoundingClientRect().width + parseFloat(style.columnGap) + range.getBoundingClientRect().width;
+            return { cut: text.scrollWidth > text.clientWidth, room: node.getBoundingClientRect().width - needed, inRow: box.left >= row.left - 0.5 && box.right <= row.right + 0.5,
+              width: node.getBoundingClientRect().width, height: node.getBoundingClientRect().height };
+          });
+          if (chosen.room >= 1) expect(chosen.cut, `${locale} chosen game ${game} shows in full when it fits`).toBe(false);
+          expect(chosen.inRow, `${locale} chosen game ${game} stays in the row`).toBe(true);
+          expect(chosen.width).toBeGreaterThanOrEqual(44);
+          expect(chosen.height).toBeGreaterThanOrEqual(44);
+          expect(await feedTabs.evaluate(group => group.parentElement!.scrollWidth <= group.parentElement!.clientWidth), `${locale} tabs fit beside ${game}`).toBe(true);
+          expect(await noSidewaysScroll(page)).toBe(true);
+        }
+        await chosenFilter.click();
+        await feedPicker.getByRole('button', { name: c.allGames, exact: true }).click();
+        await expect(squadCard).toBeVisible();
+        await page.setViewportSize({ width: 390, height: 844 });
 
         if (locale === 'en') {
           // Like: grey outline heart, then a solid #FF4D6D heart with the count in the same colour.
@@ -209,6 +306,14 @@ test('community, post, composer, notifications and contacts follow the v4 protot
         await expectTouchTargets(postHeader, `${locale} post`);
         expect(await noSidewaysScroll(page)).toBe(true);
         await shot(page, 'post', locale);
+        // Replying to a comment keeps the field's hint. (After the screenshot: opening a reply scrolls the page.)
+        const copy = communityCopy[locale === 'ar' ? 'Arabic' : 'English'];
+        await comments.getByRole('button', { name: locale === 'tr' ? 'Yusuf Kaya kişisine yanıtla' : copy.replyTo('Yusuf Kaya'), exact: true }).first().click();
+        const replyForm = page.locator('#community-reply');
+        await expect(replyForm.locator('label')).toBeVisible();
+        await expect(replyForm.getByRole('textbox')).toHaveAttribute('placeholder', locale === 'tr' ? 'Yorum yaz…' : copy.addComment);
+        await replyForm.getByRole('button', { name: locale === 'tr' ? 'Kapat' : copy.close, exact: true }).click();
+        await expect(replyForm.locator('label')).toHaveCount(0);
 
         if (locale === 'en') {
           const row = (text: string) => comments.locator('[id^="community-comment-"]').filter({ hasText: text }).last();
@@ -261,18 +366,36 @@ test('community, post, composer, notifications and contacts follow the v4 protot
         await expect(social.getByRole('button', { name: s('Mark all as read', 'قراءة الكل') })).toHaveCount(0);
         const markAll = page.getByRole('button', { name: ticketCopy[locale].markAllRead, exact: true });
         await expect(markAll).toHaveCount(1);
-        const tabWidths = await Promise.all((['Order', 'Social', 'System'] as const)
-          .map(async name => (await box(button(page, locale === 'ar' ? { Order: 'الطلبات', Social: 'التفاعلات', System: 'النظام' }[name] : s(name)))).width));
-        expect(Math.max(...tabWidths) - Math.min(...tabWidths)).toBeLessThan(1);
-        expect(await noSidewaysScroll(page)).toBe(true);
+        const notificationTabs = (['Order', 'Social', 'System'] as const)
+          .map(name => button(page, locale === 'ar' ? { Order: 'الطلبات', Social: 'التفاعلات', System: 'النظام' }[name] : s(name)));
+        for (const width of WIDTHS) {
+          await page.setViewportSize({ width, height: 844 });
+          await expectEqualTabs(notificationTabs, `${locale} notification tabs at ${width}`, width - 32);
+          expect(await noSidewaysScroll(page)).toBe(true);
+        }
         await shot(page, 'notifications', locale);
+        // The confirmation offers Cancel beside Confirm, and Cancel changes nothing.
+        const unread = social.getByLabel(s('Unread', 'غير مقروء'));
+        const unreadBefore = await unread.count();
+        expect(unreadBefore).toBeGreaterThan(0);
+        await markAll.click();
+        const confirm = page.getByRole('button', { name: s('Confirm'), exact: true });
+        // Measure once the dialog has finished scaling in.
+        await expect.poll(async () => (await box(confirm)).height).toBeGreaterThanOrEqual(47.5);
+        await expectTouchTargets(page.locator('div').filter({ has: confirm }).last(), `${locale} mark all read dialog`);
+        await shot(page, 'markread', locale);
+        await page.getByRole('button', { name: s('Cancel'), exact: true }).click();
+        await expect(confirm).toHaveCount(0);
+        await expect(unread).toHaveCount(unreadBefore);
         if (locale === 'en') {
-          const unread = social.getByLabel('Unread');
-          expect(await unread.count()).toBeGreaterThan(0);
           await markAll.click();
-          await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+          await confirm.click();
           await expect(unread).toHaveCount(0);
           await expect(markAll).toBeDisabled();
+          // Order has nothing unread, so there is nothing to mark there.
+          await notificationTabs[0].click();
+          await expect(markAll).toBeDisabled();
+          await notificationTabs[1].click();
         }
 
         // --- Contacts ---
@@ -280,13 +403,15 @@ test('community, post, composer, notifications and contacts follow the v4 protot
         await page.getByRole('button', { name: s('Contacts', 'جهات الاتصال'), exact: true }).first().click();
         const m = messages[locale];
         const contactTabs = [m['contacts.tabFriends'], m['contacts.tabFollowing'], m['contacts.tabFollowers']].map(name => button(page, name));
-        const contactBoxes = await Promise.all(contactTabs.map(box));
-        const widths = contactBoxes.map(item => item.width);
-        expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(1);
-        // Together the three tabs span the row between the page gutters.
-        expect(widths.reduce((sum, width) => sum + width, 0)).toBeGreaterThan(390 - 2 * 24 - 1);
         const list = page.locator('ul').filter({ hasText: 'Omar Saleh' });
         await expect(list.getByRole('button')).toHaveCount(1);
+        // Three tabs span the row between the page gutters at every width, with no label cut.
+        for (const width of WIDTHS) {
+          await page.setViewportSize({ width, height: 844 });
+          await expectEqualTabs(contactTabs, `${locale} contact tabs at ${width}`, width - 32);
+          expect(await noSidewaysScroll(page)).toBe(true);
+          if (width !== 390) await shot(page, `contacts-${width}`, locale, 240);
+        }
         await shot(page, 'contacts', locale);
         await contactTabs[1].click();
         await expect(list.getByRole('button')).toHaveCount(2);

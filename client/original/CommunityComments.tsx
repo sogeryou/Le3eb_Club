@@ -202,7 +202,7 @@ export function CommunityComments({ post, language, status, authUserId, focusCom
             <textarea
               id="community-reply-text"
               aria-label={target ? undefined : copy.addComment}
-              placeholder={target ? undefined : copy.addComment}
+              placeholder={copy.addComment}
               ref={editor}
               dir={draft ? 'auto' : undefined}
               value={draft}

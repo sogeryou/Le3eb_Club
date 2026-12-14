@@ -3,7 +3,7 @@ import { useI18n } from '../i18n/I18nProvider';
 export const communityCopy = {
   English: {
     newPost: 'New post', allGames: 'All games', selectGame: 'Select a game', searchGames: 'Search games', noGames: 'No games found', close: 'Close', back: 'Back',
-    feed: 'Sort posts', chooseCategory: 'Game category',
+    feed: 'Sort posts', following: 'Following', chooseCategory: 'Game category',
     empty: 'No posts yet', gameEmpty: (game: string) => `No posts in ${game} yet`,
     emptyHint: 'Start a discussion, share a highlight, or ask for help.',
     startPost: 'Start a post',
@@ -25,7 +25,7 @@ export const communityCopy = {
   },
   Arabic: {
     newPost: 'منشور جديد', allGames: 'كل الألعاب', selectGame: 'اختر لعبة', searchGames: 'ابحث عن لعبة', noGames: 'لا توجد ألعاب مطابقة', close: 'إغلاق', back: 'رجوع',
-    feed: 'ترتيب المنشورات', chooseCategory: 'قسم اللعبة',
+    feed: 'ترتيب المنشورات', following: 'المتابعة', chooseCategory: 'قسم اللعبة',
     empty: 'لا توجد منشورات بعد', gameEmpty: (game: string) => `لا توجد منشورات في ${game} بعد`,
     emptyHint: 'ابدأ نقاشًا أو شارك لقطة مميزة أو اطلب المساعدة.',
     startPost: 'ابدأ منشورًا',
@@ -51,7 +51,7 @@ export type CommunityLanguage = keyof typeof communityCopy;
 
 const turkish: typeof communityCopy.English = {
   newPost: 'Yeni gönderi', allGames: 'Tüm oyunlar', selectGame: 'Oyun seç', searchGames: 'Oyun ara', noGames: 'Oyun bulunamadı', close: 'Kapat', back: 'Geri',
-  feed: 'Gönderileri sırala', chooseCategory: 'Oyun kategorisi', empty: 'Henüz gönderi yok', gameEmpty: game => `${game} için henüz gönderi yok`,
+  feed: 'Gönderileri sırala', following: 'Takip', chooseCategory: 'Oyun kategorisi', empty: 'Henüz gönderi yok', gameEmpty: game => `${game} için henüz gönderi yok`,
   emptyHint: 'Bir tartışma başlat, önemli bir anı paylaş veya yardım iste.', startPost: 'Gönderi oluştur',
   followingEmpty: 'Takip ettiklerinden henüz gönderi yok', followingHint: 'Oyuncuları ve sohbetleri keşfetmek için son gönderilere göz at.',
   explore: 'Son gönderileri keşfet', general: 'Genel', game: 'Oyun', body: 'Gönderi metni', placeholder: 'Önemli bir anı paylaş veya bir tartışma başlat…',

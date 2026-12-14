@@ -38,7 +38,10 @@ export function SectionTabs<T extends string>({ label, options, selected, onSele
   );
 }
 
-/** Tabs that share the full width equally, with an underline on the selected one. */
+/**
+ * Tabs that share the full width equally, with an underline on the selected one.
+ * A label wider than its share keeps its full text and the other tabs split what is left.
+ */
 export function EqualTabs<T extends string>({ label, options, selected, onSelect }: {
   label: string;
   options: readonly { id: NoInfer<T>; label: string; unread?: boolean }[];
@@ -47,13 +50,13 @@ export function EqualTabs<T extends string>({ label, options, selected, onSelect
 }) {
   const indicator = useId();
   return (
-    <div role="group" aria-label={label} className="flex border-b border-white/10 px-4 sm:px-6">
+    <div role="group" aria-label={label} className="flex overflow-x-clip border-b border-white/10 px-4 sm:px-6">
       {options.map(option => (
         <button key={option.id} type="button" aria-pressed={selected === option.id}
           onClick={() => onSelect(option.id)}
-          className={`relative flex h-11 min-w-0 flex-1 items-center justify-center px-1 text-center text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-purple-400 ${selected === option.id ? 'text-white' : 'text-gray-500 hover:text-gray-300'}`}>
-          <span className="relative max-w-full">
-            <span className="block truncate">{option.label}</span>
+          className={`relative flex h-11 min-w-max flex-1 items-center justify-center px-1 text-center text-[length:clamp(0.875rem,4vw,0.9375rem)] font-bold focus-visible:outline-2 focus-visible:outline-purple-400 ${selected === option.id ? 'text-white' : 'text-gray-500 hover:text-gray-300'}`}>
+          <span className="relative">
+            <span className="block whitespace-nowrap">{option.label}</span>
             {option.unread && <span aria-hidden="true" className="absolute -end-2.5 top-0 size-1.5 rounded-full bg-red-500" />}
           </span>
           {selected === option.id && <motion.span aria-hidden="true" layoutId={indicator}

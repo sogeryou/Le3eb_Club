@@ -92,7 +92,7 @@ export function NotificationsPage() {
         <PageHeader title={<SourceLabel text={"Notifications"} />} onBack={handleBack} end={
           <button
             type="button"
-            disabled={notificationTab !== 'ORDER' && !tabUnread[notificationTab]}
+            disabled={!tabUnread[notificationTab]}
             onClick={() => setIsMarkReadConfirmOpen(true)}
             className="grid size-11 place-items-center rounded-full hover:bg-white/10 disabled:opacity-40"
             title={ticketCopy.markAllRead}
