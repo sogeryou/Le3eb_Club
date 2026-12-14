@@ -1,6 +1,6 @@
 # 落区与多区隔离 · 技术文档
 
-> 最后核对：单余额与运营转区分支（2026-12-14，待审核）
+> 最后核对：运营转区卡片文案分支（2026-12-15，待审核；叠在单余额与运营转区分支上）
 
 ## 概览
 
@@ -23,7 +23,8 @@ flowchart LR
 | `client/components/RegionChangePanel.tsx` | 三语文案与接口工具，用户设置无转区入口 |
 | `client/original/pages/MePage.tsx`、`client/original/WalletView.tsx` | 钱包余额 / 欠款展示，`REGION_CLEAR` 流水标签 |
 | `client/services/businessApi.ts` | 所有 `/api/auth/*` 请求自动附带 `regionSignals`（`platform: web`、`navigator.language`、时区） |
-| `admin/RegionManager.tsx` | 后台改区审核 + 落区 / 关闭异常（`/admin` 每页顶部，需 `REGION_REVIEW`） |
+| `admin/RegionManager.tsx` | 后台改区审核 + 落区 / 关闭异常 + 运营转区卡片（`/admin` 每页顶部，需 `REGION_REVIEW`） |
+| `admin/regionTransferCopy.ts` | 该卡片的英 / 阿 / 土 / 中文案、汇率的可读写法（`describeRate`）、按接口错误码给出的失败原因（`transferErrorMessage`）、语言选择（`regionCardLanguage`） |
 | `admin/CompanionRegionControl.tsx` | 后台陪玩列表行内「服务语言 / 区」设置 |
 | `admin/AdminWorkbench.tsx` | 全局区筛选下拉（`region=ar/tr/en/unplaced`） |
 
@@ -90,9 +91,9 @@ flowchart LR
 
 ## 测试
 
-- 单元：`tests/unit/regions.spec.ts`、`tests/unit/region-transfer.spec.ts`、`tests/unit/region-migration.spec.ts`、`tests/unit/coin-buckets.spec.ts`、`tests/unit/welcome-google-regions.spec.ts`
+- 单元：`tests/unit/regions.spec.ts`、`tests/unit/region-transfer.spec.ts`、`tests/unit/region-transfer-card.spec.ts`、`tests/unit/region-migration.spec.ts`、`tests/unit/coin-buckets.spec.ts`、`tests/unit/welcome-google-regions.spec.ts`
 - 集成：`tests/integration/regions.spec.ts`、`tests/integration/region-migration-cli.spec.ts`、`tests/integration/home-banners.spec.ts`
-- E2E：`tests/e2e/regions.spec.ts`（`REGION_CAPTURE_EVIDENCE=1` 时重拍 [单余额和转区截图](../../testing/unified-coins/README.md) 截图）
+- E2E：`tests/e2e/regions.spec.ts`（`REGION_CAPTURE_EVIDENCE=1` 时重拍 [单余额和转区截图](../../testing/unified-coins/README.md) 截图）、`tests/e2e/region-transfer-card.spec.ts`（同一开关重拍 [转区卡片四语截图](../../testing/region-transfer-card/README.md)）
 
 ## 相关 PR 与设计文档
 
@@ -108,6 +109,9 @@ flowchart LR
 - 单写进程 JSON：确认依赖同步提交，禁止多实例写入。
 - 审计保留操作者、时间、用户、转区前后区域与资产、精确比值和两份价格依据。
 - `RegionManager` 在 `AdminWorkbench` 中对所有页面渲染，无独立导航项。
+- 转区卡片的语言：界面语言为阿语 / 土语时跟随界面语言；否则浏览器首选语言是中文就显示中文，其余显示英文。应用本身没有中文界面语言，所以中文只能靠浏览器语言判断：待确认是否改成后台统一的语言开关。
+- 卡片上方的全局区筛选和陪玩行内的区设置仍只有英 / 阿 / 土三语。
+- 接口用同一个码 `REGION_ASSETS_PENDING` 表示未完成订单、冻结资产、待审核提现、未到账充值，用 `REGION_BALANCE_INVALID` 表示退款欠款或钱包与账本不一致；卡片只能把同一个码下的几种原因一起列出，分不出具体是哪一种。
 - `CompanionRegionControl` 选项直接显示区代码 `ar/tr/en`，未用本地化区名。
 - `REGION_POLICY_JSON` 中 `territories`、`timezoneRegions` 默认为空；生产是否配置：待确认。
 - 可信 IP 代理是否在生产配置：待确认。

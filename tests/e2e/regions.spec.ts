@@ -96,8 +96,10 @@ test('real country registration, operator transfer and refund debt screens in ar
         await form.getByLabel(c.target).selectOption('tr');
         await form.getByLabel(c.reason).fill({ en: 'Account and assets verified', ar: 'تم التحقق من الحساب والأرصدة', tr: 'Hesap ve bakiyeler doğrulandı' }[locale]);
         await form.getByRole('button', { name: c.preview }).click();
-        await expect(form).toContainText('100 → 100');
-        await expect(form).toContainText('20 → 0');
+        // The card follows the reading direction: in Arabic the arrow points left.
+        const arrow = locale === 'ar' ? '←' : '→';
+        await expect(form).toContainText(`100 ${arrow} 100`);
+        await expect(form).toContainText(`20 ${arrow} 0`);
         await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar' ? 'rtl' : 'ltr');
         await panel.screenshot({ path: path.join(evidence, 'transfer-' + locale + '.png') });
         if (locale === 'tr') {
