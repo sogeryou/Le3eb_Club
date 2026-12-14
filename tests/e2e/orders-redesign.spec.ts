@@ -12,15 +12,15 @@ const copy = {
   en: { messages: 'Messages', orders: 'Orders', tabs: 'Messages and orders', me: 'Me', history: 'Purchase History', playerCenter: 'Player Center',
     owners: 'Order ownership', customerOrders: 'Customer Orders', awaiting: 'Awaiting confirmation', completed: 'Completed', back: 'Back',
     dates: 'Filter dates', range: 'Date Range', start: 'Start Date', end: 'End Date', confirm: 'Confirm', apply: 'Apply', reset: 'Reset',
-    reversed: 'Start date can’t be later than end date.', decline: 'Decline' },
+    reversed: 'Start date can’t be later than end date.', decline: 'Decline', loadFailed: 'Could not load orders. Try again.' },
   ar: { messages: 'الرسائل', orders: 'الطلبات', tabs: 'الرسائل والطلبات', me: 'أنا', history: 'سجل المشتريات', playerCenter: 'مركز اللاعب',
     owners: 'جهة الطلب', customerOrders: 'طلبات العملاء', awaiting: 'بانتظار تأكيد المشتري', completed: 'مكتمل', back: 'رجوع',
     dates: 'تصفية التاريخ', range: 'الفترة الزمنية', start: 'تاريخ البداية', end: 'تاريخ النهاية', confirm: 'تأكيد', apply: 'تطبيق', reset: 'إعادة تعيين',
-    reversed: 'لا يمكن أن يكون تاريخ البداية بعد تاريخ النهاية.', decline: 'رفض' },
+    reversed: 'لا يمكن أن يكون تاريخ البداية بعد تاريخ النهاية.', decline: 'رفض', loadFailed: 'تعذّر تحميل الطلبات. حاول مجدداً.' },
   tr: { messages: 'Mesajlar', orders: 'Siparişler', tabs: 'Mesajlar ve siparişler', me: 'Profilim', history: 'Satın Alma Geçmişi', playerCenter: 'Oyuncu Merkezi',
     owners: 'Sipariş sahibi', customerOrders: 'Müşteri Siparişleri', awaiting: 'Onay bekleniyor', completed: 'Tamamlandı', back: 'Geri',
     dates: 'Tarihe göre filtrele', range: 'Tarih Aralığı', start: 'Başlangıç Tarihi', end: 'Bitiş Tarihi', confirm: 'Onayla', apply: 'Uygula', reset: 'Sıfırla',
-    reversed: 'Başlangıç tarihi bitiş tarihinden sonra olamaz.', decline: 'Reddet' },
+    reversed: 'Başlangıç tarihi bitiş tarihinden sonra olamaz.', decline: 'Reddet', loadFailed: 'Siparişler yüklenemedi. Tekrar deneyin.' },
 } as const;
 
 test('orders and messages follow the v4 layout in English, Arabic and Turkish', async ({ page, browser }, info) => {
@@ -193,6 +193,9 @@ test('orders and messages follow the v4 layout in English, Arabic and Turkish', 
       await expect(startPicker.getByRole('alert')).toHaveText(text.reversed);
       await expect(startPicker.getByRole('button', { name: text.confirm, exact: true })).toBeDisabled();
       await settled(buyerPage, text.start);
+      // Cancel is a short word in Arabic and Turkish; it still has to be a full-size tap target.
+      const cancel = (await startPicker.getByRole('button').first().boundingBox())!;
+      expect(Math.min(cancel.width, cancel.height), 'Cancel tap target').toBeGreaterThanOrEqual(44);
       await shot(buyerPage, 'date-range-reversed-' + locale);
       await startPicker.getByText(String(year - 2), { exact: true }).click();
       await expect(startPicker.getByRole('alert')).toHaveText('');
@@ -262,6 +265,42 @@ test('orders and messages follow the v4 layout in English, Arabic and Turkish', 
     await expect(picker.getByRole('button', { name: 'Confirm', exact: true })).toBeDisabled();
     await picker.getByText(String(year - 1), { exact: true }).click();
     await expect(picker.getByRole('button', { name: 'Confirm', exact: true })).toBeEnabled();
+
+    // 01:30 on 15 December in Riyadh and Istanbul (UTC+3) is still 14 December in UTC. Today is the
+    // local day: the wheel opens on the 15th, tomorrow springs back, and today can be confirmed.
+    for (const [locale, timezoneId] of [['ar', 'Asia/Riyadh'], ['tr', 'Europe/Istanbul']] as const) {
+      const text = copy[locale];
+      const context = await browser.newContext({ viewport: { width: 375, height: 812 }, timezoneId });
+      contexts.push(context);
+      await context.addInitScript(({ token, storageKey, locale }) => {
+        localStorage.setItem(storageKey, token);
+        localStorage.setItem('le3eb_locale', locale);
+      }, { token: buyer.Authorization.slice('Bearer '.length), storageKey: BUSINESS_TOKEN_KEY, locale });
+      const nightPage = await context.newPage();
+      await nightPage.clock.setFixedTime(new Date('2026-12-14T22:30:00Z'));
+      await nightPage.goto(app.origin);
+      await nightPage.getByRole('button', { name: text.me, exact: true }).click();
+      await nightPage.getByRole('button', { name: text.history, exact: true }).click();
+      await nightPage.getByRole('button', { name: text.dates, exact: true }).click();
+      const nightSheet = nightPage.getByRole('dialog', { name: text.range, exact: true });
+      await nightSheet.getByRole('button', { name: text.end }).click();
+      const wheel = nightPage.getByRole('dialog', { name: text.end, exact: true });
+      const picked = wheel.locator('[data-selected="true"]');
+      await expect(picked.first()).toHaveText('2026');
+      await expect(picked.last()).toHaveText('15');
+      await wheel.getByText('16', { exact: true }).click();
+      await expect(picked.last()).toHaveText('15');
+      await wheel.getByRole('button', { name: text.confirm, exact: true }).click();
+      await expect(nightSheet.getByRole('button', { name: text.end })).toContainText('2026/12/15');
+
+      // A failed load says so in the reader's language, never the browser's "Failed to fetch".
+      await context.route('**/api/orders', route => route.abort());
+      await nightPage.goto(app.origin);
+      await nightPage.getByRole('button', { name: text.me, exact: true }).click();
+      await nightPage.getByRole('button', { name: text.history, exact: true }).click();
+      await expect(nightPage.getByRole('alert').filter({ hasText: text.loadFailed })).toBeVisible();
+      await expect(nightPage.getByText(/Failed to fetch|INTERNAL/)).toHaveCount(0);
+    }
   } finally {
     await Promise.all(contexts.map(context => context.close()));
     await app.stop();
