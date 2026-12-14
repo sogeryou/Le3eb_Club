@@ -65,7 +65,7 @@ export function OriginalPlayerCenter({ ranking }: { ranking?: PlayerRanking | nu
  ] as const;
  return <section className="min-h-screen bg-[#0f071a] px-6 pb-20">
   <header className="grid grid-cols-[1fr_auto_1fr] items-center py-5">
-   <button type="button" aria-label={localizeStatic("Back", "رجوع")} onClick={handleBack} className="grid size-10 place-items-center justify-self-start rounded-xl border border-white/10 bg-white/5">
+   <button type="button" aria-label={localizeStatic("Back", "رجوع")} onClick={handleBack} className="grid size-11 place-items-center justify-self-start rounded-xl border border-white/10 bg-white/5">
     <ArrowLeft className="size-5 rtl:rotate-180" aria-hidden="true"/>
    </button>
    <h1 className="text-center text-xl font-bold">{localizeStatic("Player Center", "مركز اللاعب")}</h1>

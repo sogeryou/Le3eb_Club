@@ -126,7 +126,17 @@ test('manual companion review gates discovery and orders', async ({ request, pag
   // An approved player changes their service through Player Center > Game Services.
   await page.getByRole('button', { name: 'Back to Profile', exact: true }).click();
   await page.getByRole('button', { name: 'Player Center', exact: true }).click();
+  // Every control on the two player pages is a full 44px touch target.
+  const smallButtons = () => page.locator('button:visible').evaluateAll(buttons => buttons
+    .map(button => ({ name: button.getAttribute('aria-label') || button.textContent?.trim().slice(0, 24) || button.className.slice(0, 40), ...button.getBoundingClientRect().toJSON() }))
+    .filter(box => box.width > 0 && (box.width < 44 || box.height < 44))
+    .map(box => `${box.name} ${Math.round(box.width)}x${Math.round(box.height)}`));
+  await expect(page.getByRole('heading', { level: 1, name: 'Player Center' })).toBeVisible();
+  expect(await smallButtons()).toEqual([]);
   await page.getByRole('button', { name: 'Game Services', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Game Services' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add New Service', exact: true })).toBeVisible();
+  expect(await smallButtons()).toEqual([]);
   await page.getByRole('button', { name: 'Add New Service', exact: true }).click();
   await fillApplication('Changed after approval');
   const edited = submitted();

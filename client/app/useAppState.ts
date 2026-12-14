@@ -26,6 +26,7 @@ import { useDeviceId } from '../hooks/useDeviceId';
 import { type View, BUSINESS_TOKEN_KEY, BUSINESS_UI_AUTH_KEY } from '../router/routes';
 import { viewRequiresAuth } from '../router/guards';
 import { useUiStore } from '../stores/uiStore';
+import { createToast } from './toastTimer';
 import { resolveOrderContext } from '../lib/resolveOrderContext';
 
 export type OrderListSelection = {
@@ -194,14 +195,11 @@ export function useAppState() {
     setShowAuthModal(true);
   }, [t]);
 
-  const notify = (message: string) => {
+  // One timer for the whole app: a new toast cancels the previous hide, so it is never cut short.
+  const notify = useRef(createToast(message => {
     setToastMessage(message);
     useUiStore.getState().setToastMessage(message);
-    window.setTimeout(() => {
-      setToastMessage('');
-      useUiStore.getState().setToastMessage('');
-    }, 3500);
-  };
+  })).current;
 
   const requireAuthAction = (statusText?: string) => {
     if (isAuthenticatedRef.current) return true;

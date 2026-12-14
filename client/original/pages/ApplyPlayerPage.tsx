@@ -12,7 +12,8 @@ import { intlLocale } from '../../i18n/format';
 import { useI18n } from '../../i18n/I18nProvider';
 import { localizeServiceUnit } from '../../i18n/serviceUnit';
 import { useSourceCopy } from '../../i18n/sourceCopy';
-import { applyArabic, applyCopy, playStyleLimit } from '../applyCopy';
+import { applyArabic, applyCopy } from '../applyCopy';
+import { clampPlayStyle } from '../playStyleInput';
 import { CoinIcon } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
 import { ApplyPlatformSheet } from './ApplyPlatformSheet';
@@ -136,6 +137,11 @@ export function ApplyPlayerPage() {
                     </button>
                   ))}
                 </div>
+                {gamesByLetter.length === 0 && (
+                  <p role="status" className="px-4 py-10 text-center text-sm text-gray-400">
+                    {applyGameSearchQuery.trim() ? t('category.noGamesForQuery', { query: applyGameSearchQuery.trim() }) : copy.noGames}
+                  </p>
+                )}
                 {gamesByLetter.map(([letter, rows]) => (
                   <div key={`apply-game-selector-letter-${letter}`}>
                     <p className={sectionLabel}>{letter}</p>
@@ -186,10 +192,10 @@ export function ApplyPlayerPage() {
                       <label key={field} className={fieldRow}>
                         <span className="shrink-0 font-semibold text-white">{caption}</span>
                         <input
-                          id="application-style" type="text" maxLength={playStyleLimit}
+                          id="application-style" type="text"
                           placeholder={copy.stylePlaceholder}
                           value={playerApplicationData.style}
-                          onChange={event => setPlayerApplicationData(prev => ({ ...prev, style: event.target.value.slice(0, playStyleLimit) }))}
+                          onChange={event => setPlayerApplicationData(prev => ({ ...prev, style: clampPlayStyle(event.target.value) }))}
                           className="min-h-11 min-w-0 flex-1 bg-transparent text-end font-semibold text-white outline-none placeholder:font-medium placeholder:text-gray-500"
                         />
                       </label>
@@ -280,10 +286,10 @@ export function ApplyPlayerPage() {
                 <div className="px-4">
                   <input
                     type="text"
-                    placeholder={label('A short catchy intro for your cover...')}
+                    placeholder={copy.coverIntroPlaceholder}
                     value={playerApplicationData.coverIntro}
                     onChange={event => setPlayerApplicationData(prev => ({ ...prev, coverIntro: event.target.value }))}
-                    className={`${fieldInput} h-[50px]`}
+                    className={`${fieldInput} h-[50px] text-ellipsis`}
                   />
                 </div>
               </>

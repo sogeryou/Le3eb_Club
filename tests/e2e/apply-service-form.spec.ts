@@ -23,6 +23,15 @@ test('application wizard: platform sheet, typed play style, one-line recording, 
   await expect(page.getByRole('heading', { level: 1, name: 'Become a Player' })).toBeVisible();
   await expect(page.getByText('Step 1 of 4', { exact: true })).toBeVisible();
   await expect(next).toBeDisabled();
+  // An empty list says why instead of leaving the page blank.
+  const search = page.getByPlaceholder('Search games...');
+  await search.fill('zzzz no such game');
+  await expect(page.getByText('No games found for "zzzz no such game"', { exact: true })).toBeVisible();
+  await search.fill('');
+  await page.getByRole('button', { name: 'Chill', exact: true }).click();
+  await expect(page.getByText('No games here yet', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Games', exact: true }).click();
+  await expect(page.getByText('No games here yet', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Valorant', exact: true }).click();
   await next.click();
 
@@ -48,7 +57,16 @@ test('application wizard: platform sheet, typed play style, one-line recording, 
 
   // Play style is typed and capped at 20 characters.
   const style = page.getByPlaceholder('Enter play style');
-  await expect(style).toHaveAttribute('maxlength', '20');
+  // The cap counts characters the way the server does and never cuts an emoji in half.
+  await style.fill('🎮'.repeat(15));
+  await expect(style).toHaveValue('🎮'.repeat(15));
+  await style.fill('abcdefghijklmnopqrs🔥');
+  await expect(style).toHaveValue('abcdefghijklmnopqrs🔥');
+  await style.fill('👨‍👩‍👧‍👦'.repeat(3));
+  await expect(style).toHaveValue('👨‍👩‍👧‍👦'.repeat(2));
+  await style.fill('');
+  await style.pressSequentially('abcdefghijklmnopqrstuvwxyz');
+  await expect(style).toHaveValue('abcdefghijklmnopqrst');
   await style.fill('Calm shot-caller who never tilts');
   await expect(style).toHaveValue('Calm shot-caller who');
   await expect(page.locator('#application-style')).toHaveValue('Calm shot-caller who');
@@ -71,6 +89,10 @@ test('application wizard: platform sheet, typed play style, one-line recording, 
   await expect(page.getByText(/Max 30 seconds|Record your greeting/)).toHaveCount(0);
   const cover = (await page.getByRole('button', { name: /Upload Cover/ }).boundingBox())!;
   expect(cover.width).toBeGreaterThanOrEqual(width - 32 - 1);
+  // Recording is not available yet and says so; this toast is still up when the form opens below.
+  await record.click();
+  await expect(page.getByText('This feature is not available yet. No changes were saved.', { exact: true })).toBeVisible();
+  const earlierToastAt = Date.now();
   await next.click();
 
   // Step 4 and the service form: price with a unit beside it, no promotion section.
@@ -87,9 +109,16 @@ test('application wizard: platform sheet, typed play style, one-line recording, 
   expect(unitBox.x).toBeGreaterThan(priceBox.x + priceBox.width - 1);
   expect(unitBox.y + unitBox.height / 2).toBeGreaterThan(priceBox.y);
   expect(unitBox.y + unitBox.height / 2).toBeLessThan(priceBox.y + priceBox.height);
-  // Saving an incomplete form keeps the form open and says why.
+  expect(Math.min(unitBox.width, unitBox.height)).toBeGreaterThanOrEqual(44);
+  // Saving an incomplete form keeps the form open and says why. The message stays readable
+  // even when it replaces an earlier toast whose own time is nearly up.
+  await page.waitForTimeout(Math.max(0, 2600 - (Date.now() - earlierToastAt)));
   await page.getByRole('button', { name: 'Add Service', exact: true }).click();
-  await expect(page.getByText('Please fill in all required fields')).toBeVisible();
+  const required = page.getByText('Please fill in all required fields', { exact: true });
+  await expect(required).toBeVisible();
+  await page.waitForTimeout(2000); // the earlier toast's timer has fired by now
+  await expect(required).toBeVisible();
+  await expect(required).toBeHidden({ timeout: 3000 });
   await page.getByRole('textbox', { name: 'e.g. Pro Carry Service' }).fill('Ranked duo');
   await price.fill('7');
   await page.getByRole('button', { name: 'Add Service', exact: true }).click();
@@ -174,6 +203,42 @@ test('application wizard in Arabic keeps the RTL layout inside the screen', asyn
   const unit = (await page.getByRole('combobox', { name: 'الوحدة' }).boundingBox())!;
   // In RTL the unit follows the price on its left.
   expect(unit.x + unit.width).toBeLessThanOrEqual(price.x + 1);
+  expect(Math.min(unit.width, unit.height)).toBeGreaterThanOrEqual(44);
   await expect(page.getByRole('combobox', { name: 'الوحدة' }).locator('option')).toHaveText(['ساعة']);
   await noOverflow();
+});
+
+test('Turkish at 360px: the cover intro placeholder fits its field and the unit picker is a full touch target', async ({ page, request }) => {
+  page.setDefaultTimeout(10_000);
+  await page.setViewportSize({ width: 360, height: 780 });
+  const data = { email: `apply-tr-${Date.now()}@local.invalid`, password: 'local-b4-test-only' };
+  expect((await request.post('/api/auth/register', { data: { nationality: 'TR', ...data, username: `Apply tr ${Date.now()}` } })).status()).toBe(201);
+  const token = (await (await request.post('/api/auth/login', { data })).json()).token as string;
+  await page.addInitScript(([value]) => {
+    localStorage.setItem('le3eb_locale', 'tr');
+    localStorage.setItem('business_workbench_token', value);
+  }, [token]);
+  await page.goto('/');
+  const next = page.getByRole('button', { name: 'Sonraki Adım', exact: true });
+  await page.getByRole('button', { name: 'Profilim', exact: true }).click();
+  await page.getByRole('button', { name: /Oyuncu Ol/ }).click();
+  await page.getByRole('button', { name: 'Valorant', exact: true }).click();
+  await next.click();
+  await page.locator('textarea:visible').first().fill('Sabırlı bir ikili ortağı');
+  await next.click();
+  await expect(page.getByText('Adım 3 / 4', { exact: true })).toBeVisible();
+  const fits = await page.locator('input[type="text"]').last().evaluate((input: HTMLInputElement) => {
+    const style = getComputedStyle(input);
+    const context = document.createElement('canvas').getContext('2d')!;
+    context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    return { text: input.placeholder, needed: Math.ceil(context.measureText(input.placeholder).width), room: Math.floor(room) };
+  });
+  expect(fits.text.length).toBeGreaterThan(10);
+  expect(fits.needed).toBeLessThanOrEqual(fits.room);
+  await next.click();
+  await page.getByRole('button', { name: 'Hizmet Ekle', exact: true }).click();
+  const unit = (await page.getByRole('combobox', { name: 'Birim' }).boundingBox())!;
+  expect(Math.min(unit.width, unit.height)).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });

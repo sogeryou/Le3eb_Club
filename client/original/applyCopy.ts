@@ -13,6 +13,8 @@ export type ApplyCopy = {
   deleteService: string;
   deleteServiceBody: string;
   requiredFields: string;
+  noGames: string;
+  coverIntroPlaceholder: string;
 };
 
 const copy: Record<Locale, ApplyCopy> = {
@@ -25,6 +27,8 @@ const copy: Record<Locale, ApplyCopy> = {
     deleteService: 'Delete Service',
     deleteServiceBody: 'Are you sure you want to delete this service?',
     requiredFields: 'Please fill in all required fields',
+    noGames: 'No games here yet',
+    coverIntroPlaceholder: 'A short catchy intro for your cover...',
   },
   ar: {
     stylePlaceholder: 'أدخل أسلوب اللعب',
@@ -35,6 +39,8 @@ const copy: Record<Locale, ApplyCopy> = {
     deleteService: 'حذف الخدمة',
     deleteServiceBody: 'هل أنت متأكد من حذف هذه الخدمة؟',
     requiredFields: 'يرجى تعبئة جميع الحقول المطلوبة',
+    noGames: 'لا توجد ألعاب هنا بعد',
+    coverIntroPlaceholder: 'وصف قصير وجذاب لغلافك...',
   },
   tr: {
     stylePlaceholder: 'Oyun tarzını girin',
@@ -45,6 +51,9 @@ const copy: Record<Locale, ApplyCopy> = {
     deleteService: 'Hizmeti Sil',
     deleteServiceBody: 'Bu hizmeti silmek istediğinizden emin misiniz?',
     requiredFields: 'Lütfen tüm zorunlu alanları doldurun',
+    noGames: 'Burada henüz oyun yok',
+    // Shorter than the shared Turkish label, which did not fit a 360px screen.
+    coverIntroPlaceholder: 'Kapağınız için kısa bir tanıtım...',
   },
 };
 
@@ -63,12 +72,8 @@ export const applyArabic: Record<string, string> = {
   'Tell users about your skills and playstyle...': 'أخبر المستخدمين عن مهاراتك وأسلوب لعبك...',
   'Make your profile stand out with a voice recording and a great cover.': 'ميّز ملفك بتسجيل صوتي وصورة غلاف جذابة.',
   'Portrait recommended': 'يُفضّل أن تكون الصورة عمودية',
-  'A short catchy intro for your cover...': 'وصف قصير وجذاب لغلافك...',
   'e.g. Pro Carry Service': 'مثال: خدمة لعب احترافية',
 };
-
-/** The play style is typed by the applicant instead of picked from a list. */
-export const playStyleLimit = 20;
 
 /**
  * Units a service can be priced in. The application endpoint stores one hourly rate only,

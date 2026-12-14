@@ -71,17 +71,18 @@ export function PlayerServiceFormPage() {
               onBlur={event => { if (Number(event.target.value) < 1) setServiceForm(prev => ({ ...prev, price: 1 })); }}
               className={`${fieldInput} min-w-0 flex-1`}
             />
-            <label className="flex min-h-11 shrink-0 items-center gap-1.5 ps-2 text-gray-400">
-              <span aria-hidden="true">/</span>
+            {/* The slash and the chevron sit on top of the picker's padding, so the whole group is the touch target. */}
+            <div className="relative shrink-0 text-gray-400">
+              <span aria-hidden="true" className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2">/</span>
               <select
                 aria-label={label('Unit')}
                 value={serviceForm.unit}
                 onChange={event => setServiceForm(prev => ({ ...prev, unit: event.target.value }))}
-                className="min-h-11 appearance-none bg-transparent font-semibold text-white outline-none">
+                className="min-h-11 min-w-11 appearance-none rounded-xl bg-transparent pe-6 ps-[22px] font-semibold text-white outline-none focus-visible:outline-2 focus-visible:outline-purple-400">
                 {units.map(unit => <option key={unit} value={unit}>{localizeServiceUnit(unit, locale)}</option>)}
               </select>
-              <ChevronDown aria-hidden="true" className="size-4" />
-            </label>
+              <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-0.5 top-1/2 size-4 -translate-y-1/2" />
+            </div>
           </div>
         </div>
       </div>
