@@ -1,7 +1,12 @@
 import { intlLocale } from '../i18n/format';
 import { useI18n } from '../i18n/I18nProvider';
 import { useSourceCopy } from '../i18n/sourceCopy';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { PresentationContext } from './presentationModel';
+
+const isoDay = (date: Date) => date.toISOString().split('T')[0];
+const daysInMonth = (year: number, month: number) => new Date(year, month, 0).getDate();
 
 export const DatePickerModal = ({
   isOpen,
@@ -10,31 +15,57 @@ export const DatePickerModal = ({
   onChange,
   title,
   mode = 'PAST',
-  language = 'English'
+  language = 'English',
+  startsAfterEnd,
 }: {
   isOpen: boolean,
   onClose: () => void,
   value: string,
+  /** Called once, with the day the user confirmed. */
   onChange: (date: string) => void,
   title: string,
   mode?: 'PAST' | 'BIRTHDAY',
-  language?: 'English' | 'Arabic'
+  language?: 'English' | 'Arabic',
+  /** For one end of a date range: true when this day would put the start after the end. */
+  startsAfterEnd?: (date: string) => boolean,
 }) => {
-  const parts = (value || new Date().toISOString().split('T')[0]).split('-');
-  const year = parts[0];
-  const month = parts[1];
-  const day = parts[2];
-
   const now = new Date();
   const currentYear = now.getFullYear();
   const eighteenYearsAgoYear = currentYear - 18;
 
-  const handleConfirm = () => {
-    onClose();
+  // The wheel edits a draft; nothing changes outside until Confirm.
+  const [draft, setDraft] = useState(value || isoDay(now));
+  const [year, month, day] = draft.split('-');
+  const columns = useRef<(HTMLDivElement | null)[]>([]);
+  const model = useContext(PresentationContext);
+  const invalid = startsAfterEnd ? startsAfterEnd(draft) : model?.dateRangeInvalid(draft) ?? false;
+
+  useEffect(() => {
+    if (isOpen) setDraft(value || isoDay(new Date()));
+    // Only a fresh opening resets the draft.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    for (const column of columns.current) {
+      const selected = column?.querySelector<HTMLElement>('[data-selected="true"]');
+      if (column && selected) column.scrollTop = selected.offsetTop - (column.clientHeight - selected.offsetHeight) / 2;
+    }
+  }, [isOpen, draft]);
+
+  const pick = (y: string, m: string, d: string) => {
+    const clampedDay = String(Math.min(Number(d), daysInMonth(Number(y), Number(m)))).padStart(2, '0');
+    const next = `${y}-${m}-${clampedDay}`;
+    setDraft(mode !== 'BIRTHDAY' && new Date(next) > now ? isoDay(now) : next);
   };
 
   const t_local = useSourceCopy();
   const { locale: displayLocale } = useI18n();
+  const item = (selected: boolean) => `h-14 flex items-center justify-center snap-center transition-all duration-300 cursor-pointer ${
+    selected ? 'text-white text-xl font-black' : 'text-gray-600 text-sm font-bold'
+  }`;
+  const column = 'relative flex-1 h-full overflow-y-auto no-scrollbar snap-y snap-mandatory py-24 text-center';
 
   return (
     <AnimatePresence>
@@ -52,13 +83,16 @@ export const DatePickerModal = ({
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+            role="dialog"
+            aria-modal="true"
+            aria-label={title}
             className="fixed bottom-0 left-0 right-0 bg-[#1a102d] border-t border-white/10 rounded-t-[40px] z-[1001] h-[60vh] flex flex-col pt-2 shadow-2xl"
             dir={language === 'Arabic' ? 'rtl' : 'ltr'}
           >
             <div className="w-12 h-1.5 bg-white/10 rounded-full mx-auto mb-4" />
 
             <div className="px-8 flex items-center justify-between mb-2">
-              <button onClick={onClose} className="text-gray-500 font-bold text-sm transition-colors hover:text-white">{t_local('Cancel', 'إلغاء')}</button>
+              <button onClick={onClose} className="min-h-11 text-gray-500 font-bold text-sm transition-colors hover:text-white">{t_local('Cancel', 'إلغاء')}</button>
               <h3 className="text-white font-black uppercase tracking-widest text-sm">{title}</h3>
               <div className="w-10" />
             </div>
@@ -67,25 +101,11 @@ export const DatePickerModal = ({
               <div className="absolute top-1/2 left-8 right-8 h-14 -translate-y-1/2 pointer-events-none bg-white/5 border-y border-white/10 rounded-2xl" />
 
               {/* Year */}
-              <div className="flex-1 h-full overflow-y-auto no-scrollbar snap-y snap-mandatory py-24 text-center">
+              <div ref={node => { columns.current[0] = node; }} className={column}>
                 {Array.from({ length: 100 }, (_, i) => {
                   const y = (mode === 'BIRTHDAY' ? eighteenYearsAgoYear - i : currentYear - i).toString();
-                  const isSelected = year === y;
                   return (
-                    <div
-                      key={`y-${y}`}
-                      onClick={() => {
-                        const newDate = `${y}-${month}-${day}`;
-                        if (mode !== 'BIRTHDAY' && new Date(newDate) > now) {
-                          onChange(now.toISOString().split('T')[0]);
-                        } else {
-                          onChange(newDate);
-                        }
-                      }}
-                      className={`h-14 flex items-center justify-center snap-center transition-all duration-300 cursor-pointer ${
-                        isSelected ? 'text-white text-xl font-black' : 'text-gray-600 text-sm font-bold'
-                      }`}
-                    >
+                    <div key={`y-${y}`} data-selected={year === y} onClick={() => pick(y, month, day)} className={item(year === y)}>
                       {y}
                     </div>
                   );
@@ -93,25 +113,11 @@ export const DatePickerModal = ({
               </div>
 
               {/* Month */}
-              <div className="flex-1 h-full overflow-y-auto no-scrollbar snap-y snap-mandatory py-24 text-center">
+              <div ref={node => { columns.current[1] = node; }} className={column}>
                 {Array.from({ length: 12 }, (_, i) => {
                   const m = (i + 1).toString().padStart(2, '0');
-                  const isSelected = month === m;
                   return (
-                    <div
-                      key={`m-${m}`}
-                      onClick={() => {
-                        const newDate = `${year}-${m}-${day}`;
-                        if (mode !== 'BIRTHDAY' && new Date(newDate) > now) {
-                          onChange(now.toISOString().split('T')[0]);
-                        } else {
-                          onChange(newDate);
-                        }
-                      }}
-                      className={`h-14 flex items-center justify-center snap-center transition-all duration-300 cursor-pointer ${
-                        isSelected ? 'text-white text-xl font-black' : 'text-gray-600 text-sm font-bold'
-                      }`}
-                    >
+                    <div key={`m-${m}`} data-selected={month === m} onClick={() => pick(year, m, day)} className={item(month === m)}>
                       {new Date(2000, i).toLocaleString(displayLocale === 'ar' ? 'ar-SA' : intlLocale(displayLocale), { month: 'short', calendar: 'gregory' })}
                     </div>
                   );
@@ -119,25 +125,11 @@ export const DatePickerModal = ({
               </div>
 
               {/* Day */}
-              <div className="flex-1 h-full overflow-y-auto no-scrollbar snap-y snap-mandatory py-24 text-center">
-                {Array.from({ length: 31 }, (_, i) => {
+              <div ref={node => { columns.current[2] = node; }} className={column}>
+                {Array.from({ length: daysInMonth(Number(year), Number(month)) }, (_, i) => {
                   const d = (i + 1).toString().padStart(2, '0');
-                  const isSelected = day === d;
                   return (
-                    <div
-                      key={`d-${d}`}
-                      onClick={() => {
-                        const newDate = `${year}-${month}-${d}`;
-                        if (mode !== 'BIRTHDAY' && new Date(newDate) > now) {
-                          onChange(now.toISOString().split('T')[0]);
-                        } else {
-                          onChange(newDate);
-                        }
-                      }}
-                      className={`h-14 flex items-center justify-center snap-center transition-all duration-300 cursor-pointer ${
-                        isSelected ? 'text-white text-xl font-black' : 'text-gray-600 text-sm font-bold'
-                      }`}
-                    >
+                    <div key={`d-${d}`} data-selected={day === d} onClick={() => pick(year, month, d)} className={item(day === d)}>
                       {d}
                     </div>
                   );
@@ -145,10 +137,18 @@ export const DatePickerModal = ({
               </div>
             </div>
 
-            <div className="px-8 pb-10 pt-4">
+            <div className="px-8 pb-10 pt-2">
+              <p role="alert" className="min-h-9 pb-2 text-center text-sm font-semibold text-rose-300">
+                {invalid && t_local("Start date can’t be later than end date.", "لا يمكن أن يكون تاريخ البداية بعد تاريخ النهاية.")}
+              </p>
               <button
-                onClick={handleConfirm}
-                className="w-full py-4 bg-purple-600 text-white rounded-2xl font-black uppercase tracking-widest shadow-[0_0_20px_rgba(168,85,247,0.3)] active:scale-95 transition-all"
+                disabled={invalid}
+                onClick={() => {
+                  if (invalid) return;
+                  onChange(draft);
+                  onClose();
+                }}
+                className="w-full py-4 bg-purple-600 text-white rounded-2xl font-black uppercase tracking-widest shadow-[0_0_20px_rgba(168,85,247,0.3)] active:scale-95 transition-all disabled:opacity-40 disabled:active:scale-100"
               >
                 {t_local('Confirm', 'تأكيد')}
               </button>

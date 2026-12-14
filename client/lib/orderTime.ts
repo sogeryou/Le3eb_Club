@@ -1,0 +1,28 @@
+const pad = (value: number) => String(value).padStart(2, '0');
+
+/** Order times read the same in every language: 2026/12/13 21:04, in the device time zone. */
+export function formatOrderTime(timestamp?: number | null): string {
+  if (!timestamp) return '—';
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return '—';
+  return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** A picked day (YYYY-MM-DD) in the same style as order times: 2026/12/13. */
+export function formatOrderDate(day: string): string {
+  return day.split('-').join('/');
+}
+
+/** True when both ends of a day range are set and the start falls after the end. */
+export function startsAfterEnd(start: string, end: string): boolean {
+  return !!start && !!end && start > end;
+}
+
+/** Whether a timestamp falls inside an inclusive day range; an empty end leaves that side open. */
+export function withinDayRange(timestamp: number | undefined, start: string, end: string): boolean {
+  if (!start && !end) return true;
+  if (!timestamp) return false;
+  if (start && timestamp < new Date(`${start}T00:00:00`).getTime()) return false;
+  if (end && timestamp > new Date(`${end}T23:59:59.999`).getTime()) return false;
+  return true;
+}
