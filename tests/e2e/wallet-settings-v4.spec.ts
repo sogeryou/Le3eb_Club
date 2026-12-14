@@ -1,0 +1,110 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test } from '@playwright/test';
+import { accountDeletionCopy } from '../../client/components/accountDeletionCopy';
+import { messages } from '../../client/i18n/messages';
+import { sourceCopy } from '../../client/i18n/sourceCopy';
+import { BUSINESS_TOKEN_KEY } from '../../client/router/routes';
+import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
+import { isolatedApp } from '../helpers/isolatedApp';
+
+// Redesign v4, batch 5: wallet, Me, settings, account deletion and order confirmation.
+const meTab = { en: 'Me', ar: 'أنا', tr: 'Profilim' };
+const myReports = { en: 'My reports', ar: 'بلاغاتي', tr: 'Şikâyetlerim' };
+const diamondBalance = { en: 'Diamond balance', ar: 'رصيد الألماس', tr: 'Elmas bakiyesi' };
+
+for (const locale of ['en', 'ar', 'tr'] as const) {
+  test(`wallet, settings, deletion and checkout follow the v4 layout in ${locale} at 390px`, async ({ browser, request }) => {
+    test.setTimeout(180_000);
+    const app = await isolatedApp({ client: true, startupTimeoutMs: 120_000 });
+    try {
+      const login = async (account: string) => (await (await request.post(app.origin + '/api/auth/login', {
+        data: { email: account + '@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD },
+      })).json()).token as string;
+      const buyer = await login('buyer1');
+      const author = await login('buyer2');
+      // One submitted report, so "My reports" has a row to show.
+      const form = new FormData();
+      form.set('metadata', JSON.stringify({ clientId: randomUUID(), content: 'Cheap coins, message me', gameId: 'pubg' }));
+      const posted = await fetch(app.origin + '/api/community/posts', { method: 'POST', headers: { Authorization: 'Bearer ' + author }, body: form });
+      expect(posted.status).toBe(201);
+      const reported = await request.post(`${app.origin}/api/community/posts/${(await posted.json()).id}/report`, {
+        headers: { Authorization: 'Bearer ' + buyer }, data: { reason: 'SPAM' },
+      });
+      expect(reported.ok()).toBeTruthy();
+
+      const s = (text: string, arabic?: string) => sourceCopy(locale, text, arabic);
+      const m = messages[locale];
+      const d = accountDeletionCopy(locale);
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      page.setDefaultTimeout(15_000);
+      await page.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
+      await page.addInitScript(({ token, key, loc }) => {
+        localStorage.setItem(key, token);
+        localStorage.setItem('le3eb_locale', loc);
+      }, { token: buyer, key: BUSINESS_TOKEN_KEY, loc: locale });
+      await page.goto(app.origin);
+      await expect(page.locator('html')).toHaveAttribute('dir', locale === 'ar' ? 'rtl' : 'ltr');
+      const button = (name: string) => page.getByRole('button', { name, exact: true }).first();
+      const back = () => button(s('Back', 'رجوع')).click();
+
+      // Order confirmation: Subtotal, Coupon and Final Price only; the Discount line is gone.
+      await page.getByRole('heading', { name: '[LOCAL] PUBG Player', exact: true }).first().click();
+      await button(s('Play')).click();
+      await expect(page.getByRole('heading', { name: m['order.priceSummary'] })).toBeVisible();
+      for (const key of ['order.subtotal', 'order.coupon', 'order.finalPrice'] as const) {
+        await expect(page.getByText(m[key], { exact: true })).toBeVisible();
+      }
+      await expect(page.getByText(m['order.discount'], { exact: true })).toHaveCount(0);
+      await page.goto(app.origin);
+
+      // Me: the Settings row draws the standard gear.
+      await button(meTab[locale]).click();
+      const settingsRow = button(s('Settings'));
+      await expect(settingsRow.locator('svg.lucide-gear')).toBeVisible();
+      expect((await settingsRow.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+      // Wallet: the number without the "Available coins" caption, and coin packs right on the page.
+      await button(s('Wallet')).click();
+      const packs = page.locator('[data-recharge-package]');
+      await expect(packs).toHaveCount(6);
+      await expect(page.getByText(s('Available coins', 'العملات المتاحة'), { exact: true })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: s('Recharge Coins'), exact: true })).toHaveCount(0);
+      const before = (await (await request.get(app.origin + '/api/wallet/balance', { headers: { Authorization: 'Bearer ' + buyer } })).json()).balance;
+      const verified = page.waitForResponse(res => res.url().endsWith('/api/recharge/verify') && res.request().method() === 'POST');
+      await page.locator('[data-recharge-package="usd_1"]').click();
+      expect((await verified).ok()).toBeTruthy();
+      await expect.poll(async () => (await (await request.get(app.origin + '/api/wallet/balance', {
+        headers: { Authorization: 'Bearer ' + buyer },
+      })).json()).balance).toBe(before + 100);
+      // Still on the wallet page after paying: there is no separate recharge page to return from.
+      await expect(packs).toHaveCount(6);
+      await back();
+
+      // Settings: "My reports" sits between Notifications and Clear Cache and opens the report list.
+      await button(s('Settings')).click();
+      const rows = page.getByRole('button').filter({ hasText: new RegExp(`^(${[s('Notifications'), myReports[locale], s('Clear Cache')].join('|')})`) });
+      await expect(rows).toHaveCount(3);
+      await expect(rows.nth(1)).toHaveText(myReports[locale]);
+      expect((await rows.nth(1).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await rows.nth(1).click();
+      const dialog = page.getByRole('dialog', { name: myReports[locale] });
+      await expect(dialog.getByRole('listitem')).toHaveCount(1);
+      await expect(dialog.getByRole('listitem')).toContainText(s('Post', 'منشور'));
+      await expect(dialog.getByRole('listitem')).toContainText(s('Pending', 'قيد المراجعة'));
+      await dialog.getByRole('button', { name: s('Close', 'إغلاق'), exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+
+      // Account deletion: one coin total and the diamond balance.
+      await button(d.title).click();
+      const terms = page.locator('dl dt');
+      await expect(terms).toHaveText([d.balance, diamondBalance[locale]]);
+      await expect(page.locator('dl dd').first().locator('bdi[dir="ltr"]')).toHaveText((before + 100).toLocaleString('en'));
+      await expect(page.locator('dl dd').nth(1)).toHaveText('0');
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow).toBeLessThanOrEqual(0);
+      await page.close();
+    } finally {
+      await app.stop();
+    }
+  });
+}

@@ -74,11 +74,9 @@ async function mainScreens(page, locale) {
   await capture(page, `chat-${locale}`);
   await home(page); await nav(page, 3); await capture(page, `me-${locale}`);
   await page.getByRole('button', { name: locale === 'ar' ? 'المحفظة' : 'Wallet', exact: true }).click();
-  await page.getByText(locale === 'ar' ? 'شحن العملات' : 'Recharge Coins', { exact: true }).first().waitFor();
-  await capture(page, `wallet-${locale}`);
-  await page.getByRole('button', { name: locale === 'ar' ? 'شحن العملات' : 'Recharge Coins', exact: true }).click();
+  // Coin packs are on the wallet page itself; the separate recharge page was removed.
   await page.locator('[data-recharge-package]').first().waitFor();
-  await capture(page, `recharge-${locale}`);
+  await capture(page, `wallet-${locale}`);
   await home(page); await nav(page, 3);
   await page.getByRole('button', { name: locale === 'ar' ? 'الإعدادات' : 'Settings', exact: true }).click(); await pause(page);
   await capture(page, `settings-${locale}`);

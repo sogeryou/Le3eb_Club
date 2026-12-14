@@ -45,7 +45,7 @@ export const WalletView = ({
   const displayWallet = walletDisplayState(wallet);
   const localizeStatic = useSourceCopy();
   const [showHistory, setShowHistory] = useState(false);
-  const { locale, navigateTo, fetchTransactions } = useApp();
+  const { locale, fetchTransactions } = useApp();
   const policy = useMoneyPolicy();
   const label = localizeStatic;
   const historyLabels = locale === 'ar'
@@ -245,7 +245,6 @@ export const WalletView = ({
             {walletTab === 'COINS' ? (
               <>
                 <div className="py-6 text-center">
-                  <div className="text-gray-400 text-sm font-bold mb-1">{localizeStatic("Available coins", "العملات المتاحة")}</div>
                   <div className="flex items-center justify-center gap-2">
                     <span className="text-5xl font-black text-white tracking-tighter"><LocalizedNumber value={displayWallet.available} /></span>
                     <CoinIcon className="w-6 h-6" />
@@ -257,7 +256,6 @@ export const WalletView = ({
 
                 {/* Recharge Packages */}
                 <div className="space-y-4">
-                  <button className="min-h-11 px-2 text-sm font-bold text-purple-400" onClick={() => navigateTo('RECHARGE')}>{localizeStatic("Recharge Coins", "شحن العملات")}</button>
                   <p className="text-gray-400 text-xs font-black uppercase tracking-widest px-2"><SourceLabel text={"Recharge Packages"} /></p>
                   <div className="grid grid-cols-2 gap-4">
                     {packages.map(pkg => (
@@ -277,9 +275,13 @@ export const WalletView = ({
                           <CoinIcon className="w-5 h-5" />
                         </div>
                         <div className="text-purple-400 font-black text-lg"><LocalizedNumber value={pkg.amount} options={{ style: 'currency', currency: 'USD' }} /></div>
+                        {!!pkg.channelFeeUsd && <span className="text-xs text-gray-300">{localizeStatic("Channel fee:", "رسوم القناة:")} <LocalizedNumber value={pkg.channelFeeUsd} options={{ style: 'currency', currency: 'USD' }} /></span>}
                       </button>
                     ))}
                   </div>
+                  {policy && policy.rechargeMode !== 'sandbox' && (
+                    <p role="status" className="px-2 text-sm text-gray-400">{localizeStatic("Real recharge is not available.", "الشحن الحقيقي غير متاح حالياً.")}</p>
+                  )}
                 </div>
               </>
             ) : (

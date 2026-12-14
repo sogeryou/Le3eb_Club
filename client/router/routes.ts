@@ -14,7 +14,6 @@ export type View =
   | 'CONTACTS'
   | 'ME'
   | 'WALLET'
-  | 'RECHARGE'
   | 'WITHDRAW'
   | 'APPLY_PLAYER'
   | 'APPLY_PLAYER_CATEGORY'
@@ -63,7 +62,6 @@ export const PROTECTED_VIEWS = new Set<View>([
   'NOTIFICATIONS',
   'CONTACTS',
   'WALLET',
-  'RECHARGE',
   'WITHDRAW',
   'APPLY_PLAYER',
   'APPLY_PLAYER_CATEGORY',

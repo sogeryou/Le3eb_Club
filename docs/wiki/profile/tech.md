@@ -29,9 +29,9 @@ flowchart LR
 | `MANAGE_PLAYLINKS` | `client/original/pages/ManagePlaylinksPage.tsx` | 名片列表与删除 |
 | `ADD_PLAYLINK` | `client/original/pages/AddPlaylinkPage.tsx` | 新增和编辑共用 GameDirectoryGrid，可直接点已有名片 |
 | （弹窗） | `client/original/pages/PlaylinkModal.tsx` | 访客查看名片 |
-| `SETTINGS` | `client/original/pages/SettingsPage.tsx` | 设置入口集合（编辑资料、密码、绑定、社区地区、语言、通知、缓存、隐私/条款、注销、退出）；顶部用 `client/components/PageHeader.tsx` |
+| `SETTINGS` | `client/original/pages/SettingsPage.tsx` | 设置入口集合（编辑资料、密码、绑定、社区地区、语言、通知、我的举报 `MyReportsDialog`、缓存、隐私/条款、注销、退出）；顶部用 `client/components/PageHeader.tsx` |
 | `SETTINGS_REGION` | `client/original/pages/RegionSettingsPage.tsx` | 社区地区子页面，包一层 `SettingsSubPage` 渲染 `RegionChangePanel` |
-| `ME` | `client/original/pages/MePage.tsx` | 头像/昵称按钮调用 `openMyProfile` |
+| `ME` | `client/original/pages/MePage.tsx` | 头像/昵称按钮调用 `openMyProfile`；Settings 行用标准齿轮 `client/components/GearIcon.tsx` |
 
 其他关键文件：
 - `client/original/usePersonalProfile.ts`：本人资料 hook，只在上面三个本人 View 时读取；`lock` ref 防重复提交；`useActiveSessionGuard` 防止切号后写回旧数据；成功后同步 `authUser.username` 和 `selectedEPal`。
