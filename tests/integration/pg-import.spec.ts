@@ -1,4 +1,5 @@
 import { createAssetLedgerService, migrateStateToV16 } from '../../backend/domain/assetLedger.js';
+import { migrateCompanionProfilesToV17 } from '../../backend/domain/companionProfile.js';
 import { describe, expect, it } from 'vitest';
 import { PrismaClient } from '@prisma/client';
 import { importSnapshot } from '../../scripts/pg-import.js';
@@ -80,6 +81,107 @@ describe.skipIf(!process.env.PG_IMPORT_TEST_URL)('isolated PG import transaction
       const tampered = structuredClone(state) as Record<string, unknown>;
       (tampered.users as Record<string, unknown>[])[0].extraUnknown = true;
       await expect(importSnapshot(client, tampered)).rejects.toThrow(/Invalid schema v11-v14 snapshot/);
+    } finally { await client.$disconnect(); }
+  }, 30000);
+
+  it('imports v17 split companion games, services, game policies, and idempotency records strictly and idempotently', async () => {
+    const client = new PrismaClient({ datasources: { db: { url: process.env.PG_IMPORT_TEST_URL! } }, log: [] });
+    try {
+      const state = defaultState();
+      state.schemaVersion = 17;
+      state.users.push({
+        id: 'pg-player-1',
+        username: 'MultiGamePlayer',
+        email: 'pg-player-1@fixture.invalid',
+        passwordHash: 'hash',
+        role: 'PLAYER',
+        region: 'ar',
+        createdAt: 1000,
+      });
+      state.companions.push({
+        id: 'pg_cp_1',
+        userId: 'pg-player-1',
+        region: 'ar',
+        serviceLanguage: 'ar',
+        gameName: 'PUBG Mobile',
+        intro: 'Multi-game companion',
+        hourlyRate: 15,
+        serviceUnit: 'hour',
+        status: 'APPROVED',
+        availability: 'ONLINE',
+        firstApprovedAt: 1000,
+        createdAt: 1000,
+        updatedAt: 1000,
+      });
+      migrateCompanionProfilesToV17(state);
+      state.companionGames!.push({
+        id: 'cg_pg_cp_1_val',
+        companionId: 'pg_cp_1',
+        userId: 'pg-player-1',
+        gameId: 'val',
+        gameName: 'Valorant',
+        status: 'APPROVED',
+        approvedProfileVersion: 1,
+        rank: 'Ascendant',
+        introduction: 'Valorant duo',
+        coverIntro: 'Ascendant duo',
+        createdAt: 1000,
+        updatedAt: 1000,
+      });
+      state.companionServices!.push({
+        id: 'svc_pg_cp_1_val',
+        companionId: 'pg_cp_1',
+        companionGameId: 'cg_pg_cp_1_val',
+        userId: 'pg-player-1',
+        gameId: 'val',
+        name: 'Ranked Duo',
+        description: 'Valorant ranked duo',
+        unit: 'match',
+        unitPrice: 120,
+        listed: true,
+        createdAt: 1000,
+        updatedAt: 1000,
+      });
+      state.gamePolicies!.push({
+        id: 'val',
+        gameId: 'val',
+        policyVersion: 'pol_v2',
+        enabled: true,
+        screenshotRequired: true,
+        maxServicesPerGame: 2,
+        priceRanges: [
+          { unit: 'hour', minCoins: 10, maxCoins: 300, enabled: true },
+          { unit: 'match', minCoins: 10, maxCoins: 200, enabled: true },
+        ],
+        updatedAt: 1000,
+        updatedBy: 'pg-admin',
+      });
+      state.playerIdempotencyRecords!.push({
+        id: 'player.service.create:val:pg-player-1:key-12345678',
+        scope: 'player.service.create:val',
+        userId: 'pg-player-1',
+        requestKey: 'key-12345678',
+        requestHash: 'abc123',
+        statusCode: 201,
+        responseBody: { serviceId: 'svc_pg_cp_1_val' },
+        createdAt: 1000,
+      });
+
+      const first = await importSnapshot(client, state);
+      expect(first.companionGames.inserted).toBe(2);
+      expect(first.companionServices.inserted).toBe(2);
+      expect(first.gamePolicies.inserted).toBe(1);
+      expect(first.playerIdempotencyRecords.inserted).toBe(1);
+
+      const second = await importSnapshot(client, state);
+      expect(second.companionGames.inserted).toBe(0);
+      expect(second.companionServices.inserted).toBe(0);
+      expect(second.gamePolicies.inserted).toBe(0);
+      expect(second.playerIdempotencyRecords.inserted).toBe(0);
+
+      const storedSvc = await client.companionService.findUniqueOrThrow({ where: { id: 'svc_pg_cp_1_val' } });
+      expect(storedSvc.unitPrice.toNumber()).toBe(120);
+      expect(storedSvc.unit).toBe('match');
     } finally { await client.$disconnect(); }
   }, 30000);
 

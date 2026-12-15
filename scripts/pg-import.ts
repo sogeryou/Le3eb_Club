@@ -1,10 +1,11 @@
 import { unifyCoins, verifyLedgerInvariants, type LedgerStateSlice } from '../backend/domain/assetLedger.js';
+import { verifyCompanionSplitInvariants } from '../backend/domain/companionProfile.js';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { snapshotSchema, collectionModels } from './pg-snapshot-schema.js';
 
 type Collection = keyof typeof collectionModels;
 type Row = Record<string, unknown>;
-const ordered: Collection[] = ['users', 'regionRequests', 'wallets', 'diamondWallets', 'sessions', 'dailyRechargeLimits', 'companions', 'conversations', 'orders', 'reviews', 'rechargeOrders', 'walletTransactions', 'withdrawalRequests', 'riskEvents', 'auditLogs', 'moderationReports', 'moderationAppeals', 'couponTemplates', 'couponGrants', 'deviceBans', 'exposureLogs', 'tickets', 'homeBanners', 'communityPosts', 'relationships', 'socialNotifications', 'systemNotifications', 'assetLedgerEntries', 'assetLots', 'assetAllocationEdges', 'debtObligations'];
+const ordered: Collection[] = ['users', 'regionRequests', 'wallets', 'diamondWallets', 'sessions', 'dailyRechargeLimits', 'companions', 'companionGames', 'companionServices', 'gamePolicies', 'playerIdempotencyRecords', 'conversations', 'orders', 'reviews', 'rechargeOrders', 'walletTransactions', 'withdrawalRequests', 'riskEvents', 'auditLogs', 'moderationReports', 'moderationAppeals', 'couponTemplates', 'couponGrants', 'deviceBans', 'exposureLogs', 'tickets', 'homeBanners', 'communityPosts', 'relationships', 'socialNotifications', 'systemNotifications', 'assetLedgerEntries', 'assetLots', 'assetAllocationEdges', 'debtObligations'];
 
 // JSON edges have no id. Encode the complete natural key without delimiter collisions.
 function identityRow(collection: Collection, value: Row): Row {
@@ -31,11 +32,16 @@ export function validateSnapshot(raw: unknown) {
   }
   if (state.schemaVersion < 15 && (state.assetLedgerEntries.length || state.assetLots.length ||
       state.assetAllocationEdges.length || state.debtObligations.length)) throw Error('LEDGER_VERSION_INVALID');
+  if (state.schemaVersion < 17 && (state.companionGames.length || state.companionServices.length ||
+      state.gamePolicies.length || state.playerIdempotencyRecords.length)) throw Error('COMPANION_SPLIT_VERSION_INVALID');
   // Validate v15 via an isolated projection. The imported rows remain byte-for-byte historical.
   const projection = (state.schemaVersion === 15 ? structuredClone(state) : state) as LedgerStateSlice;
   if (state.schemaVersion === 15) unifyCoins(projection);
   if (state.schemaVersion >= 15 && !verifyLedgerInvariants(projection).balanced) {
     throw Error('LEDGER_MIGRATION_INVARIANT_FAILED');
+  }
+  if (state.schemaVersion >= 17 && !verifyCompanionSplitInvariants(state).ok) {
+    throw Error('COMPANION_SPLIT_INVARIANT_FAILED');
   }
   return state;
 }

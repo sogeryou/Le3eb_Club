@@ -9,7 +9,6 @@ import { CompanionApplySchema, CreateOrderSchema, ExposureBatchSchema, ReportSta
 import { rankCompanions } from '../algo/m6Exposure.js';
 import type { AppContext } from '../app/context.js';
 import { zValidate } from '../middleware/validate.js';
-import { assertRateInLevelBand } from '../policy/index.js';
 import { levelFromHourlyRate } from '../policy/leveling.js';
 import type { CouponGrant } from './ops.js';
 import { bookableServices, companionServiceUnit, publicCompanion } from '../domain/publicCompanion.js';
@@ -20,6 +19,15 @@ import { findCatalogGame, resolveStoredGame } from '../../shared/games.js';
 import { gameDirectory } from '../domain/gameDirectory.js';
 import { startConfirmationDeadline, type createOrderFunding } from '../domain/orderFunding.js';
 import type { OrderEntity } from '../domain/types.js';
+import {
+  buildPlayerCenterEntry,
+  buildPlayerGameSummaries,
+  canPlayerGoOnline,
+  resolveGamePolicy,
+  syncLegacyCompanionApply,
+  validateServicePriceAgainstPolicy,
+} from '../domain/companionProfile.js';
+import { PLAYER_APPLICATION_ERROR_CODES, PlayerWorkStatusSchema } from '../../shared/playerApplications.js';
 import { ensureDirectConversation } from './conversations.js';
 import { AVATAR_MAX_BYTES, imageMime } from '../storage/avatarUpload.js';
 import { disputeAttachmentMime } from '../storage/disputeAttachment.js';
@@ -46,6 +54,9 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
   const {
     authMiddleware,
     companions,
+    companionGames,
+    companionServices,
+    gamePolicies,
     orders,
     reviews,
     users,
@@ -78,11 +89,25 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
   };
 
   /** The owner's own record, with the canonical pricing unit and the service list buyers will see. */
-  const companionView = (companion: AppContext['companions'][number]) => ({
-    ...companion,
-    serviceUnit: companionServiceUnit(companion),
-    services: bookableServices(companion, resolveStoredGame(companion.gameName)?.name ?? companion.gameName),
-  });
+  const companionView = (companion: AppContext['companions'][number]) => {
+    const owner = getUserById(companion.userId);
+    const region = companionRegion(companion, owner) ?? 'en';
+    const center = buildPlayerCenterEntry(ctx, companion.userId);
+    return {
+      ...companion,
+      serviceUnit: companionServiceUnit(companion),
+      services: bookableServices(
+        companion,
+        resolveStoredGame(companion.gameName)?.name ?? companion.gameName,
+        companionGames,
+        companionServices,
+        { includeUnapproved: true, includeUnlisted: true },
+      ),
+      workStatus: companion.availability,
+      eligibilityStatus: center.eligibilityStatus,
+      games: buildPlayerGameSummaries(ctx, companion.id, region),
+    };
+  };
 
   app.post('/api/companions/apply', authMiddleware, zValidate(CompanionApplySchema), (req, res) => {
     const userId = (req as any).authUserId as string;
@@ -92,12 +117,18 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     const game = findCatalogGame(requestedGame);
     if (!game) return sendError(res, 422, 'COMPANION_GAME_INVALID', 'Select a game from the supported directory');
     const gameName = game.name;
-    const level = levelFromHourlyRate(hourlyRate);
-    const band = assertRateInLevelBand(level, hourlyRate);
-    if (!band.ok) {
-      return sendError(res, 422, 'PRICE_OUT_OF_LEVEL_BAND', 'hourlyRate out of level band', { band: band.band, level });
-    }
     const existing = companions.find(c => c.userId === userId);
+    const effectiveUnit = requestedUnit ?? (existing ? companionServiceUnit(existing) : 'hour');
+    const policy = resolveGamePolicy(game.id, userRegion, gamePolicies);
+    if (policy) {
+      const check = validateServicePriceAgainstPolicy(policy, effectiveUnit, hourlyRate);
+      if (!check.ok) {
+        return sendError(res, 422, PLAYER_APPLICATION_ERROR_CODES.VALIDATION_FAILED, check.message ?? 'Invalid price', {
+          field: check.field,
+          ...(check.details ?? {}),
+        });
+      }
+    }
     if (existing) {
       // An omitted unit keeps the saved one. A changed unit changes what the price buys, so it is reviewed like a price change.
       const serviceUnit = requestedUnit ?? companionServiceUnit(existing);
@@ -105,6 +136,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
         serviceUnit === companionServiceUnit(existing)) {
         return res.json(companionView(existing));
       }
+      const now = Date.now();
       existing.serviceUnit = serviceUnit;
       // When services are configured, an order that names none is still charged hourlyRate, and the first service is treated as that
       // base price: an operator patch that sends a service list copies its first price and unit onto the companion (one that sends
@@ -119,11 +151,14 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       existing.hourlyRate = hourlyRate;
       existing.status = 'PENDING_REVIEW';
       delete existing.rejectionReason;
-      existing.updatedAt = Date.now();
+      existing.updatedAt = now;
+      syncLegacyCompanionApply(ctx, existing, getUserById(userId), game, intro, hourlyRate, serviceUnit, now);
       persistState();
       return res.json(companionView(existing));
     }
     const ownerRegion = getUserById(userId)?.region;
+    const now = Date.now();
+    const serviceUnit = requestedUnit ?? 'hour';
     const companion = {
       id: `cp_${Math.random().toString(36).slice(2, 9)}`,
       userId,
@@ -132,13 +167,14 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       gameName,
       intro,
       hourlyRate,
-      serviceUnit: requestedUnit ?? 'hour',
+      serviceUnit,
       status: 'PENDING_REVIEW' as const,
       availability: 'ONLINE' as const,
-      createdAt: Date.now(),
-      updatedAt: Date.now()
+      createdAt: now,
+      updatedAt: now
     };
     companions.push(companion);
+    syncLegacyCompanionApply(ctx, companion, getUserById(userId), game, intro, hourlyRate, serviceUnit, now);
     persistState();
     res.status(201).json(companionView(companion));
   });
@@ -153,8 +189,20 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     const companion = companions.find(c => c.id === req.params.id);
     if (!companion) return sendError(res, 404, 'COMPANION_NOT_FOUND', 'Companion not found');
     if (companion.userId !== (req as any).authUserId) return sendError(res, 403, 'COMPANION_FORBIDDEN', 'Forbidden');
-    const nextAvailability = req.body?.availability as 'ONLINE' | 'OFFLINE' | 'BUSY';
-    if (!nextAvailability) return sendError(res, 400, 'COMPANION_AVAILABILITY_REQUIRED', 'availability required');
+    const parsedAvailability = PlayerWorkStatusSchema.safeParse(req.body?.availability);
+    if (!parsedAvailability.success) {
+      return sendError(res, 400, 'COMPANION_AVAILABILITY_REQUIRED', 'availability must be ONLINE, BUSY, or OFFLINE');
+    }
+    const nextAvailability = parsedAvailability.data;
+    if (companion.suspended) {
+      return sendError(res, 403, PLAYER_APPLICATION_ERROR_CODES.SUSPENDED, companion.suspendedReason || 'Player qualification is suspended');
+    }
+    if (nextAvailability === 'ONLINE') {
+      const check = canPlayerGoOnline(ctx, getUserById(companion.userId), companion);
+      if (!check.ok) {
+        return sendError(res, 409, PLAYER_APPLICATION_ERROR_CODES.WORK_STATUS_BLOCKED, check.reason ?? 'Cannot go online');
+      }
+    }
     companion.availability = nextAvailability;
     companion.updatedAt = Date.now();
     persistState();
@@ -163,14 +211,23 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
 
   app.get('/api/companions', optionalAuth, (req, res) => {
     const onlyAvailable = req.query.available === 'true';
-    const list = visibleCompanions(req).filter(c => c.status === 'APPROVED' && (!onlyAvailable || c.availability === 'ONLINE'));
+    const gameFilterRaw = typeof req.query.gameId === 'string' && req.query.gameId.trim() ? req.query.gameId.trim() : undefined;
+    const gameFilter = gameFilterRaw ? resolveStoredGame(gameFilterRaw)?.id ?? gameFilterRaw : undefined;
+    const list = visibleCompanions(req).filter(c => c.status === 'APPROVED' && !c.suspended && (!onlyAvailable || c.availability === 'ONLINE'));
     res.json(list.flatMap(c => {
-      const card = publicCompanion(c, getUserById(c.userId), orders, reviews);
-      return card ? [{ ...c, ...card, services: bookableServices(c, card.gameName) }] : [];
+      const card = publicCompanion(c, getUserById(c.userId), orders, reviews, companionGames, companionServices);
+      if (!card) return [];
+      if (gameFilter) {
+        const matchesGame = card.games
+          ? card.games.some(g => g.gameId === gameFilter && g.services.length > 0)
+          : card.gameId === gameFilter;
+        if (!matchesGame) return [];
+      }
+      return [{ ...c, ...card, services: bookableServices(c, card.gameName, companionGames, companionServices) }];
     }));
   });
 
-  app.get('/api/games', optionalAuth, (req, res) => res.json(gameDirectory(visibleCompanions(req), users)));
+  app.get('/api/games', optionalAuth, (req, res) => res.json(gameDirectory(visibleCompanions(req), users, companionGames, companionServices)));
 
   app.get('/api/companions/rankings', optionalAuth, (req, res) => {
     const limitRaw = Number(req.query.limit || 20);
@@ -256,11 +313,11 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
 
   app.get('/api/companions/:id', optionalAuth, (req, res) => {
     const companion = visibleCompanions(req).find(c => c.id === req.params.id);
-    const card = companion && publicCompanion(companion, getUserById(companion.userId), orders, reviews);
+    const card = companion && publicCompanion(companion, getUserById(companion.userId), orders, reviews, companionGames, companionServices);
     if (!companion || !card) return sendError(res, 404, 'COMPANION_NOT_FOUND', 'Companion not found');
     res.json({
       ...card,
-      services: bookableServices(companion, card.gameName),
+      services: bookableServices(companion, card.gameName, companionGames, companionServices),
       reviews: reviews.filter(r => r.companionId === companion.id && r.status === 'APPROVED').map(r => ({
         id: r.id, rating: r.rating, content: r.accountDeletedAt ? '' : r.content,
         ...(r.accountDeletedAt ? { accountDeleted: true } : {}),
@@ -337,17 +394,89 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       return sendError(res, 404, 'ORDER_COMPANION_NOT_FOUND', 'Companion not found');
     }
     if (companion.status !== 'APPROVED') return sendError(res, 409, 'ORDER_COMPANION_NOT_APPROVED', 'Companion is not approved');
-    const game = resolveStoredGame(companion.gameName);
-    if (!game) return sendError(res, 409, 'ORDER_GAME_REQUIRES_REVIEW', 'Companion game requires administrator review');
+    if (companion.suspended) return sendError(res, 409, 'ORDER_COMPANION_UNAVAILABLE', 'Companion unavailable');
     if (companion.availability !== 'ONLINE') return sendError(res, 409, 'ORDER_COMPANION_UNAVAILABLE', 'Companion unavailable');
-    const service = body.serviceId ? bookableServices(companion, game.name).find(item => item.id === body.serviceId) : undefined;
-    if (body.serviceId && !service && body.serviceId !== companion.id) return sendError(res, 409, 'ORDER_SERVICE_UNAVAILABLE', 'The selected service is unavailable');
-    const unitPrice = service?.unitPrice ?? companion.hourlyRate;
-    const level = levelFromHourlyRate(companion.hourlyRate);
-    const priceBand = assertRateInLevelBand(level, unitPrice);
-    if (!priceBand.ok) {
-      return sendError(res, 422, 'PRICE_OUT_OF_LEVEL_BAND', 'Companion price out of level band', { band: priceBand.band });
+
+    const ownSplitGames = companionGames.filter(g => g.companionId === companion.id && g.status !== 'REMOVED');
+    const approvedSplitGames = ownSplitGames.filter(g => g.status === 'APPROVED');
+    let resolvedSplitService: (typeof companionServices)[number] | undefined;
+    let resolvedGame = resolveStoredGame(companion.gameName);
+
+    if (ownSplitGames.length > 0) {
+      if (body.serviceId) {
+        const candidate = companionServices.find(
+          s =>
+            s.companionId === companion.id &&
+            s.deletedAt === undefined &&
+            (s.id === body.serviceId || s.legacyServiceId === body.serviceId),
+        );
+        const parentGame = candidate ? approvedSplitGames.find(g => g.id === candidate.companionGameId) : undefined;
+        if (candidate && candidate.listed && parentGame) {
+          resolvedSplitService = candidate;
+          resolvedGame = resolveStoredGame(parentGame.gameId) ?? resolveStoredGame(parentGame.gameName);
+        } else if (body.serviceId === companion.id) {
+          const fallback = companionServices.find(
+            s => s.companionId === companion.id && s.deletedAt === undefined && s.listed &&
+              approvedSplitGames.some(g => g.id === s.companionGameId),
+          );
+          if (!fallback) return sendError(res, 409, 'ORDER_SERVICE_UNAVAILABLE', 'The selected service is unavailable');
+          resolvedSplitService = fallback;
+          const parent = approvedSplitGames.find(g => g.id === fallback.companionGameId);
+          resolvedGame = parent ? (resolveStoredGame(parent.gameId) ?? resolveStoredGame(parent.gameName)) : resolvedGame;
+        } else {
+          return sendError(res, 409, 'ORDER_SERVICE_UNAVAILABLE', 'The selected service is unavailable');
+        }
+      } else {
+        const primaryGame =
+          approvedSplitGames.find(g => g.gameId === resolveStoredGame(companion.gameName)?.id) ?? approvedSplitGames[0];
+        const primaryListed = primaryGame
+          ? companionServices.find(s => s.companionGameId === primaryGame.id && s.deletedAt === undefined && s.listed)
+          : undefined;
+        const anyListed =
+          primaryListed ??
+          companionServices.find(
+            s => s.companionId === companion.id && s.deletedAt === undefined && s.listed &&
+              approvedSplitGames.some(g => g.id === s.companionGameId),
+          );
+        if (!anyListed) return sendError(res, 409, 'ORDER_SERVICE_UNAVAILABLE', 'No listed services are available for this companion');
+        resolvedSplitService = anyListed;
+        const parent = approvedSplitGames.find(g => g.id === anyListed.companionGameId);
+        resolvedGame = parent ? (resolveStoredGame(parent.gameId) ?? resolveStoredGame(parent.gameName)) : resolvedGame;
+      }
+    } else {
+      const legacyService = body.serviceId
+        ? bookableServices(companion, resolvedGame?.name ?? companion.gameName).find(item => item.id === body.serviceId)
+        : undefined;
+      if (body.serviceId && !legacyService && body.serviceId !== companion.id) {
+        return sendError(res, 409, 'ORDER_SERVICE_UNAVAILABLE', 'The selected service is unavailable');
+      }
     }
+
+    const game = resolvedGame;
+    if (!game) return sendError(res, 409, 'ORDER_GAME_REQUIRES_REVIEW', 'Companion game requires administrator review');
+    const legacyFallbackService =
+      !resolvedSplitService && body.serviceId
+        ? bookableServices(companion, game.name).find(item => item.id === body.serviceId)
+        : undefined;
+    const unitPrice = resolvedSplitService?.unitPrice ?? legacyFallbackService?.unitPrice ?? companion.hourlyRate;
+    const serviceUnit = resolvedSplitService
+      ? normalizeServiceUnit(resolvedSplitService.unit)
+      : legacyFallbackService
+        ? normalizeServiceUnit(legacyFallbackService.unit)
+        : companionServiceUnit(companion);
+
+    // PRD §5.8.2: validate against effective game pricing policy (no legacy level-based price cap).
+    const servicePolicy = resolveGamePolicy(game.id, buyer.region, gamePolicies);
+    if (servicePolicy) {
+      const priceCheck = validateServicePriceAgainstPolicy(servicePolicy, serviceUnit, unitPrice);
+      if (!priceCheck.ok) {
+        return sendError(res, 409, 'ORDER_SERVICE_UNAVAILABLE', priceCheck.message ?? 'The selected service is unavailable', {
+          field: priceCheck.field,
+          ...(priceCheck.details ?? {}),
+        });
+      }
+    }
+
     const qty = body.quantity;
     let totalPrice = unitPrice * qty;
     let couponGrant: CouponGrant | undefined;
@@ -380,10 +509,12 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       id: 'ord_' + randomUUID(),
       userId,
       companionId: body.companionId,
-      serviceName: service?.name || body.serviceName || game.name,
+      gameId: game.id,
+      ...(resolvedSplitService ? { serviceId: resolvedSplitService.id } : {}),
+      serviceName: resolvedSplitService?.name || legacyFallbackService?.name || body.serviceName || game.name,
       gameName: game.name,
       // Snapshot of what one unit of `quantity` is: hours for an hourly service, matches for a per-match one.
-      serviceUnit: service ? normalizeServiceUnit(service.unit) : companionServiceUnit(companion),
+      serviceUnit,
       quantity: qty,
       unitPrice,
       totalPrice,

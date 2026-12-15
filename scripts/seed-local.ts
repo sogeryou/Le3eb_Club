@@ -2,6 +2,7 @@ import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defaultState } from '../backend/state/jsonState.js';
+import { migrateCompanionProfilesToV17 } from '../backend/domain/companionProfile.js';
 import { ROLE_TEMPLATES } from '../backend/domain/types.js';
 import { hashPassword } from '../backend/auth/password.js';
 import { countryRegion } from '../backend/domain/regions.js';
@@ -49,6 +50,7 @@ export async function seedLocal(target: string, env: NodeJS.ProcessEnv, confirme
       hourlyRate: 7, status: 'APPROVED', availability: 'ONLINE', createdAt: now, updatedAt: now,
     };
   });
+  migrateCompanionProfilesToV17(state);
   mkdirSync(path.dirname(target), { recursive: true });
   writeFileSync(target, JSON.stringify(state, null, 2), { flag: 'wx', mode: 0o600 });
 }

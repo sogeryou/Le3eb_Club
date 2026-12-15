@@ -60,6 +60,7 @@ import { createAccountDeletion } from './domain/accountDeletion.js';
 import { registerAccountDeletion } from './routes/accountDeletion.js';
 import { purgeAccountAvatars } from './storage/accountAvatars.js';
 import { registerBusinessRoutes } from './routes/business.js';
+import { registerPlayerServiceRoutes } from './routes/playerServices.js';
 import { registerCommunityRoutes } from './routes/community.js';
 import { registerPersonalProfileRoutes } from './routes/personalProfile.js';
 import { registerHomeBannerRoutes } from './routes/homeBanners.js';
@@ -422,6 +423,10 @@ async function startServer() {
     users,
     sessions,
     companions,
+    companionGames: state.companionGames!,
+    companionServices: state.companionServices!,
+    gamePolicies: state.gamePolicies!,
+    playerIdempotencyRecords: state.playerIdempotencyRecords!,
     orders,
     reviews,
     riskEvents,
@@ -462,6 +467,7 @@ async function startServer() {
   registerAccountDeletion(app, appContext, accountDeletion);
   const orderFunding = createOrderFunding(appContext);
   registerBusinessRoutes(app, appContext, orderFunding);
+  registerPlayerServiceRoutes(app, appContext);
   registerHomeBannerRoutes(app, appContext, state.homeBanners);
   registerCommunityRoutes(app, appContext, state.communityPosts);
   registerPersonalProfileRoutes(app, appContext);

@@ -1,16 +1,28 @@
 import { adminRegionMatches, companionRegion } from "../domain/regionScope.js";
 import type express from 'express';
 import type { AppContext } from '../app/context.js';
-import { findCatalogGame, resolveStoredGame } from '../../shared/games.js';
+import { GAME_CATALOG, findCatalogGame, resolveStoredGame } from '../../shared/games.js';
 import { cursorPaginate, parseSortDir, sortByKey } from './listQuery.js';
 import { zValidate } from '../middleware/validate.js';
 import { AdminOperatorPatchSchema } from '../../shared/schemas.js';
-import { levelFromHourlyRate } from '../policy/leveling.js';
-import { assertRateInLevelBand } from '../policy/index.js';
 import { adminBodies, parseAdminBody } from './adminSchemas.js';
 import type { createOrderFunding } from '../domain/orderFunding.js';
 import { z } from 'zod';
 import { RegionSchema } from '../../shared/regions.js';
+import { normalizeServiceUnit, type ServiceUnit } from '../../shared/serviceUnits.js';
+import {
+  PLAYER_APPLICATION_ERROR_CODES,
+  PLAYER_REJECTION_REASON_MAX,
+  PLAYER_REJECTION_REASON_MIN,
+  PlayerUnitPriceRangeSchema,
+} from '../../shared/playerApplications.js';
+import {
+  resolveGamePolicy,
+  syncLegacyCompanionGameResolve,
+  syncLegacyCompanionOperatorPatch,
+  syncLegacyCompanionReview,
+  validateServicePriceAgainstPolicy,
+} from '../domain/companionProfile.js';
 
 /** Admin review queues: companion applications, orders, reviews and risk events. */
 export function registerAdminReviewRoutes(app: express.Application, ctx: AppContext, orderFunding: ReturnType<typeof createOrderFunding>) {
@@ -81,7 +93,9 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
     else delete companion.rejectionReason;
     const applicant = getUserById(companion.userId);
     if (action === 'APPROVE' && applicant?.role === 'USER') applicant.role = 'PLAYER';
-    companion.updatedAt = Date.now();
+    const now = Date.now();
+    companion.updatedAt = now;
+    syncLegacyCompanionReview(ctx, companion, action, action === 'REJECT' ? reason : undefined, now);
     appendAuditLog((req as any).authUserId, `COMPANION_${action}`, 'companion', companion.id, { status: companion.status, ...(action === 'REJECT' ? { reason } : {}) });
     persistState();
     res.json(companion);
@@ -92,10 +106,12 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
     const game = typeof req.body?.gameId === 'string' ? findCatalogGame(req.body.gameId) : undefined;
     if (!game) return sendError(res, 400, 'COMPANION_GAME_INVALID', 'Select a supported game');
     const previous = companion.gameName;
+    const now = Date.now();
     companion.gameName = game.name;
     companion.status = 'PENDING_REVIEW';
     delete companion.rejectionReason;
-    companion.updatedAt = Date.now();
+    companion.updatedAt = now;
+    syncLegacyCompanionGameResolve(ctx, companion, game, now);
     appendAuditLog((req as any).authUserId, 'COMPANION_GAME_RESOLVE', 'companion', companion.id, { previous, gameId: game.id, gameName: game.name });
     persistState();
     res.json(companion);
@@ -103,18 +119,31 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
   app.patch('/api/admin/companions/:id/operator', authMiddleware, requireAdmin('COMPANION_REVIEW'), zValidate(AdminOperatorPatchSchema), (req, res) => {
     const companion = companions.find(item => item.id === req.params.id);
     if (!companion) return sendError(res, 404, 'COMPANION_NOT_FOUND', 'Companion not found');
-    const body = (req as express.Request & { validatedBody: { hourlyRate?: number; services?: Array<{ id: string; name: string; unitPrice: number; unit: string }> } }).validatedBody;
+    const body = (req as express.Request & { validatedBody: { hourlyRate?: number; services?: Array<{ id: string; name: string; unitPrice: number; unit: ServiceUnit }> } }).validatedBody;
     const hourlyRate = body.hourlyRate;
     const services = body.services;
-    const nextRate = typeof hourlyRate === 'number' && hourlyRate > 0
-      ? hourlyRate
-      : Array.isArray(services) && services.length > 0
-        ? services[0].unitPrice
-        : companion.hourlyRate;
-    const level = levelFromHourlyRate(nextRate);
-    const band = assertRateInLevelBand(level, nextRate);
-    if (!band.ok) {
-      return sendError(res, 422, 'PRICE_OUT_OF_LEVEL_BAND', 'hourlyRate out of level band', { band: band.band, level });
+    const game = resolveStoredGame(companion.gameName);
+    const region = companionRegion(companion, getUserById(companion.userId)) ?? 'en';
+    const policy = game ? resolveGamePolicy(game.id, region, ctx.gamePolicies) : null;
+    if (policy) {
+      const checks: Array<{ unit: ServiceUnit; unitPrice: number }> = [];
+      if (typeof hourlyRate === 'number' && hourlyRate > 0) {
+        checks.push({ unit: normalizeServiceUnit(companion.serviceUnit), unitPrice: hourlyRate });
+      }
+      if (Array.isArray(services) && services.length > 0) {
+        for (const svc of services) {
+          checks.push({ unit: svc.unit, unitPrice: svc.unitPrice });
+        }
+      }
+      for (const item of checks) {
+        const result = validateServicePriceAgainstPolicy(policy, item.unit, item.unitPrice);
+        if (!result.ok) {
+          return sendError(res, 422, PLAYER_APPLICATION_ERROR_CODES.VALIDATION_FAILED, result.message ?? 'Invalid price', {
+            field: result.field,
+            ...(result.details ?? {}),
+          });
+        }
+      }
     }
     if (typeof hourlyRate === 'number' && hourlyRate > 0) {
       companion.hourlyRate = hourlyRate;
@@ -124,13 +153,128 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
       companion.hourlyRate = services[0].unitPrice;
       companion.serviceUnit = services[0].unit;
     }
-    companion.updatedAt = Date.now();
+    const now = Date.now();
+    companion.updatedAt = now;
+    syncLegacyCompanionOperatorPatch(ctx, companion, hourlyRate, services, now);
     appendAuditLog((req as any).authUserId, 'COMPANION_OPERATOR_UPDATE', 'companion', companion.id, {
       hourlyRate: companion.hourlyRate,
       services: companion.services
     });
     persistState();
     res.json(companion);
+  });
+
+  app.get('/api/admin/game-policies', authMiddleware, requireAdmin('COMPANION_REVIEW'), (_req, res) => {
+    const items = GAME_CATALOG.map(game => {
+      const policy = resolveGamePolicy(game.id, 'en', ctx.gamePolicies)!;
+      const stored = ctx.gamePolicies.find(row => row.gameId === game.id);
+      return {
+        gameId: game.id,
+        gameName: game.name,
+        policyVersion: policy.policyVersion,
+        enabled: policy.enabled,
+        screenshotRequired: policy.screenshotRequired,
+        voiceGreetingRequired: false,
+        maxServicesPerGame: policy.maxServicesPerGame,
+        priceRanges: policy.priceRanges,
+        updatedAt: stored?.updatedAt ?? null,
+        updatedBy: stored?.updatedBy ?? null,
+      };
+    });
+    res.json({ items });
+  });
+
+  const AdminGamePolicyPatchSchema = z.object({
+    enabled: z.boolean().optional(),
+    screenshotRequired: z.boolean().optional(),
+    maxServicesPerGame: z.number().int().min(1).max(20).optional(),
+    priceRanges: z.array(PlayerUnitPriceRangeSchema).min(1).max(2).optional(),
+    reason: z.string().trim().min(PLAYER_REJECTION_REASON_MIN).max(PLAYER_REJECTION_REASON_MAX),
+  }).refine(
+    value =>
+      value.enabled !== undefined ||
+      value.screenshotRequired !== undefined ||
+      value.maxServicesPerGame !== undefined ||
+      value.priceRanges !== undefined,
+    { message: 'At least one game policy field must be updated' },
+  ).superRefine((value, ctxCheck) => {
+    if (value.priceRanges) {
+      const units = value.priceRanges.map(r => r.unit);
+      if (new Set(units).size !== units.length) {
+        ctxCheck.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['priceRanges'],
+          message: 'Duplicate pricing unit in priceRanges',
+        });
+      }
+    }
+  });
+
+  app.patch('/api/admin/game-policies/:gameId', authMiddleware, requireAdmin('COMPANION_REVIEW'), (req, res) => {
+    const game = findCatalogGame(req.params.gameId);
+    if (!game) return sendError(res, 404, PLAYER_APPLICATION_ERROR_CODES.GAME_NOT_FOUND, 'Game not found');
+    const parsed = AdminGamePolicyPatchSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return sendError(
+        res,
+        422,
+        PLAYER_APPLICATION_ERROR_CODES.VALIDATION_FAILED,
+        parsed.error.issues[0]?.message ?? 'Invalid game policy update',
+      );
+    }
+    const existingIndex = ctx.gamePolicies.findIndex(item => item.gameId === game.id);
+    const current = resolveGamePolicy(game.id, 'en', ctx.gamePolicies)!;
+    const prevVersionNum = Number(/^pol_v(\d+)$/.exec(current.policyVersion)?.[1] ?? '1');
+    const nextVersion = `pol_v${prevVersionNum + 1}`;
+    const now = Date.now();
+    const actorId = (req as express.Request & { authUserId: string }).authUserId;
+    const nextPriceRanges = parsed.data.priceRanges
+      ? parsed.data.priceRanges.map(range => ({
+          unit: range.unit as ServiceUnit,
+          minCoins: Number(range.minCoins),
+          maxCoins: Number(range.maxCoins),
+          enabled: Boolean(range.enabled),
+        }))
+      : current.priceRanges.map(range => ({
+          unit: range.unit as ServiceUnit,
+          minCoins: range.minCoins,
+          maxCoins: range.maxCoins,
+          enabled: range.enabled,
+        }));
+    const nextRow = {
+      id: game.id,
+      gameId: game.id,
+      policyVersion: nextVersion,
+      enabled: parsed.data.enabled ?? current.enabled,
+      screenshotRequired: parsed.data.screenshotRequired ?? current.screenshotRequired,
+      maxServicesPerGame: parsed.data.maxServicesPerGame ?? current.maxServicesPerGame,
+      priceRanges: nextPriceRanges,
+      updatedAt: now,
+      updatedBy: actorId,
+    };
+    const previousSnapshot = {
+      policyVersion: current.policyVersion,
+      enabled: current.enabled,
+      screenshotRequired: current.screenshotRequired,
+      maxServicesPerGame: current.maxServicesPerGame,
+      priceRanges: current.priceRanges,
+    };
+    if (existingIndex >= 0) {
+      ctx.gamePolicies[existingIndex] = nextRow;
+    } else {
+      ctx.gamePolicies.push(nextRow);
+    }
+    appendAuditLog(actorId, 'GAME_POLICY_UPDATE', 'companion', game.id, {
+      reason: parsed.data.reason,
+      previous: previousSnapshot,
+      next: nextRow,
+    });
+    persistState();
+    res.json({
+      ...nextRow,
+      gameName: game.name,
+      voiceGreetingRequired: false,
+    });
   });
   app.get('/api/admin/orders', authMiddleware, requireAdmin('ORDER_OPERATE'), (req, res) => {
     const q = String(req.query.q || '').toLowerCase();

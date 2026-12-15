@@ -9,6 +9,11 @@ import {
   type UserEntity,
 } from '../domain/types.js';
 import { migrateStateToV16, unifyCoins, protectLedger, verifyLedgerInvariants } from '../domain/assetLedger.js';
+import {
+  migrateCompanionProfilesToV17,
+  reconcileLegacyCompanions,
+  verifyCompanionSplitInvariants,
+} from '../domain/companionProfile.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -19,7 +24,7 @@ export const DATA_DIR = process.env.STORAGE_DATA_DIR
   ? path.resolve(process.env.STORAGE_DATA_DIR)
   : path.join(__dirname, '..', 'data');
 export const DATA_FILE = path.join(DATA_DIR, 'storage.json');
-export const STORAGE_SCHEMA_VERSION = 16;
+export const STORAGE_SCHEMA_VERSION = 17;
 
 export const legacyHashPassword = (password: string, salt = crypto.randomBytes(16).toString('hex')) => {
   const digest = crypto.scryptSync(password, salt, 64).toString('hex');
@@ -61,6 +66,10 @@ export const defaultState = (): PersistedState => ({
   users: [],
   sessions: {},
   companions: [],
+  companionGames: [],
+  companionServices: [],
+  gamePolicies: [],
+  playerIdempotencyRecords: [],
   conversations: [],
   orders: [],
   reviews: [],
@@ -96,6 +105,10 @@ export const sanitizePersistedState = (s: PersistedState) => {
   }
   if (!Array.isArray(s.users)) (s as any).users = [];
   if (!Array.isArray(s.companions)) (s as any).companions = [];
+  if (!Array.isArray(s.companionGames)) s.companionGames = [];
+  if (!Array.isArray(s.companionServices)) s.companionServices = [];
+  if (!Array.isArray(s.gamePolicies)) s.gamePolicies = [];
+  if (!Array.isArray(s.playerIdempotencyRecords)) s.playerIdempotencyRecords = [];
   if (!Array.isArray(s.conversations)) s.conversations = [];
   if (!Array.isArray(s.orders)) (s as any).orders = [];
   if (!Array.isArray(s.reviews)) (s as any).reviews = [];
@@ -301,6 +314,17 @@ export const migrateState = (raw: unknown, isProduction = process.env.NODE_ENV =
     merged.schemaVersion = 16;
   }
 
+  if (merged.schemaVersion < 17) {
+    // v16 -> v17 splits legacy companion records into Companion -> CompanionGame -> CompanionService
+    // without touching historical orders or reviews.
+    sanitizePersistedState(merged);
+    migrateCompanionProfilesToV17(merged);
+    merged.schemaVersion = 17;
+  } else {
+    sanitizePersistedState(merged);
+    reconcileLegacyCompanions(merged);
+  }
+
   if (!isProduction && (!Array.isArray(merged.users) || merged.users.length === 0)) {
     merged.users = structuredClone(base.users);
   }
@@ -334,6 +358,10 @@ export function validateStoredCollections(snapshot: Record<string, unknown>) {
   for (const key of ['assetLedgerEntries','assetLots','assetAllocationEdges','debtObligations']) {
     if (version >= 15 && !Array.isArray(snapshot[key])) throw Error('Invalid storage.json: missing ' + key);
     if (version < 15 && Array.isArray(snapshot[key]) && snapshot[key].length) throw Error('LEDGER_VERSION_INVALID');
+  }
+  for (const key of ['companionGames', 'companionServices']) {
+    if (version >= 17 && !Array.isArray(snapshot[key])) throw new Error('Invalid storage.json: missing ' + key);
+    if (version < 17 && Array.isArray(snapshot[key]) && snapshot[key].length) throw new Error('COMPANION_SPLIT_VERSION_INVALID');
   }
   for (const [key, fallback] of Object.entries(defaultState())) {
     if (key === 'schemaVersion' || !Object.hasOwn(snapshot, key)) continue;
@@ -375,6 +403,9 @@ export const loadState = (): PersistedState => {
   validateStoredCollections(parsed as Record<string, unknown>);
   const migrated = migrateState(parsed);
   if (!verifyLedgerInvariants(migrated).balanced) throw Error('LEDGER_STARTUP_RECONCILIATION_FAILED');
+  if (!verifyCompanionSplitInvariants(migrated, { requireBackfill: true }).ok) {
+    throw Error('COMPANION_SPLIT_STARTUP_INVARIANT_FAILED');
+  }
   saveState(migrated);
   return migrated;
 };
