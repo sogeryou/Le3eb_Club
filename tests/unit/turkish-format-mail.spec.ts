@@ -18,7 +18,9 @@ describe('Turkish display and verification mail', () => {
     expect(searchKey('İSTANBUL IĞDIR', 'tr')).toBe('istanbul ıgdır');
     expect(searchKey('izmir', 'tr')).not.toBe(searchKey('IZMIR', 'tr'));
     expect(localizeServiceUnit('hour', 'tr')).toBe('saat');
-    expect(localizeServiceUnit('30 min', 'tr')).toBe('30 dakika');
+    expect(localizeServiceUnit('match', 'tr')).toBe('maç');
+    // A service is priced per hour or per match; any other stored unit reads as per hour, as on the server.
+    expect(localizeServiceUnit('30 min', 'tr')).toBe('saat');
     expect(formatNumber(1234.5, 'tr')).toBe('1.234,5');
     expect(formatNumber(1200, 'tr', { notation: 'compact', maximumFractionDigits: 1 })).toMatch(/^1,2\sB$/);
     expect(formatCurrency(1234.5, 'USD', 'tr')).toContain('1.234,50');

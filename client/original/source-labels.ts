@@ -33,7 +33,7 @@ export const AR_SOURCE_LABELS: Record<string, string> = {
   'Select Date': 'اختر التاريخ', 'Reset': 'إعادة تعيين', 'Apply': 'تطبيق',
   'No transactions found': 'لا توجد معاملات', 'Order income': 'دخل الطلب', 'Wallet adjustment': 'تعديل الرصيد',
   'Order payment': 'دفع الطلب', 'Dispute refund': 'استرداد بعد النزاع',
-  'Player Center': 'مركز اللاعب', 'per hour': 'لكل ساعة',
+  'Player Center': 'مركز اللاعب',
   'Recharge Packages': 'باقات الشحن', 'Recharge Coins': 'شحن العملات', 'Select a Package': 'اختر باقة',
   'Sandbox Preview': 'بيئة اختبار', 'No real Apple or Google payment is made': 'لا يتم إجراء أي دفع حقيقي عبر Apple أو Google',
   'Purchase History': 'سجل المشتريات', 'Become a Player': 'انضم كلاعب', 'Earn Diamonds Now': 'اكسب الماس الآن',

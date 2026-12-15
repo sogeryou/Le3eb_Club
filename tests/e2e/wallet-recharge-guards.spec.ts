@@ -148,8 +148,8 @@ test('wallet recharges once per tap, speaks the user\'s language on failure, and
       await button(page, s('Back', 'رجوع')).click();
 
       // My reports: with a long list the Close button is on screen without scrolling.
-      await page.route('**/api/community/reports', route => route.fulfill({ json: Array.from({ length: 30 }, (_, i) => ({
-        id: 'report-' + i, targetType: 'COMMUNITY_POST', targetId: 'post-' + i, reason: 'SPAM', status: 'PENDING', createdAt: Date.now() - i * 60_000,
+      await page.route('**/api/moderation/reports', route => route.request().method() !== 'GET' ? route.continue() : route.fulfill({ json: Array.from({ length: 30 }, (_, i) => ({
+        id: 'report-' + i, targetType: 'COMMUNITY_POST', targetId: 'post-' + i, reason: 'SPAM', status: 'PENDING', createdAt: Date.now() - i * 60_000, resolvedAt: null,
       })) }));
       await button(page, s('Settings')).click();
       await button(page, myReports[locale]).click();

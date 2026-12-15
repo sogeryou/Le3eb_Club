@@ -25,8 +25,9 @@ export function CommunityComments({ post, language, status, authUserId, focusCom
   const copy = useCommunityCopy(language);
   const [sort, setSort] = useState<'likes' | 'time'>('likes');
   const sortLabel = sort === 'likes' ? copy.sortByLikes : copy.sortByTime;
-  // A deleted comment leaves no placeholder. Replies that outlive a deleted parent are still
-  // counted by the server, so they move up to the top level instead of vanishing with it.
+  // A deleted comment leaves no placeholder. The server leaves it out of the list and lists the
+  // replies that outlive it at the top level, so the list always matches the comment count. An
+  // older server still sent a `deleted` row; its replies get the same treatment here.
   const comments = (post.commentsList ?? [])
     .flatMap(comment => comment.deleted ? (comment.replies ?? []) : [comment])
     .sort((a, b) => (sort === 'likes' ? b.likes - a.likes : 0) || b.timestamp - a.timestamp || a.id.localeCompare(b.id));

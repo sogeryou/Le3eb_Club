@@ -1,7 +1,7 @@
 import { IdLabel } from '../components/IdLabel';
 import { LocalizedNumber } from '../i18n/LocalizedNumber';
 import { useSourceCopy } from '../i18n/sourceCopy';
-import { localizeServiceUnit } from '../i18n/serviceUnit';
+import { localizeServiceUnit, serviceQuantity } from '../i18n/serviceUnit';
 import { ApiResponseError } from '@shared/apiClient';
 import { ResilientImage } from '../components/ResilientImage';
 import React from 'react';
@@ -37,7 +37,7 @@ const {
     pushNotificationsEnabled, setPushNotificationsEnabled, cacheSize, setCacheSize,
     isAuthenticated, setIsAuthenticated, isAuthenticatedRef, authToken, setAuthToken,
     showAuthModal, setShowAuthModal, authMode, setAuthMode, authEmail, setAuthEmail,
-    authPassword, setAuthPassword, authUsername, setAuthUsername, authStatus, setAuthStatus, authUser,
+    authPassword, setAuthPassword, authUsername, setAuthUsername, authStatus, setAuthStatus,
     toastMessage, setToastMessage, companionRankings, setCompanionRankings,
     rankingsLoading, setRankingsLoading, rankingsError, setRankingsError,
     rankingSortBy, setRankingSortBy, showRankingModal, setShowRankingModal,
@@ -119,10 +119,10 @@ const {
       const signature = JSON.stringify([selectedEPal.id, activeServiceId, selectedVariant.name, orderQuantity]);
       let attempt = pendingOrder.current;
       if (attempt?.token !== authToken || attempt.signature !== signature) {
-        const orders = await businessApi.listOrders(authToken);
+        // My orders that are still open; one with this companion blocks a second.
+        const orders = await businessApi.listOrders(authToken, { role: 'buyer', status: ['CREATED', 'ACCEPTED', 'IN_SERVICE', 'AWAITING_COMPLETION'] });
         if (!stillCurrent()) return;
-        if (orders.some(order => order.userId === authUser?.id && order.companionId === selectedEPal.id &&
-          ['CREATED', 'ACCEPTED', 'IN_SERVICE', 'AWAITING_COMPLETION'].includes(order.status))) {
+        if (orders.some(order => order.companionId === selectedEPal.id)) {
           confirmation.current?.close();
           setShowOngoingOrderWarning(true);
           return;
@@ -216,20 +216,8 @@ const {
                 <div className="flex justify-between items-center px-1">
                   <h3 className="text-xs font-bold text-gray-500 uppercase tracking-widest">{t('order.quantity')}</h3>
                   <div className="flex items-center gap-2 text-purple-400 font-bold text-sm">
-                    {(() => {
-                      const unit = selectedVariant.unit.toLowerCase();
-                      if (unit.includes('min')) {
-                        const mins = parseInt(unit) || 0;
-                        return t('order.totalMinutes', { n: mins * orderQuantity });
-                      }
-                      if (unit.includes('game')) {
-                        return t('order.totalGames', { n: orderQuantity });
-                      }
-                      if (unit.includes('time')) {
-                        return t('order.totalTimes', { n: orderQuantity });
-                      }
-                      return t('order.totalUnits', { n: orderQuantity, unit: displayUnit });
-                    })()}
+                    {/* The quantity counts hours or matches, whichever the service is priced by. */}
+                    {t('order.totalUnits', { quantity: serviceQuantity(orderQuantity, selectedVariant.unit, locale) })}
                   </div>
                 </div>
                 <div className="flex items-center justify-between p-4 bg-white/5 rounded-2xl border border-white/10">

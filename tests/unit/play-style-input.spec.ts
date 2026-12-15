@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { clampPlayStyle } from '../../client/original/playStyleInput';
+import { clampPlayStyle, playStyleLabel } from '../../client/original/playStyleInput';
+import { cleanPlayStyle, playStyleLength, playStyleLimit } from '../../shared/personalProfile';
 
 const family = '👨‍👩‍👧‍👦'; // one visible emoji, seven code points
 const codePoints = (value: string) => Array.from(value).length;
@@ -36,5 +37,29 @@ describe('play style input limit', () => {
   it('leaves short text untouched', () => {
     expect(clampPlayStyle('')).toBe('');
     expect(clampPlayStyle('Chill 😄')).toBe('Chill 😄');
+  });
+
+  it('lets through only what the server will save', () => {
+    // क़ is one code point as typed and two once the server has normalised it.
+    const typed = ['\u0958'.repeat(20), family.repeat(4) + 'é'.repeat(9), 'e\u0301'.repeat(25), ' Rush   B ' + '🎮'.repeat(30), '1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣8️⃣'];
+    for (const text of typed) {
+      expect(playStyleLength(cleanPlayStyle(clampPlayStyle(text))), text).toBeLessThanOrEqual(playStyleLimit);
+    }
+    expect(clampPlayStyle('\u0958'.repeat(20))).toBe('\u0958'.repeat(10));
+  });
+});
+
+describe('a saved play style on a profile', () => {
+  it('translates the four old preset values', () => {
+    expect(playStyleLabel('Aggressive', 'ar')).toBe('هجومي');
+    expect(playStyleLabel('Team-player', 'tr')).toBe('Takım oyuncusu');
+    expect(playStyleLabel('Carry', 'en')).toBe('Carry');
+  });
+
+  it('shows typed text as written, even when it matches another option', () => {
+    for (const text of ['Top', 'Support', 'Legend', 'Rush B 🔥', 'هادئ']) {
+      expect(playStyleLabel(text, 'ar')).toBe(text);
+      expect(playStyleLabel(text, 'tr')).toBe(text);
+    }
   });
 });
