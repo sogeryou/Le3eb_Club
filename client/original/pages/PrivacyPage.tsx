@@ -1,32 +1,12 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 import React from 'react';
 import { motion } from 'motion/react';
-import { useSourceCopy } from '../../i18n/sourceCopy';
+import { LegalBody, useLegalTitle } from '../../views/LegalPage';
 import { SettingsSubPage } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
 
+/** In-app privacy page: the published legal text under the standard title bar and back arrow. */
 export function PrivacyPage() {
-  const localizeStatic = useSourceCopy();
+  const title = useLegalTitle('privacy');
   const {
     handleBack,
   } = usePresentation();
@@ -34,8 +14,8 @@ export function PrivacyPage() {
             <motion.div
               key="settings_privacy"
             >
-              <SettingsSubPage title={localizeStatic("Privacy Policy")} onBack={handleBack}>
-                <div className="p-6 bg-white/5 border border-white/10 rounded-3xl text-gray-400">{localizeStatic("Approved policy content has not been published yet.", "لم يتم نشر نص معتمد لهذه السياسة بعد.")}</div>
+              <SettingsSubPage flush stickyHeader title={title} onBack={handleBack}>
+                <div className="px-4 pb-4"><LegalBody kind="privacy" /></div>
               </SettingsSubPage>
             </motion.div>
   );

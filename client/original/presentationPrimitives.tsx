@@ -73,16 +73,28 @@ export const SettingsSubPage: React.FC<{
   children: React.ReactNode;
   rightElement?: React.ReactNode;
   stickyHeader?: boolean;
-}> = ({ title, onBack, children, rightElement, stickyHeader }) => (
-  <div className="min-h-screen pb-20 bg-[#0f071a]">
-    <div className={stickyHeader ? 'sticky top-0 z-[60] bg-[#0f071a]/80 backdrop-blur-md border-b border-white/5' : ''}>
+  /** Flat pages: the content runs edge to edge and sets its own 16px gutters (rows, separators). */
+  flush?: boolean;
+}> = ({ title, onBack, children, rightElement, stickyHeader, flush }) => (
+  <div className={`${flush ? 'min-h-[calc(100dvh-5rem)] pb-5' : 'min-h-screen pb-20'} bg-[#0f071a]`}>
+    <div className={stickyHeader ? `sticky top-0 z-[60] bg-[#0f071a]/80 backdrop-blur-md ${flush ? '' : 'border-b border-white/5'}` : ''}>
       <PageHeader title={title} onBack={onBack} end={rightElement} />
     </div>
-    <div className="p-6 pt-2 space-y-6">
+    <div className={flush ? '' : 'p-6 pt-2 space-y-6'}>
       {children}
     </div>
   </div>
 );
+
+/** A list of flat rows separated by hairlines that start at the 16px gutter and run to the end edge. */
+export const FlatRows = ({ children, className = '' }: { children: React.ReactNode; className?: string }) => (
+  <ul className={`divide-y divide-white/[0.08] [&>li]:ms-4 [&>li>*]:-ms-4 [&>li>*]:w-[calc(100%+1rem)] ${className}`}>
+    {children}
+  </ul>
+);
+
+/** Shared geometry of one flat row (54px tall, 16px gutters); use on the element inside each FlatRows <li>. */
+export const flatRowClass = 'flex min-h-[54px] items-center gap-3 px-4 py-2.5 text-start';
 
 export const NavButton = ({ icon: Icon, active, onClick, label }: { icon: any, active?: boolean, onClick?: () => void, label?: string }) => (
   <button

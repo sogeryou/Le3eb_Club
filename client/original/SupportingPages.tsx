@@ -1,7 +1,7 @@
 import { intlLocale } from '../i18n/format';
 import { SourceLabel } from './SourceLabel';
 import { useSourceCopy } from '../i18n/sourceCopy';
-import { ArrowLeft, ChevronRight, UserPlus, BarChart3, FileText, Gamepad2, Gem, Users } from 'lucide-react';
+import { ArrowLeft, ChevronRight, BarChart3, FileText, Gamepad2, Gem, Users } from 'lucide-react';
 import { useApp } from '../app/AppContext';
 import { AuthModal } from '../components/auth/AuthModal';
 import { useState, type ReactNode } from 'react';
@@ -10,6 +10,7 @@ import type { PlayerRanking } from '@shared/types';
 import { LEVEL_TIERS } from '../../backend/policy/leveling';
 import { periodStart } from './PlayerReviewPages';
 import { useActiveSessionGuard } from './useActiveSessionGuard';
+import { SettingsSubPage } from './presentationPrimitives';
 
 export function EmptyFeature({ title, tabs = [], children }: { title: string; tabs?: string[]; children?: ReactNode }) {
   const localizeStatic = useSourceCopy();
@@ -25,24 +26,11 @@ export { IncomeReview, CustomerReview } from './PlayerReviewPages';
 
 export function IcebreakerPoolView({ onBack }: { onBack: () => void }) {
   const localizeStatic = useSourceCopy();
- return <section className="min-h-screen bg-[#0f071a] pb-20">
-  <header className="sticky top-0 z-30 grid grid-cols-[1fr_auto_1fr] items-center border-b border-white/10 bg-[#0f071a]/80 px-6 py-4 backdrop-blur-xl">
-   <button type="button" aria-label={localizeStatic("Back", "رجوع")} onClick={onBack} className="grid size-10 place-items-center justify-self-start rounded-xl border border-white/10 bg-white/5">
-    <ArrowLeft className="size-5 rtl:rotate-180" aria-hidden="true"/>
-   </button>
-   <h1 className="text-xl font-bold">{localizeStatic("New Users", "مستخدمون جدد")}</h1>
-  </header>
-  <div className="space-y-6 p-6">
-   <div className="flex gap-4 rounded-3xl border border-purple-500/20 bg-purple-500/10 p-6">
-    <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-purple-600 text-white"><UserPlus className="size-6" aria-hidden="true"/></span>
-    <div>
-     <h2 className="text-sm font-black">{localizeStatic("Icebreaker Pool", "الترحيب بالمستخدمين")}</h2>
-     <p className="mt-1 text-xs leading-relaxed text-gray-400">{localizeStatic("Say hi to new users.", "رحّب بالمستخدمين الجدد.")}</p>
-    </div>
-   </div>
-   <p className="px-2 text-sm text-gray-400">{localizeStatic("No new users to show.", "لا يوجد مستخدمون جدد لعرضهم.")}</p>
-  </div>
- </section>;
+ return <SettingsSubPage flush title={localizeStatic("New Users", "مستخدمون جدد")} onBack={onBack}>
+  <h2 className="px-4 pb-1.5 pt-[18px] text-[13px] font-semibold text-gray-400">{localizeStatic("Icebreaker Pool", "الترحيب بالمستخدمين")}</h2>
+  <p className="px-4 text-[13px] text-gray-400">{localizeStatic("Say hi to new users.", "رحّب بالمستخدمين الجدد.")}</p>
+  <p className="px-[30px] py-14 text-center text-base font-bold text-white">{localizeStatic("No new users to show.", "لا يوجد مستخدمون جدد لعرضهم.")}</p>
+ </SettingsSubPage>;
 }
 export function OriginalAuthModal() {
  const app=useApp(); return <AuthModal show={app.showAuthModal} onClose={()=>app.setShowAuthModal(false)} authMode={app.authMode} setAuthMode={app.setAuthMode} authLoginMethod={app.authLoginMethod} setAuthLoginMethod={app.setAuthLoginMethod} authEmail={app.authEmail} setAuthEmail={app.setAuthEmail} authPassword={app.authPassword} setAuthPassword={app.setAuthPassword} authEmailCode={app.authEmailCode} setAuthEmailCode={app.setAuthEmailCode} authCodeCooldown={app.authCodeCooldown} authCodeSending={app.authCodeSending} authUsername={app.authUsername} setAuthUsername={app.setAuthUsername} authStatus={app.authStatus} onSendEmailCode={app.handleSendAuthEmailCode} onSubmit={app.handleAuthSubmit} t={app.t}/>;

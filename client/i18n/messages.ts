@@ -736,6 +736,7 @@ const ar: MessageDict = {
   'nav.me': 'أنا',
   'search.placeholderByIdOrName': 'ابحث بالمعرف أو الاسم',
   'apply.searchGamesPlaceholder': 'ابحث عن لعبة…',
+  'apply.tabGames': 'الألعاب',
   'search.forEpalsTitle': 'ابحث عن المرافقين',
   'search.forEpalsSubtitle': 'أدخل معرفًا أو اسمًا مستعارًا',
   'search.noResultsForQuery': 'لا توجد نتائج لـ "{query}"',
