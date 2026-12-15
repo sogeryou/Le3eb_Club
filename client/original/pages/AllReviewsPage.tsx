@@ -1,40 +1,23 @@
 import { CountLabel } from '../../i18n/count';
 import { LocalizedNumber } from '../../i18n/LocalizedNumber';
-import { SourceLabel } from '../SourceLabel';
-
-
-
-
-
-
-
-
-
-
+import { useSourceCopy } from '../../i18n/sourceCopy';
+import { PageHeader } from '../../components/PageHeader';
 import { ResilientImage } from '../../components/ResilientImage';
 
-
-
-
-
-
-
 import React from 'react';
-import { Star, MessageSquare, ArrowLeft, SlidersHorizontal } from 'lucide-react';
+import { Star, SlidersHorizontal } from 'lucide-react';
 import { motion } from 'motion/react';
 
-
-
-
-
-
-import { GlassCard } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
 import { accountDeletionCopy } from '../../components/accountDeletionCopy';
 
+const stars = (id: string, value: number, size: string) => [0, 1, 2, 3, 4].map(i => (
+  <Star key={`${id}-star-${i}`} className={`${size} ${i < value ? 'fill-current text-yellow-500' : 'fill-current text-white/15'}`} aria-hidden="true" />
+));
+
 export function AllReviewsPage() {
+  const copy = useSourceCopy();
   const {
-    backLabel,
     selectedEPal,
     reviewSortOrder,
     setReviewSortOrder,
@@ -50,204 +33,135 @@ export function AllReviewsPage() {
   } = usePresentation();
   const deletionCopy = accountDeletionCopy(locale);
   if (!(selectedEPal)) return null;
+  const sorted = selectedRatingFilter || reviewSortOrder !== 'DEFAULT';
+  const reset = () => {
+    setSelectedReviewTag(null);
+    setSelectedRatingFilter(null);
+    setReviewSortOrder('DEFAULT');
+  };
+  const sortLabel = {
+    DEFAULT: '',
+    NEWEST: copy('Newest', 'الأحدث'),
+    OLDEST: copy('Oldest', 'الأقدم'),
+    RATING_HIGH: copy('Highest Rating', 'الأعلى تقييمًا'),
+    RATING_LOW: copy('Lowest Rating', 'الأقل تقييمًا'),
+  }[reviewSortOrder];
+
+  let filtered = [...(selectedEPal.reviews || [])];
+  if (selectedReviewTag) filtered = filtered.filter(r => r.tags?.includes(selectedReviewTag));
+  if (selectedRatingFilter) filtered = filtered.filter(r => r.rating === selectedRatingFilter);
+  if (reviewSortOrder === 'NEWEST') filtered.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+  else if (reviewSortOrder === 'OLDEST') filtered.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+  else if (reviewSortOrder === 'RATING_HIGH') filtered.sort((a, b) => b.rating - a.rating);
+  else if (reviewSortOrder === 'RATING_LOW') filtered.sort((a, b) => a.rating - b.rating);
+
+  const chip = 'inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition-colors';
   return (
             <motion.div
               key="all_reviews"
-              className="min-h-screen pb-20"
+              className="min-h-screen pb-10"
             >
-              {/* Header */}
-              <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md px-6 py-4 flex items-center gap-4 border-b border-white/5 mb-6">
-                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
-                  <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
-                </button>
-                <h2 className="text-lg font-bold"><SourceLabel text={"All Reviews"} /></h2>
-              </div>
+              <PageHeader title={copy('All Reviews', 'كل التقييمات')} onBack={handleBack} sticky />
 
-              <div className="px-6 space-y-6">
-                {/* Rating Summary */}
-                <GlassCard className="p-8 flex items-center justify-between bg-white/[0.03] border-white/5 rounded-[32px] overflow-hidden relative">
-                  <div className="absolute inset-0 bg-gradient-to-br from-purple-500/10 via-transparent to-transparent opacity-50" />
-                  <div className="relative z-10 flex flex-col gap-3">
-                    <div className="flex items-baseline">
-                      <span className="text-7xl font-bold text-white tracking-tighter">
-                        {<LocalizedNumber value={selectedEPal.rating} options={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} />}
-                      </span>
-                    </div>
-                    <div className="flex gap-1.5 px-0.5">
-                      {[0, 1, 2, 3, 4].map((i) => (
-                        <Star key={`profile-summary-star-${selectedEPal.id}-${i}`} className={`w-5 h-5 ${i < Math.floor(selectedEPal.rating) ? 'text-yellow-400 fill-current' : 'text-white/10'}`} />
-                      ))}
+              <div className="px-4">
+                {/* Rating summary */}
+                <div className="flex items-center gap-4 pb-1 pt-2">
+                  <span className="text-[44px] font-extrabold leading-none tracking-tight text-white">
+                    <LocalizedNumber value={selectedEPal.rating} options={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} />
+                  </span>
+                  <div>
+                    <div className="flex gap-0.5">{stars(`summary-${selectedEPal.id}`, Math.floor(selectedEPal.rating), 'size-[15px]')}</div>
+                    <div className="mt-0.5 text-[13px] text-gray-400">
+                      <LocalizedNumber value={selectedEPal.reviews?.length ?? 0} /> <CountLabel noun="reviews" arabic="تقييمات" />
                     </div>
                   </div>
-                  <div className="relative z-10 text-end">
-                    <div className="text-white/30 text-lg font-medium tracking-tight">
-                      <LocalizedNumber value={selectedEPal.orderCount} /> <CountLabel noun="reviews" /></div>
-                  </div>
-                </GlassCard>
+                </div>
 
-              {/* Tags & Filters */}
-              <div className="space-y-4">
-                <div className="flex justify-between items-center px-1">
-                  <h3 className="text-[10px] font-bold text-gray-500 uppercase tracking-widest"><SourceLabel text={"Filter by Tag"} /></h3>
-                  <div className="flex items-center gap-3">
-                    {(selectedReviewTag || selectedRatingFilter || reviewSortOrder !== 'DEFAULT') && (
-                      <button
-                        onClick={() => {
-                          setSelectedReviewTag(null);
-                          setSelectedRatingFilter(null);
-                          setReviewSortOrder('DEFAULT');
-                        }}
-                        className="text-[10px] font-bold text-purple-400 uppercase tracking-widest hover:text-purple-300 transition-colors"
-                      >
-                        <SourceLabel text={"Reset"} /></button>
+                {/* Tags and filters */}
+                <div className="flex items-center justify-between gap-2 pt-3">
+                  <h3 className="text-[15px] font-bold">{copy('Filter by Tag', 'التصفية حسب الوسم')}</h3>
+                  <div className="flex items-center gap-1">
+                    {(selectedReviewTag || sorted) && (
+                      <button onClick={reset} className="min-h-11 px-2 text-sm font-semibold text-purple-300">
+                        {copy('Reset', 'إعادة تعيين')}
+                      </button>
                     )}
                     <button
                       onClick={() => setShowReviewFilterModal(true)}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border transition-all ${
-                        selectedRatingFilter || reviewSortOrder !== 'DEFAULT'
-                          ? 'bg-purple-600/20 border-purple-500/50 text-purple-400'
-                          : 'bg-white/5 border-white/10 text-gray-400'
-                      }`}
+                      className={`${chip} ${sorted ? 'bg-purple-500/15 text-purple-300' : 'bg-white/[0.06] text-gray-300'}`}
                     >
-                      <SlidersHorizontal className="w-3 h-3" />
-                      <span className="text-[10px] font-bold uppercase tracking-wider"><SourceLabel text={"Filter"} /></span>
+                      <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+                      {copy('Filter', 'تصفية')}
                     </button>
                   </div>
                 </div>
-                {selectedEPal.reviewTags && (
-                  <div className="flex flex-wrap gap-2">
-                    {selectedEPal.reviewTags.map((tag, idx) => (
+                {((selectedEPal.reviewTags?.length ?? 0) > 0 || sorted) && (
+                  <div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 no-scrollbar">
+                    {selectedEPal.reviewTags?.map((tag, idx) => (
                       <button
                         key={`${tag.name}-${idx}`}
+                        aria-pressed={selectedReviewTag === tag.name}
                         onClick={() => setSelectedReviewTag(tag.name === selectedReviewTag ? null : tag.name)}
-                        className={`px-4 py-2 rounded-2xl border transition-all flex items-center gap-2 ${
-                          selectedReviewTag === tag.name
-                            ? 'bg-purple-600/20 border-purple-500/50'
-                            : 'bg-white/5 border-white/10 hover:bg-white/10'
-                        }`}
+                        className={`${chip} shrink-0 ${selectedReviewTag === tag.name ? 'bg-white text-[#0f071a]' : 'bg-white/[0.06] text-gray-300'}`}
                       >
-                        <span className={`text-xs font-bold ${selectedReviewTag === tag.name ? 'text-purple-400' : 'text-gray-300'}`}>
-                          {tag.name}
-                        </span>
-                        <span className="text-xs font-bold text-gray-500">{tag.count}</span>
+                        <bdi>{tag.name}</bdi> <span className="opacity-70">{tag.count}</span>
                       </button>
                     ))}
+                    {selectedRatingFilter && (
+                      <span className={`${chip} shrink-0 bg-purple-500/15 text-purple-300`}>
+                        <LocalizedNumber value={selectedRatingFilter} /> {copy('Stars', 'نجوم')}
+                      </span>
+                    )}
+                    {reviewSortOrder !== 'DEFAULT' && (
+                      <span className={`${chip} shrink-0 bg-purple-500/15 text-purple-300`}>{sortLabel}</span>
+                    )}
                   </div>
                 )}
-              </div>
 
-              {/* Active Filters Display */}
-              {(selectedRatingFilter || reviewSortOrder !== 'DEFAULT') && (
-                <div className="flex flex-wrap gap-2 px-1">
-                  {selectedRatingFilter && (
-                    <div className="px-3 py-1 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center gap-1.5">
-                      <Star className="w-2.5 h-2.5 text-yellow-500 fill-current" />
-                      <span className="text-[10px] font-bold text-purple-400">{selectedRatingFilter} <SourceLabel text={"Stars"} /></span>
-                    </div>
-                  )}
-                  {reviewSortOrder !== 'DEFAULT' && (
-                    <div className="px-3 py-1 rounded-lg bg-purple-500/10 border border-purple-500/20">
-                      <span className="text-[10px] font-bold text-purple-400">
-                        {reviewSortOrder === 'NEWEST' ? <SourceLabel text={"Newest"} /> :
-                         reviewSortOrder === 'OLDEST' ? <SourceLabel text={"Oldest"} /> :
-                         reviewSortOrder === 'RATING_HIGH' ? <SourceLabel text={"Highest Rating"} /> : <SourceLabel text={"Lowest Rating"} />}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Review List */}
-              <div className="space-y-4">
-                {(() => {
-                  let filtered = [...(selectedEPal.reviews || [])];
-
-                  // Filter by tag
-                  if (selectedReviewTag) {
-                    filtered = filtered.filter(r => r.tags?.includes(selectedReviewTag));
-                  }
-
-                  // Filter by rating
-                  if (selectedRatingFilter) {
-                    filtered = filtered.filter(r => r.rating === selectedRatingFilter);
-                  }
-
-                  // Sort
-                  if (reviewSortOrder === 'NEWEST') {
-                    filtered.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-                  } else if (reviewSortOrder === 'OLDEST') {
-                    filtered.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-                  } else if (reviewSortOrder === 'RATING_HIGH') {
-                    filtered.sort((a, b) => b.rating - a.rating);
-                  } else if (reviewSortOrder === 'RATING_LOW') {
-                    filtered.sort((a, b) => a.rating - b.rating);
-                  }
-
-                  if (filtered.length === 0) {
-                    return (
-                      <div className="py-20 text-center space-y-4">
-                        <div className="w-16 h-16 bg-white/5 rounded-full flex items-center justify-center mx-auto border border-white/5">
-                          <MessageSquare className="w-8 h-8 text-gray-700" />
-                        </div>
-                        <div className="space-y-1">
-                          <p className="text-white font-bold"><SourceLabel text={"No reviews found"} /></p>
-                          <p className="text-xs text-gray-500"><SourceLabel text={"Try selecting a different filter or tag"} /></p>
-                        </div>
-                        <button
-                          onClick={() => {
-                            setSelectedReviewTag(null);
-                            setSelectedRatingFilter(null);
-                            setReviewSortOrder('DEFAULT');
-                          }}
-                          className="text-xs font-bold text-purple-400"
-                        >
-                          <SourceLabel text={"Reset all filters"} /></button>
-                      </div>
-                    );
-                  }
-
-                  return filtered.map(review => (
-                    <div key={review.id}>
-                      <GlassCard className="p-5 space-y-4">
-                        <div className="flex justify-between items-start">
-                          <div
-                            className="flex items-center gap-3 cursor-pointer group"
-                            onClick={() => {
-                              const epal = EPALS.find(ep => ep.name === review.userName);
-                              if (epal) navigateTo('PROFILE', epal);
-                            }}
-                          >
-                            <ResilientImage kind="avatar"
-                              src={review.userAvatar}
-                              className="w-12 h-12 rounded-full object-cover border-2 border-white/5 group-hover:border-purple-500/50 transition-all"
-                              referrerPolicy="no-referrer"
-                            />
-                            <div>
-                              <p className="text-sm font-bold group-hover:text-purple-400 transition-colors">{review.accountDeleted ? deletionCopy.deletedAccount : review.userName}</p>
-                              <div className="flex gap-0.5">
-                                {[0, 1, 2, 3, 4].map((i) => (
-                                  <Star key={`profile-review-${review.id}-star-${i}`} className={`w-3 h-3 ${i < review.rating ? 'text-yellow-500 fill-current' : 'text-gray-700'}`} />
-                                ))}
-                              </div>
+                {/* Review list */}
+                {filtered.length === 0 ? (
+                  <div className="py-14 text-center">
+                    <p className="font-bold text-white">{copy('No reviews found', 'لا توجد تقييمات')}</p>
+                    {(selectedReviewTag || sorted) && <>
+                      <p className="mt-1 text-sm text-gray-400">{copy('Try selecting a different filter or tag', 'جرّب فلترًا أو وسمًا آخر')}</p>
+                      <button onClick={reset} className="mt-2 min-h-11 px-3 text-sm font-bold text-purple-300">
+                        {copy('Reset all filters', 'إعادة تعيين كل الفلاتر')}
+                      </button>
+                    </>}
+                  </div>
+                ) : (
+                  <div className="pt-1">
+                    {filtered.map(review => {
+                      const reviewer = review.accountDeleted ? undefined : EPALS.find(ep => ep.name === review.userName);
+                      return (
+                        <div key={review.id} className="flex gap-2.5 pt-3">
+                          <ResilientImage kind="avatar" src={review.userAvatar} className="size-9 shrink-0 rounded-full object-cover" referrerPolicy="no-referrer" />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-baseline justify-between gap-2">
+                              {reviewer ? (
+                                <button onClick={() => navigateTo('PROFILE', reviewer)} className="min-w-0 truncate text-start text-[15px] font-semibold">
+                                  <bdi>{review.userName}</bdi>
+                                </button>
+                              ) : (
+                                <span className="min-w-0 truncate text-[15px] font-semibold">
+                                  <bdi>{review.accountDeleted ? deletionCopy.deletedAccount : review.userName}</bdi>
+                                </span>
+                              )}
+                              <span className="shrink-0 text-xs text-gray-500">{review.date}</span>
                             </div>
+                            <div className="flex gap-0.5 py-0.5">{stars(`review-${review.id}`, review.rating, 'size-3')}</div>
+                            <p dir="auto" className="text-[15px] leading-snug text-gray-100 [overflow-wrap:anywhere]">
+                              {review.accountDeleted ? deletionCopy.deletedReview : `“${review.comment}”`}
+                            </p>
+                            {review.tags && review.tags.length > 0 && (
+                              <p className="mt-1 text-xs text-gray-400">{review.tags.join(' · ')}</p>
+                            )}
                           </div>
-                          <span className="text-[10px] text-gray-600 font-bold">{review.date}</span>
                         </div>
-                        <p dir="auto" className="text-sm text-gray-300 leading-relaxed italic">{review.accountDeleted ? deletionCopy.deletedReview : `"${review.comment}"`}</p>
-                        {review.tags && review.tags.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5 pt-1">
-                            {review.tags.map((t, i) => (
-                              <span key={`tag-${review.id}-${i}`} className="text-[9px] font-bold text-gray-500 uppercase tracking-tight bg-white/5 px-2 py-0.5 rounded border border-white/5">
-                                {t}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </GlassCard>
-                    </div>
-                  ));
-                })()}
-              </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </motion.div>
   );

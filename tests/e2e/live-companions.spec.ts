@@ -82,7 +82,7 @@ test('empty directory, approved real record and server-backed booking', async ({
   // Game pages list only companions for that game.
   await page.getByText('Valorant', { exact: true }).first().click();
   await expect(page.getByRole('heading', { name: 'Valorant', level: 1 })).toBeVisible();
-  await expect(page.getByText('No EPals found with these filters')).toBeVisible();
+  await expect(page.getByText('No companions for this game yet')).toBeVisible();
   await expect(name).toHaveCount(0);
   await page.goto('/');
   await page.getByText('PUBG Mobile', { exact: true }).first().click();

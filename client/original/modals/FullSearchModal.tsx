@@ -26,10 +26,9 @@ import { intlLocale } from '../../i18n/format';
 import { useI18n } from '../../i18n/I18nProvider';
 import { useSourceCopy } from '../../i18n/sourceCopy';
 import { formatChatMessageTime } from '../../lib/chatTime';
-import React from 'react';
+import React, { useRef } from 'react';
 import { Search, ChevronRight, ArrowLeft } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { SourceLabel } from '../SourceLabel';
 import { usePresentation } from '../presentationModel';
 
 export function FullSearchModal() {
@@ -49,6 +48,7 @@ export function FullSearchModal() {
     EPALS,
     t,
   } = usePresentation();
+  const input = useRef<HTMLInputElement>(null);
   return (
       <AnimatePresence>
         {showFullSearch && (
@@ -56,11 +56,16 @@ export function FullSearchModal() {
             initial={{ opacity: 0, y: '100%' }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: '100%' }}
-            transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+            transition={{ type: 'tween', duration: 0.24, ease: [0.32, 0.72, 0, 1] }}
+            // Focusing while the sheet is still sliding makes the keyboard and the
+            // animation fight each other; focus once the page has settled.
+            onAnimationComplete={definition => {
+              if (typeof definition === 'object' && 'y' in definition && definition.y === 0) input.current?.focus({ preventScroll: true });
+            }}
             className="fixed inset-0 z-[200] bg-[#0f071a] flex flex-col"
           >
             {/* Search Header */}
-            <div className="px-6 py-4 flex items-center gap-4 border-b border-white/5">
+            <div className="flex items-center gap-1 px-2 py-3">
               <button aria-label={backLabel}
                 onClick={() => {
                   setShowFullSearch(false);
@@ -69,14 +74,14 @@ export function FullSearchModal() {
                 }}
                 className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors"
               >
-                <ArrowLeft className="w-6 h-6" />
+                <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
               </button>
-              <div className="flex-1 relative">
-                <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
+              <div className="relative me-2 flex-1">
+                <Search className="absolute start-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
                 <input
-                  autoFocus
+                  ref={input}
                   type="text"
-                  placeholder={localizeStatic("Search by ID or Name")}
+                  placeholder={localizeStatic("Search by ID or Name", "ابحث بالمعرّف أو الاسم")}
                   value={fullSearchQuery}
                   onChange={(e) => {
                     const query = e.target.value;
@@ -91,7 +96,7 @@ export function FullSearchModal() {
                       setFullSearchResults([]);
                     }
                   }}
-                  className="w-full bg-white/5 border border-white/10 rounded-full py-2.5 pl-11 pr-6 text-sm text-white placeholder:text-gray-500 focus:outline-none focus:border-purple-500/50 transition-all"
+                  className="h-11 w-full rounded-full border border-white/10 bg-white/5 pe-5 ps-11 text-[15px] text-white placeholder:text-gray-500 focus:border-purple-500/50 focus:outline-none"
                 />
               </div>
             </div>
@@ -105,16 +110,16 @@ export function FullSearchModal() {
                   </div>
                   <div className="space-y-1">
                     <p className="text-gray-400 font-bold">{t('searchForEPals')}</p>
-                    <p className="text-xs text-gray-600"><SourceLabel text={"Enter an ID or nickname to find someone"} /></p>
+                    <p className="text-xs text-gray-600">{localizeStatic("Enter an ID or nickname to find someone", "أدخل معرّفًا أو اسمًا مستعارًا للعثور على شخص")}</p>
                   </div>
                 </div>
               ) : fullSearchResults.length === 0 ? (
                 <div className="py-20 text-center space-y-4">
-                  <p className="text-gray-500 font-bold"><SourceLabel text={"No results found for \""} />{fullSearchQuery}"</p>
+                  <p className="text-gray-500 font-bold">{localizeStatic('No results found for "{0}"', 'لا توجد نتائج لـ "{0}"', { 0: fullSearchQuery })}</p>
                 </div>
               ) : (
                 <div className="space-y-6">
-                  <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest"><SourceLabel text={"Search Results"} /></p>
+                  <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">{localizeStatic("Search Results", "نتائج البحث")}</p>
                   <div className="space-y-4">
                     {fullSearchResults.map(epal => {
                       const session = currentView === 'IM' ? chatSessions.find(s => s.participantId === epal.id) : null;
@@ -148,7 +153,7 @@ export function FullSearchModal() {
                                 </div>
                               )}
                             </div>
-                            <ChevronRight className="w-5 h-5 text-gray-700" />
+                            <ChevronRight className="w-5 h-5 text-gray-700 rtl:rotate-180" />
                           </div>
                       );
                     })}

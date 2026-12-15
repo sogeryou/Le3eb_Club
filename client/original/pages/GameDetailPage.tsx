@@ -1,6 +1,5 @@
 import { gameFields, gameLabel } from '@shared/gameOptions';
 import { useI18n } from '../../i18n/I18nProvider';
-import { SourceLabel } from '../SourceLabel';
 import { useSourceCopy } from '../../i18n/sourceCopy';
 
 import { ResilientImage } from '../../components/ResilientImage';
@@ -8,12 +7,14 @@ import { ResilientImage } from '../../components/ResilientImage';
 import { playsGame } from '../../app/companionDiscovery';
 
 import React from 'react';
-import { Search, ArrowLeft, Filter } from 'lucide-react';
+import { Search, ArrowLeft, SlidersHorizontal } from 'lucide-react';
 import { motion } from 'motion/react';
 
-import { EPalCard } from '../companionCards';
+import { GameCompanionRow } from '../companionCards';
+import { EPAL_FILTER_DEFAULTS, epalFiltersActive } from '../modals/EpalFilterModal';
 
 import { usePresentation } from '../presentationModel';
+import { useApp } from '../../app/AppContext';
 
 export function GameDetailPage() {
   const { locale } = useI18n();
@@ -33,132 +34,106 @@ export function GameDetailPage() {
     EPALS,
     t,
   } = usePresentation();
+  const { discoveryStatus, reloadDiscovery } = useApp();
+  const filtered = epalFiltersActive(epalFilters, epalSortBy);
+  const filteredEpals = EPALS
+    .filter(e => playsGame(e.game, selectedGame))
+    .filter(e => {
+      if (epalFilters.status === 'ONLINE' && e.onlineStatus !== 'Online') return false;
+      if (epalFilters.gender !== 'ALL' && e.gender !== epalFilters.gender) return false;
+      if (e.price < epalFilters.priceRange[0] || e.price > epalFilters.priceRange[1]) return false;
+
+      return gameFields.every(key =>
+        epalFilters[key] === 'ALL' || e.gamePreferences?.[key] === epalFilters[key]);
+    })
+    .sort((a, b) => {
+      if (epalSortBy === 'ORDERS') return (Number(b.orderCount) || 0) - (Number(a.orderCount) || 0);
+      if (epalSortBy === 'SCORE') return b.rating - a.rating;
+      return 0; // Default
+    });
   return (
             <motion.div
               key="game_detail"
-              className="min-h-screen pb-20"
+              className="min-h-screen pb-10"
             >
-              <div className="relative h-[35vh] w-full">
-                <ResilientImage
-                  src={selectedGame?.imageUrl}
-                  alt={selectedGame?.name}
-                  className="w-full h-full object-cover object-top"
-                  referrerPolicy="no-referrer"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0f071a] via-transparent to-black/40" />
-
-                {/* Back Button */}
+              {/* Translucent top bar: the cover and the list scroll underneath it. */}
+              <div className="sticky top-0 z-50 flex h-[60px] items-center gap-1 px-2">
+                <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[76px] bg-gradient-to-b from-[#0f071a]/95 via-[#0f071a]/60 to-transparent backdrop-blur-[8px] [mask-image:linear-gradient(to_bottom,black_55%,transparent)]" />
                 <button aria-label={backLabel}
                   onClick={handleBack}
-                  className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center absolute top-6 left-6 p-2 bg-black/20 backdrop-blur-md border border-white/10 rounded-full text-white hover:bg-black/40 transition-all z-50"
+                  className="inline-grid size-11 shrink-0 place-items-center rounded-full text-white hover:bg-white/10"
                 >
                   <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                 </button>
+                <h1 className="min-w-0 flex-1 truncate px-1 text-lg font-bold text-white">{selectedGame?.name}</h1>
+                <button
+                  aria-label={localizeStatic("Filter", "تصفية")}
+                  aria-pressed={filtered}
+                  onClick={() => setShowEpalFilterModal(true)}
+                  className={`inline-grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/10 ${filtered ? 'text-purple-300' : 'text-white'}`}
+                >
+                  <SlidersHorizontal className="size-[22px]" aria-hidden="true" />
+                </button>
+              </div>
 
-                <div className="absolute bottom-6 left-6">
-                  <h1 className="text-3xl font-bold text-white drop-shadow-lg">{selectedGame?.name}</h1>
-                  <div className="flex items-center gap-2 mt-1">
-                    <div className="w-2 h-2 rounded-full bg-purple-500 animate-pulse" />
-                    <p className="text-purple-400 font-bold text-sm tracking-widest drop-shadow-md">{typeof selectedGame?.onlineCompanions === 'number' ? selectedGame.onlineCompanions : '—'} {localizeStatic("Online", "متصل")}</p>
-                  </div>
+              <div className="px-4">
+                <div className="h-[230px] overflow-hidden rounded-[20px] bg-white/5">
+                  <ResilientImage
+                    src={selectedGame?.imageUrl}
+                    alt={selectedGame?.name}
+                    className="w-full h-full object-cover object-top"
+                    referrerPolicy="no-referrer"
+                  />
                 </div>
               </div>
 
-              <div className="px-6 mt-6 space-y-4">
-                {/* Sort & Filter Controls */}
-                <div className="flex flex-wrap items-center justify-between gap-3 py-2">
-                  <div className="flex flex-wrap items-center gap-2 pb-1">
-                    {[
-                      { id: 'DEFAULT', label: 'Default' },
-                      { id: 'ORDERS', label: 'Orders' },
-                      { id: 'SCORE', label: 'Score' }
-                    ].map(option => (
-                      <button
-                        key={option.id}
-                        onClick={() => setEpalSortBy(option.id as any)}
-                        className={`px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all border ${
-                          epalSortBy === option.id
-                            ? 'bg-purple-600 border-purple-500 text-white shadow-[0_0_15px_rgba(168,85,247,0.3)]'
-                            : 'bg-white/5 border-white/10 text-gray-400 hover:bg-white/10'
-                        }`}
-                      >
-                        <SourceLabel text={option.label} />
-                      </button>
-                    ))}
+              <div className="px-4 pt-1.5">
+                {discoveryStatus === 'error' ? (
+                  <div role="alert" className="flex flex-col items-center justify-center gap-1 py-16 text-center text-sm text-gray-300">
+                    <p className="font-bold">{localizeStatic("Could not load the directory.", "تعذر تحميل الدليل.")}</p>
+                    <button type="button" onClick={() => void reloadDiscovery()} className="min-h-11 min-w-11 px-3 font-bold text-purple-300">
+                      {localizeStatic("Retry", "إعادة المحاولة")}
+                    </button>
                   </div>
-                  <button
-                    onClick={() => setShowEpalFilterModal(true)}
-                    className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold transition-all border shrink-0 ${
-                      Object.values(epalFilters).some(v => v !== 'ALL' && !Array.isArray(v)) || epalFilters.priceRange[0] !== 0 || epalFilters.priceRange[1] !== 100
-                        ? 'bg-purple-600/20 border-purple-500 text-purple-400'
-                        : 'bg-white/5 border-white/10 text-gray-400'
-                    }`}
-                  >
-                    <Filter className="w-3.5 h-3.5" />
-                    <span><SourceLabel text={"Filter"} /></span>
-                  </button>
-                </div>
+                ) : filteredEpals.length === 0 && discoveryStatus === 'loading' ? (
+                  <p role="status" className="py-16 text-center text-sm text-gray-400">{localizeStatic("Loading companions…", "جارٍ التحميل…")}</p>
+                ) : filteredEpals.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center gap-3 py-16 text-center text-gray-500">
+                    <Search className="w-12 h-12 opacity-20" />
+                    <p className="font-bold">{filtered ? t('noEPalsFound') : localizeStatic("No companions for this game yet", "لا يوجد رفقاء لهذه اللعبة بعد")}</p>
+                    {filtered && (
+                      <button
+                        onClick={() => {
+                          setEpalFilters(EPAL_FILTER_DEFAULTS);
+                          setEpalSortBy('DEFAULT');
+                        }}
+                        className="min-h-11 px-3 text-sm font-bold text-purple-300"
+                      >
+                        {localizeStatic("Reset Filters", "إعادة تعيين الفلاتر")}
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="divide-y divide-white/[0.06]">
+                    {filteredEpals.map(epal => {
+                      const active = gameFields.find(key => epalFilters[key] !== 'ALL');
+                      const value = active ? epal.gamePreferences?.[active] : epal.gamePreferences?.rank;
 
-                {(() => {
-                  const filteredEpals = EPALS
-                    .filter(e => playsGame(e.game, selectedGame))
-                    .filter(e => {
-                      if (epalFilters.status === 'ONLINE' && e.onlineStatus !== 'Online') return false;
-                      if (epalFilters.gender !== 'ALL' && e.gender !== epalFilters.gender) return false;
-                      if (e.price < epalFilters.priceRange[0] || e.price > epalFilters.priceRange[1]) return false;
-
-                      return gameFields.every(key =>
-                        epalFilters[key] === 'ALL' || e.gamePreferences?.[key] === epalFilters[key]);
-                    })
-                    .sort((a, b) => {
-                      if (epalSortBy === 'ORDERS') {
-                        const aOrders = parseFloat(a.orderCount.replace('k', '')) * (a.orderCount.includes('k') ? 1000 : 1);
-                        const bOrders = parseFloat(b.orderCount.replace('k', '')) * (b.orderCount.includes('k') ? 1000 : 1);
-                        return bOrders - aOrders;
-                      }
-                      if (epalSortBy === 'SCORE') return b.rating - a.rating;
-                      return 0; // Default
-                    });
-
-                  if (filteredEpals.length === 0) {
-                    return (
-                      <div className="flex flex-col items-center justify-center py-20 text-gray-500 gap-4">
-                        <Search className="w-12 h-12 opacity-20" />
-                        <p className="font-bold">{t('noEPalsFound')}</p>
-                        <button
-                          onClick={() => setEpalFilters({
-                            status: 'ALL',
-                            gender: 'ALL',
-                            priceRange: [0, 100],
-                            server: 'ALL',
-                            platform: 'ALL',
-                            role: 'ALL', style: 'ALL', rank: 'ALL',
-                          })}
-                          className="text-purple-400 font-bold text-sm"
-                        >
-                          <SourceLabel text={"Reset Filters"} /></button>
-                      </div>
-                    );
-                  }
-
-                  return filteredEpals.map(epal => {
-                    const active = gameFields.find(key => epalFilters[key] !== 'ALL');
-                    const value = active ? epal.gamePreferences?.[active] : epal.gamePreferences?.rank;
-                    const badgeText = value && gameLabel(value, locale);
-
-                    return (
-                      <EPalCard
-                        key={`game-detail-epal-${epal.id}`}
-                        epal={epal}
-                        onProfileClick={() => navigateTo('PROFILE', epal)}
-                        onOrderClick={() => navigateTo('ORDER_CONFIRM', { epal })}
-                        isPlaying={playingEPalId === epal.id}
-                        onPlayToggle={(e) => handlePlayToggle(epal.id, e)}
-                        badgeText={badgeText}
-                      />
-                    );
-                  });
-                })()}
+                      return (
+                        <GameCompanionRow
+                          key={`game-detail-epal-${epal.id}`}
+                          epal={epal}
+                          onProfileClick={() => navigateTo('PROFILE', epal)}
+                          onOrderClick={() => navigateTo('ORDER_CONFIRM', { epal })}
+                          orderLabel={localizeStatic("Book {0}", "احجز مع {0}", {0: epal.name})}
+                          isPlaying={playingEPalId === epal.id}
+                          onPlayToggle={(e) => handlePlayToggle(epal.id, e)}
+                          detail={value ? gameLabel(value, locale) : undefined}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </motion.div>
   );

@@ -4,8 +4,9 @@ import type { Page } from '@playwright/test';
 import { LEGACY_ADMIN, expect, test } from '../helpers/legacyE2e';
 
 const copy = {
-  ar: { trending: 'العوالم الشائعة', online: 'متصل', empty: 'لم يتم العثور على أصحاب بهذه الفلاتر' },
-  en: { trending: 'Trending Realms', online: 'Online', empty: 'No EPals found with these filters' },
+  // "none": the game has no companions at all; "empty": filters are on and nothing matches them.
+  ar: { trending: 'العوالم الشائعة', online: 'متصل', none: 'لا يوجد رفقاء لهذه اللعبة بعد', empty: 'لم يتم العثور على أصحاب بهذه الفلاتر' },
+  en: { trending: 'Trending Realms', online: 'Online', none: 'No companions for this game yet', empty: 'No EPals found with these filters' },
 } as const;
 type Locale = keyof typeof copy;
 
@@ -60,7 +61,7 @@ test('real catalog, zero/one online companion and game-scoped listing', async ({
   await expectGameCovers(page.locator('section[id^="letter-"]'));
   await page.getByRole('button', { name: nameOf('roblox'), exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: nameOf('roblox') })).toBeVisible();
-  await expect(page.getByText(copy.ar.empty, { exact: true })).toBeVisible();
+  await expect(page.getByText(copy.ar.none, { exact: true })).toBeVisible();
   await expect(page.getByText(/League Pro|Tactical Duo|Battle Royale|Open World|4\.2k/)).toHaveCount(0);
 
   await page.addInitScript(() => localStorage.setItem('le3eb_locale', 'en'));
@@ -110,9 +111,17 @@ test('real catalog, zero/one online companion and game-scoped listing', async ({
   }
   await gameCard(page, 'en', nameOf('pubg')).click();
   await expect(page.getByRole('heading', { level: 1, name: nameOf('pubg') })).toBeVisible();
-  await expect(page.getByText(onlineCount('en', 1))).toBeVisible();
   await expect(page.getByRole('heading', { name: username, exact: true })).toBeVisible();
+  // The game page has no sort bar: sorting lives in the filter page under "Sort by", and Play style is not a filter.
+  for (const chip of ['Default', 'Orders', 'Rating']) await expect(page.getByRole('button', { name: chip, exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  const filters = page.getByRole('dialog', { name: 'Filters' });
+  await expect(filters.getByText('Sort by', { exact: true })).toBeVisible();
+  await filters.getByRole('button', { name: 'Rating', exact: true }).click();
+  await expect(filters.getByRole('button', { name: 'Rating', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#filter-rank')).toBeVisible();
+  await expect(page.locator('#filter-style')).toHaveCount(0);
+  await expect(filters.getByText('Play style')).toHaveCount(0);
   await expect(page.locator('#filter-platform')).toHaveCount(0);
   await page.locator('#filter-role').selectOption('Support');
   await page.getByRole('button', { name: 'Apply Filters' }).click();
@@ -126,7 +135,7 @@ test('real catalog, zero/one online companion and game-scoped listing', async ({
   await page.reload();
   await gameCard(page, 'en', nameOf('fc')).click();
   await expect(page.getByRole('heading', { level: 1, name: nameOf('fc') })).toBeVisible();
-  await expect(page.getByText(copy.en.empty, { exact: true })).toBeVisible();
+  await expect(page.getByText(copy.en.none, { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: username, exact: true })).toHaveCount(0);
 
   // Only ONLINE companions count as online.

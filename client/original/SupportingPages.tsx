@@ -120,7 +120,7 @@ export function OriginalAvatarUpload({onUploaded}: {onUploaded: (url: string)=>v
 export function DiscoveryState() {
   const localizeStatic = useSourceCopy();
  const {discoveryStatus,reloadDiscovery}=useApp();
- if(discoveryStatus==='error')return <p role="alert" className="text-gray-300 pt-4">{localizeStatic("Could not load the directory.", "تعذر تحميل الدليل.")} <button onClick={reloadDiscovery} className="text-purple-300 underline">{localizeStatic("Retry", "إعادة المحاولة")}</button></p>;
+ if(discoveryStatus==='error')return <p role="alert" className="text-gray-300 pt-4">{localizeStatic("Could not load the directory.", "تعذر تحميل الدليل.")} <button onClick={reloadDiscovery} className="min-h-11 min-w-11 px-2 text-purple-300 underline">{localizeStatic("Retry", "إعادة المحاولة")}</button></p>;
  if(discoveryStatus==='loading')return <p role="status" className="text-gray-400 pt-4">{localizeStatic("Loading companions…", "جارٍ التحميل…")}</p>;
  return null;
 }
