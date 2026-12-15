@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createAssetLedgerService, migrateStateToV15 } from '../../backend/domain/assetLedger.js';
+import { createAssetLedgerService, migrateStateToV16 } from '../../backend/domain/assetLedger.js';
 import { createOrderFunding } from '../../backend/domain/orderFunding.js';
 import { orderServiceFields, serviceEndedAt } from '../../backend/domain/orderView.js';
 import { bookableServices, companionServiceUnit } from '../../backend/domain/publicCompanion.js';
@@ -74,7 +74,7 @@ describe('order service window', () => {
       wallets: { buyer: { userId: 'buyer', balance: 100, lastUpdated: 1_000 } },
       riskEvents: [], createRiskEvent: vi.fn(), persistState: vi.fn(), appendAuditLog: vi.fn(),
     };
-    migrateStateToV15(state);
+    migrateStateToV16(state);
     const ctx = { ...state, ledger: createAssetLedgerService(state, () => ctx.persistState()) };
     return { ctx, funding: createOrderFunding(ctx) };
   }
