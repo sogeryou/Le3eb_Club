@@ -1,7 +1,9 @@
 import { intlLocale } from '../i18n/format';
 import { SourceLabel } from './SourceLabel';
 import { useSourceCopy } from '../i18n/sourceCopy';
-import { ArrowLeft, ChevronRight, UserPlus, BarChart3, FileText, Gamepad2, Gem, Users } from 'lucide-react';
+import { ArrowLeft, ChevronRight, UserPlus, BarChart3, File, Gamepad2, Gem, Star } from 'lucide-react';
+import { PageHeader } from '../components/PageHeader';
+import { FlatRow, FlatRows, ProgressBar } from '../components/ui/FlatRows';
 import { useApp } from '../app/AppContext';
 import { AuthModal } from '../components/auth/AuthModal';
 import { useState, type ReactNode } from 'react';
@@ -58,49 +60,36 @@ export function OriginalPlayerCenter({ ranking }: { ranking?: PlayerRanking | nu
   ? ledger.reduce((total, entry) => entry.type === 'INCOME' && entry.timestamp >= start ? total + entry.amount : total, 0)
   : ranking?.weeklyStats.totalIncome;
  const entries = [
-  { route: 'PLAYER_ORDERS', label: localizeStatic("Customer Orders", "طلبات العملاء"), Icon: FileText, tone: 'bg-blue-500/10 text-blue-300' },
-  { route: 'PLAYER_SERVICES', label: localizeStatic("Game Services", "خدمات الألعاب"), Icon: Gamepad2, tone: 'bg-purple-500/15 text-purple-300' },
-  { route: 'INCOME_REVIEW', label: localizeStatic("Income Review", "مراجعة الدخل"), Icon: BarChart3, tone: 'bg-emerald-500/10 text-emerald-300' },
-  { route: 'CUSTOMER_REVIEW', label: localizeStatic("Customer Review", "تقييمات العملاء"), Icon: Users, tone: 'bg-sky-500/10 text-sky-300' },
+  { route: 'PLAYER_ORDERS', label: localizeStatic("Customer Orders", "طلبات العملاء"), Icon: File },
+  { route: 'PLAYER_SERVICES', label: localizeStatic("Game Services", "خدمات الألعاب"), Icon: Gamepad2 },
+  { route: 'INCOME_REVIEW', label: localizeStatic("Income Review", "مراجعة الدخل"), Icon: BarChart3 },
+  { route: 'CUSTOMER_REVIEW', label: localizeStatic("Customer Review", "تقييمات العملاء"), Icon: Star },
  ] as const;
- return <section className="min-h-screen bg-[#0f071a] px-6 pb-20">
-  <header className="grid grid-cols-[1fr_auto_1fr] items-center py-5">
-   <button type="button" aria-label={localizeStatic("Back", "رجوع")} onClick={handleBack} className="grid size-11 place-items-center justify-self-start rounded-xl border border-white/10 bg-white/5">
-    <ArrowLeft className="size-5 rtl:rotate-180" aria-hidden="true"/>
-   </button>
-   <h1 className="text-center text-xl font-bold">{localizeStatic("Player Center", "مركز اللاعب")}</h1>
-  </header>
-  <div className="space-y-5">
-   <button type="button" onClick={() => navigateTo('COMPANION_LEVEL_DASHBOARD')}
-    className="w-full rounded-3xl border border-purple-400/30 bg-gradient-to-br from-purple-500/20 to-white/5 p-6 text-start hover:border-purple-400/60">
-    <span className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-gray-400">
-     {localizeStatic("Player Level", "مستوى اللاعب")}<ChevronRight className="size-4 text-purple-300 rtl:rotate-180" aria-hidden="true"/>
+ return <section className="min-h-screen bg-[#0f071a] pb-20">
+  <PageHeader title={localizeStatic("Player Center", "مركز اللاعب")} onBack={handleBack} sticky />
+  <button type="button" onClick={() => navigateTo('COMPANION_LEVEL_DASHBOARD')}
+   className="mx-4 mb-3 mt-2 block w-[calc(100%-2rem)] rounded-2xl bg-white/[0.05] p-4 text-start hover:bg-white/[0.08]">
+   <span className="flex items-center justify-between text-[13px] text-gray-400">
+    {localizeStatic("Player Level", "مستوى اللاعب")}<ChevronRight className="size-[18px] rtl:rotate-180" aria-hidden="true"/>
+   </span>
+   <span className="mt-1 flex items-end justify-between gap-3">
+    <span className="min-w-0">
+     <span className="text-[44px] font-extrabold leading-none tracking-tight">{ranking ? <><SourceLabel text={"LV."} /> {ranking.level}</> : '—'}</span>
+     {nextLevel && <span className="ms-1.5 text-gray-500"><SourceLabel text={"/ LV."} />{nextLevel.level}</span>}
     </span>
-    <span className="my-5 flex items-end justify-between gap-3">
-     <span className="text-3xl font-black leading-none">{ranking ? `LV. ${ranking.level}` : '—'}
-      {nextLevel && <span className="ms-2 text-xs text-gray-400"><SourceLabel text={"/ LV."} />{nextLevel.level}</span>}
-     </span>
-     <span className="text-end">
-      <span className="block text-xs text-gray-400">{localizeStatic("Weekly Income", "الدخل الأسبوعي")}</span>
-      <span className="mt-1 inline-flex items-center gap-1.5 text-sm font-bold">
-       <Gem className="size-4 text-purple-300" aria-hidden="true"/><bdi>{weeklyIncome?.toLocaleString(intlLocale(locale)) ?? '—'}</bdi>
-      </span>
+    <span className="shrink-0 text-end">
+     <span className="block text-xs text-gray-400">{localizeStatic("Weekly Income", "الدخل الأسبوعي")}</span>
+     <span className="inline-flex items-center gap-1 font-bold text-sky-400">
+      <Gem className="size-3.5" aria-hidden="true"/><bdi>{weeklyIncome?.toLocaleString(intlLocale(locale)) ?? '—'}</bdi>
      </span>
     </span>
-    <span className="block h-2 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
-     {ranking && <span className="block h-full rounded-full bg-gradient-to-r from-purple-600 to-pink-500"
-      style={{ width: `${Math.min(100, 100 * ranking.score / (nextLevel?.scoreMin || ranking.score || 1))}%` }}/>}
-    </span>
-   </button>
-   <div className="space-y-3">
-    {entries.map(({route, label, Icon, tone}) => <button key={route} type="button" onClick={() => navigateTo(route)}
-      className="flex min-h-16 w-full items-center gap-3.5 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-start hover:bg-white/10">
-     <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${tone}`}><Icon className="size-5" aria-hidden="true"/></span>
-     <span className="min-w-0 flex-1 font-bold">{label}</span>
-     <ChevronRight className="size-4 shrink-0 text-gray-400 rtl:rotate-180" aria-hidden="true"/>
-    </button>)}
-   </div>
-  </div>
+   </span>
+   <ProgressBar className="mt-3" percent={ranking ? 100 * ranking.score / (nextLevel?.scoreMin || ranking.score || 1) : 0} />
+  </button>
+  <FlatRows>
+   {entries.map(({route, label, Icon}) => <FlatRow key={route} onClick={() => navigateTo(route)}
+    leading={<Icon className="size-6 shrink-0" strokeWidth={1.8} aria-hidden="true"/>} title={label} />)}
+  </FlatRows>
  </section>;
 }
 export function OriginalWithdraw() { const copy = useSourceCopy(); return <EmptyFeature title={copy('Withdraw Diamonds', 'سحب الماس')}/>; }
