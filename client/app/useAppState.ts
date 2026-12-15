@@ -1,4 +1,5 @@
 import { useSourceCopy } from '../i18n/sourceCopy';
+import { RECHARGE_CLOSED, rechargeCopy, rechargeFailureText } from '../components/rechargeCopy';
 import { createEmptyApplicationDraft, useWalletAndApplication } from './state/useWalletAndApplication';
 
 export { createEmptyApplicationDraft };
@@ -381,19 +382,24 @@ export function useAppState() {
     }
   };
 
+  // Set in the same tick as the tap: `isRecharging` only reaches the buttons after a render,
+  // so two taps in one frame would otherwise both start a recharge.
+  const rechargeInFlight = useRef(false);
   const handleRecharge = async (pkg: RechargePackage, method: 'GOOGLE_PAY' | 'APPLE_PAY') => {
+    if (rechargeInFlight.current) return;
     if (!requireAuthAction(t('auth.loginRequired'))) return;
     const token = authTokenRef.current;
     if (!token) {
       openAuthModal(t('auth.loginRequired'));
       return;
     }
+    rechargeInFlight.current = true;
     setIsRecharging(true);
     const stillCurrent = () => authTokenRef.current === token;
     try {
       const policy = await businessApi.getMoneyPolicy();
       if (!stillCurrent()) return;
-      if (policy.rechargeMode !== 'sandbox') throw new Error('Real recharge is not available.');
+      if (policy.rechargeMode !== 'sandbox') throw new Error(RECHARGE_CLOSED);
       // 1. Create Order
       const order = await businessApi.createRechargeOrder(token, pkg.id, method, pkg.moneyPolicy?.policyId);
       if (!stillCurrent()) return;
@@ -412,14 +418,15 @@ export function useAppState() {
         await fetchTransactions();
         if (stillCurrent()) navigateTo('WALLET');
       } else if (result.status === 'PENDING') {
-        notify(localizeStatic('Payment is being reviewed for risk control. Please check back later.'));
+        notify(rechargeCopy[locale].held);
         navigateTo('WALLET');
       }
-    } catch (err: any) {
+    } catch (err) {
       if (!stillCurrent()) return;
       await fetchPackages();
-      notify(err.message || 'Recharge failed');
+      notify(rechargeFailureText(locale, err));
     } finally {
+      rechargeInFlight.current = false;
       if (stillCurrent()) setIsRecharging(false);
     }
   };

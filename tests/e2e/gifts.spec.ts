@@ -146,9 +146,10 @@ for (const locale of ['en', 'ar', 'tr'] as const) {
       await topUp.click();
       await expect(dialog).toHaveCount(0);
       const recharge = { en: 'Recharge Coins', ar: 'شحن العملات', tr: 'Jeton Yükle' }[locale];
-      await page.getByRole('button', { name: recharge, exact: true }).click();
-      await expect(page.getByRole('heading', { name: recharge })).toBeVisible();
+      // Top up lands on the wallet, where the coin packs are; the separate "Recharge Coins" page is gone.
       await expect(page.locator('[data-recharge-package]').first()).toBeEnabled();
+      await expect(page.getByRole('button', { name: recharge, exact: true })).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: recharge })).toHaveCount(0);
       expect(requests).toHaveLength(1);
       const before: PersistedState = app.state();
       expect(before.wallets.local_buyer_1.balance).toBe(50);

@@ -285,12 +285,6 @@ const {
                       {availableCoupons.length > 0 && <ChevronRight className="w-3.5 h-3.5 text-gray-500 rtl:rotate-180" />}
                     </div>
                   </button>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-400">{t('order.discount')}</span>
-                    <span className="font-bold text-purple-400 flex items-center gap-1">
-                      -{selectedCoupon ? (selectedCoupon.type === 'FIXED' ? selectedCoupon.discount : Math.floor((selectedVariant.price * orderQuantity) * (selectedCoupon.discount / 100))) : 0} <CoinIcon />
-                    </span>
-                  </div>
                   <div className="h-px bg-white/10" />
                   <div className="flex justify-between items-center">
                     <span className="font-bold">{t('order.finalPrice')}</span>

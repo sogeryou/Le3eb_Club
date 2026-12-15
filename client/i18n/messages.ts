@@ -7,6 +7,7 @@ export type MessageKey =
   | 'home.moreEPals'
   | 'home.viewAll'
   | 'home.loadingMore'
+  | 'common.loading'
   | 'auth.loginRequired'
   | 'auth.loginRequiredFeature'
   | 'auth.loggedOut'
@@ -296,6 +297,7 @@ const en: MessageDict = {
   'home.moreEPals': 'More ePals',
   'home.viewAll': 'View All',
   'home.loadingMore': 'Loading more...',
+  'common.loading': 'Loading…',
   'auth.loginRequired': 'Please log in to continue',
   'auth.loginRequiredFeature': 'Please log in before using this feature',
   'auth.loggedOut': 'Logged out',
@@ -586,6 +588,7 @@ const ar: MessageDict = {
   'home.moreEPals': 'رفاق أكثر',
   'home.viewAll': 'عرض الكل',
   'home.loadingMore': 'جاري تحميل المزيد...',
+  'common.loading': 'جارٍ التحميل…',
   'order.confirmTitle': 'تأكيد الطلب',
   'order.serviceType': 'نوع الخدمة',
   'order.quantity': 'الكمية',
@@ -778,6 +781,7 @@ const tr: MessageDict = {
   "home.moreEPals": "Daha Fazla Oyun Arkadaşı",
   "home.viewAll": "Tümünü Gör",
   "home.loadingMore": "Daha fazlası yükleniyor...",
+  "common.loading": "Yükleniyor…",
   "auth.loginRequired": "Devam etmek için giriş yapın",
   "auth.loginRequiredFeature": "Bu özelliği kullanmadan önce giriş yapın",
   "auth.loggedOut": "Çıkış yapıldı",

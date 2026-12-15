@@ -22,7 +22,7 @@ import { ResilientImage } from '../../components/ResilientImage';
 
 
 import React from 'react';
-import { UserPlus, ChevronRight, CheckCircle2, ChevronDown, Zap, Settings, HelpCircle, Gem, FileText, BarChart3, Ban } from 'lucide-react';
+import { UserPlus, ChevronRight, CheckCircle2, ChevronDown, Zap, HelpCircle, Gem, FileText, BarChart3, Ban } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 
@@ -30,6 +30,7 @@ import { motion, AnimatePresence } from 'motion/react';
 
 
 
+import { GearIcon } from '../../components/GearIcon';
 import { useRegionCopy, walletDisplayState } from '../../components/RegionChangePanel';
 import { CoinIcon, GlassCard } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
@@ -103,10 +104,10 @@ export function MePage() {
                 </div>
 
                 {isAuthenticated && <div className="flex flex-wrap gap-x-5 text-sm text-gray-300">
-                  <button type="button" className="min-h-11" onClick={() => { setContactsTab('FOLLOWERS'); navigateTo('CONTACTS'); }}>
+                  <button type="button" className="min-h-11 min-w-11" onClick={() => { setContactsTab('FOLLOWERS'); navigateTo('CONTACTS'); }}>
                     <strong><LocalizedNumber value={followersOfMe.size} /></strong> <CountLabel noun="Followers" arabic="متابعون" />
                   </button>
-                  <button type="button" className="min-h-11" onClick={() => { setContactsTab('FOLLOWING'); navigateTo('CONTACTS'); }}>
+                  <button type="button" className="min-h-11 min-w-11" onClick={() => { setContactsTab('FOLLOWING'); navigateTo('CONTACTS'); }}>
                     <strong><LocalizedNumber value={followedEPals.size} /></strong> <CountLabel noun="Following" arabic="يتابع" />
                   </button>
                 </div>}
@@ -204,7 +205,7 @@ export function MePage() {
                 <div className="space-y-2">
                   <div className="space-y-1">
                     {[
-                      { icon: Settings, label: 'Settings', color: 'text-gray-400', action: () => navigateTo('SETTINGS') },
+                      { icon: GearIcon, label: 'Settings', color: 'text-gray-400', action: () => navigateTo('SETTINGS') },
                       { icon: UserPlus, label: 'New Users', color: 'text-purple-400', action: () => navigateTo('NEW_USERS') },
                       { icon: Ban, label: 'Blacklist', color: 'text-red-400', action: () => navigateTo('SETTINGS_BLACKLIST') },
                       { icon: HelpCircle, label: 'Feedback', color: 'text-blue-400', action: () => navigateTo('FEEDBACK') },
