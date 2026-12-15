@@ -1,6 +1,6 @@
 # 后台管理 · 技术文档
 
-> 最后核对：单余额与运营转区分支（2026-12-14，待审核）
+> 最后核对：运营转区卡片文案分支（2026-12-15，待审核；叠在单余额与运营转区分支上）
 
 ## 财务核对
 
@@ -121,7 +121,7 @@ flowchart LR
 - 「完整后台以后统一做」（主人定）：现工作台为拼装式单文件（约 1800 行）。
 - 有接口无界面：工单、内容下架 / 恢复、申诉、商店退款登记（`adminApi.recordStoreRefund` 已封装未使用）、手动充值、chargeback、优惠券、设备封禁。
 - `AdminWorkbench` 工作台的角色模板下拉调用 `updateAdminRoleTemplate(dashboard.me.id)`，后端拒绝自改 → 必然 403。
-- 大部分后台正文中文硬编码，仅 `admin.*` 键与区相关组件三语。
+- 大部分后台正文中文硬编码，仅 `admin.*` 键与区相关组件三语；`RegionManager` 卡片四语（多一份中文，见 `admin/regionTransferCopy.ts`）。
 - 举报界面只传 `status`/`note`，未用 `action: TAKEDOWN`。
 - `/api/admin/operations/users*` 只要求 ADMIN 角色，任何管理员都能看全部用户（含邮箱、欠款），是否需收紧：待确认。
 - 工单接口用 `requireAdmin()`（任意管理员），是否需细分权限：待确认。
