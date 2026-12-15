@@ -41,8 +41,10 @@ export function ApplicationItem({ application, onChanged }: { application: Agenc
   const action = useAgencyAction(onChanged);
   const [confirming, setConfirming] = useState(false);
   const pending = application.status === 'PENDING_REVIEW';
-  const canWithdraw = pending && application.allowedActions.includes('WITHDRAW');
   const creation = application.type === 'CREATE_AGENCY';
+  // What can be done next is the server's list for this application, not something derived from its status.
+  const canWithdraw = application.allowedActions.includes('WITHDRAW');
+  const canResubmit = application.type === 'CREATE_AGENCY' && application.allowedActions.includes('RESUBMIT');
 
   const withdraw = async () => {
     if (!authToken) return;
@@ -72,9 +74,9 @@ export function ApplicationItem({ application, onChanged }: { application: Agenc
     {application.status === 'REJECTED' && application.decision?.reason && (
       <p className="pt-1 text-sm text-rose-300">{t('agency.reason')}: <bdi dir="auto" className="break-words">{application.decision.reason}</bdi></p>
     )}
-    {(pending || (creation && application.allowedActions.includes('RESUBMIT'))) && <div className="flex flex-wrap justify-end gap-2 pt-3">
+    {((creation && pending) || canResubmit || canWithdraw) && <div className="flex flex-wrap justify-end gap-2 pt-3">
       {creation && pending && <button type="button" className={agencyUi.rowAction} onClick={() => navigateTo('AGENCY_CREATE')}>{t('agency.viewDetails')}</button>}
-      {creation && application.status === 'REJECTED' && application.allowedActions.includes('RESUBMIT') && (
+      {canResubmit && (
         <button type="button" className={agencyUi.rowPrimary} onClick={() => navigateTo('AGENCY_CREATE')}>{t('agency.create.resubmit')}</button>
       )}
       {canWithdraw && <button type="button" disabled={Boolean(action.busy)} aria-haspopup="dialog" className={agencyUi.rowAction}
@@ -111,6 +113,10 @@ export function AgencyMyInvitationsPage() {
   const [accepting, setAccepting] = useState<AgencyInvitation | null>(null);
   const now = useNow();
   const state = agency.entry ? nonMemberState(agency.entry, now) : null;
+  // Both lists come from the server: the invitation says what may be done with it, the entry says
+  // whether this user may accept any invitation right now (closed during the cooldown).
+  const canDecline = (item: AgencyInvitation) => item.allowedActions.includes('DECLINE');
+  const canAccept = (item: AgencyInvitation) => item.allowedActions.includes('ACCEPT') && Boolean(state?.canAcceptInvitation);
 
   const respond = async (invitation: AgencyInvitation, choice: 'ACCEPT' | 'DECLINE') => {
     if (!token) return;
@@ -128,17 +134,18 @@ export function AgencyMyInvitationsPage() {
   return <AgencyPage title={t('agency.invitations')}>
     {state?.blockedBy === 'COOLDOWN' && agency.entry?.cooldownUntil && <CooldownLine until={agency.entry.cooldownUntil} />}
     {state?.blockedBy === 'CREATION_PENDING' && <p className={`px-4 pt-3 ${agencyUi.note}`}>{t('agency.blocked.creationPending')}</p>}
+    {state?.blockedBy === 'REGION_UNPLACED' && <p className={`px-4 pt-3 ${agencyUi.note}`}>{t('agency.blocked.regionUnplaced')}</p>}
     {list.status !== 'ready' ? <AgencyLoadState status={list.status} retry={list.reload} />
       : list.items.length === 0 ? <p className={agencyUi.empty}>{t('agency.invitations.empty')}</p>
       : <ul className={`mt-3 ${agencyUi.list}`}>{list.items.map(item => <li key={item.invitationId} data-agency-invitation className="py-4">
         <AgencyIdentity agency={item.agency}>
           <p>{t('agency.expiresAt')} <AgencyTime value={item.expiresAt} /></p>
         </AgencyIdentity>
-        {item.status === 'PENDING' && <div className="flex justify-end gap-2 pt-3">
-          <button type="button" disabled={Boolean(action.busy)} className={agencyUi.rowAction}
-            onClick={() => void respond(item, 'DECLINE')}>{t('agency.invitation.decline')}</button>
-          <button type="button" disabled={Boolean(action.busy) || !state?.canAcceptInvitation} aria-haspopup="dialog" className={agencyUi.rowPrimary}
-            onClick={() => setAccepting(item)}>{t('agency.invitation.accept')}</button>
+        {(canDecline(item) || canAccept(item)) && <div className="flex justify-end gap-2 pt-3">
+          {canDecline(item) && <button type="button" disabled={Boolean(action.busy)} className={agencyUi.rowAction}
+            onClick={() => void respond(item, 'DECLINE')}>{t('agency.invitation.decline')}</button>}
+          {canAccept(item) && <button type="button" disabled={Boolean(action.busy)} aria-haspopup="dialog" className={agencyUi.rowPrimary}
+            onClick={() => setAccepting(item)}>{t('agency.invitation.accept')}</button>}
         </div>}
       </li>)}</ul>}
     <ConfirmDialog open={Boolean(accepting)} busy={Boolean(action.busy)} ar={locale === 'ar'} title={t('agency.invitation.confirm')}

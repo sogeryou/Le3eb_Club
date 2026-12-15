@@ -1,14 +1,63 @@
 import type { Page, Route } from '@playwright/test';
-import type {
-  AgencyCreateApplication, AgencyEntry, AgencyInvitation, AgencyJoinRequest, AgencyLeaveRequest, AgencyMember, AgencyMyApplication,
-  AgencyPerson, AgencyPlayerApplication, AgencyProfileChange, AgencySearchResult, AgencySummary,
+import type { ZodTypeAny } from 'zod';
+import {
+  AGENCY_API_ROUTES,
+  AGENCY_ERROR_CODES,
+  AgencyCreateApplicationSchema,
+  AgencyDecisionInputSchema,
+  AgencyEntrySchema,
+  AgencyErrorEnvelopeSchema,
+  AgencyIdempotencyKeySchema,
+  AgencyInvitationCreateInputSchema,
+  AgencyInvitationRespondInputSchema,
+  AgencyInvitationRevokeInputSchema,
+  AgencyInvitationSchema,
+  AgencyJoinRequestSchema,
+  AgencyLeaveAppealInputSchema,
+  AgencyLeaveCreateInputSchema,
+  AgencyLeaveRequestSchema,
+  AgencyMemberSchema,
+  AgencyMyApplicationSchema,
+  AgencyPersonSchema,
+  AgencyPlayerApplicationSchema,
+  AgencyProfileChangeSchema,
+  AgencyProfileInputSchema,
+  AgencyResubmitCreationInputSchema,
+  AgencySearchQuerySchema,
+  AgencySearchResultSchema,
+  AgencyWithdrawInputSchema,
+  PLAYER_APPLICATION_ERROR_CODES,
+  PlayerApplicationDecisionInputSchema,
+  PlayerApplicationDecisionResponseSchema,
+  createAgencyPageSchema,
+  type AgencyCreateApplication,
+  type AgencyDecision,
+  type AgencyEntry,
+  type AgencyInvitation,
+  type AgencyJoinRequest,
+  type AgencyLeaveRequest,
+  type AgencyMember,
+  type AgencyMyApplication,
+  type AgencyPerson,
+  type AgencyPlayerApplication,
+  type AgencyProfile,
+  type AgencyProfileChange,
+  type AgencyRouteDescriptor,
+  type AgencySearchResult,
+  type AgencySummary,
+  type PlayerApplicationDecisionResponse,
 } from '../../shared/agency';
 
 /**
- * A browser-side stand-in for the agency backend, which does not exist yet. It answers the draft
- * routes of client/services/agencyApi.ts from an in-memory state through page.route, and moves that
- * state the way the PRD describes (apply → pending, accept → member, …), so a flow can be followed
- * across pages. It proves the pages, not the server.
+ * A browser-side stand-in for the agency backend, which is built separately. It answers the routes
+ * of the shared contract (shared/agency.ts) from an in-memory state through page.route, and moves
+ * that state the way the PRD describes (apply → pending, accept → member, …), so a flow can be
+ * followed across pages. It proves the pages, not the server.
+ *
+ * It is tied to the contract in three ways: requests are matched against `AGENCY_API_ROUTES` and
+ * nothing else; every request body, query and idempotency key is checked with the contract's input
+ * schemas; every answer is checked with the contract's response schemas. Anything that does not fit
+ * is collected in `problems`, which the specs expect to stay empty.
  */
 
 const HOUR = 3_600_000;
@@ -26,28 +75,33 @@ export const people = {
 } satisfies Record<string, AgencyPerson>;
 
 export const nightOwls: AgencySummary = {
-  id: 'ag_1', publicId: '482913', name: 'Night Owls', coverUrl: null,
+  id: 'ag_1', publicId: '482913', name: 'Night Owls', coverUrl: null, region: 'ar', status: 'ACTIVE',
   intro: 'Evening squads for PUBG and Valorant. Friendly voice chat, Arabic and English.',
   owner: people.owner, memberCount: 24,
 };
 export const nightOwlsTwin: AgencySummary = {
-  id: 'ag_2', publicId: '771045', name: 'Night Owls', coverUrl: null, intro: 'Another agency with the same name.',
+  id: 'ag_2', publicId: '771045', name: 'Night Owls', coverUrl: null, region: 'ar', status: 'ACTIVE', intro: 'Another agency with the same name.',
   owner: people.deniz, memberCount: 6,
 };
 export const desertFalcons: AgencySummary = {
-  id: 'ag_3', publicId: '305518', name: 'صقور الصحراء', coverUrl: null, intro: 'فريق ودّي للعب المسائي.',
+  id: 'ag_3', publicId: '305518', name: 'صقور الصحراء', coverUrl: null, region: 'ar', status: 'ACTIVE', intro: 'فريق ودّي للعب المسائي.',
   owner: people.omar, memberCount: 112,
 };
 
+/** A search row. The server says per agency whether the viewer may apply to it. */
+export const searchResult = (agency: AgencySummary, patch: Partial<Pick<AgencySearchResult, 'joinRequestPending' | 'allowedActions'>> = {}): AgencySearchResult => ({
+  ...agency, joinRequestPending: false, allowedActions: ['APPLY_JOIN'], ...patch,
+});
+
 export function emptyEntry(): AgencyEntry {
   return {
-    role: 'NONE', allowedActions: ['CREATE_AGENCY', 'APPLY_JOIN', 'ACCEPT_INVITATION'], cooldownUntil: null, leaveCooldownDays: 7,
+    role: 'NONE', region: 'ar', allowedActions: ['CREATE_AGENCY', 'APPLY_JOIN', 'ACCEPT_INVITATION'], cooldownUntil: null, leaveCooldownDays: 7,
     agency: null, membership: null, latestApplication: null, pendingInvitations: { count: 0, latest: null }, leaveRequest: null, owner: null,
   };
 }
 
 export const creationApplication = (status: AgencyCreateApplication['status'], reason?: string): AgencyCreateApplication => ({
-  type: 'CREATE_AGENCY', applicationId: 'app_create_1', version: status === 'PENDING_REVIEW' ? 1 : 2, status, submittedAt: AGENCY_NOW - 3 * HOUR,
+  type: 'CREATE_AGENCY', applicationId: 'app_create_1', version: status === 'PENDING_REVIEW' ? 1 : 2, status, submittedAt: AGENCY_NOW - 3 * HOUR, region: 'ar',
   profile: { name: 'Riyadh Legends', coverUrl: null, intro: 'A new home for Riyadh players.' },
   decision: status === 'REJECTED' ? { action: 'REJECT', source: 'PLATFORM', reason, decidedAt: AGENCY_NOW - HOUR } : null,
   allowedActions: status === 'PENDING_REVIEW' ? ['WITHDRAW'] : status === 'REJECTED' ? ['RESUBMIT'] : [],
@@ -58,17 +112,33 @@ export const joinRequest = (agency: AgencySummary, applicant: AgencyPerson, id =
   agency, applicant: { ...applicant, platformRole: 'USER' }, decision: null, allowedActions: ['WITHDRAW'],
 });
 
-export const invitation = (agency: AgencySummary, invitee: AgencyPerson, id = 'inv_1', status: AgencyInvitation['status'] = 'PENDING'): AgencyInvitation => ({
+/**
+ * An invitation as one side sees it: the invited user may accept or decline while it is pending,
+ * the owner who sent it may revoke it. Nothing is allowed once it has an outcome.
+ */
+export const invitation = (
+  agency: AgencySummary, invitee: AgencyPerson, id = 'inv_1', status: AgencyInvitation['status'] = 'PENDING', viewer: 'INVITEE' | 'OWNER' = 'INVITEE',
+): AgencyInvitation => ({
   invitationId: id, version: 1, status, agency, invitee, sentAt: AGENCY_NOW - DAY, expiresAt: AGENCY_NOW + 6 * DAY,
   respondedAt: status === 'PENDING' ? null : AGENCY_NOW - 2 * HOUR,
+  allowedActions: status !== 'PENDING' ? [] : viewer === 'OWNER' ? ['REVOKE'] : ['ACCEPT', 'DECLINE'],
 });
 
 export const leaveRequest = (status: AgencyLeaveRequest['status'], extra: Partial<AgencyLeaveRequest> = {}): AgencyLeaveRequest => ({
-  requestId: 'leave_1', version: 1, status, agencyId: nightOwls.id, agencyName: nightOwls.name,
+  requestId: 'leave_1', version: 1, status, agencyId: nightOwls.id, agencyName: nightOwls.name, membershipId: 'm_me',
   member: { ...people.me, platformRole: 'PLAYER' }, reasonCode: 'NO_TIME', note: 'Exams until January.',
   submittedAt: AGENCY_NOW - 6 * HOUR, ownerDeadlineAt: AGENCY_NOW - 6 * HOUR + 72 * HOUR, escalation: null,
   ownerDecision: null, platformDecision: null, leftAt: null,
   allowedActions: status === 'OWNER_REJECTED' ? ['APPEAL', 'WITHDRAW'] : status === 'WAITING_OWNER' || status === 'WAITING_PLATFORM' ? ['WITHDRAW'] : [],
+  ...extra,
+});
+
+export const profileChange = (profile: AgencyProfile, extra: Partial<AgencyProfileChange> = {}): AgencyProfileChange => ({
+  changeId: 'chg_1', agencyId: nightOwls.id, version: 1, status: 'PENDING_REVIEW', profile,
+  previousProfile: { name: nightOwls.name, coverUrl: nightOwls.coverUrl, intro: nightOwls.intro },
+  submittedAt: AGENCY_NOW - HOUR, decision: null,
+  // Only the platform reviews a profile change, so the owner is offered nothing here.
+  allowedActions: [],
   ...extra,
 });
 
@@ -115,198 +185,386 @@ export type AgencyMockState = {
   sentInvitations: AgencyInvitation[];
   /** Users the owner can find by public ID. */
   directory: AgencyPerson[];
+  /** Rows per answer of a list route; the rest follows through `nextCursor`. */
+  pageSize: number;
 };
 
 export function ownerQueues(): Pick<AgencyMockState, 'joinRequests' | 'playerApplications' | 'leaveRequests' | 'sentInvitations'> {
-  const review = <T extends { allowedActions: string[] }>(row: T): T => ({ ...row, allowedActions: ['APPROVE', 'REJECT'] });
+  const mine = { ...nightOwls, owner: people.me };
   return {
     joinRequests: [
-      review(joinRequest({ ...nightOwls, owner: people.me }, people.kai, 'app_join_kai')),
-      review({ ...joinRequest({ ...nightOwls, owner: people.me }, people.omar, 'app_join_omar'), applicant: { ...people.omar, platformRole: 'PLAYER' as const } }),
+      { ...joinRequest(mine, people.kai, 'app_join_kai'), allowedActions: ['APPROVE', 'REJECT'] },
+      { ...joinRequest(mine, people.omar, 'app_join_omar'), applicant: { ...people.omar, platformRole: 'PLAYER' }, allowedActions: ['APPROVE', 'REJECT'] },
     ],
     playerApplications: [{
       applicationId: 'A17', version: 3, type: 'FIRST_PLAYER', status: 'PENDING_REVIEW', gameId: 'valorant', gameName: 'Valorant',
-      applicant: people.lina, submittedAt: AGENCY_NOW - 4 * HOUR, allowedActions: ['APPROVE', 'REJECT'],
+      applicant: people.lina, membershipId: 'm_lina', submittedAt: AGENCY_NOW - 4 * HOUR, decision: null, allowedActions: ['APPROVE', 'REJECT'],
     }],
-    leaveRequests: [review(leaveRequest('WAITING_OWNER', { requestId: 'leave_deniz', member: { ...people.deniz, platformRole: 'USER' }, reasonCode: 'JOIN_ANOTHER', note: 'Moving to a friend’s agency.' }))],
+    leaveRequests: [leaveRequest('WAITING_OWNER', {
+      requestId: 'leave_deniz', membershipId: 'm_deniz', member: { ...people.deniz, platformRole: 'USER' }, reasonCode: 'JOIN_ANOTHER',
+      note: 'Moving to a friend’s agency.', allowedActions: ['APPROVE', 'REJECT'],
+    })],
     sentInvitations: [
-      invitation({ ...nightOwls, owner: people.me }, people.kai, 'inv_kai', 'PENDING'),
-      invitation({ ...nightOwls, owner: people.me }, people.lina, 'inv_lina', 'ACCEPTED'),
-      invitation({ ...nightOwls, owner: people.me }, people.omar, 'inv_omar', 'DECLINED'),
-      invitation({ ...nightOwls, owner: people.me }, people.deniz, 'inv_deniz', 'EXPIRED'),
+      invitation(mine, people.kai, 'inv_kai', 'PENDING', 'OWNER'),
+      invitation(mine, people.lina, 'inv_lina', 'ACCEPTED', 'OWNER'),
+      invitation(mine, people.omar, 'inv_omar', 'DECLINED', 'OWNER'),
+      invitation(mine, people.deniz, 'inv_deniz', 'EXPIRED', 'OWNER'),
     ],
   };
 }
 
+type RouteName = keyof typeof AGENCY_API_ROUTES;
+type Body = { [key: string]: any }; // eslint-disable-line @typescript-eslint/no-explicit-any
+type Answer = { status: number; json?: unknown };
 type Failure = { method: string; path: RegExp; status: number; body?: unknown; times: number };
 export type AgencyCall = { method: string; path: string; body: unknown; idempotencyKey: string | null };
+
+/** The contract's routes as matchers. Fixed paths come first, so `/me/invitations` is not read as an agency ID. */
+const routeTable = (Object.entries(AGENCY_API_ROUTES) as [RouteName, AgencyRouteDescriptor][])
+  .map(([name, route]) => ({
+    name, route,
+    keys: [...route.path.matchAll(/:(\w+)/g)].map(found => found[1]),
+    pattern: new RegExp('^' + route.path.replace(/:(\w+)/g, '([^/]+)') + '$'),
+  }))
+  .sort((a, b) => a.keys.length - b.keys.length);
+
+/** What each write must send, by the contract. Routes not listed take no body. */
+const inputSchemas: Partial<Record<RouteName, ZodTypeAny>> = {
+  submitCreation: AgencyProfileInputSchema,
+  resubmitCreation: AgencyResubmitCreationInputSchema,
+  withdrawCreation: AgencyWithdrawInputSchema,
+  withdrawJoinRequest: AgencyWithdrawInputSchema,
+  respondToInvitation: AgencyInvitationRespondInputSchema,
+  requestLeave: AgencyLeaveCreateInputSchema,
+  withdrawLeave: AgencyWithdrawInputSchema,
+  appealLeave: AgencyLeaveAppealInputSchema,
+  decideJoinRequest: AgencyDecisionInputSchema,
+  decidePlayerApplication: PlayerApplicationDecisionInputSchema,
+  decideLeaveRequest: AgencyDecisionInputSchema,
+  invite: AgencyInvitationCreateInputSchema,
+  revokeInvitation: AgencyInvitationRevokeInputSchema,
+  submitProfileChange: AgencyProfileInputSchema,
+};
+
+const summaryOf = (agency: AgencySummary): AgencySummary => ({
+  id: agency.id, publicId: agency.publicId, name: agency.name, coverUrl: agency.coverUrl, intro: agency.intro,
+  region: agency.region, status: agency.status, owner: agency.owner, memberCount: agency.memberCount,
+});
 
 export async function mockAgency(page: Page, initial: Partial<AgencyMockState> = {}) {
   const state: AgencyMockState = {
     entry: emptyEntry(), search: [], myApplications: [], myInvitations: [], members: [...memberList],
-    joinRequests: [], playerApplications: [], leaveRequests: [], sentInvitations: [], directory: Object.values(people),
+    joinRequests: [], playerApplications: [], leaveRequests: [], sentInvitations: [], directory: Object.values(people), pageSize: 50,
     ...initial,
   };
   const calls: AgencyCall[] = [];
+  const problems: string[] = [];
   const failures: Failure[] = [];
+  /** Answers already given, by idempotency key: the same key with the same body gets the same answer. */
+  const answered = new Map<string, { body: string; answer: Answer }>();
   let offline = false;
-
-  const page_ = <T,>(items: T[]) => ({ items, nextCursor: null });
-  const error = (route: Route, status: number, code: string, field?: string) =>
-    route.fulfill({ status, json: { error: { code, message: code, ...(field ? { details: { field } } : {}) } } });
-  const profileFrom = (body: { name?: string; intro?: string }) => ({ name: body.name ?? '', intro: body.intro ?? '', coverUrl: null });
 
   const handle = async (route: Route) => {
     const request = route.request();
     const method = request.method();
     const url = new URL(request.url());
     const path = url.pathname;
-    let body: { [key: string]: any } | undefined; // eslint-disable-line @typescript-eslint/no-explicit-any
-    try { body = request.postDataJSON(); } catch { body = undefined; }
-    calls.push({ method, path, body, idempotencyKey: await request.headerValue('idempotency-key') });
+    const label = `${method} ${path}`;
+    let body: Body | undefined;
+    try { body = request.postDataJSON() ?? undefined; } catch { body = undefined; }
+    const idempotencyKey = await request.headerValue('idempotency-key');
+    calls.push({ method, path, body, idempotencyKey });
 
     if (offline) return route.abort();
+    const send = (answer: Answer) => answer.json === undefined ? route.fulfill({ status: answer.status }) : route.fulfill({ status: answer.status, json: answer.json });
     const failure = failures.find(item => item.method === method && item.path.test(path) && item.times > 0);
     if (failure) {
       failure.times -= 1;
-      return route.fulfill({ status: failure.status, json: failure.body ?? { error: { code: 'HTTP_' + failure.status, message: 'mocked' } } });
+      return send({ status: failure.status, json: failure.body ?? { error: { code: 'HTTP_' + failure.status, message: 'mocked' } } });
+    }
+
+    // The signed-upload steps belong to the project's upload route, not to the agency contract.
+    if (method === 'POST' && path === '/api/uploads/signed') return send({ status: 200, json: { url: '/api/uploads/dev-put?key=cover_1', key: 'agency/cover_1.png', maxBytes: 5 * 1024 * 1024, fields: {} } });
+    if (method === 'PUT' && path === '/api/uploads/dev-put') return send({ status: 200, json: {} });
+
+    /** An answer of the contract. One that does not fit its schema is a fault of this stand-in. */
+    const ok = (schema: ZodTypeAny, json: unknown): Answer => {
+      const checked = schema.safeParse(json);
+      if (!checked.success) problems.push(`${label}: the answer does not fit the contract: ${checked.error.issues.map(issue => `${issue.path.join('.')} ${issue.message}`).join('; ')}`);
+      return { status: 200, json };
+    };
+    const error = (status: number, code: string, details?: { field?: string; currentVersion?: number }): Answer => {
+      const json = { error: { code, message: code, ...(details ? { details } : {}) } };
+      if (!AgencyErrorEnvelopeSchema.safeParse(json).success) problems.push(`${label}: the error does not fit the contract`);
+      return { status, json };
+    };
+    const conflict = (code: string) => error(409, code);
+    const stale = (currentVersion: number) => error(409, AGENCY_ERROR_CODES.VERSION_CONFLICT, { currentVersion });
+
+    let hit: { name: RouteName; route: AgencyRouteDescriptor; params: Record<string, string> } | undefined;
+    for (const row of routeTable) {
+      const found = row.route.method === method ? path.match(row.pattern) : null;
+      if (!found) continue;
+      hit = { name: row.name, route: row.route, params: Object.fromEntries(row.keys.map((key, index) => [key, decodeURIComponent(found[index + 1])])) };
+      break;
+    }
+    if (!hit) {
+      problems.push(`${label}: the client asked for a route the contract does not have`);
+      return send(error(404, AGENCY_ERROR_CODES.NOT_FOUND));
+    }
+    const { name, params } = hit;
+
+    if (hit.route.requiresIdempotencyKey) {
+      if (!AgencyIdempotencyKeySchema.safeParse(idempotencyKey).success) {
+        problems.push(`${label}: a write without a valid Idempotency-Key`);
+        return send(error(422, AGENCY_ERROR_CODES.IDEMPOTENCY_KEY_REQUIRED));
+      }
+      const before = answered.get(idempotencyKey!);
+      if (before) return send(before.body === JSON.stringify(body ?? null) ? before.answer : conflict(AGENCY_ERROR_CODES.IDEMPOTENCY_CONFLICT));
+    } else if (idempotencyKey) {
+      problems.push(`${label}: an Idempotency-Key on a read`);
+    }
+    const input = inputSchemas[name];
+    if (input) {
+      const checked = input.safeParse(body);
+      if (!checked.success) {
+        const issue = checked.error.issues[0];
+        problems.push(`${label}: the request body does not fit the contract: ${issue.path.join('.')} ${issue.message}`);
+        return send(error(422, AGENCY_ERROR_CODES.VALIDATION_FAILED, { field: String(issue.path[0] ?? '') || undefined }));
+      }
     }
 
     const entry = state.entry;
-    const match = (pattern: RegExp) => path.match(pattern);
-    let found: RegExpMatchArray | null;
+    const cursor = url.searchParams.get('cursor');
+    const paged = <T,>(schema: ZodTypeAny, items: T[]): Answer => {
+      const start = cursor ? Number(cursor) : 0;
+      const end = start + state.pageSize;
+      return ok(createAgencyPageSchema(schema), { items: items.slice(start, end), nextCursor: end < items.length ? String(end) : null });
+    };
+    const profileFrom = (from: Body): AgencyProfile => ({ name: String(from.name).trim(), intro: String(from.intro).trim(), coverUrl: null });
+    const decisionOf = (from: Body): AgencyDecision => ({
+      action: from.action, source: 'OWNER', decidedAt: AGENCY_NOW, ...(from.action === 'REJECT' ? { reason: String(from.reason).trim() } : {}),
+    });
+    const everything: AgencyEntry['allowedActions'] = ['CREATE_AGENCY', 'APPLY_JOIN', 'ACCEPT_INVITATION'];
 
-    if (method === 'POST' && path === '/api/uploads/signed') return route.fulfill({ json: { url: '/api/uploads/dev-put?key=cover_1', key: 'agency/cover_1.png', maxBytes: 5 * 1024 * 1024, fields: {} } });
-    if (method === 'PUT' && path === '/api/uploads/dev-put') return route.fulfill({ status: 200, json: {} });
-
-    if (method === 'GET' && path === '/api/agencies/me') return route.fulfill({ json: entry });
-    if (method === 'GET' && path === '/api/agencies/search') {
-      const q = (url.searchParams.get('q') ?? '').toLowerCase();
-      return route.fulfill({ json: page_(state.search.filter(item =>
-        item.publicId === q || item.name.toLowerCase().includes(q) || item.owner.userId.toLowerCase() === q)) });
-    }
-    if (method === 'GET' && path === '/api/agencies/me/applications') return route.fulfill({ json: page_(state.myApplications) });
-    if (method === 'GET' && path === '/api/agencies/me/invitations') return route.fulfill({ json: page_(state.myInvitations.filter(item => item.status === 'PENDING')) });
-
-    // Create an agency: submit, resubmit after a rejection, withdraw.
-    if (method === 'POST' && path === '/api/agencies/applications') {
-      if (!body?.name || body.name === 'Taken') return error(route, 422, 'AGENCY_NAME_INVALID', 'name');
-      const created: AgencyCreateApplication = { ...creationApplication('PENDING_REVIEW'), applicationId: 'app_create_new', submittedAt: AGENCY_NOW, profile: profileFrom(body) };
-      entry.latestApplication = created;
-      entry.allowedActions = [];
-      state.myApplications.unshift(created);
-      return route.fulfill({ json: created });
-    }
-    if ((found = match(/^\/api\/agencies\/applications\/([^/]+)$/)) && method === 'PUT') {
+    /** Withdraw the viewer's own pending creation or join request. */
+    const withdrawApplication = (type: AgencyMyApplication['type']): Answer => {
       const current = entry.latestApplication;
-      if (!current || current.type !== 'CREATE_AGENCY' || current.version !== body?.expectedVersion) return error(route, 409, 'AGENCY_VERSION_STALE');
-      const next: AgencyCreateApplication = { ...current, status: 'PENDING_REVIEW', version: current.version + 1, submittedAt: AGENCY_NOW, profile: profileFrom(body), decision: null, allowedActions: ['WITHDRAW'] };
+      if (!current || current.type !== type || current.applicationId !== params.applicationId) return error(404, AGENCY_ERROR_CODES.APPLICATION_NOT_FOUND);
+      if (current.status !== 'PENDING_REVIEW') return conflict(AGENCY_ERROR_CODES.REQUEST_ALREADY_DECIDED);
+      if (current.version !== body!.expectedVersion) return stale(current.version);
+      const next: AgencyMyApplication = { ...current, status: 'WITHDRAWN', version: current.version + 1, allowedActions: [] };
       entry.latestApplication = next;
-      entry.allowedActions = [];
-      return route.fulfill({ json: next });
-    }
-    if ((found = match(/^\/api\/agencies\/(applications|join-requests)\/([^/]+)\/withdraw$/)) && method === 'POST') {
-      const current = entry.latestApplication;
-      if (!current || current.applicationId !== found[2] || current.status !== 'PENDING_REVIEW') return error(route, 409, 'AGENCY_REQUEST_ALREADY_DECIDED');
-      const next = { ...current, status: 'WITHDRAWN' as const, version: current.version + 1, allowedActions: [] };
-      entry.latestApplication = next as AgencyMyApplication;
-      entry.allowedActions = ['CREATE_AGENCY', 'APPLY_JOIN', 'ACCEPT_INVITATION'];
-      state.search = state.search.map(item => ({ ...item, joinRequestPending: false }));
-      state.myApplications = state.myApplications.map(item => item.applicationId === next.applicationId ? next as AgencyMyApplication : item);
-      return route.fulfill({ json: next });
-    }
+      entry.allowedActions = everything;
+      if (next.type === 'JOIN_AGENCY') state.search = state.search.map(item => item.id === next.agency.id ? searchResult(summaryOf(item)) : item);
+      state.myApplications = state.myApplications.map(item => item.applicationId === next.applicationId ? next : item);
+      return ok(AgencyMyApplicationSchema, next);
+    };
 
-    // Join by application or by invitation.
-    if ((found = match(/^\/api\/agencies\/([^/]+)\/join-requests$/)) && method === 'POST') {
-      const agency = state.search.find(item => item.id === found![1]);
-      if (!agency) return error(route, 404, 'AGENCY_NOT_FOUND');
-      const created = joinRequest(agency, people.me, 'app_join_new');
-      entry.latestApplication = created;
-      state.search = state.search.map(item => item.id === agency.id ? { ...item, joinRequestPending: true } : item);
-      state.myApplications.unshift(created);
-      return route.fulfill({ json: created });
-    }
-    if ((found = match(/^\/api\/agencies\/invitations\/([^/]+)\/respond$/)) && method === 'POST') {
-      const target = state.myInvitations.find(item => item.invitationId === found![1]);
-      if (!target || target.status !== 'PENDING') return error(route, 409, 'AGENCY_INVITATION_UNAVAILABLE');
-      target.status = body.action === 'ACCEPT' ? 'ACCEPTED' : 'DECLINED';
-      const left = state.myInvitations.filter(item => item.status === 'PENDING');
-      entry.pendingInvitations = { count: left.length, latest: left[0] ?? null };
-      if (body.action === 'ACCEPT') Object.assign(entry, memberEntry(), { agency: target.agency, pendingInvitations: { count: 0, latest: null } });
-      return route.fulfill({ json: target });
-    }
-
-    // Members.
-    if ((found = match(/^\/api\/agencies\/([^/]+)\/members$/)) && method === 'GET') {
-      const q = (url.searchParams.get('q') ?? '').toLowerCase();
-      const filter = url.searchParams.get('filter');
-      return route.fulfill({ json: page_(state.members.filter(member =>
-        (!q || member.nickname.toLowerCase().includes(q) || member.userId.toLowerCase() === q) &&
-        (!filter || (filter === 'PLAYERS') === (member.platformRole === 'PLAYER')))) });
-    }
-    if ((found = match(/^\/api\/agencies\/([^/]+)\/members\/([^/]+)$/)) && method === 'DELETE') {
-      if (!state.members.some(member => member.membershipId === found![2])) return error(route, 409, 'AGENCY_MEMBER_GONE');
-      state.members = state.members.filter(member => member.membershipId !== found![2]);
-      if (entry.agency) entry.agency = { ...entry.agency, memberCount: entry.agency.memberCount - 1 };
-      return route.fulfill({ status: 204 });
-    }
-
-    // Leaving, from the member's side.
-    if ((found = match(/^\/api\/agencies\/([^/]+)\/leave-requests$/)) && method === 'POST') {
-      if (!body?.reasonCode) return error(route, 422, 'AGENCY_REASON_REQUIRED', 'reasonCode');
-      entry.leaveRequest = leaveRequest('WAITING_OWNER', { requestId: 'leave_new', reasonCode: body.reasonCode, note: body.note ?? '', submittedAt: AGENCY_NOW, ownerDeadlineAt: AGENCY_NOW + 72 * HOUR });
-      entry.allowedActions = [];
-      return route.fulfill({ json: entry.leaveRequest });
-    }
-    if ((found = match(/^\/api\/agencies\/leave-requests\/([^/]+)\/(withdraw|appeal)$/)) && method === 'POST') {
-      const current = entry.leaveRequest;
-      if (!current || current.requestId !== found[1] || current.version !== body?.expectedVersion) return error(route, 409, 'AGENCY_REQUEST_ALREADY_DECIDED');
-      entry.leaveRequest = found[2] === 'withdraw'
-        ? { ...current, status: 'WITHDRAWN', version: current.version + 1, allowedActions: [] }
-        : { ...current, status: 'WAITING_PLATFORM', escalation: 'APPEAL', version: current.version + 1, allowedActions: ['WITHDRAW'] };
-      if (found[2] === 'withdraw') entry.allowedActions = ['REQUEST_LEAVE'];
-      return route.fulfill({ json: entry.leaveRequest });
-    }
-
-    // The owner's three queues.
-    const decide = <T extends { version: number }>(rows: T[], key: (row: T) => string, id: string, pendingKey: 'joinRequests' | 'playerApplications' | 'leaveRequests') => {
+    /** One row of an owner queue, decided. The row leaves the queue; a second decision finds nothing to decide. */
+    const takeFromQueue = <T extends { version?: number }>(rows: T[], key: (row: T) => string, id: string, pendingKey: 'joinRequests' | 'playerApplications' | 'leaveRequests', codes: { decided: string; stale: string }): { row: T } | { refused: Answer } => {
       const row = rows.find(item => key(item) === id);
-      if (!row || row.version !== body?.expectedVersion) return error(route, 409, 'AGENCY_REQUEST_ALREADY_DECIDED');
-      if (body.action === 'REJECT' && !String(body.reason ?? '').trim()) return error(route, 422, 'AGENCY_REASON_REQUIRED', 'reason');
+      if (!row) return { refused: conflict(codes.decided) };
+      if (row.version !== body!.expectedVersion) return { refused: error(409, codes.stale, { currentVersion: row.version }) };
       rows.splice(rows.indexOf(row), 1);
       if (entry.owner) entry.owner.pending[pendingKey] = Math.max(0, entry.owner.pending[pendingKey] - 1);
-      return route.fulfill({ json: { ...row, version: row.version + 1, status: body.action === 'APPROVE' ? 'APPROVED' : 'REJECTED', allowedActions: [] } });
+      return { row };
     };
-    if ((found = match(/^\/api\/agencies\/([^/]+)\/join-requests$/)) && method === 'GET') return route.fulfill({ json: page_(state.joinRequests) });
-    if ((found = match(/^\/api\/agencies\/([^/]+)\/player-applications$/)) && method === 'GET') return route.fulfill({ json: page_(state.playerApplications) });
-    if ((found = match(/^\/api\/agencies\/([^/]+)\/leave-requests$/)) && method === 'GET') return route.fulfill({ json: page_(state.leaveRequests) });
-    if ((found = match(/^\/api\/agencies\/join-requests\/([^/]+)\/decision$/)) && method === 'POST') return decide(state.joinRequests, row => row.applicationId, found[1], 'joinRequests');
-    if ((found = match(/^\/api\/player\/applications\/([^/]+)\/decision$/)) && method === 'POST') return decide(state.playerApplications, row => row.applicationId, found[1], 'playerApplications');
-    if ((found = match(/^\/api\/agencies\/leave-requests\/([^/]+)\/decision$/)) && method === 'POST') return decide(state.leaveRequests, row => row.requestId, found[1], 'leaveRequests');
+    const agencyCodes = { decided: AGENCY_ERROR_CODES.REQUEST_ALREADY_DECIDED, stale: AGENCY_ERROR_CODES.VERSION_CONFLICT };
 
-    // Owner invitations.
-    if ((found = match(/^\/api\/agencies\/([^/]+)\/invitations$/)) && method === 'GET') return route.fulfill({ json: page_(state.sentInvitations) });
-    if ((found = match(/^\/api\/agencies\/([^/]+)\/invitees\/([^/]+)$/)) && method === 'GET') {
-      const person = state.directory.find(item => item.userId.toLowerCase() === decodeURIComponent(found![2]).toLowerCase());
-      return person ? route.fulfill({ json: person }) : error(route, 404, 'AGENCY_INVITEE_NOT_FOUND');
-    }
-    if ((found = match(/^\/api\/agencies\/([^/]+)\/invitations$/)) && method === 'POST') {
-      const person = state.directory.find(item => item.userId === body?.userId);
-      if (!person || !entry.agency) return error(route, 422, 'AGENCY_INVITEE_INVALID', 'userId');
-      const created = { ...invitation(entry.agency, person, 'inv_new_' + person.userId), sentAt: AGENCY_NOW, expiresAt: AGENCY_NOW + 7 * DAY };
-      state.sentInvitations.unshift(created);
-      return route.fulfill({ json: created });
-    }
+    const handlers: Record<RouteName, () => Answer> = {
+      // --- Entry and the non-member side ---------------------------------------------------------
+      entry: () => ok(AgencyEntrySchema, entry),
+      search: () => {
+        const query = AgencySearchQuerySchema.safeParse({ q: url.searchParams.get('q') ?? '', ...(cursor ? { cursor } : {}) });
+        if (!query.success) {
+          problems.push(`${label}: the search query does not fit the contract`);
+          return error(422, AGENCY_ERROR_CODES.VALIDATION_FAILED, { field: 'q' });
+        }
+        const q = query.data.q.toLowerCase();
+        return paged(AgencySearchResultSchema, state.search.filter(item =>
+          item.publicId === q || item.name.toLowerCase().includes(q) || item.owner.userId.toLowerCase() === q));
+      },
+      myApplications: () => paged(AgencyMyApplicationSchema, state.myApplications),
+      myInvitations: () => paged(AgencyInvitationSchema, state.myInvitations.filter(item => item.status === 'PENDING')),
 
-    // Edit the agency.
-    if ((found = match(/^\/api\/agencies\/([^/]+)\/profile-changes$/)) && method === 'POST') {
-      if (!body?.name) return error(route, 422, 'AGENCY_NAME_INVALID', 'name');
-      const change: AgencyProfileChange = { changeId: 'chg_new', version: 1, status: 'PENDING_REVIEW', profile: profileFrom(body), submittedAt: AGENCY_NOW, decision: null };
-      if (entry.owner) entry.owner.profileChange = change;
-      return route.fulfill({ json: change });
-    }
+      submitCreation: () => {
+        if (entry.latestApplication?.type === 'CREATE_AGENCY' && entry.latestApplication.status === 'PENDING_REVIEW') return conflict(AGENCY_ERROR_CODES.CREATION_PENDING);
+        const created: AgencyCreateApplication = { ...creationApplication('PENDING_REVIEW'), applicationId: 'app_create_new', submittedAt: AGENCY_NOW, profile: profileFrom(body!) };
+        entry.latestApplication = created;
+        entry.allowedActions = [];
+        state.myApplications.unshift(created);
+        return ok(AgencyCreateApplicationSchema, created);
+      },
+      resubmitCreation: () => {
+        const current = entry.latestApplication;
+        if (!current || current.type !== 'CREATE_AGENCY' || current.applicationId !== params.applicationId) return error(404, AGENCY_ERROR_CODES.APPLICATION_NOT_FOUND);
+        if (!current.allowedActions.includes('RESUBMIT')) return conflict(AGENCY_ERROR_CODES.REQUEST_ALREADY_DECIDED);
+        if (current.version !== body!.expectedVersion) return stale(current.version);
+        const next: AgencyCreateApplication = { ...current, status: 'PENDING_REVIEW', version: current.version + 1, submittedAt: AGENCY_NOW, profile: profileFrom(body!), decision: null, allowedActions: ['WITHDRAW'] };
+        entry.latestApplication = next;
+        entry.allowedActions = [];
+        state.myApplications = state.myApplications.map(item => item.applicationId === next.applicationId ? next : item);
+        return ok(AgencyCreateApplicationSchema, next);
+      },
+      withdrawCreation: () => withdrawApplication('CREATE_AGENCY'),
 
-    return error(route, 404, 'NOT_FOUND');
+      applyToJoin: () => {
+        const agency = state.search.find(item => item.id === params.agencyId);
+        if (!agency) return error(404, AGENCY_ERROR_CODES.NOT_FOUND);
+        if (entry.cooldownUntil !== null && entry.cooldownUntil > AGENCY_NOW) return conflict(AGENCY_ERROR_CODES.COOLDOWN_ACTIVE);
+        if (agency.joinRequestPending) return conflict(AGENCY_ERROR_CODES.JOIN_REQUEST_EXISTS);
+        const created = { ...joinRequest(summaryOf(agency), people.me, 'app_join_new'), submittedAt: AGENCY_NOW, expiresAt: AGENCY_NOW + 7 * DAY };
+        entry.latestApplication = created;
+        state.search = state.search.map(item => item.id === agency.id ? searchResult(summaryOf(item), { joinRequestPending: true, allowedActions: [] }) : item);
+        state.myApplications.unshift(created);
+        return ok(AgencyJoinRequestSchema, created);
+      },
+      withdrawJoinRequest: () => withdrawApplication('JOIN_AGENCY'),
+
+      respondToInvitation: () => {
+        const target = state.myInvitations.find(item => item.invitationId === params.invitationId);
+        if (!target) return error(404, AGENCY_ERROR_CODES.INVITATION_NOT_FOUND);
+        if (target.status !== 'PENDING' || !target.allowedActions.includes(body!.action)) return conflict(AGENCY_ERROR_CODES.INVITATION_UNAVAILABLE);
+        if (target.version !== body!.expectedVersion) return stale(target.version);
+        Object.assign(target, { status: body!.action === 'ACCEPT' ? 'ACCEPTED' : 'DECLINED', version: target.version + 1, respondedAt: AGENCY_NOW, allowedActions: [] });
+        const left = state.myInvitations.filter(item => item.status === 'PENDING');
+        entry.pendingInvitations = { count: left.length, latest: left[0] ?? null };
+        if (body!.action === 'ACCEPT') {
+          Object.assign(entry, memberEntry(), {
+            agency: target.agency, pendingInvitations: { count: 0, latest: null },
+            membership: { membershipId: 'm_me', agencyId: target.agency.id, joinedAt: AGENCY_NOW },
+          });
+        }
+        return ok(AgencyInvitationSchema, target);
+      },
+
+      // --- Members -------------------------------------------------------------------------------
+      members: () => {
+        const q = (url.searchParams.get('q') ?? '').toLowerCase();
+        const filter = url.searchParams.get('filter');
+        return paged(AgencyMemberSchema, state.members.filter(member =>
+          (!q || member.nickname.toLowerCase().includes(q) || member.userId.toLowerCase() === q) &&
+          (!filter || filter === 'ALL' || (filter === 'PLAYERS') === (member.platformRole === 'PLAYER'))));
+      },
+      removeMember: () => {
+        const member = state.members.find(item => item.membershipId === params.membershipId);
+        if (!member) return conflict(AGENCY_ERROR_CODES.MEMBER_GONE);
+        if (member.isOwner) return conflict(AGENCY_ERROR_CODES.OWNER_CANNOT_REMOVE_SELF);
+        state.members = state.members.filter(item => item !== member);
+        if (entry.agency) entry.agency = { ...entry.agency, memberCount: entry.agency.memberCount - 1 };
+        return { status: 204 };
+      },
+
+      // --- Leaving, from the member's side -------------------------------------------------------
+      requestLeave: () => {
+        if (entry.role === 'OWNER') return conflict(AGENCY_ERROR_CODES.OWNER_CANNOT_LEAVE);
+        if (!entry.membership) return error(403, AGENCY_ERROR_CODES.FORBIDDEN);
+        if (entry.leaveRequest && ['WAITING_OWNER', 'OWNER_REJECTED', 'WAITING_PLATFORM'].includes(entry.leaveRequest.status)) return conflict(AGENCY_ERROR_CODES.LEAVE_REQUEST_EXISTS);
+        entry.leaveRequest = leaveRequest('WAITING_OWNER', {
+          requestId: 'leave_new', membershipId: entry.membership.membershipId, reasonCode: body!.reasonCode, note: String(body!.note ?? '').trim(),
+          submittedAt: AGENCY_NOW, ownerDeadlineAt: AGENCY_NOW + 72 * HOUR,
+        });
+        entry.allowedActions = [];
+        return ok(AgencyLeaveRequestSchema, entry.leaveRequest);
+      },
+      withdrawLeave: () => {
+        const current = entry.leaveRequest;
+        if (!current || current.requestId !== params.requestId) return error(404, AGENCY_ERROR_CODES.LEAVE_REQUEST_NOT_FOUND);
+        if (!current.allowedActions.includes('WITHDRAW')) return conflict(AGENCY_ERROR_CODES.REQUEST_ALREADY_DECIDED);
+        if (current.version !== body!.expectedVersion) return stale(current.version);
+        entry.leaveRequest = { ...current, status: 'WITHDRAWN', version: current.version + 1, allowedActions: [] };
+        entry.allowedActions = ['REQUEST_LEAVE'];
+        return ok(AgencyLeaveRequestSchema, entry.leaveRequest);
+      },
+      appealLeave: () => {
+        const current = entry.leaveRequest;
+        if (!current || current.requestId !== params.requestId) return error(404, AGENCY_ERROR_CODES.LEAVE_REQUEST_NOT_FOUND);
+        if (!current.allowedActions.includes('APPEAL')) return conflict(AGENCY_ERROR_CODES.REQUEST_ALREADY_DECIDED);
+        if (current.version !== body!.expectedVersion) return stale(current.version);
+        entry.leaveRequest = {
+          ...current, status: 'WAITING_PLATFORM', escalation: 'APPEAL', escalatedAt: AGENCY_NOW, appealNote: body!.note ?? null,
+          version: current.version + 1, allowedActions: ['WITHDRAW'],
+        };
+        return ok(AgencyLeaveRequestSchema, entry.leaveRequest);
+      },
+
+      // --- The owner's three queues --------------------------------------------------------------
+      joinRequests: () => paged(AgencyJoinRequestSchema, state.joinRequests),
+      decideJoinRequest: () => {
+        const taken = takeFromQueue(state.joinRequests, item => item.applicationId, params.applicationId, 'joinRequests', agencyCodes);
+        if ('refused' in taken) return taken.refused;
+        const { row } = taken;
+        const decided: AgencyJoinRequest = { ...row, version: row.version + 1, status: body!.action === 'APPROVE' ? 'APPROVED' : 'REJECTED', decision: decisionOf(body!), allowedActions: [] };
+        return ok(AgencyJoinRequestSchema, decided);
+      },
+      playerApplications: () => paged(AgencyPlayerApplicationSchema, state.playerApplications),
+      // Shared with the platform back office: its own answer shape and its own conflict codes.
+      decidePlayerApplication: () => {
+        const taken = takeFromQueue(state.playerApplications, item => item.applicationId, params.applicationId, 'playerApplications',
+          { decided: PLAYER_APPLICATION_ERROR_CODES.ALREADY_DECIDED, stale: PLAYER_APPLICATION_ERROR_CODES.VERSION_CONFLICT });
+        if ('refused' in taken) return taken.refused;
+        const { row } = taken;
+        const approved = body!.action === 'APPROVE';
+        const decided: PlayerApplicationDecisionResponse = {
+          applicationId: row.applicationId, type: row.type, version: row.version + 1, status: approved ? 'APPROVED' : 'REJECTED', source: 'OWNER',
+          decidedAt: AGENCY_NOW, gameId: row.gameId,
+          ...(approved ? {} : { reason: String(body!.reason).trim() }),
+          ...(approved && row.type === 'FIRST_PLAYER' ? { workStatus: 'OFFLINE' as const, listed: true } : {}),
+        };
+        return ok(PlayerApplicationDecisionResponseSchema, decided);
+      },
+      leaveRequests: () => paged(AgencyLeaveRequestSchema, state.leaveRequests),
+      decideLeaveRequest: () => {
+        const taken = takeFromQueue(state.leaveRequests, item => item.requestId, params.requestId, 'leaveRequests', agencyCodes);
+        if ('refused' in taken) return taken.refused;
+        const { row } = taken;
+        // Agreeing is not the end: the request goes on to the platform for the final approval.
+        const decided: AgencyLeaveRequest = body!.action === 'APPROVE'
+          ? { ...row, version: row.version + 1, status: 'WAITING_PLATFORM', escalation: 'OWNER_APPROVED', escalatedAt: AGENCY_NOW, ownerDecision: decisionOf(body!), allowedActions: [] }
+          : { ...row, version: row.version + 1, status: 'OWNER_REJECTED', ownerDecision: decisionOf(body!), allowedActions: [] };
+        return ok(AgencyLeaveRequestSchema, decided);
+      },
+
+      // --- Owner invitations ---------------------------------------------------------------------
+      invitations: () => paged(AgencyInvitationSchema, state.sentInvitations),
+      findInvitee: () => {
+        const person = state.directory.find(item => item.userId.toLowerCase() === params.userId.toLowerCase());
+        return person ? ok(AgencyPersonSchema, person) : error(404, AGENCY_ERROR_CODES.INVITEE_NOT_FOUND);
+      },
+      invite: () => {
+        const person = state.directory.find(item => item.userId === body!.userId);
+        if (!person || !entry.agency) return error(404, AGENCY_ERROR_CODES.INVITEE_NOT_FOUND);
+        if (state.sentInvitations.some(item => item.invitee.userId === person.userId && item.status === 'PENDING')) return conflict(AGENCY_ERROR_CODES.INVITATION_EXISTS);
+        const created: AgencyInvitation = { ...invitation(entry.agency, person, 'inv_new_' + person.userId, 'PENDING', 'OWNER'), sentAt: AGENCY_NOW, expiresAt: AGENCY_NOW + 7 * DAY };
+        state.sentInvitations.unshift(created);
+        return ok(AgencyInvitationSchema, created);
+      },
+      revokeInvitation: () => {
+        const target = state.sentInvitations.find(item => item.invitationId === params.invitationId);
+        if (!target) return error(404, AGENCY_ERROR_CODES.INVITATION_NOT_FOUND);
+        if (target.status !== 'PENDING' || !target.allowedActions.includes('REVOKE')) return conflict(AGENCY_ERROR_CODES.INVITATION_UNAVAILABLE);
+        if (target.version !== body!.expectedVersion) return stale(target.version);
+        Object.assign(target, { status: 'REVOKED', version: target.version + 1, respondedAt: AGENCY_NOW, allowedActions: [] });
+        return ok(AgencyInvitationSchema, target);
+      },
+
+      // --- Edit the agency -----------------------------------------------------------------------
+      submitProfileChange: () => {
+        if (!entry.agency || !entry.owner) return error(403, AGENCY_ERROR_CODES.FORBIDDEN);
+        if (entry.owner.profileChange?.status === 'PENDING_REVIEW') return conflict(AGENCY_ERROR_CODES.PROFILE_CHANGE_PENDING);
+        const change = profileChange(profileFrom(body!), {
+          changeId: 'chg_new', agencyId: entry.agency.id, submittedAt: AGENCY_NOW,
+          previousProfile: { name: entry.agency.name, coverUrl: entry.agency.coverUrl, intro: entry.agency.intro },
+        });
+        entry.owner.profileChange = change;
+        return ok(AgencyProfileChangeSchema, change);
+      },
+    };
+
+    const answer = handlers[name]();
+    if (hit.route.requiresIdempotencyKey) answered.set(idempotencyKey!, { body: JSON.stringify(body ?? null), answer });
+    return send(answer);
   };
 
   await page.route('**/api/agencies/**', handle);
@@ -317,6 +575,8 @@ export async function mockAgency(page: Page, initial: Partial<AgencyMockState> =
   return {
     state,
     calls,
+    /** Requests or answers that did not fit the shared contract. Stays empty when client and stand-in both follow it. */
+    problems,
     /** The next `times` matching requests answer with this status instead of the normal result. */
     fail(method: string, path: RegExp, status: number, body?: unknown, times = 1) { failures.push({ method, path, status, body, times }); },
     setOffline(value: boolean) { offline = value; },

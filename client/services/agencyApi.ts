@@ -1,12 +1,21 @@
 import { apiUrl } from '@shared/apiClient';
 import {
+  AGENCY_API_ROUTES,
   AGENCY_COVER_MAX_BYTES,
   AGENCY_COVER_MIMES,
+  AGENCY_ERROR_CODES,
+  AGENCY_IDEMPOTENCY_HEADER,
   type AgencyCreateApplication,
+  type AgencyDecisionInput,
   type AgencyEntry,
   type AgencyField,
   type AgencyInvitation,
+  type AgencyInvitationCreateInput,
+  type AgencyInvitationRespondInput,
+  type AgencyInvitationRevokeInput,
   type AgencyJoinRequest,
+  type AgencyLeaveAppealInput,
+  type AgencyLeaveCreateInput,
   type AgencyLeaveReason,
   type AgencyLeaveRequest,
   type AgencyMember,
@@ -17,12 +26,18 @@ import {
   type AgencyPlayerApplication,
   type AgencyProfileChange,
   type AgencyProfileInput,
+  type AgencyResubmitCreationInput,
   type AgencySearchResult,
+  type AgencyUploadPurpose,
+  type AgencyWithdrawInput,
+  type PlayerApplicationDecisionInput,
+  type PlayerApplicationDecisionResponse,
 } from '@shared/agency';
 
 /**
- * Every agency request the web client makes, in one place. The routes are a DRAFT (see
- * shared/agency.ts): no backend serves them yet, so pages must survive a 404 here.
+ * Every agency request the web client makes, in one place. Routes, payloads and answers are the
+ * ones of the shared contract (shared/agency.ts). The backend that serves them is built separately,
+ * so pages must survive a 404 here.
  *
  * Failure semantics follow the joint integration note §5.2 and are carried by `AgencyApiError.status`:
  *   0    network failure or timeout — the same request may be retried with the same idempotency key
@@ -48,7 +63,7 @@ const REQUEST_TIMEOUT_MS = 20_000;
  */
 const unanswered = new Map<string, { key: string; body: string }>();
 
-async function call<T>(token: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: object): Promise<T> {
+async function call<T>(token: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: object): Promise<T> {
   const headers = new Headers({ Authorization: 'Bearer ' + token, Accept: 'application/json' });
   const serialized = body === undefined ? undefined : JSON.stringify(body);
   const scope = method + ' ' + path;
@@ -57,7 +72,7 @@ async function call<T>(token: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     const kept = unanswered.get(scope);
     const key = kept && kept.body === (serialized ?? '') ? kept.key : crypto.randomUUID();
     unanswered.set(scope, { key, body: serialized ?? '' });
-    headers.set('Idempotency-Key', key);
+    headers.set(AGENCY_IDEMPOTENCY_HEADER, key);
   }
   let response: Response;
   try {
@@ -83,103 +98,121 @@ async function call<T>(token: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   return payload as T;
 }
 
-const root = '/api/agencies';
-const id = encodeURIComponent;
-const query = (params: Record<string, string | undefined>) => {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) if (value) search.set(key, value);
-  const text = search.toString();
-  return text ? '?' + text : '';
-};
+type RouteName = keyof typeof AGENCY_API_ROUTES;
 
-type Decision = { action: 'APPROVE' | 'REJECT'; expectedVersion: number; reason?: string };
+/** Fills the `:name` segments of a canonical route and appends the query, skipping empty values. */
+function routePath(name: RouteName, params: Record<string, string> = {}, search: Record<string, string | undefined> = {}): string {
+  const path = AGENCY_API_ROUTES[name].path.replace(/:(\w+)/g, (_, key: string) => {
+    const value = params[key];
+    if (!value) throw new AgencyApiError(0, 'ROUTE_PARAMETER_MISSING');
+    return encodeURIComponent(value);
+  });
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(search)) if (value) query.set(key, value);
+  const text = query.toString();
+  return text ? `${path}?${text}` : path;
+}
+
+/**
+ * One request by its name in the shared contract: the method and path come from
+ * `AGENCY_API_ROUTES`, so the client cannot drift from what the backend registers.
+ */
+function send<T>(token: string, name: RouteName, options: { params?: Record<string, string>; search?: Record<string, string | undefined>; body?: object } = {}): Promise<T> {
+  const route = AGENCY_API_ROUTES[name];
+  return call<T>(token, route.method, routePath(name, options.params, options.search), route.method === 'GET' ? undefined : options.body);
+}
 
 export const agencyApi = {
   // --- Entry and the non-member side -------------------------------------------------------------
-  entry: (token: string) => call<AgencyEntry>(token, 'GET', `${root}/me`),
-  /** Agency ID (exact), name (fuzzy) or the owner's public ID. Same region only. */
-  search: (token: string, q: string) => call<AgencyPage<AgencySearchResult>>(token, 'GET', `${root}/search${query({ q })}`),
+  entry: (token: string) => send<AgencyEntry>(token, 'entry'),
+  /** Agency ID (exact), name (fuzzy) or the owner's public ID. Same region, active agencies only. */
+  search: (token: string, q: string, cursor?: string) =>
+    send<AgencyPage<AgencySearchResult>>(token, 'search', { search: { q, cursor } }),
   myApplications: (token: string, cursor?: string) =>
-    call<AgencyPage<AgencyMyApplication>>(token, 'GET', `${root}/me/applications${query({ cursor })}`),
-  myInvitations: (token: string) => call<AgencyPage<AgencyInvitation>>(token, 'GET', `${root}/me/invitations`),
+    send<AgencyPage<AgencyMyApplication>>(token, 'myApplications', { search: { cursor } }),
+  myInvitations: (token: string) => send<AgencyPage<AgencyInvitation>>(token, 'myInvitations'),
 
   submitCreation: (token: string, input: AgencyProfileInput) =>
-    call<AgencyCreateApplication>(token, 'POST', `${root}/applications`, input),
+    send<AgencyCreateApplication>(token, 'submitCreation', { body: input }),
   /** Edit a rejected creation and send it for review again. */
   resubmitCreation: (token: string, applicationId: string, expectedVersion: number, input: AgencyProfileInput) =>
-    call<AgencyCreateApplication>(token, 'PUT', `${root}/applications/${id(applicationId)}`, { ...input, expectedVersion }),
+    send<AgencyCreateApplication>(token, 'resubmitCreation', { params: { applicationId }, body: { ...input, expectedVersion } satisfies AgencyResubmitCreationInput }),
   withdrawCreation: (token: string, applicationId: string, expectedVersion: number) =>
-    call<AgencyCreateApplication>(token, 'POST', `${root}/applications/${id(applicationId)}/withdraw`, { expectedVersion }),
+    send<AgencyCreateApplication>(token, 'withdrawCreation', { params: { applicationId }, body: { expectedVersion } satisfies AgencyWithdrawInput }),
 
   applyToJoin: (token: string, agencyId: string) =>
-    call<AgencyJoinRequest>(token, 'POST', `${root}/${id(agencyId)}/join-requests`, {}),
+    send<AgencyJoinRequest>(token, 'applyToJoin', { params: { agencyId }, body: {} }),
   withdrawJoinRequest: (token: string, applicationId: string, expectedVersion: number) =>
-    call<AgencyJoinRequest>(token, 'POST', `${root}/join-requests/${id(applicationId)}/withdraw`, { expectedVersion }),
+    send<AgencyJoinRequest>(token, 'withdrawJoinRequest', { params: { applicationId }, body: { expectedVersion } satisfies AgencyWithdrawInput }),
 
-  respondToInvitation: (token: string, invitationId: string, action: 'ACCEPT' | 'DECLINE', expectedVersion: number) =>
-    call<AgencyInvitation>(token, 'POST', `${root}/invitations/${id(invitationId)}/respond`, { action, expectedVersion }),
+  respondToInvitation: (token: string, invitationId: string, action: AgencyInvitationRespondInput['action'], expectedVersion: number) =>
+    send<AgencyInvitation>(token, 'respondToInvitation', { params: { invitationId }, body: { action, expectedVersion } satisfies AgencyInvitationRespondInput }),
 
   // --- Members -----------------------------------------------------------------------------------
   /** Members never see another member's orders, income, wallet or customers; the list is identity only. */
   members: (token: string, agencyId: string, options: { q?: string; filter?: AgencyMemberFilter; cursor?: string } = {}) =>
-    call<AgencyPage<AgencyMember>>(token, 'GET', `${root}/${id(agencyId)}/members${query({
-      q: options.q, filter: options.filter && options.filter !== 'ALL' ? options.filter : undefined, cursor: options.cursor,
-    })}`),
+    send<AgencyPage<AgencyMember>>(token, 'members', {
+      params: { agencyId },
+      search: { q: options.q, filter: options.filter && options.filter !== 'ALL' ? options.filter : undefined, cursor: options.cursor },
+    }),
   /** The membership ID pins the removal to this very join, not to whoever holds the account later. */
   removeMember: (token: string, agencyId: string, membershipId: string) =>
-    call<void>(token, 'DELETE', `${root}/${id(agencyId)}/members/${id(membershipId)}`),
+    send<void>(token, 'removeMember', { params: { agencyId, membershipId } }),
 
   // --- Leaving -----------------------------------------------------------------------------------
   requestLeave: (token: string, agencyId: string, input: { reasonCode: AgencyLeaveReason; note: string }) =>
-    call<AgencyLeaveRequest>(token, 'POST', `${root}/${id(agencyId)}/leave-requests`, input),
+    send<AgencyLeaveRequest>(token, 'requestLeave', { params: { agencyId }, body: input satisfies AgencyLeaveCreateInput }),
   withdrawLeave: (token: string, requestId: string, expectedVersion: number) =>
-    call<AgencyLeaveRequest>(token, 'POST', `${root}/leave-requests/${id(requestId)}/withdraw`, { expectedVersion }),
+    send<AgencyLeaveRequest>(token, 'withdrawLeave', { params: { requestId }, body: { expectedVersion } satisfies AgencyWithdrawInput }),
   /** After the owner refused: hand the same request, with its history, to the platform. */
   appealLeave: (token: string, requestId: string, expectedVersion: number) =>
-    call<AgencyLeaveRequest>(token, 'POST', `${root}/leave-requests/${id(requestId)}/appeal`, { expectedVersion }),
+    send<AgencyLeaveRequest>(token, 'appealLeave', { params: { requestId }, body: { expectedVersion } satisfies AgencyLeaveAppealInput }),
 
   // --- Owner: the three review queues --------------------------------------------------------------
   joinRequests: (token: string, agencyId: string, cursor?: string) =>
-    call<AgencyPage<AgencyJoinRequest>>(token, 'GET', `${root}/${id(agencyId)}/join-requests${query({ status: 'PENDING_REVIEW', cursor })}`),
-  decideJoinRequest: (token: string, applicationId: string, decision: Decision) =>
-    call<AgencyJoinRequest>(token, 'POST', `${root}/join-requests/${id(applicationId)}/decision`, decision),
+    send<AgencyPage<AgencyJoinRequest>>(token, 'joinRequests', { params: { agencyId }, search: { status: 'PENDING_REVIEW', cursor } }),
+  decideJoinRequest: (token: string, applicationId: string, decision: AgencyDecisionInput) =>
+    send<AgencyJoinRequest>(token, 'decideJoinRequest', { params: { applicationId }, body: decision }),
 
-  /** Routes from the joint note §4; the decision endpoint is shared with the platform back office. */
+  /** The decision endpoint is the one the platform back office uses; the server derives who is deciding. */
   playerApplications: (token: string, agencyId: string, cursor?: string) =>
-    call<AgencyPage<AgencyPlayerApplication>>(token, 'GET', `${root}/${id(agencyId)}/player-applications${query({ status: 'PENDING_REVIEW', cursor })}`),
-  decidePlayerApplication: (token: string, applicationId: string, decision: Decision) =>
-    call<AgencyPlayerApplication>(token, 'POST', `/api/player/applications/${id(applicationId)}/decision`, decision),
+    send<AgencyPage<AgencyPlayerApplication>>(token, 'playerApplications', { params: { agencyId }, search: { status: 'PENDING_REVIEW', cursor } }),
+  decidePlayerApplication: (token: string, applicationId: string, decision: PlayerApplicationDecisionInput) =>
+    send<PlayerApplicationDecisionResponse>(token, 'decidePlayerApplication', { params: { applicationId }, body: decision }),
 
   leaveRequests: (token: string, agencyId: string, cursor?: string) =>
-    call<AgencyPage<AgencyLeaveRequest>>(token, 'GET', `${root}/${id(agencyId)}/leave-requests${query({ status: 'WAITING_OWNER', cursor })}`),
-  decideLeaveRequest: (token: string, requestId: string, decision: Decision) =>
-    call<AgencyLeaveRequest>(token, 'POST', `${root}/leave-requests/${id(requestId)}/decision`, decision),
+    send<AgencyPage<AgencyLeaveRequest>>(token, 'leaveRequests', { params: { agencyId }, search: { status: 'WAITING_OWNER', cursor } }),
+  decideLeaveRequest: (token: string, requestId: string, decision: AgencyDecisionInput) =>
+    send<AgencyLeaveRequest>(token, 'decideLeaveRequest', { params: { requestId }, body: decision }),
 
   // --- Owner: invitations ------------------------------------------------------------------------
   invitations: (token: string, agencyId: string, cursor?: string) =>
-    call<AgencyPage<AgencyInvitation>>(token, 'GET', `${root}/${id(agencyId)}/invitations${query({ cursor })}`),
+    send<AgencyPage<AgencyInvitation>>(token, 'invitations', { params: { agencyId }, search: { cursor } }),
   /** Look a user of the same region up by public ID, to check avatar and nickname before inviting. */
   findInvitee: (token: string, agencyId: string, userId: string) =>
-    call<AgencyPerson>(token, 'GET', `${root}/${id(agencyId)}/invitees/${id(userId)}`),
+    send<AgencyPerson>(token, 'findInvitee', { params: { agencyId, userId } }),
   invite: (token: string, agencyId: string, userId: string) =>
-    call<AgencyInvitation>(token, 'POST', `${root}/${id(agencyId)}/invitations`, { userId }),
+    send<AgencyInvitation>(token, 'invite', { params: { agencyId }, body: { userId } satisfies AgencyInvitationCreateInput }),
+  /** Take back an invitation nobody has answered yet. Offered only when the invitation allows REVOKE. */
+  revokeInvitation: (token: string, invitationId: string, expectedVersion: number) =>
+    send<AgencyInvitation>(token, 'revokeInvitation', { params: { invitationId }, body: { expectedVersion } satisfies AgencyInvitationRevokeInput }),
 
   // --- Owner: edit the agency --------------------------------------------------------------------
   submitProfileChange: (token: string, agencyId: string, input: AgencyProfileInput) =>
-    call<AgencyProfileChange>(token, 'POST', `${root}/${id(agencyId)}/profile-changes`, input),
+    send<AgencyProfileChange>(token, 'submitProfileChange', { params: { agencyId }, body: input }),
 
   /**
    * Cover upload over the project's existing signed-upload route (same steps as avatars and report
-   * images). The `agency_cover` purpose does not exist on the server yet: until it does this throws
-   * and the form says the cover could not be uploaded. Nothing is stored anywhere else.
+   * images). The contract names the `agency_cover` purpose; until the upload route registers it this
+   * throws and the form says the cover could not be uploaded. Nothing is stored anywhere else.
    */
   async uploadCover(token: string, file: File): Promise<{ key: string }> {
     if (!(AGENCY_COVER_MIMES as readonly string[]).includes(file.type) || !file.size || file.size > AGENCY_COVER_MAX_BYTES) {
-      throw new AgencyApiError(422, 'AGENCY_COVER_INVALID', 'cover');
+      throw new AgencyApiError(422, AGENCY_ERROR_CODES.COVER_INVALID, 'cover');
     }
     const signed = await call<{ url: string; key: string; maxBytes: number; headers?: { 'If-None-Match'?: string } }>(
-      token, 'POST', '/api/uploads/signed', { purpose: 'agency_cover', mime: file.type });
-    if (file.size > signed.maxBytes) throw new AgencyApiError(422, 'AGENCY_COVER_INVALID', 'cover');
+      token, 'POST', '/api/uploads/signed', { purpose: 'agency_cover' satisfies AgencyUploadPurpose, mime: file.type });
+    if (file.size > signed.maxBytes) throw new AgencyApiError(422, AGENCY_ERROR_CODES.COVER_INVALID, 'cover');
     const local = signed.url.startsWith('/api/uploads/dev-put?');
     if (!local && !signed.url.startsWith('https://')) throw new AgencyApiError(0, 'UPLOAD_LOCATION_INVALID');
     let upload: Response;

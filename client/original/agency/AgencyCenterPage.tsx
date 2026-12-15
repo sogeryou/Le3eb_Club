@@ -62,6 +62,7 @@ function NonMemberHome({ entry, reload }: { entry: AgencyEntry; reload: () => vo
       <button type="button" disabled={!state.canCreate} onClick={() => navigateTo('AGENCY_CREATE')} className={agencyUi.primary}>{t('agency.create')}</button>
       <button type="button" onClick={() => navigateTo('AGENCY_JOIN')} className={agencyUi.secondary}>{t('agency.join')}</button>
       {state.blockedBy === 'CREATION_PENDING' && <p className={agencyUi.note}>{t('agency.blocked.creationPending')}</p>}
+      {state.blockedBy === 'REGION_UNPLACED' && <p className={agencyUi.note}>{t('agency.blocked.regionUnplaced')}</p>}
     </div>
 
     <div className="flex items-end justify-between pe-4 pt-5">

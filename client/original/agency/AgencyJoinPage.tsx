@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Search } from 'lucide-react';
-import type { AgencySearchResult } from '@shared/agency';
+import { AGENCY_SEARCH_QUERY_MAX, type AgencySearchResult } from '@shared/agency';
 import { useApp } from '../../app/AppContext';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { useI18n } from '../../i18n/I18nProvider';
@@ -23,7 +23,7 @@ export function AgencyJoinPage() {
   const [text, setText] = useState('');
   const [searched, setSearched] = useState<string | null>(null);
   const results = useAgencyList<AgencySearchResult>(token && searched !== null ? 'search:' + searched : null,
-    () => agencyApi.search(token!, searched!));
+    cursor => agencyApi.search(token!, searched!, cursor));
   const action = useAgencyAction(results.reload);
   const [target, setTarget] = useState<AgencySearchResult | null>(null);
   const now = useNow();
@@ -32,6 +32,8 @@ export function AgencyJoinPage() {
   if (!entry) return <AgencyPage title={title}><AgencyLoadState status={agency.status} retry={() => void agency.reload()} /></AgencyPage>;
   if (entry.role !== 'NONE') return <AgencyPage title={title}><p role="status" className="px-4 py-8 text-sm text-gray-300">{t('agency.unavailable')}</p></AgencyPage>;
   const state = nonMemberState(entry, now);
+  // The result says whether this agency can be applied to; the entry says whether the user may apply at all.
+  const canApplyTo = (item: AgencySearchResult) => item.allowedActions.includes('APPLY_JOIN') && state.canApply;
 
   const apply = async () => {
     if (!token || !target) return;
@@ -52,7 +54,7 @@ export function AgencyJoinPage() {
       setSearched(value);
       results.reload();
     }}>
-      <input type="search" dir="auto" enterKeyHint="search" value={text} maxLength={40} onChange={event => setText(event.target.value)}
+      <input type="search" dir="auto" enterKeyHint="search" value={text} maxLength={AGENCY_SEARCH_QUERY_MAX} onChange={event => setText(event.target.value)}
         aria-label={t('agency.join.placeholder')} placeholder={t('agency.join.placeholder')} className={`${agencyUi.field} min-w-0 flex-1`} />
       <button type="submit" aria-label={t('agency.search')} className="grid size-12 shrink-0 place-items-center rounded-xl bg-purple-600 hover:bg-purple-500">
         <Search aria-hidden="true" className="size-5" />
@@ -60,18 +62,19 @@ export function AgencyJoinPage() {
     </form>
     {state.blockedBy === 'COOLDOWN' && entry.cooldownUntil && <CooldownLine until={entry.cooldownUntil} />}
     {state.blockedBy === 'CREATION_PENDING' && <p className={`px-4 pt-3 ${agencyUi.note}`}>{t('agency.blocked.creationPending')}</p>}
+    {state.blockedBy === 'REGION_UNPLACED' && <p className={`px-4 pt-3 ${agencyUi.note}`}>{t('agency.blocked.regionUnplaced')}</p>}
 
     {searched === null ? null
       : results.status !== 'ready' ? <AgencyLoadState status={results.status} retry={results.reload} />
       : results.items.length === 0 ? <p className={agencyUi.empty}>{t('agency.join.empty')}</p>
       : <ul className={`mt-4 ${agencyUi.list}`}>{results.items.map(item => <li key={item.id} data-agency-result className="py-4">
         <AgencyIdentity agency={item} />
-        <div className="flex justify-end pt-3">
+        {(item.joinRequestPending || canApplyTo(item)) && <div className="flex justify-end pt-3">
           {item.joinRequestPending
             ? <p data-agency-status className="grid min-h-11 place-items-center text-sm font-semibold text-amber-300">{t('agency.status.pending')}</p>
-            : <button type="button" disabled={!state.canApply || Boolean(action.busy)} aria-haspopup="dialog" className={agencyUi.rowPrimary}
+            : <button type="button" disabled={Boolean(action.busy)} aria-haspopup="dialog" className={agencyUi.rowPrimary}
               onClick={() => setTarget(item)}>{t('agency.join.apply')}</button>}
-        </div>
+        </div>}
       </li>)}</ul>}
     <LoadMore visible={results.hasMore} busy={results.loadingMore} onClick={() => void results.loadMore()} />
 

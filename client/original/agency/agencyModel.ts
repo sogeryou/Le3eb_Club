@@ -1,4 +1,4 @@
-import type { AgencyEntry, AgencyField } from '@shared/agency';
+import { AGENCY_ERROR_CODES, AGENCY_NAME_MAX, AGENCY_NAME_MIN, PLAYER_APPLICATION_ERROR_CODES, type AgencyEntry, type AgencyField } from '@shared/agency';
 import { AgencyApiError } from '../../services/agencyApi';
 import { intlLocale } from '../../i18n/format';
 import type { Locale } from '../../i18n/locale';
@@ -17,7 +17,7 @@ export type NonMemberState = {
   canApply: boolean;
   canAcceptInvitation: boolean;
   /** Why creating, applying or accepting is closed; null when the server gave no known reason. */
-  blockedBy: 'COOLDOWN' | 'CREATION_PENDING' | null;
+  blockedBy: 'COOLDOWN' | 'CREATION_PENDING' | 'REGION_UNPLACED' | null;
 };
 
 export function nonMemberState(entry: AgencyEntry, now: number): NonMemberState {
@@ -37,7 +37,11 @@ export function nonMemberState(entry: AgencyEntry, now: number): NonMemberState 
     canCreate,
     canApply,
     canAcceptInvitation,
-    blockedBy: cooldown ? 'COOLDOWN' : pending === 'CREATE_AGENCY' && !(canApply && canAcceptInvitation) ? 'CREATION_PENDING' : null,
+    blockedBy: cooldown ? 'COOLDOWN'
+      : pending === 'CREATE_AGENCY' && !(canApply && canAcceptInvitation) ? 'CREATION_PENDING'
+      // An account without a region cannot create, search or join (contract: AgencyEntry.region).
+      : entry.region === null && !canCreate && !canApply ? 'REGION_UNPLACED'
+      : null,
   };
 }
 
@@ -71,17 +75,36 @@ export type AgencyFailure =
   | { kind: 'forbidden'; message: AgencyMessageKey }
   | { kind: 'retry'; message: AgencyMessageKey };
 
-/** DRAFT codes: the specific reasons a 409 can carry. Unknown codes fall back to the general line. */
+/** The agency name rule of the contract: 2 to 30 characters once surrounding spaces are removed. */
+export function validAgencyName(name: string): boolean {
+  const length = name.trim().length;
+  return length >= AGENCY_NAME_MIN && length <= AGENCY_NAME_MAX;
+}
+
+/**
+ * The 409 reasons that have their own line. Every other code (a version conflict, a request that
+ * already exists, …) gets the general line; in all cases the page re-reads the latest state.
+ */
 const conflictCopy: Record<string, AgencyMessageKey> = {
-  AGENCY_ALREADY_MEMBER: 'agency.error.alreadyMember',
-  AGENCY_COOLDOWN_ACTIVE: 'agency.error.cooldown',
-  AGENCY_REQUEST_ALREADY_DECIDED: 'agency.error.alreadyDecided',
-  AGENCY_INVITATION_UNAVAILABLE: 'agency.error.invitationUnavailable',
-  AGENCY_JOIN_REQUEST_EXISTS: 'agency.error.joinRequestExists',
-  AGENCY_MEMBER_GONE: 'agency.error.memberGone',
+  [AGENCY_ERROR_CODES.ALREADY_MEMBER]: 'agency.error.alreadyMember',
+  [AGENCY_ERROR_CODES.COOLDOWN_ACTIVE]: 'agency.error.cooldown',
+  [AGENCY_ERROR_CODES.REQUEST_ALREADY_DECIDED]: 'agency.error.alreadyDecided',
+  [AGENCY_ERROR_CODES.INVITATION_UNAVAILABLE]: 'agency.error.invitationUnavailable',
+  [AGENCY_ERROR_CODES.JOIN_REQUEST_EXISTS]: 'agency.error.joinRequestExists',
+  [AGENCY_ERROR_CODES.MEMBER_GONE]: 'agency.error.memberGone',
+  [AGENCY_ERROR_CODES.CREATION_PENDING]: 'agency.blocked.creationPending',
+  [AGENCY_ERROR_CODES.OWNER_CANNOT_LEAVE]: 'agency.leave.ownerNotice',
+  [AGENCY_ERROR_CODES.DISSOLVED]: 'agency.error.dissolved',
+  [AGENCY_ERROR_CODES.INVITATION_EXISTS]: 'agency.error.invitationExists',
+  [AGENCY_ERROR_CODES.REGION_MISMATCH]: 'agency.error.regionMismatch',
+  [AGENCY_ERROR_CODES.REGION_UNPLACED]: 'agency.blocked.regionUnplaced',
+  // The player-application decision route is shared with the platform back office and has its own codes.
+  [PLAYER_APPLICATION_ERROR_CODES.ALREADY_DECIDED]: 'agency.error.alreadyDecided',
+  [PLAYER_APPLICATION_ERROR_CODES.NOT_PENDING]: 'agency.error.alreadyDecided',
 };
 
-const fieldCopy: Record<AgencyField, AgencyMessageKey> = {
+/** Fields the user-side forms have. A field named by the server that no form here shows is not a field error. */
+const fieldCopy: Partial<Record<AgencyField, AgencyMessageKey>> = {
   name: 'agency.error.fieldName',
   cover: 'agency.error.fieldCover',
   intro: 'agency.error.fieldIntro',
@@ -96,10 +119,11 @@ export function classifyAgencyFailure(error: unknown): AgencyFailure {
   const status = error instanceof AgencyApiError ? error.status : 0;
   const code = error instanceof AgencyApiError ? error.code : '';
   if (status === 401 || status === 403) return { kind: 'forbidden', message: 'agency.error.forbidden' };
-  if (status === 409) return { kind: 'conflict', message: conflictCopy[code] ?? 'agency.error.conflict' };
+  if (status === 409) return { kind: 'conflict', message: Object.hasOwn(conflictCopy, code) ? conflictCopy[code] : 'agency.error.conflict' };
   // Older official routes answer 400 for the same validation failures (joint note §5.2).
-  if ((status === 422 || status === 400) && error instanceof AgencyApiError && error.field && fieldCopy[error.field]) {
-    return { kind: 'field', field: error.field, message: fieldCopy[error.field] };
+  if ((status === 422 || status === 400) && error instanceof AgencyApiError && error.field && Object.hasOwn(fieldCopy, error.field)) {
+    const message = fieldCopy[error.field];
+    if (message) return { kind: 'field', field: error.field, message };
   }
   return { kind: 'retry', message: 'agency.error.generic' };
 }

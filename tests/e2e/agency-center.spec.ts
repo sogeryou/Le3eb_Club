@@ -2,18 +2,20 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { messages } from '../../client/i18n/messages';
+import { AGENCY_ERROR_CODES, PLAYER_APPLICATION_ERROR_CODES } from '../../shared/agency';
 import { BUSINESS_TOKEN_KEY } from '../../client/router/routes';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
 import {
   AGENCY_NOW, creationApplication, desertFalcons, emptyEntry, invitation, joinRequest, leaveRequest, memberEntry, memberList, mockAgency, nightOwls,
-  ownerMemberList,
-  nightOwlsTwin, ownerEntry, ownerQueues, people, type AgencyMockState,
+  nightOwlsTwin, ownerEntry, ownerMemberList, ownerQueues, people, profileChange, searchResult, type AgencyMockState,
 } from '../helpers/agencyMock';
 import { isolatedApp } from '../helpers/isolatedApp';
 
 /**
- * Agency Center, phase A. The agency backend does not exist yet, so every agency route is answered
+ * Agency Center, phase A. The agency backend is built separately, so every agency route is answered
  * by tests/helpers/agencyMock.ts through page.route; the rest of the app is the real disposable server.
+ * The stand-in checks each request and each of its own answers against the shared contract
+ * (shared/agency.ts); after every test nothing may have fallen outside it.
  *
  * Set AGENCY_SCREENSHOTS=<dir> to also write the 360×800 screenshots (English: every page;
  * Arabic and Turkish: the key pages).
@@ -39,6 +41,11 @@ test.beforeAll(async ({ request }) => {
 });
 test.afterAll(async () => { await app?.stop(); });
 
+const opened: Awaited<ReturnType<typeof mockAgency>>[] = [];
+test.afterEach(() => {
+  for (const mock of opened.splice(0)) expect(mock.problems, 'requests and answers outside the shared contract').toEqual([]);
+});
+
 async function openApp(browser: Browser, locale: Locale, initial?: Partial<AgencyMockState> | null) {
   const context = await browser.newContext({ viewport: VIEWPORT, timezoneId: 'Asia/Riyadh', permissions: ['clipboard-read', 'clipboard-write'] });
   const page = await context.newPage();
@@ -47,6 +54,7 @@ async function openApp(browser: Browser, locale: Locale, initial?: Partial<Agenc
   await page.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
   // null: no stand-in at all, so agency requests reach the real server, which has no such routes.
   const mock = initial === null ? null : await mockAgency(page, initial);
+  if (mock) opened.push(mock);
   await page.addInitScript(({ value, key, loc }) => {
     localStorage.setItem(key, value);
     localStorage.setItem('le3eb_locale', loc);
@@ -136,19 +144,24 @@ test('non-member: can apply → create an agency, 422 marks the field, one submi
   await button(page, m['agency.create']).click();
   const name = page.getByLabel(m['agency.form.name'], { exact: true });
   const submit = button(page, m['agency.create.submit']);
-  // Client check: a name is required. Nothing is sent.
+  // Client check: the name is 2 to 30 characters once surrounding spaces are gone. Nothing is sent.
   await submit.click();
   await expect(page.getByRole('alert')).toHaveText(m['agency.error.fieldName']);
   await expect(name).toBeFocused();
+  await name.fill('  R  ');
+  await submit.click();
+  await expect(page.getByRole('alert')).toHaveText(m['agency.error.fieldName']);
+  await expect(name).toHaveAttribute('maxlength', '30');
   expect(mock.writes()).toHaveLength(0);
 
   // Server 422 on the name: the field is marked and the typed values stay.
-  await name.fill('Taken');
+  mock.fail('POST', /\/api\/agencies\/applications$/, 422, { error: { code: AGENCY_ERROR_CODES.VALIDATION_FAILED, message: 'x', details: { field: 'name' } } });
+  await name.fill('Official Support');
   await page.getByLabel(m['agency.form.intro'], { exact: true }).fill('A new home for Riyadh players.');
   await submit.click();
   await expect(page.getByRole('alert')).toHaveText(m['agency.error.fieldName']);
   await expect(name).toHaveAttribute('aria-invalid', 'true');
-  await expect(name).toHaveValue('Taken');
+  await expect(name).toHaveValue('Official Support');
   await expect(page.getByLabel(m['agency.form.intro'], { exact: true })).toHaveValue('A new home for Riyadh players.');
 
   // Cover: the existing signed-upload steps, with the agency_cover purpose.
@@ -156,12 +169,13 @@ test('non-member: can apply → create an agency, 422 marks the field, one submi
   await expect(page.getByText(m['agency.form.coverChange'])).toBeVisible();
   expect(mock.calls.find(call => call.path === '/api/uploads/signed')?.body).toEqual({ purpose: 'agency_cover', mime: 'image/png' });
 
-  await name.fill('Riyadh Legends');
+  // Surrounding spaces are not part of the name.
+  await name.fill('  Riyadh Legends ');
   await submit.dblclick();
   await expect(toast(page, m['agency.create.submitted'])).toBeVisible();
   const created = mock.calls.filter(call => call.method === 'POST' && call.path === '/api/agencies/applications');
   expect(created.map(call => call.body)).toEqual([
-    { name: 'Taken', intro: 'A new home for Riyadh players.' },
+    { name: 'Official Support', intro: 'A new home for Riyadh players.' },
     { name: 'Riyadh Legends', intro: 'A new home for Riyadh players.', coverKey: 'agency/cover_1.png' },
   ]);
   expect(created[1].idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
@@ -211,7 +225,8 @@ test('non-member: a rejected creation shows the reason and reopens for editing',
 });
 
 test('non-member: search, apply with a second confirmation, pending join request, withdraw', async ({ browser }) => {
-  const search = [nightOwls, nightOwlsTwin, desertFalcons].map(agency => ({ ...agency, joinRequestPending: false }));
+  // The server says per agency whether this user may apply: here it does not offer the second "Night Owls".
+  const search = [searchResult(nightOwls), searchResult(nightOwlsTwin, { allowedActions: [] }), searchResult(desertFalcons)];
   const { page, mock, m, enter } = await openApp(browser, 'en', { search });
   await enter();
   await button(page, m['agency.join']).click();
@@ -234,6 +249,9 @@ test('non-member: search, apply with a second confirmation, pending join request
   await expect(results.first()).toContainText('482913');
   await expect(results.first()).toContainText('Sara Al-Harbi');
   await expect(results.first()).toContainText('24');
+  // Apply is shown only where the result allows it.
+  await expect(button(results.first(), m['agency.join.apply'])).toBeVisible();
+  await expect(button(results.nth(1), m['agency.join.apply'])).toHaveCount(0);
   await audit(page, 'join results');
 
   await button(results.first(), m['agency.join.apply']).click();
@@ -258,6 +276,7 @@ test('non-member: search, apply with a second confirmation, pending join request
   await button(latest, m['agency.withdraw']).click();
   await button(page.getByRole('dialog', { name: m['agency.withdraw.confirm'] }), 'Confirm').click();
   await expect(latest.locator('[data-agency-status]')).toHaveText(m['agency.status.withdrawn']);
+  expect(mock.writes().at(-1)).toMatchObject({ method: 'POST', path: '/api/agencies/join-requests/app_join_new/withdraw', body: { expectedVersion: 1 } });
 
   // History stays available.
   await button(page, m['agency.viewAll']).click();
@@ -282,6 +301,10 @@ test('non-member: invitations are summarised first; decline one, accept the othe
   const rows = page.locator('[data-agency-invitation]');
   await expect(rows).toHaveCount(2);
   for (const text of ['Night Owls', '482913', 'Sara Al-Harbi', '24', m['agency.expiresAt']]) await expect(rows.first()).toContainText(text);
+  for (const row of [rows.first(), rows.nth(1)]) {
+    await expect(button(row, m['agency.invitation.accept'])).toBeVisible();
+    await expect(button(row, m['agency.invitation.decline'])).toBeVisible();
+  }
   await audit(page, 'my invitations');
 
   await button(rows.nth(1), m['agency.invitation.decline']).click();
@@ -305,11 +328,12 @@ test('non-member: invitations are summarised first; decline one, accept the othe
 
 test('non-member: during the cooldown search and history stay, creating, applying and accepting are closed', async ({ browser }) => {
   const left = leaveRequest('APPROVED', { leftAt: AGENCY_NOW - DAY + 3_600_000, platformDecision: { action: 'APPROVE', source: 'PLATFORM', decidedAt: AGENCY_NOW - DAY + 3_600_000 } });
-  const pending = invitation(desertFalcons, people.me, 'inv_2');
+  // During the cooldown the server offers neither applying nor accepting; an invitation can still be declined.
+  const pending = { ...invitation(desertFalcons, people.me, 'inv_2'), allowedActions: ['DECLINE' as const] };
   const { page, mock, m, enter } = await openApp(browser, 'en', {
     entry: { ...emptyEntry(), allowedActions: [], cooldownUntil: AGENCY_NOW + 6 * DAY + 3 * 3_600_000, leaveRequest: left, pendingInvitations: { count: 1, latest: pending } },
     myInvitations: [pending],
-    search: [{ ...desertFalcons, joinRequestPending: false }],
+    search: [searchResult(desertFalcons, { allowedActions: [] })],
   });
   await enter();
   const line = page.locator('[data-agency-cooldown]');
@@ -323,13 +347,44 @@ test('non-member: during the cooldown search and history stay, creating, applyin
   await page.getByRole('searchbox').fill('305518');
   await page.getByRole('searchbox').press('Enter');
   await expect(page.locator('[data-agency-result]')).toHaveCount(1);
-  await expect(button(page, m['agency.join.apply'])).toBeDisabled();
+  await expect(button(page, m['agency.join.apply'])).toHaveCount(0);
   await expect(page.locator('[data-agency-cooldown]')).toBeVisible();
   await back(page);
 
   await page.locator('[data-agency-invitations]').click();
-  await expect(button(page, m['agency.invitation.accept'])).toBeDisabled();
+  await expect(page.locator('[data-agency-invitation]')).toHaveCount(1);
+  await expect(button(page, m['agency.invitation.accept'])).toHaveCount(0);
+  await expect(button(page, m['agency.invitation.decline'])).toBeVisible();
   await expect(page.locator('[data-agency-cooldown]')).toBeVisible();
+  expect(mock.writes()).toHaveLength(0);
+
+  // A stale list that still offers both changes nothing: the cooldown clock closes them on the page too.
+  mock.state.search = [searchResult(desertFalcons)];
+  mock.state.myInvitations = [invitation(desertFalcons, people.me, 'inv_2')];
+  await back(page);
+  await page.locator('[data-agency-invitations]').click();
+  await expect(page.locator('[data-agency-invitation]')).toHaveCount(1);
+  await expect(button(page, m['agency.invitation.accept'])).toHaveCount(0);
+  await back(page);
+  await button(page, m['agency.join']).click();
+  await page.getByRole('searchbox').fill('305518');
+  await page.getByRole('searchbox').press('Enter');
+  await expect(page.locator('[data-agency-result]')).toHaveCount(1);
+  await expect(button(page, m['agency.join.apply'])).toHaveCount(0);
+  expect(mock.writes()).toHaveLength(0);
+  await page.context().close();
+});
+
+test('non-member: an account without a region is told why, and a dissolved agency is marked in the history', async ({ browser }) => {
+  const old = { ...joinRequest({ ...nightOwlsTwin, status: 'DISSOLVED' as const }, people.me, 'app_join_old'), status: 'EXPIRED' as const, allowedActions: [] };
+  const { page, mock, m, enter } = await openApp(browser, 'en', { entry: { ...emptyEntry(), region: null, allowedActions: [], latestApplication: old }, myApplications: [old] });
+  await enter();
+  await expect(page.getByText(m['agency.blocked.regionUnplaced'])).toBeVisible();
+  await expect(button(page, m['agency.create'])).toBeDisabled();
+  const latest = page.locator('[data-agency-application="JOIN_AGENCY"]');
+  await expect(latest.locator('[data-agency-dissolved]')).toHaveText(m['agency.status.dissolved']);
+  await expect(button(latest, m['agency.withdraw'])).toHaveCount(0);
+  await audit(page, 'no region');
   expect(mock.writes()).toHaveLength(0);
   await page.context().close();
 });
@@ -402,13 +457,13 @@ test('leave: reason, rules before submitting, each review stage, appeal, withdra
   await expect(button(page, m['agency.leave.appeal'])).toHaveCount(0);
   await audit(page, 'leave waiting for owner');
 
-  // A stale withdraw (the owner answered meanwhile) gets 409: the page says so and re-reads the latest state.
+  // A stale withdraw (the owner answered meanwhile) gets a 409 version conflict: the page says so and re-reads the latest state.
   mock.state.entry.leaveRequest = leaveRequest('OWNER_REJECTED', {
     requestId: 'leave_new', version: 2, ownerDecision: { action: 'REJECT', source: 'OWNER', reason: 'Please finish this week’s orders first.', decidedAt: AGENCY_NOW },
   });
   await button(page, m['agency.leave.withdraw']).click();
   await button(page.getByRole('dialog', { name: m['agency.leave.withdrawConfirm'] }), 'Confirm').click();
-  await expect(toast(page, m['agency.error.alreadyDecided'])).toBeVisible();
+  await expect(toast(page, m['agency.error.conflict'])).toBeVisible();
   expect(mock.writes().at(-1)).toMatchObject({ path: '/api/agencies/leave-requests/leave_new/withdraw', body: { expectedVersion: 1 } });
 
   // Stage 2: refused by the owner. The reason and the appeal are shown; nothing was repeated automatically.
@@ -566,7 +621,7 @@ test('owner: the three review queues — approve, reject with a required reason,
   await button(rejectDialog, m['agency.review.reject']).click();
   await expect(rejectDialog.getByRole('alert')).toHaveText(m['agency.error.fieldReason']);
   expect(mock.writes()).toHaveLength(1);
-  mock.fail('POST', /join-requests\/app_join_omar\/decision$/, 422, { error: { code: 'AGENCY_REASON_REQUIRED', message: 'x', details: { field: 'reason' } } });
+  mock.fail('POST', /join-requests\/app_join_omar\/decision$/, 422, { error: { code: AGENCY_ERROR_CODES.REASON_REQUIRED, message: 'x', details: { field: 'reason' } } });
   await rejectDialog.getByRole('textbox').fill('Not in our schedule');
   await button(rejectDialog, m['agency.review.reject']).click();
   await expect(rejectDialog.getByRole('alert')).toHaveText(m['agency.error.fieldReason']);
@@ -585,7 +640,7 @@ test('owner: the three review queues — approve, reject with a required reason,
   for (const text of ['Lina', m['agency.review.playerFirst'], 'Valorant']) await expect(rows.first()).toContainText(text);
   await audit(page, 'player applications');
   const before = mock.writes().length;
-  mock.fail('POST', /player\/applications\/A17\/decision$/, 409, { error: { code: 'AGENCY_REQUEST_ALREADY_DECIDED', message: 'x' } });
+  mock.fail('POST', /player\/applications\/A17\/decision$/, 409, { error: { code: PLAYER_APPLICATION_ERROR_CODES.ALREADY_DECIDED, message: 'x' } });
   mock.state.playerApplications = [];
   await button(rows.first(), m['agency.review.approve']).click();
   await button(approveDialog('agency.review.approvePlayerConfirm'), 'Confirm').click();
@@ -611,7 +666,7 @@ test('owner: the three review queues — approve, reject with a required reason,
   Object.assign(mock.state, ownerQueues());
   await button(page, m['agency.review.shortJoin']).click();
   await expect(rows).toHaveCount(2);
-  mock.fail('POST', /join-requests\/app_join_kai\/decision$/, 403, { error: { code: 'FORBIDDEN', message: 'x' } });
+  mock.fail('POST', /join-requests\/app_join_kai\/decision$/, 403, { error: { code: AGENCY_ERROR_CODES.FORBIDDEN, message: 'x' } });
   mock.state.entry = memberEntry();
   await button(rows.first(), m['agency.review.approve']).click();
   await button(approveDialog('agency.review.approveJoinConfirm'), 'Confirm').click();
@@ -632,6 +687,9 @@ test('owner: invite by public user ID after checking who it is; edit the agency 
   await expect(sent.locator('[data-agency-status]')).toHaveText([
     m['agency.invite.pending'], m['agency.invite.accepted'], m['agency.invite.declined'], m['agency.status.expired'],
   ]);
+  // Revoke is offered exactly where the invitation allows it: the one still waiting for a reply.
+  await expect(button(page, m['agency.invite.revoke'])).toHaveCount(1);
+  await expect(button(sent.first(), m['agency.invite.revoke'])).toBeVisible();
 
   const box = page.getByRole('searchbox', { name: m['agency.invite.placeholder'] });
   await box.fill('U999999');
@@ -654,6 +712,34 @@ test('owner: invite by public user ID after checking who it is; edit the agency 
   await expect(sent.first()).toContainText('Deniz Yıldız');
   await expect(sent.first().locator('[data-agency-status]')).toHaveText(m['agency.invite.pending']);
   await expect(candidate).toHaveCount(0);
+
+  // Revoke asks first, naming who was invited. Going back sends nothing.
+  const kai = sent.filter({ hasText: 'Kai' });
+  await button(kai, m['agency.invite.revoke']).click();
+  const revokeDialog = page.getByRole('dialog', { name: m['agency.invite.revokeConfirm'] });
+  for (const text of ['Kai', 'U100702']) await expect(revokeDialog).toContainText(text);
+  await audit(page, 'revoke confirmation');
+  await button(revokeDialog, 'Back').click();
+  expect(mock.writes()).toHaveLength(1);
+  await button(kai, m['agency.invite.revoke']).click();
+  await button(revokeDialog, 'Confirm').dblclick();
+  await expect(toast(page, m['agency.invite.revokeDone'])).toBeVisible();
+  expect(mock.writes().slice(1).map(call => [call.method, call.path, call.body])).toEqual([
+    ['POST', '/api/agencies/invitations/inv_kai/revoke', { expectedVersion: 1 }],
+  ]);
+  await expect(kai.locator('[data-agency-status]')).toHaveText(m['agency.invite.revoked']);
+  await expect(button(kai, m['agency.invite.revoke'])).toHaveCount(0);
+
+  // The invited user answered on their side first: 409, one line, the list is read again, nothing is resent.
+  const deniz = sent.filter({ hasText: 'Deniz Yıldız' }).first();
+  const target = mock.state.sentInvitations.find(item => item.invitationId === 'inv_new_U100671')!;
+  Object.assign(target, { status: 'ACCEPTED', version: 2, respondedAt: AGENCY_NOW, allowedActions: [] });
+  await button(deniz, m['agency.invite.revoke']).click();
+  await button(revokeDialog, 'Confirm').click();
+  await expect(toast(page, m['agency.error.invitationUnavailable'])).toBeVisible();
+  await expect(deniz.locator('[data-agency-status]')).toHaveText(m['agency.invite.accepted']);
+  await expect(button(page, m['agency.invite.revoke'])).toHaveCount(0);
+  expect(mock.writes().filter(call => call.path.endsWith('/revoke'))).toHaveLength(2);
   await back(page);
 
   // Edit Agency: name, cover and intro only. After submitting it is under review and the approved profile stays.
@@ -687,7 +773,7 @@ type Scene = {
   ready: (page: Page, m: Copy) => Locator;
 };
 
-const searchable = () => [nightOwls, nightOwlsTwin, desertFalcons].map(agency => ({ ...agency, joinRequestPending: false }));
+const searchable = () => [nightOwls, nightOwlsTwin, desertFalcons].map(agency => searchResult(agency));
 const twoInvitations = () => [invitation(nightOwls, people.me, 'inv_1'), invitation(desertFalcons, people.me, 'inv_2')];
 const cooldownEntry = () => ({
   ...emptyEntry(), allowedActions: [], cooldownUntil: AGENCY_NOW + 6 * DAY + 3 * 3_600_000,
@@ -756,11 +842,13 @@ const scenes: Scene[] = [
   { name: '27-owner-invitations', state: () => ({ entry: ownerEntry(), ...ownerQueues() }),
     open: async (page, m) => { await tap('agency.invitations')(page, m); await page.getByRole('searchbox').fill('U100671'); await page.getByRole('searchbox').press('Enter'); },
     ready: page => page.locator('[data-agency-invitee]') },
+  { name: '27b-owner-revoke-confirm', state: () => ({ entry: ownerEntry(), ...ownerQueues() }),
+    open: async (page, m) => { await tap('agency.invitations')(page, m); await page.getByRole('button', { name: m['agency.invite.revoke'], exact: true }).click(); },
+    ready: (page, m) => page.getByRole('dialog', { name: m['agency.invite.revokeConfirm'] }) },
   { name: '28-owner-edit-form', state: () => ({ entry: ownerEntry() }), open: tap('agency.edit'), ready: (page, m) => button(page, m['agency.edit.submit']) },
   { name: '29-owner-edit-under-review', state: () => {
     const entry = ownerEntry();
-    entry.owner!.profileChange = { changeId: 'chg_1', version: 1, status: 'PENDING_REVIEW', submittedAt: AGENCY_NOW - 3_600_000, decision: null,
-      profile: { name: 'Night Owls Arabia', coverUrl: null, intro: 'Evening squads, now with a Saturday tournament.' } };
+    entry.owner!.profileChange = profileChange({ name: 'Night Owls Arabia', coverUrl: null, intro: 'Evening squads, now with a Saturday tournament.' });
     return { entry };
   }, open: tap('agency.edit'), ready: page => page.locator('[data-agency-status]') },
 ];
@@ -794,7 +882,7 @@ for (const locale of ['en', 'ar', 'tr'] as const) {
         const fresh = scene.state();
         Object.assign(mock.state, {
           entry: emptyEntry(), search: [], myApplications: [], myInvitations: [], joinRequests: [], playerApplications: [], leaveRequests: [], sentInvitations: [],
-          members: memberList.slice(), ...fresh,
+          members: memberList.slice(), pageSize: 50, ...fresh,
         });
         await enter();
         if (scene.open) await scene.open(page, m);

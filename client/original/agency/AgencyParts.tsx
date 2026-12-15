@@ -21,7 +21,7 @@ import { useI18n } from '../../i18n/I18nProvider';
 import { formatOrderTime } from '../../lib/orderTime';
 import { agencyApi } from '../../services/agencyApi';
 import { CommunityDialog } from '../CommunityPostMenu';
-import { classifyAgencyFailure, formatRemaining, type AgencyFailure } from './agencyModel';
+import { classifyAgencyFailure, formatRemaining, validAgencyName, type AgencyFailure } from './agencyModel';
 import type { AgencyLoadStatus } from './agencyState';
 
 /** Buttons and fields in the app's existing look; nothing here is a new style. */
@@ -121,6 +121,7 @@ export function AgencyIdentity({ agency, children }: { agency: AgencySummary; ch
     <ResilientImage kind="cover" src={agency.coverUrl} alt="" className="size-16 shrink-0 rounded-xl bg-white/5 object-cover" />
     <div className="min-w-0 flex-1 text-[13px] text-gray-400">
       <p className="truncate text-base font-bold text-white"><bdi>{agency.name}</bdi></p>
+      {agency.status === 'DISSOLVED' && <p data-agency-dissolved className="font-semibold text-rose-300">{t('agency.status.dissolved')}</p>}
       <p>{t('agency.id')} <bdi dir="ltr" className="tabular-nums text-gray-200">{agency.publicId}</bdi></p>
       <p className="truncate">{t('agency.owner')}: <bdi className="text-gray-200">{agency.owner.nickname}</bdi></p>
       <p>{t('agency.members')}: <bdi className="text-gray-200">{agency.memberCount}</bdi></p>
@@ -273,7 +274,7 @@ export function AgencyProfileForm({ initial, busy, submitLabel, onSubmit }: {
   return <form noValidate className="space-y-5 px-4 pt-2" onSubmit={async event => {
     event.preventDefault();
     if (disabled) return;
-    if (!name.trim()) { fail('name', t('agency.error.fieldName')); return; }
+    if (!validAgencyName(name)) { fail('name', t('agency.error.fieldName')); return; }
     setErrors({});
     const failure = await onSubmit({ name: name.trim(), intro: intro.trim(), ...(cover ? { coverKey: cover.key } : {}) });
     if (failure && failure !== 'busy' && failure.kind === 'field') fail(failure.field, t(failure.message));

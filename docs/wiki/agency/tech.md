@@ -1,6 +1,6 @@
 # 公会中心 · 技术说明
 
-> 最后核对：分支 feat/agency-center-ui（2026-12-16，只有前端，后端未做，未合入）
+> 最后核对：分支 feat/agency-center-ui（2026-12-16，只有前端；已对齐卡 0 的接口约定，后端实现未做，未合入）
 
 这一期只有网页前端。`backend/`、`prisma/`、钱包和订单没有改动。
 
@@ -8,27 +8,27 @@
 
 | 位置 | 内容 |
 |---|---|
-| `shared/agency.ts` | 类型草稿：公会、成员关系、各类申请、邀请、退出申请、入口查询（`allowedActions`、`cooldownUntil`） |
+| `shared/agency.ts` | 后端定稿的接口约定（卡 0，PR #66）：路径表 `AGENCY_API_ROUTES`、每种数据的 zod 结构和类型、错误码、长度上限。前端只引用，不改 |
 | `client/services/agencyApi.ts` | 全部公会请求的唯一封装。页面不直接 `fetch` |
 | `client/i18n/agencyMessages.ts` | 英语、阿语、土耳其语文案，键都以 `agency.` 开头，展开进 `messages.ts` |
 | `client/original/agency/agencyModel.ts` | 纯函数：未加入状态判断、剩余时间、失败分类 |
 | `client/original/agency/agencyState.ts` | 入口数据的 store，列表读取和「提交一次」的 hook |
 | `client/original/agency/AgencyParts.tsx` | 公会页面共用的小组件 |
 | `client/original/agency/Agency*Page(s).tsx` | 各页面 |
-| `tests/helpers/agencyMock.ts` | e2e 用的 `page.route` 模拟后端（只在测试里） |
+| `tests/helpers/agencyMock.ts` | e2e 用的 `page.route` 模拟后端（只在测试里）。按约定的路径表匹配请求，并用约定的结构检查每个请求和每个回应 |
 
 路由是 `client/router/routes.ts` 里新增的十个 `AGENCY_*` 视图，都在 `PROTECTED_VIEWS` 里（要登录）。入口在 `MePage.tsx`。通知中心对 `AGENCY_` 开头的系统通知类型统一处理：点开进公会中心。
 
 复用的现有组件：`PageHeader`、`EqualTabs`、`ConfirmDialog`、`CommunityDialog`、`ResilientImage`、`formatOrderTime`、复制和 toast。
 
-## 接口草稿
+## 接口
 
-**以下路径和字段都是前端先写的草稿，后端定稿后以后端为准。** 只需要改 `shared/agency.ts` 和 `client/services/agencyApi.ts` 两个文件。
+路径、方法、字段都以 `shared/agency.ts` 为准。`agencyApi.ts` 里每个请求按名字从 `AGENCY_API_ROUTES` 取方法和路径，不自己写路径，所以不会和后端注册的路由走偏。下表只是方便查看。
 
 | 方法和路径 | 用途 |
 |---|---|
 | `GET /api/agencies/me` | 入口查询：身份、允许的操作、冷却到期时间、公会、最近申请、待处理邀请、退出申请、会长概览 |
-| `GET /api/agencies/search?q=` | 按公会 ID、名称、会长公开 ID 搜索 |
+| `GET /api/agencies/search?q=&cursor=` | 按公会 ID、名称、会长公开 ID 搜索（`q` 最长 64） |
 | `GET /api/agencies/me/applications`、`GET /api/agencies/me/invitations` | 我的申请记录、我收到的邀请 |
 | `POST /api/agencies/applications`、`PUT …/:id`、`POST …/:id/withdraw` | 创建公会申请：提交、被拒后重提、撤回 |
 | `POST /api/agencies/:id/join-requests`、`POST /api/agencies/join-requests/:id/withdraw` | 申请加入、撤回 |
@@ -38,9 +38,26 @@
 | `GET /api/agencies/:id/join-requests`、`…/player-applications`、`…/leave-requests` | 会长的三个审核队列 |
 | `POST /api/agencies/join-requests/:id/decision`、`POST /api/player/applications/:id/decision`、`POST /api/agencies/leave-requests/:id/decision` | 会长通过或拒绝（拒绝带原因） |
 | `GET/POST /api/agencies/:id/invitations`、`GET /api/agencies/:id/invitees/:userId` | 已发邀请、发邀请、发之前按公开用户 ID 查人 |
+| `POST /api/agencies/invitations/:id/revoke` | 会长撤销还没答复的邀请 |
 | `POST /api/agencies/:id/profile-changes` | 编辑公会资料，提交审核 |
 
-写请求都带 `Idempotency-Key`；带版本的对象提交时带 `expectedVersion`。
+写请求都带 `Idempotency-Key`；带版本的对象提交时带 `expectedVersion`。会长审核陪玩申请用的是和运营后台共用的那个接口，回应是 `PlayerApplicationDecisionResponse`。
+
+## 按钮由谁决定
+
+按钮显示不显示，看后端在每个对象上给的 `allowedActions`，前端不根据状态自己推断：
+
+| 按钮 | 依据 |
+|---|---|
+| 创建公会、去申请、接受邀请的总开关 | 入口查询的 `allowedActions`（`CREATE_AGENCY` / `APPLY_JOIN` / `ACCEPT_INVITATION`） |
+| 搜索结果里的「申请加入」 | 该结果的 `allowedActions` 含 `APPLY_JOIN`，并且入口查询也允许 |
+| 邀请的「接受」「拒绝」 | 该邀请的 `allowedActions`（接受还要入口查询允许） |
+| 已发邀请的「撤销」 | 该邀请的 `allowedActions` 含 `REVOKE` |
+| 申请的「撤回」「重新提交」，退出申请的「撤回」「申诉」，审核队列的「通过」「拒绝」 | 各对象自己的 `allowedActions` |
+
+不允许的操作不显示（不是置灰）。唯一的本地判断是冷却时间：`cooldownUntil` 没到时，创建、申请、接受一律关闭，它只会关、不会开。
+
+成员行没有 `allowedActions`（约定里成员行只有身份字段），所以会长页的「移除」是：不是会长本人那一行就显示。
 
 ## 错误处理（联调说明 5.2）
 
@@ -56,7 +73,7 @@
 
 ## 封面上传
 
-沿用现有的签名上传流程：`POST /api/uploads/signed`（`purpose: agency_cover`）拿到地址，再 `PUT` 文件。后端目前只接受 `avatar`、`report_attachment`、`ticket_attachment` 三种用途，所以真实环境里会失败，页面在封面项下提示上传失败。没有新建任何存储。后端加上 `agency_cover` 用途后前端不用改。
+沿用现有的签名上传流程：`POST /api/uploads/signed`（`purpose: agency_cover`）拿到地址，再 `PUT` 文件。约定里已经有 `agency_cover` 这个用途，但上传接口要到后面的卡才登记它；在那之前真实环境里会失败，页面在封面项下提示上传失败。没有新建任何存储。后端登记后前端不用改。
 
 ## 多语言和排版
 
@@ -68,14 +85,18 @@
 
 ## 测试
 
-- 单元：`tests/unit/agency-model.spec.ts`（状态判断、剩余时间、失败分类、三语文案一致）。
-- e2e：`tests/e2e/agency-center.spec.ts`，用 `page.route` 模拟接口。覆盖五种未加入状态、成员页、退出各阶段、会长三类审核、邀请、移除确认、后端缺失时的加载失败、断网重试、409、403、422、连点只提交一次；并在英语、阿语、土耳其语下逐页检查 360×800 不横向溢出、可点区域不小于 44×44。
+- 单元：`tests/unit/agency-model.spec.ts`（状态判断、名称规则、剩余时间、失败分类、三语文案一致）；`tests/unit/agency-api-contract.spec.ts`（约定里的每条路由，前端发出的方法、路径、`Idempotency-Key`、请求体都符合约定；断网重试沿用同一个键；测试数据符合约定的结构）。
+- e2e：`tests/e2e/agency-center.spec.ts`，用 `page.route` 模拟接口。覆盖五种未加入状态、成员页、退出各阶段、会长三类审核、邀请和撤销邀请、移除确认、后端缺失时的加载失败、断网重试、409、403、422、连点只提交一次；并在英语、阿语、土耳其语下逐页检查 360×800 不横向溢出、可点区域不小于 44×44。每个测试结束时还检查：没有任何请求或回应落在约定之外。
 - 截图：`AGENCY_SCREENSHOTS=<目录> pnpm exec playwright test tests/e2e/agency-center.spec.ts`。
 
 ## 已知限制和待确认
 
-- 所有接口和字段是草稿，见上。特别拿不准的：退出原因枚举、名称和简介长度上限、409 的具体错误码、入口查询里 `leaveCooldownDays` / `pendingInvitations` / `latestApplication` / `leaveRequest` 的形状、搜索结果里的 `joinRequestPending`、邀请状态里的 `REVOKED` / `INVALID`、陪玩申请的详情字段、资料修改审核的数据形状。
-- 公会通知的具体类型未定，前端按 `AGENCY_` 前缀统一处理，没有逐类文案。
-- 没有撤销已发邀请的界面（PRD 这一期没有要求）。
+- 后端实现还没有，这里的行为只对着约定和模拟后端验证过，没有和真实接口联调。
+- 列表接口的查询参数约定里没有写：会长队列的 `status=PENDING_REVIEW` / `status=WAITING_OWNER`、成员列表的 `q` / `filter` 是前端自己带的，后端实现时需要确认。
+- 422 的 `error.details.field` 在约定里是任意字符串。页面上没有对应输入项的字段（比如 `leaveCooldownDays`、`commissionRate`）按普通失败提示。
+- 申诉只发 `expectedVersion`，没有填写申诉说明的界面（约定里 `note` 是可选的）。
+- 约定里有但页面没显示的字段：`region`、`escalatedAt`、`appealNote`、`previousProfile`。
+- 账号没有地区（`region` 为空）时只显示一行说明；「加入公会」的搜索入口还在，搜索会由后端拒绝。
+- 公会通知按 `AGENCY_` 前缀统一处理，没有逐类文案。
 
 [产品说明](product.md)

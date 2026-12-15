@@ -228,8 +228,9 @@ export function AgencyInvitationsPage() {
 
 /** Find a user of the same region by public ID, check avatar and nickname, then send. */
 function InvitationsBody({ agency, token }: { agency: AgencySummary; token: string }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { notify } = useApp();
+  const [revoking, setRevoking] = useState<AgencyInvitation | null>(null);
   const list = useAgencyList<AgencyInvitation>('invitations:' + agency.id, cursor => agencyApi.invitations(token, agency.id, cursor));
   const action = useAgencyAction(list.reload);
   const [text, setText] = useState('');
@@ -257,6 +258,15 @@ function InvitationsBody({ agency, token }: { agency: AgencySummary; token: stri
     });
     if (!failure) { setLookup({ status: 'idle' }); setText(''); }
     else if (failure !== 'busy' && failure.kind !== 'retry') setLookup({ status: 'idle' });
+  };
+
+  const revoke = async (invitation: AgencyInvitation) => {
+    await action.run('revoke:' + invitation.invitationId, async () => {
+      await agencyApi.revokeInvitation(token, invitation.invitationId, invitation.version);
+      notify(t('agency.invite.revokeDone'));
+      list.reload();
+    });
+    setRevoking(null);
   };
 
   return <>
@@ -292,8 +302,15 @@ function InvitationsBody({ agency, token }: { agency: AgencySummary; token: stri
         <p className="pt-1 text-[13px] text-gray-400">
           {t('agency.invite.sentAt')} <AgencyTime value={item.sentAt} /> · {t('agency.expiresAt')} <AgencyTime value={item.expiresAt} />
         </p>
+        {item.allowedActions.includes('REVOKE') && <div className="flex justify-end pt-2">
+          <button type="button" disabled={busy} aria-haspopup="dialog" className={agencyUi.rowAction}
+            onClick={() => setRevoking(item)}>{t('agency.invite.revoke')}</button>
+        </div>}
       </li>)}</ul>}
     <LoadMore visible={list.hasMore} busy={list.loadingMore} onClick={() => void list.loadMore()} />
+    <ConfirmDialog open={Boolean(revoking)} busy={busy} ar={locale === 'ar'} title={t('agency.invite.revokeConfirm')}
+      description={revoking ? `\u2068${revoking.invitee.nickname}\u2069 · \u2066${revoking.invitee.userId}\u2069` : undefined}
+      onDismiss={() => setRevoking(null)} onConfirm={() => { if (revoking) void revoke(revoking); }} />
   </>;
 }
 
