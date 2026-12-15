@@ -20,7 +20,7 @@ const copy: Record<ServiceUnit, Record<Locale, UnitCopy>> = {
     en: { name: 'hour', suffix: '/h', per: 'per hour', pricePlaceholder: 'Hourly price in coins', count: { one: '{n} hour', other: '{n} hours' } },
     ar: { name: 'ساعة', suffix: '/س', per: 'لكل ساعة', pricePlaceholder: 'سعر الساعة بالعملات',
       count: { one: 'ساعة واحدة', two: 'ساعتان', few: '{n} ساعات', other: '{n} ساعة' } },
-    tr: { name: 'saat', suffix: '/sa', per: 'saat başına', pricePlaceholder: 'Jeton cinsinden saatlik fiyat', count: { other: '{n} saat' } },
+    tr: { name: 'saat', suffix: '/sa', per: 'saat başına', pricePlaceholder: 'Saatlik jeton fiyatı', count: { other: '{n} saat' } },
   },
   match: {
     en: { name: 'match', suffix: '/match', per: 'per match', pricePlaceholder: 'Price per match in coins', count: { one: '{n} match', other: '{n} matches' } },

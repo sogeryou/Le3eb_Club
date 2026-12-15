@@ -285,7 +285,7 @@ test('Turkish at 360px: the cover intro placeholder fits its field and the unit 
   await noOverflow();
   // Both units are offered, and either wording of the price field fits beside the unit at 360px.
   await expect(unitPicker.locator('option')).toHaveText(['saat', 'maç']);
-  const hourly = await placeholderFit(page.getByPlaceholder('Jeton cinsinden saatlik fiyat'));
+  const hourly = await placeholderFit(page.getByPlaceholder('Saatlik jeton fiyatı'));
   expect(hourly.needed).toBeLessThanOrEqual(hourly.room);
   await unitPicker.selectOption('match');
   const perMatch = await placeholderFit(page.getByPlaceholder('Maç başı jeton fiyatı'));
