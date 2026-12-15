@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { ThumbsUp } from 'lucide-react';
+import { Heart } from 'lucide-react';
 import type { Post } from '@shared/types';
 import { useCommunityCopy, type CommunityLanguage } from './communityCopy';
 
+/** The shared like control: grey outline heart, solid #FF4D6D heart and count once liked. */
 export function CommunityLike({ item, label, language, onChange }: {
   item: Pick<Post, 'likes' | 'isLiked'>;
   label?: string;
@@ -25,16 +26,16 @@ export function CommunityLike({ item, label, language, onChange }: {
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-x-2">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2">
       <button
         type="button"
         aria-label={`${label ?? copy.likes} ${count}`}
         aria-pressed={liked}
         disabled={pending !== null}
         onClick={toggle}
-        className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-1.5 text-sm focus-visible:outline-2 focus-visible:outline-purple-400 ${liked ? 'text-purple-300' : 'hover:text-purple-200'}`}
+        className={`inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-3 tabular-nums focus-visible:outline-2 focus-visible:outline-purple-400 ${liked ? 'text-[#FF4D6D]' : 'hover:text-gray-200'}`}
       >
-        <ThumbsUp aria-hidden="true" className={`size-4 ${liked ? 'fill-current' : ''}`} />{count}
+        <Heart aria-hidden="true" className={`size-[18px] shrink-0 ${liked ? 'fill-current' : ''}`} />{count}
       </button>
       {error && <span role="alert" className="text-xs text-red-300">{copy.likeError}</span>}
     </div>

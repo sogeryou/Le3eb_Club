@@ -1,54 +1,24 @@
-import { useSourceCopy } from '../../i18n/sourceCopy';
-
-
-
-
-
 import { SectionTabs, SectionTitleBar } from '../../components/SectionNavigation';
-
-
-
-
 import { ResilientImage } from '../../components/ResilientImage';
-
-
 import { CommunityLike } from '../CommunityLike';
-
-
-
-
-
-import React from 'react';
-import { Gamepad2, MessageSquare, Plus, ChevronDown, Globe } from 'lucide-react';
-
-
+import { Gamepad2, MessageSquare, Plus, ChevronDown } from 'lucide-react';
 import { CommunityPostMeta } from '../CommunityPostMeta';
-
-
 import { PostImageGrid } from '../PostImageGrid';
-
-
-
 import { usePresentation } from '../presentationModel';
 
 export function CommunityPage() {
-  const localizeStatic = useSourceCopy();
   const {
     authUser,
     selectedGame,
     communityTab,
     setCommunityTab,
-    followedEPals,
     filteredPosts,
     communityStatus,
     setCommunityRefresh,
     likeCommunityPost,
     navigateTo,
     selectedLanguage,
-    relationProfile,
     openCommunityProfile,
-    changeRelationship,
-    pendingRelations,
     t,
     setShowCreatePost,
     showCommunityGames,
@@ -66,25 +36,32 @@ export function CommunityPage() {
                   </button>
                   </SectionTitleBar>
                 </div>
-                <div className="px-4 sm:px-6">
+                {/* Feed tabs and the game filter share one row. Type and gaps tighten on narrow phones so every label shows in full.
+                    Where the row still cannot fit (very large text), "All games" drops out whole, leaving the icons; a chosen
+                    game's name is shortened instead, and the tabs scroll sideways last. */}
+                <div className="flex items-center gap-2 border-b border-white/10 px-4 sm:px-6">
+                  <div className="min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>div]:gap-[clamp(0.625rem,calc(8.4vw_-_1.125rem),1.375rem)] [&_button]:shrink-0 [&_button]:whitespace-nowrap [&_button]:px-0 [&_button]:text-[length:clamp(0.875rem,3.85vw,0.9375rem)]">
+                    <SectionTabs label={community.feed} selected={communityTab} onSelect={setCommunityTab} options={[
+                      { id: 'TRENDING', label: t('trending') },
+                      { id: 'LATEST', label: t('latest') },
+                      { id: 'FOLLOWING', label: community.following },
+                    ]} />
+                  </div>
                   <button
                     type="button"
                     aria-haspopup="dialog"
                     aria-expanded={showCommunityGames}
                     onClick={() => setShowCommunityGames(true)}
-                    className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-xl border border-purple-400/40 bg-purple-400/10 px-3 text-sm font-semibold text-purple-100 hover:bg-purple-400/15 focus-visible:outline-2 focus-visible:outline-purple-400"
+                    className={`group flex h-11 flex-1 items-center justify-end rounded-full focus-visible:outline-2 focus-visible:outline-purple-400 ${selectedGame ? 'min-w-[6.25rem]' : 'min-w-[3.25rem]'}`}
                   >
-                    {selectedGame ? <Gamepad2 aria-hidden="true" className="size-4 shrink-0" /> : <Globe aria-hidden="true" className="size-4 shrink-0" />}
-                    <bdi className="truncate">{selectedGame?.name ?? community.allGames}</bdi>
-                    <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
+                    {/* 44px touch target around a 32px chip. The chip is one 32px line: a label that does not fit beside
+                        the icon wraps onto a second line, which is clipped, so it is never cut mid-word. */}
+                    <span className={`relative flex h-8 max-w-full min-w-0 items-center gap-x-1 overflow-hidden rounded-full bg-white/[0.07] ps-2.5 pe-[1.625rem] text-[length:clamp(0.75rem,3.4vw,0.8125rem)] font-semibold text-gray-300 group-hover:bg-white/10 ${selectedGame ? '' : 'flex-wrap content-start'}`}>
+                      <span className="flex h-8 shrink-0 items-center"><Gamepad2 aria-hidden="true" className="size-3.5" /></span>
+                      <bdi className={selectedGame ? 'min-w-0 truncate' : 'whitespace-nowrap leading-8'}>{selectedGame?.name ?? community.allGames}</bdi>
+                      <ChevronDown aria-hidden="true" className="absolute end-2 top-1/2 size-3.5 -translate-y-1/2" />
+                    </span>
                   </button>
-                </div>
-                <div className="mt-1 px-4 sm:px-6">
-                  <SectionTabs label={community.feed} selected={communityTab} onSelect={setCommunityTab} options={[
-                    { id: 'TRENDING', label: t('trending') },
-                    { id: 'LATEST', label: t('latest') },
-                    { id: 'FOLLOWING', label: t('following') },
-                  ]} />
                 </div>
               </header>
 
@@ -96,64 +73,51 @@ export function CommunityPage() {
                   <button type="button" onClick={() => setCommunityRefresh((previous: number) => previous + 1)} className="min-h-11 rounded-xl px-3 font-semibold text-purple-300">{community.retry}</button>
                 </div>
               ) : filteredPosts.length > 0 ? (
-                <div ref={restoreCommunityFeedScroll}>
-                  {filteredPosts.map(post => (
+                <div ref={restoreCommunityFeedScroll} className="divide-y divide-white/10">
+                  {filteredPosts.map(post => {
+                    const mine = authUser?.id === post.userId;
+                    const openPost = () => navigateTo('POST_DETAIL', { post });
+                    return (
                     <article
                       key={post.id}
                       onClick={event => {
                         const target = event.target;
                         if (target instanceof Element && target.closest('button, a')) return;
                         if (window.getSelection()?.isCollapsed === false) return;
-                        navigateTo('POST_DETAIL', { post });
+                        openPost();
                       }}
-                      className="cursor-pointer space-y-3 px-4 py-5 hover:bg-white/[0.025] sm:px-6"
+                      className="cursor-pointer px-4 pb-1.5 pt-3.5 hover:bg-white/[0.025] sm:px-6"
                     >
-                      <div className="flex items-center gap-3">
-                        <div className="relative grid size-11 shrink-0 place-items-center">
-                          <ResilientImage src={post.userAvatar} kind="avatar" alt="" className="size-10 rounded-full object-cover" />
-                          {authUser && authUser.id !== post.userId && !followedEPals.has(relationProfile(post.userId)) && (
-                            <button type="button"
-                              aria-label={(localizeStatic("Follow ", "متابعة ")) + post.userName}
-                              disabled={pendingRelations.size > 0}
-                              onClick={() => changeRelationship(post.userId, 'follow')}
-                              className="group absolute inset-0 size-11 rounded-full focus-visible:outline-2 focus-visible:outline-purple-400 disabled:opacity-60">
-                              <span aria-hidden="true" className="absolute -bottom-0.5 -right-0.5 grid size-5 place-items-center rounded-full border-2 border-[#0f071a] bg-purple-600 text-white transition-colors group-hover:bg-purple-500">
-                                <Plus className="size-3" strokeWidth={3} />
-                              </span>
-                            </button>
-                          )}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <button type="button" aria-label={authUser?.id !== post.userId ? 'Profile: ' + post.userName : community.viewPost(post.userName)}
-                            onClick={() => authUser?.id !== post.userId ? openCommunityProfile(post.userId) : navigateTo('POST_DETAIL', { post })} className="flex min-h-11 max-w-full flex-col items-start justify-center rounded-lg text-start hover:text-purple-200">
-                            <bdi className="max-w-full truncate font-bold">{post.userName}</bdi>
-                            <CommunityPostMeta timestamp={post.timestamp} editedAt={post.editedAt} gameName={post.gameName} />
-                          </button>
-                        </div>
-                      </div>
-                      {post.content && <p dir="auto" className="whitespace-pre-wrap break-words text-base leading-relaxed text-gray-200">{post.content}</p>}
-                      <PostImageGrid images={post.images || []} postId={post.id} />
-                      <div className="flex items-center gap-4 text-sm text-gray-300">
+                      <button type="button" aria-label={mine ? community.viewPost(post.userName) : 'Profile: ' + post.userName}
+                        onClick={() => mine ? openPost() : openCommunityProfile(post.userId)}
+                        className="flex min-h-11 max-w-full items-center gap-2.5 rounded-lg text-start">
+                        <ResilientImage src={post.userAvatar} kind="avatar" alt="" className="size-11 shrink-0 rounded-full object-cover" />
+                        <span className="min-w-0">
+                          <span className="block truncate font-semibold"><bdi>{post.userName}</bdi></span>
+                          <CommunityPostMeta timestamp={post.timestamp} editedAt={post.editedAt} gameName={post.gameName} />
+                        </span>
+                      </button>
+                      {post.content && <p dir="auto" className="mt-2.5 whitespace-pre-wrap break-words text-[15.5px] leading-normal text-gray-100">{post.content}</p>}
+                      {Boolean(post.images?.length) && <div className="mt-2.5"><PostImageGrid images={post.images || []} postId={post.id} /></div>}
+                      <div className="-ms-3 mt-1 flex items-center gap-2 text-sm font-semibold text-gray-400">
                         <CommunityLike item={post} language={selectedLanguage} onChange={liked => likeCommunityPost(post, liked)} />
-                        <button type="button" onClick={() => navigateTo('POST_DETAIL', { post })} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-1.5 hover:text-purple-200">
-                          <MessageSquare aria-hidden="true" className="size-4" />{community.comments} {post.comments}
+                        <button type="button" aria-label={`${community.comments} ${post.comments}`} onClick={openPost} className="inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-3 tabular-nums hover:text-gray-200 focus-visible:outline-2 focus-visible:outline-purple-400">
+                          <MessageSquare aria-hidden="true" className="size-[18px] shrink-0" />{post.comments}
                         </button>
                       </div>
                     </article>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
-                <div className="mx-auto max-w-lg px-5 py-11 text-center sm:py-16">
-                  <div className="mx-auto mb-4 grid size-14 place-items-center rounded-2xl border border-purple-400/20 bg-purple-500/10 text-purple-300">
-                    <MessageSquare aria-hidden="true" className="size-6" />
-                  </div>
-                  <h2 className="text-lg font-bold">
+                <div className="mx-auto max-w-lg px-7 py-14 text-center">
+                  <h2 className="text-base font-bold">
                     {communityTab === 'FOLLOWING' ? community.followingEmpty : selectedGame ? community.gameEmpty(selectedGame.name) : community.empty}
                   </h2>
-                  <p className="mx-auto mt-2 max-w-xs text-sm leading-relaxed text-gray-300">
+                  <p className="mx-auto mt-1 max-w-xs text-sm leading-relaxed text-gray-400">
                     {communityTab === 'FOLLOWING' ? community.followingHint : community.emptyHint}
                   </p>
-                  <button type="button" onClick={() => communityTab === 'FOLLOWING' ? setCommunityTab('LATEST') : setShowCreatePost(true)} className="mt-4 min-h-11 rounded-xl border border-purple-400/35 bg-purple-500/10 px-4 text-sm font-semibold text-purple-200 hover:bg-purple-500/20">
+                  <button type="button" onClick={() => communityTab === 'FOLLOWING' ? setCommunityTab('LATEST') : setShowCreatePost(true)} className={`mt-4 min-h-11 rounded-xl px-5 text-sm font-semibold ${communityTab === 'FOLLOWING' ? 'bg-white/10 text-white hover:bg-white/15' : 'bg-purple-700 text-white hover:bg-purple-600'}`}>
                     {communityTab === 'FOLLOWING' ? community.explore : community.startPost}
                   </button>
                 </div>

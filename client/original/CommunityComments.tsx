@@ -1,4 +1,3 @@
-import { useSourceCopy } from '../i18n/sourceCopy';
 import { CommunityContentMenu } from './CommunityPostMenu';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -23,12 +22,14 @@ export function CommunityComments({ post, language, status, authUserId, focusCom
   onComment: (clientId: string, content: string, replyToId?: string) => Promise<void>;
   onAppeal?: (input: { targetType: ModerationTargetType; targetId: string; postId: string; reason: string }) => Promise<void>;
 }) {
-  const localizeStatic = useSourceCopy();
   const copy = useCommunityCopy(language);
   const [sort, setSort] = useState<'likes' | 'time'>('likes');
   const sortLabel = sort === 'likes' ? copy.sortByLikes : copy.sortByTime;
-  const comments = [...(post.commentsList ?? [])].sort((a, b) =>
-    (sort === 'likes' ? b.likes - a.likes : 0) || b.timestamp - a.timestamp || a.id.localeCompare(b.id));
+  // A deleted comment leaves no placeholder. Replies that outlive a deleted parent are still
+  // counted by the server, so they move up to the top level instead of vanishing with it.
+  const comments = (post.commentsList ?? [])
+    .flatMap(comment => comment.deleted ? (comment.replies ?? []) : [comment])
+    .sort((a, b) => (sort === 'likes' ? b.likes - a.likes : 0) || b.timestamp - a.timestamp || a.id.localeCompare(b.id));
   const [target, setTarget] = useState<PostComment | null>(null);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -85,95 +86,93 @@ export function CommunityComments({ post, language, status, authUserId, focusCom
     }
   }
 
+  // One comment: "Name · time", a grey "Reply to X" line for replies, the text, then one row of actions.
   function commentRow(comment: PostComment, nested = false) {
-    if (comment.deleted) return <p className="ms-12 py-2 text-sm text-gray-400">{localizeStatic('Comment deleted', 'تم حذف التعليق')}</p>;
-    if (comment.moderation?.status === 'TAKEN_DOWN') {
-      return (
-        <div id={'community-comment-' + comment.id} className="space-y-2 py-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2.5">
-              {!nested && <ResilientImage src={comment.userAvatar} kind="avatar" alt="" className="size-9 shrink-0 rounded-full object-cover" />}
-              <div className="min-w-0">
-                <bdi className="block truncate text-sm font-semibold">{comment.userName}</bdi>
-                <RelativeEventTime timestamp={comment.timestamp} className="block text-xs text-gray-400" />
-              </div>
-            </div>
-            {authUserId && <CommunityContentMenu post={post} commentId={comment.id} commentUserId={comment.userId} />}
-          </div>
-          <ModerationBanner
-            targetType="COMMUNITY_COMMENT"
-            targetId={comment.id}
-            postId={post.id}
-            moderation={comment.moderation}
-            originalContent={comment.content}
-            compact
-            onAppeal={onAppeal}
-          />
-        </div>
-      );
-    }
+    const takenDown = comment.moderation?.status === 'TAKEN_DOWN';
     const expanded = target?.id === comment.id;
+    const startReply = (opener_: HTMLButtonElement | null) => {
+      if (sending) return;
+      opener.current = opener_;
+      if (!expanded) requestId.current = null;
+      setTarget(comment);
+      editor.current?.focus();
+    };
     return (
-      <div id={'community-comment-' + comment.id} className="space-y-2">
-        <div className="flex items-start gap-1">
-          <button
-            type="button"
-            aria-label={copy.replyTo(comment.userName)}
-            aria-expanded={expanded}
-            aria-controls="community-reply"
-            disabled={sending}
-            onClick={event => {
-              opener.current = event.currentTarget;
-              if (!expanded) requestId.current = null;
-              setTarget(comment);
-              editor.current?.focus();
-            }}
-            className={`flex min-h-11 min-w-0 flex-1 items-start gap-3 rounded-lg py-1.5 text-start hover:bg-white/[0.035] focus-visible:outline-2 focus-visible:outline-purple-400 ${expanded ? 'bg-purple-500/10' : ''}`}
-          >
-            {!nested && <ResilientImage src={comment.userAvatar} kind="avatar" alt="" className="size-9 shrink-0 rounded-full object-cover" />}
-            <span className="min-w-0 flex-1">
-              <bdi className="block break-words text-sm font-semibold">{comment.userName}</bdi>
-              <span className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-gray-400">
-                <RelativeEventTime timestamp={comment.timestamp}
-                  className="whitespace-nowrap" />
-                {comment.replyToUserName && <>
-                  <span aria-hidden="true">·</span>
-                  <span>{copy.replyTo(comment.replyToUserName)}</span>
-                </>}
-              </span>
-              <span dir="auto" className="mt-1 block whitespace-pre-wrap break-words text-sm leading-relaxed text-gray-300">{comment.content}</span>
+      <div id={'community-comment-' + comment.id} className={`flex scroll-mt-20 gap-2.5 rounded-lg pt-3 ${expanded ? 'bg-purple-500/10' : ''}`}>
+        <ResilientImage src={comment.userAvatar} kind="avatar" alt="" className={`${nested ? 'size-[26px]' : 'size-9'} shrink-0 rounded-full object-cover`} />
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-baseline gap-1.5">
+            <bdi className="min-w-0 truncate text-sm font-semibold">{comment.userName}</bdi>
+            <span className="flex shrink-0 items-baseline gap-1.5 text-[13px] text-gray-400">
+              <span aria-hidden="true">·</span>
+              <RelativeEventTime timestamp={comment.timestamp} className="whitespace-nowrap" />
             </span>
-          </button>
-          <CommunityLike item={comment} label={copy.commentLikes(comment.userName)} language={language} onChange={liked => onLike(comment.id, liked)} />
-          {authUserId && <CommunityContentMenu post={post} commentId={comment.id} commentUserId={comment.userId} />}
+          </div>
+          {comment.replyToUserName && <p className="mt-px truncate text-[13px] text-gray-400">{copy.replyTo(comment.replyToUserName)}</p>}
+          {takenDown && comment.moderation ? (
+            <div className="mt-1.5 flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <ModerationBanner
+                  targetType="COMMUNITY_COMMENT"
+                  targetId={comment.id}
+                  postId={post.id}
+                  moderation={comment.moderation}
+                  originalContent={comment.content}
+                  compact
+                  onAppeal={onAppeal}
+                />
+              </div>
+              {authUserId && <div className="-me-3 shrink-0"><CommunityContentMenu post={post} commentId={comment.id} commentUserId={comment.userId} /></div>}
+            </div>
+          ) : (
+            <>
+              {/* Text stays on the reading edge under the name; <bdi> keeps other-script text in its own order. */}
+              <p onClick={() => { if (window.getSelection()?.isCollapsed !== false) startReply(null); }}
+                className="mt-0.5 cursor-pointer whitespace-pre-wrap break-words text-[15px] leading-snug text-gray-100"><bdi>{comment.content}</bdi></p>
+              <div className="-ms-3 flex items-center gap-2 text-[13px] font-semibold text-gray-400">
+                <CommunityLike item={comment} label={copy.commentLikes(comment.userName)} language={language} onChange={liked => onLike(comment.id, liked)} />
+                <button
+                  type="button"
+                  aria-label={copy.replyTo(comment.userName)}
+                  aria-expanded={expanded}
+                  aria-controls="community-reply"
+                  disabled={sending}
+                  onClick={event => startReply(event.currentTarget)}
+                  className="inline-flex h-11 min-w-11 items-center justify-center rounded-lg px-3 hover:text-gray-200 focus-visible:outline-2 focus-visible:outline-purple-400"
+                >{copy.reply}</button>
+                {authUserId && <div className="-me-3 ms-auto shrink-0"><CommunityContentMenu post={post} commentId={comment.id} commentUserId={comment.userId} /></div>}
+              </div>
+            </>
+          )}
         </div>
       </div>
     );
   }
 
   return (
-    <section id="community-comments" aria-labelledby="community-comments-title" className="scroll-mt-20 border-t border-white/10 px-4 pb-36 pt-5 sm:px-6">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3">
+    <section id="community-comments" aria-labelledby="community-comments-title" className="scroll-mt-16 border-t border-white/10 px-4 pb-36 pt-2 sm:px-6">
+      <div className="flex items-center justify-between gap-x-3">
         <h2 id="community-comments-title" className="text-base font-bold">
-          {copy.comments} <span className="ms-1 text-sm font-medium text-gray-400">{post.comments}</span>
+          {copy.comments} <span className="ms-1 font-semibold text-gray-400">{post.comments}</span>
         </h2>
         <button
           type="button"
           aria-label={copy.sortBy(sortLabel)}
           onClick={() => setSort(current => current === 'likes' ? 'time' : 'likes')}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-purple-200 hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-purple-400"
+          className="-me-3 inline-flex h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-purple-200 hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-purple-400"
         >
-          <ArrowDownUp aria-hidden="true" className="size-4" />
+          <ArrowDownUp aria-hidden="true" className="size-[18px]" />
           {sortLabel}
         </button>
       </div>
       {comments.length ? (
-        <ul className="divide-y divide-white/10">
+        <ul>
           {comments.map(comment => (
-            <li key={comment.id} className="py-3">
+            <li key={comment.id}>
               {commentRow(comment)}
               {Boolean(comment.replies?.length) && (
-                <ul className="ms-12 mt-2 space-y-1 border-s border-white/10 ps-3">
+                // Replies: indented, with one grey line down the start edge.
+                <ul className="mb-1 ms-[17px] border-s-2 border-white/10 ps-3">
                   {comment.replies?.map(reply => <li key={reply.id}>{commentRow(reply, true)}</li>)}
                 </ul>
               )}
@@ -182,14 +181,14 @@ export function CommunityComments({ post, language, status, authUserId, focusCom
         </ul>
       ) : status === 'loading' ? (
         <p role="status" className="py-3 text-sm text-gray-400">{copy.loading}</p>
-      ) : status === 'ready' ? <p className="py-3 text-sm text-gray-400">{copy.noComments}</p> : null}
+      ) : status === 'ready' ? <p className="py-10 text-center text-sm text-gray-400">{copy.noComments}</p> : null}
       {status === 'error' && (
         <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-gray-300">
           <p>{copy.commentsLoadError}</p>
           <button type="button" onClick={onRetry} className="min-h-11 rounded-lg px-2 font-semibold text-purple-300">{copy.retry}</button>
         </div>
       )}
-      <form id="community-reply" onSubmit={sendComment} style={{ bottom: keyboardInset }} className="fixed inset-x-0 z-50 border-t border-white/10 bg-[#160d22] pb-[env(safe-area-inset-bottom)]">
+      <form id="community-reply" onSubmit={sendComment} style={{ bottom: keyboardInset }} className="fixed inset-x-0 z-50 border-t border-white/10 bg-[#0f071a] pb-[env(safe-area-inset-bottom)]">
         <div className="mx-auto max-w-2xl px-4 py-2 sm:px-6">
           {target && (
             <div className="flex items-center justify-between gap-2">
@@ -203,7 +202,7 @@ export function CommunityComments({ post, language, status, authUserId, focusCom
             <textarea
               id="community-reply-text"
               aria-label={target ? undefined : copy.addComment}
-              placeholder={target ? undefined : copy.addComment}
+              placeholder={copy.addComment}
               ref={editor}
               dir={draft ? 'auto' : undefined}
               value={draft}
@@ -211,9 +210,9 @@ export function CommunityComments({ post, language, status, authUserId, focusCom
               maxLength={communityCommentLimit}
               disabled={sending}
               rows={1}
-              className="min-h-11 min-w-0 flex-1 resize-none rounded-xl border border-white/10 bg-[#0f071a] px-3 py-2.5 text-base focus-visible:outline-2 focus-visible:outline-purple-400"
+              className="min-h-11 min-w-0 flex-1 resize-none rounded-[22px] bg-white/[0.07] px-4 py-2.5 text-base placeholder:text-gray-400 focus-visible:outline-2 focus-visible:outline-purple-400"
             />
-            <button type="submit" disabled={!draft.trim() || sending} className="min-h-11 rounded-xl bg-purple-700 px-4 text-sm font-bold text-white enabled:hover:bg-purple-600 disabled:opacity-45">{copy.send}</button>
+            <button type="submit" disabled={!draft.trim() || sending} className="h-11 min-w-16 rounded-xl bg-purple-700 px-4 text-sm font-bold text-white enabled:hover:bg-purple-600 disabled:opacity-45">{copy.send}</button>
           </div>
           {error && <p role="alert" className="mt-1 text-sm text-red-300">{copy.replyError}</p>}
         </div>
