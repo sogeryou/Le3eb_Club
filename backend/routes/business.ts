@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import formidable, { multipart } from 'formidable';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { CompanionApplySchema, CreateOrderSchema, ExposureBatchSchema, ReportStartIssueSchema } from '../../shared/schemas.js';
 import { rankCompanions } from '../algo/m6Exposure.js';
 import type { AppContext } from '../app/context.js';
@@ -12,7 +12,7 @@ import { zValidate } from '../middleware/validate.js';
 import { assertRateInLevelBand } from '../policy/index.js';
 import { levelFromHourlyRate } from '../policy/leveling.js';
 import type { CouponGrant } from './ops.js';
-import { publicCompanion } from '../domain/publicCompanion.js';
+import { bookableServices, companionServiceUnit, publicCompanion } from '../domain/publicCompanion.js';
 import { authUserOf, companionRegion, viewerRegion } from '../domain/regionScope.js';
 import { moneyConfig, moneySnapshot } from '../policy/moneyConfig.js';
 import { Decimal } from 'decimal.js';
@@ -26,14 +26,21 @@ import { disputeAttachmentMime } from '../storage/disputeAttachment.js';
 import { disputeAttachmentLimit, disputeAttachmentSizes, maxDisputeVideoMb, maxDisputeVideoSize, type DisputeAttachmentMime } from '../../shared/disputeAttachments.js';
 
 import { reviewFeedbackLimit } from '../../shared/reviews.js';
+import { normalizeServiceUnit, type ServiceUnit } from '../../shared/serviceUnits.js';
+import { orderServiceFields, orderStatuses } from '../domain/orderView.js';
 
 const MODERATION_BLOCKLIST = ['诈骗', 'fraud', 'scam', '色情', 'porn'];
 const proofDirectory = fileURLToPath(new URL('../data/order-proofs/', import.meta.url));
 const waitingForCompletion = ['IN_SERVICE', 'AWAITING_COMPLETION'] as OrderEntity['status'][];
 
-function bookableServices(companion: AppContext['companions'][number], gameName: string) {
-  return companion.services?.length ? companion.services : [{ id: companion.id, name: gameName, unitPrice: companion.hourlyRate, unit: 'hour' }];
-}
+// Comma-separated order statuses. 待接单 (pending) is CREATED.
+const statusList = z.string().transform(value => value.split(',').map(item => item.trim()).filter(Boolean))
+  .pipe(z.array(z.enum(orderStatuses)).min(1));
+const OrderListQuery = z.object({
+  role: z.enum(['buyer', 'companion']).optional(),
+  status: statusList.optional(),
+  excludeStatus: statusList.optional(),
+});
 
 export function registerBusinessRoutes(app: express.Application, ctx: AppContext, funding: ReturnType<typeof createOrderFunding>) {
   const {
@@ -70,9 +77,16 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     });
   };
 
+  /** The owner's own record, with the canonical pricing unit and the service list buyers will see. */
+  const companionView = (companion: AppContext['companions'][number]) => ({
+    ...companion,
+    serviceUnit: companionServiceUnit(companion),
+    services: bookableServices(companion, resolveStoredGame(companion.gameName)?.name ?? companion.gameName),
+  });
+
   app.post('/api/companions/apply', authMiddleware, zValidate(CompanionApplySchema), (req, res) => {
     const userId = (req as any).authUserId as string;
-    const { gameName: requestedGame, intro, hourlyRate, serviceLanguage } = (req as express.Request & { validatedBody: { gameName: string; intro: string; hourlyRate: number; serviceLanguage?: import("../../shared/regions.js").Region } }).validatedBody;
+    const { gameName: requestedGame, intro, hourlyRate, serviceLanguage, serviceUnit: requestedUnit } = (req as express.Request & { validatedBody: { gameName: string; intro: string; hourlyRate: number; serviceLanguage?: import("../../shared/regions.js").Region; serviceUnit?: ServiceUnit } }).validatedBody;
     const userRegion = getUserById(userId)?.region;
     if (!userRegion || (serviceLanguage && serviceLanguage !== userRegion)) return sendError(res, 422, "COMPANION_SERVICE_REGION_INVALID", "Service language must match the approved region");
     const game = findCatalogGame(requestedGame);
@@ -85,8 +99,18 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     }
     const existing = companions.find(c => c.userId === userId);
     if (existing) {
-      if (existing.status === 'APPROVED' && resolveStoredGame(existing.gameName)?.id === game.id && existing.intro === intro && existing.hourlyRate === hourlyRate) {
-        return res.json(existing);
+      // An omitted unit keeps the saved one. A changed unit changes what the price buys, so it is reviewed like a price change.
+      const serviceUnit = requestedUnit ?? companionServiceUnit(existing);
+      if (existing.status === 'APPROVED' && resolveStoredGame(existing.gameName)?.id === game.id && existing.intro === intro && existing.hourlyRate === hourlyRate &&
+        serviceUnit === companionServiceUnit(existing)) {
+        return res.json(companionView(existing));
+      }
+      existing.serviceUnit = serviceUnit;
+      // When services are configured, an order that names none is still charged hourlyRate, and the first service is treated as that
+      // base price: an operator patch that sends a service list copies its first price and unit onto the companion (one that sends
+      // only hourlyRate leaves the list as it was). Keep the first service in step with this edit, by position.
+      if (existing.services?.length) {
+        existing.services = [{ ...existing.services[0], unitPrice: hourlyRate, unit: serviceUnit }, ...existing.services.slice(1)];
       }
       existing.region = userRegion;
       existing.serviceLanguage = serviceLanguage ?? userRegion;
@@ -97,7 +121,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       delete existing.rejectionReason;
       existing.updatedAt = Date.now();
       persistState();
-      return res.json(existing);
+      return res.json(companionView(existing));
     }
     const ownerRegion = getUserById(userId)?.region;
     const companion = {
@@ -108,6 +132,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       gameName,
       intro,
       hourlyRate,
+      serviceUnit: requestedUnit ?? 'hour',
       status: 'PENDING_REVIEW' as const,
       availability: 'ONLINE' as const,
       createdAt: Date.now(),
@@ -115,13 +140,13 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     };
     companions.push(companion);
     persistState();
-    res.status(201).json(companion);
+    res.status(201).json(companionView(companion));
   });
 
   app.get('/api/companions/me', authMiddleware, (req, res) => {
     const companion = companions.find(c => c.userId === (req as any).authUserId);
     if (!companion) return res.json(null);
-    res.json({ ...companion, status: companion.status === 'PENDING' ? 'PENDING_REVIEW' : companion.status });
+    res.json({ ...companionView(companion), status: companion.status === 'PENDING' ? 'PENDING_REVIEW' : companion.status });
   });
 
   app.patch('/api/companions/:id/availability', authMiddleware, (req, res) => {
@@ -141,7 +166,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     const list = visibleCompanions(req).filter(c => c.status === 'APPROVED' && (!onlyAvailable || c.availability === 'ONLINE'));
     res.json(list.flatMap(c => {
       const card = publicCompanion(c, getUserById(c.userId), orders, reviews);
-      return card ? [{ ...c, ...card }] : [];
+      return card ? [{ ...c, ...card, services: bookableServices(c, card.gameName) }] : [];
     }));
   });
 
@@ -208,6 +233,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
         companionId: companion.id,
         gameName: resolveStoredGame(companion.gameName)!.name,
         hourlyRate: companion.hourlyRate,
+        serviceUnit: companionServiceUnit(companion),
         availability: companion.availability,
         avgRating: Number(avgRating.toFixed(2)),
         completedOrderCount,
@@ -356,7 +382,8 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       companionId: body.companionId,
       serviceName: service?.name || body.serviceName || game.name,
       gameName: game.name,
-      serviceUnit: service?.unit || 'hour',
+      // Snapshot of what one unit of `quantity` is: hours for an hourly service, matches for a per-match one.
+      serviceUnit: service ? normalizeServiceUnit(service.unit) : companionServiceUnit(companion),
       quantity: qty,
       unitPrice,
       totalPrice,
@@ -378,23 +405,48 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     res.status(201).json(reserved);
   });
 
+  /** One order as its buyer or its companion sees it; undefined for anyone else. */
+  function orderView(order: OrderEntity, companion: AppContext['companions'][number] | undefined, userId: string, serverTime: number) {
+    const buyer = order.userId === userId;
+    if (!buyer && companion?.userId !== userId) return undefined;
+    const counterpart = getUserById(buyer ? companion?.userId ?? '' : order.userId);
+    return { ...order, gameName: order.gameName || resolveStoredGame(order.serviceName)?.name || companion?.gameName,
+      ...orderServiceFields(order),
+      viewerRole: buyer ? 'buyer' as const : 'companion' as const,
+      peer: { id: buyer ? order.companionId : order.userId, username: counterpart?.deletion ? null : counterpart?.username ?? null,
+        avatarUrl: counterpart?.deletion ? null : counterpart?.avatarUrl ?? null },
+      ...(order.status === 'ACCEPTED' ? { startBy: startConfirmationDeadline(order), serverTime }
+        : order.status === 'IN_SERVICE' ? { serverTime } : {}),
+    };
+  }
+
   app.get('/api/orders', authMiddleware, (req, res) => {
     const userId = (req as any).authUserId as string;
+    const query = OrderListQuery.safeParse(req.query);
+    if (!query.success) {
+      return sendError(res, 400, 'ORDER_FILTER_INVALID', 'Use role=buyer|companion and comma-separated order statuses');
+    }
+    const { role, status, excludeStatus } = query.data;
     const serverTime = Date.now();
     funding.expireDue(serverTime);
     const companionById = new Map(companions.map(companion => [companion.id, companion]));
     res.set('Cache-Control', 'private, no-store').json(orders.flatMap(order => {
-      const companion = companionById.get(order.companionId);
-      const buyer = order.userId === userId;
-      if (!buyer && companion?.userId !== userId) return [];
-      const counterpart = getUserById(buyer ? companion?.userId ?? '' : order.userId);
-      return [{ ...order, gameName: order.gameName || resolveStoredGame(order.serviceName)?.name || companion?.gameName, serviceUnit: order.serviceUnit || 'hour',
-        peer: { id: buyer ? order.companionId : order.userId, username: counterpart?.deletion ? null : counterpart?.username ?? null,
-          avatarUrl: counterpart?.deletion ? null : counterpart?.avatarUrl ?? null },
-        ...(order.status === 'ACCEPTED' ? { startBy: startConfirmationDeadline(order), serverTime }
-          : order.status === 'IN_SERVICE' ? { serverTime } : {}),
-      }];
+      const view = orderView(order, companionById.get(order.companionId), userId, serverTime);
+      if (!view || (role && view.viewerRole !== role)) return [];
+      if ((status && !status.includes(order.status)) || excludeStatus?.includes(order.status)) return [];
+      return [view];
     }));
+  });
+
+  app.get('/api/orders/:id', authMiddleware, (req, res) => {
+    const userId = viewer(req);
+    const serverTime = Date.now();
+    if (!orders.some(item => item.id === req.params.id)) return sendError(res, 404, 'ORDER_NOT_FOUND', 'Order not found');
+    funding.expireDue(serverTime);
+    const order = orders.find(item => item.id === req.params.id)!;
+    const view = orderView(order, companions.find(item => item.id === order.companionId), userId, serverTime);
+    if (!view) return sendError(res, 403, 'ORDER_FORBIDDEN', 'Forbidden');
+    res.set('Cache-Control', 'private, no-store').json(view);
   });
 
   function actionOrder(

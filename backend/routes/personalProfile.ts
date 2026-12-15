@@ -4,14 +4,22 @@ import type { AppContext } from '../app/context.js';
 import type { UserEntity } from '../domain/types.js';
 import { profileBio } from '../domain/personalProfile.js';
 import { findCatalogGame, validOptions } from '../../shared/games.js';
-import { playlinkNicknameLimit, profileBioLimit, profileCountries, type PersonalProfile } from '../../shared/personalProfile.js';
-import { isValidNickname, normalizeNickname } from '../../shared/registration.js';
+import { cleanPlayStyle, playlinkNicknameLimit, playStyleLength, playStyleLimit, profileBioLimit, profileCountries, type PersonalProfile } from '../../shared/personalProfile.js';
+import { isAdultBirthDate, isValidNickname, normalizeNickname } from '../../shared/registration.js';
 
 const profileChanges = z.object({
   username: z.string().max(128).refine(isValidNickname).transform(normalizeNickname).optional(),
   bio: z.string().trim().max(profileBioLimit).optional(),
   country: z.string().refine(value => profileCountries.includes(value)).optional(),
+  // Any value gets this far; the handler answers a wrong type, an over-long, malformed, too-early or under-18 date with its own error code.
+  birthDate: z.unknown().optional(),
 }).strict();
+
+/** Dates of birth before this are refused when a profile is edited. */
+const earliestBirthDate = '1900-01-01';
+/** The date when it is a real YYYY-MM-DD date from 1900 on that makes its owner at least 18, otherwise null. */
+const validBirthDate = (value: unknown) =>
+  typeof value === 'string' && value >= earliestBirthDate && isAdultBirthDate(value) ? value : null;
 
 const optionalLabel = z.string().min(1).max(48).optional();
 const playlinkFields = z.object({
@@ -20,7 +28,8 @@ const playlinkFields = z.object({
   server: optionalLabel,
   rank: optionalLabel,
   role: optionalLabel,
-  style: optionalLabel,
+  // Free text. Cleaned before the 20-character limit applies; blank means no play style.
+  style: z.string().max(200).transform(cleanPlayStyle).optional(),
 }).strict();
 
 function personalProfile(ctx: AppContext, user: UserEntity): PersonalProfile {
@@ -76,10 +85,15 @@ export function registerPersonalProfileRoutes(app: Application, ctx: AppContext)
     const payload = profileChanges.safeParse(req.body);
     if (!payload.success) return ctx.sendError(res, 422, 'PROFILE_INVALID', 'Check the nickname, region or bio and try again');
     const { username, bio, country } = payload.data;
+    const birthDate = payload.data.birthDate === undefined ? undefined : validBirthDate(payload.data.birthDate);
+    if (birthDate === null) {
+      return ctx.sendError(res, 422, 'PROFILE_BIRTHDATE_INVALID', 'Enter a valid date of birth. You must be at least 18');
+    }
     const changes = {
       ...(username !== undefined ? { username } : {}),
       ...(bio !== undefined ? { profileBio: bio } : {}),
       ...(country !== undefined ? { country } : {}),
+      ...(birthDate !== undefined ? { birthDate } : {}),
     };
     if (save(user, changes, res)) res.json(personalProfile(ctx, user));
   });
@@ -92,7 +106,11 @@ export function registerPersonalProfileRoutes(app: Application, ctx: AppContext)
     if (!game || game.id !== req.params.gameId || !payload.success) {
       return ctx.sendError(res, 422, 'PLAYLINK_INVALID', 'Choose a supported game and enter a valid nickname');
     }
-    const { nickname, ...submitted } = payload.data;
+    const { nickname, style, ...choices } = payload.data;
+    if (style && playStyleLength(style) > playStyleLimit) {
+      return ctx.sendError(res, 422, 'PLAYLINK_STYLE_INVALID', `Play style can be up to ${playStyleLimit} characters`);
+    }
+    const submitted = { ...choices, ...(style ? { style } : {}) };
     const options = validOptions(game, submitted);
     if (Object.keys(options).length !== Object.keys(submitted).length) {
       return ctx.sendError(res, 422, 'PLAYLINK_INVALID', 'Invalid options for this game');

@@ -3,6 +3,53 @@ export type GameField = typeof gameFields[number];
 export type GameOptions = Partial<Record<GameField, readonly string[]>>;
 export type GameGroup = 'competitive' | 'sports' | 'casual' | 'strategy';
 
+/** Play style is free text. The catalog's style lists are suggestions, and values saved from them stay valid. */
+export const playStyleLimit = 20;
+
+// Invisible characters that change how the visible ones around them look, so they stay:
+// the joiners (ZWNJ U+200C in Persian words, ZWJ U+200D inside emoji such as a family) and the
+// variation selectors U+FE00–FE0F (the emoji form of a heart, and keycaps such as 1️⃣).
+const isJoiner = (char: string | undefined) => char === '\u200C' || char === '\u200D';
+const isSelector = (char: string | undefined) => char !== undefined && char >= '\uFE00' && char <= '\uFE0F';
+
+/**
+ * Removes control characters and invisible characters that do nothing for the reader, collapses
+ * whitespace and trims. Joiners and variation selectors are kept only where they have something
+ * to act on. The result is what gets stored; an empty result means no play style.
+ */
+export function cleanPlayStyle(value: string) {
+  const text = value.normalize('NFC')
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ')
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, char => isJoiner(char) || isSelector(char) ? char : '')
+    .replace(/\s+/gu, ' ');
+  const kept: string[] = [];
+  // A joiner needs a character on each side.
+  const dropDanglingJoiners = () => { while (isJoiner(kept[kept.length - 1])) kept.pop(); };
+  for (const char of text) {
+    const before = kept[kept.length - 1];
+    const afterVisible = before !== undefined && before !== ' ' && !isJoiner(before);
+    if (isSelector(char)) {
+      // One selector, directly after the character it styles.
+      if (afterVisible && !isSelector(before)) kept.push(char);
+    } else if (isJoiner(char)) {
+      if (afterVisible) kept.push(char);
+    } else {
+      if (char === ' ') dropDanglingJoiners();
+      kept.push(char);
+    }
+  }
+  dropDanglingJoiners();
+  return kept.join('').trim();
+}
+
+/**
+ * Length in code points, so a 20-character Arabic style is not cut short. Kept joiners and variation
+ * selectors count too: a family emoji made of four people is 7, a keycap such as 1️⃣ is 3.
+ */
+export function playStyleLength(value: string) {
+  return Array.from(value).length;
+}
+
 // Stable English keys are also persisted values. Never persist a translated caption.
 const translations: Record<string, [string, string]> = {
   rank: ['الرتبة', 'Rütbe'], server: ['الخادم', 'Sunucu'], role: ['الدور', 'Rol'],

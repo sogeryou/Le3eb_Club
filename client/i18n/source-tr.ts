@@ -269,7 +269,6 @@ export const TR_SOURCE_LABELS: Record<string, string> = {
   "Follow back": "Geri takip et",
   "Follow": "Takip Et",
   "Unfollow {0}?": "{0} takipten çıkarılsın mı?",
-  "Copy ID": "Kimliği kopyala",
   "Voice intro": "Sesli tanıtım",
   "/h": "/sa",
   "Sort by": "Sıralama",

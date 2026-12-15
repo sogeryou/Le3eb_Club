@@ -1,6 +1,6 @@
 # 个人资料 · 技术文档
 
-> 状态：已上线代码（相册未实现） · 最后核对：PR #54（基于 main 724f773，2026-12-13）
+> 状态：已上线代码（相册未实现） · 最后核对：v4 后端配合分支（2026-12-15，待审核）
 
 ## 概览
 
@@ -25,7 +25,7 @@ flowchart LR
 | View | 文件 | 说明 |
 | --- | --- | --- |
 | `PROFILE` | `client/original/pages/CompanionProfilePage.tsx` | 公开主页，分页 Playlink / Service / Post；不可见时 `OriginalPresentation.tsx` 显示 "This account is unavailable." |
-| `SETTINGS_EDIT_PROFILE` | `client/original/PersonalProfileEditor.tsx` | 编辑昵称/地区/简介，性别生日只读，未保存离开弹 `<dialog>` |
+| `SETTINGS_EDIT_PROFILE` | `client/original/PersonalProfileEditor.tsx` | 编辑昵称/地区/简介，性别生日只读（接口已支持改生日，页面待 v4 前端接入），未保存离开弹 `<dialog>` |
 | `MANAGE_PLAYLINKS` | `client/original/pages/ManagePlaylinksPage.tsx` | 名片列表与删除 |
 | `ADD_PLAYLINK` | `client/original/pages/AddPlaylinkPage.tsx` | 新增和编辑共用 GameDirectoryGrid，可直接点已有名片 |
 | （弹窗） | `client/original/pages/PlaylinkModal.tsx` | 访客查看名片 |
@@ -47,8 +47,8 @@ flowchart LR
 | 方法 | 路径 | 作用 | 鉴权 | 主要错误码 |
 | --- | --- | --- | --- | --- |
 | GET | `/api/profile/me` | 读本人资料（含生日、性别、国家） | `authMiddleware` | 403 `PROFILE_UNAVAILABLE` |
-| PATCH | `/api/profile/me` | 改 `username` / `bio` / `country`（strict，多余字段拒绝） | 同上 | 422 `PROFILE_INVALID`，503 `PROFILE_SAVE_FAILED` |
-| PUT | `/api/profile/me/playlinks/:gameId` | 新建或覆盖某游戏名片，置顶 | 同上 | 422 `PLAYLINK_INVALID`，503 `PROFILE_SAVE_FAILED` |
+| PATCH | `/api/profile/me` | 改 `username` / `bio` / `country` / `birthDate`（`YYYY-MM-DD`，不早于 `1900-01-01`，须满 18 岁；类型不对、超长、格式不对都返回 `PROFILE_BIRTHDATE_INVALID`；strict，多余字段拒绝） | 同上 | 422 `PROFILE_INVALID`，422 `PROFILE_BIRTHDATE_INVALID`，503 `PROFILE_SAVE_FAILED` |
+| PUT | `/api/profile/me/playlinks/:gameId` | 新建或覆盖某游戏名片，置顶；`style` 为自由文本 | 同上 | 422 `PLAYLINK_INVALID`，422 `PLAYLINK_STYLE_INVALID`（清理后超过 20 个字符），503 `PROFILE_SAVE_FAILED` |
 | DELETE | `/api/profile/me/playlinks/:gameId` | 删除名片（不存在也返回 204） | 同上 | 503 `PROFILE_SAVE_FAILED` |
 | GET | `/api/community/people/:id` | 公开主页数据：id、name、avatarUrl、companionId、bio、playlinks、粉丝/关注数 | `authMiddleware` | 404 `RELATIONSHIP_UNAVAILABLE` |
 | GET | `/api/companions/:id` | 陪玩卡片 + services + 已审核评价 | `optionalAuth`，按区过滤 | 404 `COMPANION_NOT_FOUND` |
@@ -62,10 +62,10 @@ flowchart LR
 ## 数据结构
 
 - 运行时 state：`backend/domain/types.ts` 的 user 实体字段 `username`、`avatarUrl`、`profileBio?`、`country?`（居住地，注释写明不作国籍用）、`birthDate?`、`gender?: 'M'|'F'|'U'`、`playlinks?: Playlink[]`。
-- `shared/personalProfile.ts`：`profileBioLimit = 160`、`playlinkNicknameLimit = 48`、`profileCountries`（= `shared/regions.ts` 的 `countryCodes`）、类型 `PersonalProfile`、`ProfileChanges`、`PlaylinkFields`。
+- `shared/personalProfile.ts`：`profileBioLimit = 160`、`playlinkNicknameLimit = 48`、`profileCountries`（= `shared/regions.ts` 的 `countryCodes`）、类型 `PersonalProfile`、`ProfileChanges`（含 `birthDate?`）、`PlaylinkFields`；并转出 `shared/gameOptions.ts` 的 `playStyleLimit = 20`、`cleanPlayStyle`、`playStyleLength`，前后端共用。
 - `shared/types.ts`：`Playlink { id, gameName, posterUrl, nickname?, platform?, server?, rank?, role?, style? }`，`id` 即游戏目录 id。
 - 游戏目录由 `shared/games.ts` 的 `GAME_CATALOG` 定义，`shared/gameOptions.ts` 维护字段顺序和三语文案。英文键为稳定值，译文只用于显示。新增游戏在配置中指定 id、名称、类别和 options，并在 `client/public/games` 放同名原创 SVG。竞技类继承四种打法。
-- PUT 使用严格对象校验，路径必须是目录 ID，昵称必填。可选字段逐项与 `options` 精确比对；不支持、越界、多余键均返回 422，整笔不写入。本人读取保留原记录。公开主页通过 `publicPlaylinks` 重新取目录名称和图标，过滤旧选项。编辑时 `validOptions` 只预填有效选择，存在旧值时给出提示。
+- PUT 使用严格对象校验，路径必须是目录 ID，昵称必填。`rank` / `server` / `role` / `platform` 逐项与 `options` 精确比对；不支持、越界、多余键均返回 422，整笔不写入。`style` 是自由文本，任何游戏都可以带：先 `cleanPlayStyle`（NFC、去控制字符和不可见字符、合并空白、去首尾空格；保留有作用对象的 ZWNJ U+200C、ZWJ U+200D 和变体选择符 U+FE00–FE0F，所以组合表情、键帽和波斯语不被拆坏；标签字符 U+E0020–E007F 仍去掉，英格兰这类分区旗会变成黑旗），清理后为空视为没填，超过 20 个字符（按码点计，保留下来的连接符和变体选择符也计数）返回 422 `PLAYLINK_STYLE_INVALID`。值按纯文本保存，不转义，前端只能当文本渲染。目录里的 `options.style` 保留为建议值，旧值照常可读，无需迁移。本人读取保留原记录。公开主页通过 `publicPlaylinks` 重新取目录名称和图标，过滤旧选项。编辑时 `validOptions` 只预填有效选择，存在旧值时给出提示。
 - 存储改动仅涉及既有 JSON 的可选值和新增游戏的封面路径。原七款沿用 a93b77e 路径，不读取历史 posterUrl 作为公开图片。无表结构变化、回填或迁移。回滚时恢复上一版应用并保留新增 SVG，保留用户 JSON，旧版本无法编辑新增游戏。恢复新版即可重新读取，回滚期间不要覆盖新增名片。
 - Prisma：`prisma/schema.prisma` 的 `User.avatarUrl`、`User.profileBio`、`User.playlinks (Json)`。迁移：`20261128101326_initial_v11`（avatarUrl）、`20261211002000_current_json_compatibility`（playlinks、profileBio）。
 - 头像对象 key：`uploads/<userId>/avatars/<32位hex>.<jpg|png|webp>`。
@@ -74,7 +74,8 @@ flowchart LR
 
 - 资料校验与保存：`backend/routes/personalProfile.ts`：`profileChanges`、`playlinkFields`（zod）、`owner()`（用 `ctx.social.visible(id, id)` 判本人账号可用）、`save()`（persist 失败回滚）。
 - 简介回退到陪玩介绍：`backend/domain/personalProfile.ts:profileBio`。
-- 昵称规则：`shared/registration.ts:isValidNickname`、`normalizeNickname`。
+- 昵称规则：`shared/registration.ts:isValidNickname`、`normalizeNickname`。生日规则：同文件的 `isAdultBirthDate`（与注册共用，18 岁按 UTC 日期算）；改资料时另加下限 `1900-01-01`（`backend/routes/personalProfile.ts`，注册没有这个下限）。
+- Play style 清理与长度：`shared/gameOptions.ts:cleanPlayStyle`、`playStyleLength`；读写两侧都经过 `shared/games.ts:validOptions`。
 - 主页可见性（拉黑、同区、账号可见）：`backend/domain/social.ts:visible`、`person`；主页接口在 `backend/routes/community.ts` 的 `/api/community/people/:id`。
 - 陪玩公开卡片：`backend/domain/publicCompanion.ts:publicCompanion`（仅 APPROVED、未注销、游戏可解析；评分为已审核评价均值）；列表/详情区过滤在 `backend/routes/business.ts:visibleCompanions`。
 - 头像校验：`backend/storage/avatarUpload.ts`：`AVATAR_MAX_BYTES`（5 MB）、`avatarKey`、`isOwnedAvatarKey`、`imageMime`（按文件头识别）、`matchesAvatarMime`。

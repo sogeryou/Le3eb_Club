@@ -1,6 +1,6 @@
 # 社区与关系 · 技术文档
 
-> 状态：已上线代码 · 最后核对：PR #54（基于 main 724f773，2026-12-13）
+> 状态：已上线代码 · 最后核对：v4 后端配合分支（2026-12-15，待审核）
 
 ## 概览
 
@@ -83,7 +83,7 @@ flowchart LR
 | 写权限（冻结/封 POST/注销中） | `backend/routes/community.ts` 的 `writeAccess` → `backend/server.ts` 的 `getBanError` |
 | 发帖幂等（同用户同 `clientId` 返回原帖） | `community.ts` POST `path` 处理器 |
 | 图片真实类型校验 | `backend/storage/avatarUpload.ts` 的 `imageMime` |
-| 评论树、删除占位、下架显示 | `community.ts` 的 `describe` / `describeComment` / `canShowTombstone`；`accountDeletedAt` 的帖子和评论不返回、不计数、不留占位 |
+| 评论树、下架显示 | `community.ts` 的 `describe` / `describeComment`；看不到的评论（作者删除、被下架且非作者、拉黑、`accountDeletedAt`）整条不返回、不计数、不留占位，`commentsList` 不再出现 `deleted: true` 的行；父评论不可见时，它下面仍可见的回复列为顶层项，所以 `commentsList`（含 `replies`）的条数始终等于 `comments` |
 | 动态流过滤 | `community.ts` GET `/api/community/posts`：过滤 `accountDeletedAt` 和已下架（`isContentTakenDown`，作者本人也过滤）；详情接口仍对作者返回已下架帖子 |
 | 通知去重（24h 合并 FOLLOW/POST_LIKE/COMMENT_LIKE，不通知自己） | `backend/domain/social.ts` 的 `addEvent` |
 | Banner 区过滤（无区隐藏、陪玩目标同区） | `backend/routes/homeBanners.ts` 的 `inRegion`、`targetAvailable`、`visible` |

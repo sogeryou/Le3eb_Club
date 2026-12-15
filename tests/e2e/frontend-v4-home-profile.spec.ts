@@ -103,10 +103,10 @@ test('home carousel, delayed search focus, follow confirmation and own follower 
     await expect(own.getByRole('button', { name: /^(Follow|Following)$/ })).toHaveCount(0);
     await own.getByRole('button', { name: '1 Followers', exact: true }).click();
     await expect(own.getByRole('heading', { level: 1, name: 'Contacts' })).toBeVisible();
-    await expect(own.getByRole('button', { name: 'Followers', exact: true })).toHaveClass(/text-purple-400/);
+    await expect(own.getByRole('button', { name: 'Followers', exact: true })).toHaveAttribute("aria-pressed", "true");
     await own.getByRole('button', { name: 'Back', exact: true }).first().click();
     await own.getByRole('button', { name: '0 Following', exact: true }).click();
-    await expect(own.getByRole('button', { name: 'Following', exact: true })).toHaveClass(/text-purple-400/);
+    await expect(own.getByRole('button', { name: 'Following', exact: true })).toHaveAttribute("aria-pressed", "true");
     await expect(own.getByText('No following yet', { exact: true })).toBeVisible();
 
     // Confirming the dialog unfollows.

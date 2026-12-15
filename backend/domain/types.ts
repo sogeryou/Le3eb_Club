@@ -230,6 +230,8 @@ export type PersistedState = {
     gameName: string;
     intro: string;
     hourlyRate: number;
+    /** What `hourlyRate` is charged per: hour or match. Absent on older rows = hour. Read with normalizeServiceUnit. */
+    serviceUnit?: string;
     status: 'PENDING' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
     rejectionReason?: string;
     availability: 'ONLINE' | 'OFFLINE' | 'BUSY';
@@ -258,6 +260,8 @@ export type PersistedState = {
     startTimedOutFor?: 'buyer' | 'companion' | 'both';
     startException?: { reportedBy: 'buyer' | 'companion'; reason: string; reportedAt: number };
     startedAt?: number;
+    /** When the order left IN_SERVICE (proof submitted, completed, stopped or cancelled). Absent on older rows. */
+    serviceEndedAt?: number;
     completedAt?: number;
     cancelledAt?: number;
     disputeReason?: string;

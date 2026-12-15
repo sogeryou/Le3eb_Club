@@ -122,6 +122,7 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
     if (Array.isArray(services) && services.length > 0) {
       companion.services = services;
       companion.hourlyRate = services[0].unitPrice;
+      companion.serviceUnit = services[0].unit;
     }
     companion.updatedAt = Date.now();
     appendAuditLog((req as any).authUserId, 'COMPANION_OPERATOR_UPDATE', 'companion', companion.id, {

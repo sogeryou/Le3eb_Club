@@ -77,9 +77,27 @@ it('keeps published posts immutable, allows authors to delete, and deduplicates 
   expect((await request(post + '/comments', player, 'POST', { clientId: randomUUID(), content: 'Visible reply', replyToId: commentId })).status).toBe(201);
   const removed = await request(commentPath, buyer, 'DELETE');
   expect(removed.status).toBe(200);
-  expect(await removed.json()).toMatchObject({ comments: 1, commentsList: [
-    { id: commentId, deleted: true, content: '', userId: '', replies: [{content: 'Visible reply'}] },
-  ] });
+  // A deleted comment is gone, not replaced by a placeholder; the surviving reply moves to the top level and is the only one counted.
+  const afterDelete = await removed.json();
+  expect(afterDelete.comments).toBe(1);
+  expect(afterDelete.commentsList).toHaveLength(1);
+  expect(afterDelete.commentsList[0]).toMatchObject({ content: 'Visible reply', replies: [] });
+  expect(afterDelete.commentsList[0]).not.toHaveProperty('deleted');
+  expect(afterDelete.commentsList[0]).not.toHaveProperty('replyToUserName');
+  expect(JSON.stringify(afterDelete)).not.toContain(commentId);
+  for (const viewer of [buyer, player, other]) {
+    const detail = await (await request(post, viewer)).json();
+    expect(detail.comments).toBe(1);
+    expect(detail.commentsList.map((row: { content: string }) => row.content)).toEqual(['Visible reply']);
+    const listed = (await (await request(posts, viewer)).json()).find((row: { id: string }) => row.id === id);
+    expect(listed.comments).toBe(1);
+  }
+  // Deleting the reply empties the list and the count together.
+  const replyPath = post + '/comments/' + afterDelete.commentsList[0].id;
+  expect((await request(replyPath, buyer, 'DELETE')).status).toBe(403);
+  expect(await (await request(replyPath, player, 'DELETE')).json()).toMatchObject({ comments: 0, commentsList: [] });
+  expect(await (await request(replyPath, player, 'DELETE')).json()).toMatchObject({ comments: 0, commentsList: [] });
+  expect((await (await request(posts, other)).json()).find((row: { id: string }) => row.id === id).comments).toBe(0);
   expect((await request(commentPath + '/like', player, 'PUT', { liked: true })).status).toBe(404);
   expect((await request(post, buyer, 'DELETE')).ok).toBe(true);
   expect((await request(post, player)).status).toBe(404);

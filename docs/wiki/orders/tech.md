@@ -56,6 +56,10 @@ stateDiagram-v2
 | POST | `/api/orders/:id/reject` | 陪玩拒单 | 登录（陪玩） | 409 `ORDER_INVALID_TRANSITION` |
 | POST | `/api/orders/:id/abort` | 陪玩中止服务 | 登录（陪玩） | 409 `ORDER_INVALID_TRANSITION` |
 | POST | `/api/orders/:id/dispute` | 买家争议（multipart：`reason` + `attachments`） | 登录（买家） | 400/413 `ORDER_DISPUTE_ATTACHMENTS_INVALID`、400 `VALIDATION_ERROR` |
+| GET | `/api/orders?role=&status=&excludeStatus=` | 列表筛选：`role` = `buyer` / `companion`；`status`、`excludeStatus` 为逗号分隔的订单状态（待接单 = `CREATED`）。不带参数时行为不变。买家视角不含待接单：`?role=buyer&excludeStatus=CREATED`；陪玩视角：`?role=companion` | 登录 | 400 `ORDER_FILTER_INVALID` |
+| GET | `/api/orders/:id` | 订单详情（先 `expireDue`），字段同列表行 | 登录（买家或该单陪玩） | 404 `ORDER_NOT_FOUND`、403 `ORDER_FORBIDDEN` |
+| POST | `/api/companions/apply` | 陪玩申请 / 修改服务；`serviceUnit`（`hour` / `match`，可省略）是 `hourlyRate` 的计价单位，省略时保留已存的单位，首次申请默认 `hour`；单位变了和改价一样回到 `PENDING_REVIEW` | 登录 | 400 `INPUT_INVALID`、422 `PRICE_OUT_OF_LEVEL_BAND`、422 `COMPANION_GAME_INVALID` |
+| GET | `/api/companions/me`、`/api/companions`、`/api/companions/:id`、`/api/companions/rankings` | 都带 `serviceUnit`；前三个还带 `services[]`（每项 `unit` 为 `hour` / `match`） | 见各接口 | — |
 | POST | `/api/reviews` | 写评价 | 登录（买家） | 403 `REVIEW_BUYER_ONLY`、409 `REVIEW_ORDER_NOT_COMPLETED`、409 `REVIEW_ALREADY_EXISTS`、400 `REVIEW_FEEDBACK_INVALID` |
 | GET | `/api/reviews` | 本人写的 / 收到的评价 | 登录 | — |
 | GET | `/api/dashboard/business` | 订单与评价汇总 | 登录 | — |
@@ -69,6 +73,9 @@ stateDiagram-v2
 
 - `PersistedState.orders`（`backend/domain/types.ts`，`OrderEntity`）：`status`、`totalPrice`、`moneyPolicy` 快照、`settlementDiamonds`、`fundingStatus`（`HELD`/`SPENT`/`RELEASED`）、`acceptBy`、`startBy`、`buyerStartConfirmedAt`/`companionStartConfirmedAt`、`startTimedOutFor`、`startException`、`completionProof`、`disputeReason`、`disputeAttachments`、`serviceDisputedAt`、`cancellationReason`、`settlementDone`、`createRequestId`/`createRequestSignature`。
 - `PersistedState.reviews`：`rating`、`content`、`status`（`PENDING`/`APPROVED`/`REJECTED`）、`moderationReason`、`accountDeletedAt`。
+- 计价单位（`shared/serviceUnits.ts`）：`ServiceUnit = 'hour' | 'match'`。存储上是三个字符串字段：`companions[].serviceUnit?`（`hourlyRate` 的单位，新增）、`companions[].services[].unit`、`orders[].serviceUnit?`（下单时的快照）。读取一律经 `normalizeServiceUnit`：`hour` / `小时` 等读作 `hour`，`match` / `game` / `局` 等读作 `match`，缺失或认不出的读作 `hour`；旧数据不改写。写入只接受这两种（后台服务 JSON 里的旧写法会被存成规范值，认不出的 400）。
+- 订单时间：`createdAt`（下单）、`startedAt`（服务开始）、`serviceEndedAt?`（服务结束，新增）。所有订单响应行（列表、详情）带 `serviceStartedAt`、`serviceEndedAt`（没有为 `null`）、`serviceUnit`、`viewerRole`（`buyer` / `companion`）。`serviceEndedAt` 由 `orderFunding.commit()` 在订单离开 `IN_SERVICE` 时写入一次；没有该字段的旧订单读取时按 `completionProof.submittedAt` → `completedAt` → `cancelledAt` 推出（`backend/domain/orderView.ts`）。
+- 以上两个新字段都是可选字段，JSON 存储不升版本；Prisma 迁移 `20261215090000_service_unit_and_service_end` 只加 `Companion.serviceUnit`、`Order.serviceEndedAt` 两个可空列。
 - `shared/schemas.ts`：`CreateOrderSchema`（`quantity` 1–100、`requestId` 8–80 位）、`ReportStartIssueSchema`（reason ≤500）。
 - `shared/reviews.ts`：`reviewFeedbackLimit = 500`。`shared/disputeAttachments.ts`：最多 3 个，图片 5MB，视频 200MB。
 - 凭证文件存本地目录 `backend/data/order-proofs/`（权限 0600），不在对象存储。
@@ -84,6 +91,8 @@ stateDiagram-v2
 | 价格区间 | `backend/policy/leveling.ts`：`levelFromHourlyRate`、`assertRateInLevelBand` |
 | 结算钻石 | `business.ts`：`settlementDiamonds = floor(totalPrice × orderDiamondsPerCoin)` |
 | 状态与权限校验 | `business.ts`：`actionOrder()` |
+| 计价单位 | `shared/serviceUnits.ts`；`backend/domain/publicCompanion.ts`：`companionServiceUnit`、`bookableServices`；下单快照在 `business.ts` `POST /api/orders`。陪玩修改服务时，已配置的第一个服务（基础价）的单价和单位随之同步 |
+| 订单视图、时间、列表筛选 | `business.ts`：`orderView()`、`OrderListQuery`；`backend/domain/orderView.ts`：`orderServiceFields`、`serviceEndedAt` |
 | 争议附件嗅探 | `backend/storage/disputeAttachment.ts`：`disputeAttachmentMime` |
 | 评价敏感词 | `business.ts`：`MODERATION_BLOCKLIST` |
 | 争议开风控事件 | `orderFunding.moveToReview` → `createRiskEvent('ORDER_DISPUTE')` |
@@ -99,8 +108,8 @@ stateDiagram-v2
 
 ## 测试
 
-- 单元：`tests/unit/order-funding.spec.ts`、`tests/unit/public-companions.spec.ts`、`tests/unit/order-time.spec.ts`
-- 集成：`tests/integration/core-journey.spec.ts`、`tests/integration/admin-operations.spec.ts`
+- 单元：`tests/unit/order-funding.spec.ts`、`tests/unit/public-companions.spec.ts`、`tests/unit/order-time.spec.ts`、`tests/unit/service-units.spec.ts`
+- 集成：`tests/integration/core-journey.spec.ts`、`tests/integration/admin-operations.spec.ts`、`tests/integration/v4-orders-reports.spec.ts`
 - 回归：`tests/regression/companion-pricing-band.spec.ts`
 - E2E：`tests/e2e/order-funding.spec.ts`、`tests/e2e/orders-redesign.spec.ts`（订单列表、详情、接单/拒单、日期范围，英语和阿语）、`tests/e2e/companion-review.spec.ts`、`tests/e2e/live-companions.spec.ts`、`tests/e2e/apply-service-form.spec.ts`（申请四步和服务表单，英语 + 阿语 RTL + 土语 360px）
 - 算法金标：`tests/golden/m5`、`tests/golden/m6`
@@ -124,4 +133,6 @@ stateDiagram-v2
 - 凭证目录固定为 `backend/data/order-proofs/`，不随 `STORAGE_DATA_DIR` 变化——部署卷是否覆盖待确认。
 - `RESOLVE_DISPUTE` 只处理无冻结的历史争议单。
 - 优惠券逻辑仍在下单接口里，但功能已暂停（主人定）；前端不传 `couponGrantId`。
+- 按局收费沿用按小时的等级价格区间（字段名仍叫 `hourlyRate`）和数量上限 100——是否单独定区间待确认。
 - `settlementCron` 调用时传空统计，周结算实际未生效。
+- 语音问候没有任何存储：`POST /api/companions/apply` 只收 `gameName`、`intro`、`hourlyRate`、`serviceLanguage`、`serviceUnit`；`companions[]` 没有语音字段；上传接口（`/api/uploads/*`）只有头像、举报证据、工单附件三种用途，都不收音频；前端申请页的 `voiceUrl` 恒为空串，录音按钮接的是「暂不可用」。所以陪玩列表、排行、主页接口都不返回语音地址。要做需要：录音上传接口（格式、时长、大小上限）、存储位置、是否过审后才公开、公开读取方式——待确认。

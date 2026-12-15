@@ -29,6 +29,10 @@ export function createOrderFunding(ctx: FundingContext) {
     const now = order.updatedAt ?? Date.now();
     const orderIndex = ctx.orders.findIndex(item => item.id === order.id);
     const previousOrder = ctx.orders[orderIndex];
+    // Every way out of IN_SERVICE (proof, completion, stop, admin cancel) ends the service at that moment.
+    if (previousOrder?.status === 'IN_SERVICE' && order.status !== 'IN_SERVICE' && order.serviceEndedAt === undefined) {
+      order = { ...order, serviceEndedAt: now };
+    }
     const couponIndex = coupon ? ctx.couponGrants.indexOf(coupon) : -1;
     const riskIndex = adminId && previousOrder?.status === 'DISPUTED' ? ctx.riskEvents.findIndex(event =>
       event.relatedEntityId === order.id && event.type === 'ORDER_DISPUTE' && event.status === 'OPEN') : -1;

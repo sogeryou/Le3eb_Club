@@ -1,6 +1,7 @@
 import { CountrySchema, RegistrationCountrySchema, RegionSignalsSchema, RegionSchema } from "./regions.js";
 import { z } from 'zod';
 import { PASSWORD_LEGACY_MAX_LENGTH } from './passwordPolicy.js';
+import { parseServiceUnit, serviceUnits } from './serviceUnits.js';
 
 export const RegisterBodySchema = z.object({
   country: RegistrationCountrySchema.optional(),
@@ -66,6 +67,8 @@ export const CompanionApplySchema = z.object({
   gameName: z.string().min(1).max(80),
   intro: z.string().min(1).max(2000),
   hourlyRate: z.number().positive().max(500),
+  /** What `hourlyRate` is charged per. Omitted keeps the saved unit; a first application defaults to hour. */
+  serviceUnit: z.enum(serviceUnits).optional(),
 });
 
 export const CreateOrderSchema = z.object({
@@ -104,6 +107,7 @@ export const AdminOperatorPatchSchema = z.object({
     id: z.string(),
     name: z.string(),
     unitPrice: z.number().positive(),
-    unit: z.string(),
+    // Saved as hour or match; older labels such as 小时 or 局 are still accepted.
+    unit: z.string().refine(value => parseServiceUnit(value) !== null, 'Use hour or match').transform(value => parseServiceUnit(value)!),
   })).optional(),
 });

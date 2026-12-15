@@ -9,6 +9,7 @@ import {
   isContentVisibleToViewer,
   reportAttachmentsInputSchema,
   serializeModerationReport,
+  serializeOwnReport,
   serveReportAttachment,
   verifyReportAttachmentInputs,
 } from '../domain/moderation.js';
@@ -114,10 +115,6 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
       current.push(describeComment(comment, viewer, visibleIds));
       byThread.set(comment.threadId, current);
     }
-    const canShowTombstone = (comment: StoredCommunityComment) =>
-      Boolean((comment.deletedAt || isContentTakenDown(comment)) && !comment.accountDeletedAt && !visibleIds.has(comment.id) && !comment.threadId && byThread.has(comment.id) && visibleOwner(viewer, comment.userId));
-    const tombstones = detail && !postTakenDown ? row.comments.filter(canShowTombstone) : [];
-    const parentIds = new Set([...visibleIds, ...tombstones.map(comment => comment.id)]);
     const moderation = buildAuthorModerationView(row, 'COMMUNITY_POST', viewer, ctx.moderationAppeals);
     return {
       ...author(row.userId, row.accountDeletedAt), id: row.id,
@@ -130,16 +127,12 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
       gameName: GAME_CATALOG.find(game => game.id === row.gameId)?.name,
       images: canSeeOriginal ? row.imageMimes.map((_, index) => `${path}/${row.id}/images/${index}`) : [],
       likes: row.likedBy.filter(id => ctx.social.visible(viewer, id)).length, isLiked: row.likedBy.includes(viewer), comments: comments.length,
-      ...(detail ? { commentsList: [
-        ...comments.filter(comment => !comment.threadId || !parentIds.has(comment.threadId)).map(comment => ({
-          ...describeComment(comment, viewer, visibleIds),
-          replies: byThread.get(comment.id) ?? [],
-        })),
-        ...tombstones.map(comment => ({
-          id: comment.id, deleted: true, timestamp: comment.timestamp, userId: '', userName: '', userAvatar: '',
-          content: '', likes: 0, replies: byThread.get(comment.id) ?? [],
-        })),
-      ] } : {}),
+      // A comment the viewer cannot see (deleted, taken down, blocked or deleted account) is left out entirely, with
+      // no placeholder. Replies that outlive it are listed at the top level, so the list always matches `comments`.
+      ...(detail ? { commentsList: comments.filter(comment => !comment.threadId || !visibleIds.has(comment.threadId)).map(comment => ({
+        ...describeComment(comment, viewer, visibleIds),
+        replies: byThread.get(comment.id) ?? [],
+      })) } : {}),
     };
   }
 
@@ -391,6 +384,14 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
         ['COMMUNITY_POST', 'COMMUNITY_COMMENT', 'USER'].includes(item.targetType))
       .sort((a, b) => b.createdAt - a.createdAt)
       .map(item => serializeModerationReport(item, 'user')));
+  });
+
+  // Settings → My reports: every report the signed-in user filed, whatever it targets. Read-only.
+  app.get('/api/moderation/reports', authMiddleware, (req, res) => {
+    res.set('Cache-Control', 'private, no-store').json(ctx.moderationReports
+      .filter(item => item.reporterUserId === userId(req))
+      .sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id))
+      .map(serializeOwnReport));
   });
 
   app.get('/api/moderation/reports/:reportId/attachments/:attachmentId', authMiddleware, async (req, res) => {
