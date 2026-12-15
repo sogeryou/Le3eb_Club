@@ -180,12 +180,12 @@ export type PersistedState = {
       requestedAt: number;
       executeAfter: number;
       confirmedDiamonds: number;
-      assetSnapshot: { purchasedCoins: number; giftedCoins: number; diamonds: number; revision: string };
+      assetSnapshot: { purchasedCoins: number; giftedCoins: number; diamonds: number; revision: string } | { coins: number; diamonds: number; revision: string };
       communityMediaIds?: string[];
       anonymizedAt?: number;
       retentionReviewRequired?: boolean;
       avatarCleanupPending?: boolean;
-      forfeited?: { purchasedCoins: number; giftedCoins: number; diamonds: number };
+      forfeited?: { purchasedCoins: number; giftedCoins: number; diamonds: number } | { coins: number; diamonds: number };
     };
     avatarUrl?: string;
     email: string;
@@ -266,7 +266,7 @@ export type PersistedState = {
     completionProof?: { id: string; mime: 'image/jpeg' | 'image/png' | 'image/webp'; submittedAt: number };
     settlementDone?: boolean;
     fundingStatus?: 'HELD' | 'SPENT' | 'RELEASED';
-    /** Which coin buckets paid for the hold; a release returns coins to the same buckets. Absent = all purchased. */
+    /** Historical holds only. New payments use the allocation edges. */
     coinSplit?: { purchased: number; gifted: number };
     acceptBy?: number;
     cancellationReason?: 'CANCELLED' | 'REJECTED' | 'ACCEPT_TIMEOUT' | 'START_TIMEOUT' | 'COMPANION_STOPPED' | 'ADMIN_CANCELLED';

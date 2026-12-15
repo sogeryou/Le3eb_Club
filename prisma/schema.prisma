@@ -1,4 +1,4 @@
-// Schema v11-v15 mirror. Epoch timestamps remain numeric milliseconds. Nested snapshots remain JSON.
+// Schema v11-v16 mirror. Epoch timestamps remain numeric milliseconds. Nested snapshots remain JSON.
 generator client {
   provider = "prisma-client-js"
 }
@@ -164,6 +164,7 @@ enum AssetLotAssetType {
 }
 
 enum AssetLotBucket {
+  COIN
   DIAMOND
   PURCHASED
   GIFTED
@@ -176,6 +177,8 @@ enum AssetLotSourceType {
   GIFT_INCOME
   OPENING_MIGRATION
   VOUCHER
+  ADMIN_COIN
+  REGION_TRANSFER
   ADMIN_PURCHASED
   ADMIN_GIFTED
   ADMIN_DIAMOND
@@ -347,11 +350,11 @@ enum WithdrawalRequestStatus {
 }
 
 enum ModerationReportTargetType {
+  COMMUNITY_POST
+  COMMUNITY_COMMENT
   ORDER
   USER
   COMPANION
-  COMMUNITY_POST
-  COMMUNITY_COMMENT
 }
 
 enum ModerationReportStatus {
@@ -532,6 +535,7 @@ model RechargeOrder {
 model Wallet {
   userId                String   @id
   balance               Decimal  @db.Decimal(30, 12)
+  availableCoins        Decimal? @db.Decimal(30, 12)
   giftedBalance         Decimal? @db.Decimal(30, 12)
   purchasedAvailable    Decimal? @db.Decimal(30, 12)
   recoverableDebt       Decimal? @db.Decimal(30, 12)

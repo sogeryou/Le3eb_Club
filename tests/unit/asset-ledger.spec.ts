@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultState } from '../../backend/state/jsonState.js';
 import { createAssetLedgerService, allocateProportionalDiamonds, protectLedger, verifyLedgerInvariants } from '../../backend/domain/assetLedger.js';
-import { planLedgerV15Migration, rollbackLedgerV15Migration } from '../../backend/domain/ledgerMigration.js';
+import { planLedgerV16Migration, rollbackLedgerV16Migration } from '../../backend/domain/ledgerMigration.js';
 
 const userId = 'buyer';
 const credit = (rechargeOrderId: string, amount: number) => ({ rechargeOrderId, userId, amount, description: 'test', timestamp: 1 });
@@ -11,7 +11,7 @@ function fixture() {
   return { state, service };
 }
 
-describe('seven-account ledger', () => {
+describe('unified coin ledger', () => {
   it('allocates Hamilton remainders exactly, using sequence to break ties', () => {
     const sources = [3, 1, 2].map(seq => ({ seq, amount: 1 }));
     expect(allocateProportionalDiamonds(sources, 2)).toEqual([0,1,1]);
@@ -27,7 +27,7 @@ describe('seven-account ledger', () => {
     const first = service.recordRecharge(credit('a', 100));
     expect(service.recordRecharge(credit('a', 100)).entry).toBe(first.entry);
     expect(() => service.recordRecharge(credit('a', 10))).toThrow('LEDGER_IDEMPOTENCY_CONFLICT');
-    expect(() => { first.entry.deltas.PURCHASED_AVAILABLE = 0; }).toThrow();
+    expect(() => { first.entry.deltas.COIN_AVAILABLE = 0; }).toThrow();
     service.recordAdminAdjust({ userId, coinDelta: -10, reason: 'debit' });
     expect(Object.isFrozen(state.assetAllocationEdges![0])).toBe(true);
     protectLedger(state)();
@@ -49,15 +49,16 @@ describe('seven-account ledger', () => {
     service.recordRefundClawback(credit('a', 50));
     service.recordRefundClawback(credit('c', 40));
     service.recordRewardGrant({ userId, rewardId: 'gift', amount: 30, description: 'reward' });
-    service.recordRecharge(credit('d', 60));
+    expect(service.readUserAccounts(userId).recoverableDebt).toBe(60);
+    service.recordRecharge(credit('d', 30));
     expect(state.debtObligations!.map(d => d.remainingAmount)).toEqual([0,30]);
-    expect(service.readUserAccounts(userId)).toMatchObject({ giftedAvailable: 30, recoverableDebt: 30 });
+    expect(service.readUserAccounts(userId)).toMatchObject({ availableCoins: 0, recoverableDebt: 30 });
     const before = structuredClone(state);
     const failing = createAssetLedgerService(state, () => { throw Error('ENOSPC'); });
     expect(() => failing.recordRecharge(credit('e', 50))).toThrow('ENOSPC');
     expect(state).toEqual(before);
     service.recordRecharge(credit('e', 50));
-    expect(service.readUserAccounts(userId)).toMatchObject({ purchasedAvailable: 20, giftedAvailable: 30, recoverableDebt: 0 });
+    expect(service.readUserAccounts(userId)).toMatchObject({ availableCoins: 20, recoverableDebt: 0 });
     expect(service.verifyInvariants().violations).toEqual([]);
   });
 
@@ -68,18 +69,18 @@ describe('seven-account ledger', () => {
     state.orders.push({ id: 'old', userId, status: 'CREATED', fundingStatus: 'HELD', totalPrice: 50,
       companionId: 'x', createdAt: 1, serviceName: 'test', quantity: 1, unitPrice: 50 });
     const raw = JSON.stringify(state);
-    const migration = planLedgerV15Migration(raw, 20);
-    expect(planLedgerV15Migration(raw, 25).migratedJson).toBe(migration.migratedJson);
-    const retry = planLedgerV15Migration(migration.migratedJson);
+    const migration = planLedgerV16Migration(raw, 20);
+    expect(planLedgerV16Migration(raw, 25).migratedJson).toBe(migration.migratedJson);
+    const retry = planLedgerV16Migration(migration.migratedJson);
     expect(retry.manifest.createdEntries).toBe(0);
     expect(retry.migratedJson).toBe(migration.migratedJson);
-    expect(rollbackLedgerV15Migration(retry.migratedJson, migration.manifest)).toBe(raw);
-    expect(() => rollbackLedgerV15Migration('changed', migration.manifest)).toThrow('MIGRATION_ROLLBACK_CONFLICT');
+    expect(rollbackLedgerV16Migration(retry.migratedJson, migration.manifest)).toBe(raw);
+    expect(() => rollbackLedgerV16Migration('changed', migration.manifest)).toThrow('MIGRATION_ROLLBACK_CONFLICT');
     const migrated = migration.migratedState;
     migrated.orders[0].fundingStatus = 'RELEASED';
     const ledger = createAssetLedgerService(migrated, () => {});
     ledger.recordOrderRelease({ userId, orderId: 'old' });
-    expect(ledger.readUserAccounts(userId)).toMatchObject({ purchasedAvailable: 20, recoverableDebt: 0, giftedAvailable: 20 });
+    expect(ledger.readUserAccounts(userId)).toMatchObject({ availableCoins: 40, recoverableDebt: 0 });
     expect(verifyLedgerInvariants(migrated).violations).toEqual([]);
   });
 
@@ -92,7 +93,7 @@ describe('seven-account ledger', () => {
     expect(state).toEqual(before);
     expect(service.recordAdminAdjust(input)).toEqual(service.recordAdminAdjust(input));
     expect(() => service.recordAdminAdjust({ ...input, diamondDelta: 25 })).toThrow('LEDGER_IDEMPOTENCY_CONFLICT');
-    expect(service.readUserAccounts(userId)).toMatchObject({ giftedAvailable: 40, diamondAvailable: 15 });
+    expect(service.readUserAccounts(userId)).toMatchObject({ availableCoins: 40, diamondAvailable: 15 });
     expect(service.verifyInvariants().violations).toEqual([]);
   });
 
@@ -104,7 +105,7 @@ describe('seven-account ledger', () => {
       const amount = 1 + seed % 50;
       const balances = service.readUserAccounts(userId);
       if (seed % 3 === 0) service.recordRewardGrant({ userId, amount, rewardId: String(i), description: 'campaign' });
-      else if (seed % 3 === 1 && balances.purchasedAvailable + balances.giftedAvailable >= amount)
+      else if (seed % 3 === 1 && balances.availableCoins >= amount)
         service.recordAdminAdjust({ userId, coinDelta: -amount, reason: 'adjust' });
       else service.recordRecharge(credit(String(i), amount));
       expect(service.verifyInvariants().violations).toEqual([]);

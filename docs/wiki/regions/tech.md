@@ -1,29 +1,27 @@
 # 落区与多区隔离 · 技术文档
 
-> 状态：已上线代码（App 第一阶段上报 platform / systemLanguage / timezone 已合入 main；第 2 阶段原生信号采集开发中） · 最后核对：PR #54（基于 main 724f773，2026-12-13）
+> 最后核对：单余额与运营转区分支（2026-12-14，待审核）
 
 ## 概览
 
-区由服务端拥有：注册完成时 `placeAtRegistration` 用多信号打分决定 `user.region` 并锁定；登录只做观测（`observeAtLogin`），从不改区。所有发现 / 社交 / 交易入口在排序分页之前按区过滤（`regionScope.ts`）。改区走「用户申请 → `REGION_REVIEW` 运营审批」，审批在一个同步、无 await 的 JSON 提交边界内完成：改用户区 + 陪玩区、清赠送金币、清已放弃钻石、写 `REGION_CLEAR` 流水与审计，一次 `persistState()`，失败全部回滚。
+注册由 placeAtRegistration 落区。登录只观测，发现、社交、交易均在分页前按区过滤。转区使用单写者同步提交。
 
 ```mermaid
 flowchart LR
   R[注册 welcome/complete 等] -->|classifyRegion| P[placeAtRegistration 锁定 region]
   P -->|默认区/冲突| Q[regionReviewRequired → 复核队列]
   L[登录] -->|observeAtLogin| S[regionStreak 30天 → 只打标记]
-  U[用户 POST change-requests] --> REQ[(regionRequests PENDING 7天)]
-  REQ -->|REGION_REVIEW 审批| T[reviewRegionChange 同步提交]
-  T --> W[region+companions 更新 / 清赠送 / 清放弃钻石 / REGION_CLEAR / 审计]
+  U[运营选择用户与目标区] --> REQ[预览]
+  REQ -->|REGION_REVIEW 二次确认| T[confirmTransfer]
+  T --> W[更新账号和陪玩区、换算金币、清零钻石、写审计]
 ```
 
 ## 前端
 
 | 文件 | 作用 |
 | --- | --- |
-| `client/components/RegionChangePanel.tsx` | 三语文案 `regionCopy`、`RegionChangePanel`（用户申请面板）；钱包用的 `walletSplit`、`debtLine` 文案也在 `regionCopy` 里、`RegionAssets`、`walletDisplayState`、`formatPurchasedDebtNotice`、`regionCall` |
-| `client/original/pages/SettingsPage.tsx` | 设置页账户组里的「社区地区」行，进入视图 `SETTINGS_REGION` |
-| `client/original/pages/RegionSettingsPage.tsx` | 视图 `SETTINGS_REGION`：`SettingsSubPage` + `RegionChangePanel`（面板本身不再带边框和标题） |
-| `client/original/pages/MePage.tsx`、`client/original/WalletView.tsx` | 钱包分桶 / 欠款展示，`REGION_CLEAR` 流水标签 |
+| `client/components/RegionChangePanel.tsx` | 三语文案与接口工具，用户设置无转区入口 |
+| `client/original/pages/MePage.tsx`、`client/original/WalletView.tsx` | 钱包余额 / 欠款展示，`REGION_CLEAR` 流水标签 |
 | `client/services/businessApi.ts` | 所有 `/api/auth/*` 请求自动附带 `regionSignals`（`platform: web`、`navigator.language`、时区） |
 | `admin/RegionManager.tsx` | 后台改区审核 + 落区 / 关闭异常（`/admin` 每页顶部，需 `REGION_REVIEW`） |
 | `admin/CompanionRegionControl.tsx` | 后台陪玩列表行内「服务语言 / 区」设置 |
@@ -33,10 +31,10 @@ flowchart LR
 
 | 方法 | 路径 | 作用 | 鉴权 | 主要错误码 |
 | --- | --- | --- | --- | --- |
-| GET | `/api/regions/me` | 当前区、是否未落区、实时资产快照（含 `revision`）、待审申请、最近 10 条历史 | 登录 | 404 `REGION_USER_NOT_FOUND` |
-| POST | `/api/regions/change-requests` | 提交改区申请 `{target, reason, waiveDiamonds, acknowledgedAssetLoss:true, expectedRevision}` | 登录 | 422 `REGION_REQUEST_INVALID`/`REGION_TARGET_INVALID`/`REGION_CONSENT_REQUIRED`；409 `REGION_ASSETS_CHANGED`/`REGION_REQUEST_PENDING`/`REGION_DELETION_PENDING` |
-| GET | `/api/admin/regions/change-requests` | 申请列表（`status`、`region`、分页游标），PENDING 附 `liveAssets` | `REGION_REVIEW` | 422 `REGION_FILTER_INVALID` |
-| POST | `/api/admin/regions/change-requests/:id/decision` | `{decision: APPROVE/REJECT, reason, expectedRevision}` | `REGION_REVIEW` | 403 `REGION_REVIEW_FORBIDDEN`；409 `REGION_ASSETS_CHANGED`/`REGION_ASSETS_PENDING`/`REGION_DIAMONDS_REQUIRE_WAIVER`/`REGION_BALANCE_INVALID`/`REGION_REQUEST_STALE`/`REGION_REQUEST_EXPIRED`/`REGION_REQUEST_CLOSED`/`REGION_DELETION_PENDING` |
+| GET | `/api/regions/me` | 当前区和待落区状态 | 登录 | 404 |
+| POST | `/api/regions/change-requests`、旧后台 decision | 已关闭，历史仅留存 | 登录 | 403 |
+| GET | `/api/admin/regions/users?search=…` | 搜索已落区用户 | REGION_REVIEW | 403 |
+| POST | `/api/admin/regions/users/:id/transfer/preview`、`confirm` | 目标区、理由，确认另传 token、expiresAt、confirmed=true | REGION_REVIEW | 403 / 409 / 422 |
 | GET | `/api/admin/regions/review-queue` | 未落区（UNPLACED）与长期不一致（MISMATCH）账号 | `REGION_REVIEW` | — |
 | POST | `/api/admin/regions/users/:id/placement` | 给未落区账号落区 `{region, reason}` | `REGION_REVIEW` | 409 `REGION_ALREADY_PLACED`/`REGION_DELETION_PENDING` |
 | POST | `/api/admin/regions/users/:id/dismiss` | 关闭异常标记（不换区）`{reason}` | `REGION_REVIEW` | 404/409 |
@@ -50,9 +48,9 @@ flowchart LR
 - `shared/regions.ts`：`regions = ['ar','tr','en']`、`RegionSignalsSchema`（strict；SIM 仅 android，商店/SIM 不允许 web）、`RegionDecision`、`RegionStreak`、`RegionAssetSnapshot`、`RegionChangeRequest`、`RegistrationCountrySchema`（ISO 或 `ZZ`）。
 - 用户（`backend/domain/types.ts` `PersistedState.users`）：`nationality`、`country`（居住地，不参与落区）、`region`、`regionDecision`（含得分、原因、策略版本、衍生信号、`source`）、`regionStreak`、`regionReviewRequired`、`regionRevision`、`systemLanguage`。
 - 陪玩：`region`、`serviceLanguage`。
-- 钱包：`balance`（总数）+ `giftedBalance`（赠送子集），已购 = `balance - giftedBalance`；订单 `coinSplit`；流水 `currency`、`giftedAmount`、`giftedBalanceAfter`、类型 `REGION_CLEAR`。
+- 资产读取统一余额。变动写 REGION_CLEAR 和批次分配记录，等价换算也写 REGION_TRANSFER 审计。
 - 顶层集合 `regionRequests`；横幅 `homeBanners[].region`。
-- JSON schema：v12→v13 引入区字段与 `regionRequests`、给 SUPER_ADMIN 补 `REGION_REVIEW`（`backend/state/jsonState.ts`），当前 `STORAGE_SCHEMA_VERSION = 14`。
+- JSON schema：v12→v13 引入区字段与 `regionRequests`、给 SUPER_ADMIN 补 `REGION_REVIEW`（`backend/state/jsonState.ts`），当前 `STORAGE_SCHEMA_VERSION = 16`。
 - Prisma 镜像：`RegionChangeRequest` 模型及 `UserRegion`/`CompanionRegion`/`HomeBannerRegion` 等枚举（`prisma/schema.prisma`）；迁移目录 `prisma/migrations/20261212053000_regions_and_account_deletion`。
 
 ## 关键流程与规则在代码里的位置
@@ -72,10 +70,10 @@ flowchart LR
 | 陪玩池、下单按区 | `backend/routes/business.ts`:`visibleCompanions`、订单创建（跨区 404 `ORDER_COMPANION_NOT_FOUND`）、陪玩申请（`COMPANION_SERVICE_REGION_INVALID`） |
 | 社区按区 | `backend/routes/community.ts`:`inViewerRegion` |
 | 横幅按区 | `backend/routes/homeBanners.ts`:`inRegion` |
-| 资产快照 / revision | `backend/domain/regionTransfer.ts`:`regionAssets` |
-| 提交 / 审批 | `regionTransfer.ts`:`submitRegionChange`、`reviewRegionChange` |
-| 先扣赠送、欠款拦截 | `backend/domain/coinBuckets.ts`:`debitSplit`、`hasPurchasedDebt`；`backend/domain/orderFunding.ts`（`WALLET_PURCHASED_DEBT_BLOCKED`） |
-| 申请过期 | `backend/routes/regions.ts`:`expire`（读接口时惰性过期） |
+| 资产快照 / revision | `backend/domain/regionTransfer.ts` 的 inspect |
+| 预览 / 确认 | `regionTransfer.ts` 的 previewTransfer / confirmTransfer |
+| 定价 | `backend/policy/regionPrices.ts` 的 conversion |
+| 预览有效期 | 五分钟。HMAC 绑定操作者、用户、区域修订、理由、资产、订单及价格。进程重启后作废。 |
 | 离线迁移 / 回滚 | `backend/domain/regionMigration.ts`:`migrateRegions`、`rollbackRegions`；`regionMigrationValidation.ts`；CLI `scripts/region-migration.ts`（默认 dry-run，需 `--confirm-isolated`） |
 | 与注销互斥 | `regionTransfer.ts`（`REGION_DELETION_PENDING`）；`backend/domain/accountDeletion.ts`（`DELETION_PENDING_REGION_CHANGE`） |
 
@@ -94,7 +92,7 @@ flowchart LR
 
 - 单元：`tests/unit/regions.spec.ts`、`tests/unit/region-transfer.spec.ts`、`tests/unit/region-migration.spec.ts`、`tests/unit/coin-buckets.spec.ts`、`tests/unit/welcome-google-regions.spec.ts`
 - 集成：`tests/integration/regions.spec.ts`、`tests/integration/region-migration-cli.spec.ts`、`tests/integration/home-banners.spec.ts`
-- E2E：`tests/e2e/regions.spec.ts`（`REGION_CAPTURE_EVIDENCE=1` 时重拍 `docs/testing/regions/` 截图）
+- E2E：`tests/e2e/regions.spec.ts`（`REGION_CAPTURE_EVIDENCE=1` 时重拍 [单余额和转区截图](../../testing/unified-coins/README.md) 截图）
 
 ## 相关 PR 与设计文档
 
@@ -107,8 +105,8 @@ flowchart LR
 
 ## 已知限制 / 待确认
 
-- 单写进程 JSON：审批依赖同步提交，禁止多实例写入。
-- 申请过期是惰性的（只在调用相关接口时把超期 PENDING 置为 EXPIRED）。
+- 单写进程 JSON：确认依赖同步提交，禁止多实例写入。
+- 审计保留操作者、时间、用户、转区前后区域与资产、精确比值和两份价格依据。
 - `RegionManager` 在 `AdminWorkbench` 中对所有页面渲染，无独立导航项。
 - `CompanionRegionControl` 选项直接显示区代码 `ar/tr/en`，未用本地化区名。
 - `REGION_POLICY_JSON` 中 `territories`、`timezoneRegions` 默认为空；生产是否配置：待确认。
@@ -116,3 +114,9 @@ flowchart LR
 - 生产 JSON 是否已跑过 `scripts/region-migration.ts` 离线回填：待确认。
 - App 第一阶段（PR #44，已在 main）：`mobile/src/lib/region-signals.ts:buildMobileRegionSignals` 只上报 `platform`（ios / android）、系统 `systemLanguage`（`expo-localization` 的 languageTag，非 App 内语言选择）、`timezone`，不合法字段丢弃；由 `mobile/src/app/login.tsx` 随 `/api/auth/welcome/email` 发送。浏览器 OAuth 的 `/api/auth/welcome/browser/result` schema 也接受 `regionSignals`。SIM / 商店国家 / `originTerritory` 采集：App 第 2 阶段，未实现。
 - 未来异步钻石出款需新增跨操作锁后才能启用。
+
+## 定价算例
+
+`MONEY_POLICY_JSON` 为全局价目表。`REGION_PRICES_JSON` 可按 ar、tr、en 覆盖 rechargeAmountsUsd、coinsPerUsd 和 sandboxChannelFeeUsd，缺项继承全局。最低面额套餐由 quoteRecharge 计算实际到账量，单价为 USD 元数除以到账金币。只支持 USD，非法或跨币种配置拒绝加载。登录后查询套餐和创建充值单使用账号所在区。
+
+目标金币 = floor(原金币 × 原区美元数 × 目标区到账金币 ÷ 原区到账金币 ÷ 目标区美元数)。BigInt 合并分母后只除一次。全局默认 1 美元到账 100 金币，三区相同。测试例中目标区 2 美元扣费 0.1 美元，按 67 金币/美元到账 127，原 100 金币换成 63。测试例不代表生效区价。

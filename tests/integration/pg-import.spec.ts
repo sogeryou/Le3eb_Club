@@ -1,4 +1,4 @@
-import { createAssetLedgerService, migrateStateToV15 } from '../../backend/domain/assetLedger.js';
+import { createAssetLedgerService, migrateStateToV16 } from '../../backend/domain/assetLedger.js';
 import { describe, expect, it } from 'vitest';
 import { PrismaClient } from '@prisma/client';
 import { importSnapshot } from '../../scripts/pg-import.js';
@@ -39,7 +39,7 @@ describe.skipIf(!process.env.PG_IMPORT_TEST_URL)('isolated PG import transaction
       await expect(importSnapshot(client, fixture)).rejects.toThrow('Stored field conflict');
     } finally { await probe.close(); await client.$disconnect(); }
   }, 30_000);
-  it('imports v15 ledger, region, coin-bucket, and finalized account-deletion snapshots strictly and rejects tampered fields', async () => {
+  it('imports v16 ledger, region, single-balance, and finalized account-deletion snapshots strictly and rejects tampered fields', async () => {
     const client = new PrismaClient({ datasources: { db: { url: process.env.PG_IMPORT_TEST_URL! } }, log: [] });
     try {
       const state = defaultState();
@@ -49,7 +49,7 @@ describe.skipIf(!process.env.PG_IMPORT_TEST_URL)('isolated PG import transaction
         role: 'USER', region: 'tr', regionRevision: 1, createdAt: 1,
       });
       state.wallets[userId] = { userId, balance: 100, giftedBalance: 30, lastUpdated: 1 };
-      migrateStateToV15(state);
+      migrateStateToV16(state);
       const lifecycle = createAccountDeletion(state, () => {});
       lifecycle.request(userId, true, 1);
       lifecycle.executeDue(1 + COOLING_MS);

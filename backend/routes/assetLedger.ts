@@ -2,7 +2,7 @@ import type { Application, Request, Response } from 'express';
 import { z } from 'zod';
 import { LEDGER_CATEGORIES } from '../../shared/assetLedger.js';
 import type { AppContext } from '../app/context.js';
-import { buildRefundTrace, toBalanceSnapshot } from '../domain/assetLedger.js';
+import { buildRefundTrace, unifiedSnapshot, unifiedDeltas, toBalanceSnapshot } from '../domain/assetLedger.js';
 import { adminRegionMatches } from '../domain/regionScope.js';
 
 const integer = z.coerce.number().int().safe().nonnegative();
@@ -49,7 +49,7 @@ export function registerLedgerRoutes(app: Application, ctx: AppContext) {
     return res.json({ user: { id, username, region, accountStatus },
       balances: { ...balances, spendingBlockedByDebt: balances.recoverableDebt > 0 },
       reconciliation: { ...check, discrepancies: check.violations }, ...page,
-      items: page.items.map(e => ({ ...e, lotIds: [...new Set([
+      items: page.items.map(e => ({ ...e, deltas: unifiedDeltas(e.deltas), snapshotsAfter: unifiedSnapshot(e.snapshotsAfter), lotIds: [...new Set([
         ...state.assetLots!.filter(l => l.originLedgerEntryId === e.id).map(l => l.id),
         ...state.assetAllocationEdges!.filter(a => a.ledgerEntryId === e.id).map(a => a.fromLotId),
       ])] })),

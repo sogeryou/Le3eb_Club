@@ -1,6 +1,6 @@
 # 礼物 · 技术说明
 
-## API
+> 最后核对：单余额与运营转区分支（2026-12-14，待审核）
 
 `GET /api/gifts/catalog` 读取 `shared/gifts.ts` 中启用的项目。每项有稳定 ID、三语名称、图标和正整数金币价。改价或下架随代码发布。
 
@@ -22,15 +22,15 @@
 
 ## 一致性与追溯
 
-单进程 JSON 写入模型下，查重至提交无异步间隙。每次成交有独立的 referenceId，同一交易组写 GIFT_SEND 和 GIFT_INCOME。账本从赠送、已购批次依次 FIFO 扣减，SPEND_GIFT 和 MINT_DIAMOND 边记录资金来源和钻石批次。按当时 orderDiamondsPerCoin 结算，保留 policyId。充值追溯可按来源批次查看送礼金额和衍生钻石。
+单进程 JSON 写入模型下，查重至提交无异步间隙。每次成交有独立的 referenceId，同一交易组写 GIFT_SEND 和 GIFT_INCOME。账本从全部金币批次 FIFO 扣减，SPEND_GIFT 和 MINT_DIAMOND 边记录资金来源和钻石批次。按当时 orderDiamondsPerCoin 结算，保留 policyId。充值追溯可按来源批次查看送礼金额和衍生钻石。
 
-`WalletTransaction.gift` 保存成交名称、图标、目录 ID、数量、单价、陪玩 ID、钻石及按当时 diamondsPerUsd 折算的 giftIncomeUsd。仅 GIFT_PAY 的 payment 有请求 ID 和赠送、已购两个非负数。零值照常保存，仅钱包视图省略未使用的来源。收款沿用 DIAMOND / INCOME。业务面板汇总本人全部历史 giftIncomeUsd，周结算仍沿用仓库原有占位任务，未启用自动升级。
+`WalletTransaction.gift` 保存成交名称、图标、目录 ID、数量、单价、陪玩 ID、钻石及按当时 diamondsPerUsd 折算的 giftIncomeUsd。仅 GIFT_PAY 的 payment 有请求 ID 和金币总额 coins。收款沿用 DIAMOND / INCOME。业务面板汇总本人全部历史 giftIncomeUsd，周结算仍沿用仓库原有占位任务，未启用自动升级。
 
 账本验证双方余额后通过 beforePersist 追加结构化私信，复用会话未读提醒。普通消息接口不能写 gift。注销时沿用消息脱敏。单次原子替换 JSON 文件失败时，账本还原双方钱包、分录、资金边、批次和流水，rollbackExternal 还原消息和本次新建会话。
 
 ## 存储及回滚
 
-JSON v15 使用可选字段，旧记录无需补写。PG 镜像增加可空 WalletTransaction.gift JSONB，会话内消息仍为 JSON。严格导入校验同步支持两种快照。只提交迁移文件，未连接实际数据库。多实例写入需先引入数据库事务和唯一约束。
+JSON v16 使用可选字段，旧记录无需补写。PG 镜像增加可空 WalletTransaction.gift JSONB，会话内消息仍为 JSON。严格导入校验同步支持两种快照。只提交迁移文件，未连接实际数据库。多实例写入需先引入数据库事务和唯一约束。
 
 回滚先停送礼写入、备份并核对两条流水和分配边，再回退代码。保留全部已提交流水、批次和可空列，旧页面可显示私信回退文本。旧版严格导入器不认识新字段，导入新快照时需保留新版校验器和镜像。禁止用历史余额覆盖现有资金。
 

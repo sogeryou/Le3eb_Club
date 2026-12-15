@@ -90,7 +90,6 @@ test('real debt, ticket entry, automatic repayments and finance review', async (
         if (stage !== 'repay-cleared') {
           // The wallet shows the debt as one plain line; the purchased split never goes negative.
           await expect(page.getByRole('alert')).toHaveText(regionCopy[locale as keyof typeof regionCopy].debtLine(stage === 'debt-ledger' ? '80' : '30'));
-          await expect(page.getByText(regionCopy[locale as keyof typeof regionCopy].walletSplit('0', '30'), { exact: true })).toBeVisible();
         }
         await capture(page, 'wallet-' + stage + '-' + locale);
         await page.locator('button:has(svg.lucide-history)').first().click();
@@ -124,7 +123,7 @@ test('real debt, ticket entry, automatic repayments and finance review', async (
     expect(range.end - range.start).toBe(30 * 86400000);
     expect(summary).toMatchObject({ totalRechargeUsd: 2, totalOrderCoins: 160, totalRefundCoins: 200, totalStoreRefundCoins: 0, totalIncomeCoins: 160 });
     expect(income.map(t => [t.currency, t.amount])).toEqual([['DIAMOND', 80], ['DIAMOND', 80]]);
-    expect(ledger.filter(e => e.category === 'RECHARGE').map(e => e.deltas.PURCHASED_AVAILABLE)).toEqual([100, 50, 50]);
+    expect(ledger.filter(e => e.category === 'RECHARGE').map(e => e.deltas.COIN_AVAILABLE)).toEqual([100, 50, 50]);
     expect(ledger.filter(e => e.category === 'ORDER_PAY')).toHaveLength(1);
     expect(ledger.filter(e => e.category === 'REFUND_CLAWBACK')).toHaveLength(1);
     await ops.getByRole('button', { name: /Risk Events|风控事件/i }).first().click();

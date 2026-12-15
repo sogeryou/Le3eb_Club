@@ -1,10 +1,10 @@
 # 陪玩与订单 · 技术文档
 
-> 状态：已上线代码 · 最后核对：main a8062f7（2026-12-12）
+> 最后核对：单余额与运营转区分支（2026-12-14，待审核）
 
 ## 概览
 
-下单时 `orderFunding.reserve` 冻结金币（`fundingStatus: 'HELD'`，记 `coinSplit`），状态机推进到完成时 `complete` 把冻结标为 `SPENT` 并给陪玩加 `settlementDiamonds` 钻石；取消/超时走 `cancel` 按 `coinSplit` 退回原桶（`RELEASED`）。所有状态变更经 `commit()`：一次 `persistState()`，失败时回滚订单、钱包、钻石钱包、优惠券、风控事件、流水和审计。超时不靠定时任务，而是在下单、列表、操作订单时调用 `expireDue()` 惰性处理。
+下单时 `orderFunding.reserve` 冻结金币（`fundingStatus: 'HELD'`），状态机推进到完成时 `complete` 把冻结标为 `SPENT` 并给陪玩加 `settlementDiamonds` 钻石；取消/超时走 `cancel` 按原分配边解冻，优先还款（`RELEASED`）。所有状态变更经 `commit()`：一次 `persistState()`，失败时回滚订单、钱包、钻石钱包、优惠券、风控事件、流水和审计。超时不靠定时任务，而是在下单、列表、操作订单时调用 `expireDue()` 惰性处理。
 
 ```mermaid
 stateDiagram-v2
@@ -41,7 +41,7 @@ stateDiagram-v2
 
 | 方法 | 路径 | 作用 | 鉴权 | 主要错误码 |
 | --- | --- | --- | --- | --- |
-| POST | `/api/orders` | 下单并冻结 | 登录 | 403 `ORDER_ACTION_BLOCKED`、409 `ORDER_REQUEST_MISMATCH`、404 `ORDER_COMPANION_NOT_FOUND`（含跨区）、409 `ORDER_COMPANION_UNAVAILABLE`、409 `ORDER_RELATION_UNAVAILABLE`、409 `ORDER_SELF_BOOKING`、409 `ORDER_COMPANION_NOT_APPROVED`、409 `ORDER_GAME_REQUIRES_REVIEW`、409 `ORDER_SERVICE_UNAVAILABLE`、422 `PRICE_OUT_OF_LEVEL_BAND`、400 `COUPON_*`、409 `WALLET_PURCHASED_DEBT_BLOCKED`、409 `WALLET_INSUFFICIENT_BALANCE` |
+| POST | `/api/orders` | 下单并冻结 | 登录 | 403 `ORDER_ACTION_BLOCKED`、409 `ORDER_REQUEST_MISMATCH`、404 `ORDER_COMPANION_NOT_FOUND`（含跨区）、409 `ORDER_COMPANION_UNAVAILABLE`、409 `ORDER_RELATION_UNAVAILABLE`、409 `ORDER_SELF_BOOKING`、409 `ORDER_COMPANION_NOT_APPROVED`、409 `ORDER_GAME_REQUIRES_REVIEW`、409 `ORDER_SERVICE_UNAVAILABLE`、422 `PRICE_OUT_OF_LEVEL_BAND`、400 `COUPON_*`、409 `WALLET_DEBT_BLOCKED`、409 `WALLET_INSUFFICIENT_BALANCE` |
 | GET | `/api/orders` | 本人买/卖的订单（先 `expireDue`） | 登录 | — |
 | POST | `/api/orders/:id/accept` | 陪玩接单 | 登录（陪玩） | 403 `ORDER_FORBIDDEN`、409 `ORDER_INVALID_TRANSITION`、403 `ORDER_ACTION_BLOCKED` |
 | POST | `/api/orders/:id/start` | 确认开始 | 登录（双方） | 409 `ORDER_INVALID_TRANSITION` |
@@ -64,7 +64,7 @@ stateDiagram-v2
 
 ## 数据结构
 
-- `PersistedState.orders`（`backend/domain/types.ts`，`OrderEntity`）：`status`、`totalPrice`、`moneyPolicy` 快照、`settlementDiamonds`、`fundingStatus`（`HELD`/`SPENT`/`RELEASED`）、`coinSplit`、`acceptBy`、`startBy`、`buyerStartConfirmedAt`/`companionStartConfirmedAt`、`startTimedOutFor`、`startException`、`completionProof`、`disputeReason`、`disputeAttachments`、`serviceDisputedAt`、`cancellationReason`、`settlementDone`、`createRequestId`/`createRequestSignature`。
+- `PersistedState.orders`（`backend/domain/types.ts`，`OrderEntity`）：`status`、`totalPrice`、`moneyPolicy` 快照、`settlementDiamonds`、`fundingStatus`（`HELD`/`SPENT`/`RELEASED`）、`acceptBy`、`startBy`、`buyerStartConfirmedAt`/`companionStartConfirmedAt`、`startTimedOutFor`、`startException`、`completionProof`、`disputeReason`、`disputeAttachments`、`serviceDisputedAt`、`cancellationReason`、`settlementDone`、`createRequestId`/`createRequestSignature`。
 - `PersistedState.reviews`：`rating`、`content`、`status`（`PENDING`/`APPROVED`/`REJECTED`）、`moderationReason`、`accountDeletedAt`。
 - `shared/schemas.ts`：`CreateOrderSchema`（`quantity` 1–100、`requestId` 8–80 位）、`ReportStartIssueSchema`（reason ≤500）。
 - `shared/reviews.ts`：`reviewFeedbackLimit = 500`。`shared/disputeAttachments.ts`：最多 3 个，图片 5MB，视频 200MB。
@@ -76,7 +76,7 @@ stateDiagram-v2
 | 规则 | 位置 |
 | --- | --- |
 | 冻结 / 退回 / 结算 / 超时 | `backend/domain/orderFunding.ts`：`reserve`、`cancel`、`complete`、`expireDue`、`commit`；`ACCEPT_ORDER_WINDOW_MS`、`START_CONFIRMATION_WINDOW_MS`（各 15 分钟） |
-| 欠款禁下单 | `backend/routes/business.ts` `POST /api/orders` + `orderFunding.reserve` 抛 `WALLET_PURCHASED_DEBT_BLOCKED` |
+| 欠款禁下单 | `backend/routes/business.ts` `POST /api/orders` + `orderFunding.reserve` 抛 `WALLET_DEBT_BLOCKED` |
 | 同区限制 | `backend/domain/regionScope.ts`：`companionRegion`、`viewerRegion` |
 | 价格区间 | `backend/policy/leveling.ts`：`levelFromHourlyRate`、`assertRateInLevelBand` |
 | 结算钻石 | `business.ts`：`settlementDiamonds = floor(totalPrice × orderDiamondsPerCoin)` |

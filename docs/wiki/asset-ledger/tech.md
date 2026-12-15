@@ -1,6 +1,6 @@
 # 退款追偿与资产账本 · 技术文档
 
-> 状态：已上线代码（PR #53 已合入，未部署） · 最后核对：PR #54（基于 main 724f773，2026-12-13）
+> 最后核对：单余额与运营转区分支（2026-12-14，待审核）
 
 ## 概览
 
@@ -9,7 +9,7 @@
 
 ```mermaid
 flowchart LR
-  R[充值 RECHARGE] --> L1[AssetLot PURCHASED]
+  R[充值 RECHARGE] --> L1[AssetLot COIN]
   L1 -->|HOLD / SPEND_ORDER| O[订单]
   O -->|MINT_DIAMOND| D[陪玩 DiamondLot]
   D -->|WITHDRAW_SETTLE| W[提现单]
@@ -23,7 +23,7 @@ flowchart LR
 
 - `client/original/WalletView.tsx`：余额下一行欠款提示（`regionCopy.debtLine`，含「新充值自动还款」），无横幅和徽章（PR #54）。
 - `client/components/RegionChangePanel.tsx`：`walletDisplayState()`、`formatPurchasedDebtNotice()`（三语欠款文案）。
-- `client/views/OrderConfirmView.tsx`：捕获 `WALLET_PURCHASED_DEBT_BLOCKED` 显示欠款说明。
+- `client/views/OrderConfirmView.tsx`：捕获 `WALLET_DEBT_BLOCKED` 显示欠款说明。
 - `client/components/AccountDeletion.tsx`：注销页显示各余额。
 
 钱包流水展示 `DEBT_REPAY` 抵扣明细；注销页 `DELETION_BLOCKED_BY_DEBT` 三语提示 + 客服工单入口；后台中文页面「用户账本」「待追偿欠款」「退款资金追溯」「对账」。
@@ -33,11 +33,11 @@ flowchart LR
 
 | 方法 | 路径 | 作用 | 鉴权 | 主要错误码 |
 | --- | --- | --- | --- | --- |
-| POST | `/api/recharge/chargeback` | 拒付先收回原充值批次，再按 FIFO 扣其他已购批次，缺口转待追偿欠额，写 `REFUND` 流水 + `NEGATIVE_BALANCE` 风控 | `RECHARGE_MANUAL` | 404 `RECHARGE_SUCCESS_ORDER_NOT_FOUND`、409 `DELETION_FUNDS_FROZEN` |
+| POST | `/api/recharge/chargeback` | 拒付先收回原充值批次，再按 FIFO 扣其他金币批次，缺口转待追偿欠额，写 `REFUND` 流水 + `NEGATIVE_BALANCE` 风控 | `RECHARGE_MANUAL` | 404 `RECHARGE_SUCCESS_ORDER_NOT_FOUND`、409 `DELETION_FUNDS_FROZEN` |
 | POST | `/api/admin/finance/store-refunds` | 登记已执行商店退款，幂等，不动余额 | `FINANCE_RECON` | 422 `STORE_REFUND_INVALID`、404 `STORE_REFUND_ORDER_NOT_FOUND`、409 `STORE_REFUND_CHANNEL_MISMATCH` / `STORE_REFUND_EVENT_CONFLICT` / `STORE_REFUND_ORDER_NOT_PAID` / `STORE_REFUND_LEGACY_RECONCILIATION_REQUIRED` |
-| GET | `/api/wallet/balance` | 返回 `purchasedBalance`、`purchasedDebt`、`spendingBlockedByDebt` | 登录 | — |
-| POST | `/api/orders` | 欠款拦截 | 登录 | 409 `WALLET_PURCHASED_DEBT_BLOCKED` |
-| POST | 改区审批（见 [用户分区](../regions/tech.md)） | 欠款拦截 | `REGION_REVIEW` | 409 `REGION_BALANCE_INVALID` |
+| GET | `/api/wallet/balance` | 返回 `balance`、`recoverableDebt`、`spendingBlockedByDebt` | 登录 | — |
+| POST | `/api/orders` | 欠款拦截 | 登录 | 409 `WALLET_DEBT_BLOCKED` |
+| POST | 运营转区（见 [用户分区](../regions/tech.md)） | 欠款拦截 | `REGION_REVIEW` | 409 `REGION_BALANCE_INVALID` |
 
 财务查询与注销拦截
 
@@ -54,13 +54,13 @@ flowchart LR
 
 - `shared/types.ts`：`Wallet`、`WalletTransaction`（`REFUND`、`STORE_REFUND`、`balanceEffect`）、`RechargeOrder.storeRefundEvents[]`。
 - `backend/domain/types.ts`：`riskEvents.type` 含 `NEGATIVE_BALANCE`、`ACCOUNT_DELETION_CONFLICT`；`users[].deletionReview`。
-- JSON `STORAGE_SCHEMA_VERSION = 15`。
+- JSON `STORAGE_SCHEMA_VERSION = 16`。
 
-卡 1 迁移（`v14 → v15`）：
+单余额迁移（`v14 / v15 → v16`）：
 - 新集合：`assetLedgerEntries`（`seq`、`txGroupId`、`idempotencyKey`、`category`、`deltas`、`snapshotsAfter`）、`assetLots`（`bucket`、`initialAmount`、`remainingAmount`、`heldAmount`）、`assetAllocationEdges`（`edgeType`、`fromLotId`、`toLotId`、`amount`、`derivedAmount`）、`debtObligations`（`principalAmount`、`repaidAmount`、`remainingAmount`、`status`）。
-- 7 个账户 `LedgerAccount`：`PURCHASED_AVAILABLE`、`GIFTED_AVAILABLE`、`COIN_FROZEN_PURCHASED`、`COIN_FROZEN_GIFTED`、`RECOVERABLE_DEBT`、`DIAMOND_AVAILABLE`、`DIAMOND_FROZEN`。
+- v16 使用 COIN_AVAILABLE、COIN_FROZEN、RECOVERABLE_DEBT、DIAMOND_AVAILABLE、DIAMOND_FROZEN。旧分录在读取时合计，原始分录与批次来源保留。
 - 19 种 `LedgerCategory`，含 `RECHARGE`、`DEBT_REPAY`、`ORDER_HOLD/RELEASE/PAY`、`ORDER_INCOME`、`GIFT_SEND`、`GIFT_INCOME`、`REWARD_GRANT/CLAWBACK`、`REFUND_CLAWBACK`、`STORE_REFUND_NOTICE`、`WITHDRAW_*`、`ADMIN_ADJUST`、`REGION_CLEAR`、`ACCOUNT_FORFEIT`、`OPENING_MIGRATION`。
-- `Wallet` 增 `purchasedAvailable`、`recoverableDebt`、`frozenPurchased`、`frozenGifted`；`DiamondWallet` 增 `frozenBalance`。
+- `Wallet` 增 `availableCoins`、`recoverableDebt`、`frozenCoins`；`DiamondWallet` 增 `frozenBalance`。
 - Prisma 新模型 `AssetLedgerEntry`、`AssetLot`、`AssetAllocationEdge`、`DebtObligation`，无触发器。
 
 ## 关键流程与规则在代码里的位置
@@ -68,7 +68,7 @@ flowchart LR
 
 | 规则 | 位置 |
 | --- | --- |
-| 已购/赠送拆分、欠款判断 | `backend/domain/coinBuckets.ts`：`coinSplit`、`purchasedDebt`、`hasPurchasedDebt` |
+| 统一金币与追偿 | `assetLedger.ts` 的 unifyCoins、autoRepayDebtInternal |
 | 拒付扣款 + 风控 + 回滚 | `backend/routes/finance.ts`：`POST /api/recharge/chargeback` |
 | 商店退款幂等登记 | `backend/domain/storeRefund.ts`：`recordStoreRefund` |
 | 下单欠款拦截 | `backend/domain/orderFunding.ts`：`reserve`；`backend/routes/business.ts` |
@@ -80,11 +80,11 @@ flowchart LR
 
 | 规则 | 设计位置 |
 | --- | --- |
-| 7 条不变量 INV-1 ~ INV-7（含余额 == 流水之和、可用已购与欠款互斥） | 3.2.1 |
+| 7 条不变量 INV-1 ~ INV-7（含余额 == 流水之和、可用金币与欠款互斥） | 3.2.1 |
 | 分录规则表 | 3.3 |
-| 先赠后购 + 同桶 FIFO `(createdAt, seq, id)`；取消按原边退回 | 4.2 |
+| 全部金币批次 FIFO (createdAt, seq, id)，取消按原分配边解冻 | v16 |
 | 跨币种分摊：最大余额法 | 4.2 第 3 条 |
-| 退款：先扣原 lot，再 FIFO 扣其他已购 lot，缺口开欠款单 | 4.3 |
+| 退款：先扣原 lot，再 FIFO 扣其他金币 lot，缺口开欠款单 | 4.3 |
 | 欠款 FIFO 抵扣与边界表 | 5.1 |
 | 与 PR #46 / #47 兼容 | 6 |
 | 离线迁移 `scripts/ledger-migration.ts`（默认 dry-run） | 8.3 |
@@ -96,7 +96,7 @@ flowchart LR
 
 ## 实现与验证
 
-- `backend/domain/assetLedger.ts` 的 `createAssetLedgerService` 写入分录。历史记录由代码保护，无哈希链或 PG 不可变触发器。原订单取消时，退回的已购部分先按欠款单 FIFO 还款。钻石使用 Hamilton 最大余额法分配，陪玩端仅追溯。
+- `backend/domain/assetLedger.ts` 的 `createAssetLedgerService` 写入分录。历史记录由代码保护，无哈希链或 PG 不可变触发器。原订单取消时，退回的金币先按欠款单 FIFO 还款。钻石使用 Hamilton 最大余额法分配，陪玩端仅追溯。
 - `backend/routes/assetLedger.ts` 提供财务查询。[同批数据对账](../../testing/asset-ledger/reconciliation.md)列明全局近 30 天与单人所有流水的范围差异。
 - PG 镜像迁移 `20261212150000_asset_ledger_card1` 晚于 Apple 迁移。JSON 的计划、幂等和回滚见 `backend/domain/ledgerMigration.ts`。
 - 回归覆盖 `tests/unit/asset-ledger.spec.ts`、`tests/integration/asset-ledger.spec.ts`、`tests/e2e/asset-ledger.spec.ts`。

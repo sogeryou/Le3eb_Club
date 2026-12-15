@@ -19,7 +19,6 @@ import { Decimal } from 'decimal.js';
 import { findCatalogGame, resolveStoredGame } from '../../shared/games.js';
 import { gameDirectory } from '../domain/gameDirectory.js';
 import { startConfirmationDeadline, type createOrderFunding } from '../domain/orderFunding.js';
-import { coinSplit, purchasedDebt } from '../domain/coinBuckets.js';
 import type { OrderEntity } from '../domain/types.js';
 import { ensureDirectConversation } from './conversations.js';
 import { AVATAR_MAX_BYTES, imageMime } from '../storage/avatarUpload.js';
@@ -338,13 +337,10 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       totalPrice = Math.max(0, Math.round((totalPrice - discount) * 100) / 100);
     }
     totalPrice = new Decimal(totalPrice).floor().toNumber();
-    const walletSplit = coinSplit(ctx.wallets[userId]);
-    if (walletSplit.purchased < 0) {
-      return sendError(res, 409, 'WALLET_PURCHASED_DEBT_BLOCKED', 'Spending is blocked until the negative purchased coin balance is repaid', {
-        purchasedCoins: walletSplit.purchased,
-        giftedCoins: walletSplit.gifted,
-        purchasedDebt: purchasedDebt(walletSplit),
-        availableCoins: walletSplit.purchased + walletSplit.gifted,
+    const debt = ctx.wallets[userId]?.recoverableDebt ?? 0;
+    if (debt > 0) {
+      return sendError(res, 409, 'WALLET_DEBT_BLOCKED', 'Spending is blocked until the refund debt is repaid', {
+        recoverableDebt: debt, availableCoins: 0,
       });
     }
     const availableCoins = ctx.wallets[userId]?.balance ?? 0;
@@ -511,15 +507,13 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     if (order.settlementDone || (order.fundingStatus && order.fundingStatus !== 'HELD')) {
       return sendError(res, 409, 'ORDER_SETTLEMENT_CLOSED', 'Order settlement is closed');
     }
-    // Historical orders had no hold. Only settle them from available coins if fully funded and not in purchased debt.
+    // Historical orders had no hold. Only settle them from available coins if fully funded and not in debt.
     if (!order.fundingStatus) {
-      const walletSplit = coinSplit(ctx.wallets[order.userId]);
-      if (walletSplit.purchased < 0) {
-        return sendError(res, 409, 'WALLET_PURCHASED_DEBT_BLOCKED', 'Spending is blocked until the negative purchased coin balance is repaid', {
-          purchasedCoins: walletSplit.purchased,
-          giftedCoins: walletSplit.gifted,
-          purchasedDebt: purchasedDebt(walletSplit),
-        });
+      const debt = ctx.wallets[order.userId]?.recoverableDebt ?? 0;
+      if (debt > 0) {
+        return sendError(res, 409, 'WALLET_DEBT_BLOCKED', 'Spending is blocked until the refund debt is repaid', {
+          recoverableDebt: debt, availableCoins: 0,
+      });
       }
       if ((ctx.wallets[order.userId]?.balance ?? 0) < order.totalPrice) {
         return sendError(res, 409, 'WALLET_INSUFFICIENT_BALANCE', 'Insufficient balance for a legacy order');

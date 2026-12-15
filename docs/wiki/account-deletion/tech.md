@@ -1,6 +1,6 @@
 # 账号注销 · 技术文档
 
-> 状态：已上线代码（欠款拦截 `DELETION_BLOCKED_BY_DEBT` 随 PR #53 合入，未部署） · 最后核对：PR #54（基于 main 724f773，2026-12-13）
+> 最后核对：单余额与运营转区分支（2026-12-14，待审核）
 
 ## 欠款与客服入口
 
@@ -41,7 +41,7 @@ flowchart LR
 
 | 方法 | 路径 | 作用 | 鉴权 | 主要错误码 |
 | --- | --- | --- | --- | --- |
-| GET | `/api/account/deletion` | 返回 `purchasedBalance`、`giftedBalance`、`diamonds`、`frozenCoins`、`revision`、`blocker`、`reviewRequired`、`coolingDays: 7` | 普通登录或 `request-deletion` token | 409 `DELETION_ACCOUNT_RESTRICTED` |
+| GET | `/api/account/deletion` | 返回 `balance`、`diamonds`、`frozenCoins`、`revision`、`blocker`、`reviewRequired`、`coolingDays: 7` | 普通登录或 `request-deletion` token | 409 `DELETION_ACCOUNT_RESTRICTED` |
 | POST | `/api/account/deletion/code` | 向账号邮箱发注销验证码（purpose `delete:<userId>`） | 同上 | 429 `AUTH_EMAIL_CODE_COOLDOWN`；503 `AUTH_MAIL_UNAVAILABLE`；409 `DELETION_MANUAL_REVIEW_REQUIRED`/`DELETION_ACCOUNT_CHANGED` |
 | POST | `/api/account/deletion` | `{code, confirmCoins:true, abandonDiamonds, diamondBalance, assetRevision?}`，成功 202 返回 `deletion` | 同上 | 422 `DELETION_CONFIRMATION_REQUIRED`；401 `AUTH_EMAIL_CODE_INVALID`；409 `DELETION_PENDING_ORDER`/`_WITHDRAWAL`/`_PAYMENT`/`_REGION_CHANGE`/`DELETION_HELD_FUNDS`/`DELETION_INVALID_FUNDS`/`DELETION_BLOCKED_BY_DEBT`/`DELETION_ASSETS_CHANGED`/`DELETION_BALANCE_CHANGED`/`DELETION_DIAMOND_CONFIRMATION`/`DELETION_ALREADY_REQUESTED`；503 `DELETION_SAVE_FAILED` |
 | POST | `/api/account/deletion/cancel` | 撤销 | `cancel-deletion` token（Bearer） | 401 `AUTH_UNAUTHORIZED`；409 `DELETION_CANCELLATION_EXPIRED` |
@@ -52,7 +52,7 @@ flowchart LR
 
 ## 数据结构
 
-- `user.deletion`（`backend/domain/types.ts`）：`requestId`、`requestedAt`、`executeAfter`、`confirmedDiamonds`、`assetSnapshot{purchasedCoins, giftedCoins, diamonds, revision}`、`communityMediaIds`、`anonymizedAt`、`retentionReviewRequired`、`avatarCleanupPending`、`forfeited`。
+- `user.deletion`（`backend/domain/types.ts`）：`requestId`、`requestedAt`、`executeAfter`、`confirmedDiamonds`、`assetSnapshot{coins, diamonds, revision}`、`communityMediaIds`、`anonymizedAt`、`retentionReviewRequired`、`avatarCleanupPending`、`forfeited`。
 - `user.deletionReview`：`phase: REQUEST | EXECUTION`、`reason`、`expectedRevision`、`observedRevision`、`createdAt`、`riskEventId`、`requestId?`。
 - 内容标记：消息 `deletedAt`（正文置空）；动态 / 评论 / 评价 `accountDeletedAt`。社区接口把带 `accountDeletedAt` 的帖子和评论直接过滤（列表不返回、详情 404、评论不计数、不留 tombstone），见 `backend/routes/community.ts` 的 `visiblePost` / `visibleComment` / `describe`。
 - 流水类型 `ACCOUNT_FORFEIT`（每个非零币种一条，id `forfeit_<requestId>_<COIN|DIAMOND>`）；风险事件类型 `ACCOUNT_DELETION_CONFLICT`。

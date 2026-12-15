@@ -27,5 +27,5 @@ export type GiftReceipt = GiftMessage & Omit<GiftRequest, 'requestId'> & {
   policyId: string;
   diamonds: number;
   giftIncomeUsd: number;
-  payment?: { requestId: string; gifted: number; purchased: number };
+  payment?: { requestId: string; coins: number } | { requestId: string; gifted: number; purchased: number };
 };

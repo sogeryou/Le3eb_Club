@@ -1,96 +1,66 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import type { AppContext } from '../app/context.js';
-import type { Region, RegionAssetSnapshot, RegionChangeRequest } from '../../shared/regions.js';
-import { coinSplit } from './coinBuckets.js';
+import type { Region } from '../../shared/regions.js';
+import { conversion, prices } from '../policy/regionPrices.js';
 
-type TransferContext = Pick<AppContext, 'ledger' | 'users' | 'companions' | 'orders' | 'wallets' | 'diamondWallets' |
-  'walletTransactions' | 'withdrawalRequests' | 'rechargeOrders' | 'auditLogs' | 'persistState' | 'appendAuditLog' | 'getUserById'> & {
-  regionRequests?: RegionChangeRequest[];
-};
-const fail = (code: string): never => { throw new Error(code); };
-export function regionAssets(ctx: TransferContext, id: string): RegionAssetSnapshot {
-  const companionIds = new Set(ctx.companions.filter(c => c.userId === id).map(c => c.id));
-  const orders = ctx.orders.filter(o => o.userId === id || companionIds.has(o.companionId));
-  const activeOrders = orders.filter(o => !['COMPLETED', 'CANCELLED'].includes(o.status)).map(o => o.id).sort();
-  const unsettledOrders = orders.filter(o => o.status === 'COMPLETED' && o.settlementDone !== true).map(o => o.id).sort();
+type Context = Pick<AppContext, 'ledger' | 'ledgerState' | 'users' | 'companions' | 'orders' | 'wallets' | 'diamondWallets' |
+  'walletTransactions' | 'withdrawalRequests' | 'rechargeOrders' | 'appendAuditLog' | 'getUserById'>;
+type Input = { target: Region; reason: string };
+const secret = randomBytes(32);
+
+function inspect(ctx: Context, actor: string, id: string, input: Input, book: typeof prices) {
+  const user = ctx.getUserById(id);
+  if (!user) throw Error('REGION_USER_NOT_FOUND');
+  if (actor === id || user.role === 'ADMIN') throw Error('REGION_REVIEW_FORBIDDEN');
+  if (user.deletion || user.deletionReview) throw Error('REGION_DELETION_PENDING');
+  if (!user.region || user.region === input.target) throw Error('REGION_TARGET_INVALID');
+  if (!input.reason.trim()) throw Error('REGION_REASON_REQUIRED');
+  const companions = ctx.companions.filter(c => c.userId === id);
+  const orders = ctx.orders.filter(o => o.userId === id || companions.some(c => c.id === o.companionId));
   const withdrawals = ctx.withdrawalRequests.filter(w => w.userId === id);
   const recharges = ctx.rechargeOrders.filter(r => r.userId === id);
-  const { purchased: purchasedCoins, gifted: giftedCoins } = coinSplit(ctx.wallets[id]);
-  const diamonds = ctx.diamondWallets[id]?.balance ?? 0;
-  const pendingWithdrawals = withdrawals.filter(w => w.status === 'PENDING').map(w => w.id).sort();
-  const pendingRecharges = recharges.filter(r => r.status === 'PENDING').map(r => r.id).sort();
-  const revision = createHash('sha256').update(JSON.stringify({ user: ctx.getUserById(id)?.regionRevision ?? 0,
-    coins: ctx.wallets[id], diamonds: ctx.diamondWallets[id], orders, withdrawals, recharges,
-    ledger: ctx.walletTransactions.filter(t => t.userId === id).map(t => t.id) })).digest('hex');
-  return { purchasedCoins, giftedCoins, diamonds, activeOrders, unsettledOrders, pendingWithdrawals, pendingRecharges, revision };
+  const accounts = ctx.ledger.readUserAccounts(id);
+  if (orders.some(o => o.fundingStatus === 'HELD' || (o.status !== 'CANCELLED' && !(o.status === 'COMPLETED' && o.settlementDone))) ||
+      withdrawals.some(w => w.status === 'PENDING') || recharges.some(r => ['PENDING','PAID'].includes(r.status)) ||
+      accounts.frozenCoins || accounts.diamondFrozen) throw Error('REGION_ASSETS_PENDING');
+  const coins = ctx.wallets[id]?.balance ?? 0;
+  const diamonds = accounts.diamondAvailable;
+  if (accounts.recoverableDebt || coins !== accounts.availableCoins || !Number.isSafeInteger(diamonds) || diamonds < 0 ||
+      ctx.ledgerState.debtObligations?.some(d => d.userId === id && d.remainingAmount > 0)) throw Error('REGION_BALANCE_INVALID');
+  const quote = { userId: id, ...input, from: user.region, coins, diamonds, ...conversion(coins, user.region, input.target, book) };
+  return { user, companions, quote, revision: [user.regionRevision, companions, orders, withdrawals, recharges,
+    ctx.wallets[id], ctx.diamondWallets[id], ctx.walletTransactions.filter(t => t.userId === id).map(t => t.id)] };
 }
 
-export function submitRegionChange(ctx: TransferContext, userId: string, input: {
-  target: Region; reason: string; waiveDiamonds: boolean; acknowledgedAssetLoss: true; expectedRevision: string;
-}, now = Date.now()): RegionChangeRequest {
-  const user = ctx.getUserById(userId) ?? fail('REGION_USER_NOT_FOUND');
-  if (user.deletion || user.deletionReview) fail('REGION_DELETION_PENDING');
-  if (user.role === 'ADMIN' || user.region === input.target) fail('REGION_TARGET_INVALID');
-  if (!input.reason.trim() || input.acknowledgedAssetLoss !== true) fail('REGION_CONSENT_REQUIRED');
-  const snapshot = regionAssets(ctx, userId);
-  if (snapshot.revision !== input.expectedRevision) fail('REGION_ASSETS_CHANGED');
-  const requests = ctx.regionRequests ?? fail('REGION_STORAGE_UNAVAILABLE');
-  if (requests.some(r => r.userId === userId && r.status === 'PENDING' && r.expiresAt > now)) fail('REGION_REQUEST_PENDING');
-  const request: RegionChangeRequest = { ...input, id: randomUUID(), userId, from: user.region ?? null,
-    snapshot, status: 'PENDING', createdAt: now, expiresAt: now + 7 * 86400000 };
-  requests.push(request);
-  try { ctx.persistState(); } catch (error) { requests.pop(); throw error; }
-  return request;
+function sign(actor: string, snapshot: ReturnType<typeof inspect>, expiresAt: number) {
+  return createHmac('sha256', secret).update(JSON.stringify([actor, snapshot.quote, snapshot.revision, expiresAt])).digest('hex');
 }
-
-/** No awaits or independently persisting wallet helpers inside this boundary. */
-export function reviewRegionChange(ctx: TransferContext, requestId: string, actor: string, decision: 'APPROVE' | 'REJECT',
-  reason: string, expectedRevision: string, now = Date.now()): RegionChangeRequest {
-  if (!reason.trim()) fail('REGION_REASON_REQUIRED');
-  const requests = ctx.regionRequests ?? fail('REGION_STORAGE_UNAVAILABLE');
-  const index = requests.findIndex(r => r.id === requestId);
-  const request = requests[index] ?? fail('REGION_REQUEST_NOT_FOUND');
-  if (request.status !== 'PENDING') {
-    if ((decision === 'APPROVE' && request.status === 'APPROVED') || (decision === 'REJECT' && request.status === 'REJECTED')) return request;
-    fail('REGION_REQUEST_CLOSED');
-  }
-  if (request.expiresAt <= now) fail('REGION_REQUEST_EXPIRED');
-  const user = ctx.getUserById(request.userId) ?? fail('REGION_USER_NOT_FOUND');
-  const assets = regionAssets(ctx, user.id);
-  if (decision === 'APPROVE') {
-    if (actor === user.id || user.role === 'ADMIN') fail('REGION_REVIEW_FORBIDDEN');
-    if (user.deletion || user.deletionReview) fail('REGION_DELETION_PENDING');
-    if ((user.region ?? null) !== request.from) fail('REGION_REQUEST_STALE');
-    if (assets.revision !== expectedRevision || assets.revision !== request.snapshot.revision) fail('REGION_ASSETS_CHANGED');
-    // A recharge still in flight is not a blocker: it lands in the purchased bucket, which moves with the user.
-    if (assets.activeOrders.length || assets.unsettledOrders.length || assets.pendingWithdrawals.length) fail('REGION_ASSETS_PENDING');
-    if (![assets.purchasedCoins, assets.giftedCoins, assets.diamonds].every(n => Number.isSafeInteger(n) && n >= 0)) fail('REGION_BALANCE_INVALID');
-    if (assets.diamonds > 0 && !request.waiveDiamonds) fail('REGION_DIAMONDS_REQUIRE_WAIVER');
-  }
-  const userIndex = ctx.users.indexOf(user);
-  const previousCoins = ctx.wallets[user.id]; const previousDiamonds = ctx.diamondWallets[user.id];
-  const companionChanges = ctx.companions.flatMap((row, i) => row.userId === user.id ? [{ row, i }] : []);
-  const audits = ctx.auditLogs.length; const ledger = ctx.walletTransactions.length;
-  const updated: RegionChangeRequest = { ...request, status: decision === 'APPROVE' ? 'APPROVED' : 'REJECTED', reviewedAt: now, reviewedBy: actor, reviewReason: reason };
-  requests[index] = updated;
-  try {
-    if (decision === 'APPROVE') {
-      ctx.users[userIndex] = { ...user, region: request.target, regionRevision: (user.regionRevision ?? 0) + 1,
-        regionReviewRequired: false, regionStreak: undefined };
-      for (const { row, i } of companionChanges) ctx.companions[i] = { ...row, region: request.target, serviceLanguage: request.target, updatedAt: now };
-    }
-    ctx.appendAuditLog(actor, 'REGION_CHANGE_' + decision, 'user', user.id,
-      { requestId, from: request.from, target: request.target, reason, waiveDiamonds: request.waiveDiamonds, assets });
-    if (decision === 'APPROVE') {
-      ctx.ledger.recordRegionClear({ userId: user.id, regionRequestId: request.id, actorId: actor, timestamp: now });
-    } else ctx.persistState();
-  } catch (error) {
-    requests[index] = request; ctx.users[userIndex] = user;
-    if (previousCoins) ctx.wallets[user.id] = previousCoins; else delete ctx.wallets[user.id];
-    if (previousDiamonds) ctx.diamondWallets[user.id] = previousDiamonds; else delete ctx.diamondWallets[user.id];
-    for (const { row, i } of companionChanges) ctx.companions[i] = row;
-    ctx.auditLogs.splice(0, ctx.auditLogs.length - audits); ctx.walletTransactions.splice(0, ctx.walletTransactions.length - ledger);
-    throw error;
-  }
-  return updated;
+export function previewTransfer(ctx: Context, actor: string, id: string, input: Input, now = Date.now(), book = prices) {
+  const snapshot = inspect(ctx, actor, id, input, book);
+  const expiresAt = now + 300000;
+  return { ...snapshot.quote, expiresAt, token: sign(actor, snapshot, expiresAt) };
+}
+export function confirmTransfer(ctx: Context, actor: string, id: string,
+  { target, reason, token, expiresAt }: Input & { token: string; expiresAt: number }, now = Date.now(), book = prices) {
+  if (expiresAt <= now) throw Error('REGION_REQUEST_EXPIRED');
+  const snapshot = inspect(ctx, actor, id, { target, reason }, book);
+  if (token !== sign(actor, snapshot, expiresAt)) throw Error('REGION_ASSETS_CHANGED');
+  const { user, quote, companions } = snapshot;
+  const index = ctx.users.indexOf(user);
+  const changes = companions.map(row => ({ row, i: ctx.companions.indexOf(row) }));
+  const transferId = randomUUID();
+  ctx.ledger.recordRegionClear({ userId: id, regionRequestId: transferId, targetCoins: quote.targetCoins,
+    actorId: actor, timestamp: now }, {
+    beforePersist() {
+      ctx.users[index] = { ...user, region: target, regionReviewRequired: false, regionStreak: undefined,
+        regionRevision: (user.regionRevision ?? 0) + 1 };
+      for (const { row, i } of changes) ctx.companions[i] = { ...row, region: target, serviceLanguage: target, updatedAt: now };
+      ctx.appendAuditLog(actor, 'REGION_TRANSFER', 'user', id, { ...quote, transferId, diamondsAfter: 0, executedAt: now });
+    },
+    rollbackExternal() {
+      ctx.users[index] = user;
+      for (const { row, i } of changes) ctx.companions[i] = row;
+    },
+  });
+  return { ...quote, transferId, diamondsAfter: 0 };
 }

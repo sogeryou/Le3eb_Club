@@ -8,11 +8,11 @@ const categories: Record<LedgerCategory, string> = {
   ORDER_PAY: '订单结算', ORDER_INCOME: '订单收入', GIFT_SEND: '送礼', GIFT_INCOME: '礼物收入',
   REWARD_GRANT: '奖励发放', REWARD_CLAWBACK: '奖励收回', REFUND_CLAWBACK: '退款追偿',
   STORE_REFUND_NOTICE: '商店退款通知', WITHDRAW_HOLD: '提现冻结', WITHDRAW_RELEASE: '提现解冻',
-  WITHDRAW_SETTLE: '提现结算', ADMIN_ADJUST: '后台调账', REGION_CLEAR: '改区清零',
+  WITHDRAW_SETTLE: '提现结算', ADMIN_ADJUST: '后台调账', REGION_CLEAR: '转区换算',
   ACCOUNT_FORFEIT: '注销清零', OPENING_MIGRATION: '期初余额',
 };
-const accounts = ['可用已购', '可用赠币', '冻结已购', '冻结赠币', '待追偿', '可用钻石', '冻结钻石'];
-const keys = ['purchasedAvailable','giftedAvailable','frozenPurchased','frozenGifted','recoverableDebt','diamondAvailable','diamondFrozen'] as const;
+const accounts = ['可用金币', '冻结金币', '待追偿', '可用钻石', '冻结钻石'];
+const keys = ['availableCoins','frozenCoins','recoverableDebt','diamondAvailable','diamondFrozen'] as const;
 const states = { OPEN: '待追偿', PARTIALLY_REPAID: '部分抵扣', SETTLED: '已结清' };
 const input = 'rounded-xl bg-slate-900 border border-white/20 px-3 py-2 text-sm';
 type Ledger = { items: (AssetLedgerEntry & { lotIds: string[] })[]; balances: LedgerBalanceSnapshot; reconciliation: { balanced: boolean }; total: number };
@@ -70,7 +70,7 @@ export function AssetLedgerPanel({ token }: { token: string }) {
         <tbody>{ledger.items.map(({ id, seq, timestamp, category, referenceId, lotIds, deltas: d }) =>
           <tr key={id} className="border-t border-white/10"><td>{seq}</td><td>{date(timestamp)}</td><td>{categories[category]}</td>
             <td className="max-w-56 break-all py-3">{referenceId}{lotIds.map(l => <small key={l} className="block text-gray-400">{l}</small>)}</td>
-            <td>{(d.PURCHASED_AVAILABLE ?? 0) + (d.GIFTED_AVAILABLE ?? 0)}</td><td>{(d.COIN_FROZEN_GIFTED ?? 0) + (d.COIN_FROZEN_PURCHASED ?? 0)}</td>
+            <td>{d.COIN_AVAILABLE ?? 0}</td><td>{d.COIN_FROZEN ?? 0}</td>
             <td>{d.RECOVERABLE_DEBT ?? 0}</td><td>{d.DIAMOND_AVAILABLE ?? 0} · 冻结 {d.DIAMOND_FROZEN ?? 0}</td></tr>)}</tbody></table></div>
     </>}
     {debts?.obligations.map(d => <details key={d.id} className="rounded-xl bg-white/5 p-4">

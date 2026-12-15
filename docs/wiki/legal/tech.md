@@ -1,6 +1,6 @@
 # 法务与政策页 · 技术文档
 
-> 状态：已上线代码（正文待主人法律审阅）· 最后核对：main a8062f7（2026-12-12）
+> 最后核对：单余额与运营转区分支（2026-12-14，待审核）
 
 ## 概览
 
@@ -63,7 +63,7 @@ flowchart LR
 | 新加坡法律与法院、责任上限（一个月消费与 US$100 取高）、人伤 / 欺诈例外 | `legalCopy.ts` 各语言 `termsSections` 的 “Disclaimers…” 与 “Governing law…” 节 |
 | 30 天 / 1 年 / 5 年留存 | `legalCopy.ts` `privacySections` “How long we keep information” 节 |
 | 注销 7 天冷静期、阻断条件、受限账号、资产作废、正文移除提示 | `privacySections` “Your rights and choices”、`termsSections` “Account closure, region changes and withdrawals” |
-| 改区资产（赠送金币与未提现钻石清零、已购保留）、USDT 不可用 | `termsSections` 同上节 |
+| 转区金币折算、钻石清零，USDT 不可用 | termsSections |
 | 生效日期校验 / 格式化 | `client/views/legalEffectiveDate.ts:formatEffectiveDate` |
 | 草稿横幅只在开发显示 | `client/views/LegalPage.tsx:showPreviewNotice` |
 | 设置页跳转 | `client/original/pages/SettingsPage.tsx`（About 分组按钮 onClick） |
@@ -99,7 +99,6 @@ flowchart LR
 
 1. 待确认：正文（三语）写「本版本设置中不提供注销，请用注册邮箱申请」，但 `SettingsPage.tsx` 已有「删除账号」按钮进入 `AccountDeletion`；正文需随功能更新，测试 `legal-copy.spec.ts` 目前断言的正是 “not available in this version”。
 2. 待确认：主人决策「有退款欠款不允许注销（409 `DELETION_BLOCKED_BY_DEBT`）」未写入正文；且该错误码在 a8062f7 的 `backend/`、`shared/` 中未找到。
-3. 待确认：条款写改区清零「赠送金币和未提现钻石」，主人决策只写「清空赠送金币」，钻石处理需对齐。
 4. 待确认：首期收真钱、App 内购抽成等收费规则正文只作概括（“does not mean that this website currently offers app-store payment”），是否需补充。
 5. 主人人工法律审阅、Google 品牌验证与 consent screen 填写隐私 / 条款 URL、客服邮箱实际可收信——均在 `docs/LAUNCH.md` 待办中未勾选。
 6. 旧子页 `PrivacyPage.tsx` / `TermsPage.tsx` 为占位、实际不可达，可考虑清理。

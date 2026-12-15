@@ -244,16 +244,12 @@ export const WalletView = ({
 
             {walletTab === 'COINS' ? (
               <>
-                {/* Coin balance: available coins and the purchased/gifted split, nothing else. */}
                 <div className="py-6 text-center">
                   <div className="text-gray-400 text-sm font-bold mb-1">{localizeStatic("Available coins", "العملات المتاحة")}</div>
                   <div className="flex items-center justify-center gap-2">
                     <span className="text-5xl font-black text-white tracking-tighter"><LocalizedNumber value={displayWallet.available} /></span>
                     <CoinIcon className="w-6 h-6" />
                   </div>
-                  <p className="mt-3 text-sm text-gray-300">
-                    {regionLabels.walletSplit(formatCount(Math.max(0, displayWallet.purchased)), formatCount(displayWallet.gifted))}
-                  </p>
                   {displayWallet.blocked && (
                     <p role="alert" className="mt-2 text-sm text-amber-300">{regionLabels.debtLine(formatCount(displayWallet.debt))}</p>
                   )}
@@ -389,7 +385,7 @@ export const WalletView = ({
                             : tx.type === 'INCOME' ? (tx.description === 'Order income' ? label('Order income') : historyLabels.income)
                             : tx.type === 'REWARD_GRANT' ? historyLabels.reward
                             : tx.type === 'DEBT_REPAY' ? historyLabels.repay
-                            : tx.type === 'REGION_CLEAR' ? (tx.currency === 'DIAMOND' ? regionLabels.clearDiamonds : regionLabels.clearGifts)
+                            : tx.type === 'REGION_CLEAR' ? (tx.currency === 'DIAMOND' ? regionLabels.clearDiamonds : regionLabels.transfer)
                             : tx.type === 'ORDER_PAY' ? label('Order payment')
                             : tx.type === 'ORDER_RELEASE' ? label('Dispute refund')
                             : tx.type === 'ADMIN_ADJUST' ? label('Wallet adjustment')
@@ -397,15 +393,6 @@ export const WalletView = ({
                         }</div>
                         {tx.gift && <div className="text-xs text-gray-300">
                           <p>{giftText(tx.gift, locale)}</p>
-                          {tx.gift.payment && <p data-testid="gift-sources">
-                            {tx.gift.payment.gifted > 0 && <>
-                              {tx.gift.payment.purchased > 0 ? giftCopy[locale].gifted : regionLabels.walletGifted} <LtrAmount>{tx.gift.payment.gifted}</LtrAmount>
-                            </>}
-                            {tx.gift.payment.gifted > 0 && tx.gift.payment.purchased > 0 && ' · '}
-                            {tx.gift.payment.purchased > 0 && <>
-                              {tx.gift.payment.gifted > 0 ? giftCopy[locale].purchased : regionLabels.walletPurchased} <LtrAmount>{tx.gift.payment.purchased}</LtrAmount>
-                            </>}
-                          </p>}
                         </div>}
                         {tx.remainingDebtAfter !== undefined && tx.type !== 'RECHARGE' &&
                           <p className="text-xs text-amber-200">{historyLabels.left} <LocalizedNumber value={tx.remainingDebtAfter} /></p>}

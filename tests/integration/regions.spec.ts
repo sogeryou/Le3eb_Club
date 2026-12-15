@@ -161,45 +161,55 @@ describe.sequential('regions: isolated server contract and asset transactions', 
     expect((await call('GET', '/api/admin/regions/review-queue?region=unplaced', admin)).body.total).toBe(0);
     expect(app.state().auditLogs.some((a: { action: string; targetId: string }) => a.action === 'REGION_PLACE' && a.targetId === id)).toBe(true);
   });
-  it('spends gifts first and returns cancelled order funds to their original buckets', async () => {
+  it('holds and releases a single balance', async () => {
     const created = await call('POST', '/api/orders', ar, { companionId: 'local_cp_pubg', requestId: 'region-split-order', quantity: 1 });
-    expect(created.status).toBe(201); expect(created.body.coinSplit).toEqual({ purchased: 0, gifted: 7 });
-    const held = (await call('GET', '/api/regions/me', ar)).body.assets;
-    expect(held).toMatchObject({ purchasedCoins: 70, giftedCoins: 23 });
+    expect(created.status).toBe(201); expect(created.body).not.toHaveProperty("coinSplit");
+    const held = (await call('GET', '/api/wallet/balance', ar)).body;
+    expect(held).toMatchObject({ balance: 93, frozenCoins: 7 });
     expect((await call('POST', '/api/orders/' + created.body.id + '/cancel', ar)).status).toBe(200);
-    expect((await call('GET', '/api/regions/me', ar)).body.assets).toMatchObject({ purchasedCoins: 70, giftedCoins: 30 });
+    expect((await call('GET', '/api/wallet/balance', ar)).body).toMatchObject({ balance: 100, frozenCoins: 0 });
   });
-  it('rejects stale asset consent then atomically clears gifts and diamonds, preserves purchases and retries once', async () => {
-    const me = (await call('GET', '/api/regions/me', ar)).body;
-    const input = { target: 'tr', reason: 'Test community transfer', waiveDiamonds: true, acknowledgedAssetLoss: true, expectedRevision: me.assets.revision };
-    expect((await call('POST', '/api/regions/change-requests', ar, { ...input, expectedRevision: '0'.repeat(64) })).status).toBe(409);
-    const submitted = await call('POST', '/api/regions/change-requests', ar, input); expect(submitted.status).toBe(201);
-    const route = '/api/admin/regions/change-requests/' + submitted.body.id + '/decision';
-    const decision = { decision: 'APPROVE', reason: 'Fixture review completed', expectedRevision: me.assets.revision };
-    expect((await call('POST', route, content, decision)).status).toBe(403);
-    expect((await call('POST', route, admin, { ...decision, reason: '' })).status).toBe(422);
-    // Force rename failure in the disposable storage directory only, then verify both live and disk state.
+  it('rejects legacy submissions and decisions, and protects both transfer steps', async () => {
+    const input = { target: 'tr', reason: 'Test community transfer', waiveDiamonds: true, acknowledgedAssetLoss: true, expectedRevision: '0'.repeat(64) };
+    expect((await call('POST', '/api/regions/change-requests', ar, input)).status).toBe(403);
+    expect((await call('POST', '/api/admin/regions/change-requests/legacy/decision', admin, { decision: 'APPROVE' })).status).toBe(403);
+    for (const step of ['preview', 'confirm']) {
+      const url = '/api/admin/regions/users/local_buyer_1/transfer/' + step;
+      for (const token of [ar, content]) expect((await call('POST', url, token, { target: 'tr' })).status).toBe(403);
+      expect((await call('POST', url, admin, {})).status).toBe(422);
+    }
+    expect((await call('GET', '/api/regions/me', ar)).body.region).toBe('ar');
+  });
+
+  it('commits a signed preview once, including region, audit and assets', async () => {
+    const url = '/api/admin/regions/users/local_buyer_1/transfer/';
+    const input = { target: 'tr', reason: 'Operator checked assets' };
+    const preview = await call('POST', url + 'preview', admin, input);
+    expect(preview.body).toMatchObject({ coins: 100, targetCoins: 100, diamonds: 20 });
+    const { token, expiresAt } = preview.body;
+    const decision = { ...input, token, expiresAt, confirmed: true };
+    const route = url + 'confirm';
+    expect((await call('POST', route, admin, { ...decision, confirmed: false })).status).toBe(422);
+    expect((await call('POST', route, admin, { ...decision, target: 'en' })).status).toBe(409);
     const store = path.join(app.root, 'backend/data/storage.json'); renameSync(store, store + '.held'); mkdirSync(store);
     try { expect((await call('POST', route, admin, decision)).status).toBe(500); }
     finally { rmSync(store, { recursive: true }); renameSync(store + '.held', store); }
-    const afterFailure = (await call('GET', '/api/regions/me', ar)).body;
-    expect(afterFailure.region).toBe('ar'); expect(afterFailure.assets.giftedCoins).toBe(30); expect(afterFailure.assets.diamonds).toBe(20);
+    expect((await call('GET', '/api/regions/me', ar)).body.region).toBe('ar');
     expect((await call('POST', route, admin, decision)).status).toBe(200);
-    expect((await call('POST', route, admin, decision)).status).toBe(200);
-    const final = (await call('GET', '/api/regions/me', ar)).body;
-    expect(final.region).toBe('tr'); expect(final.assets).toMatchObject({ purchasedCoins: 70, giftedCoins: 0, diamonds: 0 });
-    const ledger = app.state().walletTransactions.filter((t: { referenceId: string }) => t.referenceId === submitted.body.id);
-    expect(ledger).toHaveLength(2); expect(ledger.map((t: { amount: number }) => t.amount).sort((a: number, b: number) => a - b)).toEqual([-30, -20]);
-    await app.restart(); expect((await call('GET', '/api/regions/me', ar)).body.region).toBe('tr');
-  }, 20000);
+    expect((await call('POST', route, admin, decision)).status).toBe(422);
+    const logs = app.state().auditLogs.filter((a: {action: string}) => a.action === 'REGION_TRANSFER');
+    expect(logs).toHaveLength(1);
+    expect(logs[0].metadata).toMatchObject({ from: 'ar', target: 'tr', coins: 100, targetCoins: 100, diamonds: 20, diamondsAfter: 0 });
+    await app.restart();
+    expect((await call('GET', '/api/regions/me', ar)).body.region).toBe('tr');
+  }, 30000);
 
-  it('preserves chargeback purchased debt, blocks all new spending including gifts, surfaces debt in admin APIs, and unlocks after repayment', async () => {
+  it('preserves chargeback debt, blocks all new spending including gifts, surfaces debt in admin APIs, and unlocks after repayment', async () => {
     const email = 'debt-buyer@local.le3eb.invalid';
     expect((await call('POST', '/api/auth/register', undefined, { email, username: 'Debt Buyer', password: LOCAL_SEED_PASSWORD, country: 'TR' })).status).toBe(201);
     const debtToken = await login('debt-buyer');
     const debtUser = app.state().users.find((u: { email: string }) => u.email === email);
 
-    // Recharge via sandbox -> purchased coins added.
     const policy = (await call('GET', '/api/money/policy')).body;
     const packages = (await call('GET', '/api/recharge/packages')).body;
     const pkg = packages[0];
@@ -210,52 +220,62 @@ describe.sequential('regions: isolated server contract and asset transactions', 
     expect(verified.status).toBe(200);
     const rechargedCoins = verified.body.coins as number;
 
-    // Spend part of the purchased coins by placing an order, then grant gifted coins so total > 0 after chargeback.
     const preOrder = await call('POST', '/api/orders', debtToken, { companionId: 'local_cp_fc', quantity: 2, requestId: 'debt-pre-spend-1' });
     expect(preOrder.status).toBe(201);
-    expect((await call('POST', '/api/admin/operations/users/' + debtUser.id + '/wallet-adjust', admin, {
-      coinDelta: 30, diamondDelta: 0, coinBucket: 'GIFTED', reason: 'Gift fixture for chargeback debt test',
-    })).status).toBe(200);
-
-    // Chargeback the original purchase -> purchased goes negative (-14), gifted stays 30, total is +16.
     const chargeback = await call('POST', '/api/recharge/chargeback', admin, { transactionId: txId });
     expect(chargeback.status).toBe(200);
     const expectedDebt = preOrder.body.totalPrice as number;
     expect(chargeback.body).toMatchObject({
       status: 'REFUNDED',
-      purchasedBalance: -expectedDebt,
-      giftedBalance: 30,
-      purchasedDebt: expectedDebt,
-      currentBalance: 30 - expectedDebt,
+      recoverableDebt: expectedDebt, currentBalance: -expectedDebt,
     });
 
     // Wallet balance API exposes debt and spending block; refund ledger & risk event are preserved.
     const bal = await call('GET', '/api/wallet/balance', debtToken);
-    expect(bal.body).toMatchObject({ purchasedBalance: -expectedDebt, giftedBalance: 30, purchasedDebt: expectedDebt, spendingBlockedByDebt: true });
+    expect(bal.body).toMatchObject({ balance: -expectedDebt, recoverableDebt: expectedDebt, spendingBlockedByDebt: true });
     expect(app.state().walletTransactions.some((t: { userId: string; type: string; amount: number }) => t.userId === debtUser.id && t.type === 'REFUND' && t.amount === -rechargedCoins)).toBe(true);
     expect(app.state().riskEvents.some((e: { type: string; relatedEntityId: string }) => e.type === 'NEGATIVE_BALANCE' && e.relatedEntityId === recharge.body.id)).toBe(true);
 
-    // New spending is blocked even though giftedCoins (30) easily covers the 7-coin order!
     const blockedOrder = await call('POST', '/api/orders', debtToken, { companionId: 'local_cp_fc', quantity: 1, requestId: 'debt-blocked-order' });
     expect(blockedOrder.status).toBe(409);
-    expect(blockedOrder.body.error.code).toBe('WALLET_PURCHASED_DEBT_BLOCKED');
+    expect(blockedOrder.body.error.code).toBe('WALLET_DEBT_BLOCKED');
 
     // Admin APIs (user list, user detail, finance reconciliation) all expose the debt.
     const adminList = await call('GET', '/api/admin/operations/users?q=' + encodeURIComponent(email), admin);
-    expect(adminList.body.items[0]).toMatchObject({ purchasedCoins: -expectedDebt, giftedCoins: 30, purchasedDebt: expectedDebt });
+    expect(adminList.body.items[0]).toMatchObject({ coins: -expectedDebt, recoverableDebt: expectedDebt });
     const adminDetail = await call('GET', '/api/admin/operations/users/' + debtUser.id, admin);
-    expect(adminDetail.body.wallet).toMatchObject({ purchasedBalance: -expectedDebt, giftedBalance: 30, purchasedDebt: expectedDebt });
+    expect(adminDetail.body.wallet).toMatchObject({ balance: -expectedDebt, recoverableDebt: expectedDebt });
     const recon = await call('GET', '/api/admin/finance/reconciliation', admin);
-    expect(recon.body.summary.purchasedDebtUsers).toBeGreaterThanOrEqual(1);
-    expect(recon.body.summary.totalPurchasedDebtCoins).toBeGreaterThanOrEqual(expectedDebt);
+    expect(recon.body.summary.debtUsers).toBeGreaterThanOrEqual(1);
+    expect(recon.body.summary.totalDebtCoins).toBeGreaterThanOrEqual(expectedDebt);
 
-    // Repay debt via genuine purchased recharge -> history remains intact and spending unlocks (gifted coins spent first).
     const repayOrder = await call('POST', '/api/recharge/create', debtToken, { packageId: pkg.id, paymentMethod: 'GOOGLE_PAY', policyId: policy.policyId });
     expect((await call('POST', '/api/recharge/verify', debtToken, { orderId: repayOrder.body.id, transactionId: 'repay_' + randomUUID(), status: 'SUCCESS', receipt: 'sandbox-ok' })).status).toBe(200);
-    expect((await call('GET', '/api/wallet/balance', debtToken)).body).toMatchObject({ purchasedDebt: 0, spendingBlockedByDebt: false });
+    expect((await call('GET', '/api/wallet/balance', debtToken)).body).toMatchObject({ recoverableDebt: 0, spendingBlockedByDebt: false });
     expect(app.state().walletTransactions.some((t: { userId: string; type: string; amount: number }) => t.userId === debtUser.id && t.type === 'REFUND' && t.amount === -rechargedCoins)).toBe(true);
     const unlockedOrder = await call('POST', '/api/orders', debtToken, { companionId: 'local_cp_fc', quantity: 1, requestId: 'debt-unlocked-order' });
     expect(unlockedOrder.status).toBe(201);
-    expect(unlockedOrder.body.coinSplit).toEqual({ purchased: 0, gifted: 7 });
+    expect(unlockedOrder.body).not.toHaveProperty("coinSplit");
   });
+
+  it('uses the same regional quote for display, purchase and conversion, and blocks a transfer while payment is pending', async () => {
+    await app.restart({ REGION_PRICES_JSON: JSON.stringify({ tr: { rechargeAmountsUsd: [5, 2], coinsPerUsd: 67, sandboxChannelFeeUsd: 0.1 } }) });
+    const buyer = await login('buyer1');
+    const operator = await login('admin');
+    const global = (await call('GET', '/api/money/policy')).body;
+    const local = (await call('GET', '/api/money/policy', buyer)).body;
+    const packages = (await call('GET', '/api/recharge/packages', buyer)).body;
+    expect(packages).toContainEqual(expect.objectContaining({ id: 'usd_2', coins: 127 }));
+    expect(JSON.stringify((await call('GET', '/api/wallet/balance', buyer)).body)).not.toMatch(/purchased|gifted|coinSplit/i);
+    const route = '/api/admin/regions/users/local_buyer_1/transfer/';
+    const input = { target: 'en', reason: 'Regional quote verification' };
+    const preview = await call('POST', route + 'preview', operator, input);
+    expect(preview.body).toMatchObject({ coins: 100, targetCoins: 157 });
+    const { token, expiresAt } = preview.body;
+    const purchase = (policyId: string) => call('POST', '/api/recharge/create', buyer, { packageId: 'usd_2', paymentMethod: 'GOOGLE_PAY', policyId });
+    expect((await purchase(global.policyId)).status).toBe(409);
+    expect((await purchase(local.policyId)).body).toMatchObject({ coins: 127, status: 'PENDING' });
+    expect((await call('POST', route + 'preview', operator, input)).status).toBe(409);
+    expect((await call('POST', route + 'confirm', operator, { ...input, token, expiresAt, confirmed: true })).status).toBe(409);
+  }, 30000);
 });

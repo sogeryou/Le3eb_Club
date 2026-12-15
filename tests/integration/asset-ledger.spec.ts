@@ -107,7 +107,7 @@ it('keeps debt support available to ordinary sessions and isolates deletion-only
       expect(restricted.refreshToken).toBeUndefined();
       const proof = restricted.deletionToken;
       expect(await call('account/deletion', proof)).toMatchObject({
-        status: 200, body: { blocker: 'DELETION_BLOCKED_BY_DEBT', purchasedBalance: -80 },
+        status: 200, body: { blocker: 'DELETION_BLOCKED_BY_DEBT', balance: -80 },
       });
       for (const route of ['account/deletion/code', 'account/deletion']) {
         expect(await call(route, proof, {})).toMatchObject({ status: 409, body: { error: { code: 'DELETION_BLOCKED_BY_DEBT' } } });
@@ -151,7 +151,7 @@ it('serializes retries, blocks deletion and spending, preserves the refund for r
       expect(await call(route, buyer, {})).toMatchObject({ status: 409, body: { error: { code: 'DELETION_BLOCKED_BY_DEBT' } } });
     }
     const order = { companionId: 'local_cp_pubg', quantity: 1, requestId: 'card-one-retry' };
-    expect((await call('orders', buyer, order)).body.error.code).toBe('WALLET_PURCHASED_DEBT_BLOCKED');
+    expect((await call('orders', buyer, order)).body.error.code).toBe('WALLET_DEBT_BLOCKED');
     const trace = (await call(finance + 'refunds/receipt-0/trace', admin)).body;
     expect(trace).toMatchObject({ invariantCheck: { balanced: true }, refundSummary: { debtCreated: 80, reclaimedFromOriginLot: 20 } });
     expect(trace.downstream.orders[0].derivedDiamonds).toBe(80);
@@ -200,13 +200,13 @@ it('links order, gift, campaign, withdrawal and refund movements without debitin
   const trace = buildRefundTrace(state, rechargeOrderId)!;
   expect(trace.invariantCheck).toMatchObject({ balanced: true, accountedCoins: 100 });
   expect(trace.downstream.linkedRewards).toHaveLength(1);
-  expect(trace.downstream.gifts[0].derivedDiamonds).toBe(5);
+  expect(trace.downstream.gifts[0].derivedDiamonds).toBe(7);
   expect(trace.downstream.orders[0].derivedDiamonds).toBe(37);
   expect(trace.downstream.orders[0].companionWithdrawals).toEqual([
     expect.objectContaining({ withdrawalId: 'settle', linkedMaxAffectedDiamonds: 3 }),
   ]);
-  service.recordRegionClear({ userId: recipient, regionRequestId: 'transfer' });
-  service.recordAdminAdjust({ userId, coinDelta: 90, coinBucket: 'PURCHASED', diamondDelta: 5, reason: 'credit' });
+  service.recordRegionClear({ userId: recipient, regionRequestId: 'transfer', targetCoins: 0 });
+  service.recordAdminAdjust({ userId, coinDelta: 90, diamondDelta: 5, reason: 'credit' });
   service.recordAccountForfeit({ userId, requestId: 'delete' });
   expect(verifyLedgerInvariants(migrateState(JSON.parse(JSON.stringify(state)))).violations).toEqual([]);
 });
@@ -234,19 +234,19 @@ it('accounts for a mixed campaign, concurrent lots and withdrawal across all ref
   const posted = ledger.recordRefundClawback(refund);
   const trace = buildRefundTrace(state, 'receipt-R1')!;
   expect(trace.refundSummary).toMatchObject({ reclaimedFromOriginLot: 0, reclaimedFromOtherLots: 50, debtCreated: 50 });
-  expect(trace.downstream.orders[0]).toMatchObject({ derivedDiamonds: 60, fundedByOriginLotCoins: 60,
+  expect(trace.downstream.orders[0]).toMatchObject({ derivedDiamonds: 80, fundedByOriginLotCoins: 80,
     companionWithdrawals: [{ withdrawalId: 'W1', linkedMaxAffectedDiamonds: 60 }] });
-  expect(trace.downstream.gifts[0]).toMatchObject({ derivedDiamonds: 40, fundedByOriginLotCoins: 40 });
-  expect(trace.downstream.linkedRewards[0].spentBreakdown).toMatchObject([{ targetId: 'O1', amount: 20 }]);
+  expect(trace.downstream.gifts[0]).toMatchObject({ derivedDiamonds: 20, fundedByOriginLotCoins: 20 });
+  expect(trace.downstream.linkedRewards[0].spentBreakdown).toMatchObject([{ targetType: 'REFUND', amount: 20 }]);
   for (const lookup of ['R1', posted.entry.id]) expect(buildRefundTrace(state, lookup)?.graph).toEqual(trace.graph);
   expect(ledger.readUserAccounts('C1').diamondAvailable).toBe(20);
   credit('R3', 20);
   credit('R4', 50);
-  expect(ledger.readUserAccounts(userId)).toMatchObject({ recoverableDebt: 0, purchasedAvailable: 20 });
+  expect(ledger.readUserAccounts(userId)).toMatchObject({ recoverableDebt: 0, availableCoins: 20 });
   expect(ledger.verifyInvariants().violations).toEqual([]);
 });
 
-it('restores original held lots, then automatically repays only the released purchased amount', () => {
+it('restores original held lots, then automatically repays from released coins', () => {
   const state = defaultState();
   const ledger = createAssetLedgerService(state, () => {});
   const userId = 'buyer', orderId = 'held';
@@ -261,6 +261,6 @@ it('restores original held lots, then automatically repays only the released pur
   const release = ledger.recordOrderRelease({ userId, orderId });
   expect(release.repaidDebt).toBe(70);
   expect(release.repayEntry?.txGroupId).toBe(release.entry.txGroupId);
-  expect(ledger.readUserAccounts(userId)).toMatchObject({ recoverableDebt: 0, giftedAvailable: 30, purchasedAvailable: 0 });
+  expect(ledger.readUserAccounts(userId)).toMatchObject({ recoverableDebt: 0, availableCoins: 30 });
   expect(ledger.verifyInvariants().violations).toEqual([]);
 });

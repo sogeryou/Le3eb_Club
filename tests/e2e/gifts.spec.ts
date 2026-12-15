@@ -20,12 +20,12 @@ async function giftAccounts(request: APIRequestContext, origin: string) {
 }
 
 for (const locale of ['en', 'ar', 'tr'] as const) {
-  test(`profile, chat and all three gift funding combinations in ${locale} at 390px`, async ({ browser, request }, info) => {
+  test(`profile, chat and single-balance gift history in ${locale} at 390px`, async ({ browser, request }, info) => {
     test.setTimeout(180000);
-    const app = await ledgerFixture(true);
+    const app = await ledgerFixture(true, false, true);
     try {
       const { token, player } = await giftAccounts(request, app.origin);
-      // Leave one gifted coin so the profile sends a mixed gift and chat uses purchased coins.
+      // Exercise consecutive gifts from the same balance.
       const setup = await request.post(app.origin + '/api/gifts/send', {
         headers: { Authorization: 'Bearer ' + token },
         data: { companionId: 'local_cp_pubg', giftId: 'rose', quantity: 29, unitPrice: 1, requestId: randomUUID() },
@@ -88,30 +88,21 @@ for (const locale of ['en', 'ar', 'tr'] as const) {
         if (income) await page.getByRole('button', { name: { en: 'Diamonds', ar: 'الألماس', tr: 'Elmas' }[locale], exact: true }).click();
         await expect(page.getByText(income ? copy.income : copy.sent, { exact: true }).first()).toBeVisible();
         const sources = page.getByTestId('gift-sources');
-        const expected = {
-          en: ['Purchased coins 1', 'Gifted 1 · Purchased 1', 'Gifted coins 29'],
-          ar: ['العملات المشتراة 1', 'هدية 1 · مشتراة 1', 'عملات الهدايا 29'],
-          tr: ['Satın alınan jeton 1', 'Hediye 1 · Satın alınan 1', 'Hediye jeton 29'],
-        }[locale];
-        await expect(sources).toHaveText(income ? [] : expected);
-        for (const row of await sources.all()) {
-          expect(await row.evaluate(el => el.scrollWidth <= el.clientWidth &&
-            el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight))).toBe(true);
-        }
+        await expect(sources).toHaveCount(0);
         await capture(income ? 'income' : 'payment');
       }
       await page.close();
       const state: PersistedState = app.state();
       expect(state.wallets.local_buyer_1.balance).toBe(18);
       expect(state.walletTransactions.filter(tx => tx.type === 'GIFT_PAY').map(tx => tx.gift?.payment)).toMatchObject([
-        { gifted: 0, purchased: 1 }, { gifted: 1, purchased: 1 }, { gifted: 29, purchased: 0 },
+        { coins: 1 }, { coins: 2 }, { coins: 29 },
       ]);
     } finally { await app.stop(); }
   });
 
   test(`gift shortfall, recharge and reselection in ${locale} at 390px`, async ({ page, request }, info) => {
     test.setTimeout(120000);
-    const app = await ledgerFixture(true);
+    const app = await ledgerFixture(true, false, true);
     try {
       const { token } = await giftAccounts(request, app.origin);
       const copy = giftCopy[locale];

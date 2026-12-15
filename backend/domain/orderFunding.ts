@@ -1,7 +1,6 @@
 import type { AppContext } from '../app/context.js';
 import type { CouponGrant } from '../routes/ops.js';
 import type { OrderEntity } from './types.js';
-import { coinSplit, debitSplit } from './coinBuckets.js';
 
 export const ACCEPT_ORDER_WINDOW_MS = 15 * 60_000;
 const START_CONFIRMATION_WINDOW_MS = 15 * 60_000;
@@ -72,10 +71,8 @@ export function createOrderFunding(ctx: FundingContext) {
   }
 
   function reserve(order: OrderEntity, coupon?: CouponGrant) {
-    const current = coinSplit(ctx.wallets[order.userId]);
-    if (current.purchased < 0) throw new Error('WALLET_PURCHASED_DEBT_BLOCKED');
-    const split = debitSplit(current, order.totalPrice);
-    return commit({ ...order, fundingStatus: 'HELD', coinSplit: split, acceptBy: order.createdAt + ACCEPT_ORDER_WINDOW_MS },
+    if ((ctx.wallets[order.userId]?.recoverableDebt ?? 0) > 0) throw Error('WALLET_DEBT_BLOCKED');
+    return commit({ ...order, fundingStatus: 'HELD', acceptBy: order.createdAt + ACCEPT_ORDER_WINDOW_MS },
       'ORDER_HOLD', undefined, coupon);
   }
 
@@ -129,10 +126,9 @@ export function createOrderFunding(ctx: FundingContext) {
 
   function complete(order: OrderEntity, recipient: string, now = Date.now(), adminId?: string) {
     const held = order.fundingStatus === 'HELD';
-    const spend = held ? null : debitSplit(coinSplit(ctx.wallets[order.userId]), order.totalPrice);
     return commit({
       ...order, status: 'COMPLETED', completedAt: now, updatedAt: now, settlementDone: true,
-      ...(held ? { fundingStatus: 'SPENT' as const } : { coinSplit: spend! }),
+      ...(held ? { fundingStatus: 'SPENT' as const } : {}),
     },
     'ORDER_PAY',
     { recipient, amount: order.settlementDiamonds ?? order.totalPrice }, undefined, adminId);
