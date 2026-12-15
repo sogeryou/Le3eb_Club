@@ -21,7 +21,7 @@ import { OrderCompletionActions, orderActionBar, orderActionButton, orderActionB
 
 const orderTabs = Object.keys(orderTabStatuses) as OrderTab[] satisfies NonNullable<OrderListSelection['status']>[];
 const orderOwners = ['buyer', 'customer'] as const;
-// Mark a failed first load; the message itself is written in the reader's language when shown.
+// Marks a failed first load; the message itself is written in the reader's language when shown.
 const loadFailed = 'LOAD_FAILED';
 const orderUnavailable = 'ORDER_UNAVAILABLE';
 const progressSteps = ['CREATED', 'ACCEPTED', 'IN_SERVICE', 'AWAITING_COMPLETION', 'COMPLETED'] as const;
