@@ -4,6 +4,7 @@ import { useSourceCopy } from '../i18n/sourceCopy';
 import { ArrowLeft, ChevronRight, UserPlus, BarChart3, FileText, Gamepad2, Gem, Users } from 'lucide-react';
 import { useApp } from '../app/AppContext';
 import { AuthModal } from '../components/auth/AuthModal';
+import { PageHeader } from '../components/PageHeader';
 import { useState, type ReactNode } from 'react';
 import { businessApi } from '../services/businessApi';
 import type { PlayerRanking } from '@shared/types';
@@ -15,10 +16,14 @@ export function EmptyFeature({ title, tabs = [], children }: { title: string; ta
   const localizeStatic = useSourceCopy();
  const app = useApp();
  return <section className="min-h-screen bg-[#0f071a] pb-24">
-  <header className="sticky top-0 z-30 bg-[#0f071a]/80 backdrop-blur-xl border-b border-white/10 p-6 flex items-center gap-4"><button aria-label={localizeStatic("Back", "رجوع")} onClick={app.handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 rounded-xl bg-white/5 border border-white/10"><ArrowLeft className="w-5 h-5 rtl:rotate-180"/></button><h1 className="text-xl font-bold">{title}</h1></header>
-  <div className="p-6 space-y-6">{tabs.length > 0 && <div className="flex gap-3 rounded-2xl bg-white/5 border border-white/10 p-2">{tabs.map(tab => <span key={tab} className="flex-1 p-3 text-center text-xs font-bold text-purple-300">{tab}</span>)}</div>}
-   <div className="rounded-[32px] bg-white/5 border border-white/10 p-10 text-center space-y-4"><BarChart3 className="w-12 h-12 mx-auto text-purple-400"/><p className="font-bold">{localizeStatic("No data available", "لا توجد بيانات متاحة")}</p><p className="text-sm text-gray-400">{localizeStatic("This feature is not available yet. No estimated statistics or rewards are shown.", "هذه الميزة غير متاحة بعد. لا توجد إحصاءات أو مكافآت تقديرية.")}</p></div>{children}
-  </div></section>;
+  <PageHeader sticky title={title} onBack={app.handleBack} />
+  {tabs.length > 0 && <div className="mx-4 flex rounded-xl bg-white/5 p-[3px]">{tabs.map(tab => <span key={tab} className="flex-1 px-2 py-2.5 text-center text-sm font-semibold text-gray-400">{tab}</span>)}</div>}
+  <div className="px-[30px] py-14 text-center text-[15px] text-gray-400">
+   <p className="pb-1 text-base font-bold text-white">{localizeStatic("No data available", "لا توجد بيانات متاحة")}</p>
+   <p>{localizeStatic("This feature is not available yet. No estimated statistics or rewards are shown.", "هذه الميزة غير متاحة بعد. لا توجد إحصاءات أو مكافآت تقديرية.")}</p>
+  </div>
+  {children}
+ </section>;
 }
 export { CompanionLevelDashboard, TaskCenter, LevelBenefits, DecayExplainerModal } from './PlayerLevelPages';
 export { IncomeReview, CustomerReview } from './PlayerReviewPages';
