@@ -84,7 +84,12 @@ test('real catalog, zero/one online companion and game-scoped listing', async ({
   await page.screenshot({ path: info.outputPath('application-catalog.png'), animations: 'disabled', fullPage: true });
   await page.getByRole('button', { name: 'Valorant', exact: true }).click();
   await page.getByRole('button', { name: 'Next Step' }).click();
-  await expect(page.locator('#application-platform option')).toHaveText(['—', 'PC', 'Console']);
+  // Platform is a row that opens a bottom sheet with the game's own platforms.
+  await page.locator('#application-platform').click();
+  const platforms = page.getByRole('dialog', { name: 'Platform' });
+  await expect(platforms.getByRole('option')).toHaveText(['PC', 'Console']);
+  await platforms.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(platforms).toBeHidden();
   await expect(page.locator('#application-role option')).toHaveText(['—', 'Duelist', 'Initiator', 'Controller', 'Sentinel']);
   const saved = await request.put('/api/profile/me/playlinks/pubg', { headers: auth(token), data: { nickname: 'Nova', role: 'Support', rank: 'Gold' } });
   expect(saved.ok()).toBeTruthy();

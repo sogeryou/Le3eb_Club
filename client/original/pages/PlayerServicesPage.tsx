@@ -70,7 +70,7 @@ export function PlayerServicesPage() {
                 <div className="relative z-10">
                   <button
                     onClick={() => setShowServiceSortMenu(!showServiceSortMenu)}
-                    className={`p-2 rounded-xl border transition-all ${showServiceSortMenu ? 'bg-purple-600 border-purple-500 text-white' : 'bg-white/5 border-white/10 text-gray-400'}`}
+                    className={`inline-grid min-h-11 min-w-11 place-items-center rounded-xl border transition-all ${showServiceSortMenu ? 'bg-purple-600 border-purple-500 text-white' : 'bg-white/5 border-white/10 text-gray-400'}`}
                   >
                     <SlidersHorizontal className="w-5 h-5" />
                   </button>
@@ -152,15 +152,18 @@ export function PlayerServicesPage() {
                                       e.stopPropagation();
                                       setPlayingServiceId(playingServiceId === service.id ? null : service.id);
                                     }}
-                                    className={`absolute bottom-2 right-2 w-8 h-8 rounded-full flex items-center justify-center text-white shadow-lg active:scale-90 transition-all border border-white/20 ${
-                                      playingServiceId === service.id ? 'bg-purple-600' : 'bg-purple-600/80 backdrop-blur-md'
-                                    }`}
+                                    className="absolute bottom-0.5 right-0.5 grid size-11 place-items-center transition-all active:scale-90"
                                   >
-                                    {playingServiceId === service.id ? (
-                                      <WaveAnimation color="bg-white" />
-                                    ) : (
-                                      <Play className="w-3 h-3 fill-current ml-0.5" />
-                                    )}
+                                    {/* The 32px disc keeps its look; the button around it is the 44px touch target. */}
+                                    <span className={`flex h-8 w-8 items-center justify-center rounded-full border border-white/20 text-white shadow-lg ${
+                                      playingServiceId === service.id ? 'bg-purple-600' : 'bg-purple-600/80 backdrop-blur-md'
+                                    }`}>
+                                      {playingServiceId === service.id ? (
+                                        <WaveAnimation color="bg-white" />
+                                      ) : (
+                                        <Play className="w-3 h-3 fill-current ml-0.5" />
+                                      )}
+                                    </span>
                                   </button>
                                 </div>
 
@@ -187,10 +190,12 @@ export function PlayerServicesPage() {
                                             e.stopPropagation();
                                             setServiceToToggle(service);
                                           }}
-                                          className={`relative w-12 h-6 rounded-full transition-all duration-500 ease-in-out ${
-                                            service.status === 'ONLINE' ? 'bg-purple-500 shadow-[0_0_15px_rgba(34,197,94,0.4)]' : 'bg-gray-700'
-                                          }`}
+                                          className="inline-flex min-h-11 items-center"
                                         >
+                                          {/* The switch keeps its size; the button around it is the 44px touch target. */}
+                                          <span className={`relative block w-12 h-6 rounded-full transition-all duration-500 ease-in-out ${
+                                            service.status === 'ONLINE' ? 'bg-purple-500 shadow-[0_0_15px_rgba(34,197,94,0.4)]' : 'bg-gray-700'
+                                          }`}>
                                           <motion.div
                                             layout
                                             initial={false}
@@ -211,6 +216,7 @@ export function PlayerServicesPage() {
                                             <div className={`w-1 h-1 rounded-full bg-white/20 transition-opacity duration-300 ${service.status === 'ONLINE' ? 'opacity-0' : 'opacity-100'}`} />
                                             <div className={`w-1 h-1 rounded-full bg-white/20 transition-opacity duration-300 ${service.status === 'ONLINE' ? 'opacity-100' : 'opacity-0'}`} />
                                           </div>
+                                          </span>
                                         </button>
                                       </div>
                                     </div>
@@ -218,7 +224,7 @@ export function PlayerServicesPage() {
                                     <div className="flex items-center gap-2">
                                       <button
                                         onClick={unavailable}
-                                        className="p-2 bg-white/5 border border-white/10 rounded-xl text-gray-400 hover:text-white hover:bg-white/10 transition-all active:scale-95"
+                                        className="inline-grid min-h-11 min-w-11 place-items-center bg-white/5 border border-white/10 rounded-xl text-gray-400 hover:text-white hover:bg-white/10 transition-all active:scale-95"
                                       >
                                         <Settings className="w-4 h-4" />
                                       </button>
@@ -227,7 +233,7 @@ export function PlayerServicesPage() {
                                           e.stopPropagation();
                                           setServiceToDelete(service);
                                         }}
-                                        className="p-2 bg-red-500/10 border border-red-500/20 rounded-xl text-red-400 hover:bg-red-500/20 transition-all active:scale-95"
+                                        className="inline-grid min-h-11 min-w-11 place-items-center bg-red-500/10 border border-red-500/20 rounded-xl text-red-400 hover:bg-red-500/20 transition-all active:scale-95"
                                         title={localizeStatic("Delete Service")}
                                       >
                                         <X className="w-4 h-4" />
