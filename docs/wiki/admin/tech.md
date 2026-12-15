@@ -1,6 +1,6 @@
 # 后台管理 · 技术文档
 
-> 状态：PR #53 评审中，以下为卡 1 分支实现，未部署。最后核对于 2026-12-12。
+> 最后核对：运营转区卡片文案分支（2026-12-15，待审核；叠在单余额与运营转区分支上）
 
 ## 财务核对
 
@@ -40,7 +40,7 @@ flowchart LR
 | GET | `/api/admin/dashboard` | 指标 + 最近 30 条审计 | ADMIN | — |
 | GET | `/api/admin/role-templates` | 角色模板 | ADMIN | — |
 | POST | `/api/admin/users/:id/role-template` | 改管理员模板 | ADMIN（仅 SUPER_ADMIN 生效） | 403 `ADMIN_SUPER_ADMIN_ONLY`/`ADMIN_SELF_ROLE_CHANGE`；400 `ADMIN_ROLE_TEMPLATE_INVALID` |
-| GET | `/api/admin/finance/reconciliation` | 对账汇总（含 `purchasedDebtUsers`、`totalPurchasedDebtCoins`） | `FINANCE_RECON` | — |
+| GET | `/api/admin/finance/reconciliation` | 对账汇总（含 `debtUsers`、`totalDebtCoins`） | `FINANCE_RECON` | — |
 | GET | `/api/admin/audit-logs`、`/report`、`/export` | 审计查询 / 报表 / 导出 | ADMIN | — |
 | GET | `/api/admin/operations/users`、`/:id` | 用户列表 / 详情 | ADMIN（无权限点） | 404 `ADMIN_USER_NOT_FOUND` |
 | POST | `/api/admin/operations/users/:id/wallet-adjust` | 调金币 / 钻石，`coinBucket` 默认 GIFTED | `RECHARGE_MANUAL` | 400 `ADMIN_WALLET_DELTA_INVALID`；409 `DELETION_FUNDS_FROZEN` |
@@ -63,7 +63,7 @@ flowchart LR
 | GET/POST | `/api/admin/account-deletion/conflicts`、`/:userId/retry` | 注销冲突（见 [account-deletion](../account-deletion/tech.md)） | `RISK_REVIEW` | — |
 | POST | `/api/admin/recharge/manual` | 手动充值 | `RECHARGE_MANUAL` | — |
 | POST | `/api/admin/finance/store-refunds` | 登记已执行的商店退款（不改余额） | `FINANCE_RECON` | — |
-| POST | `/api/recharge/chargeback` | 退款扣回，产生已购欠款 | `RECHARGE_MANUAL` | 409 `DELETION_FUNDS_FROZEN` |
+| POST | `/api/recharge/chargeback` | 退款扣回，产生退款欠款 | `RECHARGE_MANUAL` | 409 `DELETION_FUNDS_FROZEN` |
 | GET/POST | `/api/admin/coupon-templates`、`/api/admin/coupon-grants` | 优惠券（卡 C 暂停） | `RECHARGE_MANUAL` | — |
 | GET/POST | `/api/admin/device-bans` | 设备封禁（卡 C 暂停） | `RISK_REVIEW` | — |
 | GET/POST | `/api/admin/tickets`、`/:id`、`/:id/assign`、`/:id/reply`、`/:id/resolve`、附件 | 客服工单（`ops.ts`） | ADMIN | — |
@@ -88,7 +88,7 @@ flowchart LR
 | 注销账号禁止加钱 / 改资料 | `backend/routes/adminOperations.ts`（wallet-adjust、voucher、account-status、profile） |
 | 注销冲突不能直接结案 | `backend/routes/adminReview.ts`（risk-events resolve） |
 | 陪玩服务区须等于账号区 | `adminReview.ts`（service-region） |
-| 对账汇总与欠款统计 | `adminAccess.ts`（finance/reconciliation），`backend/domain/coinBuckets.ts`:`purchasedDebt` |
+| 对账与欠款统计 | `adminAccess.ts` 读取 recoverableDebt |
 | 金额 / 汇率配置 | `backend/policy/moneyConfig.ts`:`makeMoneyConfig`；结算时间 `backend/policy/settlement.ts` |
 
 ## 配置与环境变量
@@ -121,7 +121,7 @@ flowchart LR
 - 「完整后台以后统一做」（主人定）：现工作台为拼装式单文件（约 1800 行）。
 - 有接口无界面：工单、内容下架 / 恢复、申诉、商店退款登记（`adminApi.recordStoreRefund` 已封装未使用）、手动充值、chargeback、优惠券、设备封禁。
 - `AdminWorkbench` 工作台的角色模板下拉调用 `updateAdminRoleTemplate(dashboard.me.id)`，后端拒绝自改 → 必然 403。
-- 大部分后台正文中文硬编码，仅 `admin.*` 键与区相关组件三语。
+- 大部分后台正文中文硬编码，仅 `admin.*` 键与区相关组件三语；`RegionManager` 卡片四语（多一份中文，见 `admin/regionTransferCopy.ts`）。
 - 举报界面只传 `status`/`note`，未用 `action: TAKEDOWN`。
 - `/api/admin/operations/users*` 只要求 ADMIN 角色，任何管理员都能看全部用户（含邮箱、欠款），是否需收紧：待确认。
 - 工单接口用 `requireAdmin()`（任意管理员），是否需细分权限：待确认。

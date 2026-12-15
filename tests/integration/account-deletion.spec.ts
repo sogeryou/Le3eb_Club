@@ -189,34 +189,10 @@ it('records store refunds as a standalone ledger entry without moving available 
 
 it('enforces mutual exclusion between region changes and account deletion and filters deleted shells from region review queue', async () => {
   await app.restart();
-  const admin = await loginAs(adminEmail);
   const buyer2 = await loginAs(buyer2Email);
 
-  // 1. Pending region change request blocks account deletion preview and submission.
   const regionMe = await (await call('/api/regions/me', buyer2.token)).json();
-  const target = regionMe.region === 'tr' ? 'en' : 'tr';
-  const regionReq = await call('/api/regions/change-requests', buyer2.token, {
-    target, reason: 'Testing region/deletion mutual exclusion', waiveDiamonds: true,
-    acknowledgedAssetLoss: true, expectedRevision: regionMe.assets.revision,
-  });
-  expect(regionReq.status).toBe(201);
-  const createdReq = await regionReq.json();
-
-  const blockedPreview = await (await call('/api/account/deletion', buyer2.token)).json();
-  expect(blockedPreview.blocker).toBe('DELETION_PENDING_REGION_CHANGE');
-  expect((await call('/api/account/deletion/code', buyer2.token, {})).status).toBe(200);
-  const code = await mailCode('delete:' + buyer2.user.id, buyer2Email);
-  const blockedDelete = await call('/api/account/deletion', buyer2.token, {
-    code, confirmCoins: true, abandonDiamonds: true, diamondBalance: blockedPreview.diamonds, assetRevision: blockedPreview.revision,
-  });
-  expect(blockedDelete.status).toBe(409);
-  expect((await blockedDelete.json()).error.code).toBe('DELETION_PENDING_REGION_CHANGE');
-
-  // Reject the region change request so deletion can proceed.
-  const rejectRes = await call(`/api/admin/regions/change-requests/${createdReq.id}/decision`, admin.token, {
-    decision: 'REJECT', reason: 'Clearing pending request for deletion test', expectedRevision: regionMe.assets.revision,
-  });
-  expect(rejectRes.status).toBe(200);
+  expect((await call('/api/regions/change-requests', buyer2.token, { target: 'tr' })).status).toBe(403);
 
   // 2. Active deletion request blocks region change approval, placement, chargeback, and hides user from region review queue.
   const clearPreview = await (await call('/api/account/deletion', buyer2.token)).json();
@@ -259,8 +235,8 @@ it('enforces mutual exclusion between region changes and account deletion and fi
   const approveBlocked = await call('/api/admin/regions/change-requests/rr_stale_during_deletion/decision', adminAfter.token, {
     decision: 'APPROVE', reason: 'Should be blocked while deleting', expectedRevision: 'a'.repeat(64),
   });
-  expect(approveBlocked.status).toBe(409);
-  expect((await approveBlocked.json()).error.code).toBe('REGION_DELETION_PENDING');
+  expect(approveBlocked.status).toBe(403);
+  expect((await approveBlocked.json()).error.code).toBe('REGION_REQUEST_DISABLED');
 
   // Restore buyer2 cleanly so subsequent tests have an active buyer2 in its original region.
   const delLogin = await loginAs(buyer2Email);

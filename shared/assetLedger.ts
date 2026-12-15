@@ -1,4 +1,5 @@
 export type LedgerAccount =
+  | 'COIN_AVAILABLE' | 'COIN_FROZEN'
   | 'PURCHASED_AVAILABLE'
   | 'GIFTED_AVAILABLE'
   | 'COIN_FROZEN_PURCHASED'
@@ -8,10 +9,7 @@ export type LedgerAccount =
   | 'DIAMOND_FROZEN';
 
 export const LEDGER_ACCOUNTS: readonly LedgerAccount[] = [
-  'PURCHASED_AVAILABLE',
-  'GIFTED_AVAILABLE',
-  'COIN_FROZEN_PURCHASED',
-  'COIN_FROZEN_GIFTED',
+  'COIN_AVAILABLE', 'COIN_FROZEN',
   'RECOVERABLE_DEBT',
   'DIAMOND_AVAILABLE',
   'DIAMOND_FROZEN',
@@ -74,6 +72,7 @@ export type LedgerReferenceType =
   | 'MIGRATION';
 
 export type LedgerDeltas = {
+  COIN_AVAILABLE?: number; COIN_FROZEN?: number;
   PURCHASED_AVAILABLE?: number;
   GIFTED_AVAILABLE?: number;
   COIN_FROZEN_PURCHASED?: number;
@@ -84,14 +83,15 @@ export type LedgerDeltas = {
 };
 
 export type LedgerBalanceSnapshot = {
-  purchasedAvailable: number;
-  giftedAvailable: number;
-  frozenPurchased: number;
-  frozenGifted: number;
+  availableCoins?: number; frozenCoins?: number;
+  purchasedAvailable?: number;
+  giftedAvailable?: number;
+  frozenPurchased?: number;
+  frozenGifted?: number;
   recoverableDebt: number;
   diamondAvailable: number;
   diamondFrozen: number;
-  purchasedCoins: number;
+  purchasedCoins?: number;
   totalCoins: number;
 };
 
@@ -118,6 +118,7 @@ export type AssetLotSourceType =
   | 'RECHARGE'
   | 'REWARD_GRANT'
   | 'VOUCHER'
+  | 'ADMIN_COIN' | 'REGION_TRANSFER'
   | 'ADMIN_PURCHASED'
   | 'ADMIN_GIFTED'
   | 'ADMIN_DIAMOND'
@@ -130,7 +131,7 @@ export type AssetLot = {
   seq: number;
   userId: string;
   assetType: 'COIN' | 'DIAMOND';
-  bucket: 'PURCHASED' | 'GIFTED' | 'DIAMOND';
+  bucket: 'COIN' | 'PURCHASED' | 'GIFTED' | 'DIAMOND';
   sourceType: AssetLotSourceType;
   sourceRefId: string;
   originLedgerEntryId: string;

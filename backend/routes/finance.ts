@@ -1,5 +1,4 @@
 import { frozenCoinsFor } from '../domain/orderFunding.js';
-import { coinSplit, purchasedDebt } from '../domain/coinBuckets.js';
 import type express from 'express';
 import { z } from 'zod';
 import type { RechargeOrder } from '../../shared/types.js';
@@ -12,7 +11,8 @@ import {
   verifyReportAttachmentInputs,
 } from '../domain/moderation.js';
 import { loadEnv } from '../config/env.js';
-import { moneyConfig, moneySnapshot, quoteRecharge } from '../policy/moneyConfig.js';
+import { prices } from "../policy/regionPrices.js";
+import { buildRechargePackages, moneyConfig as globalConfig, moneySnapshot, quoteRecharge } from '../policy/moneyConfig.js';
 import { recordStoreRefund, type ExecutedStoreRefund } from '../domain/storeRefund.js';
 
 const StoreRefundSchema = z.object({
@@ -28,7 +28,7 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
   const {
     authMiddleware,
     requireAdmin,
-    rechargePackages,
+
     rechargeOrders,
     dailyRechargeLimits,
     maxDailyRecharge,
@@ -46,11 +46,22 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
     createRiskEvent,
   } = ctx;
 
-  app.get('/api/recharge/packages', (_req, res) => {
+  const optionalAuth: express.RequestHandler = (req, res, next) => req.headers.authorization?.startsWith('Bearer ') ? authMiddleware(req, res, next) : next();
+  const pricing = (req: express.Request) => {
+    const id = (req as express.Request & { authUserId?: string }).authUserId;
+    const region = id ? getUserById(id)?.region : undefined;
+    return region ? prices[region] : globalConfig;
+  };
+  app.get('/api/recharge/packages', optionalAuth, (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const moneyConfig = pricing(req);
+    const rechargePackages = buildRechargePackages(moneyConfig);
     res.json(rechargePackages.map(pkg => ({ ...pkg, ...quoteRecharge(moneyConfig, pkg.amount), sandboxOnly: true })));
   });
 
-  app.get('/api/money/policy', (_req, res) => {
+  app.get('/api/money/policy', optionalAuth, (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const moneyConfig = pricing(req);
     res.json({ ...moneySnapshot(moneyConfig), rechargeMode: sandboxEnabled() ? 'sandbox' : 'unavailable',
       withdrawalsEnabled: false, exchangeEnabled: false });
   });
@@ -63,7 +74,8 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
     if (requestedUserId && requestedUserId !== authUserId) {
       return sendError(res, 403, 'RECHARGE_USER_MISMATCH', 'User mismatch');
     }
-    const pkg = rechargePackages.find(p => p.id === packageId);
+    const moneyConfig = pricing(req);
+    const pkg = buildRechargePackages(moneyConfig).find(p => p.id === packageId);
 
     if (!pkg) return sendError(res, 400, 'RECHARGE_PACKAGE_INVALID', 'Invalid package');
     if (req.body?.policyId !== moneyConfig.policyId) return sendError(res, 409, 'RECHARGE_QUOTE_EXPIRED', 'Refresh the recharge quote');
@@ -189,15 +201,10 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
   app.get('/api/wallet/balance', authMiddleware, (req, res) => {
     const userId = (req as any).authUserId as string;
     const wallet = getWallet(userId);
-    const split = coinSplit(wallet);
+    const accounts = ledger.readUserAccounts(userId);
     res.json({
-      ...wallet,
-      ...ledger.readUserAccounts(userId),
-      purchasedCoins: split.purchased,
-      purchasedBalance: split.purchased,
-      giftedBalance: split.gifted,
-      purchasedDebt: purchasedDebt(split),
-      spendingBlockedByDebt: split.purchased < 0,
+      userId, balance: wallet.balance, lastUpdated: wallet.lastUpdated, ...accounts,
+      spendingBlockedByDebt: accounts.recoverableDebt > 0,
       frozenCoins: frozenCoinsFor(ctx.orders, userId),
     });
   });
@@ -343,14 +350,7 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
       rollbackExternal() { order.status = 'SUCCESS'; },
     });
     const wallet = ctx.wallets[order.userId];
-    const afterSplit = coinSplit(wallet);
-
-    res.json({
-      status: 'REFUNDED',
-      currentBalance: wallet.balance,
-      purchasedBalance: afterSplit.purchased,
-      giftedBalance: afterSplit.gifted,
-      purchasedDebt: purchasedDebt(afterSplit),
+    res.json({ status: 'REFUNDED', currentBalance: wallet.balance, recoverableDebt: wallet.recoverableDebt,
     });
   });
 }

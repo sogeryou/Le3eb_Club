@@ -1,4 +1,4 @@
-import { migrateStateToV15 } from '../../backend/domain/assetLedger.js';
+import { migrateStateToV16 } from '../../backend/domain/assetLedger.js';
 import { describe, expect, it } from 'vitest';
 import { defaultState } from '../../backend/state/jsonState.js';
 import { createAccountDeletion, COOLING_MS } from '../../backend/domain/accountDeletion.js';
@@ -12,7 +12,7 @@ function fixture(persist = () => {}, gifted = 0) {
   state.wallets.u = { userId: 'u', balance: 100, lastUpdated: 1 };
   state.diamondWallets.u = { userId: 'u', balance: 20, lastUpdated: 1 };
   if (gifted) state.wallets.u.giftedBalance = gifted;
-  migrateStateToV15(state);
+  migrateStateToV16(state);
   return { state, service: createAccountDeletion(state, persist) };
 }
 
@@ -101,11 +101,11 @@ describe('account deletion lifecycle', () => {
   });
   it('uses giftedBalance as a subset, does not change historical amounts and retries avatar cleanup', async () => {
     const { state, service } = fixture(undefined, 30);
-    expect(service.preview('u')).toMatchObject({ purchasedBalance: 70, giftedBalance: 30 });
+    expect(service.preview('u')).toMatchObject({ balance: 100 });
     service.request('u', true, 100);
     service.executeDue(100 + COOLING_MS);
-    expect(state.users[0].deletion?.forfeited).toEqual({ purchasedCoins: 70, giftedCoins: 30, diamonds: 20 });
-    expect(state.wallets.u).toMatchObject({ balance: 0, giftedBalance: 0 });
+    expect(state.users[0].deletion?.forfeited).toEqual({ coins: 100, diamonds: 20 });
+    expect(state.wallets.u).toMatchObject({ balance: 0, availableCoins: 0 });
     await expect(service.cleanupAvatars(async () => { throw Error('object storage unavailable'); })).rejects.toThrow();
     expect(state.users[0].deletion?.avatarCleanupPending).toBe(true);
     let purged = '';
@@ -156,8 +156,8 @@ describe('account deletion lifecycle', () => {
     expect(state.diamondWallets.u.balance).toBe(0);
     expect(state.walletTransactions.find(row => row.id === 'old')?.amount).toBe(100);
     expect(state.walletTransactions.filter(t => t.type === 'ACCOUNT_FORFEIT')).toHaveLength(2);
-    expect(service.preview('u').purchasedBalance).toBe(0);
-    expect(state.users[0].deletion?.forfeited).toEqual({ purchasedCoins: 100, giftedCoins: 0, diamonds: 20 });
+    expect(service.preview('u').balance).toBe(0);
+    expect(state.users[0].deletion?.forfeited).toEqual({ coins: 100, diamonds: 20 });
   });
   it('rechecks funds before executing and never cancels after deadline', () => {
     const { state, service } = fixture();

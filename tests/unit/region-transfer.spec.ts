@@ -1,7 +1,7 @@
-import { createAssetLedgerService, migrateStateToV15 } from '../../backend/domain/assetLedger.js';
+import { createAssetLedgerService, migrateStateToV16 } from '../../backend/domain/assetLedger.js';
 import { expect, it } from 'vitest';
 import { defaultState } from '../../backend/state/jsonState.js';
-import { regionAssets, submitRegionChange, reviewRegionChange } from '../../backend/domain/regionTransfer.js';
+import { previewTransfer, confirmTransfer } from '../../backend/domain/regionTransfer.js';
 import { createHash } from 'node:crypto';
 
 function fixture() {
@@ -9,58 +9,75 @@ function fixture() {
   state.users.push({ id: 'u', username: 'Test', email: 'test@example.invalid', passwordHash: '', role: 'USER', createdAt: 1, region: 'ar' });
   state.wallets.u = { userId: 'u', balance: 100, giftedBalance: 30, lastUpdated: 1 };
   state.diamondWallets.u = { userId: 'u', balance: 20, lastUpdated: 1 };
-  migrateStateToV15(state);
+  migrateStateToV16(state);
   let saves = 0;
-  const ctx = { ...state, ledger: createAssetLedgerService(state, () => ctx.persistState()), getUserById: (id: string) => state.users.find(u => u.id === id),
+  const ctx = { ...state, ledgerState: state, ledger: createAssetLedgerService(state, () => ctx.persistState()), getUserById: (id: string) => state.users.find(u => u.id === id),
     persistState: () => { saves++; }, appendAuditLog: (actorUserId: string, action: string, targetType: 'user', targetId: string, metadata: Record<string, unknown>) => {
       state.auditLogs.unshift({ id: 'a', actorUserId, action, targetType, targetId, metadata, timestamp: 1, prevHash: 'GENESIS', hash: createHash('sha256').update(action).digest('hex') });
     } };
-  const submit = (waiveDiamonds = true) => submitRegionChange(ctx, 'u', { target: 'tr', reason: 'Moving my community', waiveDiamonds, acknowledgedAssetLoss: true, expectedRevision: regionAssets(ctx, 'u').revision }, 10);
-  return { state, ctx, submit, saves: () => saves };
+  const preview = () => previewTransfer(ctx, 'admin', 'u', { target: 'tr', reason: 'Verified' }, 10, book);
+  const confirm = (quote: ReturnType<typeof preview>) => confirmTransfer(ctx, 'admin', 'u', quote, 11, book);
+  return { state, ctx, preview, confirm, saves: () => saves };
 }
-it('commits assets, region, audit and two explicit ledger entries exactly once', () => {
-  const f = fixture(); const request = f.submit();
-  expect(reviewRegionChange(f.ctx, request.id, 'admin', 'APPROVE', 'Verified', request.snapshot.revision, 11).status).toBe('APPROVED');
-  expect(f.state.wallets.u.balance).toBe(70); expect(f.state.diamondWallets.u.balance).toBe(0);
-  expect(f.state.users[0].region).toBe('tr'); expect(f.state.walletTransactions).toHaveLength(2);
-  expect(f.state.walletTransactions.every(t => t.description.startsWith('改区清空'))).toBe(true);
-  expect(reviewRegionChange(f.ctx, request.id, 'admin', 'APPROVE', 'Verified', request.snapshot.revision, 12).status).toBe('APPROVED');
-  expect(f.state.walletTransactions).toHaveLength(2); expect(f.saves()).toBe(2);
+import { conversion, priceBook } from '../../backend/policy/regionPrices.js';
+import { makeMoneyConfig } from '../../backend/policy/moneyConfig.js';
+const book = priceBook({ tr: { coinsPerUsd: 67, rechargeAmountsUsd: [5, 2], sandboxChannelFeeUsd: 0.1 } }, makeMoneyConfig());
+it('uses the smallest USD package after fees, falls back globally and floors only once', () => {
+  expect(conversion(100, 'ar', 'tr', book)).toMatchObject({ rate: '127/200', targetCoins: 63 });
+  expect(conversion(1, 'ar', 'tr', book).targetCoins).toBe(0);
+  expect(conversion(127, 'tr', 'ar', book).targetCoins).toBe(200);
+  expect(conversion(Number.MAX_SAFE_INTEGER, 'ar', 'en', book).targetCoins).toBe(Number.MAX_SAFE_INTEGER);
+  expect(() => conversion(Number.MAX_SAFE_INTEGER, 'tr', 'ar', book)).toThrow('REGION_BALANCE_INVALID');
+  expect(() => priceBook({ tr: { currency: 'TRY' } })).toThrow();
 });
-it('rolls every changed reference back when persistence fails', () => {
-  const f = fixture(); const request = f.submit(); const before = structuredClone(f.state);
-  f.ctx.persistState = () => { throw new Error('disk full'); };
-  expect(() => reviewRegionChange(f.ctx, request.id, 'admin', 'APPROVE', 'Verified', request.snapshot.revision, 11)).toThrow('disk full');
+it('atomically posts conversion and diamond clearing, audits and rejects replay', () => {
+  const f = fixture(); const quote = f.preview();
+  expect(f.saves()).toBe(0);
+  f.confirm(quote);
+  expect(f.state.wallets.u.balance).toBe(63);
+  expect(f.state.diamondWallets.u.balance).toBe(0);
+  expect(f.state.walletTransactions.map(t => t.amount)).toEqual([-20,-37]);
+  expect(f.state.auditLogs[0]).toMatchObject({ actorUserId: 'admin', metadata: { executedAt: 11, coins: 100, diamonds: 20,
+    targetCoins: 63, diamondsAfter: 0, from: 'ar', target: 'tr', rate: '127/200' } });
+  expect(() => f.confirm(quote)).toThrow();
+  expect(f.saves()).toBe(1);
+  const reverse = previewTransfer(f.ctx, 'admin', 'u', { target: 'ar', reason: 'Verified' }, 12, book);
+  confirmTransfer(f.ctx, 'admin', 'u', reverse, 13, book);
+  expect(f.state.wallets.u.balance).toBe(99);
+  expect(f.ctx.ledger.verifyInvariants().balanced).toBe(true);
+  expect(() => f.confirm(quote)).toThrow('REGION_ASSETS_CHANGED');
+});
+it('rolls back external and ledger mutations on persistence failure', () => {
+  const f = fixture(); const before = structuredClone(f.state);
+  f.ctx.persistState = () => { throw Error('disk full'); };
+  expect(() => f.confirm(f.preview())).toThrow('disk full');
   expect(f.state).toEqual(before);
 });
-it('requires renewed consent for asset changes, waiver, and no live order or pending withdrawal', () => {
-  const f = fixture(); const request = f.submit(); f.state.wallets.u.balance++;
-  expect(() => reviewRegionChange(f.ctx, request.id, 'admin', 'APPROVE', 'Verified', request.snapshot.revision, 11)).toThrow('REGION_ASSETS_CHANGED');
-  const g = fixture(); const unwaived = g.submit(false);
-  expect(() => reviewRegionChange(g.ctx, unwaived.id, 'admin', 'APPROVE', 'Verified', unwaived.snapshot.revision, 11)).toThrow('REGION_DIAMONDS_REQUIRE_WAIVER');
-  const h = fixture(); h.state.withdrawalRequests.push({ id: 'w', userId: 'u', diamondAmount: 1, feeUsd: 0, payoutUsd: 0, channel: 'manual', status: 'PENDING', createdAt: 1 });
-  const pending = h.submit(); expect(() => reviewRegionChange(h.ctx, pending.id, 'admin', 'APPROVE', 'Verified', pending.snapshot.revision, 11)).toThrow('REGION_ASSETS_PENDING');
+it('binds preview to actor, price, expiry, assets and target', () => {
+  const f = fixture(); const q = f.preview();
+  expect(() => confirmTransfer(f.ctx, 'other', 'u', q, 11, book)).toThrow('REGION_ASSETS_CHANGED');
+  expect(() => confirmTransfer(f.ctx, 'admin', 'u', q, 11, priceBook({}))).toThrow('REGION_ASSETS_CHANGED');
+  expect(() => confirmTransfer(f.ctx, 'admin', 'u', q, q.expiresAt, book)).toThrow('REGION_REQUEST_EXPIRED');
+  expect(() => f.confirm({ ...q, target: 'en' })).toThrow('REGION_ASSETS_CHANGED');
+  f.ctx.ledger.recordAdminAdjust({ userId: 'u', coinDelta: 10, reason: 'credit' });
+  expect(() => f.confirm(q)).toThrow('REGION_ASSETS_CHANGED');
 });
-it('rejects expiry, opposite duplicate decision, and empty reasons', () => {
-  const f = fixture(); const request = f.submit();
-  expect(() => reviewRegionChange(f.ctx, request.id, 'admin', 'APPROVE', '', request.snapshot.revision, 11)).toThrow();
-  expect(() => reviewRegionChange(f.ctx, request.id, 'admin', 'APPROVE', 'Verified', request.snapshot.revision, request.expiresAt)).toThrow('REGION_REQUEST_EXPIRED');
-  const g = fixture(); const r = g.submit(); reviewRegionChange(g.ctx, r.id, 'admin', 'REJECT', 'Not justified', r.snapshot.revision, 11);
-  expect(() => reviewRegionChange(g.ctx, r.id, 'admin', 'APPROVE', 'Verified', r.snapshot.revision, 12)).toThrow('REGION_REQUEST_CLOSED');
-});
-
-it.each(['CREATED', 'ACCEPTED', 'IN_SERVICE', 'AWAITING_COMPLETION', 'DISPUTED', 'COMPLETED'] as const)('blocks %s orders, including unsettled historical completions', status => {
-  const f = fixture();
+it.each(['CREATED','ACCEPTED','IN_SERVICE','AWAITING_COMPLETION','DISPUTED','COMPLETED'] as const)('blocks %s including unsettled completions', status => {
+  const f = fixture(); const q = f.preview();
   f.state.orders.push({ id: 'order', userId: 'u', companionId: 'c', serviceName: 'Fixture', quantity: 1, unitPrice: 7, totalPrice: 7, status, createdAt: 1 });
-  const request = f.submit(); const before = structuredClone(f.state);
-  expect(() => reviewRegionChange(f.ctx, request.id, 'admin', 'APPROVE', 'Verified', request.snapshot.revision, 11)).toThrow('REGION_ASSETS_PENDING');
-  expect(f.state).toEqual(before);
+  expect(f.preview).toThrow('REGION_ASSETS_PENDING');
+  expect(() => f.confirm(q)).toThrow('REGION_ASSETS_PENDING');
 });
-
-it('rejects purchased debt and self approval without mutating state', () => {
-  const f = fixture(); f.state.wallets.u.balance = 10;
-  const request = f.submit(); const before = structuredClone(f.state);
-  expect(() => reviewRegionChange(f.ctx, request.id, 'u', 'APPROVE', 'Self', request.snapshot.revision, 11)).toThrow('REGION_REVIEW_FORBIDDEN');
-  expect(() => reviewRegionChange(f.ctx, request.id, 'admin', 'APPROVE', 'Verified', request.snapshot.revision, 11)).toThrow('REGION_BALANCE_INVALID');
+it.each(['PENDING','PAID','withdraw','frozen','diamond','debt','deletion'] as const)('checks %s before preview and execution', status => {
+  const f = fixture(); const q = f.preview();
+  if (status === 'PENDING' || status === 'PAID') f.state.rechargeOrders.push({ userId: 'u', id: 'r', status, amount: 1, coins: 100, packageId: 'usd_1', paymentMethod: 'APPLE_PAY', timestamp: 1 });
+  if (status === 'withdraw') f.state.withdrawalRequests.push({ id: 'w', userId: 'u', diamondAmount: 1, feeUsd: 0, payoutUsd: 0, channel: 'manual', status: 'PENDING', createdAt: 1 });
+  if (status === 'debt') f.state.wallets.u.recoverableDebt = 1;
+  if (status === 'frozen') f.state.wallets.u.frozenCoins = 1;
+  if (status === 'diamond') f.state.diamondWallets.u.frozenBalance = 1;
+  if (status === 'deletion') Object.assign(f.state.users[0], { deletion: {} });
+  const before = structuredClone(f.state);
+  expect(f.preview).toThrow();
+  expect(() => f.confirm(q)).toThrow();
   expect(f.state).toEqual(before);
 });

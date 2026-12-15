@@ -5,15 +5,15 @@ import { validateRegionMigrationSource } from './regionMigrationValidation.js';
 
 type Collection = 'users' | 'companions' | 'wallets';
 type Change = { collection: Collection; key: string; before: unknown; after: unknown };
-export type RegionMigrationManifest = { version: 1; sourceVersion: number; targetVersion: 13 | 14 | 15; sourceHash: string; changes: Change[] };
+export type RegionMigrationManifest = { version: 1; sourceVersion: number; targetVersion: 13 | 14 | 15 | 16; sourceHash: string; changes: Change[] };
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 /** Pure offline migration. Places test accounts by their registration country (no IP guessing). Unknown coin provenance stays purchased. */
 export function migrateRegions(source: PersistedState): { state: PersistedState; manifest: RegionMigrationManifest } {
-  if (![11, 12, 13, 14, 15].includes(source.schemaVersion)) throw new Error('MIGRATION_VERSION');
+  if (![11, 12, 13, 14, 15, 16].includes(source.schemaVersion)) throw new Error('MIGRATION_VERSION');
   validateRegionMigrationSource(source);
   const state = structuredClone(source);
-  const targetVersion: 13 | 14 | 15 = source.schemaVersion === 15 ? 15 : source.schemaVersion === 14 ? 14 : 13;
+  const targetVersion: 13 | 14 | 15 | 16 = source.schemaVersion === 16 ? 16 : source.schemaVersion === 15 ? 15 : source.schemaVersion === 14 ? 14 : 13;
   const manifest: RegionMigrationManifest = { version: 1, sourceVersion: source.schemaVersion, targetVersion, sourceHash: hash(source), changes: [] };
   const record = (collection: Collection, key: string, before: unknown, after: unknown) => {
     if (hash(before) !== hash(after)) manifest.changes.push({ collection, key, before: structuredClone(before), after: structuredClone(after) });
@@ -44,6 +44,7 @@ export function migrateRegions(source: PersistedState): { state: PersistedState;
   // Explicit giftedBalance is retained; missing bucket information is entirely purchased.
   for (const [key, wallet] of Object.entries(state.wallets)) {
     // Purchased debt after a chargeback must remain debt, even with gifts present.
+    if (source.schemaVersion >= 16) continue;
     const next = { ...wallet, giftedBalance: wallet.giftedBalance ?? 0 };
     record('wallets', key, wallet, next); state.wallets[key] = next;
   }

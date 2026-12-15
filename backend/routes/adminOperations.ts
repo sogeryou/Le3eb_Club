@@ -1,4 +1,3 @@
-import { coinSplit, purchasedDebt } from "../domain/coinBuckets.js";
 import { adminRegionMatches } from "../domain/regionScope.js";
 import {
   applyContentRestore,
@@ -79,13 +78,10 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
       const sortDir = parseSortDir(req.query.sortDir);
       const sorted = sortByKey(filtered, 'createdAt', sortDir);
       const pageItems = sorted.map(u => {
-        const split = coinSplit(ctx.wallets[u.id]);
         return {
           ...publicUserFields(u),
           coins: getWallet(u.id).balance,
-          purchasedCoins: split.purchased,
-          giftedCoins: split.gifted,
-          purchasedDebt: purchasedDebt(split),
+          recoverableDebt: ctx.wallets[u.id]?.recoverableDebt ?? 0,
           diamonds: diamondWallets?.[u.id]?.balance ?? 0,
           lifetimeRechargeUsd: lifetimeRechargeUsdForUser(u.id),
           isCompanion: !!companions.find(c => c.userId === u.id && c.status === 'APPROVED')
@@ -107,10 +103,9 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     const txs = walletTransactions.filter(t => t.userId === u.id).slice(0, 200);
     const recharges = rechargeOrders.filter(r => r.userId === u.id).slice(0, 150);
     const wallet = getWallet(u.id);
-    const split = coinSplit(wallet);
     res.json({
       user: publicUserFields(u),
-      wallet: { ...wallet, purchasedBalance: split.purchased, giftedBalance: split.gifted, purchasedDebt: purchasedDebt(split) },
+      wallet,
       diamondWallet: diamondWallets[u.id] || { userId: u.id, balance: 0, lastUpdated: Date.now() },
       lifetimeRechargeUsd: lifetimeRechargeUsdForUser(u.id),
       companion: cp || null,
@@ -142,9 +137,8 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     if (coinDelta < 0 && getWallet(u.id).balance + coinDelta < 0) return sendError(res, 400, 'WALLET_ADJUST_FAILED', '金币余额不足');
     if (diamondDelta < 0 && (diamondWallets[u.id]?.balance ?? 0) + diamondDelta < 0) return sendError(res, 400, 'WALLET_ADJUST_FAILED', '钻石余额不足');
     const actorId = (req as any).authUserId;
-    const coinBucket = body.coinBucket ?? 'GIFTED';
-    ledger.recordAdminAdjust({ userId: u.id, coinDelta, diamondDelta, reason, actorId, coinBucket }, {
-      beforePersist: () => appendAuditLog(actorId, 'USER_WALLET_ADJUST', 'user', u.id, { coinDelta, diamondDelta, reason, coinBucket }),
+    ledger.recordAdminAdjust({ userId: u.id, coinDelta, diamondDelta, reason, actorId }, {
+      beforePersist: () => appendAuditLog(actorId, 'USER_WALLET_ADJUST', 'user', u.id, { coinDelta, diamondDelta, reason }),
     });
     res.json({ ok: true, wallet: getWallet(u.id), diamondWallet: diamondWallets[u.id] || { userId: u.id, balance: 0, lastUpdated: Date.now() } });
   });

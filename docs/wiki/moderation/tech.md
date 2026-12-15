@@ -28,7 +28,7 @@ stateDiagram-v2
 | 下架提示、申诉弹窗、申诉状态 | `client/original/ModerationNotice.tsx`（`ModerationBanner`；`TAKEN_DOWN` 渲染成几行字，`RESTORED` 不渲染），在 `PostDetailPage.tsx`、`CommunityComments.tsx` 中使用；`CommunityPage.tsx` 不再渲染 |
 | 下架 / 申诉结果通知 | 后端 `backend/domain/contentNotifications.ts:pushContentNotification`；前端 `client/original/pages/NotificationsPage.tsx`（SYSTEM 标签，点开 `communityApi.detail` 后进入 `POST_DETAIL`），标题在 `client/original/ticketCopy.ts:systemNotificationTitles` |
 | 申诉提交 + 刷新详情 | `client/app/useAppState.ts`（`submitModerationAppeal`） |
-| 我的举报 | `client/original/CommunityNotifications.tsx`（`openReports`） |
+| 我的举报 | `client/original/MyReportsDialog.tsx`，入口在设置页 `client/original/pages/SettingsPage.tsx`（通知页 `CommunityNotifications.tsx` 里的旧入口由改版第 1 批去掉） |
 | 三语文案（6 类下架原因、申诉状态、举报原因、证据提示） | `client/original/moderationCopy.ts` |
 | API 客户端 | `client/services/socialApi.ts`（`report`、`reports`、`appeals`、`submitAppeal`）、`client/services/businessApi.ts`（`submitReport`、`uploadReportAttachment`） |
 | 后台举报审核页 | `admin/AdminWorkbench.tsx`（`activeNav === 'reports'`）、`admin/services/adminApi.ts`（`listModerationReports`、`resolveModerationReport`，只传 `status`/`note`） |

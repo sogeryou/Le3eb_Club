@@ -1,4 +1,4 @@
-import { verifyLedgerInvariants, type LedgerStateSlice } from '../backend/domain/assetLedger.js';
+import { unifyCoins, verifyLedgerInvariants, type LedgerStateSlice } from '../backend/domain/assetLedger.js';
 import { Prisma, PrismaClient } from '@prisma/client';
 import { snapshotSchema, collectionModels } from './pg-snapshot-schema.js';
 
@@ -31,7 +31,10 @@ export function validateSnapshot(raw: unknown) {
   }
   if (state.schemaVersion < 15 && (state.assetLedgerEntries.length || state.assetLots.length ||
       state.assetAllocationEdges.length || state.debtObligations.length)) throw Error('LEDGER_VERSION_INVALID');
-  if (state.schemaVersion === 15 && !verifyLedgerInvariants(state as LedgerStateSlice).balanced) {
+  // Validate v15 via an isolated projection. The imported rows remain byte-for-byte historical.
+  const projection = (state.schemaVersion === 15 ? structuredClone(state) : state) as LedgerStateSlice;
+  if (state.schemaVersion === 15) unifyCoins(projection);
+  if (state.schemaVersion >= 15 && !verifyLedgerInvariants(projection).balanced) {
     throw Error('LEDGER_MIGRATION_INVARIANT_FAILED');
   }
   return state;

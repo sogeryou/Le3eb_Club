@@ -1,6 +1,6 @@
 import { registerGiftRoutes } from './routes/gifts.js';
 import { registerLedgerRoutes } from './routes/assetLedger.js';
-import { createAssetLedgerService, migrateStateToV15 } from './domain/assetLedger.js';
+import { createAssetLedgerService, migrateStateToV16 } from './domain/assetLedger.js';
 import { countryRegion } from './domain/regions.js';
 import { storageConnectSources } from './config/storageCsp.js';
 import { S3Client } from '@aws-sdk/client-s3';
@@ -85,6 +85,8 @@ async function startServer() {
   await initSentry();
   validateLevelingConfig();
   const app = express();
+  // Historical orders, ledger entries, receipts and audit metadata remain intact on disk.
+  app.set('json replacer', publicAssetField);
   // Must run before any route or middleware is registered.
   catchAsyncErrors(app);
   const PORT = env.PORT;
@@ -243,7 +245,7 @@ async function startServer() {
     });
     if (!wallets.user_1) {
       wallets.user_1 = { userId: 'user_1', balance: 120, lastUpdated: now };
-      migrateStateToV15(state, now);
+      migrateStateToV16(state, now);
     }
     persistState();
     console.log('Demo user restored for local development.');
@@ -605,3 +607,17 @@ async function startServer() {
 }
 
 startServer();
+
+const retiredFields = new Set(['coinSplit','coinBucket','giftedAmount','giftedBalanceAfter','giftedBalance',
+  'purchasedBalance','purchasedDebt','purchasedCoins','giftedCoins','gifted','purchased','frozenPurchased',
+  'frozenGifted','giftedAvailable','purchasedAvailable','purchasedBalanceAfter']);
+function publicAssetField(key: string, value: unknown) {
+  if (retiredFields.has(key)) return undefined;
+  if (key === 'bucket' && (value === 'GIFTED' || value === 'PURCHASED')) return 'COIN';
+  if (key === 'sourceType' && (value === 'ADMIN_GIFTED' || value === 'ADMIN_PURCHASED')) return 'ADMIN_COIN';
+  if (value && typeof value === 'object' && 'purchasedCoins' in value && 'giftedCoins' in value)
+    return { ...value, coins: Number(value.purchasedCoins) + Number(value.giftedCoins) };
+  if (key === 'payment' && value && typeof value === 'object' && 'gifted' in value && 'purchased' in value)
+    return { ...value, coins: Number(value.gifted) + Number(value.purchased) };
+  return value;
+}

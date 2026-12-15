@@ -7,7 +7,7 @@ import { createAccountDeletion, COOLING_MS } from '../../backend/domain/accountD
 import type { PersistedState } from '../../backend/domain/types.js';
 import { isolatedApp } from './isolatedApp.js';
 
-export async function ledgerFixture(client = false, pendingReview = false) {
+export async function ledgerFixture(client = false, pendingReview = false, includeReward = false) {
   const root = mkdtempSync(path.join(tmpdir(), 'ledger-v15-'));
   const file = path.join(root, 'storage.json');
   try {
@@ -27,7 +27,7 @@ export async function ledgerFixture(client = false, pendingReview = false) {
         totalPrice: 80, status: 'COMPLETED', createdAt: timestamp + 1, settlementDone: true, settlementDiamonds: 80 });
       service.recordOrderComplete({ buyerUserId: userId, companionUserId: 'local_player_pubg', orderId,
         totalPrice: 80, held: false, settlementDiamonds: 80, timestamp: timestamp + 2 });
-      service.recordRewardGrant({ userId, rewardId: 'reward-' + index, amount: 30, linkedRechargeOrderId: rechargeOrderId,
+      if (includeReward) service.recordRewardGrant({ userId, rewardId: 'reward-' + index, amount: 30, linkedRechargeOrderId: rechargeOrderId,
         timestamp: timestamp + 3, description: 'Reward' });
       if (!index && pendingReview) {
         try { deletion.request(userId, false, now, undefined, '0'.repeat(64)); }

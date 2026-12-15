@@ -22,7 +22,7 @@ import { CoinIcon } from '../components/ui/CoinIcon';
 
 
 
-import { formatPurchasedDebtNotice, walletDisplayState } from '../components/RegionChangePanel';
+import { formatDebtNotice, walletDisplayState } from '../components/RegionChangePanel';
 import { useApp } from '../app/AppContext';
 import { useActiveSessionGuard } from '../original/useActiveSessionGuard';
 
@@ -87,7 +87,7 @@ const {
   const confirmationDescription = React.useId();
   const ar = locale === 'ar';
   const displayWallet = walletDisplayState(wallet);
-  const debtNotice = displayWallet.blocked ? formatPurchasedDebtNotice(locale, displayWallet.debt) : debtNoticeOverride;
+  const debtNotice = displayWallet.blocked ? formatDebtNotice(locale, displayWallet.debt) : debtNoticeOverride;
   const isDebtBlocked = Boolean(debtNotice);
   const dialogAlert = debtNotice || submitError;
   const displayUnit = localizeServiceUnit(selectedVariant.unit, locale);
@@ -140,9 +140,9 @@ const {
       navigateTo('IM_DETAIL', { orderId: order.id });
     } catch (error) {
       if (!stillCurrent()) return;
-      if (error instanceof ApiResponseError && error.message === 'WALLET_PURCHASED_DEBT_BLOCKED') {
-        const debt = typeof error.details?.purchasedDebt === 'number' ? error.details.purchasedDebt : undefined;
-        setDebtNoticeOverride(formatPurchasedDebtNotice(locale, debt));
+      if (error instanceof ApiResponseError && error.message === 'WALLET_DEBT_BLOCKED') {
+        const debt = typeof error.details?.recoverableDebt === 'number' ? error.details.recoverableDebt : undefined;
+        setDebtNoticeOverride(formatDebtNotice(locale, debt));
         void fetchWallet();
         return;
       }
@@ -285,12 +285,6 @@ const {
                       {availableCoupons.length > 0 && <ChevronRight className="w-3.5 h-3.5 text-gray-500 rtl:rotate-180" />}
                     </div>
                   </button>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-400">{t('order.discount')}</span>
-                    <span className="font-bold text-purple-400 flex items-center gap-1">
-                      -{selectedCoupon ? (selectedCoupon.type === 'FIXED' ? selectedCoupon.discount : Math.floor((selectedVariant.price * orderQuantity) * (selectedCoupon.discount / 100))) : 0} <CoinIcon />
-                    </span>
-                  </div>
                   <div className="h-px bg-white/10" />
                   <div className="flex justify-between items-center">
                     <span className="font-bold">{t('order.finalPrice')}</span>

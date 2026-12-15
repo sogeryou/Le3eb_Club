@@ -87,9 +87,9 @@ it('only exposes en, ar and tr legal dictionaries and the uniform Turkish terms 
 });
 it('states seven-day cooling, order blockers, equal access for restricted accounts and the distinct forfeiture rules', () => {
   const phrases = {
-    en: ['7-day cooling-off period', 'ongoing or unsettled orders', 'Banned or risk-restricted accounts', 'purchased coins are retained', 'USDT withdrawals are not currently available'],
-    ar: ['فترة تراجع مدتها 7 أيام', 'طلبات جارية أو غير مسوّاة', 'الحسابات المحظورة أو المقيّدة', 'يُحتفظ بالعملات المشتراة', 'السحب بعملة USDT غير متاح حالياً'],
-    tr: ['7 günlük vazgeçme süresi', 'devam eden veya hesaplaşması tamamlanmamış siparişler', 'Yasaklı veya risk nedeniyle kısıtlı hesaplar', 'satın alınmış jetonlar korunur', 'USDT çekimleri şu anda kullanılamaz'],
+    en: ['7-day cooling-off period', 'ongoing or unsettled orders', 'Banned or risk-restricted accounts', 'Diamonds are cleared', 'USDT withdrawals are not currently available'],
+    ar: ['فترة تراجع مدتها 7 أيام', 'طلبات جارية أو غير مسوّاة', 'الحسابات المحظورة أو المقيّدة', 'ويُصفّر الماس', 'السحب بعملة USDT غير متاح حالياً'],
+    tr: ['7 günlük vazgeçme süresi', 'Devam eden veya hesaplaşması tamamlanmamış siparişler', 'Yasaklı veya risk nedeniyle kısıtlı hesaplar', 'Elmaslar sıfırlanır', 'USDT çekimleri şu anda kullanılamaz'],
   };
   for (const lang of languages) {
     const text = allText(lang);

@@ -39,7 +39,7 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
     const wallet = state.wallets[id];
     // Contract from wallet branch 77e71f5; no invented historical provenance.
     const balance = wallet?.balance ?? 0;
-    const giftedBalance = wallet?.giftedBalance ?? 0;
+
     const diamonds = state.diamondWallets[id]?.balance ?? 0;
     const pendingRegionRequests = (state.regionRequests ?? [])
       .filter(r => r.userId === id && r.status === 'PENDING' && r.expiresAt > now)
@@ -48,6 +48,8 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
     // Exclude derived v15 fields so upgrading a pending v14 request does not change its revision.
     const legacyWallet = wallet && { ...wallet };
     if (legacyWallet) {
+      delete legacyWallet.availableCoins;
+      delete legacyWallet.frozenCoins;
       delete legacyWallet.purchasedAvailable;
       delete legacyWallet.recoverableDebt;
       delete legacyWallet.frozenPurchased;
@@ -60,11 +62,11 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
       pendingRecharges: state.rechargeOrders.filter(r => r.userId === id && ['PENDING', 'PAID'].includes(r.status)).map(r => r.id),
       ...(pendingRegionRequests.length ? { pendingRegionRequests } : {}),
     })).digest('hex');
-    return { purchasedBalance: balance - giftedBalance, giftedBalance, diamonds, revision,
+    return { balance, diamonds, revision,
       frozenCoins: wallet?.frozenCoins ?? 0 };
   };
   const hasDebt = (id: string, balances = preview(id)) =>
-    balances.purchasedBalance < 0 || (state.wallets[id]?.recoverableDebt ?? 0) > 0 ||
+    balances.balance < 0 || (state.wallets[id]?.recoverableDebt ?? 0) > 0 ||
     Boolean(state.debtObligations?.some(d => d.userId === id && d.remainingAmount > 0));
   const check = (id: string, now = Date.now()) => {
     const balances = preview(id, now);
@@ -79,7 +81,7 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
       throw Error('DELETION_PENDING_REGION_CHANGE');
     }
     if (balances.frozenCoins !== 0 || (state.diamondWallets[id]?.frozenBalance ?? 0) > 0) throw Error('DELETION_HELD_FUNDS');
-    if ([balances.purchasedBalance, balances.giftedBalance, balances.diamonds, balances.frozenCoins]
+    if ([balances.balance, balances.diamonds, balances.frozenCoins]
       .some(value => !Number.isFinite(value) || value < 0)) throw Error('DELETION_INVALID_FUNDS');
     return balances;
   };
@@ -93,7 +95,7 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
   };
   const snapshotFor = (id: string, now = Date.now()) => {
     const balances = preview(id, now);
-    return { purchasedCoins: balances.purchasedBalance, giftedCoins: balances.giftedBalance,
+    return { coins: balances.balance,
       diamonds: balances.diamonds, revision: balances.revision };
   };
   const conflict = (id: string, phase: 'REQUEST' | 'EXECUTION', reason: string, expectedRevision: string, now: number) => {
@@ -163,7 +165,7 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
         createAssetLedgerService(state, persist).recordAccountForfeit({
           userId: user.id, requestId: deletion.requestId, timestamp: now,
         }, { persist: false });
-        deletion.forfeited = { purchasedCoins: balances.purchasedBalance, giftedCoins: balances.giftedBalance, diamonds: balances.diamonds };
+        deletion.forfeited = { coins: balances.balance, diamonds: balances.diamonds };
         deletion.anonymizedAt = now;
         // Structured identity is removed; chat free text and external replicas need separately approved handling.
         deletion.retentionReviewRequired = true;
