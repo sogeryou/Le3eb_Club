@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, Gamepad2, Pin } from 'lucide-react';
 import type { BusinessOrder } from '../services/businessApi';
 import { CoinIcon } from '../components/ui/CoinIcon';
 import { CancelOrderDialog } from '../components/CancelOrderDialog';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 
 export type ChatOrderAction = 'accept' | 'start' | 'reject' | 'cancel';
 
@@ -26,6 +27,8 @@ export function ChatOrderPanel({ orders, userId, serverOffset, ar, busy, error, 
   const localizeStatic = useSourceCopy();
   const [clock, setClock] = useState(Date.now);
   const [cancelId, setCancelId] = useState<string>();
+  const [declineId, setDeclineId] = useState<string>();
+  const declineOrder = orders.find(order => order.id === declineId && order.status === 'CREATED');
   const cancelOrder = orders.find(order => order.id === cancelId && order.status === 'ACCEPTED');
   const cancelExpired = cancelOrder?.startBy !== undefined && cancelOrder.startBy <= clock + serverOffset;
   const ticking = orders.some(order => order.status === 'CREATED' || order.status === 'ACCEPTED' || order.status === 'IN_SERVICE');
@@ -82,7 +85,7 @@ export function ChatOrderPanel({ orders, userId, serverOffset, ar, busy, error, 
         </article>
           {order.status === 'CREATED' && !buyer && <div className="grid grid-cols-2 gap-2">
               <button type="button" disabled={busy || remaining === 0} className={`${button} bg-[#c98af8] text-[#241030]`} onClick={() => onAction(order, 'accept')}>{localizeStatic("Accept Order", "قبول الطلب")}</button>
-              <button type="button" disabled={busy || remaining === 0} className={`${button} border border-white/15 bg-white/5 text-[#fbf2ff]`} onClick={() => onAction(order, 'reject')}>{localizeStatic("Decline order", "رفض الطلب")}</button>
+              <button type="button" disabled={busy || remaining === 0} aria-haspopup="dialog" className={`${button} border border-white/15 bg-white/5 text-[#fbf2ff]`} onClick={() => setDeclineId(order.id)}>{localizeStatic("Decline order", "رفض الطلب")}</button>
           </div>}
           {awaiting && <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-2">
             <button type="button" disabled={busy || mine || remaining === 0} aria-live="polite"
@@ -108,6 +111,12 @@ export function ChatOrderPanel({ orders, userId, serverOffset, ar, busy, error, 
         if (!cancelOrder || cancelExpired) return;
         setCancelId(undefined);
         onAction(cancelOrder, 'cancel');
+      }} />
+    <ConfirmDialog ar={ar} busy={busy} danger open={!!declineOrder} title={localizeStatic("Decline order", "رفض الطلب")}
+      onDismiss={() => setDeclineId(undefined)}
+      onConfirm={() => {
+        setDeclineId(undefined);
+        if (declineOrder) onAction(declineOrder, 'reject');
       }} />
   </>;
 }

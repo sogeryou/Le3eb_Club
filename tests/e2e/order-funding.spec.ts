@@ -80,12 +80,13 @@ test('checkout confirms the hold before submitting, retries safely, and returns 
     await expect(page.getByText('Pinned order', { exact: true })).toBeHidden();
     await page.getByRole('button', { name: 'Back', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Messages', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Order', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'My Orders', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Orders', exact: true }).click();
+    // Only companions get the My Orders / Customer Orders tabs.
+    await expect(page.getByRole('button', { name: 'My Orders', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Customer Orders', exact: true })).toHaveCount(0);
-    const statusFilter = page.getByLabel('Order status', { exact: true });
-    await expect(statusFilter.locator('option')).toHaveText(['All', 'Pending', 'Ongoing', 'Disputing', 'Completed']);
-    await statusFilter.selectOption('DISPUTED');
+    const statusFilter = page.getByRole('group', { name: 'Order status', exact: true });
+    await expect(statusFilter.getByRole('button')).toHaveText(['All', 'Ongoing', 'Disputing', 'Completed']);
+    await statusFilter.getByRole('button', { name: 'Disputing', exact: true }).click();
     await expect(page.getByText('No orders found', { exact: true })).toBeVisible();
   } finally {
     await app.stop();

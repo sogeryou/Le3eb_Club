@@ -54,6 +54,9 @@ test('separates companion and order-detail identifiers in every supported langua
     const order = await request.post(app.origin + '/api/orders', { headers, data: { companionId: 'local_cp_pubg', quantity: 1 } });
     expect(order.ok()).toBeTruthy();
     const { id: orderId } = await order.json();
+    // My orders lists an order once the companion has accepted it.
+    const player = await request.post(app.origin + '/api/auth/login', { data: { email: 'pubg@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD } });
+    expect((await request.post(app.origin + '/api/orders/' + orderId + '/accept', { headers: { Authorization: 'Bearer ' + (await player.json()).token } })).ok()).toBeTruthy();
     for (const [locale, me, history, prefix] of [
       ['en', 'Me', 'Purchase History', 'ID:'], ['ar', 'أنا', 'سجل المشتريات', 'المعرّف:'], ['tr', 'Profilim', 'Satın Alma Geçmişi', 'Kimlik:'],
     ] as const) {
@@ -68,8 +71,9 @@ test('separates companion and order-detail identifiers in every supported langua
         await page.getByRole('button', { name: me, exact: true }).click();
         await page.getByRole('button', { name: history, exact: true }).click();
         await page.getByRole('button').filter({ hasText: 'PUBG Mobile' }).first().click();
-        await expect(page.locator('[data-id-label]').first()).toHaveText(prefix + ' ' + orderId);
-        await expect(page.locator('[data-id-label]').nth(1)).toHaveText(prefix + ' local_cp_pubg');
+        // The order page labels the companion's ID; the order's own ID is a plain detail row.
+        await expect(page.locator('[data-id-label]')).toHaveText(prefix + ' local_cp_pubg');
+        await expect(page.getByText(orderId, { exact: true })).toBeVisible();
       } finally { await tab.close(); }
     }
   } finally { await context.close(); await app.stop(); }

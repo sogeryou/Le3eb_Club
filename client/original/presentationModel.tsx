@@ -8,6 +8,7 @@ import { useBackLabel } from './backLabel';
 
 import { usePersonalProfile } from './usePersonalProfile';
 import { relationshipCopy } from '../lib/relationshipCopy';
+import { isFutureDay, localDay, startsAfterEnd } from '../lib/orderTime';
 
 
 
@@ -198,43 +199,41 @@ const community = useCommunityCopy(selectedLanguage);
 const onOpenDatePicker = (id: string, value: string, title: string) => {
     let defaultValue = value;
     if (!defaultValue) {
-      defaultValue = new Date().toISOString().split('T')[0];
+      defaultValue = localDay();
     }
     setDatePickerTarget({ id, value: defaultValue, title });
+  };
+// A range end the open picker may not confirm: it would put the start date after the end date.
+const dateRangeInvalid = (date: string) => {
+    switch (datePickerTarget?.id) {
+      case 'WALLET_START': return startsAfterEnd(date, walletEndDate);
+      case 'WALLET_END': return startsAfterEnd(walletStartDate, date);
+      case 'ORDER_START': return startsAfterEnd(date, orderEndDate);
+      case 'ORDER_END': return startsAfterEnd(orderStartDate, date);
+      default: return false;
+    }
   };
 const handleDateChange = (newDate: string) => {
     if (!datePickerTarget) return;
 
     // Common check: Prevent future dates across all pickers (except if we ever allow future)
-    const isFuture = new Date(newDate) > new Date();
-    const validatedDate = isFuture ? new Date().toISOString().split('T')[0] : newDate;
+    const validatedDate = isFutureDay(newDate) ? localDay() : newDate;
+    if (dateRangeInvalid(validatedDate)) return;
 
     setDatePickerTarget(prev => prev ? { ...prev, value: validatedDate } : null);
 
     switch (datePickerTarget.id) {
       case 'WALLET_START':
         setWalletStartDate(validatedDate);
-        if (new Date(validatedDate) > new Date(walletEndDate)) {
-          setWalletEndDate(validatedDate);
-        }
         break;
       case 'WALLET_END':
         setWalletEndDate(validatedDate);
-        if (new Date(validatedDate) < new Date(walletStartDate)) {
-          setWalletStartDate(validatedDate);
-        }
         break;
       case 'ORDER_START':
         setOrderStartDate(validatedDate);
-        if (new Date(validatedDate) > new Date(orderEndDate)) {
-          setOrderEndDate(validatedDate);
-        }
         break;
       case 'ORDER_END':
         setOrderEndDate(validatedDate);
-        if (new Date(validatedDate) < new Date(orderStartDate)) {
-          setOrderStartDate(validatedDate);
-        }
         break;
       case 'PROMO_START':
         setServiceForm(prev => ({
@@ -589,6 +588,7 @@ const handleDateChange = (newDate: string) => {
     community,
     onOpenDatePicker,
     handleDateChange,
+    dateRangeInvalid,
     locale,
   };
 }
