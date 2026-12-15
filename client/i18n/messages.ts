@@ -1,4 +1,5 @@
 import type { Locale } from './locale';
+import { agencyAr, agencyEn, agencyTr, type AgencyMessageKey } from './agencyMessages';
 
 export type MessageKey =
   | 'home.search'
@@ -283,7 +284,8 @@ export type MessageKey =
   | 'contacts.emptyFriends'
   | 'contacts.emptyFollowing'
   | 'contacts.emptyFollowers'
-  | 'contacts.mutual';
+  | 'contacts.mutual'
+  | AgencyMessageKey;
 
 type MessageDict = Record<MessageKey, string>;
 
@@ -571,7 +573,8 @@ const en: MessageDict = {
   'contacts.emptyFriends': 'No friends yet',
   'contacts.emptyFollowing': 'No following yet',
   'contacts.emptyFollowers': 'No followers yet',
-  'contacts.mutual': 'Mutual'
+  'contacts.mutual': 'Mutual',
+  ...agencyEn,
 };
 
 const ar: MessageDict = {
@@ -763,7 +766,8 @@ const ar: MessageDict = {
   'contacts.emptyFriends': 'لا أصدقاء بعد',
   'contacts.emptyFollowing': 'لا متابعات بعد',
   'contacts.emptyFollowers': 'لا متابعين بعد',
-  'contacts.mutual': 'متبادل'
+  'contacts.mutual': 'متبادل',
+  ...agencyAr,
 };
 
 const tr: MessageDict = {
@@ -1049,7 +1053,8 @@ const tr: MessageDict = {
   "contacts.emptyFriends": "Henüz arkadaş yok",
   "contacts.emptyFollowing": "Henüz takip edilen yok",
   "contacts.emptyFollowers": "Henüz takipçi yok",
-  "contacts.mutual": "Karşılıklı"
+  "contacts.mutual": "Karşılıklı",
+  ...agencyTr,
 };
 
 export const LOCALE_LABELS: Record<Locale, string> = {

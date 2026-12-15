@@ -26,6 +26,7 @@
 | 客服工单与站内通知 | 提交反馈、客服回复、通知中心 | 已上线代码 | [产品](support-tickets/product.md) | [技术](support-tickets/tech.md) |
 | 内容审核、下架、申诉与举报 | 举报、下架、作者申诉 | 已上线代码 | [产品](moderation/product.md) | [技术](moderation/tech.md) |
 | 账号注销 | 7 天冷静期、撤销、到期执行 | 已上线代码 | [产品](account-deletion/product.md) | [技术](account-deletion/tech.md) |
+| 公会中心 | 创建和加入公会、成员、会长审核、邀请、退出 | A 期前端已做，后端未做，未合入 | [产品](agency/product.md) | [技术](agency/tech.md) |
 | 后台管理 | 现有后台页面和接口 | 部分完成，完整后台以后统一做 | [产品](admin/product.md) | [技术](admin/tech.md) |
 | App | iOS 和安卓（Expo React Native） | 第一阶段已合入，内购待做 | [产品](mobile-app/product.md) | [技术](mobile-app/tech.md) |
 | 数据存储 | JSON 主存储、Postgres 核对、迁移、备份、对象存储 | 已上线代码 | [产品](data-storage/product.md) | [技术](data-storage/tech.md) |
