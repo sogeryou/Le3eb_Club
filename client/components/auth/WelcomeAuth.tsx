@@ -257,7 +257,7 @@ export function WelcomeAuth() {
     raw.replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) % 16)).replace(/\D/g, '');
 
   if (deletion) return <DeletionCancellation proof={deletion} onExit={() => { setDeletion(null); setCode(''); setScreen('welcome'); }} />;
-  if (deletionRequest) return <main className="min-h-screen bg-[#0f071a] text-white">
+  if (deletionRequest) return <main className="min-h-screen bg-canvas text-ink">
     <AccountDeletion token={deletionRequest.deletionToken} restrictedStatus={deletionRequest.accountStatus}
       onBack={() => { setDeletionRequest(null); setCode(''); setScreen('welcome'); }} />
   </main>;

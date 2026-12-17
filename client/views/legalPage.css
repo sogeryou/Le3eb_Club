@@ -1,14 +1,14 @@
-body:has(.legal-page) { background: #11101a; }
-.legal-page { max-width: 780px; margin: 0 auto; color: #e5e7eb; }
-.legal-page select { min-height: 44px; margin-inline-end: 8px; color: #fff; background: #20202c; border: 1px solid #777; border-radius: 8px; padding: 6px; }
+body:has(.legal-page) { background: var(--color-canvas); }
+.legal-page { max-width: 780px; margin: 0 auto; color: var(--color-ink); }
+.legal-page select { min-height: 44px; margin-inline-end: 8px; color: var(--color-ink); background: var(--color-surface-2); border: 1px solid var(--color-surface-3); border-radius: 8px; padding: 6px; }
 .legal-frame { padding: 0 16px 64px; }
-.legal-body { color: #e5e7eb; line-height: 1.8; overflow-wrap: anywhere; }
-.legal-body a, .legal-links a { color: #c4b5fd; text-decoration: underline; text-underline-offset: 4px; }
+.legal-body { color: var(--color-ink); line-height: 1.8; overflow-wrap: anywhere; }
+.legal-body a, .legal-links a { color: var(--color-brand-ink); text-decoration: underline; text-underline-offset: 4px; }
 .legal-body h2 { font-size: 1.2rem; font-weight: 700; margin: 28px 0 8px; }
 .legal-body p { margin: 12px 0; }
-.legal-notice { padding: 16px; border: 1px solid #a78bfa; border-radius: 12px; background: #211d36; }
+.legal-notice { padding: 16px; border: 1px solid var(--color-brand); border-radius: 12px; background: var(--color-brand-soft); }
 .legal-links { display: flex; gap: 20px; justify-content: center; flex-wrap: wrap; padding: 24px 8px; font-size: 0.9rem; }
-.legal-page :focus-visible, .legal-body :focus-visible, .legal-links :focus-visible { outline: 2px solid #c4b5fd; outline-offset: 4px; }
+.legal-page :focus-visible, .legal-body :focus-visible, .legal-links :focus-visible { outline: 2px solid var(--color-brand-ink); outline-offset: 4px; }
 .legal-meta { margin: 16px 0; display: grid; gap: 4px; }
 .legal-meta > div { display: flex; flex-wrap: wrap; gap: 0 8px; }
 .legal-meta dt { font-weight: 700; }

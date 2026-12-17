@@ -66,7 +66,7 @@ export const DatePickerModal = ({
   const t_local = useSourceCopy();
   const { locale: displayLocale } = useI18n();
   const item = (selected: boolean) => `h-14 flex items-center justify-center snap-center transition-all duration-300 cursor-pointer ${
-    selected ? 'text-white text-xl font-black' : 'text-gray-600 text-sm font-bold'
+    selected ? 'text-ink text-xl font-black' : 'text-ink-2 text-sm font-bold'
   }`;
   const column = 'relative flex-1 h-full overflow-y-auto no-scrollbar snap-y snap-mandatory py-24 text-center';
 
@@ -79,7 +79,7 @@ export const DatePickerModal = ({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[1000]"
+            className="fixed inset-0 bg-scrim z-[1000]"
           />
           <motion.div
             initial={{ y: "100%" }}
@@ -89,19 +89,19 @@ export const DatePickerModal = ({
             role="dialog"
             aria-modal="true"
             aria-label={title}
-            className="fixed bottom-0 left-0 right-0 bg-[#1a102d] border-t border-white/10 rounded-t-[40px] z-[1001] h-[60vh] flex flex-col pt-2 shadow-2xl"
+            className="fixed bottom-0 left-0 right-0 raised border-t border-line rounded-t-[40px] z-[1001] h-[60vh] flex flex-col pt-2 shadow-2xl"
             dir={language === 'Arabic' ? 'rtl' : 'ltr'}
           >
-            <div className="w-12 h-1.5 bg-white/10 rounded-full mx-auto mb-4" />
+            <div className="w-12 h-1.5 bg-surface-2 rounded-full mx-auto mb-4" />
 
             <div className="px-8 flex items-center justify-between mb-2">
-              <button onClick={onClose} className="min-h-11 min-w-11 text-gray-500 font-bold text-sm transition-colors hover:text-white">{t_local('Cancel', 'إلغاء')}</button>
-              <h3 className="text-white font-black uppercase tracking-widest text-sm">{title}</h3>
+              <button onClick={onClose} className="min-h-11 min-w-11 text-ink-2 font-bold text-sm transition-colors hover:text-white">{t_local('Cancel', 'إلغاء')}</button>
+              <h3 className="text-ink font-black text-sm">{title}</h3>
               <div className="w-10" />
             </div>
 
             <div className="flex-1 overflow-hidden relative px-8 py-4 flex gap-2">
-              <div className="absolute top-1/2 left-8 right-8 h-14 -translate-y-1/2 pointer-events-none bg-white/5 border-y border-white/10 rounded-2xl" />
+              <div className="absolute top-1/2 left-8 right-8 h-14 -translate-y-1/2 pointer-events-none bg-surface-1 border-y border-line rounded-2xl" />
 
               {/* Year */}
               <div ref={node => { columns.current[0] = node; }} className={column}>
@@ -151,7 +151,7 @@ export const DatePickerModal = ({
                   onChange(draft);
                   onClose();
                 }}
-                className="w-full py-4 bg-purple-600 text-white rounded-2xl font-black uppercase tracking-widest shadow-[0_0_20px_rgba(168,85,247,0.3)] active:scale-95 transition-all disabled:opacity-40 disabled:active:scale-100"
+                className="w-full py-4 bg-brand text-white rounded-2xl font-black active:scale-95 transition-all disabled:opacity-40 disabled:active:scale-100"
               >
                 {t_local('Confirm', 'تأكيد')}
               </button>

@@ -59,10 +59,10 @@ export function LanguageSettingsPage() {
                             handleBack();
                           }
                         }}
-                        className={`${flatRowClass} justify-between active:bg-white/5`}
+                        className={`${flatRowClass} justify-between active:bg-surface-1`}
                       >
-                        <span className="text-[15px] font-semibold text-white"><SourceLabel text={label} /></span>
-                        {appLocale === lang && <Check aria-hidden="true" className="size-6 shrink-0 text-purple-300" />}
+                        <span className="text-[15px] font-semibold text-ink"><SourceLabel text={label} /></span>
+                        {appLocale === lang && <Check aria-hidden="true" className="size-6 shrink-0 text-brand-ink" />}
                       </button>
                     </li>
                   ))}

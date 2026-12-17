@@ -81,20 +81,20 @@ export function NotificationsPage() {
     SYSTEM: hasUnreadSystem,
   };
   const orderNotifications = notifications.filter(n => n.type === 'ORDER');
-  const emptyLine = 'px-7 py-14 text-center text-sm text-gray-400';
+  const emptyLine = 'px-7 py-14 text-center text-sm text-ink-2';
 
   return (
     <motion.div
       key="notifications"
-      className="mx-auto min-h-screen max-w-2xl bg-[#0f071a] pb-20"
+      className="mx-auto min-h-screen max-w-2xl bg-canvas pb-20"
     >
-      <div className="sticky top-0 z-50 bg-[#0f071a]/95 backdrop-blur-md">
+      <div className="sticky top-0 z-50 bg-canvas/95 backdrop-blur-md">
         <PageHeader title={<SourceLabel text={"Notifications"} />} onBack={handleBack} end={
           <button
             type="button"
             disabled={!tabUnread[notificationTab]}
             onClick={() => setIsMarkReadConfirmOpen(true)}
-            className="grid size-11 place-items-center rounded-full hover:bg-white/10 disabled:opacity-40"
+            className="grid size-11 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-40"
             title={ticketCopy.markAllRead}
             aria-label={ticketCopy.markAllRead}
           >
@@ -110,24 +110,24 @@ export function NotificationsPage() {
       ) : notificationTab === 'SYSTEM' ? (
         <section aria-label={ticketCopy.systemNotificationsLabel}>
           {systemNotificationsFailed ? (
-            <div role="alert" className="space-y-2 px-4 py-6 text-center text-sm text-gray-300">
+            <div role="alert" className="space-y-2 px-4 py-6 text-center text-sm text-ink-2">
               <p>{ticketCopy.genericError}</p>
               <button
                 type="button"
                 onClick={reloadSystemNotifications}
-                className="min-h-11 rounded-xl bg-white/10 px-4 font-semibold text-purple-200 hover:bg-white/15"
+                className="min-h-11 rounded-xl bg-surface-2 px-4 font-semibold text-brand-ink hover:bg-surface-3"
               >
                 {ticketCopy.retry}
               </button>
             </div>
           ) : systemNotificationsLoading && systemNotifications.length === 0 ? (
-            <p role="status" className="px-4 py-8 text-center text-sm text-gray-400">
+            <p role="status" className="px-4 py-8 text-center text-sm text-ink-2">
               {ticketCopy.systemNotificationsLoading}
             </p>
           ) : systemNotifications.length === 0 ? (
             <p className={emptyLine}>{ticketCopy.systemNotificationsEmpty}</p>
           ) : (
-            <ul className="divide-y divide-white/[0.07]">
+            <ul className="divide-y divide-line">
               {systemNotifications.map(item => {
                 const detail = systemDetail(item);
                 return (
@@ -136,17 +136,17 @@ export function NotificationsPage() {
                       type="button"
                       disabled={busyId === item.id}
                       onClick={() => void handleOpenSystemNotification(item)}
-                      className="flex min-h-16 w-full items-start gap-3 px-4 py-3 text-start transition-colors hover:bg-white/5 active:bg-white/10 sm:px-6"
+                      className="flex min-h-16 w-full items-start gap-3 px-4 py-3 text-start transition-colors hover:bg-surface-1 active:bg-surface-2 sm:px-6"
                     >
                       <div className="min-w-0 flex-1 space-y-0.5">
                         <div className="flex items-baseline justify-between gap-2">
-                          <h3 className={`text-[15px] font-semibold leading-snug ${item.read ? 'text-gray-300' : 'text-white'}`}>
+                          <h3 className="text-[15px] font-semibold leading-snug text-ink">
                             {ticketCopy.systemNotificationTitles[item.kind]}
                           </h3>
-                          <RelativeEventTime timestamp={item.timestamp} className="shrink-0 text-xs text-gray-400" />
+                          <RelativeEventTime timestamp={item.timestamp} className="shrink-0 text-xs text-ink-2" />
                         </div>
                         {detail && (
-                          <p className="line-clamp-2 break-words text-[13.5px] text-gray-400">
+                          <p className="line-clamp-2 break-words text-[13.5px] text-ink-2">
                             <bdi>{detail}</bdi>
                           </p>
                         )}
@@ -164,16 +164,16 @@ export function NotificationsPage() {
       ) : orderNotifications.length === 0 ? (
         <p className={emptyLine}>{localizeStatic("No notifications yet", "لا توجد إشعارات بعد")}</p>
       ) : (
-        <ul className="divide-y divide-white/[0.07]">
+        <ul className="divide-y divide-line">
           {orderNotifications.map(notif => (
             <li key={`notif-item-${notif.id}`}>
-              <button type="button" onClick={() => unavailable()} className="flex min-h-16 w-full items-start gap-3 px-4 py-3 text-start hover:bg-white/5 active:bg-white/10 sm:px-6">
+              <button type="button" onClick={() => unavailable()} className="flex min-h-16 w-full items-start gap-3 px-4 py-3 text-start hover:bg-surface-1 active:bg-surface-2 sm:px-6">
                 <span className="min-w-0 flex-1 space-y-0.5">
                   <span className="flex items-baseline justify-between gap-2">
-                    <span className={`text-[15px] font-semibold ${notif.unread ? 'text-white' : 'text-gray-300'}`}>{notif.title}</span>
-                    <span className="shrink-0 text-xs text-gray-400">{notif.time}</span>
+                    <span className="text-[15px] font-semibold text-ink">{notif.title}</span>
+                    <span className="shrink-0 text-xs text-ink-2">{notif.time}</span>
                   </span>
-                  <span className="block text-[13.5px] text-gray-400">{notif.content}</span>
+                  <span className="block text-[13.5px] text-ink-2">{notif.content}</span>
                 </span>
                 {notif.unread && <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-red-500" />}
               </button>

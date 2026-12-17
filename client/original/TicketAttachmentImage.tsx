@@ -46,13 +46,13 @@ export function TicketAttachmentImage({
   if (!privateMedia) return null;
   if (failed) {
     return (
-      <div className="flex h-24 w-24 items-center justify-center rounded-xl border border-white/10 bg-white/5 px-2 text-center text-[11px] text-gray-400">
+      <div className="flex h-24 w-24 items-center justify-center rounded-xl border border-line bg-surface-1 px-2 text-center text-[11px] text-ink-2">
         {fallbackText || alt}
       </div>
     );
   }
   if (!loaded || loaded.src !== src || loaded.token !== authToken) {
-    return <div className="h-24 w-24 animate-pulse rounded-xl border border-white/10 bg-white/5" />;
+    return <div className="h-24 w-24 animate-pulse rounded-xl border border-line bg-surface-1" />;
   }
   return <img src={loaded.url} alt={alt} onClick={onClick} {...props} />;
 }

@@ -20,14 +20,14 @@ export function GameDirectoryGrid({ games, added, favorites = [], onFavorite, on
   const groups = groupedGames ?? {};
   return <div className="pt-2.5">
     <input type="search" value={query} onChange={event => setQuery(event.target.value)}
-      className="block min-h-11 w-full min-w-0 rounded-xl bg-white/5 px-3.5 text-[15px] text-white placeholder:text-gray-500"
+      className="block min-h-11 w-full min-w-0 rounded-xl bg-surface-1 px-3.5 text-[15px] text-ink placeholder:text-ink-3"
       aria-label={t('apply.searchGamesPlaceholder')} placeholder={t('apply.searchGamesPlaceholder')} />
-    {!Object.keys(groups).length && <p className="py-14 text-center text-base font-bold text-white">{t('search.noResultsForQuery', { query })}</p>}
+    {!Object.keys(groups).length && <p className="py-14 text-center text-base font-bold text-ink">{t('search.noResultsForQuery', { query })}</p>}
     {/* The end gutter (28px from the screen edge) is reserved for the A–Z index. */}
     <div className="-me-4 pb-6 pe-7">
       {Object.entries(groups).map(([letter, rows]) => (
         <section key={letter} id={'letter-' + letter} className="scroll-mt-28">
-          <h3 className="pb-1.5 pt-[18px] text-[13px] font-semibold text-gray-400">{letter}</h3>
+          <h3 className="pb-1.5 pt-[18px] text-[13px] font-semibold text-ink-2">{letter}</h3>
           <div className="grid grid-cols-3 gap-2.5">
             {rows.map(game => <GameGridItem key={game.id} game={game} onClick={() => onSelect(game)}
               addedLabel={added?.includes(game.id) ? { en: 'Added', ar: 'مضاف', tr: 'Eklendi' }[locale] : undefined}

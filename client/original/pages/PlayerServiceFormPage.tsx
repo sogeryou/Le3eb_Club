@@ -11,8 +11,8 @@ import { normalizeServiceUnit, serviceUnits } from '@shared/serviceUnits';
 import { applyArabic, applyCopy } from '../applyCopy';
 import { usePresentation } from '../presentationModel';
 
-const fieldLabel = 'mb-1.5 block text-[13px] font-semibold text-gray-400';
-const fieldInput = 'h-[50px] w-full rounded-xl border-[1.5px] border-transparent bg-white/5 px-3.5 text-white outline-none transition-colors placeholder:text-gray-500 focus:border-purple-500';
+const fieldLabel = 'mb-1.5 block text-[13px] font-semibold text-ink-2';
+const fieldInput = 'h-[50px] w-full rounded-xl border-[1.5px] border-transparent bg-surface-1 px-3.5 text-ink outline-none transition-colors placeholder:text-ink-3 focus:border-brand';
 
 export function PlayerServiceFormPage() {
   const { locale } = useI18n();
@@ -46,7 +46,7 @@ export function PlayerServiceFormPage() {
     handleBack();
   };
   return (
-    <motion.div key="apply_player_service_form" className="flex min-h-screen flex-col bg-[#0f071a]">
+    <motion.div key="apply_player_service_form" className="flex min-h-screen flex-col bg-canvas">
       <PageHeader sticky title={label(editingServiceIndex !== null ? 'Edit Service' : 'New Service')} onBack={handleBack} />
 
       <div className="flex-1 space-y-3.5 px-4 pb-28 pt-3.5">
@@ -73,13 +73,13 @@ export function PlayerServiceFormPage() {
               className={`${fieldInput} min-w-0 flex-1`}
             />
             {/* The slash and the chevron sit on top of the picker's padding, so the whole group is the touch target. */}
-            <div className="relative shrink-0 text-gray-400">
+            <div className="relative shrink-0 text-ink-2">
               <span aria-hidden="true" className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2">/</span>
               <select
                 aria-label={label('Unit')}
                 value={unit}
                 onChange={event => setServiceForm(prev => ({ ...prev, unit: normalizeServiceUnit(event.target.value) }))}
-                className="min-h-11 min-w-11 appearance-none rounded-xl bg-transparent pe-6 ps-[22px] font-semibold text-white outline-none focus-visible:outline-2 focus-visible:outline-purple-400">
+                className="min-h-11 min-w-11 appearance-none rounded-xl bg-transparent pe-6 ps-[22px] font-semibold text-ink outline-none focus-visible:outline-2 focus-visible:outline-brand-ink">
                 {serviceUnits.map(option => <option key={option} value={option}>{localizeServiceUnit(option, locale)}</option>)}
               </select>
               <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-0.5 top-1/2 size-4 -translate-y-1/2" />
@@ -88,9 +88,9 @@ export function PlayerServiceFormPage() {
         </div>
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-50 border-t border-white/10 bg-[#0f071a] px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3">
+      <div className="fixed inset-x-0 bottom-0 z-50 border-t border-line bg-canvas px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3">
         <button type="button" onClick={save}
-          className="h-12 w-full rounded-[14px] bg-purple-600 font-bold text-white transition-transform active:scale-[0.97]">
+          className="h-12 w-full rounded-[14px] bg-brand font-bold text-white transition-transform active:scale-[0.97]">
           {label(editingServiceIndex !== null ? 'Save Changes' : 'Add Service')}
         </button>
       </div>

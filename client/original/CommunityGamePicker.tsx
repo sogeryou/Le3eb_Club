@@ -42,7 +42,7 @@ export function CommunityGamePicker({ games, selected, defaultLabel, language, o
     close();
   }
 
-  const optionStyle = 'flex min-h-14 w-full items-center gap-3 py-2 text-start text-[15px] font-semibold hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-purple-400';
+  const optionStyle = 'flex min-h-14 w-full items-center gap-3 py-2 text-start text-[15px] font-semibold hover:bg-surface-1 focus-visible:outline-2 focus-visible:outline-brand-ink';
 
   return (
     <dialog
@@ -53,33 +53,33 @@ export function CommunityGamePicker({ games, selected, defaultLabel, language, o
         event.stopPropagation();
         close();
       }}
-      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-y-auto bg-[#0f071a] text-white backdrop:bg-[#0f071a]"
+      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-y-auto bg-canvas text-ink backdrop:bg-canvas"
     >
-      <div className="sticky top-0 z-10 bg-[#0f071a] pt-[env(safe-area-inset-top)]">
+      <div className="sticky top-0 z-10 bg-canvas pt-[env(safe-area-inset-top)]">
         <div className="mx-auto max-w-2xl pb-1.5">
-          <div className="flex min-h-14 items-center gap-1 px-2 sm:px-4">
-            <button type="button" onClick={close} aria-label={copy.back} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/10">
+          <div className="flex min-h-[52px] items-center gap-1.5 px-1 sm:px-4">
+            <button type="button" onClick={close} aria-label={copy.back} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-surface-2">
               <ArrowLeft aria-hidden="true" className="size-6 rtl:rotate-180" />
             </button>
             <h2 id="community-game-picker-title" className="min-w-0 truncate text-lg font-bold">{copy.selectGame}</h2>
           </div>
           <div className="relative mx-4 sm:mx-6">
-            <Search aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-gray-400" />
-            <input type="search" aria-label={copy.searchGames} placeholder={copy.searchGames} value={query} onChange={event => setQuery(event.target.value)} className="h-11 w-full rounded-xl bg-white/[0.06] ps-10 pe-3 text-base placeholder:text-gray-400 focus-visible:outline-2 focus-visible:outline-purple-400" />
+            <Search aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-ink-2" />
+            <input type="search" aria-label={copy.searchGames} placeholder={copy.searchGames} value={query} onChange={event => setQuery(event.target.value)} className="h-11 w-full rounded-xl bg-surface-1 ps-10 pe-3 text-base placeholder:text-ink-2 focus-visible:outline-2 focus-visible:outline-brand-ink" />
           </div>
         </div>
       </div>
       <div className="mx-auto max-w-2xl px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-6">
         {!options.length && !showDefault ? (
-          <p role="status" className="py-8 text-center text-sm text-gray-300">{copy.noGames}</p>
+          <p role="status" className="py-8 text-center text-sm text-ink-2">{copy.noGames}</p>
         ) : (
-          <ul className="divide-y divide-white/[0.07]">
+          <ul className="divide-y divide-line">
             {showDefault && (
               <li>
                 <button type="button" aria-pressed={!selected} onClick={() => select(null)} className={optionStyle}>
-                  <span className="grid size-9 shrink-0 place-items-center text-gray-200"><Globe aria-hidden="true" className="size-6" /></span>
+                  <span className="grid size-9 shrink-0 place-items-center text-ink"><Globe aria-hidden="true" className="size-6" /></span>
                   <span className="flex-1">{defaultLabel}</span>
-                  {!selected && <Check aria-hidden="true" className="size-5 text-purple-300" />}
+                  {!selected && <Check aria-hidden="true" className="size-5 text-brand-ink" />}
                 </button>
               </li>
             )}
@@ -88,7 +88,7 @@ export function CommunityGamePicker({ games, selected, defaultLabel, language, o
                 <button type="button" aria-pressed={selected?.id === game.id} onClick={() => select(game)} className={optionStyle}>
                   <ResilientImage src={game.imageUrl} alt="" className="size-9 shrink-0 rounded-lg object-cover" />
                   <span className="min-w-0 flex-1 break-words"><bdi>{game.name}</bdi></span>
-                  {selected?.id === game.id && <Check aria-hidden="true" className="size-5 shrink-0 text-purple-300" />}
+                  {selected?.id === game.id && <Check aria-hidden="true" className="size-5 shrink-0 text-brand-ink" />}
                 </button>
               </li>
             ))}

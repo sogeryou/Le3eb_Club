@@ -99,10 +99,10 @@ function buildRatings(orders: BusinessOrder[], reviews: BusinessReview[], gameNa
 const periods = ['DAY', 'WEEK', 'MONTH', 'ALL'] as const;
 
 const stars = (id: string, value: number, size: string) => [0, 1, 2, 3, 4].map(i => (
-  <Star key={`${id}-star-${i}`} className={`${size} fill-current ${i < value ? 'text-yellow-500' : 'text-white/15'}`} aria-hidden="true" />
+  <Star key={`${id}-star-${i}`} className={`${size} fill-current ${i < value ? 'text-gold' : 'text-white/15'}`} aria-hidden="true" />
 ));
 
-const statBlock = 'min-w-0 rounded-xl bg-white/[0.05] p-3 text-start';
+const statBlock = 'min-w-0 rounded-xl bg-surface-1 p-3 text-start';
 
 export const IncomeReview = ({ onBack }: { onBack: () => void }) => {
  const { locale: displayLocale } = useI18n();
@@ -137,8 +137,8 @@ export const IncomeReview = ({ onBack }: { onBack: () => void }) => {
   }[timeDimension];
 
   return (
-    <motion.div className="min-h-screen bg-[#0f071a] pb-20">
-      <div className="sticky top-0 z-50 bg-[#0f071a]/95 backdrop-blur-md">
+    <motion.div className="min-h-screen bg-canvas pb-20">
+      <div className="sticky top-0 z-50 bg-canvas/95 backdrop-blur-md">
         <PageHeader title={copy('Income Review', 'مراجعة الدخل')} onBack={onBack} />
         <div role="group" aria-label={copy('Time period', 'الفترة الزمنية')} className="flex gap-2 overflow-x-auto px-4 pb-1 no-scrollbar">
           {periods.map(d => (
@@ -155,7 +155,7 @@ export const IncomeReview = ({ onBack }: { onBack: () => void }) => {
 
       {/* Totals */}
       <div className="p-4 text-center">
-        <p className="text-[13px] font-semibold text-gray-400">{copy('Total Income', 'إجمالي الدخل')}</p>
+        <p className="text-[13px] font-semibold text-ink-2">{copy('Total Income', 'إجمالي الدخل')}</p>
         <p className="flex items-center justify-center gap-1.5 text-[44px] font-extrabold leading-tight text-sky-400">
           <Gem className="size-6 shrink-0" strokeWidth={1.8} aria-hidden="true" />
           <bdi>{currentTotal === null ? '—' : amount(currentTotal)}</bdi>
@@ -163,11 +163,11 @@ export const IncomeReview = ({ onBack }: { onBack: () => void }) => {
       </div>
       <div className="grid grid-cols-2 gap-2.5 px-4">
         <div className={statBlock}>
-          <p className="text-xs text-gray-400">{copy('Service', 'الخدمة')}</p>
+          <p className="text-xs text-ink-2">{copy('Service', 'الخدمة')}</p>
           <b><bdi>{currentTotal === null ? '—' : amount(currentTotal)}</bdi></b>
         </div>
         <div className={statBlock}>
-          <p className="text-xs text-gray-400">{copy('Gift', 'الهدايا')}</p>
+          <p className="text-xs text-ink-2">{copy('Gift', 'الهدايا')}</p>
           <b>—</b>
         </div>
       </div>
@@ -175,18 +175,18 @@ export const IncomeReview = ({ onBack }: { onBack: () => void }) => {
       {/* Per-game breakdown */}
       <GroupLabel>{copy('Service Breakdown', 'تفاصيل الخدمات')}</GroupLabel>
       {serviceBreakdown.length === 0 && (
-        <p className="px-4 py-3 text-sm text-gray-400">{data.ledger ? copy('No income records for this period.', 'لا توجد سجلات دخل لهذه الفترة.') : '—'}</p>
+        <p className="px-4 py-3 text-sm text-ink-2">{data.ledger ? copy('No income records for this period.', 'لا توجد سجلات دخل لهذه الفترة.') : '—'}</p>
       )}
       <FlatRows>
         {serviceBreakdown.map((service, idx) => {
           const isExpanded = expandedService === service.name;
           return (
-            <div key={`service-${service.name}-${idx}`} className="relative before:absolute before:end-0 before:start-4 before:top-0 before:h-px before:bg-white/[0.08] first:before:hidden">
+            <div key={`service-${service.name}-${idx}`} className="relative before:absolute before:end-0 before:start-4 before:top-0 before:h-px before:bg-surface-2 first:before:hidden">
               <FlatRow title={<bdi>{service.name}</bdi>} description={periodLabel} expanded={isExpanded}
                 onClick={() => setExpandedService(isExpanded ? null : service.name)}
                 trailing={<span className="flex shrink-0 items-center gap-2">
                   <b className="text-sky-400"><bdi>{amount(service.amount)}</bdi></b>
-                  <ChevronRight className={`size-[18px] text-gray-500 transition-transform ${isExpanded ? 'rotate-90' : 'rtl:rotate-180'}`} aria-hidden="true" />
+                  <ChevronRight className={`size-[18px] text-ink-3 transition-transform ${isExpanded ? 'rotate-90' : 'rtl:rotate-180'}`} aria-hidden="true" />
                 </span>} />
               {isExpanded && (
                 <KeyValues>
@@ -297,7 +297,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
       title={<bdi>{customer.nickname}</bdi>}
       description={<>
         {number(customer.totalOrders)} <CountLabel noun="Orders" arabic="طلبات" />
-        {' · '}<CoinIcon className="me-1 size-3.5 align-[-2px]" textClassName="text-[8px]" /><bdi>{number(customer.totalSpend)}</bdi>
+        {' · '}<CoinIcon className="me-1 size-3.5 align-[-2px]" /><bdi>{number(customer.totalSpend)}</bdi>
       </>} />
   );
 
@@ -321,8 +321,8 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
   };
 
   return (
-    <motion.div className="min-h-screen bg-[#0f071a] pb-20">
-      <div className="sticky top-0 z-[60] bg-[#0f071a]/95 backdrop-blur-md">
+    <motion.div className="min-h-screen bg-canvas pb-20">
+      <div className="sticky top-0 z-[60] bg-canvas/95 backdrop-blur-md">
         <PageHeader onBack={handleHeaderBack}
           title={customerListView ? copy('Served Customers', 'العملاء الذين تمت خدمتهم')
             : selectedServiceRating ? <bdi>{selectedServiceRating.name}</bdi> : copy('Customer Review', 'تقييمات العملاء')}
@@ -361,9 +361,9 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                   setDrillSortField('orders');
                   setDrillSortOrder('desc');
                 }}
-                className={`${statBlock} hover:bg-white/[0.08]`}
+                className={`${statBlock} hover:bg-surface-2`}
               >
-                <span className="block truncate text-xs text-gray-400">{customerType[type]}</span>
+                <span className="block truncate text-xs text-ink-2">{customerType[type]}</span>
                 <b className="text-[22px] leading-tight">
                   {data.ready ? number(customerStats[type.toLowerCase() as keyof typeof customerStats]) : '—'}
                 </b>
@@ -374,19 +374,19 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
           {/* One card per service, scrolling sideways */}
           <SectionHeading title={copy('Service Review', 'تقييم الخدمات')} />
           {serviceRatings.length === 0
-            ? <p className="px-4 py-3 text-sm text-gray-400">{copy('No service reviews yet.', 'لا توجد تقييمات للخدمات بعد.')}</p>
+            ? <p className="px-4 py-3 text-sm text-ink-2">{copy('No service reviews yet.', 'لا توجد تقييمات للخدمات بعد.')}</p>
             : (
               <div className="flex gap-2.5 overflow-x-auto px-4 no-scrollbar">
                 {serviceRatings.map((s) => (
                   <button type="button"
                     key={`service-rating-${s.name}`}
                     onClick={() => setSelectedServiceRating(s)}
-                    className={`${statBlock} w-[150px] shrink-0 hover:bg-white/[0.08]`}
+                    className={`${statBlock} w-[150px] shrink-0 hover:bg-surface-2`}
                   >
                     <Gamepad2 className="size-[18px]" strokeWidth={1.8} aria-hidden="true" />
                     <span className="mt-1.5 block truncate font-semibold"><bdi>{s.name}</bdi></span>
-                    <span className="flex items-center gap-1 text-[13px] text-gray-400">
-                      <Star className="size-3.5 fill-current text-yellow-500" aria-hidden="true" />
+                    <span className="flex items-center gap-1 text-[13px] text-ink-2">
+                      <Star className="size-3.5 fill-current text-gold" aria-hidden="true" />
                       <bdi>{s.rating?.toFixed(1) ?? '—'}</bdi>
                     </span>
                   </button>
@@ -401,7 +401,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
             </Chip>
           } />
           {sortedCustomers.length === 0 && (
-            <p className="px-4 py-3 text-sm text-gray-400">{data.ready ? copy('No customers yet.', 'لا يوجد عملاء بعد.') : '—'}</p>
+            <p className="px-4 py-3 text-sm text-ink-2">{data.ready ? copy('No customers yet.', 'لا يوجد عملاء بعد.') : '—'}</p>
           )}
           <FlatRows>{sortedCustomers.map(customer => customerRow(customer, customer.id))}</FlatRows>
         </>
@@ -413,7 +413,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
           animate={{ opacity: 1, x: 0 }}
         >
           {drillCustomers.length === 0 && (
-            <p className="px-7 py-14 text-center text-sm text-gray-400">{copy('No customers for this period.', 'لا يوجد عملاء في هذه الفترة.')}</p>
+            <p className="px-7 py-14 text-center text-sm text-ink-2">{copy('No customers for this period.', 'لا يوجد عملاء في هذه الفترة.')}</p>
           )}
           <FlatRows>{drillCustomers.map(customer => customerRow(customer, `list-${customer.id}`))}</FlatRows>
         </motion.div>
@@ -432,12 +432,12 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
         >
           {/* Rating summary */}
           <div className="flex items-center gap-4 px-4 py-2">
-            <span className="text-[44px] font-extrabold leading-none tracking-tight text-white">
+            <span className="text-[44px] font-extrabold leading-none tracking-tight text-ink">
               <bdi>{selectedServiceRating.rating?.toFixed(1) ?? '—'}</bdi>
             </span>
             <div>
               <div className="flex gap-0.5">{stars(`rating-star-summary-${selectedServiceRating.name}`, Math.floor(selectedServiceRating.rating ?? 0), 'size-[15px]')}</div>
-              <div className="mt-0.5 text-[13px] text-gray-400">
+              <div className="mt-0.5 text-[13px] text-ink-2">
                 {number(selectedServiceRating.count)} <CountLabel noun="reviews" arabic="تقييمات" />
               </div>
             </div>
@@ -446,7 +446,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
           {/* Tags and filters */}
           <SectionHeading small title={copy('Filter by Tag', 'التصفية حسب الوسم')} end={<>
             {(selectedReviewTag || reviewFiltered) && (
-              <button type="button" onClick={resetReviewFilters} className="min-h-11 px-2 text-sm font-semibold text-purple-300">
+              <button type="button" onClick={resetReviewFilters} className="min-h-11 px-2 text-sm font-semibold text-brand-ink">
                 {copy('Reset', 'إعادة تعيين')}
               </button>
             )}
@@ -463,12 +463,12 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                 </Chip>
               ))}
               {selectedRatingFilter && (
-                <span className="inline-flex h-[34px] shrink-0 items-center self-center rounded-full bg-purple-500/15 px-3.5 text-sm font-semibold text-purple-300">
+                <span className="inline-flex h-[34px] shrink-0 items-center self-center rounded-full bg-brand-soft px-3.5 text-sm font-semibold text-brand-ink">
                   {selectedRatingFilter} {copy('Stars', 'نجوم')}
                 </span>
               )}
               {reviewSortOrder !== 'DEFAULT' && (
-                <span className="inline-flex h-[34px] shrink-0 items-center self-center rounded-full bg-purple-500/15 px-3.5 text-sm font-semibold text-purple-300">
+                <span className="inline-flex h-[34px] shrink-0 items-center self-center rounded-full bg-brand-soft px-3.5 text-sm font-semibold text-brand-ink">
                   {reviewSortName[reviewSortOrder]}
                 </span>
               )}
@@ -487,8 +487,8 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
             if (filtered.length === 0) {
               return (
                 <div className="px-7 py-14 text-center">
-                  <p className="font-bold text-white">{copy('No reviews found', 'لا توجد تقييمات')}</p>
-                  <p className="mt-1 text-sm text-gray-400">{copy('Try selecting a different filter or tag', 'جرّب فلترًا أو وسمًا آخر')}</p>
+                  <p className="font-bold text-ink">{copy('No reviews found', 'لا توجد تقييمات')}</p>
+                  <p className="mt-1 text-sm text-ink-2">{copy('Try selecting a different filter or tag', 'جرّب فلترًا أو وسمًا آخر')}</p>
                 </div>
               );
             }
@@ -506,12 +506,12 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
                           <span className="flex gap-0.5 py-0.5">{stars(`module-review-${review.id}`, review.rating || 5, 'size-3')}</span>
                         </span>
                       </button>
-                      <bdi dir="ltr" className="shrink-0 pt-1 text-xs text-gray-500">{isoDay(review.timestamp)}</bdi>
+                      <bdi dir="ltr" className="shrink-0 pt-1 text-xs text-ink-3">{isoDay(review.timestamp)}</bdi>
                     </div>
-                    <p dir="auto" className={`ps-[46px] text-[15px] leading-snug [overflow-wrap:anywhere] ${review.accountDeleted ? 'italic text-gray-400' : 'text-gray-100'}`}>
+                    <p dir="auto" className={`ps-[46px] text-[15px] leading-snug [overflow-wrap:anywhere] ${review.accountDeleted ? 'italic text-ink-2' : 'text-ink'}`}>
                       {review.accountDeleted ? deletionCopy.deletedReview : `“${review.content}”`}
                     </p>
-                    {review.tags.length > 0 && <p className="mt-1 ps-[46px] text-xs text-gray-400">{review.tags.join(' · ')}</p>}
+                    {review.tags.length > 0 && <p className="mt-1 ps-[46px] text-xs text-ink-2">{review.tags.join(' · ')}</p>}
                   </div>
                 ))}
               </div>
@@ -550,7 +550,7 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
         <OptionSheet label={copy('Select Service', 'اختر الخدمة')} closeLabel={close} selected={selectedServiceRating.name} onClose={() => setShowServiceSwitcher(false)}
           options={serviceRatings.map(s => ({
             id: s.name, label: <bdi>{s.name}</bdi>,
-            description: <span className="inline-flex items-center gap-1"><Star className="size-3 fill-current text-yellow-500" aria-hidden="true" /><bdi>{s.rating?.toFixed(1) ?? '—'}</bdi></span>,
+            description: <span className="inline-flex items-center gap-1"><Star className="size-3 fill-current text-gold" aria-hidden="true" /><bdi>{s.rating?.toFixed(1) ?? '—'}</bdi></span>,
           }))}
           onSelect={name => {
             const next = serviceRatings.find(s => s.name === name);
@@ -561,17 +561,17 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
 
       {/* Rating and order filters for the review list */}
       {showReviewFilterModal && (
-        <div className="fixed inset-0 z-[100] flex items-end bg-black/60" onClick={() => setShowReviewFilterModal(false)}>
+        <div className="fixed inset-0 z-[100] flex items-end bg-scrim" onClick={() => setShowReviewFilterModal(false)}>
           <motion.section
             role="dialog" aria-modal="true" aria-label={copy('Filter Reviews', 'تصفية التقييمات')}
             initial={{ y: '100%' }} animate={{ y: 0 }} transition={{ duration: 0.28, ease: [0.32, 0.72, 0, 1] }}
             onClick={event => event.stopPropagation()}
             onKeyDown={event => { if (event.key === 'Escape') setShowReviewFilterModal(false); }}
-            className="mx-auto max-h-[80dvh] w-full max-w-2xl overflow-y-auto rounded-t-[20px] bg-[#1a102a] pb-[calc(16px+env(safe-area-inset-bottom))]"
+            className="mx-auto max-h-[80dvh] w-full max-w-2xl overflow-y-auto rounded-t-[20px] raised pb-[calc(16px+env(safe-area-inset-bottom))]"
           >
             <div className="flex items-center justify-between gap-2 pe-2 ps-4 pt-2">
-              <h2 className="text-[17px] font-bold text-white">{copy('Filter Reviews', 'تصفية التقييمات')}</h2>
-              <button type="button" onClick={() => setShowReviewFilterModal(false)} className="min-h-11 px-2 text-sm font-semibold text-purple-300">{close}</button>
+              <h2 className="text-[17px] font-bold text-ink">{copy('Filter Reviews', 'تصفية التقييمات')}</h2>
+              <button type="button" onClick={() => setShowReviewFilterModal(false)} className="min-h-11 px-2 text-sm font-semibold text-brand-ink">{close}</button>
             </div>
 
             <GroupLabel>{copy('Rating', 'التقييم')}</GroupLabel>
@@ -588,14 +588,14 @@ export const CustomerReview = ({ onBack, onNavigate }: { onBack: () => void; onN
             <FlatRows>
               {(['DEFAULT', 'NEWEST', 'RATING_HIGH', 'RATING_LOW'] as const).map(sort => (
                 <FlatRow key={`sort-${sort}`} title={reviewSortName[sort]} onClick={() => setReviewSortOrder(sort)}
-                  trailing={reviewSortOrder === sort ? <Check className="size-6 shrink-0 text-purple-300" aria-hidden="true" /> : <span />} />
+                  trailing={reviewSortOrder === sort ? <Check className="size-6 shrink-0 text-brand-ink" aria-hidden="true" /> : <span />} />
               ))}
             </FlatRows>
 
             <div className="px-4 pt-3">
               <button type="button"
                 onClick={() => setShowReviewFilterModal(false)}
-                className="h-12 w-full rounded-[14px] bg-purple-600 font-bold text-white transition-transform active:scale-[0.97]"
+                className="h-12 w-full rounded-[14px] bg-brand font-bold text-white transition-transform active:scale-[0.97]"
               >
                 {copy('Apply Filters', 'تطبيق الفلاتر')}</button>
             </div>

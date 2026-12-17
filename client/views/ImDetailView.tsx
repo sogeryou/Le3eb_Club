@@ -164,22 +164,22 @@ export function ImDetailView() {
     .sort((left, right) => left.createdAt - right.createdAt);
   const chatNow = new Date();
 
-  return <section data-app-fixed-page className="fixed inset-0 z-[110] bg-[#0f071a] flex flex-col">
-    <header className="sticky top-0 z-30 bg-[#0f071a]/80 backdrop-blur-md px-6 py-4 border-b border-white/5 flex items-center gap-4">
-      <button aria-label={localizeStatic("Back", "رجوع")} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/5" onClick={handleBack}><ArrowLeft className="w-6 h-6 rtl:rotate-180"/></button>
+  return <section data-app-fixed-page className="fixed inset-0 z-[110] bg-canvas flex flex-col">
+    <header className="sticky top-0 z-30 flex h-[52px] shrink-0 items-center gap-1.5 bg-canvas/80 px-1 backdrop-blur-md">
+      <button aria-label={localizeStatic("Back", "رجوع")} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-surface-1" onClick={handleBack}><ArrowLeft className="w-6 h-6 rtl:rotate-180"/></button>
       {conversation && <>
         <ResilientImage kind="avatar" src={conversation.peer.avatarUrl} className="size-10 rounded-full object-cover" />
         <h1 className="laeeb-nickname min-w-0 truncate font-bold flex-1"><bdi>{conversation.peer.deleted || conversation.deletedSenderIds?.includes(conversation.peer.id) ? accountDeletionCopy(locale).deletedAccount : conversation.peer.displayName}</bdi></h1>
         {<div className="relative">
-          <button type="button" aria-label={relationshipLabels.chatOptions} aria-expanded={showPeerMenu} onClick={() => setShowPeerMenu(open => !open)} className="grid size-11 place-items-center rounded-full hover:bg-white/5"><MoreHorizontal /></button>
-          {showPeerMenu && <button type="button" className="absolute end-0 top-full min-h-11 min-w-28 rounded-xl border border-white/10 bg-[#1a0b2e] px-3 text-start"
+          <button type="button" aria-label={relationshipLabels.chatOptions} aria-expanded={showPeerMenu} onClick={() => setShowPeerMenu(open => !open)} className="grid size-11 place-items-center rounded-full hover:bg-surface-1"><MoreHorizontal /></button>
+          {showPeerMenu && <button type="button" className="absolute end-0 top-full min-h-11 min-w-28 rounded-xl raised-2 px-3 text-start shadow-lg"
             onClick={() => {setShowPeerMenu(false); confirmBlock.current?.showModal();}}>{blockedByMe ? relationshipLabels.unblock : relationshipLabels.block}</button>}
-          <dialog ref={confirmBlock} className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-white/10 bg-[#1a0b2e] p-5 text-white backdrop:bg-black/70">
+          <dialog ref={confirmBlock} className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-line raised p-5 text-ink backdrop:bg-scrim">
             <form method="dialog" className="space-y-4">
               <h2 className="text-lg font-bold">{blockedByMe ? relationshipLabels.confirmUnblock : relationshipLabels.confirmBlock}</h2>
-              <p className="text-sm text-gray-300">{blockedByMe ? relationshipLabels.unblockEffects : relationshipLabels.blockEffects}</p>
-              <div className="grid grid-cols-2 gap-2"><button className="min-h-11 rounded-xl border border-white/10">{relationshipLabels.back}</button>
-                <button className="min-h-11 rounded-xl bg-purple-600 font-bold" onClick={() => changeRelationship(peerId, blockedByMe ? 'unblock' : 'block')}>{relationshipLabels.confirm}</button></div>
+              <p className="text-sm text-ink-2">{blockedByMe ? relationshipLabels.unblockEffects : relationshipLabels.blockEffects}</p>
+              <div className="grid grid-cols-2 gap-2"><button className="min-h-11 rounded-xl border border-line">{relationshipLabels.back}</button>
+                <button className="min-h-11 rounded-xl bg-brand font-bold text-white" onClick={() => changeRelationship(peerId, blockedByMe ? 'unblock' : 'block')}>{relationshipLabels.confirm}</button></div>
             </form>
           </dialog>
         </div>}
@@ -217,26 +217,26 @@ export function ImDetailView() {
           const isSystem = 'kind' in entry;
           const mine = !isSystem && entry.senderId === authUser?.id;
           return <React.Fragment key={isSystem ? entry.orderId + ':' + entry.kind : entry.sequence}>
-            {marker && <div className="text-center text-xs text-gray-400">
+            {marker && <div className="text-center text-xs text-ink-2">
               <time dateTime={new Date(entry.createdAt).toISOString()}><bdi>{marker}</bdi></time>
             </div>}
             {isSystem ? (
-              <p className="mx-auto max-w-[85%] text-center text-xs leading-relaxed text-gray-400 [overflow-wrap:anywhere]">
+              <p className="mx-auto max-w-[85%] text-center text-xs leading-relaxed text-ink-2 [overflow-wrap:anywhere]">
                 {localizeStatic(...orderEventLabels[entry.kind])} <span aria-hidden="true">·</span> <bdi>{entry.serviceName}</bdi>
               </p>
             ) : <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
-              <div className={`max-w-[85%] rounded-2xl px-4 py-3 ${mine ? 'bg-purple-600 rounded-tr-sm' : 'bg-white/10 rounded-tl-sm'}`}>
+              <div className={`max-w-[85%] rounded-2xl px-4 py-3 ${mine ? 'bg-brand text-white rounded-tr-sm' : 'bg-surface-2 rounded-tl-sm'}`}>
                 <p dir="auto" className="whitespace-pre-wrap break-words">{entry.deletedAt ? accountDeletionCopy(locale).deletedMessage : entry.gift ? giftText(entry.gift, locale) : entry.content}</p>
               </div>
             </div>}
           </React.Fragment>;
         })}
       </div>
-      {blocked ? <p role="status" className="border-t border-white/10 bg-[#1a0b2e] p-4 text-center text-sm text-gray-300">{relationshipLabels.messagingUnavailable}</p> : <form onSubmit={submit} className="p-4 bg-[#1a0b2e] border-t border-white/10 flex items-center gap-3">
+      {blocked ? <p role="status" className="border-t border-line bg-surface-1 p-4 text-center text-sm text-ink-2">{relationshipLabels.messagingUnavailable}</p> : <form onSubmit={submit} className="p-4 raised border-t border-line flex items-center gap-3">
         {conversation.peer.giftCompanionId && <GiftButton companionId={conversation.peer.giftCompanionId}
           name={conversation.peer.displayName} onSent={() => setRevision(value => value + 1)}/>}
-        <textarea rows={1} className="min-w-0 flex-1 rounded-2xl bg-white/5 border border-white/10 p-3 resize-none" placeholder={localizeStatic("Type a message…", "اكتب رسالة…")} aria-label={localizeStatic("Message", "رسالة")} maxLength={2000} value={draft} disabled={busy} onChange={event => setDraft(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();void submit(event as unknown as React.FormEvent);}}} />
-        <button aria-label={localizeStatic("Send", "إرسال")} className="size-11 shrink-0 rounded-full bg-purple-600 text-white flex items-center justify-center disabled:opacity-50" disabled={busy || !draft.trim()}><Send className="w-5 h-5"/></button>
+        <textarea rows={1} className="min-w-0 flex-1 rounded-2xl bg-surface-1 border border-line p-3 resize-none" placeholder={localizeStatic("Type a message…", "اكتب رسالة…")} aria-label={localizeStatic("Message", "رسالة")} maxLength={2000} value={draft} disabled={busy} onChange={event => setDraft(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();void submit(event as unknown as React.FormEvent);}}} />
+        <button aria-label={localizeStatic("Send", "إرسال")} className="size-11 shrink-0 rounded-full bg-brand text-white flex items-center justify-center disabled:opacity-50" disabled={busy || !draft.trim()}><Send className="w-5 h-5"/></button>
       </form>}
       {sendError && <p role="alert">{localizeStatic("Could not send. Your draft is kept; try again.", "تعذر الإرسال. يمكنك المحاولة مجدداً.")}</p>}
     </>}

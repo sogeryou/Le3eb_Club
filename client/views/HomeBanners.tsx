@@ -144,11 +144,11 @@ export function HomeBanners({ refreshKey }: { refreshKey: number }) {
     );
     return (
       <div key={copy ? 'loop-copy' : banner.id} aria-hidden={copy || undefined}
-        className="aspect-[328/177] max-h-[280px] w-full shrink-0 snap-start overflow-hidden rounded-[21px] bg-white/5 sm:aspect-[4/1]">
+        className="aspect-[328/177] max-h-[280px] w-full shrink-0 snap-start overflow-hidden rounded-[21px] bg-surface-1 sm:aspect-[4/1]">
         {target.type === 'none' ? image : (
           <button
             type="button"
-            className="block size-full rounded-[21px] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-purple-300"
+            className="block size-full rounded-[21px] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-brand-ink"
             tabIndex={!copy && slideIndex === activeIndex ? 0 : -1}
             onClick={() => void openTarget(target)}
           >
@@ -210,7 +210,7 @@ export function HomeBanners({ refreshKey }: { refreshKey: number }) {
               onClick={() => selectSlide(slideIndex)}
               className="grid h-11 place-items-center px-[2.5px]"
             >
-              <span aria-hidden="true" className={`h-1.5 rounded-full transition-all duration-300 ${slideIndex === activeIndex ? 'w-[18px] bg-purple-500' : 'w-1.5 bg-white/20'}`} />
+              <span aria-hidden="true" className={`h-1.5 rounded-full transition-all duration-300 ${slideIndex === activeIndex ? 'w-[18px] bg-brand' : 'w-1.5 bg-surface-3'}`} />
             </button>
           ))}
         </div>

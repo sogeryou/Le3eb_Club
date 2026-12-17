@@ -27,9 +27,9 @@ export function SettingsPage() {
   if (deleting) return <AccountDeletion onBack={() => setDeleting(false)} />;
   const row = (label: React.ReactNode, onClick: () => void, detail?: React.ReactNode) => (
     <li>
-      <button type="button" onClick={onClick} className={`${flatRowClass} w-full justify-between hover:bg-white/5`}>
+      <button type="button" onClick={onClick} className={`${flatRowClass} w-full justify-between hover:bg-surface-1`}>
         <span className="min-w-0 text-[15px] font-semibold">{label}</span>
-        <span className="flex shrink-0 items-center gap-2 text-gray-500">
+        <span className="flex shrink-0 items-center gap-2 text-ink-3">
           {detail !== undefined && <span className="text-sm">{detail}</span>}
           <ChevronRight className="size-[18px] rtl:rotate-180" aria-hidden="true" />
         </span>
@@ -37,12 +37,12 @@ export function SettingsPage() {
     </li>
   );
   const sectionLabel = (text: string) => (
-    <h2 className="px-4 pb-1.5 pt-[18px] text-[13px] font-semibold text-gray-400"><SourceLabel text={text} /></h2>
+    <h2 className="px-4 pb-1.5 pt-[18px] text-[13px] font-semibold text-ink-2"><SourceLabel text={text} /></h2>
   );
   return (
             <motion.div
               key="settings"
-              className="min-h-[calc(100dvh-5rem)] bg-[#0f071a] pb-5"
+              className="min-h-[calc(100dvh-5rem)] bg-canvas pb-5"
             >
               <PageHeader title={t('settings')} onBack={handleBack} />
               {sectionLabel('Account')}
@@ -65,7 +65,7 @@ export function SettingsPage() {
                 <li>
                   <div className={`${flatRowClass} justify-between`}>
                     <span className="text-[15px] font-semibold"><SourceLabel text={"Version"} /></span>
-                    <span className="text-sm text-gray-500"><SourceLabel text={"v1.2.0 (MVP)"} /></span>
+                    <span className="text-sm text-ink-3"><SourceLabel text={"v1.2.0 (MVP)"} /></span>
                   </div>
                 </li>
               </FlatRows>

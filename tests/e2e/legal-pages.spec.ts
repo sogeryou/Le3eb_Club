@@ -17,7 +17,7 @@ for (const kind of ['privacy', 'terms'] as const) {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto(app.origin + '/' + kind);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(17, 16, 26)');
+    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(16, 17, 20)');
     for (const [lang, copy] of Object.entries(expected)) {
       await page.getByRole('combobox').selectOption(lang);
       await page.reload();

@@ -27,7 +27,7 @@ import { useApp } from '../app/AppContext';
 import { useActiveSessionGuard } from '../original/useActiveSessionGuard';
 
 // A small grey caption above each block; the blocks themselves are flat, not cards.
-const sectionLabel = 'pb-1.5 pt-[18px] text-[13px] font-semibold text-gray-400';
+const sectionLabel = 'pb-1.5 pt-[18px] text-[13px] font-semibold text-ink-2';
 const summaryRow = 'flex min-h-11 items-center justify-between gap-3 px-4 py-2.5 text-start';
 
 export function OrderConfirmView() {
@@ -182,8 +182,8 @@ const {
                   />
                   <div className="min-w-0">
                     <h2 className="truncate font-semibold">{selectedEPal.services?.find(s => s.id === activeServiceId)?.name || selectedEPal.game}</h2>
-                    <p className="truncate text-[13.5px] text-gray-400">{selectedEPal.name}</p>
-                    <p className="text-xs text-gray-400">
+                    <p className="truncate text-[13.5px] text-ink-2">{selectedEPal.name}</p>
+                    <p className="text-xs text-ink-2">
                       <IdLabel value={selectedEPal.id.slice(0, 8)} />
                     </p>
                   </div>
@@ -193,30 +193,30 @@ const {
                 <h3 className={sectionLabel}>{t('order.serviceType')}</h3>
                 <button
                   onClick={() => setShowServiceTypeModal(true)}
-                  className="flex min-h-[54px] w-full items-center gap-3 py-2 text-start focus-visible:outline-2 focus-visible:outline-purple-400"
+                  className="flex min-h-[54px] w-full items-center gap-3 py-2 text-start focus-visible:outline-2 focus-visible:outline-brand-ink"
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">{selectedVariant.name}</span>
-                    <span className="flex items-center gap-1 text-[13.5px] text-gray-400">
+                    <span className="flex items-center gap-1 text-[13.5px] text-ink-2">
                       <CoinIcon /> {selectedVariant.price} / {displayUnit}
                     </span>
                   </span>
-                  <ChevronRight className="size-4 shrink-0 text-gray-500 rtl:rotate-180" />
+                  <ChevronRight className="size-4 shrink-0 text-ink-3 rtl:rotate-180" />
                 </button>
 
                 {/* Quantity */}
                 <div className={`flex items-baseline justify-between gap-3 ${sectionLabel}`}>
                   <h3>{t('order.quantity')}</h3>
                   {/* The quantity counts hours or matches, whichever the service is priced by. */}
-                  <span className="text-gray-500">{t('order.totalUnits', { quantity: serviceQuantity(orderQuantity, selectedVariant.unit, locale) })}</span>
+                  <span className="text-ink-2">{t('order.totalUnits', { quantity: serviceQuantity(orderQuantity, selectedVariant.unit, locale) })}</span>
                 </div>
                 <div className="flex min-h-[54px] items-center justify-between gap-3 py-1">
                   <span className="min-w-0 font-semibold">{t('order.selectUnits')}</span>
-                  <div className="flex shrink-0 items-center rounded-xl bg-white/5">
+                  <div className="flex shrink-0 items-center rounded-xl bg-surface-1">
                     <button
                       aria-label={localizeStatic("Decrease quantity", "تقليل الكمية")}
                       onClick={() => setOrderQuantity(Math.max(1, orderQuantity - 1))}
-                      className="grid size-11 place-items-center rounded-xl active:bg-white/10"
+                      className="grid size-11 place-items-center rounded-xl active:bg-surface-2"
                     >
                       <Minus className="size-[18px]" />
                     </button>
@@ -224,7 +224,7 @@ const {
                     <button
                       aria-label={localizeStatic("Increase quantity", "زيادة الكمية")}
                       onClick={() => setOrderQuantity(orderQuantity + 1)}
-                      className="grid size-11 place-items-center rounded-xl active:bg-white/10"
+                      className="grid size-11 place-items-center rounded-xl active:bg-surface-2"
                     >
                       <Plus className="size-[18px]" />
                     </button>
@@ -233,9 +233,9 @@ const {
 
                 {/* Price Summary */}
                 <h3 className={sectionLabel}>{t('order.priceSummary')}</h3>
-                <div className="-mx-4 divide-y divide-white/10 text-[14.5px]">
+                <div className="-mx-4 divide-y divide-line text-[14.5px]">
                   <div className={summaryRow}>
-                    <span className="text-gray-400">{t('order.subtotal')}</span>
+                    <span className="text-ink-2">{t('order.subtotal')}</span>
                     <span className="flex items-center gap-1.5 font-bold">
                       <CoinIcon className="size-3.5" /> {selectedVariant.price * orderQuantity}
                     </span>
@@ -243,11 +243,11 @@ const {
                   <button
                     disabled={availableCoupons.length === 0}
                     onClick={() => setShowCouponModal(true)}
-                    className={`${summaryRow} w-full ${availableCoupons.length > 0 ? 'active:bg-white/5' : 'cursor-not-allowed opacity-45'}`}
+                    className={`${summaryRow} w-full ${availableCoupons.length > 0 ? 'active:bg-surface-1' : 'cursor-not-allowed opacity-45'}`}
                   >
-                    <span className="text-gray-400">{t('order.coupon')}</span>
+                    <span className="text-ink-2">{t('order.coupon')}</span>
                     <span className="flex min-w-0 items-center gap-1.5">
-                      <span className={`flex items-center gap-1 ${selectedCoupon ? 'font-bold text-purple-300' : 'text-gray-400'}`}>
+                      <span className={`flex items-center gap-1 ${selectedCoupon ? 'font-bold text-brand-ink' : 'text-ink-2'}`}>
                         {selectedCoupon ? (
                           <>
                             <CoinIcon /> -{selectedCoupon.type === 'FIXED'
@@ -256,13 +256,13 @@ const {
                           </>
                         ) : (availableCoupons.length > 0 ? t('order.selectCoupon') : t('order.noCoupons'))}
                       </span>
-                      {availableCoupons.length > 0 && <ChevronRight className="size-3.5 shrink-0 text-gray-500 rtl:rotate-180" />}
+                      {availableCoupons.length > 0 && <ChevronRight className="size-3.5 shrink-0 text-ink-3 rtl:rotate-180" />}
                     </span>
                   </button>
                   <div className={`${summaryRow} text-[17px]`}>
                     <span>{t('order.finalPrice')}</span>
                     <span className="flex items-center gap-1.5 font-bold">
-                      <CoinIcon className="size-4" textClassName="text-[9px]" /> {(() => {
+                      <CoinIcon className="size-4" /> {(() => {
                         const subtotal = selectedVariant.price * orderQuantity;
                         let discount = 0;
                         if (selectedCoupon) {
@@ -278,16 +278,16 @@ const {
               </div>
 
               {/* Action bar: a solid strip under the page, so it never sits on top of the price. */}
-              <div className="fixed inset-x-0 bottom-0 z-50 border-t border-white/10 bg-[#0f071a] px-4 pb-4 pt-2.5">
+              <div className="fixed inset-x-0 bottom-0 z-50 border-t border-line bg-canvas px-4 pb-4 pt-2.5">
                 <div className="mx-auto max-w-md">
-                  {selectedCoupon && <p role="status" className="pb-2 text-center text-sm text-gray-300">{localizeStatic("Remove the preview coupon to continue.", "أزل القسيمة للمتابعة.")}</p>}
-                  {createdOrderId && <p role="status" className="pb-2 text-center text-sm text-gray-300">{localizeStatic("Order created", "تم إنشاء الطلب")}: <bdi>{createdOrderId}</bdi></p>}
+                  {selectedCoupon && <p role="status" className="pb-2 text-center text-sm text-ink-2">{localizeStatic("Remove the preview coupon to continue.", "أزل القسيمة للمتابعة.")}</p>}
+                  {createdOrderId && <p role="status" className="pb-2 text-center text-sm text-ink-2">{localizeStatic("Order created", "تم إنشاء الطلب")}: <bdi>{createdOrderId}</bdi></p>}
                   <button
                     type="button"
                     aria-haspopup="dialog"
                     disabled={busy || !!selectedCoupon || !!createdOrderId}
                     onClick={openConfirmation}
-                    className="min-h-12 w-full rounded-[14px] bg-purple-600 px-2 text-[15px] font-bold text-white disabled:opacity-50"
+                    className="min-h-12 w-full rounded-[14px] bg-brand px-2 text-[15px] font-bold text-white disabled:opacity-50"
                   >
                     {localizeStatic("Confirm order", "تأكيد الطلب")}
                   </button>
@@ -300,10 +300,10 @@ const {
                 aria-describedby={confirmationDescription}
                 dir={ar ? 'rtl' : 'ltr'}
                 onCancel={event => { if (submitting.current) event.preventDefault(); }}
-                className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-[28px] border border-white/10 bg-[#1a0b2e] p-6 text-white shadow-2xl backdrop:bg-black/65 backdrop:backdrop-blur-sm"
+                className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-[28px] border border-line raised p-6 text-ink shadow-2xl backdrop:bg-scrim"
               >
                 <h2 id={confirmationTitle} className="text-center text-xl font-bold">{localizeStatic("Confirm this order", "تأكيد هذا الطلب")}</h2>
-                <p id={confirmationDescription} className="mt-3 text-center text-sm leading-relaxed text-gray-300">
+                <p id={confirmationDescription} className="mt-3 text-center text-sm leading-relaxed text-ink-2">
                   {localizeStatic("{0} coins held until completion.", "تُجمّد {0} عملة حتى إكمال الطلب.", {0: heldCoins})}
                 </p>
                 {dialogAlert && (
@@ -311,14 +311,14 @@ const {
                     {dialogAlert}
                   </p>
                 )}
-                {busy && <p role="status" className="mt-3 text-sm text-gray-300">{localizeStatic("Creating order…", "جارٍ إنشاء الطلب…")}</p>}
+                {busy && <p role="status" className="mt-3 text-sm text-ink-2">{localizeStatic("Creating order…", "جارٍ إنشاء الطلب…")}</p>}
                 <div className="mt-6 grid grid-cols-2 gap-3">
                   <button type="button" disabled={busy} onClick={() => confirmation.current?.close()}
-                    className="rounded-2xl border border-white/10 bg-white/5 px-3 py-3 font-bold disabled:opacity-60">
+                    className="rounded-2xl border border-line bg-surface-1 px-3 py-3 font-bold disabled:opacity-60">
                     {localizeStatic("Back", "رجوع")}
                   </button>
                   <button type="button" disabled={busy || !!createdOrderId || isDebtBlocked} onClick={placeOrder}
-                    className="rounded-2xl bg-purple-600 px-3 py-3 font-bold disabled:opacity-45 disabled:cursor-not-allowed">
+                    className="rounded-2xl bg-brand px-3 py-3 font-bold text-white disabled:opacity-45 disabled:cursor-not-allowed">
                     {localizeStatic("Place order", "إرسال الطلب")}
                   </button>
                 </div>
@@ -333,20 +333,20 @@ const {
                       animate={{ opacity: 1 }}
                       exit={{ opacity: 0 }}
                       onClick={() => setShowCouponModal(false)}
-                      className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100]"
+                      className="fixed inset-0 bg-scrim z-[100]"
                     />
                     <motion.div 
                       initial={{ y: '100%' }}
                       animate={{ y: 0 }}
                       exit={{ y: '100%' }}
                       transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-                      className="fixed bottom-0 left-0 right-0 bg-[#1a0b2e] rounded-t-[32px] border-t border-white/10 z-[101] max-w-md mx-auto p-6 pb-12 space-y-6"
+                      className="fixed bottom-0 left-0 right-0 raised rounded-t-[32px] border-t border-line z-[101] max-w-md mx-auto p-6 pb-12 space-y-6"
                     >
                       <div className="flex justify-between items-center">
                         <h2 className="text-xl font-bold">{t('order.couponModalTitle')}</h2>
                         <button 
                           onClick={() => setShowCouponModal(false)}
-                          className="text-gray-500 hover:text-white font-bold"
+                          className="text-ink-2 hover:text-white font-bold"
                         >
                           {t('order.close')}
                         </button>
@@ -360,12 +360,12 @@ const {
                           }}
                           className={`w-full p-4 rounded-2xl border flex items-center justify-between transition-all ${
                             selectedCoupon === null 
-                              ? 'bg-purple-600/20 border-purple-500/50' 
-                              : 'bg-white/5 border-white/10'
+                              ? 'bg-brand-soft border-brand/50' 
+                              : 'bg-surface-1 border-line'
                           }`}
                         >
                           <span className="font-bold">{t('order.noCouponOption')}</span>
-                          {selectedCoupon === null && <CheckCircle2 className="w-5 h-5 text-purple-400" />}
+                          {selectedCoupon === null && <CheckCircle2 className="w-5 h-5 text-brand-ink" />}
                         </button>
 
                         {availableCoupons.map(coupon => {
@@ -381,18 +381,18 @@ const {
                               }}
                               className={`w-full p-4 rounded-2xl border flex items-center justify-between transition-all text-start ${
                                 selectedCoupon?.id === coupon.id 
-                                  ? 'bg-purple-600/20 border-purple-500/50' 
-                                  : isDisabled ? 'bg-white/5 border-white/5 opacity-40 cursor-not-allowed' : 'bg-white/5 border-white/10'
+                                  ? 'bg-brand-soft border-brand/50' 
+                                  : isDisabled ? 'bg-surface-1 border-line opacity-40 cursor-not-allowed' : 'bg-surface-1 border-line'
                               }`}
                             >
                               <div className="space-y-1">
                                 <p className="font-bold">{coupon.name}</p>
-                                <p className="text-xs text-gray-500 flex items-center gap-1">
-                                  {coupon.type === 'FIXED' ? <>{coupon.discount} <CoinIcon /> {localizeStatic("OFF", "خصم")}</> : (localizeStatic("{0}% OFF", "خصم {0}٪", {0: coupon.discount}))}
-                                  {coupon.minSpend && <> · {localizeStatic("Min spend", "الحد الأدنى للشراء")} {<LocalizedNumber value={coupon.minSpend} />} <CoinIcon /></>}
+                                <p className="text-xs text-ink-2 flex items-center gap-1">
+                                  {coupon.type === 'FIXED' ? <><CoinIcon /> {coupon.discount} {localizeStatic("OFF", "خصم")}</> : (localizeStatic("{0}% OFF", "خصم {0}٪", {0: coupon.discount}))}
+                                  {coupon.minSpend && <> · {localizeStatic("Min spend", "الحد الأدنى للشراء")} <CoinIcon /> {<LocalizedNumber value={coupon.minSpend} />}</>}
                                 </p>
                               </div>
-                              {selectedCoupon?.id === coupon.id && <CheckCircle2 className="w-5 h-5 text-purple-400" />}
+                              {selectedCoupon?.id === coupon.id && <CheckCircle2 className="w-5 h-5 text-brand-ink" />}
                             </button>
                           );
                         })}
@@ -411,27 +411,27 @@ const {
                       animate={{ opacity: 1 }}
                       exit={{ opacity: 0 }}
                       onClick={() => setShowServiceTypeModal(false)}
-                      className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100]"
+                      className="fixed inset-0 bg-scrim z-[100]"
                     />
                     <motion.div 
                       initial={{ y: '100%' }}
                       animate={{ y: 0 }}
                       exit={{ y: '100%' }}
                       transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-                      className="fixed bottom-0 left-0 right-0 bg-[#1a0b2e] rounded-t-[20px] border-t border-white/10 z-[101] max-w-md mx-auto px-4 pb-8 pt-3"
+                      className="fixed bottom-0 left-0 right-0 raised rounded-t-[20px] border-t border-line z-[101] max-w-md mx-auto px-4 pb-8 pt-3"
                     >
                       <div className="flex items-center justify-between gap-3">
                         <h2 className="text-lg font-bold">{localizeStatic("Select Service Type", "اختر نوع الخدمة")}</h2>
                         <button 
                           type="button"
                           onClick={() => setShowServiceTypeModal(false)}
-                          className="min-h-11 shrink-0 ps-3 font-bold text-gray-400"
+                          className="min-h-11 shrink-0 ps-3 font-bold text-ink-2"
                         >
                           {localizeStatic("Close", "إغلاق")}
                         </button>
                       </div>
 
-                      <div className="max-h-[55dvh] divide-y divide-white/10 overflow-y-auto">
+                      <div className="max-h-[55dvh] divide-y divide-line overflow-y-auto">
                         {serviceChoices.map(({ serviceId, variant: v }, idx) => (
                           <button 
                             key={idx}
@@ -446,13 +446,13 @@ const {
                           >
                             <div className="min-w-0">
                               <p className="truncate font-semibold">{v.name}</p>
-                              <p className="text-[13.5px] text-gray-400">
+                              <p className="text-[13.5px] text-ink-2">
                                 <span className="flex items-center gap-1">
                                   <CoinIcon /> {<LocalizedNumber value={v.price} />} / {localizeServiceUnit(v.unit, locale)}
                                 </span>
                               </p>
                             </div>
-                            {idx === 0 && <Check className="size-5 shrink-0 text-purple-300" aria-hidden="true" />}
+                            {idx === 0 && <Check className="size-5 shrink-0 text-brand-ink" aria-hidden="true" />}
                           </button>
                         ))}
                       </div>

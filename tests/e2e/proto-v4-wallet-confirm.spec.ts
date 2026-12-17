@@ -141,7 +141,7 @@ test('confirm order and the wallet pages follow prototype v4 in en, ar and tr at
       const main = await exchange.evaluate(el => getComputedStyle(el).backgroundColor);
       expect(main).not.toBe(await withdraw.evaluate(el => getComputedStyle(el).backgroundColor));
       expect(main).toBe(await player.evaluate(() => {
-        const probe = document.body.appendChild(Object.assign(document.createElement('i'), { className: 'bg-purple-600' }));
+        const probe = document.body.appendChild(Object.assign(document.createElement('i'), { className: 'bg-brand' }));
         const color = getComputedStyle(probe).backgroundColor;
         probe.remove();
         return color;

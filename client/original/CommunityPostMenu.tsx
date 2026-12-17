@@ -10,7 +10,7 @@ import { useApp } from '../app/AppContext';
 import { useModerationCopy } from './moderationCopy';
 
 const control = 'min-h-11 rounded-xl px-3 text-sm font-semibold';
-const field = 'w-full rounded-xl border border-white/15 bg-[#11091d] p-3 text-white';
+const field = 'w-full rounded-xl border border-line bg-surface-1 p-3 text-ink';
 
 type UploadedEvidence = {
   key: string;
@@ -26,7 +26,7 @@ export function CommunityDialog({ title, children, onClose }: { title: string; c
     return () => element?.close();
   }, []);
   return <dialog ref={dialog} aria-label={title} onCancel={event => { event.preventDefault(); onClose(); }}
-    className="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-white/15 bg-[#1a1027] p-5 text-white backdrop:bg-black/70">
+    className="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-line raised p-5 text-ink backdrop:bg-scrim">
     <h2 className="mb-4 text-lg font-bold">{title}</h2>
     {children}
   </dialog>;
@@ -143,11 +143,11 @@ export function CommunityContentMenu({ post, commentId, commentUserId }: { post:
   }
 
   return <div className={commentId ? 'shrink-0' : 'relative ms-auto'}>
-    {commentId ? <button type="button" aria-label={owner ? labels.delete : localizeStatic('Report comment', 'إبلاغ عن تعليق')} className="grid size-11 place-items-center rounded-lg text-gray-400 hover:bg-white/5" onClick={() => { setError(false); setUploadError(null); setMode(owner ? 'delete' : 'report'); }}>{owner ? <Trash2 aria-hidden="true" size={18} /> : <Flag aria-hidden="true" size={18} />}</button>
+    {commentId ? <button type="button" aria-label={owner ? labels.delete : localizeStatic('Report comment', 'إبلاغ عن تعليق')} className="grid size-11 place-items-center rounded-lg text-ink-2 hover:bg-surface-1" onClick={() => { setError(false); setUploadError(null); setMode(owner ? 'delete' : 'report'); }}>{owner ? <Trash2 aria-hidden="true" size={18} /> : <Flag aria-hidden="true" size={18} />}</button>
       : <button type="button" aria-label={localizeStatic('Post options', 'خيارات المنشور')} aria-expanded={open} onClick={() => setOpen(value => !value)}
-        className="grid size-11 place-items-center rounded-full hover:bg-white/10"><MoreHorizontal aria-hidden="true" size={22} /></button>}
-    {open && <div className="absolute end-0 top-full z-10 grid min-w-36 rounded-xl border border-white/15 bg-[#1a1027] p-1 shadow-lg">
-      <button type="button" className={control + ' whitespace-nowrap text-start hover:bg-white/10'} onClick={() => {
+        className="grid size-11 place-items-center rounded-full hover:bg-surface-2"><MoreHorizontal aria-hidden="true" size={22} /></button>}
+    {open && <div className="absolute end-0 top-full z-10 grid min-w-36 rounded-xl raised-2 p-1 shadow-lg">
+      <button type="button" className={control + ' whitespace-nowrap text-start hover:bg-surface-2'} onClick={() => {
         setError(false);
         setUploadError(null);
         setMode(owner ? 'delete' : 'report');
@@ -166,7 +166,7 @@ export function CommunityContentMenu({ post, commentId, commentUserId }: { post:
             <textarea dir="auto" className={field} rows={3} maxLength={500} value={details} onChange={event => setDetails(event.target.value)} />
           </label>
           <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2 text-xs text-gray-300">
+            <div className="flex items-center justify-between gap-2 text-xs text-ink-2">
               <span>{modCopy.evidenceTitle}</span>
               <span>{modCopy.evidenceCount(evidence.length, REPORT_MAX_ATTACHMENTS)}</span>
             </div>
@@ -181,7 +181,7 @@ export function CommunityContentMenu({ post, commentId, commentUserId }: { post:
             />
             <div className="grid grid-cols-4 gap-2">
               {evidence.map((item, index) => (
-                <div key={item.key} className="relative aspect-square overflow-hidden rounded-xl border border-white/15 bg-[#11091d]">
+                <div key={item.key} className="relative aspect-square overflow-hidden rounded-xl border border-line bg-surface-1">
                   <img src={item.previewUrl} alt="" className="size-full object-cover" />
                   <button
                     type="button"
@@ -198,21 +198,21 @@ export function CommunityContentMenu({ post, commentId, commentUserId }: { post:
                   type="button"
                   disabled={uploading || busy}
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-white/20 bg-white/5 text-xs font-semibold text-gray-300 hover:border-purple-400/60 hover:text-purple-200 disabled:opacity-50"
+                  className="flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-surface-3 bg-surface-1 text-xs font-semibold text-ink-2 hover:border-brand/60 hover:text-brand-ink disabled:opacity-50"
                 >
                   <ImagePlus aria-hidden="true" className="size-5" />
                   <span className="px-1 text-center text-[11px] leading-tight">{modCopy.evidenceAdd}</span>
                 </button>
               )}
             </div>
-            <p className="text-xs text-gray-400">{uploading ? modCopy.evidenceUploading : modCopy.evidenceHint}</p>
+            <p className="text-xs text-ink-2">{uploading ? modCopy.evidenceUploading : modCopy.evidenceHint}</p>
             {uploadError && <p role="alert" className="text-xs text-red-300">{uploadError}</p>}
           </div>
         </>}
         {error && <p role="alert" className="text-sm text-red-300">{localizeStatic('Could not complete the action. Try again.', 'تعذر إكمال الإجراء. حاول مجددًا.')}</p>}
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" className={control + ' border border-white/15'} disabled={busy || uploading} onClick={closeModal}>{localizeStatic('Cancel', 'إلغاء')}</button>
-          <button className={control + (mode === 'delete' ? ' bg-red-700' : ' bg-purple-700') + ' disabled:opacity-50'} disabled={busy || uploading}>
+          <button type="button" className={control + ' border border-line'} disabled={busy || uploading} onClick={closeModal}>{localizeStatic('Cancel', 'إلغاء')}</button>
+          <button className={control + (mode === 'delete' ? ' bg-red-700 text-white' : ' bg-brand text-white') + ' disabled:opacity-50'} disabled={busy || uploading}>
             {mode === 'delete' ? labels.delete : (busy ? modCopy.reportSubmitting : modCopy.reportSubmit)}
           </button>
         </div>

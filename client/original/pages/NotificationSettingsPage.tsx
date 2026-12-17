@@ -49,7 +49,7 @@ export function NotificationSettingsPage() {
                     return (
                       <li key={key}>
                         <div className={`${flatRowClass} justify-between`}>
-                          <span className="min-w-0 text-[15px] font-semibold text-white"><SourceLabel text={label} /></span>
+                          <span className="min-w-0 text-[15px] font-semibold text-ink"><SourceLabel text={label} /></span>
                           <button
                             type="button"
                             role="switch"
@@ -58,7 +58,7 @@ export function NotificationSettingsPage() {
                             onClick={unavailable}
                             className="-my-2 grid h-11 w-[50px] shrink-0 place-items-center"
                           >
-                            <span className={`relative block h-[30px] w-[50px] rounded-full transition-colors ${on ? 'bg-purple-600' : 'bg-white/10'}`}>
+                            <span className={`relative block h-[30px] w-[50px] rounded-full transition-colors ${on ? 'bg-brand' : 'bg-surface-2'}`}>
                               <span className={`absolute start-[3px] top-[3px] size-6 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-5 rtl:-translate-x-5' : ''}`} />
                             </span>
                           </button>

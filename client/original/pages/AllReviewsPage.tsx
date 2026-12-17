@@ -12,7 +12,7 @@ import { usePresentation } from '../presentationModel';
 import { accountDeletionCopy } from '../../components/accountDeletionCopy';
 
 const stars = (id: string, value: number, size: string) => [0, 1, 2, 3, 4].map(i => (
-  <Star key={`${id}-star-${i}`} className={`${size} ${i < value ? 'fill-current text-yellow-500' : 'fill-current text-white/15'}`} aria-hidden="true" />
+  <Star key={`${id}-star-${i}`} className={`${size} ${i < value ? 'fill-current text-gold' : 'fill-current text-white/15'}`} aria-hidden="true" />
 ));
 
 export function AllReviewsPage() {
@@ -66,12 +66,12 @@ export function AllReviewsPage() {
               <div className="px-4">
                 {/* Rating summary */}
                 <div className="flex items-center gap-4 pb-1 pt-2">
-                  <span className="text-[44px] font-extrabold leading-none tracking-tight text-white">
+                  <span className="text-[44px] font-extrabold leading-none tracking-tight text-ink">
                     <LocalizedNumber value={selectedEPal.rating} options={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} />
                   </span>
                   <div>
                     <div className="flex gap-0.5">{stars(`summary-${selectedEPal.id}`, Math.floor(selectedEPal.rating), 'size-[15px]')}</div>
-                    <div className="mt-0.5 text-[13px] text-gray-400">
+                    <div className="mt-0.5 text-[13px] text-ink-2">
                       <LocalizedNumber value={selectedEPal.reviews?.length ?? 0} /> <CountLabel noun="reviews" arabic="تقييمات" />
                     </div>
                   </div>
@@ -82,13 +82,13 @@ export function AllReviewsPage() {
                   <h3 className="text-[15px] font-bold">{copy('Filter by Tag', 'التصفية حسب الوسم')}</h3>
                   <div className="flex items-center gap-1">
                     {(selectedReviewTag || sorted) && (
-                      <button onClick={reset} className="min-h-11 px-2 text-sm font-semibold text-purple-300">
+                      <button onClick={reset} className="min-h-11 px-2 text-sm font-semibold text-brand-ink">
                         {copy('Reset', 'إعادة تعيين')}
                       </button>
                     )}
                     <button
                       onClick={() => setShowReviewFilterModal(true)}
-                      className={`${chip} ${sorted ? 'bg-purple-500/15 text-purple-300' : 'bg-white/[0.06] text-gray-300'}`}
+                      className={`${chip} ${sorted ? 'bg-brand-soft text-brand-ink' : 'bg-surface-1 text-ink-2'}`}
                     >
                       <SlidersHorizontal className="size-3.5" aria-hidden="true" />
                       {copy('Filter', 'تصفية')}
@@ -102,18 +102,18 @@ export function AllReviewsPage() {
                         key={`${tag.name}-${idx}`}
                         aria-pressed={selectedReviewTag === tag.name}
                         onClick={() => setSelectedReviewTag(tag.name === selectedReviewTag ? null : tag.name)}
-                        className={`${chip} shrink-0 ${selectedReviewTag === tag.name ? 'bg-white text-[#0f071a]' : 'bg-white/[0.06] text-gray-300'}`}
+                        className={`${chip} shrink-0 ${selectedReviewTag === tag.name ? 'bg-white text-canvas' : 'bg-surface-1 text-ink-2'}`}
                       >
                         <bdi>{tag.name}</bdi> <span className="opacity-70">{tag.count}</span>
                       </button>
                     ))}
                     {selectedRatingFilter && (
-                      <span className={`${chip} shrink-0 bg-purple-500/15 text-purple-300`}>
+                      <span className={`${chip} shrink-0 bg-brand-soft text-brand-ink`}>
                         <LocalizedNumber value={selectedRatingFilter} /> {copy('Stars', 'نجوم')}
                       </span>
                     )}
                     {reviewSortOrder !== 'DEFAULT' && (
-                      <span className={`${chip} shrink-0 bg-purple-500/15 text-purple-300`}>{sortLabel}</span>
+                      <span className={`${chip} shrink-0 bg-brand-soft text-brand-ink`}>{sortLabel}</span>
                     )}
                   </div>
                 )}
@@ -121,10 +121,10 @@ export function AllReviewsPage() {
                 {/* Review list */}
                 {filtered.length === 0 ? (
                   <div className="py-14 text-center">
-                    <p className="font-bold text-white">{copy('No reviews found', 'لا توجد تقييمات')}</p>
+                    <p className="font-bold text-ink">{copy('No reviews found', 'لا توجد تقييمات')}</p>
                     {(selectedReviewTag || sorted) && <>
-                      <p className="mt-1 text-sm text-gray-400">{copy('Try selecting a different filter or tag', 'جرّب فلترًا أو وسمًا آخر')}</p>
-                      <button onClick={reset} className="mt-2 min-h-11 px-3 text-sm font-bold text-purple-300">
+                      <p className="mt-1 text-sm text-ink-2">{copy('Try selecting a different filter or tag', 'جرّب فلترًا أو وسمًا آخر')}</p>
+                      <button onClick={reset} className="mt-2 min-h-11 px-3 text-sm font-bold text-brand-ink">
                         {copy('Reset all filters', 'إعادة تعيين كل الفلاتر')}
                       </button>
                     </>}
@@ -147,14 +147,14 @@ export function AllReviewsPage() {
                                   <bdi>{review.accountDeleted ? deletionCopy.deletedAccount : review.userName}</bdi>
                                 </span>
                               )}
-                              <span className="shrink-0 text-xs text-gray-500">{review.date}</span>
+                              <span className="shrink-0 text-xs text-ink-3">{review.date}</span>
                             </div>
                             <div className="flex gap-0.5 py-0.5">{stars(`review-${review.id}`, review.rating, 'size-3')}</div>
-                            <p dir="auto" className="text-[15px] leading-snug text-gray-100 [overflow-wrap:anywhere]">
+                            <p dir="auto" className="text-[15px] leading-snug text-ink [overflow-wrap:anywhere]">
                               {review.accountDeleted ? deletionCopy.deletedReview : `“${review.comment}”`}
                             </p>
                             {review.tags && review.tags.length > 0 && (
-                              <p className="mt-1 text-xs text-gray-400">{review.tags.join(' · ')}</p>
+                              <p className="mt-1 text-xs text-ink-2">{review.tags.join(' · ')}</p>
                             )}
                           </div>
                         </div>

@@ -56,23 +56,23 @@ export function BlockConfirmModal() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[1000] flex items-center justify-center p-6 bg-black/80 backdrop-blur-sm"
+            className="fixed inset-0 z-[1000] flex items-center justify-center p-6 bg-scrim"
           >
             <motion.div
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.9, opacity: 0 }}
-              className="w-full max-w-xs bg-[#1a0b2e] border border-white/10 rounded-3xl overflow-hidden shadow-2xl p-6 space-y-6"
+              className="w-full max-w-xs raised border border-line rounded-3xl overflow-hidden shadow-2xl p-6 space-y-6"
             >
               <div className="flex flex-col items-center gap-4 text-center">
-                <div className={`w-16 h-16 rounded-full flex items-center justify-center ${blockedUsers.has(selectedEPal.id) ? 'bg-purple-500/10 text-purple-400' : 'bg-red-500/10 text-red-500'}`}>
+                <div className={`w-16 h-16 rounded-full flex items-center justify-center ${blockedUsers.has(selectedEPal.id) ? 'bg-brand-soft text-brand-ink' : 'bg-red-500/10 text-red-500'}`}>
                   <Ban className="w-8 h-8" />
                 </div>
                 <div className="space-y-1">
-                  <h3 className="text-lg font-black text-white">
+                  <h3 className="text-lg font-black text-ink">
                     {blockedUsers.has(selectedEPal.id) ? relationshipLabels.confirmUnblock : relationshipLabels.confirmBlock}
                   </h3>
-                  <p className="text-xs text-gray-500 leading-relaxed font-medium px-2">
+                  <p className="text-xs text-ink-2 leading-relaxed font-medium px-2">
                     {blockedUsers.has(selectedEPal.id) ? relationshipLabels.unblockEffects : relationshipLabels.blockEffects}
                   </p>
                 </div>
@@ -81,7 +81,7 @@ export function BlockConfirmModal() {
                 <div className="grid grid-cols-2 gap-3">
                   <button
                     onClick={() => setIsBlockConfirmOpen(false)}
-                    className="flex-1 py-4 rounded-2xl bg-white/5 border border-white/10 text-xs font-black text-gray-400 uppercase tracking-widest active:scale-95 transition-all"
+                    className="flex-1 py-4 rounded-2xl bg-surface-1 border border-line text-xs font-black text-ink active:scale-95 transition-all"
                   ><SourceLabel text="Cancel" /></button>
                   <button
                     onClick={async () => {
@@ -90,8 +90,8 @@ export function BlockConfirmModal() {
                       setIsBlockConfirmOpen(false);
                       if (!blockedUsers.has(selectedEPal.id)) handleBack();
                     }}
-                    className={`flex-1 py-4 rounded-2xl text-xs font-black text-white uppercase tracking-widest transition-all active:scale-95 shadow-lg ${
-                      blockedUsers.has(selectedEPal.id) ? 'bg-purple-600 shadow-purple-900/40' : 'bg-red-600 shadow-red-900/40'
+                    className={`flex-1 py-4 rounded-2xl text-xs font-black text-white transition-all active:scale-95 shadow-lg ${
+                      blockedUsers.has(selectedEPal.id) ? 'bg-brand' : 'bg-red-600 shadow-red-900/40'
                     }`}
                   ><SourceLabel text="Confirm" /></button>
                 </div>

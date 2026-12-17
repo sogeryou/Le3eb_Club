@@ -16,7 +16,7 @@ import { PageHeader } from '../components/PageHeader';
 import { formatLedgerTime } from '../lib/ledgerTime';
 
 // A small grey caption above a block; the blocks themselves are flat, not cards.
-const sectionLabel = 'pb-1.5 pt-[18px] text-[13px] font-semibold text-gray-400';
+const sectionLabel = 'pb-1.5 pt-[18px] text-[13px] font-semibold text-ink-2';
 
 export const WalletView = ({
   wallet,
@@ -91,13 +91,13 @@ export const WalletView = ({
     return txTime >= start && txTime <= end;
   });
 
-  const iconButton = 'grid size-11 shrink-0 place-items-center rounded-full active:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400';
+  const iconButton = 'grid size-11 shrink-0 place-items-center rounded-full active:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand-ink';
   // Companions hold coins and diamonds; the same grey switch sits on the wallet and on its history.
   const assetSwitch = userRole === 'PLAYER' && (
-    <div className="mb-2 mt-1 flex rounded-xl bg-white/5 p-[3px]">
+    <div className="mb-2 mt-1 flex rounded-xl bg-surface-1 p-[3px]">
       {(['COINS', 'DIAMONDS'] as const).map(tab => (
         <button key={tab} type="button" aria-pressed={walletTab === tab} onClick={() => setWalletTab(tab)}
-          className={`min-h-11 min-w-0 flex-1 rounded-[9px] px-2 text-center text-sm font-semibold leading-tight focus-visible:outline-2 focus-visible:outline-purple-400 ${walletTab === tab ? 'bg-white/15 text-white' : 'text-gray-400'}`}>
+          className={`min-h-11 min-w-0 flex-1 rounded-[9px] px-2 text-center text-sm font-semibold leading-tight focus-visible:outline-2 focus-visible:outline-brand-ink ${walletTab === tab ? 'bg-surface-3 text-ink' : 'text-ink-2'}`}>
           {label(tab === 'COINS' ? 'Coins' : 'Diamonds')}
         </button>
       ))}
@@ -105,7 +105,7 @@ export const WalletView = ({
   );
 
   return (
-    <div className="bg-[#0f071a]">
+    <div className="bg-canvas">
       <PageHeader sticky title={label(showHistory ? 'History' : (userRole === 'PLAYER' ? 'My Assets' : 'Wallet'))}
         onBack={showHistory ? () => setShowHistory(false) : onBack}
         end={!showHistory ? (
@@ -115,7 +115,7 @@ export const WalletView = ({
               setShowHistory(true);
               void fetchTransactions();
             }}
-            className={`${iconButton} text-gray-200`}
+            className={`${iconButton} text-ink`}
           >
             <History className="size-[22px]" />
           </button>
@@ -129,7 +129,7 @@ export const WalletView = ({
                   setShowTypeMenu(!showTypeMenu);
                   setShowDatePicker(false);
                 }}
-                className={`${iconButton} ${showTypeMenu || typeFilter !== 'ALL' ? 'text-purple-300' : 'text-gray-300'}`}
+                className={`${iconButton} ${showTypeMenu || typeFilter !== 'ALL' ? 'text-brand-ink' : 'text-ink'}`}
               >
                 <Filter className="size-5" />
               </button>
@@ -142,7 +142,7 @@ export const WalletView = ({
                     exit={{ opacity: 0, y: 10, scale: 0.95 }}
                     role="group"
                     aria-label={label('Transaction type')}
-                    className="absolute end-0 top-full mt-2 w-40 max-w-[calc(100vw-5rem)] bg-[#1a102a] border border-white/10 rounded-2xl shadow-2xl z-50 p-2 space-y-1"
+                    className="absolute end-0 top-full mt-2 w-40 max-w-[calc(100vw-5rem)] raised-2 rounded-2xl shadow-2xl z-50 p-2 space-y-1"
                   >
                     {([
                       { id: 'ALL', label: 'All Types' },
@@ -157,7 +157,7 @@ export const WalletView = ({
                           setShowTypeMenu(false);
                         }}
                         className={`min-h-11 w-full px-4 py-2.5 rounded-xl text-sm font-semibold text-start transition-all ${
-                          typeFilter === type.id ? 'bg-white/15 text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'
+                          typeFilter === type.id ? 'bg-surface-3 text-ink' : 'text-ink-2 hover:text-white hover:bg-surface-1'
                         }`}
                       >
                         {label(type.label)}
@@ -176,7 +176,7 @@ export const WalletView = ({
                   setShowDatePicker(!showDatePicker);
                   setShowTypeMenu(false);
                 }}
-                className={`${iconButton} ${showDatePicker || startDate || endDate ? 'text-purple-300' : 'text-gray-300'}`}
+                className={`${iconButton} ${showDatePicker || startDate || endDate ? 'text-brand-ink' : 'text-ink'}`}
               >
                 <Calendar className="size-5" />
               </button>
@@ -189,28 +189,28 @@ export const WalletView = ({
                     exit={{ opacity: 0, y: 10, scale: 0.95 }}
                     role="group"
                     aria-label={label('Date Range')}
-                    className="absolute end-0 top-full mt-2 w-64 max-w-[calc(100vw-2rem)] bg-[#1a102a] border border-white/10 rounded-2xl shadow-2xl z-50 p-4 space-y-4"
+                    className="absolute end-0 top-full mt-2 w-64 max-w-[calc(100vw-2rem)] raised-2 rounded-2xl shadow-2xl z-50 p-4 space-y-4"
                   >
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-semibold text-white">{label('Date Range')}</span>
+                    <span className="text-sm font-semibold text-ink">{label('Date Range')}</span>
                   </div>
                   <div className="space-y-3">
                     <div className="space-y-1.5">
-                      <label htmlFor="wallet-start-date" className="text-xs font-medium text-gray-400">{label('Start Date')}</label>
+                      <label htmlFor="wallet-start-date" className="text-xs font-medium text-ink-2">{label('Start Date')}</label>
                       <button
                         id="wallet-start-date"
                         onClick={() => onOpenDatePicker('WALLET_START', startDate, label('Start Date'))}
-                        className="min-h-11 w-full bg-[#0f071a] border border-white/10 rounded-lg px-3 py-2 text-sm text-white text-start font-medium"
+                        className="min-h-11 w-full bg-surface-1 rounded-lg px-3 py-2 text-sm text-ink text-start font-medium"
                       >
                         {dateLabel(startDate)}
                       </button>
                     </div>
                     <div className="space-y-1.5">
-                      <label htmlFor="wallet-end-date" className="text-xs font-medium text-gray-400">{label('End Date')}</label>
+                      <label htmlFor="wallet-end-date" className="text-xs font-medium text-ink-2">{label('End Date')}</label>
                       <button
                         id="wallet-end-date"
                         onClick={() => onOpenDatePicker('WALLET_END', endDate, label('End Date'))}
-                        className="min-h-11 w-full bg-[#0f071a] border border-white/10 rounded-lg px-3 py-2 text-sm text-white text-start font-medium"
+                        className="min-h-11 w-full bg-surface-1 rounded-lg px-3 py-2 text-sm text-ink text-start font-medium"
                       >
                         {dateLabel(endDate)}
                       </button>
@@ -218,13 +218,13 @@ export const WalletView = ({
                     <div className="flex gap-2">
                       <button
                         onClick={onResetDates}
-                        className="min-h-11 flex-1 px-2 py-2 bg-white/10 rounded-xl text-sm font-semibold text-white"
+                        className="min-h-11 flex-1 px-2 py-2 bg-surface-2 rounded-xl text-sm font-semibold text-ink"
                       >
                         {label('Reset')}
                       </button>
                       <button
                         onClick={() => setShowDatePicker(false)}
-                        className="min-h-11 flex-1 py-2 bg-purple-600 rounded-xl text-sm font-semibold text-white"
+                        className="min-h-11 flex-1 py-2 bg-brand rounded-xl text-sm font-semibold text-white"
                       >
                         {label('Apply')}
                       </button>
@@ -244,8 +244,8 @@ export const WalletView = ({
             <>
               <div className="pb-[18px] pt-7 text-center">
                 <div className="flex items-center justify-center gap-2">
-                  <span className="text-5xl font-extrabold tracking-tight text-white"><LocalizedNumber value={displayWallet.available} /></span>
-                  <CoinIcon className="size-7" textClassName="text-xs" />
+                  <span className="text-5xl font-extrabold tracking-tight text-ink"><LocalizedNumber value={displayWallet.available} /></span>
+                  <CoinIcon className="size-7" />
                 </div>
                 {displayWallet.blocked && (
                   <p role="alert" className="mt-2 text-sm text-amber-300">{regionLabels.debtLine(formatCount(displayWallet.debt))}</p>
@@ -261,44 +261,44 @@ export const WalletView = ({
                     data-recharge-package={pkg.id}
                     disabled={policy?.rechargeMode !== 'sandbox' || isRecharging}
                     onClick={() => onSelectPackage(pkg, detectPaymentMethod())}
-                    className={`relative flex min-w-0 flex-col items-center gap-0.5 rounded-[14px] bg-white/5 px-2 py-[18px] ${rechargeClosed ? 'cursor-not-allowed opacity-40 grayscale' : 'active:scale-[0.96] active:bg-white/10'}`}
+                    className={`relative flex min-w-0 flex-col items-center gap-0.5 rounded-[14px] bg-surface-1 px-2 py-[18px] ${rechargeClosed ? 'cursor-not-allowed opacity-40 grayscale' : 'active:scale-[0.96] active:bg-surface-2'}`}
                   >
                     {Number(pkg.bonus) > 0 && (
                       <span className="absolute -end-1.5 -top-2 z-10 rounded-full bg-yellow-500 px-2 py-0.5 text-[11px] font-bold text-yellow-950">
                         +{pkg.bonus} <SourceLabel text={"BONUS"} /></span>
                     )}
-                    <span className="flex items-center gap-1.5 text-xl font-bold text-white">
-                      <CoinIcon className="size-4" textClassName="text-[9px]" />
+                    <span className="flex items-center gap-1.5 text-xl font-bold text-ink">
+                      <CoinIcon className="size-4" />
                       <LocalizedNumber value={pkg.coins} />
                     </span>
-                    <span className="text-sm font-bold text-purple-300"><LocalizedNumber value={pkg.amount} options={{ style: 'currency', currency: 'USD' }} /></span>
-                    {!!pkg.channelFeeUsd && <span className="text-xs text-gray-300">{localizeStatic("Channel fee:", "رسوم القناة:")} <LocalizedNumber value={pkg.channelFeeUsd} options={{ style: 'currency', currency: 'USD' }} /></span>}
+                    <span className="text-sm font-bold text-brand-ink"><LocalizedNumber value={pkg.amount} options={{ style: 'currency', currency: 'USD' }} /></span>
+                    {!!pkg.channelFeeUsd && <span className="text-xs text-ink-2">{localizeStatic("Channel fee:", "رسوم القناة:")} <LocalizedNumber value={pkg.channelFeeUsd} options={{ style: 'currency', currency: 'USD' }} /></span>}
                   </button>
                 ))}
               </div>
               {policy && policy.rechargeMode !== 'sandbox' && (
-                <p role="status" className="pt-3 text-sm text-gray-400">{rechargeCopy[locale].closed}</p>
+                <p role="status" className="pt-3 text-sm text-ink-2">{rechargeCopy[locale].closed}</p>
               )}
             </>
           ) : (
             <>
               {/* Diamond balance: a plain number, then the two actions. */}
               <div className="pb-[18px] pt-7 text-center">
-                <p className="text-[13px] font-semibold text-gray-400">{label('Diamond Balance')}</p>
+                <p className="text-[13px] font-semibold text-ink-2">{label('Diamond Balance')}</p>
                 <p className="text-5xl font-extrabold tracking-tight text-sky-400"><LocalizedNumber value={userDiamonds} /></p>
-                <p className="text-[13px] text-gray-400">≈ {policy ? <LocalizedNumber value={userDiamonds / policy.diamondsPerUsd} options={{ style: 'currency', currency: 'USD' }} /> : '—'}</p>
+                <p className="text-[13px] text-ink-2">≈ {policy ? <LocalizedNumber value={userDiamonds / policy.diamondsPerUsd} options={{ style: 'currency', currency: 'USD' }} /> : '—'}</p>
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   onClick={onExchange}
-                  className="flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-[14px] bg-purple-600 px-2 text-[15px] font-bold leading-tight text-white"
+                  className="flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-[14px] bg-brand px-2 text-[15px] font-bold leading-tight text-white"
                 >
                   <Zap className="size-[18px] shrink-0" aria-hidden="true" />
                   {label('Exchange')}
                 </button>
                 <button
                   onClick={onWithdraw}
-                  className="min-h-12 min-w-0 rounded-[14px] bg-white/10 px-2 text-[15px] font-bold leading-tight text-white"
+                  className="min-h-12 min-w-0 rounded-[14px] bg-surface-2 px-2 text-[15px] font-bold leading-tight text-ink"
                 >
                   {label('Withdraw')}
                 </button>
@@ -306,29 +306,29 @@ export const WalletView = ({
 
               {/* Earning Info */}
               <p className={sectionLabel}>{label('Earning Tips')}</p>
-              <div className="divide-y divide-white/10">
+              <div className="divide-y divide-line">
                 <div className="py-2.5">
-                  <p className="font-semibold text-white">{label('Complete Orders')}</p>
-                  <p className="text-[13.5px] text-gray-400">{label('Earn diamonds by providing high-quality services to your customers.')}</p>
+                  <p className="font-semibold text-ink">{label('Complete Orders')}</p>
+                  <p className="text-[13.5px] text-ink-2">{label('Earn diamonds by providing high-quality services to your customers.')}</p>
                 </div>
                 <div className="py-2.5">
-                  <p className="font-semibold text-white">{giftCopy[locale].income}</p>
-                  <p className="text-[13.5px] text-gray-400">{giftCopy[locale].earn}</p>
+                  <p className="font-semibold text-ink">{giftCopy[locale].income}</p>
+                  <p className="text-[13.5px] text-ink-2">{giftCopy[locale].earn}</p>
                 </div>
               </div>
             </>
           )
         ) : filteredTransactions.length > 0 ? (
-          <div className="divide-y divide-white/10">
+          <div className="divide-y divide-line">
             {filteredTransactions.map(tx => (
               <div key={tx.id} className="flex min-h-[54px] items-center gap-3 py-2.5">
-                <span className={`shrink-0 ${tx.amount > 0 ? 'text-purple-300' : 'text-rose-400'}`}>
+                <span className={`shrink-0 ${tx.amount > 0 ? 'text-brand-ink' : 'text-rose-400'}`}>
                   {tx.amount > 0
                     ? <ArrowDownLeft className="size-[18px]" aria-hidden="true" />
                     : <ArrowUpRight className="size-[18px]" aria-hidden="true" />}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <div className="font-semibold text-white">{
+                  <div className="font-semibold text-ink">{
                     tx.gift ? (tx.type === 'GIFT_PAY' ? giftCopy[locale].sent : giftCopy[locale].income)
                       : tx.type === 'REFUND' ? historyLabels.refund
                       : tx.type === 'STORE_REFUND' ? historyLabels.notice
@@ -342,22 +342,22 @@ export const WalletView = ({
                       : tx.type === 'ADMIN_ADJUST' ? label('Wallet adjustment')
                       : label(tx.description)
                   }</div>
-                  {tx.gift && <div className="text-[13.5px] text-gray-400">
+                  {tx.gift && <div className="text-[13.5px] text-ink-2">
                     <p>{giftText(tx.gift, locale)}</p>
                   </div>}
                   {tx.remainingDebtAfter !== undefined && tx.type !== 'RECHARGE' &&
                     <p className="text-[13.5px] text-amber-200">{historyLabels.left} <LocalizedNumber value={tx.remainingDebtAfter} /></p>}
                   {tx.type === 'ADMIN_ADJUST' && (
-                    <div dir="auto" className="text-[13.5px] text-gray-400 [overflow-wrap:anywhere]">
+                    <div dir="auto" className="text-[13.5px] text-ink-2 [overflow-wrap:anywhere]">
                       {tx.description.replace(/^\[后台调账\]\s*/, '')}
                     </div>
                   )}
-                  <div className="text-[13.5px] text-gray-400">
+                  <div className="text-[13.5px] text-ink-2">
                     <time dateTime={new Date(tx.timestamp).toISOString()}>{formatLedgerTime(tx.timestamp, locale)}</time>
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
-                  <span className={`font-bold ${tx.amount > 0 ? 'text-purple-300' : 'text-white'}`}>
+                  <span className={`font-bold ${tx.amount > 0 ? 'text-brand-ink' : 'text-ink'}`}>
                     <LtrAmount>{tx.amount > 0 ? '+' : ''}{locale === 'ar' ? tx.amount.toLocaleString('en') : <LocalizedNumber value={tx.amount} />}</LtrAmount>
                   </span>
                   {walletTab === 'COINS' ? <CoinIcon className="size-3.5" /> : <Gem className="size-3.5 text-sky-400" aria-hidden="true" />}
@@ -366,7 +366,7 @@ export const WalletView = ({
             ))}
           </div>
         ) : (
-          <p className="px-4 py-14 text-center font-bold text-gray-300">{label('No transactions found')}</p>
+          <p className="px-4 py-14 text-center font-bold text-ink">{label('No transactions found')}</p>
         )}
       </div>
     </div>

@@ -12,27 +12,27 @@
 }
 
 .welcome-auth {
-  --wa-bg: #0f071a;
-  --wa-surface: #1a1226;
-  --wa-line: #30253f;
-  --wa-accent: #c58af6;
-  --wa-ink: #1c0c2c;
-  --wa-muted: #b9afc7;
+  /* Aliases of the app palette in index.css (prototype v4). */
+  --wa-bg: var(--color-canvas);
+  --wa-surface: var(--color-surface-1);
+  --wa-line: var(--color-line);
+  --wa-accent: var(--color-brand-ink);
+  --wa-muted: var(--color-ink-2);
   min-height: 100dvh;
   background: var(--wa-bg);
   color-scheme: dark;
-  color: #f6f3fa;
+  color: var(--color-ink);
   font: 15px/1.55 'Laeeb Cairo', system-ui, sans-serif;
 }
 .wa-panel { width: min(100%, 424px); margin: auto; padding: 24px 22px max(24px, env(safe-area-inset-bottom)); }
 .wa-panel h1 { margin: 0 0 5px; font-weight: 800; font-size: 29px; line-height: 1.34; }
 .wa-panel :where(button, input, select):focus-visible { outline: 2px solid var(--wa-accent); outline-offset: 3px; }
-.wa-brand { display: flex; align-items: center; gap: 7px; color: var(--wa-accent); }
-.wa-brand strong { color: #f6f3fa; font-size: 26px; font-style: italic; font-weight: 800; letter-spacing: -.8px; }
+.wa-brand { display: flex; align-items: center; gap: 7px; color: var(--color-ink); }
+.wa-brand strong { color: var(--color-ink); font-size: 26px; font-style: italic; font-weight: 800; letter-spacing: -.8px; }
 /* Welcome screen: brand on top, icon + title in the middle, the two entry buttons pinned to the bottom. */
 .wa-panel.wa-welcome { display: flex; flex-direction: column; min-height: 100dvh; padding: 6px 24px max(14px, env(safe-area-inset-bottom)); }
 .wa-welcome-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
-.wa-welcome .wa-brand { gap: 9px; color: #f6f3fa; }
+.wa-welcome .wa-brand { gap: 9px; color: var(--color-ink); }
 .wa-welcome .wa-brand svg { width: 22px; height: 22px; }
 .wa-welcome .wa-brand strong { font-size: 20px; font-style: normal; letter-spacing: 0; }
 .wa-panel.wa-welcome .wa-welcome-top select {
@@ -40,7 +40,7 @@
   background: transparent; color: var(--wa-muted); font-size: 14px;
 }
 .wa-hero { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; padding: 24px 0; text-align: center; }
-.wa-hero-icon { width: 96px; height: 96px; margin-bottom: 38px; color: #6b7280; stroke-width: 1.1; }
+.wa-hero-icon { width: 96px; height: 96px; margin-bottom: 38px; color: var(--color-ink-3); stroke-width: 1.1; }
 .wa-hero h1 { margin-bottom: 14px; font-size: 28px; line-height: 1.4; }
 .wa-hero .wa-muted { font-size: 15px; }
 .wa-welcome .legal-links { padding: 4px 8px 0; gap: 16px; font-size: 13px; }
@@ -58,14 +58,14 @@
 .wa-primary, .wa-secondary {
   min-height: 48px; width: 100%; padding: 8px 12px; border-radius: 15px; font-weight: 800;
 }
-.wa-primary { background: #9333ea; color: #fff; }
-.wa-secondary { border: 1px solid var(--wa-line); background: var(--wa-surface); }
+.wa-primary { background: var(--color-brand); color: #fff; }
+.wa-secondary { border: 1px solid transparent; background: var(--color-surface-2); }
 .wa-welcome .wa-secondary { border-color: transparent; }
 .wa-panel button:disabled { opacity: .52; cursor: not-allowed; }
 .wa-panel label { display: block; min-width: 0; font-size: 14px; }
 .wa-panel :is(input:not(.wa-photo-input), select, .wa-date-trigger) {
   display: block; width: 100%; min-height: 44px; margin-top: 4px; padding: 8px 11px;
-  background: var(--wa-surface); border: 1px solid var(--wa-line); border-radius: 13px; font-size: 16px;
+  background: var(--wa-surface); border: 1px solid transparent; border-radius: 13px; font-size: 16px;
   font-family: inherit; line-height: 1.5; text-align: start;
 }
 .wa-or { display: flex; align-items: center; gap: 10px; margin: 14px 0; font-size: 13px; color: var(--wa-muted); }
@@ -82,13 +82,13 @@
 .wa-code-wrap input { position: absolute; inset: 0; height: 100%; margin: 0 !important; opacity: 0; }
 .wa-code-boxes { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px; }
 .wa-code-boxes span {
-  display: grid; place-items: center; min-height: 48px; border-radius: 12px; border: 1px solid #60487b;
+  display: grid; place-items: center; min-height: 48px; border-radius: 12px; border: 1px solid var(--color-surface-3);
   background: var(--wa-surface); font-size: 19px; font-weight: 800;
 }
 .wa-panel .wa-avatar { display: grid; justify-items: center; gap: 6px; margin: 12px 0 7px; }
 .wa-avatar-disc {
   position: relative; display: grid; place-items: center; width: 66px; height: 66px;
-  border: 1px dashed var(--wa-accent); background: #21142e; border-radius: 50%; color: var(--wa-accent);
+  border: 1px dashed var(--wa-accent); background: var(--color-surface-2); border-radius: 50%; color: var(--wa-accent);
 }
 .wa-avatar-disc:focus-within { outline: 2px solid var(--wa-accent); outline-offset: 4px; }
 .wa-avatar-disc img {
@@ -97,7 +97,7 @@
 }
 .wa-avatar-add {
   position: absolute; inset: auto -3px -3px auto; display: grid; place-items: center; width: 22px; height: 22px;
-  border: 2px solid var(--wa-bg); border-radius: 50%; background: var(--wa-accent); color: var(--wa-ink);
+  border: 2px solid var(--wa-bg); border-radius: 50%; background: var(--color-brand); color: #fff;
 }
 .wa-avatar-add svg { width: 13px; height: 13px; }
 .wa-panel input[type=file][hidden] { display: none; }
@@ -123,15 +123,17 @@
 }
 .wa-date-trigger span { text-align: start; }
 .wa-adult { margin-top: 5px; font-size: 12px; }
-.wa-scrim { position: fixed; z-index: 20; inset: 0; display: flex; align-items: end; justify-content: center; background: #09050fc4; }
+.wa-scrim { position: fixed; z-index: 20; inset: 0; display: flex; align-items: end; justify-content: center; background: var(--color-scrim); }
 .wa-sheet {
   width: min(100%, 424px); padding: 14px 20px max(22px, env(safe-area-inset-bottom));
-  border: 1px solid var(--wa-line); border-radius: 26px 26px 0 0; background: var(--wa-surface);
+  border: 0; border-radius: 26px 26px 0 0; background: var(--color-raised);
 }
+/* Fields inside the sheet and the dialogs step up one level, as elsewhere on raised surfaces. */
+.wa-sheet, .wa-gender-dialog, .wa-crop-dialog { --wa-surface: var(--color-surface-2); }
 .wa-sheet h2 { margin: 0; font-size: 24px; font-weight: 800; }
-.wa-sheet-handle { width: 35px; height: 4px; margin: 0 auto 15px; border-radius: 9px; background: #6b5d78; }
+.wa-sheet-handle { width: 35px; height: 4px; margin: 0 auto 15px; border-radius: 9px; background: #3a3e46; }
 .wa-date-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 18px 0; text-align: center; }
-.wa-date-fields select { background: #372749; }
+.wa-date-fields select { background: var(--color-surface-2); }
 .wa-error { margin: 12px 0 0; color: #ffb6cd; font-size: 14px; }
 .wa-success {
   margin: 12px 0 0; padding: 10px 12px; border-radius: 12px;
@@ -140,7 +142,7 @@
 .wa-tabs {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
   margin-top: 16px; padding: 4px; border-radius: 14px;
-  border: 1px solid var(--wa-line); background: var(--wa-surface);
+  background: var(--wa-surface);
 }
 .wa-tab {
   min-height: 44px; padding: 6px 10px; border-radius: 11px;
@@ -148,7 +150,7 @@
   transition: background-color .15s ease, color .15s ease;
 }
 .wa-tab[aria-selected="true"] {
-  background: var(--wa-accent); color: var(--wa-ink); font-weight: 800;
+  background: var(--color-surface-3); color: var(--color-ink); font-weight: 800;
 }
 .wa-password-wrap { position: relative; display: block; }
 .wa-panel .wa-password-wrap input { padding-left: 11px; padding-right: 48px; }
@@ -164,10 +166,10 @@
 .wa-hint { margin: 4px 0 0; color: var(--wa-muted); font-size: 12px; }
 .wa-gender-dialog, .wa-crop-dialog {
   margin: auto; width: min(calc(100% - 32px), 382px); padding: 20px;
-  border: 1px solid var(--wa-line); border-radius: 22px;
-  background: var(--wa-surface); color: inherit;
+  border: 0; border-radius: 22px;
+  background: var(--color-raised); color: inherit;
 }
-.wa-gender-dialog::backdrop, .wa-crop-dialog::backdrop { background: #09050fc4; }
+.wa-gender-dialog::backdrop, .wa-crop-dialog::backdrop { background: var(--color-scrim); }
 .wa-gender-dialog h2, .wa-crop-dialog h2 { font-size: 23px; font-weight: 800; margin: 0; }
 .wa-gender-value { color: var(--wa-accent); margin: 8px 0; font-weight: 800; font-size: 17px; }
 .wa-confirm-actions { margin-top: 18px; gap: 8px; }

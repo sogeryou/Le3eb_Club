@@ -153,14 +153,14 @@ export const ReportModal = ({ isOpen, onClose, targetName: _targetName, context 
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+          className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-scrim"
           onClick={handleClose}
         >
           <motion.div
             initial={{ scale: 0.9, opacity: 0, y: 20 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.9, opacity: 0, y: 20 }}
-            className="w-full max-w-md bg-[#1a0b2e] border border-white/10 rounded-[32px] overflow-hidden shadow-2xl"
+            className="w-full max-w-md raised border border-line rounded-[32px] overflow-hidden shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
@@ -170,35 +170,35 @@ export const ReportModal = ({ isOpen, onClose, targetName: _targetName, context 
                   <Flag className="w-6 h-6" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-black text-white">{context === 'USER' ? <SourceLabel text={"Report User"} /> : <SourceLabel text={"Report Post"} />}</h3>
+                  <h3 className="text-lg font-black text-ink">{context === 'USER' ? <SourceLabel text={"Report User"} /> : <SourceLabel text={"Report Post"} />}</h3>
                 </div>
               </div>
               <button
                 type="button"
                 aria-label={modCopy.appealClose}
                 onClick={handleClose}
-                className="p-2 hover:bg-white/5 rounded-full transition-colors"
+                className="p-2 hover:bg-surface-1 rounded-full transition-colors"
               >
-                <X className="w-6 h-6 text-gray-400" />
+                <X className="w-6 h-6 text-ink-2" />
               </button>
             </div>
 
             <div className="p-6">
               {step === 'TYPE' ? (
                 <div className="space-y-4">
-                  <p className="text-xs font-bold text-gray-400 px-1"><SourceLabel text={"Please select report type (Required)"} /></p>
+                  <p className="text-xs font-bold text-ink-2 px-1"><SourceLabel text={"Please select report type (Required)"} /></p>
                   <div className="space-y-2">
                     {types.map((type) => (
                       <button
                         type="button"
                         key={type}
                         onClick={() => handleTypeSelect(type)}
-                        className="w-full p-4 flex items-center justify-between bg-white/5 border border-white/5 rounded-2xl hover:bg-white/10 hover:border-white/10 transition-all active:scale-[0.98] group"
+                        className="w-full p-4 flex items-center justify-between bg-surface-1 border border-line rounded-2xl hover:bg-surface-2 hover:border-line transition-all active:scale-[0.98] group"
                       >
-                        <span className="text-sm font-bold text-white group-hover:text-purple-400 transition-colors">
+                        <span className="text-sm font-bold text-ink group-hover:text-brand-ink transition-colors">
                           <SourceLabel text={REPORT_TYPE_LABELS[type]} />
                         </span>
-                        <ChevronRight className="w-4 h-4 text-gray-600 group-hover:text-purple-400 transition-all rtl:rotate-180" />
+                        <ChevronRight className="w-4 h-4 text-ink-3 group-hover:text-brand-ink transition-all rtl:rotate-180" />
                       </button>
                     ))}
                   </div>
@@ -210,31 +210,31 @@ export const ReportModal = ({ isOpen, onClose, targetName: _targetName, context 
                     <button
                       type="button"
                       onClick={() => setStep('TYPE')}
-                      className="text-[10px] font-bold text-purple-400 uppercase tracking-widest hover:text-white transition-colors"
+                      className="text-[10px] font-bold text-brand-ink hover:text-white transition-colors"
                     >
                       <SourceLabel text={"Change Type"} /></button>
-                    <span className="px-3 py-1 bg-red-500/20 text-red-400 rounded-full text-[10px] font-black uppercase tracking-widest border border-red-500/20">
+                    <span className="px-3 py-1 bg-red-500/20 text-red-400 rounded-full text-[10px] font-black border border-red-500/20">
                       <SourceLabel text={REPORT_TYPE_LABELS[selectedType!]} />
                     </span>
                   </div>
 
                   {/* Description Input */}
                   <div className="space-y-2">
-                    <label className="text-xs font-bold text-gray-400 px-1"><SourceLabel text={"Description (Optional)"} /></label>
+                    <label className="text-xs font-bold text-ink-2 px-1"><SourceLabel text={"Description (Optional)"} /></label>
                     <textarea
                       dir="auto"
                       value={description}
                       onChange={(e) => setDescription(e.target.value)}
                       placeholder={localizeStatic("Please provide details about the violation...")}
-                      className="w-full min-h-[120px] p-4 bg-white/5 border border-white/5 rounded-2xl text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-purple-500/50 transition-all resize-none"
+                      className="w-full min-h-[120px] p-4 bg-surface-1 border border-line rounded-2xl text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:border-brand/50 transition-all resize-none"
                     />
                   </div>
 
                   {/* Evidence Upload */}
                   <div className="space-y-3">
                     <div className="flex items-center justify-between px-1">
-                      <label className="text-xs font-bold text-gray-400"><SourceLabel text={"Evidence Screenshots (Optional)"} /></label>
-                      <span className="text-[10px] font-medium text-gray-500">{modCopy.evidenceCount(images.length, REPORT_MAX_ATTACHMENTS)}</span>
+                      <label className="text-xs font-bold text-ink-2"><SourceLabel text={"Evidence Screenshots (Optional)"} /></label>
+                      <span className="text-[10px] font-medium text-ink-3">{modCopy.evidenceCount(images.length, REPORT_MAX_ATTACHMENTS)}</span>
                     </div>
                     <input
                       ref={fileInputRef}
@@ -247,7 +247,7 @@ export const ReportModal = ({ isOpen, onClose, targetName: _targetName, context 
                     />
                     <div className="grid grid-cols-4 gap-3">
                       {images.map((item, i) => (
-                        <div key={item.key} className="relative aspect-square rounded-xl overflow-hidden border border-white/10 group">
+                        <div key={item.key} className="relative aspect-square rounded-xl overflow-hidden border border-line group">
                           <img src={item.previewUrl} alt="" className="w-full h-full object-cover" />
                           <button
                             type="button"
@@ -255,7 +255,7 @@ export const ReportModal = ({ isOpen, onClose, targetName: _targetName, context 
                             onClick={() => removeImage(i)}
                             className="absolute end-1 top-1 p-1 bg-black/70 backdrop-blur-md rounded-lg transition-opacity"
                           >
-                            <X className="w-3 h-3 text-white" />
+                            <X className="w-3 h-3 text-ink" />
                           </button>
                         </div>
                       ))}
@@ -264,14 +264,14 @@ export const ReportModal = ({ isOpen, onClose, targetName: _targetName, context 
                           type="button"
                           disabled={isUploading || isSubmitting}
                           onClick={() => fileInputRef.current?.click()}
-                          className="aspect-square rounded-xl border-2 border-dashed border-white/10 hover:border-purple-500/50 hover:bg-purple-500/5 transition-all flex flex-col items-center justify-center gap-1 group disabled:opacity-50"
+                          className="aspect-square rounded-xl border-2 border-dashed border-line hover:border-brand/50 hover:bg-brand-soft transition-all flex flex-col items-center justify-center gap-1 group disabled:opacity-50"
                         >
-                          <ImageIcon className="w-5 h-5 text-gray-500 group-hover:text-purple-400 transition-colors" />
-                          <span className="text-[10px] font-bold text-gray-500 group-hover:text-purple-400">{modCopy.evidenceAdd}</span>
+                          <ImageIcon className="w-5 h-5 text-ink-3 group-hover:text-brand-ink transition-colors" />
+                          <span className="text-[10px] font-bold text-ink-2 group-hover:text-brand-ink">{modCopy.evidenceAdd}</span>
                         </button>
                       )}
                     </div>
-                    <p className="text-[10px] text-gray-500 font-medium px-1">{isUploading ? modCopy.evidenceUploading : modCopy.evidenceHint}</p>
+                    <p className="text-[10px] text-ink-2 font-medium px-1">{isUploading ? modCopy.evidenceUploading : modCopy.evidenceHint}</p>
                     {uploadError && <p role="alert" className="px-1 text-xs text-red-300">{uploadError}</p>}
                   </div>
 
@@ -282,13 +282,13 @@ export const ReportModal = ({ isOpen, onClose, targetName: _targetName, context 
                     disabled={isSubmitting || isUploading}
                     className={`w-full py-4 rounded-2xl font-black transition-all active:scale-95 flex items-center justify-center gap-2 ${
                       isSubmitting || isUploading
-                        ? 'bg-purple-600/50 text-white/50 cursor-not-allowed'
-                        : 'bg-purple-600 text-white hover:bg-purple-500 shadow-lg shadow-purple-600/20'
+                        ? 'bg-brand/50 text-ink-2 cursor-not-allowed'
+                        : 'bg-brand text-white hover:bg-brand/90'
                     }`}
                   >
                     {isSubmitting ? (
                       <>
-                        <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
+                        <div className="w-4 h-4 border-2 border-surface-3 border-t-white rounded-full animate-spin" />
                         <span>{modCopy.reportSubmitting}</span>
                       </>
                     ) : (

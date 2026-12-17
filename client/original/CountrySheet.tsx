@@ -35,19 +35,19 @@ export function CountrySheet({ title, options, value, onClose, onConfirm }: {
   };
 
   return (
-    <div className="fixed inset-0 z-[300] flex items-end justify-center bg-black/60" onClick={onClose}>
+    <div className="fixed inset-0 z-[300] flex items-end justify-center bg-scrim" onClick={onClose}>
       <section role="dialog" aria-modal="true" aria-label={title}
         onClick={event => event.stopPropagation()}
         onKeyDown={event => { if (event.key === 'Escape') onClose(); }}
-        className="w-full max-w-md rounded-t-[20px] bg-[#1a0b2e] pb-[max(1rem,env(safe-area-inset-bottom))] pt-2">
+        className="w-full max-w-md rounded-t-[20px] raised pb-[max(1rem,env(safe-area-inset-bottom))] pt-2">
         <div className="grid grid-cols-[1fr_auto_1fr] items-center px-2">
-          <button type="button" onClick={onClose} className="min-h-11 justify-self-start px-3 font-semibold text-gray-400">
+          <button type="button" onClick={onClose} className="min-h-11 justify-self-start px-3 font-semibold text-ink-2">
             {copy('Cancel', 'إلغاء')}
           </button>
           <h2 className="font-bold">{title}</h2>
         </div>
         <div className="relative mx-4 mb-3.5 mt-1.5 h-[200px] overflow-hidden">
-          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-20 h-10 rounded-[10px] bg-white/[0.08]" />
+          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-20 h-10 rounded-[10px] bg-surface-2" />
           <div
             ref={wheel}
             role="listbox"
@@ -78,7 +78,7 @@ export function CountrySheet({ title, options, value, onClose, onConfirm }: {
                 role="option"
                 aria-selected={position === index}
                 onClick={() => moveTo(position)}
-                className={`h-10 cursor-pointer snap-center truncate px-3 text-[17px] leading-10 ${position === index ? 'font-bold text-white' : 'text-gray-400'}`}
+                className={`h-10 cursor-pointer snap-center truncate px-3 text-[17px] leading-10 ${position === index ? 'font-bold text-ink' : 'text-ink-2'}`}
               >
                 {option.name}
               </div>
@@ -87,7 +87,7 @@ export function CountrySheet({ title, options, value, onClose, onConfirm }: {
         </div>
         <div className="px-4">
           <button type="button" onClick={() => options[index] && onConfirm(options[index].code)}
-            className="h-12 w-full rounded-[14px] bg-purple-600 font-bold text-white">
+            className="h-12 w-full rounded-[14px] bg-brand font-bold text-white">
             {copy('Confirm', 'تأكيد')}
           </button>
         </div>

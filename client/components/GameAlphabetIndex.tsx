@@ -61,7 +61,7 @@ export function GameAlphabetIndex({ letters, label, onSelect }: {
         <span
           aria-hidden="true"
           data-game-index-bubble
-          className="absolute end-10 grid size-[52px] place-items-center rounded-full bg-purple-600 text-2xl font-extrabold text-white"
+          className="absolute end-10 grid size-[52px] place-items-center rounded-full bg-brand text-2xl font-extrabold text-white"
           style={{ top: `calc(${(current + 0.5) / letters.length * 100}% - 26px)` }}
         >
           {letters[current]}
@@ -86,7 +86,7 @@ export function GameAlphabetIndex({ letters, label, onSelect }: {
         onLostPointerCapture={finish}
         onKeyDown={moveByKey}
         onBlur={() => { if (pointer.current === null) setShowLetter(false); }}
-        className="pointer-events-auto flex w-full touch-none select-none flex-col rounded-md text-center text-[10.5px] font-bold leading-none text-purple-300 outline-none focus-visible:outline-2 focus-visible:outline-purple-400"
+        className="pointer-events-auto flex w-full touch-none select-none flex-col rounded-md text-center text-[10.5px] font-bold leading-none text-brand-ink outline-none focus-visible:outline-2 focus-visible:outline-brand-ink"
         style={{ height: `min(60dvh, ${Math.max(48, letters.length * 17)}px)` }}
       >
         {letters.map(letter => (
