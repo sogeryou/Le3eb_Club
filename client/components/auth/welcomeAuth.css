@@ -26,9 +26,15 @@
 }
 /* English and Turkish use the app typeface (Figtree); Arabic keeps Cairo. */
 :root:not(:lang(ar)) .welcome-auth { font-family: var(--font-app); font-feature-settings: var(--font-app-features); line-height: 1.4; }
-.wa-panel { width: min(100%, 424px); margin: auto; padding: 24px 22px max(24px, env(safe-area-inset-bottom)); }
-.wa-panel h1 { margin: 0 0 5px; font-weight: 800; font-size: 29px; line-height: 1.34; }
-.wa-panel :where(button, input, select):focus-visible { outline: 2px solid var(--wa-accent); outline-offset: 3px; }
+/* Sign-in, code, profile and reset screens follow the prototype's form page: 52px header, 16px gutters,
+   28px title (26px on the later steps), 13px labels, 50px fields, 48px buttons. */
+.wa-panel { width: min(100%, 424px); margin: auto; padding: 0 16px max(24px, env(safe-area-inset-bottom)); }
+.wa-panel h1 { margin: 8px 0 10px; font-weight: 800; font-size: 28px; line-height: 1.34; }
+.wa-panel h1.wa-title-sm { margin: 4px 0 6px; font-size: 26px; }
+.wa-panel h1.wa-title-profile { margin-bottom: 10px; }
+/* Tighter Latin headings as in the prototype; Arabic letters join, so they keep normal spacing. */
+:root:not(:lang(ar)) .wa-panel h1 { letter-spacing: -.02em; line-height: 1.4; }
+.wa-panel :where(button, select):focus-visible { outline: 2px solid var(--wa-accent); outline-offset: 3px; }
 /* Sign-in pages: a small upright wordmark with the gamepad, as in the prototype header. */
 .wa-brand { display: flex; align-items: center; gap: 6px; color: var(--color-ink); }
 .wa-brand svg { width: 20px; height: 20px; }
@@ -45,54 +51,77 @@
 }
 .wa-hero { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; padding: 24px 0; text-align: center; }
 .wa-hero-icon { width: 96px; height: 96px; margin-bottom: 38px; color: var(--color-ink-3); stroke-width: 1.1; }
-.wa-hero h1 { margin-bottom: 14px; font-size: 28px; line-height: 1.4; }
+.wa-hero h1 { margin: 0 0 14px; font-size: 28px; line-height: 1.4; }
 .wa-hero .wa-muted { font-size: 15px; }
-.wa-welcome .legal-links { padding: 4px 8px 0; gap: 16px; font-size: 13px; }
-.wa-welcome .legal-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--wa-muted); }
+.welcome-auth .wa-welcome .legal-links { padding-top: 4px; }
 .wa-muted { color: var(--wa-muted); font-size: 14px; }
-.wa-required { color: var(--wa-accent); }
-.wa-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 28px; }
+.wa-required { color: inherit; }
+/* The back key keeps its 44px target; 4px from the edge puts the arrow where the prototype's 40px key has it. */
+.wa-header { display: flex; justify-content: space-between; align-items: center; height: 52px; margin-inline: -12px; }
+.wa-header .wa-brand { margin-inline-end: 14px; }
 .wa-back {
-  display: grid; place-items: center; width: 44px; height: 44px; margin-inline-start: -10px;
+  display: grid; place-items: center; width: 44px; height: 44px;
   border: 0; border-radius: 999px; background: transparent; color: inherit;
 }
 .welcome-auth[dir=rtl] .wa-back svg { transform: rotate(180deg); }
 .wa-stack { display: grid; gap: 12px; }
-.wa-email { margin-top: 24px; }
+.wa-entry-buttons { gap: 10px; }
+/* Forms: each field sits 14px below the previous one and the submit button 20px below the last field.
+   Block flow, so a field's top margin merges with the title's bottom margin the way it does in the prototype. */
+.wa-panel form.wa-stack { display: block; }
+.wa-panel form.wa-stack > .wa-primary { display: block; }
+.wa-panel form.wa-stack > :is(label, div) { margin-top: 14px; }
+.wa-panel form.wa-stack > .wa-primary { margin-top: 20px; }
 .wa-primary, .wa-secondary {
-  min-height: 48px; width: 100%; padding: 8px 12px; border-radius: 15px; font-weight: 800;
+  min-height: 48px; width: 100%; padding: 8px 12px; border-radius: 14px; font-weight: 700;
 }
 .wa-primary { background: var(--color-brand); color: #fff; }
 .wa-secondary { border: 1px solid transparent; background: var(--color-surface-2); }
 .wa-welcome .wa-secondary { border-color: transparent; }
-.wa-panel button:disabled { opacity: .52; cursor: not-allowed; }
-.wa-panel label { display: block; min-width: 0; font-size: 14px; }
+.wa-panel button:disabled { opacity: .35; cursor: not-allowed; }
+.wa-panel :is(label, .wa-field-label) { display: block; min-width: 0; font-size: 13px; font-weight: 600; color: var(--wa-muted); }
+/* 16px text in the fields (the prototype has 15px): below 16px iOS zooms the page when a field takes focus. */
 .wa-panel :is(input:not(.wa-photo-input), select, .wa-date-trigger) {
-  display: block; width: 100%; min-height: 44px; margin-top: 4px; padding: 8px 11px;
-  background: var(--wa-surface); border: 1px solid transparent; border-radius: 13px; font-size: 16px;
+  display: block; width: 100%; height: 50px; margin-top: 6px; padding: 0 14px;
+  background: var(--wa-surface); border: 1.5px solid transparent; border-radius: 12px; outline: 0;
+  color: var(--color-ink); font-size: 16px; font-weight: 400;
   font-family: inherit; line-height: 1.5; text-align: start;
+  transition: border-color .2s, background-color .2s;
 }
-.wa-or { display: flex; align-items: center; gap: 10px; margin: 14px 0; font-size: 13px; color: var(--wa-muted); }
+.wa-panel :is(input:not(.wa-photo-input), select, .wa-date-trigger):focus { border-color: var(--color-brand); background: var(--wa-bg); }
+.wa-panel input::placeholder { color: var(--color-ink-3); }
+.wa-or { display: flex; align-items: center; gap: 10px; margin: 18px 0; font-size: 13px; color: var(--color-ink-3); }
 .wa-or::before, .wa-or::after { content: ''; height: 1px; flex: 1; background: var(--wa-line); }
 .wa-google > div { min-height: 40px; }
 .wa-google p { margin: 0; text-align: center; }
 .wa-google:has(p) > div { display: none; }
-.wa-switch { margin-top: 5px; text-align: center; color: var(--wa-muted); font-size: 13px; }
-.wa-link { min-height: 44px; color: var(--wa-accent); font-weight: 800; }
+.wa-switch { margin: 16px 0 0; text-align: center; color: var(--wa-muted); font-size: 13px; }
+form + .wa-switch { margin-top: 13px; }
+/* While the resend countdown runs it reads as plain text, not as a dimmed link. */
+.wa-panel .wa-switch .wa-link:disabled { opacity: 1; color: inherit; font-weight: 400; }
+/* Links inside a sentence stay 44px tall to the finger without stretching the line. */
+.wa-link { display: inline-block; margin-block: -12px; padding-block: 12px; min-height: 44px; color: var(--wa-accent); font-weight: 600; }
 .wa-link span { display: inline-block; margin-inline-start: 5px; font-variant-numeric: tabular-nums; }
-.wa-email-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--wa-muted); overflow-wrap: anywhere; }
-.wa-code-wrap { position: relative; margin: 19px 0 5px; border-radius: 12px; }
-.wa-code-wrap:focus-within { outline: 2px solid var(--wa-accent); outline-offset: 4px; }
+/* The countdown is left-to-right text; in an Arabic sentence it sits to the left of the word, so its gap goes on the right. */
+.welcome-auth[dir=rtl] .wa-link span { margin-inline: 0 5px; }
+/* "We sent a 6-digit code to name@example.com  Edit" reads as one sentence, as in the prototype. */
+.wa-sent { margin: 0; color: var(--wa-muted); overflow-wrap: anywhere; }
+.wa-sent b { color: var(--color-ink); font-weight: 700; }
+.wa-panel > p.wa-muted { margin: 0; font-size: 15px; }
+.wa-panel form.wa-stack > .wa-code-wrap { position: relative; width: fit-content; max-width: 100%; margin: 22px auto 8px; border-radius: 12px; }
 .wa-code-wrap input { position: absolute; inset: 0; height: 100%; margin: 0 !important; opacity: 0; }
-.wa-code-boxes { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px; }
+.wa-code-boxes { display: grid; grid-template-columns: repeat(6, minmax(0, 46px)); gap: 8px; }
 .wa-code-boxes span {
-  display: grid; place-items: center; min-height: 48px; border-radius: 12px; border: 1px solid var(--color-surface-3);
-  background: var(--wa-surface); font-size: 19px; font-weight: 800;
+  display: grid; place-items: center; height: 56px; border-radius: 12px; border: 1.5px solid transparent;
+  background: var(--wa-surface); font-size: 24px; font-weight: 700; transition: border-color .2s;
 }
-.wa-panel .wa-avatar { display: grid; justify-items: center; gap: 6px; margin: 12px 0 7px; }
+/* The one real input is invisible on top of the boxes; the box that takes the next digit shows the focus. */
+.wa-code-wrap:focus-within .wa-code-boxes span[data-active=true] { border-color: var(--color-brand); }
+.wa-panel form.wa-stack > .wa-code-wrap + .wa-primary { margin-top: 0; }
+.wa-panel form.wa-stack > .wa-avatar { display: grid; justify-items: center; gap: 0; margin: 0; }
 .wa-avatar-disc {
-  position: relative; display: grid; place-items: center; width: 66px; height: 66px;
-  border: 1px dashed var(--wa-accent); background: var(--color-surface-2); border-radius: 50%; color: var(--wa-accent);
+  position: relative; display: grid; place-items: center; width: 96px; height: 96px;
+  background: var(--wa-surface); border-radius: 50%; color: var(--wa-muted);
 }
 .wa-avatar-disc:focus-within { outline: 2px solid var(--wa-accent); outline-offset: 4px; }
 .wa-avatar-disc img {
@@ -100,10 +129,11 @@
   border-radius: 50%; object-fit: cover;
 }
 .wa-avatar-add {
-  position: absolute; inset: auto -3px -3px auto; display: grid; place-items: center; width: 22px; height: 22px;
-  border: 2px solid var(--wa-bg); border-radius: 50%; background: var(--color-brand); color: #fff;
+  position: absolute; inset-block-end: 0; inset-inline-end: 0; display: grid; place-items: center; width: 28px; height: 28px;
+  border-radius: 50%; background: var(--color-brand); color: #fff;
 }
-.wa-avatar-add svg { width: 13px; height: 13px; }
+.wa-avatar-add svg { width: 16px; height: 16px; }
+.wa-avatar .wa-link { margin-block: -4px -12px; font-size: 13px; }
 .wa-panel input[type=file][hidden] { display: none; }
 .wa-panel input.laeeb-nickname {
   font-family: 'Laeeb Nickname Arabic', 'Laeeb Nickname Latin', 'Laeeb Cairo', system-ui, sans-serif;
@@ -111,75 +141,83 @@
 :root:not(:lang(ar)) .wa-panel input.laeeb-nickname {
   font-family: 'Laeeb Nickname Arabic', 'Laeeb Nickname Latin', 'Figtree', 'Laeeb Cairo', system-ui, sans-serif;
 }
-.wa-panel input.laeeb-nickname::placeholder { color: var(--wa-muted); font-size: 14px; }
+.wa-panel input.laeeb-nickname::placeholder { color: var(--color-ink-3); }
 .welcome-auth[dir=rtl] input.laeeb-nickname:placeholder-shown { text-align: right; direction: rtl; }
 .wa-panel input.laeeb-nickname[aria-invalid=true] { border-color: #ffb6cd; }
 .wa-select-wrap { position: relative; display: block; }
 .wa-panel .wa-select-wrap select {
   appearance: none; padding-inline-end: 39px; text-overflow: ellipsis; min-width: 0;
 }
+/* The prototype's selects carry no arrow; a quiet one stays so the fields still read as pickers. */
 .wa-select-wrap svg, .wa-date-trigger svg {
-  width: 17px; height: 17px; color: var(--wa-accent); pointer-events: none;
+  width: 17px; height: 17px; color: var(--color-ink-3); pointer-events: none;
 }
 .wa-select-wrap svg, .wa-date-trigger svg {
-  position: absolute; inset-inline-end: 11px; inset-block-start: 50%; transform: translateY(-50%);
+  position: absolute; inset-inline-end: 14px; inset-block-start: 50%; transform: translateY(-50%);
 }
+.wa-panel .wa-select-wrap select:invalid { color: var(--color-ink-3); }
 .wa-date-fields { display: grid; gap: 9px; }
 .wa-panel button.wa-date-trigger {
-  position: relative; padding-inline-end: 39px; color: var(--wa-muted);
+  position: relative; padding-inline-end: 39px; color: var(--color-ink-3);
 }
+.wa-panel button.wa-date-trigger[data-filled=true] { color: var(--color-ink); }
 .wa-date-trigger span { text-align: start; }
-.wa-adult { margin-top: 5px; font-size: 12px; }
+.wa-panel .wa-adult { margin: 6px 0 0; color: var(--color-ink-3); font-size: 12.5px; }
 .wa-scrim { position: fixed; z-index: 20; inset: 0; display: flex; align-items: end; justify-content: center; background: var(--color-scrim); }
+/* Bottom sheet as elsewhere in the app: 20px corners, grab bar, 18px title. */
 .wa-sheet {
-  width: min(100%, 424px); padding: 14px 20px max(22px, env(safe-area-inset-bottom));
-  border: 0; border-radius: 26px 26px 0 0; background: var(--color-raised);
+  width: min(100%, 424px); padding: 0 16px max(18px, env(safe-area-inset-bottom));
+  border: 0; border-radius: 20px 20px 0 0; background: var(--color-raised);
 }
 /* Fields inside the sheet and the dialogs step up one level, as elsewhere on raised surfaces. */
 .wa-sheet, .wa-gender-dialog, .wa-crop-dialog { --wa-surface: var(--color-surface-2); }
-.wa-sheet h2 { margin: 0; font-size: 24px; font-weight: 800; }
-.wa-sheet-handle { width: 35px; height: 4px; margin: 0 auto 15px; border-radius: 9px; background: #3a3e46; }
-.wa-date-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 18px 0; text-align: center; }
+.wa-sheet h2 { margin: 2px 0 8px; font-size: 18px; font-weight: 700; }
+.wa-sheet-handle { width: 36px; height: 5px; margin: 8.5px auto; border-radius: 3px; background: #3a3e46; }
+.wa-date-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 6px 0 20px; text-align: center; }
 .wa-date-fields select { background: var(--color-surface-2); }
 .wa-error { margin: 12px 0 0; color: #ffb6cd; font-size: 14px; }
 .wa-success {
   margin: 12px 0 0; padding: 10px 12px; border-radius: 12px;
   border: 1px solid #34d39955; background: #064e3b66; color: #a7f3d0; font-size: 14px;
 }
+/* Segmented switch as in the prototype; the keys stay 44px tall (34px there) for touch. */
 .wa-tabs {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
-  margin-top: 16px; padding: 4px; border-radius: 14px;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 4px 0 8px; padding: 3px; border-radius: 12px;
   background: var(--wa-surface);
 }
 .wa-tab {
-  min-height: 44px; padding: 6px 10px; border-radius: 11px;
-  color: var(--wa-muted); font-size: 14px; font-weight: 700; text-align: center;
+  min-height: 44px; padding: 6px 10px; border-radius: 9px;
+  color: var(--wa-muted); font-size: 14px; font-weight: 600; text-align: center;
   transition: background-color .15s ease, color .15s ease;
 }
 .wa-tab[aria-selected="true"] {
-  background: var(--color-surface-3); color: var(--color-ink); font-weight: 800;
+  background: var(--color-surface-3); color: var(--color-ink);
 }
 .wa-password-wrap { position: relative; display: block; }
-.wa-panel .wa-password-wrap input { padding-left: 11px; padding-right: 48px; }
-.welcome-auth[dir=rtl] .wa-panel .wa-password-wrap input { padding-left: 48px; padding-right: 11px; }
+.wa-panel .wa-password-wrap input { padding-left: 14px; padding-right: 48px; }
+.welcome-auth[dir=rtl] .wa-panel .wa-password-wrap input { padding-left: 48px; padding-right: 14px; }
 .welcome-auth[dir=rtl] .wa-panel .wa-password-wrap input:placeholder-shown { text-align: right; direction: rtl; }
 .wa-password-toggle {
-  position: absolute; inset-inline-end: 4px; inset-block-start: 50%; transform: translateY(-50%);
-  display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px;
+  position: absolute; inset-inline-end: 3px; inset-block-start: 50%; transform: translateY(-50%);
+  display: grid; place-items: center; width: 44px; height: 44px; border-radius: 22px;
   color: var(--wa-muted); background: transparent;
 }
-.wa-password-toggle svg { width: 18px; height: 18px; }
-.wa-forgot-row { display: flex; justify-content: flex-end; margin-top: -6px; }
-.wa-hint { margin: 4px 0 0; color: var(--wa-muted); font-size: 12px; }
+.wa-password-toggle svg { width: 20px; height: 20px; }
+.wa-panel form.wa-stack > .wa-forgot-row { display: flex; justify-content: flex-end; margin-top: 8px; font-size: 13px; }
+.wa-panel form.wa-stack > .wa-forgot-row + .wa-primary { margin-top: 12px; }
+.wa-hint { display: block; margin: 6px 0 0; color: var(--color-ink-3); font-size: 12.5px; font-weight: 400; }
+/* Dialogs as elsewhere in the app: 24px side margins, 20px corners, left-aligned 18px title. */
 .wa-gender-dialog, .wa-crop-dialog {
-  margin: auto; width: min(calc(100% - 32px), 382px); padding: 20px;
-  border: 0; border-radius: 22px;
-  background: var(--color-raised); color: inherit;
+  margin: auto; width: min(calc(100% - 48px), 382px); padding: 22px 18px 16px;
+  border: 0; border-radius: 20px;
+  background: var(--color-raised); color: inherit; text-align: start;
 }
 .wa-gender-dialog::backdrop, .wa-crop-dialog::backdrop { background: var(--color-scrim); }
-.wa-gender-dialog h2, .wa-crop-dialog h2 { font-size: 23px; font-weight: 800; margin: 0; }
-.wa-gender-value { color: var(--wa-accent); margin: 8px 0; font-weight: 800; font-size: 17px; }
-.wa-confirm-actions { margin-top: 18px; gap: 8px; }
+.wa-gender-dialog h2, .wa-crop-dialog h2 { font-size: 18px; font-weight: 700; margin: 0 0 6px; }
+.wa-gender-value { color: var(--color-ink); margin: 0 0 4px; font-weight: 700; font-size: 18px; }
+.wa-gender-dialog .wa-muted { margin: 0; font-size: 14.5px; }
+.wa-confirm-actions { margin-top: 18px; gap: 10px; }
 .wa-crop-dialog { max-height: calc(100dvh - 24px); overflow: auto; }
 .wa-crop-frame {
   position: relative; width: min(100%, 40dvh, 300px); aspect-ratio: 1;
@@ -197,9 +235,7 @@
   position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   background: radial-gradient(circle closest-side, transparent 99%, #0008 100%); content: '';
 }
-.wa-crop-actions { margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-
-@media (max-width: 360px) {
-  .wa-panel { padding-inline: 16px; }
-  .wa-panel h1 { font-size: 26px; }
-}
+.wa-crop-actions { margin-top: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+/* Policy links under every sign-in screen: small grey underlined text, 44px to the finger. */
+.welcome-auth .legal-links { padding: 6px 8px 0; gap: 16px; font-size: 13px; }
+.welcome-auth .legal-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--wa-muted); }
