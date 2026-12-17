@@ -200,8 +200,8 @@ describe('Card 1: v16 -> v17 companion profile split migration & invariants', ()
     expect(migrated.orders[0]).not.toHaveProperty('gameId');
     expect(migrated.orders[0]).not.toHaveProperty('serviceId');
 
-    // Companion identities keep original IDs and backfill firstApprovedAt for approved companions
-    expect(migrated.companions.find(c => c.id === 'cp_noor')?.firstApprovedAt).toBe(NOW - 4_000);
+    // Last edit time does not establish when the original approval took place.
+    expect(migrated.companions.find(c => c.id === 'cp_noor')?.firstApprovedAt).toBeUndefined();
     expect(migrated.companions.find(c => c.id === 'cp_maya')?.firstApprovedAt).toBeUndefined();
 
     // Per-game rows created for all 4 legacy companions

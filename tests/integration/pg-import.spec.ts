@@ -5,7 +5,7 @@ import { PrismaClient } from '@prisma/client';
 import { importSnapshot } from '../../scripts/pg-import.js';
 import { syntheticSnapshot } from '../../scripts/pg-fixture.js';
 import { createPgProbe } from '../../backend/storage/postgres.js';
-import { defaultState } from '../../backend/state/jsonState.js';
+import { defaultState, migrateState } from '../../backend/state/jsonState.js';
 import { createAccountDeletion, COOLING_MS } from '../../backend/domain/accountDeletion.js';
 
 describe.skipIf(!process.env.PG_IMPORT_TEST_URL)('isolated PG import transaction', () => {
@@ -81,6 +81,42 @@ describe.skipIf(!process.env.PG_IMPORT_TEST_URL)('isolated PG import transaction
       const tampered = structuredClone(state) as Record<string, unknown>;
       (tampered.users as Record<string, unknown>[])[0].extraUnknown = true;
       await expect(importSnapshot(client, tampered)).rejects.toThrow(/Invalid schema v11-v14 snapshot/);
+    } finally { await client.$disconnect(); }
+  }, 30000);
+
+  it('adds v17 profiles to an existing v16 mirror atomically without rewriting historical orders', async () => {
+    const client = new PrismaClient({ datasources: { db: { url: process.env.PG_IMPORT_TEST_URL! } }, log: [] });
+    try {
+      const legacy = defaultState();
+      legacy.schemaVersion = 16;
+      for (const id of ['legacy-player', 'legacy-buyer']) {
+        legacy.users.push({ id, username: id, email: id + '@fixture.invalid', passwordHash: 'hash', role: 'USER', createdAt: 1 });
+      }
+      legacy.companions.push({
+        id: 'legacy-cp', userId: 'legacy-player', gameName: 'PUBG Mobile', intro: 'Original',
+        hourlyRate: 18, status: 'APPROVED', availability: 'ONLINE', createdAt: 1, updatedAt: 200,
+      });
+      legacy.orders.push({
+        id: 'legacy-order', userId: 'legacy-buyer', companionId: 'legacy-cp', serviceName: 'Original',
+        quantity: 2, unitPrice: 12, totalPrice: 24, status: 'CANCELLED', createdAt: 100,
+      });
+      await importSnapshot(client, legacy);
+      const readOrder = () => client.order.findUniqueOrThrow({ where: { id: 'legacy-order' } });
+      const original = await readOrder();
+      const upgraded = migrateState(structuredClone(legacy), true);
+      const conflict = structuredClone(upgraded);
+      conflict.orders[0].serviceName = 'Changed';
+      await expect(importSnapshot(client, conflict)).rejects.toThrow('Stored field conflict in orders');
+      const where = { companionId: 'legacy-cp' };
+      expect(await client.companionGame.count({ where })).toBe(0);
+      expect(await client.companionService.count({ where })).toBe(0);
+      const first = await importSnapshot(client, upgraded);
+      expect(first.companionGames.inserted).toBe(1);
+      expect(first.companionServices.inserted).toBe(1);
+      expect(first.orders.inserted).toBe(0);
+      const retry = await importSnapshot(client, upgraded);
+      expect(Object.values(retry).every(row => row.inserted === 0 && row.source === row.matched)).toBe(true);
+      expect(await readOrder()).toEqual(original);
     } finally { await client.$disconnect(); }
   }, 30000);
 

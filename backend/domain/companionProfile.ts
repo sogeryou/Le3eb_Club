@@ -265,9 +265,8 @@ export function migrateCompanionProfilesToV17(state: PersistedState): void {
   const usedServiceIds = new Set(state.companionServices.map(svc => svc.id));
 
   for (const companion of state.companions) {
-    if (companion.status === 'APPROVED' && companion.firstApprovedAt === undefined) {
-      companion.firstApprovedAt = companion.updatedAt || companion.createdAt;
-    }
+    // v16 has no approval timestamp. Preserve the identity row exactly so a
+    // strict import can add the split rows to an existing PostgreSQL mirror.
     const existingGames = state.companionGames.filter(row => row.companionId === companion.id);
     if (existingGames.length > 0) {
       // Ensure every existing migrated game that has zero services at all (not even deleted) gets backfilled if legacy data was partial.
@@ -584,7 +583,7 @@ export function syncLegacyCompanionReview(
   const target = resolvePrimaryCompanionGame(companion, games);
   if (!target) return;
   if (action === 'APPROVE') {
-    companion.firstApprovedAt = companion.firstApprovedAt ?? now;
+    if (target.approvedProfileVersion === 0) companion.firstApprovedAt ??= now;
     target.status = 'APPROVED';
     target.approvedProfileVersion = Math.max(1, target.approvedProfileVersion + 1);
     delete target.latestRejectionReason;
