@@ -46,7 +46,7 @@ function fixture() {
   } as unknown as AppContext;
   registerPlayerApplicationRoutes(app, ctx);
   const path = '/api/player/applications/a1';
-  const get = (id: string, url = path) => request(app).get(url).set('test-user', id);
+  const get = (id: string, url = path) => request(app).get(url).set('Authorization', 'Bearer test').set('test-user', id);
   const act = (id: string, action = 'APPROVE') => request(app)
     .post(path + (action === 'WITHDRAW' ? '/withdraw' : '/decision'))
     .set('test-user', id).set('Idempotency-Key', 'test-key-' + id)
