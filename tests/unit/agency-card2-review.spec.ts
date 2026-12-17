@@ -93,6 +93,17 @@ describe('Card 2 • shared owner/platform decision', () => {
     expect((await get('admin', '/api/player/applications/a1/evidence/0')).status).toBe(403);
   });
 
+  it('does not replace a more recent draft on rejection or decision replay', async () => {
+    const { ctx, act } = fixture();
+    const draft = { id: 'new', draftId: 'draft', userId: 'buyer', version: 9, savedAt: 999,
+      form: { type: 'FIRST_PLAYER' as const, gameId: 'ludo', step: 1 as const, gameDetails: { rank: 'Updated' } } };
+    const before = structuredClone(draft);
+    ctx.playerDrafts.push(draft);
+    expect((await act('admin', 'REJECT')).status).toBe(200);
+    expect((await act('admin', 'REJECT')).status).toBe(200);
+    expect(ctx.playerDrafts).toEqual([before]);
+  });
+
   it('rolls back publication and the replay key when persistence fails', async () => {
     const { ctx, act, row } = fixture();
     vi.mocked(ctx.persistState).mockImplementationOnce(() => { throw Error('disk unavailable'); });
@@ -113,7 +124,7 @@ describe('Card 2 • shared owner/platform decision', () => {
     expect(row.version).toBe(4);
     expect(ctx.persistState).toHaveBeenCalledTimes(1);
     expect(ctx.appendAuditLog).toHaveBeenCalledTimes(1);
-    expect(ctx.playerDrafts).toHaveLength(row.status === 'WITHDRAWN' ? 1 : 0);
+    expect(ctx.playerDrafts).toHaveLength(row.status === 'APPROVED' ? 0 : 1);
     for (const rows of [ctx.companions, ctx.companionGames, ctx.companionServices]) {
       expect(rows).toHaveLength(row.status === 'APPROVED' ? 1 : 0);
     }

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PlayerApplicationDetailSchema, PlayerDraftDetailSchema, PlayerApplicationDecisionResponseSchema } from '../../shared/playerApplications.js';
+import { PlayerGameEditSchema, playerPrivateImagePath, PlayerApplicationDetailSchema, PlayerDraftDetailSchema, PlayerApplicationDecisionResponseSchema } from '../../shared/playerApplications.js';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local.js';
 import { isolatedApp, type IsolatedApp } from '../helpers/isolatedApp.js';
 
@@ -13,6 +13,21 @@ describe.sequential('Card 2 • private versioned applications', () => {
       ...(token ? { Authorization: 'Bearer ' + token } : {}), 'Content-Type': 'application/json', 'Idempotency-Key': key,
     }, body: data && JSON.stringify(data) });
     return { status: res.status, cache: res.headers.get('Cache-Control'), body: await res.json().catch(() => null) };
+  };
+  const getDraft = async (type: string, gameId: string, token = buyer) =>
+    call('GET', '/api/player/me/drafts/' + type + '/' + gameId, token);
+  const draftRef = async (type: string, gameId: string) => {
+    const draft = await getDraft(type, gameId);
+    if (draft.status === 404) return {};
+    const { draftId, version } = PlayerDraftDetailSchema.parse(draft.body);
+    return { draftId, draftVersion: version };
+  };
+  const privateImages = async (keys: string[]) => {
+    for (const key of keys) {
+      const path = playerPrivateImagePath(key);
+      expect(await call('GET', path, buyer)).toMatchObject({ status: 200, cache: 'private, no-store' });
+      for (const viewer of [other, admin]) expect((await call('GET', path, viewer)).status).toBe(404);
+    }
   };
   const upload = async (purpose: string) => {
     const { body } = await call('POST', '/api/uploads/signed', buyer, { purpose, mime: 'image/png' });
@@ -28,7 +43,7 @@ describe.sequential('Card 2 • private versioned applications', () => {
   const form = async (type = 'FIRST_PLAYER', gameId = 'ludo') => ({
     type, gameId, rulesAccepted: true, rulesVersion: 'v1',
     policyVersion: (await call('GET', '/api/player/games/' + gameId + '/policy', buyer)).body.policyVersion,
-    gameDetails: { introduction: 'A detailed introduction', screenshotKeys: [await upload('player_game_screenshot')] },
+    gameDetails: { gameAccountId: 'private-account', style: 'Calm', introduction: 'A detailed introduction', screenshotKeys: [await upload('player_game_screenshot')] },
     presentation: { coverIntro: 'New introduction', coverImageKey: await upload('player_cover') },
     ...(type === 'EDIT_GAME_PROFILE' ? {} : { services: [{ name: 'Duo', description: 'Play together', unitPrice: 10, unit: 'match' }] }),
   });
@@ -41,8 +56,12 @@ describe.sequential('Card 2 • private versioned applications', () => {
 
   it('isolates drafts, checks policy and ownership, withdraws to a versioned editable snapshot', async () => {
     const input = await form();
+    const keys = [input.presentation.coverImageKey, ...input.gameDetails.screenshotKeys];
+    for (const key of keys) expect((await call('GET', playerPrivateImagePath(key), buyer)).status).toBe(404);
     const draft = '/api/player/drafts/test';
     expect((await call('PUT', draft, buyer, { ...input, step: 2 })).body.version).toBe(1);
+    await privateImages(keys);
+    expect((await getDraft(input.type, input.gameId, other)).status).toBe(404);
     expect((await call('GET', draft, other)).body.error.code).toBe('PLAYER_DRAFT_NOT_FOUND');
     expect((await call('PUT', draft, buyer, { ...input, step: 3 })).status).toBe(409);
     expect((await call('GET', '/api/player/me/center', buyer)).body.eligibilityStatus).toBe('DRAFT');
@@ -79,11 +98,23 @@ describe.sequential('Card 2 • private versioned applications', () => {
     expect((await decide(row)).body.error.code).toBe('PLAYER_APPLICATION_NOT_PENDING');
     const restored = PlayerDraftDetailSchema.parse((await call('GET', draft, buyer)).body);
     expect(restored.form.presentation).toEqual(input.presentation);
+    await privateImages(keys);
     expect((await call('GET', '/api/companions/me', buyer)).body).toBeNull();
     const second = (await call('POST', base, buyer, { ...submit, draftVersion: restored.version })).body;
     expect((await decide(second, 'REJECT')).body.status).toBe('REJECTED');
     expect((await call('GET', '/api/player/me/center', buyer)).body.firstApplication.decision.reason).toBe('Please revise');
-    const third = (await call('POST', base, buyer, input)).body;
+    const rejectedPath = base + '/' + second.applicationId;
+    const history = (await call('GET', rejectedPath, buyer)).body;
+    const rejected = PlayerDraftDetailSchema.parse((await getDraft(input.type, input.gameId)).body);
+    expect(rejected.form).toMatchObject({ gameDetails: input.gameDetails, presentation: input.presentation, services: input.services });
+    await privateImages(keys);
+    const edited = { ...rejected.form, gameDetails: { ...rejected.form.gameDetails, introduction: 'Revised application details' } };
+    const saved = await call('PUT', draft, buyer, { ...edited, expectedVersion: rejected.version });
+    expect(saved.status).toBe(200);
+    expect((await call('POST', base, buyer, { ...submit, draftVersion: rejected.version })).status).toBe(409);
+    const third = (await call('POST', base, buyer, { ...submit, ...edited, draftVersion: saved.body.version })).body;
+    expect((await call('GET', rejectedPath, buyer)).body).toEqual(history);
+    await privateImages(keys);
     expect(third.version).toBeGreaterThan(second.version);
     expect((await decide(second)).status).toBe(409);
     const approved = await decide(third, 'APPROVE', admin, 'approval-key');
@@ -93,7 +124,22 @@ describe.sequential('Card 2 • private versioned applications', () => {
     expect((await call('GET', detail.presentation.coverUrl)).status).toBe(200);
     await app.restart();
     expect((await call('GET', base + '/' + second.applicationId, buyer)).body.decision.reason).toBe('Please revise');
-    expect((await call('GET', '/api/player/me/games', buyer)).body.games).toHaveLength(1);
+    const summary = (await call('GET', '/api/player/me/games', buyer)).body.games;
+    expect(summary).toHaveLength(1);
+    expect(JSON.stringify(summary)).not.toContain('private-account');
+    const prefill = '/api/player/me/games/ludo/edit';
+    const response = await call('GET', prefill, buyer);
+    expect(response.cache).toContain('no-store');
+    expect(PlayerGameEditSchema.parse(response.body)).toMatchObject({
+      gameDetails: edited.gameDetails, presentation: input.presentation, approvedProfileVersion: 1,
+    });
+    for (const viewer of [admin, other]) expect((await call('GET', prefill, viewer)).status).toBe(404);
+    expect((await call('GET', rejectedPath, buyer)).body).toEqual(history);
+    const legacy = (await call('POST', '/api/auth/login', undefined, {
+      email: 'pubg@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD,
+    })).body.token;
+    const old = await call('GET', '/api/player/me/games/pubg/edit', legacy);
+    expect(PlayerGameEditSchema.parse(old.body)).toMatchObject({ presentation: { coverImageKey: null }, gameDetails: { screenshotKeys: [] } });
   }, 90000);
 
   it('keeps approved games online on rejection, rejects legacy switches and preserves later price edits', async () => {
@@ -110,7 +156,8 @@ describe.sequential('Card 2 • private versioned applications', () => {
       status: 'REJECTED', latestRejectionReason: 'Please revise', services: [],
     });
     expect((await call('GET', '/api/companions/me', buyer)).body).toMatchObject({ availability: 'ONLINE', gameName: before.gameName, services: before.services });
-    const accepted = (await call('POST', base, buyer, add)).body;
+    expect((await call('GET', '/api/player/me/games/brawl/edit', buyer)).status).toBe(404);
+    const accepted = (await call('POST', base, buyer, { ...add, ...await draftRef(add.type, add.gameId) })).body;
     expect((await decide(accepted)).status).toBe(200);
     expect((await call('POST', base, buyer, add)).status).toBe(409);
     const edit = await form('EDIT_GAME_PROFILE');
@@ -119,7 +166,10 @@ describe.sequential('Card 2 • private versioned applications', () => {
     expect((await call('GET', '/api/player/me/games', buyer)).body.games[0]).toMatchObject({
       status: 'APPROVED', approvedProfileVersion: 1, latestRejectionReason: 'Please revise', coverUrl: before.games[0].coverUrl,
     });
-    const row = (await call('POST', base, buyer, edit)).body;
+    const row = (await call('POST', base, buyer, { ...edit, ...await draftRef(edit.type, edit.gameId) })).body;
+    const prefill = (await call('GET', '/api/player/me/games/ludo/edit', buyer)).body;
+    expect(prefill.presentation.coverImageKey).not.toBe(edit.presentation.coverImageKey);
+    expect(prefill.gameDetails.screenshotKeys).not.toEqual(edit.gameDetails.screenshotKeys);
     const old = before.games[0];
     expect((await call('GET', old.coverUrl)).status).toBe(200);
     expect((await call('PATCH', '/api/player/services/' + old.services[0].serviceId, buyer, { unitPrice: 18 })).status).toBe(200);
@@ -130,12 +180,13 @@ describe.sequential('Card 2 • private versioned applications', () => {
     expect(games[0]).toMatchObject({ approvedProfileVersion: 2, services: [{ unitPrice: 18 }] });
     expect((await call('DELETE', '/api/player/games/brawl', buyer)).status).toBe(200);
     expect((await call('GET', games[1].coverUrl)).status).toBe(404);
+    expect((await call('GET', '/api/player/me/games/brawl/edit', buyer)).status).toBe(404);
   });
 
   it('enforces both default price ranges and rechecks a game-specific override before approval', async () => {
     const input = await form('ADD_GAME', 'brawl');
-    const submit = (unit: string, unitPrice: number, policyVersion = input.policyVersion) =>
-      call('POST', base, buyer, { ...input, policyVersion, services: [{ ...input.services[0], unit, unitPrice }] });
+    const submit = async (unit: string, unitPrice: number, policyVersion = input.policyVersion) =>
+      call('POST', base, buyer, { ...input, ...await draftRef(input.type, input.gameId), policyVersion, services: [{ ...input.services[0], unit, unitPrice }] });
     for (const unit of ['hour', 'match']) {
       for (const price of [4, 61]) {
         expect(await submit(unit, price)).toMatchObject({

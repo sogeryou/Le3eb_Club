@@ -591,11 +591,41 @@ export const PlayerGameSummarySchema = z.object({
 });
 export type PlayerGameSummary = z.infer<typeof PlayerGameSummarySchema>;
 
+// Applicant-only editing. Old approved profiles may predate the current input limits.
+export const PlayerGameEditSchema = z.object({
+  gameId: z.string().min(1),
+  approvedProfileVersion: PlayerPositiveVersionSchema,
+  gameDetails: z.object({
+    gameAccountId: z.string().nullable(),
+    rank: z.string().nullable(),
+    role: z.string().nullable(),
+    server: z.string().nullable(),
+    platform: z.string().nullable(),
+    style: z.string().nullable(),
+    introduction: z.string(),
+    screenshotKeys: z.array(z.string()),
+  }),
+  presentation: z.object({
+    coverImageKey: z.string().nullable(),
+    coverIntro: z.string(),
+    voiceGreeting: PlayerVoiceGreetingSchema.nullable(),
+  }),
+});
+export type PlayerGameEdit = z.infer<typeof PlayerGameEditSchema>;
+
+/** Encode the entire storage key as one path segment. Returns private image bytes. */
+export type PlayerPrivateImage = { mime: PlayerImageMime; bytes: Uint8Array };
+export const playerPrivateImagePath = (key: string) => '/api/player/me/images/' + encodeURIComponent(key);
+
 /** Canonical route table for Companion Multi-Game Applications & Services (Joint Spec §4). */
 export const PLAYER_APPLICATION_API_ROUTES = {
   center: { method: 'GET', path: '/api/player/me/center', requiresIdempotencyKey: false },
   updateWorkStatus: { method: 'PATCH', path: '/api/player/me/work-status', requiresIdempotencyKey: true },
   gamePolicy: { method: 'GET', path: '/api/player/games/:gameId/policy', requiresIdempotencyKey: false },
+  getGameEdit: { method: 'GET', path: '/api/player/me/games/:gameId/edit', requiresIdempotencyKey: false },
+  getPrivateImage: { method: 'GET', path: '/api/player/me/images/:key', requiresIdempotencyKey: false },
+  /** Returns PlayerDraftDetail, including a restored draft after rejection or withdrawal. */
+  getGameDraft: { method: 'GET', path: '/api/player/me/drafts/:type/:gameId', requiresIdempotencyKey: false },
   getDraft: { method: 'GET', path: '/api/player/drafts/:draftId', requiresIdempotencyKey: false },
   getCover: { method: 'GET', path: '/api/player/covers/:key', requiresIdempotencyKey: false },
   saveDraft: { method: 'PUT', path: '/api/player/drafts/:draftId', requiresIdempotencyKey: true },

@@ -4,7 +4,7 @@ import {
   PLAYER_APPLICATION_API_ROUTES as routes, PLAYER_APPLICATION_ERROR_CODES as E,
   playerApplicationNotificationDedupeKey, PlayerDraftSaveInputSchema, PlayerApplicationSubmitInputSchema, PlayerApplicationWithdrawInputSchema,
   PlayerApplicationDecisionInputSchema, type PlayerApplicationErrorCode, type PlayerDraftSaveInput,
-  type PlayerApplicationDecisionInput, type PlayerApplicationDetail, type PlayerDraftResponse,
+  type PlayerGameEdit, type PlayerApplicationDecisionInput, type PlayerApplicationDetail, type PlayerDraftResponse,
 } from '../../shared/playerApplications.js';
 import { cleanPlayStyle } from '../../shared/gameOptions.js';
 import { AGENCY_API_ROUTES } from '../../shared/agency.js';
@@ -73,10 +73,57 @@ export function registerPlayerApplicationRoutes(app: express.Application, ctx: A
       (r.form.type === 'FIRST_PLAYER' || r.form.gameId === form.gameId))
       ? form.type === 'FIRST_PLAYER' ? E.FIRST_APPLICATION_PENDING : E.GAME_APPLICATION_PENDING : undefined);
 
-  app.use(['/api/player/applications', '/api/player/drafts', '/api/player/covers',
+  app.use([routes.getGameDraft.path, routes.getGameEdit.path, routes.getPrivateImage.path,
+    '/api/player/applications', '/api/player/drafts', '/api/player/covers',
     routes.adminListApplications.path, AGENCY_API_ROUTES.playerApplications.path], (_req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
     next();
+  });
+
+  app.get(routes.getGameDraft.path, auth, (req, res) => {
+    const draft = drafts.find(d => d.userId === actor(req) && d.form.type === req.params.type &&
+      d.form.gameId === req.params.gameId);
+    if (!draft) return fail(res, E.DRAFT_NOT_FOUND);
+    res.json({ ...draftSummary(draft), form: draft.form });
+  });
+
+  app.get(routes.getPrivateImage.path, auth, async (req, res) => {
+    const id = actor(req);
+    const key = req.params.key;
+    const purpose = ownedImage(key, id, 'player_cover') ? 'player_cover' : 'player_game_screenshot';
+    const references = (r: DraftRow | ApplicationRow) => r.userId === id &&
+      (purpose === 'player_cover' ? r.form.presentation?.coverImageKey === key :
+        r.form.gameDetails?.screenshotKeys?.includes(key));
+    const allowed = () => !ctx.getUserById(id)?.deletion && ownedImage(key, id, purpose) &&
+      (drafts.some(references) || rows.some(references));
+    if (!allowed()) return res.sendStatus(404);
+    const file = await readPlayerImage(key, id, purpose);
+    if (!file || !allowed()) return res.sendStatus(404);
+    res.set('X-Content-Type-Options', 'nosniff').type(file.mime).send(file.bytes);
+  });
+
+  app.get(routes.getGameEdit.path, auth, (req, res) => {
+    const id = actor(req);
+    const player = ctx.companions.find(c => c.userId === id && c.status === 'APPROVED');
+    const game = player && ctx.companionGames.find(g => g.companionId === player.id && g.userId === id &&
+      g.gameId === req.params.gameId && g.status === 'APPROVED');
+    if (!game) return fail(res, E.GAME_NOT_FOUND);
+    // A pending/rejected edit must never replace the approved evidence during prefill.
+    const approved = rows.find(r => r.userId === id && r.form.gameId === game.gameId && r.status === 'APPROVED');
+    const result: PlayerGameEdit = {
+      gameId: game.gameId, approvedProfileVersion: game.approvedProfileVersion,
+      gameDetails: {
+        gameAccountId: game.gameAccountId ?? null, rank: game.rank ?? null, role: game.role ?? null,
+        server: game.server ?? null, platform: game.platform ?? null, style: game.style ?? null,
+        introduction: game.introduction,
+        screenshotKeys: (approved?.form.gameDetails.screenshotKeys ?? []).filter(k => ownedImage(k, id, 'player_game_screenshot')),
+      },
+      presentation: {
+        coverImageKey: game.coverImageKey && ownedImage(game.coverImageKey, id, 'player_cover') ? game.coverImageKey : null,
+        coverIntro: game.coverIntro, voiceGreeting: game.voiceGreeting ?? null,
+      },
+    };
+    res.json(result);
   });
 
   app.get(routes.getDraft.path, auth, (req, res) => {
@@ -260,15 +307,23 @@ export function registerPlayerApplicationRoutes(app: express.Application, ctx: A
       }
       row.version++;
       const base = { applicationId: row.id, version: row.version };
+      if (!decision || decision.action === 'REJECT') {
+        const existing = slot(userId, form);
+        if (existing) {
+          row.draftId = existing.draftId;
+        } else {
+          const draftId = form.draftId && !drafts.some(d => d.userId === userId && d.draftId === form.draftId)
+            ? form.draftId : randomUUID();
+          row.draftId = draftId;
+          drafts.push({ id: randomUUID(), draftId, userId, version: row.version, savedAt: now,
+            form: structuredClone({ type, gameId, step: 4 as const, gameDetails: form.gameDetails,
+              presentation: form.presentation, services: form.services }) });
+        }
+      }
       if (!decision) {
         row.status = 'WITHDRAWN';
-        const draftId = form.draftId && !drafts.some(d => d.userId === userId && d.draftId === form.draftId)
-          ? form.draftId : randomUUID();
-        row.draftId = draftId;
         ctx.appendAuditLog(id, 'PLAYER_APPLICATION_WITHDRAWN', 'companion', row.id, { type, gameId, version: row.version });
-        drafts.push({ id: randomUUID(), draftId, userId, version: row.version, savedAt: now,
-          form: { type, gameId, step: 4, gameDetails: form.gameDetails, presentation: form.presentation, services: form.services } });
-        return { status: 200, body: { ...base, status: row.status, draftId } };
+        return { status: 200, body: { ...base, status: row.status, draftId: row.draftId } };
       }
       row.status = decision.action === 'APPROVE' ? 'APPROVED' : 'REJECTED';
       row.reviewerId = id;

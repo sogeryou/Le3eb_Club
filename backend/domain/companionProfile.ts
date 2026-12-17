@@ -766,7 +766,9 @@ export function buildPlayerCenterEntry(
     const draft = state.playerDrafts?.filter(d => d.userId === userId && d.form.type === 'FIRST_PLAYER')
       .sort((a, b) => b.savedAt - a.savedAt)[0];
     const waiting = latest?.status === 'PENDING_REVIEW';
-    const editing = draft && !waiting && (!latest || draft.savedAt >= (latest.decision?.decidedAt ?? latest.submittedAt));
+    const restoredRejection = latest?.status === 'REJECTED' && latest.draftId === draft?.draftId &&
+      latest.version === draft?.version;
+    const editing = draft && !waiting && !restoredRejection && (!latest || draft.savedAt >= (latest.decision?.decidedAt ?? latest.submittedAt));
     if (editing || waiting || latest?.status === 'REJECTED') {
       return {
         eligibilityStatus: editing ? 'DRAFT' : waiting ? 'FIRST_PENDING' : 'FIRST_REJECTED',
