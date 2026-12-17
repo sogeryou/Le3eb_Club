@@ -40,7 +40,7 @@ export const AR_SOURCE_LABELS: Record<string, string> = {
   'Recharge Packages': 'باقات الشحن', 'Recharge Coins': 'شحن العملات', 'Select a Package': 'اختر باقة',
   'Sandbox Preview': 'بيئة اختبار', 'No real Apple or Google payment is made': 'لا يتم إجراء أي دفع حقيقي عبر Apple أو Google',
   'Purchase History': 'سجل المشتريات', 'Become a Player': 'انضم كلاعب', 'Earn Diamonds Now': 'اكسب الماس الآن',
-  'Settings': 'الإعدادات', 'New Users': 'مستخدمون جدد', 'Blacklist': 'القائمة المحظورة', 'Feedback': 'الملاحظات',
+  'Settings': 'الإعدادات', 'New Users': 'مستخدمون جدد', 'Blacklist': 'القائمة المحظورة', 'My reports': 'بلاغاتي', 'Feedback': 'الملاحظات',
   'Account': 'الحساب', 'General': 'عام', 'Support': 'الدعم', 'Security': 'الأمان',
   'Edit Profile': 'تعديل الملف الشخصي', 'Change Password': 'تغيير كلمة المرور', 'Set Password': 'تعيين كلمة المرور', 'Linked Accounts': 'الحسابات المرتبطة',
   'Notifications': 'الإشعارات', 'Privacy': 'الخصوصية', 'Terms of Service': 'شروط الخدمة',

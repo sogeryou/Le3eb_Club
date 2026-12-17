@@ -16,7 +16,7 @@ const reportTarget: Record<MyReportView['targetType'], [string, string]> = {
 /**
  * Every report the signed-in user has filed (accounts, players, orders, posts and comments)
  * and its status, newest first. It left the notification center with the 2026-12 redesign;
- * its entry is on the Settings page.
+ * its entry is on the Me page.
  */
 export function MyReportsDialog({ onClose }: { onClose: () => void }) {
   const localizeStatic = useSourceCopy();

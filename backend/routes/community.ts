@@ -386,7 +386,7 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
       .map(item => serializeModerationReport(item, 'user')));
   });
 
-  // Settings → My reports: every report the signed-in user filed, whatever it targets. Read-only.
+  // Me → My reports: every report the signed-in user filed, whatever it targets. Read-only.
   app.get('/api/moderation/reports', authMiddleware, (req, res) => {
     res.set('Cache-Control', 'private, no-store').json(ctx.moderationReports
       .filter(item => item.reporterUserId === userId(req))

@@ -1,16 +1,18 @@
 import { IdLabel } from '../../components/IdLabel';
 import { CountLabel } from '../../i18n/count';
+import { useI18n } from '../../i18n/I18nProvider';
 import { LocalizedNumber } from '../../i18n/LocalizedNumber';
 import { useSourceCopy } from '../../i18n/sourceCopy';
 import { SourceLabel } from '../SourceLabel';
 import { ResilientImage } from '../../components/ResilientImage';
-import React from 'react';
-import { UserPlus, ChevronRight, Check, ChevronDown, Zap, HelpCircle, Gem, FileText, BarChart3, Ban, Wallet, Gamepad2, Moon, type LucideIcon } from 'lucide-react';
+import React, { useState } from 'react';
+import { UserPlus, ChevronRight, Check, ChevronDown, Zap, HelpCircle, Gem, FileText, BarChart3, Ban, Flag, Wallet, Gamepad2, Moon, type LucideIcon } from 'lucide-react';
 import { motion } from 'motion/react';
 import { BottomSheet, SheetAction } from '../../components/ui/BottomSheet';
 import { FlatRow } from '../../components/ui/FlatRows';
 import { GearIcon } from '../../components/GearIcon';
 import { useRegionCopy, walletDisplayState } from '../../components/RegionChangePanel';
+import { MyReportsDialog } from '../MyReportsDialog';
 import { CoinIcon, FlatRows, flatRowClass } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
 
@@ -76,6 +78,8 @@ export function MePage() {
     userProfile,
     openMyProfile,
   } = usePresentation();
+  const { t } = useI18n();
+  const [showReports, setShowReports] = useState(false);
   const regionLabels = useRegionCopy();
   const displayWallet = walletDisplayState(wallet);
   return (
@@ -153,6 +157,9 @@ export function MePage() {
                   <MeRow icon={GearIcon} label="Settings" onClick={() => navigateTo('SETTINGS')} />
                   <MeRow icon={UserPlus} label="New Users" onClick={() => navigateTo('NEW_USERS')} />
                   <MeRow icon={Ban} tone="text-red-400" label="Blacklist" onClick={() => navigateTo('SETTINGS_BLACKLIST')} />
+                  {/* The report list needs a session, like the rows around it: a guest gets the sign-in prompt. */}
+                  <MeRow icon={Flag} label="My reports"
+                    onClick={() => isAuthenticated ? setShowReports(true) : openAuthModal(t('auth.loginRequiredFeature'))} />
                   <MeRow icon={HelpCircle} label="Feedback" onClick={() => navigateTo('FEEDBACK')} />
                 </FlatRows>
               </div>
@@ -174,6 +181,7 @@ export function MePage() {
                   <SheetAction tone="secondary" onClick={() => setShowStatusModal(false)}>{localizeStatic("Cancel", "إلغاء")}</SheetAction>
                 </div>
               </BottomSheet>
+              {showReports && isAuthenticated && <MyReportsDialog onClose={() => setShowReports(false)} />}
             </motion.div>
   );
 }

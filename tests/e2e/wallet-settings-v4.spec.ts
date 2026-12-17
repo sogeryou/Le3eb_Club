@@ -85,10 +85,9 @@ for (const locale of ['en', 'ar', 'tr'] as const) {
       await expect(packs).toHaveCount(6);
       await back();
 
-      // Settings: "My reports" sits between Notifications and Clear Cache and opens the report list.
-      await button(s('Settings')).click();
-      const rows = page.getByRole('button').filter({ hasText: new RegExp(`^(${[s('Notifications'), myReports[locale], s('Clear Cache')].join('|')})`) });
-      await expect(rows).toHaveCount(3);
+      // Me: "My reports" sits between Blacklist and Feedback and opens the report list.
+      const rows = page.getByRole('button').filter({ hasText: new RegExp(`^(${[s('Blacklist'), myReports[locale], s('Feedback')].join('|')})$`) });
+      await expect(rows).toHaveText([s('Blacklist'), myReports[locale], s('Feedback')]);
       await expect(rows.nth(1)).toHaveText(myReports[locale]);
       expect((await rows.nth(1).boundingBox())!.height).toBeGreaterThanOrEqual(44);
       const reportsRead = page.waitForRequest(req => req.method() === 'GET' && new URL(req.url()).pathname === '/api/moderation/reports');
@@ -102,6 +101,13 @@ for (const locale of ['en', 'ar', 'tr'] as const) {
       for (const item of await dialog.getByRole('listitem').all()) await expect(item).toContainText(s('Pending', 'قيد المراجعة'));
       await dialog.getByRole('button', { name: s('Close', 'إغلاق'), exact: true }).click();
       await expect(dialog).toHaveCount(0);
+
+      // Settings no longer lists it: Notifications is followed directly by Clear Cache.
+      await button(s('Settings')).click();
+      const general = page.getByRole('button').filter({ hasText: new RegExp(`^(${[s('Notifications'), myReports[locale], s('Clear Cache')].join('|')})`) });
+      await expect(general).toHaveCount(2);
+      await expect(general.first()).toHaveText(s('Notifications'));
+      await expect(page.getByRole('button', { name: myReports[locale], exact: true })).toHaveCount(0);
 
       // Account deletion: one coin total and the diamond balance.
       await button(d.title).click();

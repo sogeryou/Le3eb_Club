@@ -5,16 +5,12 @@ import { AccountDeletion } from '../../components/AccountDeletion';
 import { accountDeletionCopy } from '../../components/accountDeletionCopy';
 import { PageHeader } from '../../components/PageHeader';
 import { useApp } from '../../app/AppContext';
-import { useSourceCopy } from '../../i18n/sourceCopy';
-import { MyReportsDialog } from '../MyReportsDialog';
 import { SourceLabel } from '../SourceLabel';
 import { usePresentation } from '../presentationModel';
 import { FlatRows, flatRowClass } from '../presentationPrimitives';
 
 export function SettingsPage() {
   const [deleting, setDeleting] = useState(false);
-  const [showReports, setShowReports] = useState(false);
-  const localizeStatic = useSourceCopy();
   const { locale, authUser } = useApp();
   const {
     handleLogout,
@@ -55,7 +51,6 @@ export function SettingsPage() {
               <FlatRows>
                 {row(t('language'), () => navigateTo('SETTINGS_LANGUAGE'))}
                 {row(<SourceLabel text={"Notifications"} />, () => navigateTo('SETTINGS_NOTIFICATIONS'))}
-                {row(localizeStatic("My reports", "بلاغاتي"), () => setShowReports(true))}
                 {row(<SourceLabel text={"Clear Cache"} />, () => setIsClearCacheConfirmOpen(true), cacheSize)}
               </FlatRows>
               {sectionLabel('About')}
@@ -76,7 +71,6 @@ export function SettingsPage() {
                   <span><SourceLabel text={"Logout Account"} /></span>
                 </button>
               </div>
-              {showReports && <MyReportsDialog onClose={() => setShowReports(false)} />}
             </motion.div>
   );
 }
