@@ -1,4 +1,5 @@
 import { ownedImage, playerImageKey, writePlayerImage } from '../storage/playerImages.js';
+import { AgencyUploadPurposeSchema } from '../../shared/agency.js';
 import { PlayerUploadPurposeSchema } from '../../shared/playerApplications.js';
 import express from 'express';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -30,7 +31,7 @@ export async function storeRegistrationAvatar(owner: string, bytes: Buffer) {
 
 export function registerUploadRoutes(app: express.Application, ctx: AppContext) {
   app.post('/api/uploads/signed', ctx.authMiddleware, async (req, res) => {
-    const purpose = PlayerUploadPurposeSchema.safeParse(req.body?.purpose);
+    const purpose = PlayerUploadPurposeSchema.or(AgencyUploadPurposeSchema).safeParse(req.body?.purpose);
     if (purpose.success) {
       const mime = req.body.mime;
       if (!isAvatarMime(mime)) return ctx.sendError(res, 400, 'UPLOAD_MIME_INVALID', 'Use JPEG, PNG or WebP');
@@ -117,7 +118,8 @@ export function registerUploadRoutes(app: express.Application, ctx: AppContext) 
     const isAvatar = isOwnedAvatarKey(key, userId);
     const isReport = isOwnedReportAttachmentKey(key, userId);
     const isTicket = isOwnedTicketAttachmentKey(key, userId);
-    const playerImage = ownedImage(key, userId, 'player_cover') || ownedImage(key, userId, 'player_game_screenshot');
+    const playerImage = ownedImage(key, userId, 'agency_cover') ||
+      ownedImage(key, userId, 'player_cover') || ownedImage(key, userId, 'player_game_screenshot');
     if (!playerImage && !isAvatar && !isReport && !isTicket) return res.sendStatus(403);
     if (!Buffer.isBuffer(req.body) || !matchesAvatarMime(key, imageMime(req.body)) || imageMime(req.body) !== req.get('Content-Type')) {
       return res.sendStatus(415);

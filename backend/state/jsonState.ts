@@ -1,3 +1,4 @@
+import { validateAgencyState } from '../domain/agencies.js';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
@@ -69,6 +70,11 @@ export const defaultState = (): PersistedState => ({
   companionGames: [],
   companionServices: [],
   gamePolicies: [],
+  agencies: [],
+  agencyMemberships: [],
+  agencyApplications: [],
+  agencyInvitations: [],
+  agencyWrites: [],
   playerApplications: [],
   playerDrafts: [],
   playerIdempotencyRecords: [],
@@ -110,6 +116,11 @@ export const sanitizePersistedState = (s: PersistedState) => {
   if (!Array.isArray(s.companionGames)) s.companionGames = [];
   if (!Array.isArray(s.companionServices)) s.companionServices = [];
   if (!Array.isArray(s.gamePolicies)) s.gamePolicies = [];
+  s.agencies ??= [];
+  s.agencyMemberships ??= [];
+  s.agencyApplications ??= [];
+  s.agencyInvitations ??= [];
+  s.agencyWrites ??= [];
   s.playerApplications ??= [];
   s.playerDrafts ??= [];
   if (!Array.isArray(s.playerIdempotencyRecords)) s.playerIdempotencyRecords = [];
@@ -406,6 +417,7 @@ export const loadState = (): PersistedState => {
   }
   validateStoredCollections(parsed as Record<string, unknown>);
   const migrated = migrateState(parsed);
+  validateAgencyState(migrated);
   if (!verifyLedgerInvariants(migrated).balanced) throw Error('LEDGER_STARTUP_RECONCILIATION_FAILED');
   if (!verifyCompanionSplitInvariants(migrated, { requireBackfill: true }).ok) {
     throw Error('COMPANION_SPLIT_STARTUP_INVARIANT_FAILED');

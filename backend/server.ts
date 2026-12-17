@@ -60,6 +60,8 @@ import { createAccountDeletion } from './domain/accountDeletion.js';
 import { registerAccountDeletion } from './routes/accountDeletion.js';
 import { purgeAccountAvatars } from './storage/accountAvatars.js';
 import { registerBusinessRoutes } from './routes/business.js';
+import { playerMembership, type AgencyState } from './domain/agencies.js';
+import { registerAgencyRoutes } from './routes/agencies.js';
 import { registerPlayerApplicationRoutes } from './routes/playerApplications.js';
 import { registerPlayerServiceRoutes } from './routes/playerServices.js';
 import { registerCommunityRoutes } from './routes/community.js';
@@ -410,7 +412,9 @@ async function startServer() {
     };
   };
 
+  const agencies = state as typeof state & AgencyState;
   const appContext: AppContext = {
+    playerMembership: id => playerMembership(agencies, getUserById, id),
     regionRequests: state.regionRequests!,
     social: createSocialState(state, persistState),
     conversations: state.conversations,
@@ -470,6 +474,7 @@ async function startServer() {
   registerAccountDeletion(app, appContext, accountDeletion);
   const orderFunding = createOrderFunding(appContext);
   registerBusinessRoutes(app, appContext, orderFunding);
+  registerAgencyRoutes(app, appContext, agencies);
   registerPlayerApplicationRoutes(app, appContext);
   registerPlayerServiceRoutes(app, appContext);
   registerHomeBannerRoutes(app, appContext, state.homeBanners);

@@ -327,6 +327,11 @@ export type PersistedState = {
   companionGames?: CompanionGameEntity[];
   companionServices?: CompanionServiceEntity[];
   gamePolicies?: GameServicePolicyEntity[];
+  agencies?: import('./agencies.js').AgencyState['agencies'];
+  agencyMemberships?: import('./agencies.js').AgencyState['agencyMemberships'];
+  agencyApplications?: import('./agencies.js').AgencyState['agencyApplications'];
+  agencyInvitations?: import('./agencies.js').AgencyState['agencyInvitations'];
+  agencyWrites?: import('./agencies.js').AgencyState['agencyWrites'];
   playerApplications?: import('./playerApplications.js').ApplicationRow[];
   playerDrafts?: import('./playerApplications.js').DraftRow[];
   playerIdempotencyRecords?: PlayerIdempotencyRecordEntity[];
@@ -400,6 +405,7 @@ export type PersistedState = {
     actorUserId: string;
     action: string;
     targetType:
+      | 'agency'
       | 'companion'
       | 'order'
       | 'review'

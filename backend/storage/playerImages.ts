@@ -1,18 +1,19 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import type { AgencyUploadPurpose } from '../../shared/agency.js';
 import type { PlayerUploadPurpose } from '../../shared/playerApplications.js';
 import { DATA_DIR } from '../state/jsonState.js';
 import { avatarKey, AVATAR_MAX_BYTES, imageMime, matchesAvatarMime, type AvatarMime } from './avatarUpload.js';
 import { resolveObjectStore, S3ObjectStore } from './objectStore.js';
 import { reportLocalEnabled, reportPrivateS3Enabled } from './reportAttachment.js';
 
-export function playerImageKey(userId: string, purpose: PlayerUploadPurpose, mime: AvatarMime) {
+export function playerImageKey(userId: string, purpose: PlayerUploadPurpose | AgencyUploadPurpose, mime: AvatarMime) {
   return avatarKey(userId, mime).replace('/avatars/', '/' + purpose + '/');
 }
 
-export function ownedImage(key: string, userId: string, purpose: PlayerUploadPurpose) {
+export function ownedImage(key: string, userId: string, purpose: PlayerUploadPurpose | AgencyUploadPurpose) {
   return key.startsWith('uploads/' + userId + '/' + purpose + '/') &&
-    /^uploads\/[a-zA-Z0-9_-]+\/(player_cover|player_game_screenshot)\/[a-f0-9]{32}\.(jpg|png|webp)$/.test(key);
+    /^uploads\/[a-zA-Z0-9_-]+\/(agency_cover|player_cover|player_game_screenshot)\/[a-f0-9]{32}\.(jpg|png|webp)$/.test(key);
 }
 
 export function mimeFor(key: string): AvatarMime {
@@ -27,7 +28,7 @@ export async function writePlayerImage(key: string, bytes: Buffer) {
   await writeFile(file, bytes, { flag: 'wx', mode: 0o600 });
 }
 
-export async function readPlayerImage(key: string, userId: string, purpose: PlayerUploadPurpose) {
+export async function readPlayerImage(key: string, userId: string, purpose: PlayerUploadPurpose | AgencyUploadPurpose) {
   if (!ownedImage(key, userId, purpose)) return null;
   try {
     const store = resolveObjectStore();

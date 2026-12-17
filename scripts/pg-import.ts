@@ -1,3 +1,4 @@
+import { validateAgencyState } from '../backend/domain/agencies.js';
 import { unifyCoins, verifyLedgerInvariants, type LedgerStateSlice } from '../backend/domain/assetLedger.js';
 import { verifyCompanionSplitInvariants } from '../backend/domain/companionProfile.js';
 import { Prisma, PrismaClient } from '@prisma/client';
@@ -5,7 +6,7 @@ import { snapshotSchema, collectionModels } from './pg-snapshot-schema.js';
 
 type Collection = keyof typeof collectionModels;
 type Row = Record<string, unknown>;
-const ordered: Collection[] = ['users', 'regionRequests', 'wallets', 'diamondWallets', 'sessions', 'dailyRechargeLimits', 'companions', 'companionGames', 'companionServices', 'gamePolicies', 'playerIdempotencyRecords', 'playerApplications', 'playerDrafts', 'conversations', 'orders', 'reviews', 'rechargeOrders', 'walletTransactions', 'withdrawalRequests', 'riskEvents', 'auditLogs', 'moderationReports', 'moderationAppeals', 'couponTemplates', 'couponGrants', 'deviceBans', 'exposureLogs', 'tickets', 'homeBanners', 'communityPosts', 'relationships', 'socialNotifications', 'systemNotifications', 'assetLedgerEntries', 'assetLots', 'assetAllocationEdges', 'debtObligations'];
+const ordered: Collection[] = ['users', 'regionRequests', 'wallets', 'diamondWallets', 'sessions', 'dailyRechargeLimits', 'companions', 'companionGames', 'companionServices', 'gamePolicies', 'playerIdempotencyRecords', 'agencies', 'agencyMemberships', 'agencyApplications', 'agencyInvitations', 'agencyWrites', 'playerApplications', 'playerDrafts', 'conversations', 'orders', 'reviews', 'rechargeOrders', 'walletTransactions', 'withdrawalRequests', 'riskEvents', 'auditLogs', 'moderationReports', 'moderationAppeals', 'couponTemplates', 'couponGrants', 'deviceBans', 'exposureLogs', 'tickets', 'homeBanners', 'communityPosts', 'relationships', 'socialNotifications', 'systemNotifications', 'assetLedgerEntries', 'assetLots', 'assetAllocationEdges', 'debtObligations'];
 
 // JSON edges have no id. Encode the complete natural key without delimiter collisions.
 function identityRow(collection: Collection, value: Row): Row {
@@ -19,6 +20,7 @@ export function validateSnapshot(raw: unknown) {
   // Map keys may contain tokens: do not expose validation values or paths.
   if (!result.success) throw new Error('Invalid schema v11-v14 snapshot');
   const state = result.data;
+  validateAgencyState(state);
   for (const collection of ordered) {
     const config = collectionModels[collection];
     const seen = new Set<string>();

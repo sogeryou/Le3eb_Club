@@ -456,6 +456,11 @@ export const AgencyCreateApplicationSchema = AgencyApplicationBaseSchema.extend(
 });
 export type AgencyCreateApplication = z.infer<typeof AgencyCreateApplicationSchema>;
 
+export const AdminAgencyCreateApplicationSchema = AgencyCreateApplicationSchema.extend({
+  applicant: AgencyPersonSchema,
+});
+export type AdminAgencyCreateApplication = z.infer<typeof AdminAgencyCreateApplicationSchema>;
+
 /** Join an agency. Owner and platform share one queue; first valid decision wins. */
 export const AgencyJoinRequestSchema = AgencyApplicationBaseSchema.extend({
   type: z.literal('JOIN_AGENCY'),
@@ -767,6 +772,7 @@ export type AgencyRouteDescriptor = {
  */
 export const AGENCY_API_ROUTES = {
   // Entry & non-member
+  getCover: { method: 'GET', path: '/api/agencies/covers/:key', requiresIdempotencyKey: false },
   entry: { method: 'GET', path: '/api/agencies/me', requiresIdempotencyKey: false },
   search: { method: 'GET', path: '/api/agencies/search', requiresIdempotencyKey: false },
   myApplications: { method: 'GET', path: '/api/agencies/me/applications', requiresIdempotencyKey: false },

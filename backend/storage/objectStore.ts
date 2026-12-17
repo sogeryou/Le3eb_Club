@@ -103,7 +103,7 @@ export class S3ObjectStore implements IObjectStore {
 
   async deleteAccountAvatars(userId: string) {
     if (!/^[a-zA-Z0-9_-]+$/.test(userId)) throw Error('Invalid avatar owner');
-    for (const folder of ['avatars', 'player_cover', 'player_game_screenshot']) {
+    for (const folder of ['avatars', 'agency_cover', 'player_cover', 'player_game_screenshot']) {
       await this.deleteAccountImages(`uploads/${userId}/${folder}/`);
     }
   }
