@@ -2,12 +2,13 @@ import { IdLabel } from '../components/IdLabel';
 import { intlLocale } from '../i18n/format';
 import { useI18n } from '../i18n/I18nProvider';
 import { useSourceCopy } from '../i18n/sourceCopy';
-import { localizeServiceUnit } from '../i18n/serviceUnit';
+import { localizeServiceUnit, serviceQuantity } from '../i18n/serviceUnit';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, Calendar, Check, ChevronRight, Copy, MessageCircle, Search, Star } from 'lucide-react';
 import { useApp } from '../app/AppContext';
 import type { OrderListSelection } from '../app/useAppState';
-import { businessApi, type BusinessOrder, type BusinessReview } from '../services/businessApi';
+import { businessApi, type BusinessOrder, type BusinessReview, type OrderListFilter } from '../services/businessApi';
+import { orderListFilter, orderTabStatuses, type OrderTab } from '../lib/orderList';
 import { ResilientImage } from '../components/ResilientImage';
 import { CoinIcon } from '../components/ui/CoinIcon';
 import { CancelOrderDialog } from '../components/CancelOrderDialog';
@@ -18,16 +19,11 @@ import { formatOrderTime, serviceEndTime, withinDayRange } from '../lib/orderTim
 import { reviewFeedbackLimit } from '@shared/reviews';
 import { OrderCompletionActions, orderActionBar, orderActionButton, orderActionButtons } from '../views/OrderCompletionActions';
 
-const orderFilters = {
- ALL: [],
- IN_SERVICE: ['ACCEPTED', 'IN_SERVICE', 'AWAITING_COMPLETION', 'DISPUTED'],
- DISPUTED: ['DISPUTED'],
- COMPLETED: ['COMPLETED'],
-} satisfies Record<NonNullable<OrderListSelection['status']>, BusinessOrder['status'][]>;
-type OrderFilter = keyof typeof orderFilters;
+const orderTabs = Object.keys(orderTabStatuses) as OrderTab[] satisfies NonNullable<OrderListSelection['status']>[];
 const orderOwners = ['buyer', 'customer'] as const;
 // Marks a failed first load; the message itself is written in the reader's language when shown.
 const loadFailed = 'LOAD_FAILED';
+const orderUnavailable = 'ORDER_UNAVAILABLE';
 const progressSteps = ['CREATED', 'ACCEPTED', 'IN_SERVICE', 'AWAITING_COMPLETION', 'COMPLETED'] as const;
 
 function displayStatus(order: BusinessOrder): BusinessOrder['status'] {
@@ -55,12 +51,17 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
  const orderRevision = useRef(0);
  const player=mode==='player';
  const detail=mode==='detail';
- const selected=orders.find(order=>order.id===app.selectedOrder?.id);
+ const selectedId = app.selectedOrder?.id;
+ const selected=orders.find(order=>order.id===selectedId);
+ const refresh = useRef<() => void>(() => {});
  const { authToken, authUser, fetchWallet, fetchTransactions, orderListSelection, setOrderListSelection } = app;
  const isCompanion = !!authUser && (authUser.role === 'PLAYER' || app.myCompanion?.status === 'APPROVED');
  const selection = orderListSelection?.userId === authUser?.id ? orderListSelection : undefined;
  const ownerView = isCompanion ? selection?.owner ?? (player ? 'customer' : 'buyer') : 'buyer';
  const orderFilter = selection?.status ?? 'ALL';
+ // The list is filtered by the server; this key changes whenever a different list is wanted.
+ const listFilter = orderListFilter(ownerView, orderFilter);
+ const listKey = JSON.stringify(listFilter);
  function updateSelection(changes: Omit<OrderListSelection, 'userId'>) {
   if (authUser) setOrderListSelection({ ...selection, ...changes, userId: authUser.id });
  }
@@ -77,41 +78,55 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
  useEffect(()=>{
   let active=true;setOrders([]);setReviews([]);setLoading(true);setError('');
   if(!authToken){setLoading(false);return;}
+  if(detail&&!selectedId){setLoading(false);return;}
   let snapshot: BusinessOrder[] = [];
   let polling = false;
+  // The order page reads its one order; a list reads the rows the server filtered for its tab.
+  const load = (): Promise<BusinessOrder[]> => detail
+   ? businessApi.getOrder(authToken, selectedId!).then(order => [order])
+   : businessApi.listOrders(authToken, JSON.parse(listKey) as OrderListFilter);
   function applyOrders(rows: BusinessOrder[]) {
-   if (rows.some(order => order.userId === authUser?.id && order.fundingStatus === 'RELEASED' &&
-     snapshot.some(previous => previous.id === order.id && previous.fundingStatus === 'HELD'))) {
+   // Held coins came back (or were spent) when one of my held orders is no longer held, or has left this list.
+   if (snapshot.some(previous => previous.userId === authUser?.id && previous.fundingStatus === 'HELD' &&
+     rows.find(order => order.id === previous.id)?.fundingStatus !== 'HELD')) {
     void fetchWallet();
     void fetchTransactions();
    }
    snapshot = rows;
    setOrders([...rows].reverse());
   }
-  Promise.all([businessApi.listOrders(authToken),detail ? businessApi.listReviews(authToken) : Promise.resolve([])])
+  Promise.all([load(),detail ? businessApi.listReviews(authToken) : Promise.resolve([])])
    .then(([rows,feedback])=>{if(active){applyOrders(rows);setReviews(feedback);}})
-   .catch(()=>{if(active)setError(loadFailed);}).finally(()=>{if(active)setLoading(false);});
+   .catch((error: Error)=>{if(active)setError(detail && ['ORDER_NOT_FOUND', 'ORDER_FORBIDDEN'].includes(error.message) ? orderUnavailable : loadFailed);})
+   .finally(()=>{if(active)setLoading(false);});
   async function refreshOrders() {
    if (!authToken || polling || lock.current || document.visibilityState === 'hidden') return;
    const version = orderRevision.current;
    polling = true;
    try {
-    const rows = await businessApi.listOrders(authToken);
+    const rows = await load();
     if (active && !lock.current && version === orderRevision.current) applyOrders(rows);
    } catch {
     // Keep the last known state while the next refresh retries.
    } finally { polling = false; }
   }
+  refresh.current = () => { void refreshOrders(); };
   const timer = window.setInterval(refreshOrders, 4_000);
   document.addEventListener('visibilitychange', refreshOrders);
   window.addEventListener('focus', refreshOrders);
   return()=>{
    active=false;
+   refresh.current = () => {};
    window.clearInterval(timer);
    document.removeEventListener('visibilitychange', refreshOrders);
    window.removeEventListener('focus', refreshOrders);
   };
- },[authToken,authUser?.id,fetchWallet,fetchTransactions,revision,detail]);
+ },[authToken,authUser?.id,fetchWallet,fetchTransactions,revision,detail,selectedId,listKey]);
+
+ /** Keeps the answer to an order action. It is the stored order, so the fields a list or order read adds stay as they were until the next read. */
+ function applyUpdate(updated: BusinessOrder) {
+  setOrders(rows => rows.map(row => row.id === updated.id ? { ...row, ...updated, serviceUnit: row.serviceUnit ?? updated.serviceUnit } : row));
+ }
 
  async function changeOrder(order: BusinessOrder, action: 'accept' | 'start' | 'reject' | 'cancel' = 'cancel') {
   if (!authToken || lock.current) return;
@@ -121,7 +136,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
   setError('');
   try {
    const updated = await businessApi.updateOrder(authToken, order.id, action);
-   setOrders(rows => rows.map(row => row.id === updated.id ? { ...row, ...updated } : row));
+   applyUpdate(updated);
    await fetchWallet();
    await fetchTransactions();
   } catch (error) {
@@ -129,7 +144,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
    setError((error as Error).message === 'ORDER_INVALID_TRANSITION'
     ? localizeStatic("The order status changed. Check the latest update.", "تغيّرت حالة الطلب، تحقق من آخر تحديث.")
     : localizeStatic("Could not update the order. Try again.", "تعذّر تحديث الطلب. حاول مجدداً."));
-  } finally { lock.current = false; setBusy(false); }
+  } finally { lock.current = false; setBusy(false); refresh.current(); }
  }
  const label=(status:string)=>({CREATED:localizeStatic("Pending", "قيد الانتظار"),ACCEPTED:localizeStatic("Awaiting start", "بانتظار البدء"),IN_SERVICE:localizeStatic("Ongoing", "جارٍ التنفيذ"),AWAITING_COMPLETION:localizeStatic("Awaiting confirmation", "بانتظار تأكيد المشتري"),COMPLETED:localizeStatic("Completed", "مكتمل"),CANCELLED:localizeStatic("Cancelled", "ملغي"),DISPUTED:localizeStatic("Disputing", "قيد النزاع")}[status]??status);
  const open=(order:BusinessOrder)=>{app.setSelectedOrder({id:order.id,epalId:order.companionId,serviceName:order.serviceName,status:'PENDING',price:order.totalPrice,timestamp:order.createdAt??0});app.navigateTo('ORDER_DETAIL');};
@@ -137,16 +152,14 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
  const reviewed=(order:BusinessOrder)=>reviews.find(review=>review.orderId===order.id);
  const selectedReview = selected && reviewed(selected);
  const reviewAuthor = selectedReview?.userId === authUser?.id ? authUser : selected?.peer;
- const buyerView = selected?.userId === authUser?.id;
- const displayUnit = localizeServiceUnit(selected?.serviceUnit || 'hour', app.locale);
- const visibleStatuses: readonly BusinessOrder['status'][] = orderFilters[orderFilter] ?? [];
+ // Which side of the order the reader is on; servers that do not say are read from the buyer id.
+ const isBuyer = (order: BusinessOrder) => order.viewerRole ? order.viewerRole === 'buyer' : order.userId === authUser?.id;
+ const buyerView = !!selected && isBuyer(selected);
+ const displayUnit = localizeServiceUnit(selected?.serviceUnit, displayLocale);
+ // The server has already picked the owner and the statuses. What is left is what it has no
+ // filter for: plainly cancelled orders are never listed, and the search box and date range.
  const filtered=orders.filter(order=>{
-  const status = displayStatus(order);
-  if (status === 'CANCELLED') return false;
-  if ((order.userId === authUser?.id) !== (ownerView === 'buyer')) return false;
-  // A buyer's order joins My orders once the companion has accepted it.
-  if (ownerView === 'buyer' && status === 'CREATED') return false;
-  if (visibleStatuses.length && !visibleStatuses.includes(status)) return false;
+  if (displayStatus(order) === 'CANCELLED') return false;
   if(search&&!`${order.serviceName} ${order.id}`.toLocaleLowerCase(intlLocale(displayLocale)).includes(search.toLocaleLowerCase(intlLocale(displayLocale))))return false;
   // The Orders tab under Messages has no date control, so a range never applies there.
   return embedded || withinDayRange(order.createdAt, dates.start, dates.end);
@@ -165,7 +178,8 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
    ? closedLabels[order.cancellationReason] || label('CANCELLED') : label(orderStatus);
  };
  const statusTone = (order: BusinessOrder) => ({ COMPLETED: 'text-gray-400', DISPUTED: 'text-amber-300', CANCELLED: 'text-rose-300' } as Record<string, string>)[displayStatus(order)] ?? 'text-purple-300';
- const mine = (order: BusinessOrder) => order.companionId === app.myCompanion?.id && order.userId !== authUser?.id;
+ const mine = (order: BusinessOrder) => order.viewerRole ? order.viewerRole === 'companion'
+  : order.companionId === app.myCompanion?.id && order.userId !== authUser?.id;
  const primary = `${orderActionButton} bg-purple-600`;
  const secondary = `${orderActionButton} bg-white/10`;
  const declining = orders.find(order => order.id === declineId && order.status === 'CREATED');
@@ -225,7 +239,8 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
 
  const notices = <>
   {loading&&<p role="status" className="py-3 text-sm text-gray-400">{localizeStatic("Loading orders…", "جارٍ تحميل الطلبات…")}</p>}
-  {error&&<p role="alert" className="py-3 text-sm text-red-300">{error === loadFailed ? localizeStatic("Could not load orders. Try again.", "تعذّر تحميل الطلبات. حاول مجدداً.") : error} <button onClick={()=>setRevision(value=>value+1)} className="min-h-11 underline">{localizeStatic("Retry", "إعادة المحاولة")}</button></p>}
+  {error&&<p role="alert" className="py-3 text-sm text-red-300">{error === loadFailed ? localizeStatic("Could not load orders. Try again.", "تعذّر تحميل الطلبات. حاول مجدداً.")
+   : error === orderUnavailable ? localizeStatic("This order is not available.", "هذا الطلب غير متاح.") : error} <button onClick={()=>setRevision(value=>value+1)} className="min-h-11 underline">{localizeStatic("Retry", "إعادة المحاولة")}</button></p>}
  </>;
 
  if (detail) {
@@ -241,11 +256,11 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
   const rows: [string, ReactNode][] = selected ? [
    [localizeStatic("Order ID", "رقم الطلب"), selected.id],
    [localizeStatic("Service Name", "اسم الخدمة"), serviceLine],
-   [localizeStatic("Quantity", "الكمية"), selected.quantity],
+   [localizeStatic("Quantity", "الكمية"), serviceQuantity(selected.quantity, selected.serviceUnit, displayLocale)],
    [localizeStatic("Unit Price", "سعر الوحدة"), amount(selected.unitPrice, displayUnit)],
    [selected.fundingStatus === 'RELEASED' ? (localizeStatic("Refunded", "المبلغ المُعاد")) : (localizeStatic("Total Amount", "المجموع")), <span key="total" className="font-bold text-white">{amount(selected.totalPrice)}</span>],
    [localizeStatic("Order Time", "وقت الطلب"), <bdi key="created" dir="ltr">{formatOrderTime(selected.createdAt)}</bdi>],
-   [localizeStatic("Service start", "بدء الخدمة"), <bdi key="started" dir="ltr">{formatOrderTime(selected.startedAt)}</bdi>],
+   [localizeStatic("Service start", "بدء الخدمة"), <bdi key="started" dir="ltr">{formatOrderTime(selected.serviceStartedAt ?? selected.startedAt)}</bdi>],
    [localizeStatic("Service end", "انتهاء الخدمة"), <bdi key="ended" dir="ltr">{formatOrderTime(serviceEndTime(selected))}</bdi>],
   ] : [];
   const waiting = selected?.status === 'ACCEPTED' && (buyerView ? selected.buyerStartConfirmedAt : selected.companionStartConfirmedAt);
@@ -305,9 +320,10 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
      </div>}
 
      {authToken && <OrderCompletionActions key={selected.id} order={selected} buyer={buyerView}
-      companion={selected.companionId === app.myCompanion?.id} token={authToken} ar={ar} onChange={updated => {
+      companion={mine(selected)} token={authToken} ar={ar} onChange={updated => {
        orderRevision.current += 1;
-       setOrders(rows => rows.map(row => row.id === updated.id ? { ...row, ...updated } : row));
+       applyUpdate(updated);
+       refresh.current();
        void fetchWallet(); void fetchTransactions();
        if (buyerView && updated.status === 'COMPLETED' && !selectedReview) {
         setRating(5); setContent(''); setReviewError('');
@@ -357,7 +373,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
     </button>)}
    </div>}
    <div role="group" aria-label={localizeStatic("Order status", "حالة الطلب")} className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
-    {(Object.keys(orderFilters) as OrderFilter[]).map(value => <button key={value} type="button" aria-pressed={orderFilter === value}
+    {orderTabs.map(value => <button key={value} type="button" aria-pressed={orderFilter === value}
      onClick={() => updateSelection({ status: value })} className="group flex min-h-11 shrink-0 items-center focus-visible:outline-none">
      <span className={`flex h-[34px] items-center whitespace-nowrap rounded-full px-3.5 text-sm font-semibold group-focus-visible:outline-2 group-focus-visible:outline-purple-400 ${orderFilter === value ? 'bg-white text-[#0f071a]' : 'bg-white/5 text-gray-200'}`}>
       {value === 'ALL' ? (localizeStatic("All", "الكل")) : label(value)}
@@ -371,7 +387,11 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
      <button type="button" onClick={() => open(order)}
       className="flex min-h-16 w-full items-center gap-2 py-2.5 text-start focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-purple-400">
       <span className="min-w-0 flex-1">
-       <span className="block truncate text-[15px] font-semibold"><bdi>{order.serviceName}</bdi></span>
+       <span className="flex min-w-0 items-baseline gap-1.5">
+        <bdi className="min-w-0 truncate text-[15px] font-semibold">{order.serviceName}</bdi>
+        {/* What was ordered: so many hours, or so many matches. */}
+        <bdi className="shrink-0 text-[13px] text-gray-400">{serviceQuantity(order.quantity, order.serviceUnit, displayLocale)}</bdi>
+       </span>
        <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[13px] text-gray-400">
         {ownerView === 'customer' && order.peer?.username && <><bdi className="laeeb-nickname min-w-0 truncate">{order.peer.username}</bdi><span aria-hidden="true">·</span></>}
         <bdi dir="ltr" className="shrink-0">{formatOrderTime(order.createdAt)}</bdi>

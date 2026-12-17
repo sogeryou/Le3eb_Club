@@ -1,5 +1,14 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../helpers/legacyE2e';
+
+/** How wide a field's placeholder is drawn, next to the room the field has for it. */
+const placeholderFit = (field: Locator) => field.evaluate((input: HTMLInputElement) => {
+  const style = getComputedStyle(input);
+  const context = document.createElement('canvas').getContext('2d')!;
+  context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  const room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  return { text: input.placeholder, needed: Math.ceil(context.measureText(input.placeholder).width), room: Math.floor(room) };
+});
 
 const openWizard = async (page: Page, token: string, locale: 'en' | 'ar') => {
   await page.addInitScript(([value, language]) => {
@@ -9,7 +18,7 @@ const openWizard = async (page: Page, token: string, locale: 'en' | 'ar') => {
   await page.goto('/');
 };
 
-test('application wizard: platform sheet, typed play style, one-line recording, service form without promotion', async ({ page, request }) => {
+test('application wizard: platform sheet, typed play style, one-line recording, service form priced per hour or per match', async ({ page, request }) => {
   page.setDefaultTimeout(10_000);
   const data = { email: `apply-${Date.now()}@local.invalid`, password: 'local-b4-test-only' };
   expect((await request.post('/api/auth/register', { data: { nationality: 'SA', ...data, username: `Apply test ${Date.now()}` } })).status()).toBe(201);
@@ -101,8 +110,10 @@ test('application wizard: platform sheet, typed play style, one-line recording, 
   await page.getByRole('button', { name: 'Add Service', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'New Service' })).toBeVisible();
   await expect(page.getByText(/Promotion/)).toHaveCount(0);
+  // A service is priced per hour (the default) or per match.
   const unit = page.getByRole('combobox', { name: 'Unit' });
-  await expect(unit.locator('option')).toHaveText(['hour']);
+  await expect(unit.locator('option')).toHaveText(['hour', 'match']);
+  await expect(unit).toHaveValue('hour');
   const price = page.getByPlaceholder('Hourly price in coins');
   const priceBox = (await price.boundingBox())!;
   const unitBox = (await unit.boundingBox())!;
@@ -137,8 +148,24 @@ test('application wizard: platform sheet, typed play style, one-line recording, 
   await edit.click();
   await expect(page.getByRole('heading', { level: 1, name: 'Edit Service' })).toBeVisible();
   await page.getByRole('textbox', { name: 'e.g. Pro Carry Service' }).fill('Ranked duo carry');
+  // Switching the unit rewords the price field and keeps the price; the saved row shows the new unit.
+  await expect(unit).toHaveValue('hour');
+  await unit.selectOption('match');
+  const englishFit = await placeholderFit(page.getByPlaceholder('Price per match in coins'));
+  expect(englishFit.needed).toBeLessThanOrEqual(englishFit.room);
+  await expect(page.getByPlaceholder('Price per match in coins')).toHaveValue('7');
+  await expect(page.getByPlaceholder('Hourly price in coins')).toHaveCount(0);
   await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
   await expect(page.getByText('Ranked duo carry', { exact: true })).toBeVisible();
+  const editedRow = page.getByText('Ranked duo carry', { exact: true }).locator('xpath=ancestor::div[.//button][1]');
+  await expect(editedRow).toContainText('/ match');
+  await expect(editedRow).not.toContainText('/ hour');
+  // Reopening the service shows the unit it was saved with; switching back works the same way.
+  await editedRow.getByRole('button', { name: 'Edit Service', exact: true }).click();
+  await expect(unit).toHaveValue('match');
+  await unit.selectOption('hour');
+  await page.getByRole('button', { name: 'Save Changes', exact: true }).click();
+  await expect(editedRow).toContainText('/ hour');
 
   // Deleting asks first.
   await page.getByRole('button', { name: 'Delete Service', exact: true }).click();
@@ -150,16 +177,21 @@ test('application wizard: platform sheet, typed play style, one-line recording, 
   await expect(page.getByText('Ranked duo carry', { exact: true })).toHaveCount(0);
   await expect(submit).toBeDisabled();
 
-  // Submitting still sends the game, introduction and hourly rate only.
+  // Submitting sends the game, introduction, price and the unit the price is charged per.
   await page.getByRole('button', { name: 'Add Service', exact: true }).click();
   await page.getByRole('textbox', { name: 'e.g. Pro Carry Service' }).fill('Ranked duo');
-  await page.getByPlaceholder('Hourly price in coins').fill('7');
+  await unit.selectOption('match');
+  await page.getByPlaceholder('Price per match in coins').fill('7');
   await page.getByRole('button', { name: 'Add Service', exact: true }).click();
+  await expect(page.getByText('Ranked duo', { exact: true }).locator('xpath=ancestor::div[.//button][1]')).toContainText('/ match');
   const applied = page.waitForRequest(req => req.url().endsWith('/api/companions/apply') && req.method() === 'POST');
   await submit.click();
-  expect((await applied).postDataJSON()).toEqual({ gameName: 'Valorant', intro: 'Patient duo partner', hourlyRate: 7 });
+  expect((await applied).postDataJSON()).toEqual({ gameName: 'Valorant', intro: 'Patient duo partner', hourlyRate: 7, serviceUnit: 'match' });
   await expect(page.getByRole('heading', { name: 'Application Pending' })).toBeVisible();
   await expect(page.getByText(/Step \d of 4/)).toHaveCount(0);
+  // The server saved the unit with the application.
+  const mine = await (await request.get('/api/companions/me', { headers: { Authorization: `Bearer ${token}` } })).json();
+  expect(mine).toMatchObject({ hourlyRate: 7, serviceUnit: 'match', status: 'PENDING_REVIEW' });
 });
 
 test('application wizard in Arabic keeps the RTL layout inside the screen', async ({ page, request }) => {
@@ -204,7 +236,21 @@ test('application wizard in Arabic keeps the RTL layout inside the screen', asyn
   // In RTL the unit follows the price on its left.
   expect(unit.x + unit.width).toBeLessThanOrEqual(price.x + 1);
   expect(Math.min(unit.width, unit.height)).toBeGreaterThanOrEqual(44);
-  await expect(page.getByRole('combobox', { name: 'الوحدة' }).locator('option')).toHaveText(['ساعة']);
+  const unitPicker = page.getByRole('combobox', { name: 'الوحدة' });
+  await expect(unitPicker.locator('option')).toHaveText(['ساعة', 'مباراة']);
+  // Per match: the price field is reworded, the longer unit still follows the price on its left.
+  await unitPicker.selectOption('match');
+  const arabicFit = await placeholderFit(page.getByPlaceholder('سعر المباراة بالعملات'));
+  expect(arabicFit.needed).toBeLessThanOrEqual(arabicFit.room);
+  const matchPrice = (await page.getByPlaceholder('سعر المباراة بالعملات').boundingBox())!;
+  const matchUnit = (await unitPicker.boundingBox())!;
+  expect(matchUnit.x + matchUnit.width).toBeLessThanOrEqual(matchPrice.x + 1);
+  expect(matchUnit.x).toBeGreaterThanOrEqual(0);
+  await noOverflow();
+  await page.getByRole('textbox', { name: 'مثال: خدمة لعب احترافية' }).fill('ثنائي مصنف');
+  await page.getByPlaceholder('سعر المباراة بالعملات').fill('7');
+  await page.getByRole('button', { name: 'إضافة خدمة', exact: true }).click();
+  await expect(page.getByText('ثنائي مصنف', { exact: true }).locator('xpath=ancestor::div[.//button][1]')).toContainText('/ مباراة');
   await noOverflow();
 });
 
@@ -227,18 +273,22 @@ test('Turkish at 360px: the cover intro placeholder fits its field and the unit 
   await page.locator('textarea:visible').first().fill('Sabırlı bir ikili ortağı');
   await next.click();
   await expect(page.getByText('Adım 3 / 4', { exact: true })).toBeVisible();
-  const fits = await page.locator('input[type="text"]').last().evaluate((input: HTMLInputElement) => {
-    const style = getComputedStyle(input);
-    const context = document.createElement('canvas').getContext('2d')!;
-    context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-    const room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    return { text: input.placeholder, needed: Math.ceil(context.measureText(input.placeholder).width), room: Math.floor(room) };
-  });
+  const fits = await placeholderFit(page.locator('input[type="text"]').last());
   expect(fits.text.length).toBeGreaterThan(10);
   expect(fits.needed).toBeLessThanOrEqual(fits.room);
   await next.click();
   await page.getByRole('button', { name: 'Hizmet Ekle', exact: true }).click();
-  const unit = (await page.getByRole('combobox', { name: 'Birim' }).boundingBox())!;
+  const unitPicker = page.getByRole('combobox', { name: 'Birim' });
+  const unit = (await unitPicker.boundingBox())!;
   expect(Math.min(unit.width, unit.height)).toBeGreaterThanOrEqual(44);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  const noOverflow = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await noOverflow();
+  // Both units are offered, and either wording of the price field fits beside the unit at 360px.
+  await expect(unitPicker.locator('option')).toHaveText(['saat', 'maç']);
+  const hourly = await placeholderFit(page.getByPlaceholder('Saatlik jeton fiyatı'));
+  expect(hourly.needed).toBeLessThanOrEqual(hourly.room);
+  await unitPicker.selectOption('match');
+  const perMatch = await placeholderFit(page.getByPlaceholder('Maç başı jeton fiyatı'));
+  expect(perMatch.needed).toBeLessThanOrEqual(perMatch.room);
+  await noOverflow();
 });

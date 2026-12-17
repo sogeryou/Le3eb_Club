@@ -1,10 +1,13 @@
 import { publicPlaylinks } from '@shared/games';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { useEffect, useRef, useState } from 'react';
-import type { PersonalProfile, PlaylinkFields, ProfileChanges } from '@shared/personalProfile';
+import { playStyleLimit, type PersonalProfile, type PlaylinkFields, type ProfileChanges } from '@shared/personalProfile';
 import { useApp } from '../app/AppContext';
 import { personalProfileApi } from '../services/personalProfileApi';
 import { useActiveSessionGuard } from './useActiveSessionGuard';
+
+/** How saving the profile went. After a failure `code` is the server's error code, empty when nothing was sent. */
+export type ProfileSaveResult = { ok: boolean; code?: string };
 
 export function usePersonalProfile() {
  const localizeStatic = useSourceCopy();
@@ -31,24 +34,34 @@ export function usePersonalProfile() {
 
   const current = profile && profile.id === authUser?.id ? profile : null;
 
-  async function write(action: (token: string, previous: PersonalProfile) => Promise<PersonalProfile>) {
-    if (!authToken || !current || lock.current === authToken) return false;
+  /**
+   * Runs one change. Resolves to null once it is saved, otherwise to the server's error code
+   * (empty when nothing was sent). A code listed in `shownByCaller` gets no toast here: the
+   * page shows its own message next to the field.
+   */
+  async function write(action: (token: string, previous: PersonalProfile) => Promise<PersonalProfile>, shownByCaller: readonly string[] = []) {
+    if (!authToken || !current || lock.current === authToken) return '';
     lock.current = authToken;
     setBusyToken(authToken);
     const stillCurrent = captureSession();
     try {
       const updated = await action(authToken, current);
-      if (!stillCurrent()) return false;
+      if (!stillCurrent()) return '';
       revision.current += 1;
       setProfile(updated);
       setAuthUser(user => user?.id === updated.id ? { ...user, username: updated.username } : user);
       setSelectedEPal(person => person?.userId === updated.id
         ? { ...person, name: updated.username, bio: updated.bio, playlinks: publicPlaylinks(updated.playlinks) }
         : person);
-      return true;
-    } catch {
-      if (stillCurrent()) notify(localizeStatic("Could not save your changes. Try again.", "تعذر حفظ التغييرات. حاول مجددًا."));
-      return false;
+      return null;
+    } catch (error) {
+      const code = (error as Error).message;
+      if (stillCurrent() && !shownByCaller.includes(code)) {
+        notify(code === 'PLAYLINK_STYLE_INVALID'
+          ? localizeStatic("Play style can be up to {limit} characters.", "أسلوب اللعب لا يتجاوز {limit} حرفًا.", { limit: playStyleLimit })
+          : localizeStatic("Could not save your changes. Try again.", "تعذر حفظ التغييرات. حاول مجددًا."));
+      }
+      return code;
     } finally {
       if (lock.current === authToken) {
         lock.current = null;
@@ -62,12 +75,16 @@ export function usePersonalProfile() {
     failed,
     busy: !!authToken && busyToken === authToken,
     reload: () => setRetry(value => value + 1),
-    save: (changes: ProfileChanges) => write(token => personalProfileApi.save(token, changes)),
-    savePlaylink: (gameId: string, fields: PlaylinkFields) =>
-      write(token => personalProfileApi.savePlaylink(token, gameId, fields)),
-    removePlaylink: (gameId: string) => write(async (token, previous) => {
+    save: async (changes: ProfileChanges): Promise<ProfileSaveResult> => {
+      // A refused date of birth is explained beside the birthday field, not in a toast.
+      const code = await write(token => personalProfileApi.save(token, changes), ['PROFILE_BIRTHDATE_INVALID']);
+      return code === null ? { ok: true } : { ok: false, code };
+    },
+    savePlaylink: async (gameId: string, fields: PlaylinkFields) =>
+      await write(token => personalProfileApi.savePlaylink(token, gameId, fields)) === null,
+    removePlaylink: async (gameId: string) => await write(async (token, previous) => {
       await personalProfileApi.removePlaylink(token, gameId);
       return { ...previous, playlinks: previous.playlinks.filter(card => card.id !== gameId) };
-    }),
+    }) === null,
   };
 }

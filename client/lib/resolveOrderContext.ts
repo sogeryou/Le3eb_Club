@@ -38,7 +38,7 @@ export function resolveOrderContext(
       variant: {
         name: epal.game || 'Gaming Session',
         price: epal.price,
-        unit: 'Hour',
+        unit: epal.priceUnit ?? 'hour',
       },
       serviceId: null,
     };

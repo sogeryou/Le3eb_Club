@@ -169,7 +169,7 @@ export function ApplyPlayerPage() {
                 <div className="px-4 pb-1.5">
                   <h2 className="mb-0.5 mt-1.5 text-2xl font-bold text-white">{label('Game Configuration')}</h2>
                   <p className="text-[13px] text-gray-400">{label('Configure your {gameName} details.', { gameName: game?.name ?? '' })}</p>
-                  <p className="mt-1.5 text-xs text-gray-500">{localizeStatic('Currently only the game, introduction and hourly price are saved. Other fields are optional and not stored yet.', 'يُحفظ حاليًا اسم اللعبة والنبذة والسعر بالساعة فقط. بقية الحقول اختيارية وغير محفوظة بعد.')}</p>
+                  <p className="mt-1.5 text-xs text-gray-500">{localizeStatic('Currently only the game, introduction, price and pricing unit are saved. Other fields are optional and not stored yet.', 'يُحفظ حاليًا اسم اللعبة والنبذة والسعر ووحدة التسعير فقط. بقية الحقول اختيارية وغير محفوظة بعد.')}</p>
                 </div>
                 {gameFields.map(field => {
                   const options = game?.options?.[field];
@@ -335,7 +335,8 @@ export function ApplyPlayerPage() {
                       setServiceForm({
                         serviceName: '',
                         price: 0,
-                        unit: 'hour',
+                        // A companion editing their service starts from the unit they already charge by.
+                        unit: myCompanion?.serviceUnit ?? 'hour',
                         promotion: { type: 'NONE', value: 0, buyX: 0, getY: 0, limitType: 'NONE', startDate: '', endDate: '', limitValue: 0 },
                       });
                       setEditingServiceIndex(null);

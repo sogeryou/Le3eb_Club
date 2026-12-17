@@ -23,6 +23,9 @@ const copy = {
     reversed: 'Başlangıç tarihi bitiş tarihinden sonra olamaz.', decline: 'Reddet', loadFailed: 'Siparişler yüklenemedi. Tekrar deneyin.' },
 } as const;
 
+// What a quantity of one reads as for a service priced per hour.
+const hourCopy = { en: '1 hour', ar: 'ساعة واحدة', tr: '1 saat' } as const;
+
 test('orders and messages follow the v4 layout in English, Arabic and Turkish', async ({ page, browser }, info) => {
   test.setTimeout(360_000);
   const app = await isolatedApp({ client: true, startupTimeoutMs: 90_000 });
@@ -137,6 +140,8 @@ test('orders and messages follow the v4 layout in English, Arabic and Turkish', 
         await expect(buyerPage.getByText('Pending', { exact: true })).toHaveCount(0);
       }
       for (const time of await buyerPage.locator('article bdi[dir="ltr"]').allTextContents()) expect(time).toMatch(orderTime);
+      // Each row says how much was ordered, in the unit of the service: one hour here.
+      await expect(buyerPage.locator('article').filter({ hasText: hourCopy[locale] })).toHaveCount(3);
       await shot(buyerPage, 'orders-tab-' + locale);
 
       // Order page: who, progress, details from Order ID down to the three times, screenshot last, actions pinned.
@@ -147,6 +152,7 @@ test('orders and messages follow the v4 layout in English, Arabic and Turkish', 
       const rows = buyerPage.locator('dl > div');
       await expect(rows).toHaveCount(8);
       await expect(rows.first().locator('dd')).toHaveText(awaitingId);
+      await expect(rows.nth(2).locator('dd')).toHaveText(hourCopy[locale]);
       await expect(rows.nth(5).locator('dd')).toHaveText(orderTime);
       await expect(rows.nth(6).locator('dd')).toHaveText(orderTime);
       // The service ends when the screenshot is sent; servers that do not record that moment show a dash until completion.
@@ -294,7 +300,7 @@ test('orders and messages follow the v4 layout in English, Arabic and Turkish', 
       await expect(nightSheet.getByRole('button', { name: text.end })).toContainText('2026/12/15');
 
       // A failed load says so in the reader's language, never the browser's "Failed to fetch".
-      await context.route('**/api/orders', route => route.abort());
+      await context.route('**/api/orders?*', route => route.abort());
       await nightPage.goto(app.origin);
       await nightPage.getByRole('button', { name: text.me, exact: true }).click();
       await nightPage.getByRole('button', { name: text.history, exact: true }).click();

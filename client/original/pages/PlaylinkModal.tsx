@@ -9,6 +9,7 @@ import { Copy, Check, Plus } from 'lucide-react';
 import { motion } from 'motion/react';
 
 import { GlassCard } from '../presentationPrimitives';
+import { playStyleLabel } from '../playStyleInput';
 import { usePresentation } from '../presentationModel';
 
 export function PlaylinkModal() {
@@ -57,7 +58,7 @@ export function PlaylinkModal() {
                         {gameFields.map(key => pl[key] && (
                           <div key={key} className="flex items-center justify-between gap-4 py-4 text-sm">
                             <dt className="text-gray-300">{gameLabel(key, locale)}</dt>
-                            <dd className="text-end font-bold text-white"><bdi>{gameLabel(pl[key], locale)}</bdi></dd>
+                            <dd className="min-w-0 text-end font-bold text-white [overflow-wrap:anywhere]"><bdi>{key === 'style' ? playStyleLabel(pl[key], locale) : gameLabel(pl[key], locale)}</bdi></dd>
                           </div>
                         ))}
                       </dl>
