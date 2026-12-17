@@ -5,9 +5,10 @@ import { motion } from 'motion/react';
 import { useApp } from '../../app/AppContext';
 import { PageHeader } from '../../components/PageHeader';
 import { useI18n } from '../../i18n/I18nProvider';
-import { localizeServiceUnit } from '../../i18n/serviceUnit';
+import { localizeServiceUnit, servicePricePlaceholder } from '../../i18n/serviceUnit';
 import { useSourceCopy } from '../../i18n/sourceCopy';
-import { applyArabic, applyCopy, serviceUnits } from '../applyCopy';
+import { normalizeServiceUnit, serviceUnits } from '@shared/serviceUnits';
+import { applyArabic, applyCopy } from '../applyCopy';
 import { usePresentation } from '../presentationModel';
 
 const fieldLabel = 'mb-1.5 block text-[13px] font-semibold text-gray-400';
@@ -27,8 +28,8 @@ export function PlayerServiceFormPage() {
     serviceForm,
     setServiceForm,
   } = usePresentation();
-  // A draft saved with a unit outside the list keeps showing that unit until it is changed.
-  const units = serviceUnits.includes(serviceForm.unit as typeof serviceUnits[number]) ? serviceUnits : [serviceForm.unit, ...serviceUnits];
+  // Per hour or per match. Like the server, a draft with any other unit reads as per hour.
+  const unit = normalizeServiceUnit(serviceForm.unit);
   const save = () => {
     if (!serviceForm.serviceName.trim() || !serviceForm.price) {
       notify(copy.requiredFields);
@@ -37,7 +38,7 @@ export function PlayerServiceFormPage() {
     setPlayerApplicationData(prev => {
       const next = [...(prev.services || [])];
       // New services had no id before, which the list uses as its key.
-      const saved = { ...serviceForm, serviceName: serviceForm.serviceName.trim(), id: serviceForm.id ?? crypto.randomUUID() };
+      const saved = { ...serviceForm, unit, serviceName: serviceForm.serviceName.trim(), id: serviceForm.id ?? crypto.randomUUID() };
       if (editingServiceIndex !== null) next[editingServiceIndex] = saved;
       else next.push(saved);
       return { ...prev, services: next };
@@ -65,7 +66,7 @@ export function PlayerServiceFormPage() {
           <div className="flex items-center gap-2">
             <input
               type="number" inputMode="numeric" min={1}
-              placeholder={copy.pricePlaceholder}
+              placeholder={servicePricePlaceholder(unit, locale)}
               value={serviceForm.price || ''}
               onChange={event => setServiceForm(prev => ({ ...prev, price: Math.min(Number(event.target.value), Number.MAX_SAFE_INTEGER) }))}
               onBlur={event => { if (Number(event.target.value) < 1) setServiceForm(prev => ({ ...prev, price: 1 })); }}
@@ -76,10 +77,10 @@ export function PlayerServiceFormPage() {
               <span aria-hidden="true" className="pointer-events-none absolute start-2 top-1/2 -translate-y-1/2">/</span>
               <select
                 aria-label={label('Unit')}
-                value={serviceForm.unit}
-                onChange={event => setServiceForm(prev => ({ ...prev, unit: event.target.value }))}
+                value={unit}
+                onChange={event => setServiceForm(prev => ({ ...prev, unit: normalizeServiceUnit(event.target.value) }))}
                 className="min-h-11 min-w-11 appearance-none rounded-xl bg-transparent pe-6 ps-[22px] font-semibold text-white outline-none focus-visible:outline-2 focus-visible:outline-purple-400">
-                {units.map(unit => <option key={unit} value={unit}>{localizeServiceUnit(unit, locale)}</option>)}
+                {serviceUnits.map(option => <option key={option} value={option}>{localizeServiceUnit(option, locale)}</option>)}
               </select>
               <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-0.5 top-1/2 size-4 -translate-y-1/2" />
             </div>

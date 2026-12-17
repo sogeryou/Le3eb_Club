@@ -9,7 +9,6 @@ export type ApplyCopy = {
   recordGreeting: string;
   pendingBody: string;
   pricingSubtitle: string;
-  pricePlaceholder: string;
   deleteService: string;
   deleteServiceBody: string;
   requiredFields: string;
@@ -22,8 +21,7 @@ const copy: Record<Locale, ApplyCopy> = {
     stylePlaceholder: 'Enter play style',
     recordGreeting: 'Record a greeting · max 30s',
     pendingBody: 'Your application is awaiting review. Check this page for the actual approval status.',
-    pricingSubtitle: 'Set the hourly price for your selected game.',
-    pricePlaceholder: 'Hourly price in coins',
+    pricingSubtitle: 'Set your price for the selected game, per hour or per match.',
     deleteService: 'Delete Service',
     deleteServiceBody: 'Are you sure you want to delete this service?',
     requiredFields: 'Please fill in all required fields',
@@ -34,8 +32,7 @@ const copy: Record<Locale, ApplyCopy> = {
     stylePlaceholder: 'أدخل أسلوب اللعب',
     recordGreeting: 'سجّل تحية · 30 ثانية كحد أقصى',
     pendingBody: 'طلبك قيد المراجعة. راجع هذه الصفحة لمعرفة حالة الموافقة الفعلية.',
-    pricingSubtitle: 'حدد سعر الساعة للعبة المختارة.',
-    pricePlaceholder: 'سعر الساعة بالعملات',
+    pricingSubtitle: 'حدد سعرك للعبة المختارة، بالساعة أو بالمباراة.',
     deleteService: 'حذف الخدمة',
     deleteServiceBody: 'هل أنت متأكد من حذف هذه الخدمة؟',
     requiredFields: 'يرجى تعبئة جميع الحقول المطلوبة',
@@ -46,8 +43,7 @@ const copy: Record<Locale, ApplyCopy> = {
     stylePlaceholder: 'Oyun tarzını girin',
     recordGreeting: 'Karşılama kaydet · en fazla 30 sn',
     pendingBody: 'Başvurunuz inceleme bekliyor. Güncel onay durumunu bu sayfadan kontrol edin.',
-    pricingSubtitle: 'Seçtiğiniz oyunun saatlik fiyatını belirleyin.',
-    pricePlaceholder: 'Jeton cinsinden saatlik fiyat',
+    pricingSubtitle: 'Seçtiğiniz oyun için saat veya maç başına fiyatınızı belirleyin.',
     deleteService: 'Hizmeti Sil',
     deleteServiceBody: 'Bu hizmeti silmek istediğinizden emin misiniz?',
     requiredFields: 'Lütfen tüm zorunlu alanları doldurun',
@@ -74,9 +70,3 @@ export const applyArabic: Record<string, string> = {
   'Portrait recommended': 'يُفضّل أن تكون الصورة عمودية',
   'e.g. Pro Carry Service': 'مثال: خدمة لعب احترافية',
 };
-
-/**
- * Units a service can be priced in. The application endpoint stores one hourly rate only,
- * so `match` stays out of this list until the backend can store a unit per service.
- */
-export const serviceUnits = ['hour'] as const;

@@ -157,6 +157,8 @@ export interface EPal {
   rating: number;
   orderCount: string;
   price: number;
+  /** What `price` is charged per. Left out by older data, which is priced per hour. */
+  priceUnit?: import('./serviceUnits.js').ServiceUnit;
   game: string;
   tags: string[];
   gender?: 'Male' | 'Female' | 'Other';

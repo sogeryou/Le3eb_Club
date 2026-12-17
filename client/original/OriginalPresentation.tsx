@@ -48,6 +48,7 @@ import { usePresentationModel, PresentationContext } from './presentationModel';
 import { PersonalProfileEditor } from './PersonalProfileEditor';
 
 import { AppPageTransition } from '../components/AppPageTransition';
+import { BrandLogo } from '../components/BrandLogo';
 
 import { SectionTitleBar } from '../components/SectionNavigation';
 import { SourceLabel } from './SourceLabel';
@@ -166,21 +167,24 @@ return (
       {toastMessage && <div role="status" className="fixed bottom-24 inset-x-4 z-[300] rounded-2xl border border-purple-400/30 bg-[#211034] px-5 py-4 text-center">{toastMessage}</div>}
       {/* Header */}
       {['HOME', 'IM', 'ME'].includes(currentView) && (
-        <header className={`sticky top-0 z-50 flex items-center justify-between backdrop-blur-md ${currentView === 'IM' ? 'bg-[#0f071a]/95 px-4 sm:px-6' : 'bg-[#0f071a]/80 px-6 py-4'}`}>
+        <header className={`sticky top-0 z-50 flex items-center justify-between backdrop-blur-md ${currentView === 'IM' ? 'bg-[#0f071a]/95 px-4 sm:px-6' : currentView === 'HOME' ? 'min-h-[60px] bg-[#0f071a]/80 px-4' : 'min-h-[52px] bg-[#0f071a]/80 px-4'}`}>
           {currentView === 'HOME' ? (
-            <div className="flex-1 max-w-xs">
+            <>
+              <BrandLogo />
               <button
                 onClick={() => setShowFullSearch(true)}
-                className="flex min-h-11 w-full items-center bg-white/5 rounded-full px-4 py-2 border border-white/10 hover:border-purple-500/50 transition-all text-start"
+                className="inline-flex h-11 shrink-0 items-center"
               >
-                <Search className="w-4 h-4 text-gray-400" />
-                <span className="ms-2 text-sm text-gray-500">{t('search')}</span>
+                <span className="inline-flex h-10 items-center gap-1.5 rounded-full bg-white/[0.06] px-[15px] text-sm font-semibold text-gray-400">
+                  <Search aria-hidden="true" className="size-[18px]" />
+                  {t('search')}
+                </span>
               </button>
-            </div>
+            </>
           ) : (
-            <div className="flex items-center gap-4 w-full">
+            <div className="flex items-center gap-1 w-full">
               {viewHistory.length > 1 && (
-                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full">
+                <button aria-label={backLabel} onClick={handleBack} className="-ms-2.5 inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full">
                   <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                 </button>
               )}
@@ -200,7 +204,7 @@ return (
                   </button>
                 </SectionTitleBar>
               ) : (
-                <h2 className={`text-lg font-bold flex-1 min-w-0 ${viewHistory.length === 1 ? 'text-center' : ''}`}>{t('me')}</h2>
+                <h2 className="min-w-0 flex-1 truncate text-[22px] font-extrabold tracking-tight">{t('me')}</h2>
               )}
             </div>
           )}
@@ -392,10 +396,10 @@ return (
         <RechargeLoadingOverlay />
 
       {/* Bottom Navigation */}
-      {(currentView === 'HOME' || currentView === 'COMMUNITY' || currentView === 'CATEGORY_SERVICES' || currentView === 'IM' || currentView === 'ME') && (
+      {(currentView === 'HOME' || currentView === 'COMMUNITY' || currentView === 'IM' || currentView === 'ME') && (
         <nav className="fixed bottom-0 left-0 right-0 z-[100] pointer-events-none">
           <div className="grid grid-cols-4 items-center border-t border-white/5 bg-[#1a0b2e] px-4 py-0.5 shadow-2xl pointer-events-auto">
-            <NavButton icon={Home} active={currentView === 'HOME' || currentView === 'CATEGORY_SERVICES'} onClick={refreshHome} label={t('home')} />
+            <NavButton icon={Home} active={currentView === 'HOME'} onClick={refreshHome} label={t('home')} />
             <NavButton icon={Globe} active={currentView === 'COMMUNITY'} onClick={() => navigateTo('COMMUNITY')} label={t('community')} />
             <NavButton icon={MessageSquare} active={currentView === 'IM'} onClick={() => navigateTo('IM')} label={t('messages')} />
             <NavButton icon={User} active={currentView === 'ME'} onClick={() => navigateTo('ME')} label={t('me')} />

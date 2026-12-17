@@ -39,11 +39,11 @@ function usePlayerInsights(kind: 'income' | 'reviews') {
     if (!authToken || !accountId) return;
     let active = true;
     Promise.all([
-      businessApi.listOrders(authToken),
+      businessApi.listOrders(authToken, { role: 'companion' }),
       kind === 'income' ? businessApi.listWalletTransactions(authToken) : Promise.resolve(undefined),
       kind === 'reviews' ? businessApi.listReviews(authToken) : Promise.resolve([]),
     ]).then(([orders, ledger, reviews]) => {
-      if (active) setData({ accountId, orders: orders.filter(order => order.userId !== accountId), ledger, reviews, ready: true });
+      if (active) setData({ accountId, orders, ledger, reviews, ready: true });
     }).catch(() => {});
     return () => { active = false; };
   }, [kind, authToken, accountId]);

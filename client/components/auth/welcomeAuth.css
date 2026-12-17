@@ -29,14 +29,22 @@
 .wa-panel :where(button, input, select):focus-visible { outline: 2px solid var(--wa-accent); outline-offset: 3px; }
 .wa-brand { display: flex; align-items: center; gap: 7px; color: var(--wa-accent); }
 .wa-brand strong { color: #f6f3fa; font-size: 26px; font-style: italic; font-weight: 800; letter-spacing: -.8px; }
-.wa-hero { text-align: center; padding-top: clamp(44px, 12vh, 110px); }
-.wa-hero .wa-brand { justify-content: center; }
-.wa-hero-icon {
-  display: grid; place-items: center; width: 106px; height: 106px; margin: 32px auto 24px;
-  border-radius: 33px; border: 1px solid #58366d; color: var(--wa-accent);
-  background: radial-gradient(at 65% 18%, #452758, #21122f 70%); box-shadow: 0 12px 35px #42235465;
+/* Welcome screen: brand on top, icon + title in the middle, the two entry buttons pinned to the bottom. */
+.wa-panel.wa-welcome { display: flex; flex-direction: column; min-height: 100dvh; padding: 6px 24px max(14px, env(safe-area-inset-bottom)); }
+.wa-welcome-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.wa-welcome .wa-brand { gap: 9px; color: #f6f3fa; }
+.wa-welcome .wa-brand svg { width: 22px; height: 22px; }
+.wa-welcome .wa-brand strong { font-size: 20px; font-style: normal; letter-spacing: 0; }
+.wa-panel.wa-welcome .wa-welcome-top select {
+  width: auto; min-height: 44px; margin: 0; padding: 0 10px; border: 0; border-radius: 12px;
+  background: transparent; color: var(--wa-muted); font-size: 14px;
 }
-.wa-hero-icon svg { width: 57px; height: 57px; }
+.wa-hero { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; padding: 24px 0; text-align: center; }
+.wa-hero-icon { width: 96px; height: 96px; margin-bottom: 38px; color: #6b7280; stroke-width: 1.1; }
+.wa-hero h1 { margin-bottom: 14px; font-size: 28px; line-height: 1.4; }
+.wa-hero .wa-muted { font-size: 15px; }
+.wa-welcome .legal-links { padding: 4px 8px 0; gap: 16px; font-size: 13px; }
+.wa-welcome .legal-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--wa-muted); }
 .wa-muted { color: var(--wa-muted); font-size: 14px; }
 .wa-required { color: var(--wa-accent); }
 .wa-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 28px; }
@@ -46,13 +54,13 @@
 }
 .welcome-auth[dir=rtl] .wa-back svg { transform: rotate(180deg); }
 .wa-stack { display: grid; gap: 12px; }
-.wa-entry-buttons { margin-top: 42px; }
 .wa-email { margin-top: 24px; }
 .wa-primary, .wa-secondary {
   min-height: 48px; width: 100%; padding: 8px 12px; border-radius: 15px; font-weight: 800;
 }
-.wa-primary { background: var(--wa-accent); color: var(--wa-ink); }
+.wa-primary { background: #9333ea; color: #fff; }
 .wa-secondary { border: 1px solid var(--wa-line); background: var(--wa-surface); }
+.wa-welcome .wa-secondary { border-color: transparent; }
 .wa-panel button:disabled { opacity: .52; cursor: not-allowed; }
 .wa-panel label { display: block; min-width: 0; font-size: 14px; }
 .wa-panel :is(input:not(.wa-photo-input), select, .wa-date-trigger) {

@@ -91,7 +91,7 @@ export function PlayerServicesPage() {
                           <h3 className="truncate text-[15px] font-semibold text-white"><bdi>{service.name}</bdi></h3>
                           <p className="flex items-center gap-1 truncate text-[13.5px] text-gray-400">
                             <CoinIcon className="size-3.5" />
-                            <span className="truncate"><LocalizedNumber value={service.price} /> / {localizeServiceUnit(service.unit === 'hr' ? 'hour' : service.unit, displayLocale)}</span>
+                            <span className="truncate"><LocalizedNumber value={service.price} /> / {localizeServiceUnit(service.unit, displayLocale)}</span>
                           </p>
                         </div>
 

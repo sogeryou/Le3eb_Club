@@ -1,5 +1,6 @@
 import { GiftButton } from '../../components/GiftButton';
 import { gameLabel } from '@shared/gameOptions';
+import { playStyleLabel } from '../playStyleInput';
 import type { EPalService } from '@shared/types';
 import { IdLabel } from '../../components/IdLabel';
 import { CountLabel } from '../../i18n/count';
@@ -501,7 +502,8 @@ export function CompanionProfilePage() {
                           <span className="relative text-xs opacity-80"><bdi>{pl.gameName}</bdi></span>
                           <span className="relative mt-0.5 text-[17px] font-bold leading-tight [overflow-wrap:anywhere]"><bdi>{pl.nickname}</bdi></span>
                           <span className="relative mt-0.5 truncate text-[11.5px] font-semibold opacity-80">
-                            {[pl.rank, pl.server, pl.role, pl.platform, pl.style].filter(Boolean).slice(0, 2).map(tag => gameLabel(tag!, displayLocale)).join(' · ')}
+                            {[pl.rank, pl.server, pl.role, pl.platform].filter(Boolean).map(tag => gameLabel(tag!, displayLocale))
+                              .concat(pl.style ? [playStyleLabel(pl.style, displayLocale)] : []).slice(0, 2).join(' · ')}
                           </span>
                         </button>
                       ))}

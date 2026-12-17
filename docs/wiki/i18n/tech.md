@@ -4,7 +4,7 @@
 ## 概览
 网页只有一个全局语言状态，由 `I18nProvider`（React Context）提供，支持 `en` / `ar` / `tr`，默认 `en`，仅 `ar` 为 RTL。语言选择存在浏览器 `localStorage` 的 `le3eb_locale`，不落库、不存账号。文案分三层并存：
 
-1. **键值字典** `client/i18n/messages.ts`：`MessageKey` 共 285 个键；`en`、`tr` 各 285 条显式翻译；`ar` 以 `...en` 展开后覆盖 188 条，其余回落英语。用 `t(key, vars)` 取，`{name}` 占位符替换。
+1. **键值字典** `client/i18n/messages.ts`：`MessageKey` 共 283 个键；`en`、`tr` 各 283 条显式翻译；`ar` 以 `...en` 展开后覆盖 187 条，其余回落英语。用 `t(key, vars)` 取，`{name}` 占位符替换。
 2. **原文对照（source copy）**：旧展示层（`client/original/`）直接写英文原文，由 `sourceCopy(locale, text, arabic?)` 翻译：阿语取调用方传的 `arabic` 或 `AR_SOURCE_LABELS`；土语取 `TR_SOURCE_LABELS`，再退到「英文值 → `messages.tr` 同键值」的反查表；都没有则显示英文原文。
 3. **组件私有三语字典**：部分功能自带 `{ en, ar, tr }` 文案对象（法务、注销、改区、登录欢迎、密码、工单、审核）。
 
@@ -38,7 +38,7 @@ flowchart LR
 | `client/i18n/format.ts` | `intlLocale`（tr→`tr-TR`，en→`en-GB`，ar→`ar`）、`formatNumber`、`formatCurrency`、`displayLower/Upper`（区分土语 İ/ı） |
 | `client/i18n/LocalizedNumber.tsx` | 按语言格式化数字组件 |
 | `client/i18n/count.tsx` | `countNoun`、`CountLabel`：土语数量名词恒单数 |
-| `client/i18n/serviceUnit.ts` | `localizeServiceUnit`：hour/game/match/session/time/minute 及「N min」 |
+| `client/i18n/serviceUnit.ts` | 计价单位（只有 hour、match，其他写法按 hour）：`localizeServiceUnit`、`serviceUnitSuffix`、`perServiceUnit`、`servicePricePlaceholder`、`serviceQuantity`（带数量，阿语按复数规则变形） |
 | `client/components/IdLabel.tsx` | ID 前缀 + 空格 + `<bdi>` 包住号码，RTL 下不串位 |
 | `client/components/auth/WelcomeAuth.tsx` | 未登录语言下拉（ar/en/tr），只在欢迎屏渲染；发码时带 `locale` |
 | `client/components/auth/GoogleEntry.tsx` | 加载 `https://accounts.google.com/gsi/client?hl=<ar|tr|en>` |
@@ -101,7 +101,7 @@ RTL 实现：根节点 `dir` 切换 + Tailwind 逻辑属性（`ms-/ps-/start-` �
 - 相关板块：[账号与登录](../auth/tech.md) · [法务与政策页](../legal/tech.md) · [用户分区](../regions/tech.md) · [账号注销](../account-deletion/tech.md) · [后台管理](../admin/tech.md)
 
 ## 已知限制 / 待确认
-- `ar` 仅 188/285 键显式翻译，其余回落英语；具体受影响页面待确认。
+- `ar` 仅 187/283 键显式翻译，其余回落英语；具体受影响页面待确认。
 - 旧展示层 `LANGUAGES_DATA` 只有 English/Arabic，土语靠英文值反查 `messages.tr`，查不到时显示英文——覆盖率待确认。
 - 聊天时间 `client/original/presentationChatTime.ts` 用 `toLocaleTimeString([])`，跟随浏览器语言而非界面语言（待确认是否需改）。
 - 后台 `admin/` 未完整本地化（`HomeBannerManager.tsx` 仅 en/ar 两套标签）。
