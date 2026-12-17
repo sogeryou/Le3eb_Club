@@ -8,7 +8,9 @@ import { useApp } from '../app/AppContext';
 import { ResilientImage } from '../components/ResilientImage';
 import { formatChatMessageTime } from '../lib/chatTime';
 import { businessApi, type BusinessOrder } from '../services/businessApi';
-import { ArrowLeft, Send, MoreHorizontal } from 'lucide-react';
+import { ArrowLeft, Ban, Send, MoreHorizontal } from 'lucide-react';
+import { BottomSheet } from '../components/ui/BottomSheet';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ChatOrderPanel, type ChatOrderAction } from './ChatOrderPanel';
 import { accountDeletionCopy } from '../components/accountDeletionCopy';
 
@@ -36,7 +38,7 @@ export function ImDetailView() {
   const relationshipLabels = relationshipCopy(locale);
   const [conversation, setConversation] = useState<ConversationSummary | null>(null);
   const [showPeerMenu, setShowPeerMenu] = useState(false);
-  const confirmBlock = useRef<HTMLDialogElement>(null);
+  const [confirmBlock, setConfirmBlock] = useState(false);
   const peerId = conversation?.peer.id ?? '';
   const blocked = conversation?.readOnly || blockedUsers.has(relationProfile(peerId));
   const blockedByMe = blockedUsers.has(relationProfile(peerId));
@@ -170,19 +172,19 @@ export function ImDetailView() {
       {conversation && <>
         <ResilientImage kind="avatar" src={conversation.peer.avatarUrl} className="size-10 rounded-full object-cover" />
         <h1 className="laeeb-nickname min-w-0 truncate font-bold flex-1"><bdi>{conversation.peer.deleted || conversation.deletedSenderIds?.includes(conversation.peer.id) ? accountDeletionCopy(locale).deletedAccount : conversation.peer.displayName}</bdi></h1>
-        {<div className="relative">
-          <button type="button" aria-label={relationshipLabels.chatOptions} aria-expanded={showPeerMenu} onClick={() => setShowPeerMenu(open => !open)} className="grid size-11 place-items-center rounded-full hover:bg-surface-1"><MoreHorizontal /></button>
-          {showPeerMenu && <button type="button" className="absolute end-0 top-full min-h-11 min-w-28 rounded-xl raised-2 px-3 text-start shadow-lg"
-            onClick={() => {setShowPeerMenu(false); confirmBlock.current?.showModal();}}>{blockedByMe ? relationshipLabels.unblock : relationshipLabels.block}</button>}
-          <dialog ref={confirmBlock} className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-line raised p-5 text-ink backdrop:bg-scrim">
-            <form method="dialog" className="space-y-4">
-              <h2 className="text-lg font-bold">{blockedByMe ? relationshipLabels.confirmUnblock : relationshipLabels.confirmBlock}</h2>
-              <p className="text-sm text-ink-2">{blockedByMe ? relationshipLabels.unblockEffects : relationshipLabels.blockEffects}</p>
-              <div className="grid grid-cols-2 gap-2"><button className="min-h-11 rounded-xl border border-line">{relationshipLabels.back}</button>
-                <button className="min-h-11 rounded-xl bg-brand font-bold text-white" onClick={() => changeRelationship(peerId, blockedByMe ? 'unblock' : 'block')}>{relationshipLabels.confirm}</button></div>
-            </form>
-          </dialog>
-        </div>}
+        <button type="button" aria-label={relationshipLabels.chatOptions} aria-haspopup="dialog" onClick={() => setShowPeerMenu(true)} className="grid size-11 place-items-center rounded-full hover:bg-surface-1"><MoreHorizontal /></button>
+        <BottomSheet open={showPeerMenu} onClose={() => setShowPeerMenu(false)} label={relationshipLabels.chatOptions} initialFocus="sheet">
+          <button type="button" className={`flex min-h-[54px] w-full items-center gap-3 px-4 text-start font-semibold ${blockedByMe ? '' : 'text-bad'}`}
+            onClick={() => { setShowPeerMenu(false); setConfirmBlock(true); }}>
+            <Ban className="size-5 shrink-0" aria-hidden="true" />{blockedByMe ? relationshipLabels.unblock : relationshipLabels.block}
+          </button>
+        </BottomSheet>
+        <ConfirmDialog open={confirmBlock} danger={!blockedByMe}
+          title={blockedByMe ? relationshipLabels.confirmUnblock : relationshipLabels.confirmBlock}
+          description={blockedByMe ? relationshipLabels.unblockEffects : relationshipLabels.blockEffects}
+          cancelLabel={relationshipLabels.back} confirmLabel={relationshipLabels.confirm}
+          onDismiss={() => setConfirmBlock(false)}
+          onConfirm={() => { setConfirmBlock(false); void changeRelationship(peerId, blockedByMe ? 'unblock' : 'block'); }} />
       </>}
     </header>
     {loadError && <p role="alert">{localizeStatic("Could not open or refresh the conversation.", "تعذر فتح المحادثة أو تحديثها.")} <button className="underline" onClick={() => setRevision(n => n + 1)}>{localizeStatic("Retry", "إعادة المحاولة")}</button></p>}

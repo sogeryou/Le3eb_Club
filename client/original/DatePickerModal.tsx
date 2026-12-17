@@ -2,7 +2,7 @@ import { intlLocale } from '../i18n/format';
 import { useI18n } from '../i18n/I18nProvider';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { useContext, useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { BottomSheet, SheetAction } from '../components/ui/BottomSheet';
 import { PresentationContext } from './presentationModel';
 import { isFutureDay, localDay } from '../lib/orderTime';
 
@@ -65,43 +65,23 @@ export const DatePickerModal = ({
 
   const t_local = useSourceCopy();
   const { locale: displayLocale } = useI18n();
-  const item = (selected: boolean) => `h-14 flex items-center justify-center snap-center transition-all duration-300 cursor-pointer ${
-    selected ? 'text-ink text-xl font-black' : 'text-ink-2 text-sm font-bold'
+  // Five 44px rows are visible; the padding lets the first and last row reach the middle one.
+  const item = (selected: boolean) => `flex h-11 cursor-pointer snap-center items-center justify-center text-[15px] ${
+    selected ? 'font-bold text-ink' : 'text-ink-2'
   }`;
-  const column = 'relative flex-1 h-full overflow-y-auto no-scrollbar snap-y snap-mandatory py-24 text-center';
+  const column = 'no-scrollbar relative h-full flex-1 snap-y snap-mandatory overflow-y-auto py-[88px] text-center';
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <>
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-            className="fixed inset-0 bg-scrim z-[1000]"
-          />
-          <motion.div
-            initial={{ y: "100%" }}
-            animate={{ y: 0 }}
-            exit={{ y: "100%" }}
-            transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            role="dialog"
-            aria-modal="true"
-            aria-label={title}
-            className="fixed bottom-0 left-0 right-0 raised border-t border-line rounded-t-[40px] z-[1001] h-[60vh] flex flex-col pt-2 shadow-2xl"
-            dir={language === 'Arabic' ? 'rtl' : 'ltr'}
-          >
-            <div className="w-12 h-1.5 bg-surface-2 rounded-full mx-auto mb-4" />
-
-            <div className="px-8 flex items-center justify-between mb-2">
-              <button onClick={onClose} className="min-h-11 min-w-11 text-ink-2 font-bold text-sm transition-colors hover:text-white">{t_local('Cancel', 'إلغاء')}</button>
-              <h3 className="text-ink font-black text-sm">{title}</h3>
-              <div className="w-10" />
+    <BottomSheet open={isOpen} onClose={onClose} label={title} dir={language === 'Arabic' ? 'rtl' : 'ltr'} initialFocus="sheet">
+          <div className="flex flex-col">
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-2">
+              <button type="button" onClick={onClose} className="min-h-11 min-w-11 justify-self-start px-2 text-[15px] font-semibold text-ink-2">{t_local('Cancel', 'إلغاء')}</button>
+              <h3 className="min-w-0 truncate text-[17px] font-bold text-ink">{title}</h3>
+              <span />
             </div>
 
-            <div className="flex-1 overflow-hidden relative px-8 py-4 flex gap-2">
-              <div className="absolute top-1/2 left-8 right-8 h-14 -translate-y-1/2 pointer-events-none bg-surface-1 border-y border-line rounded-2xl" />
+            <div className="relative flex h-[220px] shrink-0 gap-2 overflow-hidden px-4">
+              <div className="pointer-events-none absolute inset-x-4 top-1/2 h-11 -translate-y-1/2 rounded-xl bg-surface-1" />
 
               {/* Year */}
               <div ref={node => { columns.current[0] = node; }} className={column}>
@@ -140,25 +120,20 @@ export const DatePickerModal = ({
               </div>
             </div>
 
-            <div className="px-8 pb-10 pt-2">
+            <div className="px-4 pt-1">
               <p role="alert" className="min-h-9 pb-2 text-center text-sm font-semibold text-rose-300">
                 {invalid && t_local("Start date can’t be later than end date.", "لا يمكن أن يكون تاريخ البداية بعد تاريخ النهاية.")}
               </p>
-              <button
-                disabled={invalid}
+              <SheetAction disabled={invalid}
                 onClick={() => {
                   if (invalid) return;
                   onChange(draft);
                   onClose();
-                }}
-                className="w-full py-4 bg-brand text-white rounded-2xl font-black active:scale-95 transition-all disabled:opacity-40 disabled:active:scale-100"
-              >
+                }}>
                 {t_local('Confirm', 'تأكيد')}
-              </button>
+              </SheetAction>
             </div>
-          </motion.div>
-        </>
-      )}
-    </AnimatePresence>
+          </div>
+    </BottomSheet>
   );
 };

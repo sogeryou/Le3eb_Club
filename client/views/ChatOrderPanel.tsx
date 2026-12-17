@@ -47,15 +47,15 @@ export function ChatOrderPanel({ orders, userId, serverOffset, ar, busy, error, 
     IN_SERVICE: localizeStatic("Service in progress", "الخدمة جارية"),
     AWAITING_COMPLETION: localizeStatic("Waiting for buyer confirmation", "بانتظار تأكيد المشتري"),
   };
-  const button = 'min-h-11 min-w-0 rounded-xl px-2 py-2 text-center text-sm font-bold leading-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-60';
+  const button = 'min-h-11 min-w-0 rounded-[14px] px-2 py-2 text-center text-sm font-bold leading-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:opacity-60';
 
   return <><details open className="group shrink-0 border-b border-line bg-surface-1" aria-label={localizeStatic("Pinned orders", "الطلبات المثبّتة")}>
-    <summary className="mx-auto flex max-w-xl cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-sm font-semibold text-ink-2 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden">
-      <Pin className="size-4 text-ink-2" aria-hidden="true" />
+    <summary className="mx-auto flex min-h-11 max-w-xl cursor-pointer list-none items-center gap-2 px-4 text-[13px] font-bold text-ink-2 focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden">
+      <Pin className="size-3.5 text-ink-2" aria-hidden="true" />
       <span className="flex-1">{localizeStatic("Pinned order", "الطلب المثبّت")}{shown.length > 1 && <span className="ms-2">{shown.length}</span>}</span>
-      <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
+      <ChevronDown className="size-[18px] -rotate-90 transition-transform group-open:rotate-0 rtl:rotate-90 rtl:group-open:rotate-0" aria-hidden="true" />
     </summary>
-    <div className="mx-auto max-h-[42dvh] max-w-xl space-y-3 overflow-y-auto px-4 pb-3">
+    <div className="mx-auto max-h-[42dvh] max-w-xl space-y-3 divide-y divide-line overflow-y-auto px-4 pb-3 [&>div+div]:pt-3">
       {error && <p role="alert" className="text-sm text-rose-200">{error}</p>}
       {shown.map(order => {
         const buyer = userId === order.userId;
@@ -65,38 +65,36 @@ export function ChatOrderPanel({ orders, userId, serverOffset, ar, busy, error, 
         const now = clock + serverOffset;
         const remaining = deadline === undefined ? undefined : Math.max(0, Math.ceil((deadline - now) / 1000));
         const time = remaining ?? (order.status === 'IN_SERVICE' && order.startedAt !== undefined ? Math.max(0, Math.floor((now - order.startedAt) / 1000)) : undefined);
-        return <div key={order.id} className="space-y-2">
-        <article className="space-y-2.5 rounded-xl border border-line bg-surface-2 p-3 text-ink">
+        return <div key={order.id}>
+        <article className="text-ink">
           <div className="flex items-center justify-between gap-2 text-sm">
-            <h2 aria-live="polite" className="font-bold">{status[order.status]}</h2>
-            {time !== undefined && <span role="timer" dir="ltr" className="shrink-0 tabular-nums text-ink">{formatTime(time)}</span>}
+            <h2 aria-live="polite" className="font-semibold">{status[order.status]}</h2>
+            {time !== undefined && <span role="timer" dir="ltr" className="shrink-0 font-bold tabular-nums text-ink-2">{formatTime(time)}</span>}
           </div>
           <button type="button" aria-label={localizeStatic("Order details", "تفاصيل الطلب")} onClick={() => onDetails(order)}
-            className="flex min-h-11 w-full items-center gap-2 border-t border-line pt-2 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink">
-            <Gamepad2 className="size-4 shrink-0 text-ink-2" aria-hidden="true" />
-            <span className="min-w-0 flex-1">
-              <span className="block break-words text-sm font-semibold"><bdi>{order.serviceName}</bdi></span>
-            </span>
-            <span className="inline-flex shrink-0 items-center gap-1 text-sm font-bold text-ink" aria-label={localizeStatic("{0} coins", "{0} عملة", {0: order.totalPrice})}>
+            className="flex min-h-11 w-full items-center gap-2.5 py-2.5 text-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink">
+            <Gamepad2 className="size-[18px] shrink-0" aria-hidden="true" />
+            <span className="min-w-0 flex-1 break-words"><bdi>{order.serviceName}</bdi></span>
+            <span className="inline-flex shrink-0 items-center gap-1 font-bold" aria-label={localizeStatic("{0} coins", "{0} عملة", {0: order.totalPrice})}>
               <CoinIcon /><bdi>{order.totalPrice}</bdi>
             </span>
-            <ChevronRight className="size-4 shrink-0 text-ink-2 rtl:rotate-180" aria-hidden="true" />
+            <ChevronRight className="size-[18px] shrink-0 rtl:rotate-180" aria-hidden="true" />
           </button>
         </article>
           {order.status === 'CREATED' && !buyer && <div className="grid grid-cols-2 gap-2">
               <button type="button" disabled={busy || remaining === 0} className={`${button} bg-brand text-white`} onClick={() => onAction(order, 'accept')}>{localizeStatic("Accept Order", "قبول الطلب")}</button>
-              <button type="button" disabled={busy || remaining === 0} aria-haspopup="dialog" className={`${button} border border-line bg-surface-1 text-ink`} onClick={() => setDeclineId(order.id)}>{localizeStatic("Decline order", "رفض الطلب")}</button>
+              <button type="button" disabled={busy || remaining === 0} aria-haspopup="dialog" className={`${button} bg-surface-2 text-ink`} onClick={() => setDeclineId(order.id)}>{localizeStatic("Decline order", "رفض الطلب")}</button>
           </div>}
           {awaiting && <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-2">
             <button type="button" disabled={busy || mine || remaining === 0} aria-live="polite"
-              className={`${button} ${mine ? 'border border-line bg-surface-2 text-ink-2 disabled:opacity-100' : 'bg-brand text-white'}`}
+              className={`${button} ${mine ? 'bg-surface-2 text-ink-2 disabled:opacity-100' : 'bg-brand text-white'}`}
               onClick={() => onAction(order, 'start')}>
               {mine
                 ? (buyer ? (localizeStatic("Waiting for Companion to confirm", "بانتظار تأكيد الرفيق")) : (localizeStatic("Waiting for Buyer to confirm", "بانتظار تأكيد المشتري")))
                 : (localizeStatic("Confirm start", "أكّد البدء"))}
             </button>
             <button type="button" aria-haspopup="dialog" disabled={busy || remaining === 0}
-              className={`${button} border border-line bg-surface-1 text-ink`}
+              className={`${button} bg-surface-2 text-ink`}
               onClick={() => setCancelId(order.id)}>
               {localizeStatic("Cancel Order", "إلغاء الطلب")}
             </button>

@@ -24,17 +24,21 @@
   color: var(--color-ink);
   font: 15px/1.55 'Laeeb Cairo', system-ui, sans-serif;
 }
+/* English and Turkish use the app typeface (Figtree); Arabic keeps Cairo. */
+:root:not(:lang(ar)) .welcome-auth { font-family: var(--font-app); font-feature-settings: var(--font-app-features); line-height: 1.4; }
 .wa-panel { width: min(100%, 424px); margin: auto; padding: 24px 22px max(24px, env(safe-area-inset-bottom)); }
 .wa-panel h1 { margin: 0 0 5px; font-weight: 800; font-size: 29px; line-height: 1.34; }
 .wa-panel :where(button, input, select):focus-visible { outline: 2px solid var(--wa-accent); outline-offset: 3px; }
-.wa-brand { display: flex; align-items: center; gap: 7px; color: var(--color-ink); }
-.wa-brand strong { color: var(--color-ink); font-size: 26px; font-style: italic; font-weight: 800; letter-spacing: -.8px; }
+/* Sign-in pages: a small upright wordmark with the gamepad, as in the prototype header. */
+.wa-brand { display: flex; align-items: center; gap: 6px; color: var(--color-ink); }
+.wa-brand svg { width: 20px; height: 20px; }
+.wa-brand strong { color: var(--color-ink); font-size: 15px; font-weight: 700; }
 /* Welcome screen: brand on top, icon + title in the middle, the two entry buttons pinned to the bottom. */
 .wa-panel.wa-welcome { display: flex; flex-direction: column; min-height: 100dvh; padding: 6px 24px max(14px, env(safe-area-inset-bottom)); }
 .wa-welcome-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
 .wa-welcome .wa-brand { gap: 9px; color: var(--color-ink); }
 .wa-welcome .wa-brand svg { width: 22px; height: 22px; }
-.wa-welcome .wa-brand strong { font-size: 20px; font-style: normal; letter-spacing: 0; }
+.wa-welcome .wa-brand strong { font-size: 20px; font-weight: 800; }
 .wa-panel.wa-welcome .wa-welcome-top select {
   width: auto; min-height: 44px; margin: 0; padding: 0 10px; border: 0; border-radius: 12px;
   background: transparent; color: var(--wa-muted); font-size: 14px;
@@ -103,6 +107,9 @@
 .wa-panel input[type=file][hidden] { display: none; }
 .wa-panel input.laeeb-nickname {
   font-family: 'Laeeb Nickname Arabic', 'Laeeb Nickname Latin', 'Laeeb Cairo', system-ui, sans-serif;
+}
+:root:not(:lang(ar)) .wa-panel input.laeeb-nickname {
+  font-family: 'Laeeb Nickname Arabic', 'Laeeb Nickname Latin', 'Figtree', 'Laeeb Cairo', system-ui, sans-serif;
 }
 .wa-panel input.laeeb-nickname::placeholder { color: var(--wa-muted); font-size: 14px; }
 .welcome-auth[dir=rtl] input.laeeb-nickname:placeholder-shown { text-align: right; direction: rtl; }

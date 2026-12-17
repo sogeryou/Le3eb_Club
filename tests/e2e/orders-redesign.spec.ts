@@ -261,12 +261,12 @@ test('orders and messages follow the v4 layout in English, Arabic and Turkish', 
     await playerPage.getByRole('button', { name: 'Wallet', exact: true }).click();
     await playerPage.getByRole('button', { name: 'History' }).click();
     await playerPage.getByRole('button', { name: 'Date Range', exact: true }).click();
-    const range = playerPage.getByRole('group', { name: 'Date Range', exact: true });
+    const range = playerPage.getByRole('dialog', { name: 'Date Range', exact: true });
     await range.getByRole('button', { name: 'End Date' }).click();
-    const picker = playerPage.getByRole('dialog');
-    await picker.getByText(String(year - 1), { exact: true }).click();
-    await picker.getByRole('button', { name: 'Confirm', exact: true }).click();
+    await playerPage.getByRole('dialog', { name: 'End Date', exact: true }).getByText(String(year - 1), { exact: true }).click();
+    await playerPage.getByRole('dialog', { name: 'End Date', exact: true }).getByRole('button', { name: 'Confirm', exact: true }).click();
     await range.getByRole('button', { name: 'Start Date' }).click();
+    const picker = playerPage.getByRole('dialog', { name: 'Start Date', exact: true });
     await expect(picker.getByRole('alert')).toHaveText(copy.en.reversed);
     await expect(picker.getByRole('button', { name: 'Confirm', exact: true })).toBeDisabled();
     await picker.getByText(String(year - 1), { exact: true }).click();

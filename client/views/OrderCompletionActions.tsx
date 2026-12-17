@@ -191,10 +191,10 @@ export function OrderCompletionActions({ order, buyer, companion, token, ar, onC
       </div>
     </div>}
     <dialog ref={dialog} aria-labelledby="complete-order-title" dir={ar ? 'rtl' : 'ltr'} onClose={() => { setIntent(null); setFile(undefined); setAttachments([]); }} onCancel={event => { if (locked.current) event.preventDefault(); }}
-      className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-2xl border border-line raised p-5 text-ink backdrop:bg-scrim">
+      className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-[20px] raised p-[18px] text-start text-ink backdrop:bg-scrim motion-safe:open:animate-dialog-pop">
       {intent && <form className="space-y-4" onSubmit={submit}>
-        <h2 id="complete-order-title" className="text-center text-lg font-bold">{intent.action === 'submit' ? proofTitle : title[intent.action]}</h2>
-        {intent.action !== 'submit' && <p className="text-center text-sm text-ink-2">{description[intent.action]}</p>}
+        <h2 id="complete-order-title" className="text-lg font-bold">{intent.action === 'submit' ? proofTitle : title[intent.action]}</h2>
+        {intent.action !== 'submit' && <p className="text-[14.5px] text-ink-2">{description[intent.action]}</p>}
         {intent.action === 'submit' && <label className="relative flex min-h-36 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-brand/45 bg-brand-soft p-3 text-center text-sm focus-within:outline-2 focus-within:outline-brand-ink">
           {preview && preview.file === file ? <img src={preview.url}
             alt={localizeStatic("Service proof preview", "معاينة إثبات الخدمة")} className="max-h-48 w-full rounded-lg object-contain"

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Eye, EyeOff, Lock } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
+import { SheetAction } from '../../components/ui/BottomSheet';
 import { motion } from 'motion/react';
 import { isStrongPassword, PASSWORD_LEGACY_MAX_LENGTH } from '@shared/passwordPolicy';
 import { ApiResponseError } from '@shared/apiClient';
@@ -114,159 +115,56 @@ export function ChangePasswordPage() {
   const title = hasPassword ? copy.changeTitle : copy.setTitle;
   const actionLabel = submitting ? copy.saving : hasPassword ? copy.changeAction : copy.setAction;
 
+  // One field (prototype `pwf`): a grey caption, a borderless 50px input and an eye key at its end.
+  const field = (key: 'current' | 'new' | 'confirm', label: string, placeholder: string, shown: boolean, toggle: () => void) => (
+    <div>
+      <label htmlFor={`pw-${key}`} className="block pb-1.5 text-[13px] font-semibold text-ink-2">{label}</label>
+      <div className="relative">
+        <input
+          id={`pw-${key}`}
+          type={shown ? 'text' : 'password'}
+          dir={passwordForm[key] ? 'ltr' : (locale === 'ar' ? 'rtl' : 'ltr')}
+          autoComplete={key === 'current' ? 'current-password' : 'new-password'}
+          maxLength={key === 'current' ? undefined : PASSWORD_LEGACY_MAX_LENGTH}
+          value={passwordForm[key]}
+          disabled={submitting}
+          aria-describedby={key === 'new' ? 'pw-rule-hint' : undefined}
+          onChange={(e) => {
+            setError(null);
+            setPasswordForm(prev => ({ ...prev, [key]: e.target.value }));
+          }}
+          placeholder={placeholder}
+          className="h-[50px] w-full rounded-xl border-[1.5px] border-transparent bg-surface-1 pe-12 ps-3.5 text-base text-ink outline-none transition-colors placeholder:text-ink-3 focus:border-brand focus:bg-canvas"
+        />
+        <button
+          type="button"
+          aria-label={shown ? copy.hidePassword : copy.showPassword}
+          onClick={toggle}
+          disabled={submitting}
+          className="absolute end-0.5 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full text-ink-2"
+        >
+          {shown ? <EyeOff className="size-5" aria-hidden="true" /> : <Eye className="size-5" aria-hidden="true" />}
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <motion.div key="settings_change_password" dir={locale === 'ar' ? 'rtl' : 'ltr'} lang={locale}>
-      <SettingsSubPage title={title} onBack={handleBack}>
-        <div className="mx-auto max-w-md space-y-5 pt-2">
-          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-            {hasPassword && (
-              <div className="space-y-2">
-                <label
-                  htmlFor="pw-current"
-                  className="block px-1 text-xs font-bold text-ink-2"
-                >
-                  {copy.currentLabel}
-                </label>
-                <div className="relative">
-                  <Lock
-                    className="pointer-events-none absolute start-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-2"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="pw-current"
-                    type={showCurrent ? 'text' : 'password'}
-                    dir={passwordForm.current ? 'ltr' : (locale === 'ar' ? 'rtl' : 'ltr')}
-                    autoComplete="current-password"
-                    value={passwordForm.current}
-                    disabled={submitting}
-                    onChange={(e) => {
-                      setError(null);
-                      setPasswordForm(prev => ({ ...prev, current: e.target.value }));
-                    }}
-                    placeholder={copy.currentPlaceholder}
-                    className="min-h-12 w-full rounded-2xl border border-line bg-surface-1 px-12 py-3.5 text-base font-medium text-ink outline-none transition-all placeholder:text-ink-3 focus:border-brand/70"
-                  />
-                  <button
-                    type="button"
-                    aria-label={showCurrent ? copy.hidePassword : copy.showPassword}
-                    onClick={() => setShowCurrent(v => !v)}
-                    disabled={submitting}
-                    className="absolute end-1.5 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-xl text-ink-2 hover:text-white"
-                  >
-                    {showCurrent ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="space-y-2">
-              <label
-                htmlFor="pw-new"
-                className="block px-1 text-xs font-bold text-ink-2"
-              >
-                {copy.newLabel}
-              </label>
-              <div className="relative">
-                <Lock
-                  className="pointer-events-none absolute start-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-2"
-                  aria-hidden="true"
-                />
-                <input
-                  id="pw-new"
-                  type={showNew ? 'text' : 'password'}
-                  dir={passwordForm.new ? 'ltr' : (locale === 'ar' ? 'rtl' : 'ltr')}
-                  autoComplete="new-password"
-                  maxLength={PASSWORD_LEGACY_MAX_LENGTH}
-                  value={passwordForm.new}
-                  disabled={submitting}
-                  aria-describedby="pw-rule-hint"
-                  onChange={(e) => {
-                    setError(null);
-                    setPasswordForm(prev => ({ ...prev, new: e.target.value }));
-                  }}
-                  placeholder={copy.newPlaceholder}
-                  className="min-h-12 w-full rounded-2xl border border-line bg-surface-1 px-12 py-3.5 text-base font-medium text-ink outline-none transition-all placeholder:text-ink-3 focus:border-brand/70"
-                />
-                <button
-                  type="button"
-                  aria-label={showNew ? copy.hidePassword : copy.showPassword}
-                  onClick={() => setShowNew(v => !v)}
-                  disabled={submitting}
-                  className="absolute end-1.5 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-xl text-ink-2 hover:text-white"
-                >
-                  {showNew ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
-                </button>
-              </div>
-              <p id="pw-rule-hint" className="px-1 text-xs text-ink-2">
-                {copy.ruleHint}
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <label
-                htmlFor="pw-confirm"
-                className="block px-1 text-xs font-bold text-ink-2"
-              >
-                {copy.confirmLabel}
-              </label>
-              <div className="relative">
-                <Lock
-                  className="pointer-events-none absolute start-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-2"
-                  aria-hidden="true"
-                />
-                <input
-                  id="pw-confirm"
-                  type={showConfirm ? 'text' : 'password'}
-                  dir={passwordForm.confirm ? 'ltr' : (locale === 'ar' ? 'rtl' : 'ltr')}
-                  autoComplete="new-password"
-                  maxLength={PASSWORD_LEGACY_MAX_LENGTH}
-                  value={passwordForm.confirm}
-                  disabled={submitting}
-                  onChange={(e) => {
-                    setError(null);
-                    setPasswordForm(prev => ({ ...prev, confirm: e.target.value }));
-                  }}
-                  placeholder={copy.confirmPlaceholder}
-                  className="min-h-12 w-full rounded-2xl border border-line bg-surface-1 px-12 py-3.5 text-base font-medium text-ink outline-none transition-all placeholder:text-ink-3 focus:border-brand/70"
-                />
-                <button
-                  type="button"
-                  aria-label={showConfirm ? copy.hidePassword : copy.showPassword}
-                  onClick={() => setShowConfirm(v => !v)}
-                  disabled={submitting}
-                  className="absolute end-1.5 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-xl text-ink-2 hover:text-white"
-                >
-                  {showConfirm ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
-                </button>
-              </div>
-            </div>
-
-            {error && (
-              <p
-                role="alert"
-                className="px-1 text-sm text-rose-300"
-              >
-                {error}
-              </p>
-            )}
-            {success && (
-              <p
-                role="status"
-                className="px-1 text-sm text-emerald-300"
-              >
-                {success}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={submitting || !authToken}
-              className="mt-4 min-h-12 w-full rounded-2xl bg-brand px-5 py-3.5 text-sm font-black text-white transition-all hover:bg-brand/90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {actionLabel}
-            </button>
-          </form>
-        </div>
+      <SettingsSubPage title={title} onBack={handleBack} flush>
+        <form onSubmit={handleSubmit} className="mx-auto max-w-md space-y-3.5 px-4 pt-1" noValidate>
+          {hasPassword && field('current', copy.currentLabel, copy.currentPlaceholder, showCurrent, () => setShowCurrent(v => !v))}
+          <div>
+            {field('new', copy.newLabel, copy.newPlaceholder, showNew, () => setShowNew(v => !v))}
+            <p id="pw-rule-hint" className="pt-1.5 text-[12.5px] text-ink-3">{copy.ruleHint}</p>
+          </div>
+          {field('confirm', copy.confirmLabel, copy.confirmPlaceholder, showConfirm, () => setShowConfirm(v => !v))}
+          {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+          {success && <p role="status" className="text-sm text-emerald-300">{success}</p>}
+          <div className="pt-2.5">
+            <SheetAction type="submit" disabled={submitting || !authToken}>{actionLabel}</SheetAction>
+          </div>
+        </form>
       </SettingsSubPage>
     </motion.div>
   );

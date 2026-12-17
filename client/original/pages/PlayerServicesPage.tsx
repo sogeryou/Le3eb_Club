@@ -169,14 +169,14 @@ export function PlayerServicesPage() {
                         initial={{ scale: 0.95, opacity: 0 }}
                         animate={{ scale: 1, opacity: 1 }}
                         exit={{ scale: 0.95, opacity: 0 }}
-                        className="w-full max-w-sm space-y-4 rounded-[20px] raised p-5"
+                        className="w-full max-w-sm rounded-[20px] raised px-[18px] pb-4 pt-[22px] text-start"
                       >
-                        <h3 className="text-center text-lg font-bold text-ink">{title}</h3>
-                        <p className="text-center text-sm text-ink-2">{body}</p>
-                        <div className="flex gap-2.5">
+                        <h3 className="text-lg font-bold text-ink">{title}</h3>
+                        <p className="pt-1.5 text-[14.5px] text-ink-2">{body}</p>
+                        <div className="mt-[18px] flex gap-2.5">
                           <button type="button" onClick={dismiss} className={`${dialogButton} bg-surface-2 text-ink`}>{copy('Cancel', 'إلغاء')}</button>
                           <button type="button" onClick={() => unavailable()}
-                            className={`${dialogButton} text-white ${serviceToDelete ? 'bg-red-500' : 'bg-brand'}`}>
+                            className={`${dialogButton} text-white ${serviceToDelete ? 'bg-bad' : 'bg-brand'}`}>
                             {serviceToDelete ? copy('Delete', 'حذف') : copy('Confirm', 'تأكيد')}
                           </button>
                         </div>

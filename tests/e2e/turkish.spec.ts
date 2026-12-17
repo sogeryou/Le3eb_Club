@@ -60,6 +60,10 @@ test('Turkish seven-page walkthrough, locale switching and mocked Google entry',
     await page.getByRole('button', { name: 'Sohbet', exact: true }).click();
     await page.getByRole('button', { name: 'Sohbet seçenekleri', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Engelle', exact: true })).toBeVisible();
+    // The chat menu is a bottom sheet: Escape closes it and gives focus back to the menu key.
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Engelle', exact: true })).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Sohbet seçenekleri', exact: true })).toBeFocused();
     await page.getByRole('button', { name: 'Geri', exact: true }).first().click();
     await page.getByRole('button', { name: 'Oyna', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Siparişi onayla', exact: true })).toBeVisible();

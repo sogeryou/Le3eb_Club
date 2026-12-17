@@ -66,7 +66,7 @@ import { CommunityGamePicker } from './CommunityGamePicker';
 import { ImView } from '../views/ImView';
 import { ImDetailView } from '../views/ImDetailView';
 import { CompanionLevelDashboard, TaskCenter, LevelBenefits, DecayExplainerModal, IncomeReview, CustomerReview, IcebreakerPoolView } from './SupportingPages';
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Search, ArrowLeft, Users, Bell, CheckCheck, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -161,10 +161,10 @@ return (
         if (distance >= 72 && distance > Math.abs(end.clientX - start.x) * 1.3) refreshHome();
       }}
       onTouchCancel={() => { homePullStart.current = null; }}
-      className={`min-h-screen bg-canvas text-ink font-sans selection:bg-brand-soft ${selectedLanguage === 'Arabic' ? 'text-start' : 'text-start'}`}
+      className="min-h-screen bg-canvas font-app text-start text-ink selection:bg-brand-soft ltr:text-[15px] ltr:leading-[1.4]"
     >
       <AuthModal />
-      {toastMessage && <div role="status" className="fixed bottom-24 inset-x-4 z-[300] rounded-2xl bg-ink px-5 py-3 text-center text-sm font-semibold text-canvas">{toastMessage}</div>}
+      {toastMessage && <TopToast message={toastMessage} />}
       {/* Header */}
       {['HOME', 'IM', 'ME'].includes(currentView) && (
         <header className={`sticky top-0 z-50 flex items-center justify-between backdrop-blur-md ${currentView === 'IM' ? 'bg-canvas/95 ps-4 pe-1.5 sm:px-6' : currentView === 'HOME' ? 'h-[60px] bg-canvas/80 px-4' : 'h-[52px] bg-canvas/80 px-4'}`}>
@@ -492,6 +492,22 @@ return (
     </div>
     </PresentationContext.Provider>
   );
+}
+
+/**
+ * The app toast. It is a manual popover, so it joins the top layer and stays readable above an
+ * open sheet or dialog instead of being dimmed behind its scrim.
+ */
+function TopToast({ message }: { message: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node || typeof node.showPopover !== 'function') return;
+    node.showPopover();
+    return () => { if (node.matches(':popover-open')) node.hidePopover(); };
+  }, [message]);
+  return <div ref={ref} popover="manual" role="status"
+    className="fixed inset-x-4 bottom-24 top-auto z-[300] m-0 w-auto rounded-[22px] border-0 bg-ink px-5 py-3 text-center text-sm font-semibold text-canvas">{message}</div>;
 }
 
 const Toast = ({ message, type, onClose }: { message: string, type: 'SUCCESS' | 'ERROR' | 'INFO', onClose: () => void }) => {
