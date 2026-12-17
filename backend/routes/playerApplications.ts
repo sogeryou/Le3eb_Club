@@ -167,6 +167,7 @@ export function registerPlayerApplicationRoutes(app: express.Application, ctx: A
     const source = () => ctx.companionGames.find(g => g.userId === id && g.status === 'APPROVED' && g.gameId === reused);
     const cover = reused ? source()?.coverImageKey : p.coverImageKey;
     const screenshots = form.gameDetails.screenshotKeys ?? [];
+    const initialMembership = ctx.playerMembership?.(id);
     // Finish all I/O before checking the version and writing to the single-process JSON store.
     const validCover = cover && !(reused && p.coverImageKey) && !!(await readPlayerImage(cover, id, 'player_cover'));
     const validScreens = (await Promise.all(screenshots.map(key => readPlayerImage(key, id, 'player_game_screenshot')))).every(Boolean);
@@ -188,10 +189,14 @@ export function registerPlayerApplicationRoutes(app: express.Application, ctx: A
       delete p.reusedCoverFromGameId;
       if (form.gameDetails.style) form.gameDetails.style = cleanPlayStyle(form.gameDetails.style);
       const membership = ctx.playerMembership?.(id);
+      // Never attach a form to a different membership while its images are being read.
+      if (membership?.membershipId !== initialMembership?.membershipId || membership?.agencyId !== initialMembership?.agencyId) {
+        return fail(res, E.VERSION_CONFLICT);
+      }
       const previous = rows.find(r => r.userId === id && r.form.gameId === form.gameId && r.form.type === form.type);
       const row: ApplicationRow = {
         id: randomUUID(), userId: id, form, gameName: policy.gameName, region: user.region,
-        membershipId: membership?.membershipId, agencyId: membership?.agencyId, submittedAt: Date.now(),
+        membershipId: membership?.ownerId === id ? undefined : membership?.membershipId, agencyId: membership?.agencyId, submittedAt: Date.now(),
         status: 'PENDING_REVIEW', version: Math.max(previous?.version ?? 0, draft?.version ?? 0) + 1,
       };
       if (draft) drafts.splice(drafts.indexOf(draft), 1);

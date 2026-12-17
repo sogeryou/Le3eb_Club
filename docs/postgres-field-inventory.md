@@ -26,7 +26,7 @@ Sources: backend/domain/types.ts, backend/routes/ops.ts, shared/regions.ts, shar
 | companionGames | CompanionGame | id | id, companionId, userId, gameId, gameName, status, approvedProfileVersion, gameAccountId, rank, role, server, platform, style, introduction, coverImageKey, coverUrl, coverIntro, voiceGreeting, pendingApplicationId, pendingApplicationVersion, latestRejectionReason, createdAt, updatedAt, removedAt |
 | companionServices | CompanionService | id | id, companionId, companionGameId, userId, gameId, name, description, unit, unitPrice, listed, legacyServiceId, deletedAt, createdAt, updatedAt |
 | gamePolicies | GameServicePolicy | id | id, gameId, policyVersion, enabled, screenshotRequired, maxServicesPerGame, priceRanges, updatedAt, updatedBy |
-| agencies | Agency | id | id, publicId, ownerId, region, status, pendingCover, profile, createdAt, version |
+| agencies | Agency | id | id, publicId, ownerId, region, status, profileChanges, pendingCover, profile, createdAt, version |
 | agencyMemberships | AgencyMembership | id | id, agencyId, userId, joinedAt, leftAt, leaveMethod, cooldownUntil |
 | agencyApplications | AgencyApplication | id | id, userId, region, type, agencyId, profile, version, status, submittedAt, expiresAt, decision, reviewerId, history |
 | agencyInvitations | AgencyInvitation | id | id, agencyId, userId, senderId, sentAt, expiresAt, version, status, respondedAt |

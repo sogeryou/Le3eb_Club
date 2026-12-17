@@ -1,17 +1,27 @@
 import {
   AGENCY_ERROR_CODES as E, AGENCY_LEAVE_COOLDOWN_DEFAULT_DAYS,
-  type AgencyEntry, type AgencyInvitation, type AgencyMember, type AgencyMyApplication,
+  type AgencyProfileChange, type AgencyEntry, type AgencyInvitation, type AgencyMember, type AgencyMyApplication,
   type AgencyProfileInput, type AgencySummary, type AgencySearchResult, type AgencyCreateApplication,
 } from '../../shared/agency.js';
+import { ownsApplication } from './playerApplications.js';
 import type { AppContext } from '../app/context.js';
 import {
   activeMembership, AgencyError, available, cooldownUntil, creationPending, invitePending, joinPending,
-  type AgencyApplicationRow, type AgencyRow, type AgencyState, type InvitationRow, type MembershipRow,
+  type AgencyApplicationRow, type AgencyRow, type AgencyState, type InvitationRow, type MembershipRow, type ProfileChangeRow,
 } from './agencies.js';
 
 export const publicProfile = (p: AgencyProfileInput) => ({
   name: p.name, intro: p.intro, coverUrl: p.coverKey ? '/api/agencies/covers/' + encodeURIComponent(p.coverKey) : null,
 });
+
+export function profileChangeView(row: ProfileChangeRow, reviewer?: string): AgencyProfileChange {
+  return {
+    changeId: row.changeId, agencyId: row.agencyId, version: row.version, status: row.status,
+    submittedAt: row.submittedAt, decision: row.decision ?? null, profile: publicProfile(row.profile),
+    previousProfile: publicProfile(row.previousProfile),
+    allowedActions: reviewer && reviewer !== row.submittedBy && row.status === 'PENDING_REVIEW' ? ['APPROVE', 'REJECT'] : [],
+  };
+}
 
 export function agencyViews(ctx: AppContext, state: AgencyState, viewer: string, now: number) {
   const user = ctx.getUserById(viewer)!;
@@ -73,6 +83,7 @@ export function agencyViews(ctx: AppContext, state: AgencyState, viewer: string,
   };
   const entry = (): AgencyEntry => {
     const a = current && getAgency(current.agencyId);
+    const edit = a?.profileChanges?.[0];
     const latest = state.agencyApplications.find(r => r.userId === viewer);
     const invitations = state.agencyInvitations.filter(r => r.userId === viewer && invitePending(r, now));
     return {
@@ -89,9 +100,11 @@ export function agencyViews(ctx: AppContext, state: AgencyState, viewer: string,
         pending: {
           joinRequests: state.agencyApplications.filter(r => r.agencyId === a.id && joinPending(r, now)).length,
           playerApplications: ctx.playerApplications.filter(r => r.agencyId === a.id && r.status === 'PENDING_REVIEW' &&
-            r.userId !== viewer && ctx.playerMembership?.(r.userId)?.membershipId === r.membershipId).length,
+            ownsApplication(ctx, viewer, r)).length,
           leaveRequests: 0,
-        }, profileChange: null,
+        },
+        profileChange: edit && edit.status !== 'APPROVED' && edit.submittedBy === viewer &&
+          ctx.playerMembership?.(viewer)?.membershipId === edit.membershipId ? profileChangeView(edit) : null,
       } : null,
     };
   };

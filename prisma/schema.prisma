@@ -903,6 +903,7 @@ model Agency {
   ownerId            String
   region             AgencyRegion
   status             AgencyStatus
+  profileChanges     Json?
   pendingCover       Json?
   profile            Json
   createdAt          Float
