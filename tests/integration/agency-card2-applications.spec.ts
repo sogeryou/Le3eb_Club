@@ -1,0 +1,134 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PlayerApplicationDetailSchema, PlayerDraftDetailSchema, PlayerApplicationDecisionResponseSchema } from '../../shared/playerApplications.js';
+import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local.js';
+import { isolatedApp, type IsolatedApp } from '../helpers/isolatedApp.js';
+
+describe.sequential('Card 2 • private versioned applications', () => {
+  let app: IsolatedApp;
+  let admin: string, buyer: string, other: string;
+  const base = '/api/player/applications';
+  const call = async (method: string, path: string, token?: string, data?: object, key: string = randomUUID()) => {
+    const res = await fetch(app.origin + path, { method, headers: {
+      ...(token ? { Authorization: 'Bearer ' + token } : {}), 'Content-Type': 'application/json', 'Idempotency-Key': key,
+    }, body: data && JSON.stringify(data) });
+    return { status: res.status, cache: res.headers.get('Cache-Control'), body: await res.json().catch(() => null) };
+  };
+  const upload = async (purpose: string) => {
+    const { body } = await call('POST', '/api/uploads/signed', buyer, { purpose, mime: 'image/png' });
+    const res = await fetch(app.origin + body.url, { method: 'PUT',
+      headers: { Authorization: 'Bearer ' + buyer, 'Content-Type': 'image/png' },
+      body: Buffer.from('89504e470d0a1a0a', 'hex') });
+    expect(res.status).toBe(204);
+    return body.key as string;
+  };
+  const decide = (row: { applicationId: string; version: number }, action = 'APPROVE', token = admin, key?: string) =>
+    call('POST', base + '/' + row.applicationId + '/decision', token,
+      { expectedVersion: row.version, action, ...(action === 'REJECT' ? { reason: 'Please revise' } : {}) }, key);
+  const form = async (type = 'FIRST_PLAYER', gameId = 'ludo') => ({
+    type, gameId, rulesAccepted: true, rulesVersion: 'v1',
+    policyVersion: (await call('GET', '/api/player/games/' + gameId + '/policy', buyer)).body.policyVersion,
+    gameDetails: { introduction: 'A detailed introduction', screenshotKeys: [await upload('player_game_screenshot')] },
+    presentation: { coverIntro: 'New introduction', coverImageKey: await upload('player_cover') },
+    ...(type === 'EDIT_GAME_PROFILE' ? {} : { services: [{ name: 'Duo', description: 'Play together', unitPrice: 10, unit: 'match' }] }),
+  });
+  beforeAll(async () => {
+    app = await isolatedApp({ seeded: true });
+    [admin, buyer, other] = await Promise.all(['admin', 'buyer1', 'buyer2'].map(async name =>
+      (await call('POST', '/api/auth/login', undefined, { email: name + '@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD })).body.token));
+  }, 90000);
+  afterAll(async () => { await app?.stop(); });
+
+  it('isolates drafts, checks policy and ownership, withdraws to a versioned editable snapshot', async () => {
+    const input = await form();
+    const draft = '/api/player/drafts/test';
+    expect((await call('PUT', draft, buyer, { ...input, step: 2 })).body.version).toBe(1);
+    expect((await call('GET', draft, other)).body.error.code).toBe('PLAYER_DRAFT_NOT_FOUND');
+    expect((await call('PUT', draft, buyer, { ...input, step: 3 })).status).toBe(409);
+    expect((await call('GET', '/api/player/me/center', buyer)).body.eligibilityStatus).toBe('DRAFT');
+    expect((await call('POST', base, other, input)).body.error.code).toBe('PLAYER_ATTACHMENT_INVALID');
+    const submit = { ...input, draftId: 'test', draftVersion: 1 };
+    expect((await call('POST', base, buyer, { ...submit, draftVersion: 2 })).status).toBe(409);
+    expect((await call('POST', base, buyer, { ...submit, policyVersion: 'obsolete' })).status).toBe(409);
+    const row = (await call('POST', base, buyer, submit, 'first-key')).body;
+    expect(row.status).toBe('PENDING_REVIEW');
+    expect((await call('POST', base, buyer, submit, 'first-key')).body).toEqual(row);
+    expect((await call('POST', base, buyer, { ...submit, gameId: 'brawl' })).status).toBe(409);
+    expect((await call('POST', '/api/companions/apply', buyer, { gameName: 'Valorant', intro: 'Other entry', hourlyRate: 10 })).status).toBe(409);
+    expect((await call('GET', '/api/player/me/center', buyer)).body.firstApplication.applicationId).toBe(row.applicationId);
+    const path = base + '/' + row.applicationId;
+    const detail = PlayerApplicationDetailSchema.parse((await call('GET', path, admin)).body);
+    expect(detail.viewerScope).toBe('PLATFORM_ADMIN');
+    expect(JSON.stringify(detail)).not.toContain(input.gameDetails.screenshotKeys[0]);
+    const evidence = detail.gameDetails.evidenceAttachments[0].accessPath;
+    expect((await call('GET', evidence, other)).status).toBe(403);
+    expect((await call('GET', evidence, admin)).status).toBe(200);
+    expect((await call('GET', detail.presentation.coverUrl)).status).toBe(404);
+    expect((await call('GET', detail.presentation.coverUrl, other)).status).toBe(404);
+    expect((await call('GET', detail.presentation.coverUrl, buyer)).cache).toContain('no-store');
+    expect((await call('GET', detail.presentation.coverUrl, admin)).status).toBe(200);
+    expect((await call('GET', '/api/admin/player/applications', other)).status).toBe(403);
+    expect((await call('GET', '/api/admin/player/applications', admin)).body).toMatchObject({ items: [{ applicationId: row.applicationId }], nextCursor: null });
+    expect((await decide(row, 'APPROVE', buyer)).body.error.code).toBe('PLAYER_SELF_REVIEW_FORBIDDEN');
+    expect((await decide(row, 'APPROVE', other)).status).toBe(403);
+    expect((await decide({ ...row, version: 99 })).body.error.code).toBe('PLAYER_APPLICATION_VERSION_CONFLICT');
+    expect((await call('POST', path + '/decision', admin, { action: 'REJECT', expectedVersion: row.version })).status).toBe(422);
+    expect((await call('POST', path + '/withdraw', other, { expectedVersion: row.version })).status).toBe(404);
+    const withdrawn = await call('POST', path + '/withdraw', buyer, { expectedVersion: row.version });
+    expect(withdrawn.body.status).toBe('WITHDRAWN');
+    expect((await decide(row)).body.error.code).toBe('PLAYER_APPLICATION_NOT_PENDING');
+    const restored = PlayerDraftDetailSchema.parse((await call('GET', draft, buyer)).body);
+    expect(restored.form.presentation).toEqual(input.presentation);
+    expect((await call('GET', '/api/companions/me', buyer)).body).toBeNull();
+    const second = (await call('POST', base, buyer, { ...submit, draftVersion: restored.version })).body;
+    expect((await decide(second, 'REJECT')).body.status).toBe('REJECTED');
+    expect((await call('GET', '/api/player/me/center', buyer)).body.firstApplication.decision.reason).toBe('Please revise');
+    const third = (await call('POST', base, buyer, input)).body;
+    expect(third.version).toBeGreaterThan(second.version);
+    expect((await decide(second)).status).toBe(409);
+    const approved = await decide(third, 'APPROVE', admin, 'approval-key');
+    expect(PlayerApplicationDecisionResponseSchema.parse(approved.body)).toMatchObject({ workStatus: 'OFFLINE', listed: true });
+    expect((await decide(third, 'APPROVE', admin, 'approval-key')).body).toEqual(approved.body);
+    expect((await decide(third, 'REJECT', admin, 'approval-key')).status).toBe(409);
+    expect((await call('GET', detail.presentation.coverUrl)).status).toBe(200);
+    await app.restart();
+    expect((await call('GET', base + '/' + second.applicationId, buyer)).body.decision.reason).toBe('Please revise');
+    expect((await call('GET', '/api/player/me/games', buyer)).body.games).toHaveLength(1);
+  }, 90000);
+
+  it('keeps approved games online on rejection, rejects legacy switches and preserves later price edits', async () => {
+    expect((await call('PATCH', '/api/player/me/work-status', buyer, { workStatus: 'ONLINE' })).status).toBe(200);
+    const before = (await call('GET', '/api/companions/me', buyer)).body;
+    expect((await call('POST', '/api/companions/apply', buyer, { gameName: 'Valorant', intro: before.intro, hourlyRate: 10 })).body.error.code).toBe('PLAYER_APPLICATION_REQUIRED');
+    const add = await form('ADD_GAME', 'brawl');
+    const rejected = (await call('POST', base, buyer, add)).body;
+    expect((await call('GET', '/api/player/me/games', buyer)).body.games[1]).toMatchObject({
+      status: 'PENDING_REVIEW', pendingApplicationId: rejected.applicationId, services: [],
+    });
+    expect((await decide(rejected, 'REJECT')).status).toBe(200);
+    expect((await call('GET', '/api/player/me/games', buyer)).body.games[1]).toMatchObject({
+      status: 'REJECTED', latestRejectionReason: 'Please revise', services: [],
+    });
+    expect((await call('GET', '/api/companions/me', buyer)).body).toMatchObject({ availability: 'ONLINE', gameName: before.gameName, services: before.services });
+    const accepted = (await call('POST', base, buyer, add)).body;
+    expect((await decide(accepted)).status).toBe(200);
+    expect((await call('POST', base, buyer, add)).status).toBe(409);
+    const edit = await form('EDIT_GAME_PROFILE');
+    const firstEdit = (await call('POST', base, buyer, edit)).body;
+    expect((await decide(firstEdit, 'REJECT')).body.status).toBe('REJECTED');
+    expect((await call('GET', '/api/player/me/games', buyer)).body.games[0]).toMatchObject({
+      status: 'APPROVED', approvedProfileVersion: 1, latestRejectionReason: 'Please revise', coverUrl: before.games[0].coverUrl,
+    });
+    const row = (await call('POST', base, buyer, edit)).body;
+    const old = before.games[0];
+    expect((await call('GET', old.coverUrl)).status).toBe(200);
+    expect((await call('PATCH', '/api/player/services/' + old.services[0].serviceId, buyer, { unitPrice: 18 })).status).toBe(200);
+    expect((await decide(row)).body.status).toBe('APPROVED');
+    expect((await call('GET', old.coverUrl)).status).toBe(404);
+    const games = (await call('GET', '/api/player/me/games', buyer)).body.games;
+    expect(games).toHaveLength(2);
+    expect(games[0]).toMatchObject({ approvedProfileVersion: 2, services: [{ unitPrice: 18 }] });
+    expect((await call('DELETE', '/api/player/games/brawl', buyer)).status).toBe(200);
+    expect((await call('GET', games[1].coverUrl)).status).toBe(404);
+  });
+});

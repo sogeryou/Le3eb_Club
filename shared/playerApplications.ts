@@ -168,6 +168,7 @@ export const PLAYER_APPLICATION_ERROR_CODES = {
   ALREADY_DECIDED: 'PLAYER_APPLICATION_ALREADY_DECIDED',
   NOT_PENDING: 'PLAYER_APPLICATION_NOT_PENDING',
   FIRST_APPLICATION_PENDING: 'PLAYER_FIRST_APPLICATION_PENDING',
+  APPLICATION_REQUIRED: 'PLAYER_APPLICATION_REQUIRED',
   GAME_ALREADY_APPROVED: 'PLAYER_GAME_ALREADY_APPROVED',
   GAME_APPLICATION_PENDING: 'PLAYER_GAME_APPLICATION_PENDING',
   SERVICE_LIMIT_REACHED: 'PLAYER_SERVICE_LIMIT_REACHED',
@@ -385,6 +386,11 @@ export const PlayerDraftResponseSchema = z.object({
 });
 export type PlayerDraftResponse = z.infer<typeof PlayerDraftResponseSchema>;
 
+export const PlayerDraftDetailSchema = PlayerDraftResponseSchema.extend({
+  form: PlayerDraftSaveInputSchema,
+});
+export type PlayerDraftDetail = z.infer<typeof PlayerDraftDetailSchema>;
+
 /**
  * `POST /api/player/applications` request payload (Joint Spec §4).
  * - `FIRST_PLAYER` and `ADD_GAME` require at least 1 service item.
@@ -590,6 +596,8 @@ export const PLAYER_APPLICATION_API_ROUTES = {
   center: { method: 'GET', path: '/api/player/me/center', requiresIdempotencyKey: false },
   updateWorkStatus: { method: 'PATCH', path: '/api/player/me/work-status', requiresIdempotencyKey: true },
   gamePolicy: { method: 'GET', path: '/api/player/games/:gameId/policy', requiresIdempotencyKey: false },
+  getDraft: { method: 'GET', path: '/api/player/drafts/:draftId', requiresIdempotencyKey: false },
+  getCover: { method: 'GET', path: '/api/player/covers/:key', requiresIdempotencyKey: false },
   saveDraft: { method: 'PUT', path: '/api/player/drafts/:draftId', requiresIdempotencyKey: true },
   submitApplication: { method: 'POST', path: '/api/player/applications', requiresIdempotencyKey: true },
   getApplication: { method: 'GET', path: '/api/player/applications/:applicationId', requiresIdempotencyKey: false },

@@ -45,6 +45,9 @@ test('avatar upload, fallback and persisted companion image', async ({ app, brow
       headers: { Authorization: `Bearer ${(await admin.json()).token}` }, data: { action: 'APPROVE' },
     });
     expect(approved.ok()).toBeTruthy();
+    expect((await request.patch(`/api/companions/${(await apply.json()).id}/availability`, {
+      headers, data: { availability: 'ONLINE' },
+    })).ok()).toBeTruthy();
     const unsignedCommit = await request.post('/api/uploads/commit', { data: { purpose: 'avatar' } });
     expect(unsignedCommit.status()).toBe(401);
 

@@ -60,6 +60,7 @@ import { createAccountDeletion } from './domain/accountDeletion.js';
 import { registerAccountDeletion } from './routes/accountDeletion.js';
 import { purgeAccountAvatars } from './storage/accountAvatars.js';
 import { registerBusinessRoutes } from './routes/business.js';
+import { registerPlayerApplicationRoutes } from './routes/playerApplications.js';
 import { registerPlayerServiceRoutes } from './routes/playerServices.js';
 import { registerCommunityRoutes } from './routes/community.js';
 import { registerPersonalProfileRoutes } from './routes/personalProfile.js';
@@ -426,6 +427,8 @@ async function startServer() {
     companionGames: state.companionGames!,
     companionServices: state.companionServices!,
     gamePolicies: state.gamePolicies!,
+    playerApplications: state.playerApplications!,
+    playerDrafts: state.playerDrafts!,
     playerIdempotencyRecords: state.playerIdempotencyRecords!,
     orders,
     reviews,
@@ -467,6 +470,7 @@ async function startServer() {
   registerAccountDeletion(app, appContext, accountDeletion);
   const orderFunding = createOrderFunding(appContext);
   registerBusinessRoutes(app, appContext, orderFunding);
+  registerPlayerApplicationRoutes(app, appContext);
   registerPlayerServiceRoutes(app, appContext);
   registerHomeBannerRoutes(app, appContext, state.homeBanners);
   registerCommunityRoutes(app, appContext, state.communityPosts);
@@ -515,7 +519,8 @@ async function startServer() {
     // API only: integration tests never load pages, so they skip Vite entirely.
   } else if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      // Never let Vite's file server bypass application or evidence authorization.
+      server: { middlewareMode: true, fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', DATA_DIR + '/**'] } },
       appType: 'spa',
     });
     app.use(vite.middlewares);

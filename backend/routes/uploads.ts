@@ -1,3 +1,5 @@
+import { ownedImage, playerImageKey, writePlayerImage } from '../storage/playerImages.js';
+import { PlayerUploadPurposeSchema } from '../../shared/playerApplications.js';
 import express from 'express';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -28,6 +30,22 @@ export async function storeRegistrationAvatar(owner: string, bytes: Buffer) {
 
 export function registerUploadRoutes(app: express.Application, ctx: AppContext) {
   app.post('/api/uploads/signed', ctx.authMiddleware, async (req, res) => {
+    const purpose = PlayerUploadPurposeSchema.safeParse(req.body?.purpose);
+    if (purpose.success) {
+      const mime = req.body.mime;
+      if (!isAvatarMime(mime)) return ctx.sendError(res, 400, 'UPLOAD_MIME_INVALID', 'Use JPEG, PNG or WebP');
+      try {
+        if (!isReportStorageAvailable()) throw new Error('Private storage required');
+        const store = resolveObjectStore();
+        const key = playerImageKey((req as express.Request & { authUserId: string }).authUserId, purpose.data, mime);
+        const signed = store instanceof S3ObjectStore
+          ? await store.presignPut(key, mime, AVATAR_MAX_BYTES, true)
+          : await store.presignPut(key, mime, AVATAR_MAX_BYTES);
+        return res.json({ ...signed, fields: {} });
+      } catch {
+        return ctx.sendError(res, 503, 'PLAYER_STORAGE_UNAVAILABLE', 'Private image storage is unavailable');
+      }
+    }
     if (req.body?.purpose === 'avatar') {
       const userId = (req as any).authUserId as string;
       const mime = req.body?.mime;
@@ -99,12 +117,15 @@ export function registerUploadRoutes(app: express.Application, ctx: AppContext) 
     const isAvatar = isOwnedAvatarKey(key, userId);
     const isReport = isOwnedReportAttachmentKey(key, userId);
     const isTicket = isOwnedTicketAttachmentKey(key, userId);
-    if (!isAvatar && !isReport && !isTicket) return res.sendStatus(403);
+    const playerImage = ownedImage(key, userId, 'player_cover') || ownedImage(key, userId, 'player_game_screenshot');
+    if (!playerImage && !isAvatar && !isReport && !isTicket) return res.sendStatus(403);
     if (!Buffer.isBuffer(req.body) || !matchesAvatarMime(key, imageMime(req.body)) || imageMime(req.body) !== req.get('Content-Type')) {
       return res.sendStatus(415);
     }
     try {
-      if (isReport) {
+      if (playerImage) {
+        await writePlayerImage(key, req.body);
+      } else if (isReport) {
         await writeLocalReportAttachment(key, req.body);
       } else if (isTicket) {
         await writeLocalTicketAttachment(key, req.body);

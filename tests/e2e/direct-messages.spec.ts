@@ -66,6 +66,9 @@ test('approved direct chat, polling, order reuse and restart persistence', async
     headers: auth(admin), data: { action: 'APPROVE' },
   })).ok()).toBeTruthy();
 
+  expect((await request.patch(`/api/companions/${companionId}/availability`, {
+    headers: auth(player), data: { availability: 'ONLINE' },
+  })).ok()).toBeTruthy();
   const buyerPage = await tab(browser, baseURL!, buyer);
   // Home lists the approved companion; its profile has a Chat action.
   await buyerPage.getByRole('heading', { name: playerName, exact: true }).click();

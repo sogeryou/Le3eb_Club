@@ -55,6 +55,9 @@ test('empty directory, approved real record and server-backed booking', async ({
   });
   expect(resubmit.ok()).toBeTruthy();
   expect((await review('APPROVE')).ok()).toBeTruthy();
+  expect((await request.patch(`/api/companions/${id}/availability`, {
+    headers: auth(playerToken), data: { availability: 'ONLINE' },
+  })).ok()).toBeTruthy();
 
   expect((await request.post('/api/orders', { headers: auth(buyer), data: { companionId: 'demo-fake-id', quantity: 1 } })).status()).toBe(404);
   await page.reload();

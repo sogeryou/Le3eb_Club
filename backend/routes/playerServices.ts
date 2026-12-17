@@ -1,10 +1,9 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { playerWrites } from './playerWrites.js';
+import { randomUUID } from 'node:crypto';
 import type express from 'express';
 import { z } from 'zod';
 import {
   PLAYER_APPLICATION_ERROR_CODES,
-  PLAYER_IDEMPOTENCY_HEADER,
-  PlayerIdempotencyKeySchema,
   PlayerServiceCreateInputSchema,
   PlayerServicePatchInputSchema,
   PlayerWorkStatusUpdateInputSchema,
@@ -24,22 +23,6 @@ import {
   toPlayerServiceItem,
   validateServicePriceAgainstPolicy,
 } from '../domain/companionProfile.js';
-
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  if (value && typeof value === 'object') {
-    return `{${Object.entries(value as Record<string, unknown>)
-      .filter(([, v]) => v !== undefined)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`)
-      .join(',')}}`;
-  }
-  return JSON.stringify(value);
-}
-
-function hashPayload(value: unknown): string {
-  return createHash('sha256').update(canonicalJson(value)).digest('hex');
-}
 
 function formatZodField(error: z.ZodError): { field?: string; message: string } {
   const first = error.issues[0];
@@ -65,63 +48,11 @@ export function registerPlayerServiceRoutes(app: express.Application, ctx: AppCo
     companionGames,
     companionServices,
     gamePolicies,
-    playerIdempotencyRecords,
     getUserById,
-    persistState,
     sendError,
   } = ctx;
 
-  function withIdempotency(
-    req: express.Request,
-    res: express.Response,
-    scope: string,
-    payloadForHash: unknown,
-    execute: () => { status: number; body: Record<string, unknown> } | undefined,
-  ) {
-    const userId = (req as express.Request & { authUserId: string }).authUserId;
-    const rawKey = req.get(PLAYER_IDEMPOTENCY_HEADER);
-    const parsedKey = PlayerIdempotencyKeySchema.safeParse(rawKey);
-    if (!parsedKey.success) {
-      return sendError(
-        res,
-        422,
-        PLAYER_APPLICATION_ERROR_CODES.IDEMPOTENCY_KEY_REQUIRED,
-        `Header ${PLAYER_IDEMPOTENCY_HEADER} (8-128 chars) is required`,
-      );
-    }
-    const requestKey = parsedKey.data;
-    const requestHash = hashPayload(payloadForHash);
-    const recordId = `${scope}:${userId}:${requestKey}`;
-    const existing = playerIdempotencyRecords.find(r => r.id === recordId);
-    if (existing) {
-      if (existing.requestHash !== requestHash) {
-        return sendError(
-          res,
-          409,
-          PLAYER_APPLICATION_ERROR_CODES.IDEMPOTENCY_CONFLICT,
-          'Idempotency-Key was already used with a different request payload',
-        );
-      }
-      return res.status(existing.statusCode).json(existing.responseBody);
-    }
-
-    const result = execute();
-    if (!result) return;
-    if (result.status >= 200 && result.status < 300) {
-      playerIdempotencyRecords.push({
-        id: recordId,
-        scope,
-        userId,
-        requestKey,
-        requestHash,
-        statusCode: result.status,
-        responseBody: result.body,
-        createdAt: Date.now(),
-      });
-      persistState();
-    }
-    return res.status(result.status).json(result.body);
-  }
+  const withIdempotency = playerWrites(ctx);
 
   app.get('/api/player/me/center', authMiddleware, (req, res) => {
     const userId = (req as express.Request & { authUserId: string }).authUserId;
@@ -136,10 +67,26 @@ export function registerPlayerServiceRoutes(app: express.Application, ctx: AppCo
       return res.set('Cache-Control', 'private, no-store').json({ playerId: null, games: [] });
     }
     const region = companionRegion(companion, user) ?? 'en';
-    res.set('Cache-Control', 'private, no-store').json({
-      playerId: companion.id,
-      games: buildPlayerGameSummaries(ctx, companion.id, region),
-    });
+    const games = buildPlayerGameSummaries(ctx, companion.id, region);
+    // Include unapproved additions only in the applicant's private list. They are
+    // never inserted into the directory, profile or bookable services.
+    const seen = new Set(games.map(g => g.gameId));
+    for (const row of ctx.playerApplications) {
+      const { gameId, type } = row.form;
+      if (row.userId !== userId || type !== 'ADD_GAME' || seen.has(gameId)) continue;
+      seen.add(gameId);
+      if (row.status !== 'PENDING_REVIEW' && row.status !== 'REJECTED') continue;
+      const policy = resolveGamePolicy(gameId, region, gamePolicies);
+      if (!policy) continue;
+      games.push({
+        playerGameId: row.id, playerId: companion.id, gameId, gameName: row.gameName, status: row.status,
+        approvedProfileVersion: 0, pendingApplicationId: row.status === 'PENDING_REVIEW' ? row.id : null,
+        pendingApplicationVersion: row.status === 'PENDING_REVIEW' ? row.version : null,
+        latestRejectionReason: row.decision?.reason ?? null, coverUrl: null, coverIntro: row.form.presentation.coverIntro,
+        services: [], maxServicesPerGame: policy.maxServicesPerGame,
+      });
+    }
+    res.set('Cache-Control', 'private, no-store').json({ playerId: companion.id, games });
   });
 
   app.patch('/api/player/me/work-status', authMiddleware, (req, res) => {
@@ -487,6 +434,10 @@ export function registerPlayerServiceRoutes(app: express.Application, ctx: AppCo
       );
       if (!gameRow) {
         sendError(res, 404, PLAYER_APPLICATION_ERROR_CODES.GAME_NOT_FOUND, 'Game not found');
+        return;
+      }
+      if (gameRow.pendingApplicationId) {
+        sendError(res, 409, PLAYER_APPLICATION_ERROR_CODES.GAME_APPLICATION_PENDING, 'Withdraw the pending edit first');
         return;
       }
       const remainingOnOtherApprovedGames = activeServicesOnApprovedGames(

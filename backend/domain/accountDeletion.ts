@@ -179,6 +179,13 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
         for (const companion of state.companions.filter(c => c.userId === user.id)) {
           companion.intro = ''; companion.services = []; companion.rejectionReason = undefined; companion.availability = 'OFFLINE';
         }
+        // Keep collection references held by the routes, discard private forms and evidence links.
+        for (const collection of [state.playerApplications, state.playerDrafts]) {
+          if (!collection) continue;
+          for (let i = collection.length - 1; i >= 0; i--) {
+            if (collection[i].userId === user.id) collection.splice(i, 1);
+          }
+        }
         for (const game of (state.companionGames ?? []).filter(g => g.userId === user.id)) {
           game.introduction = '';
           game.coverIntro = '';
