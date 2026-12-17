@@ -81,9 +81,9 @@ test('checkout confirms the hold before submitting, retries safely, and returns 
     await page.getByRole('button', { name: 'Back', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Messages', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Orders', exact: true }).click();
-    // Only companions get the My Orders / Customer Orders tabs.
-    await expect(page.getByRole('button', { name: 'My Orders', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Customer Orders', exact: true })).toHaveCount(0);
+    // Only companions get the My orders / Customer orders tabs.
+    await expect(page.getByRole('button', { name: 'My orders', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Customer orders', exact: true })).toHaveCount(0);
     const statusFilter = page.getByRole('group', { name: 'Order status', exact: true });
     await expect(statusFilter.getByRole('button')).toHaveText(['All', 'Ongoing', 'Disputing', 'Completed']);
     await statusFilter.getByRole('button', { name: 'Disputing', exact: true }).click();

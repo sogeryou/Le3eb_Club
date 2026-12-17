@@ -31,6 +31,11 @@ for (const locale of ['en', 'ar', 'tr'] as const) {
         headers: { Authorization: 'Bearer ' + buyer }, data: { reason: 'SPAM' },
       });
       expect(reported.ok()).toBeTruthy();
+      // And a later report against a player: "My reports" lists every kind of report, not only community ones.
+      const playerReport = await request.post(app.origin + '/api/moderation/reports', {
+        headers: { Authorization: 'Bearer ' + buyer }, data: { targetType: 'COMPANION', targetId: 'local_cp_pubg', reason: 'Did not show up' },
+      });
+      expect(playerReport.ok()).toBeTruthy();
 
       const s = (text: string, arabic?: string) => sourceCopy(locale, text, arabic);
       const m = messages[locale];
@@ -86,11 +91,15 @@ for (const locale of ['en', 'ar', 'tr'] as const) {
       await expect(rows).toHaveCount(3);
       await expect(rows.nth(1)).toHaveText(myReports[locale]);
       expect((await rows.nth(1).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      const reportsRead = page.waitForRequest(req => req.method() === 'GET' && new URL(req.url()).pathname === '/api/moderation/reports');
       await rows.nth(1).click();
+      await reportsRead;
       const dialog = page.getByRole('dialog', { name: myReports[locale] });
-      await expect(dialog.getByRole('listitem')).toHaveCount(1);
-      await expect(dialog.getByRole('listitem')).toContainText(s('Post', 'منشور'));
-      await expect(dialog.getByRole('listitem')).toContainText(s('Pending', 'قيد المراجعة'));
+      // Newest first: the report against the player, then the reported post.
+      await expect(dialog.getByRole('listitem')).toHaveCount(2);
+      await expect(dialog.getByRole('listitem').first()).toContainText(s('Player', 'لاعب'));
+      await expect(dialog.getByRole('listitem').last()).toContainText(s('Post', 'منشور'));
+      for (const item of await dialog.getByRole('listitem').all()) await expect(item).toContainText(s('Pending', 'قيد المراجعة'));
       await dialog.getByRole('button', { name: s('Close', 'إغلاق'), exact: true }).click();
       await expect(dialog).toHaveCount(0);
 

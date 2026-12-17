@@ -33,15 +33,18 @@ export const DatePickerModal = ({
   const currentYear = now.getFullYear();
   const eighteenYearsAgoYear = currentYear - 18;
 
+  // With nothing picked yet the wheel opens on today; a birthday opens on the latest day that
+  // makes its owner 18, since the year column lists no later year.
+  const opening = () => value || (mode === 'BIRTHDAY' ? `${eighteenYearsAgoYear}${localDay().slice(4)}` : localDay());
   // The wheel edits a draft; nothing changes outside until Confirm.
-  const [draft, setDraft] = useState(value || localDay(now));
+  const [draft, setDraft] = useState(opening);
   const [year, month, day] = draft.split('-');
   const columns = useRef<(HTMLDivElement | null)[]>([]);
   const model = useContext(PresentationContext);
   const invalid = startsAfterEnd ? startsAfterEnd(draft) : model?.dateRangeInvalid(draft) ?? false;
 
   useEffect(() => {
-    if (isOpen) setDraft(value || localDay());
+    if (isOpen) setDraft(opening());
     // Only a fresh opening resets the draft.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);

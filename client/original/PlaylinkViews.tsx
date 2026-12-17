@@ -1,5 +1,5 @@
 import { validOptions, findCatalogGame } from '@shared/games';
-import { gameFields } from '@shared/gameOptions';
+import { gameFields, gameLabel } from '@shared/gameOptions';
 import { useI18n } from '../i18n/I18nProvider';
 import { GameFields } from './GameFields';
 import { GameDirectoryGrid } from './GameDirectoryGrid';
@@ -7,6 +7,8 @@ import { useSourceCopy } from '../i18n/sourceCopy';
 import { PageHeader } from '../components/PageHeader';
 import { playlinkNicknameLimit, type PlaylinkFields } from '@shared/personalProfile';
 import { SourceLabel } from './SourceLabel';
+import { applyCopy } from './applyCopy';
+import { clampPlayStyle } from './playStyleInput';
 import { ResilientImage } from '../components/ResilientImage';
 import { useState } from 'react';
 import { Plus, Edit2, Send, Trash2 } from 'lucide-react';
@@ -102,7 +104,9 @@ export const AddPlaylinkView = ({
   const [form, setForm] = useState<PlaylinkFields>(() => ({
     nickname: initialData?.nickname ?? '', ...(game && initialData ? validOptions(game, initialData) : {}),
   }));
-  const invalid = existing && game && gameFields.some(key => existing[key] != null && !game.options?.[key]?.includes(existing[key]!));
+  // Play style is free text, so only the picked options can have gone out of date.
+  const invalid = existing && game && gameFields.some(key => key !== 'style' && existing[key] != null && !game.options?.[key]?.includes(existing[key]!));
+  const hasChoices = !!game && gameFields.some(key => key !== 'style' && game.options?.[key]?.length);
   function select(next: Game) {
     const link = links.find(row => row.id === next.id);
     setForm({ nickname: link?.nickname ?? '', ...validOptions(next, link ?? {}) });
@@ -130,8 +134,15 @@ export const AddPlaylinkView = ({
               value={form.nickname} onChange={e => setForm({ ...form, nickname: e.target.value })}
               className="mt-2 block min-h-[50px] w-full rounded-[14px] bg-white/5 px-4 text-base font-normal text-white" />
           </label>
-          <GameFields game={game} values={form} disabled={busy} prefix="playlink"
+          <GameFields game={game} values={form} disabled={busy} prefix="playlink" skip={['style']}
             onChange={(key, value) => setForm({ ...form, [key]: value })} />
+          {/* Every game takes a typed play style, up to 20 characters counted the way the server counts them. */}
+          <label className={`flex min-h-16 items-center gap-3 text-sm ${hasChoices ? 'border-t border-white/10' : ''}`}>
+            <span className="shrink-0 text-gray-300">{gameLabel('style', locale)}</span>
+            <input id="playlink-style" type="text" disabled={busy} placeholder={applyCopy(locale).stylePlaceholder}
+              value={form.style ?? ''} onChange={event => setForm({ ...form, style: clampPlayStyle(event.target.value) })}
+              className="min-h-11 min-w-0 flex-1 bg-transparent text-end font-semibold text-white outline-none placeholder:font-medium placeholder:text-gray-500" />
+          </label>
           <div className="fixed inset-x-0 bottom-0 z-40 bg-[#0f071a] p-4">
             <button disabled={!form.nickname.trim() || busy}
               onClick={() => void onSave(game.id, { nickname: form.nickname.trim(), ...validOptions(game, form) })}

@@ -30,7 +30,7 @@ stateDiagram-v2
 | 申诉提交 + 刷新详情 | `client/app/useAppState.ts`（`submitModerationAppeal`） |
 | 我的举报 | `client/original/MyReportsDialog.tsx`，入口在设置页 `client/original/pages/SettingsPage.tsx`（通知页 `CommunityNotifications.tsx` 里的旧入口由改版第 1 批去掉） |
 | 三语文案（6 类下架原因、申诉状态、举报原因、证据提示） | `client/original/moderationCopy.ts` |
-| API 客户端 | `client/services/socialApi.ts`（`report`、`reports`、`appeals`、`submitAppeal`）、`client/services/businessApi.ts`（`submitReport`、`uploadReportAttachment`） |
+| API 客户端 | `client/services/socialApi.ts`（`report`、`appeals`、`submitAppeal`）、`client/services/businessApi.ts`（`submitReport`、`uploadReportAttachment`、`listMyReports` → `GET /api/moderation/reports`，设置页「My reports」用它） |
 | 后台举报审核页 | `admin/AdminWorkbench.tsx`（`activeNav === 'reports'`）、`admin/services/adminApi.ts`（`listModerationReports`、`resolveModerationReport`，只传 `status`/`note`） |
 
 ## 后端接口
@@ -41,7 +41,7 @@ stateDiagram-v2
 | POST | `/api/community/posts/:id/report` | 举报帖子 `{reason: SPAM/HARASSMENT/INAPPROPRIATE/OTHER, details? ≤500, attachments? ≤4}` | 登录 | `COMMUNITY_NOT_FOUND`、`COMMUNITY_REPORT_INVALID`（含举报自己）、附件错误码 |
 | POST | `/api/community/posts/:id/comments/:commentId/report` | 举报评论 | 登录 | `COMMUNITY_COMMENT_NOT_FOUND` 等 |
 | POST | `/api/moderation/reports` | 举报 `USER` / `ORDER` / `COMPANION`（`backend/routes/finance.ts`） | 登录 | `REPORT_FIELDS_REQUIRED`、`REPORT_TARGET_TYPE_INVALID`、`REPORT_TARGET_UNAVAILABLE` 404、`REPORT_REASON_INVALID`、`REPORT_ATTACHMENTS_INVALID` |
-| GET | `/api/community/reports` | 我的举报（仅帖子/评论/USER） | 登录 | — |
+| GET | `/api/community/reports` | 我的举报（仅帖子/评论/USER）；前端已不再调用 | 登录 | — |
 | GET | `/api/moderation/reports` | 设置页「My reports」：本人全部举报（五种对象），新的在前；只读。每行 `id`、`targetType`、`targetId`、`targetPostId?`、`reason`、`status`、`createdAt`、`resolvedAt`（未处理为 `null`）、`attachments?`；不含处理人和内部备注（`serializeOwnReport`，类型 `shared/moderation.ts` 的 `MyReportView`） | 登录 | — |
 | GET | `/api/moderation/reports/:reportId/attachments/:attachmentId` | 举报人看自己的证据图 | 登录 + 举报人本人 | `REPORT_NOT_FOUND`、`REPORT_ATTACHMENT_FORBIDDEN` 403、`REPORT_ATTACHMENT_NOT_FOUND` |
 | POST | `/api/community/appeals` | 作者申诉 `{targetType, targetId, postId?, reason 1–1000}` | 登录 + 作者本人 | `APPEAL_REASON_INVALID` 400、`MODERATION_TARGET_NOT_FOUND` 404、`MODERATION_APPEAL_FORBIDDEN` 403、`CONTENT_NOT_TAKEN_DOWN` 409、`APPEAL_ALREADY_PENDING` 409、`APPEAL_ALREADY_DECIDED` 409 |

@@ -235,9 +235,6 @@ export type MessageKey =
   | 'order.serviceType'
   | 'order.quantity'
   | 'order.selectUnits'
-  | 'order.totalMinutes'
-  | 'order.totalGames'
-  | 'order.totalTimes'
   | 'order.totalUnits'
   | 'order.priceSummary'
   | 'order.subtotal'
@@ -526,10 +523,7 @@ const en: MessageDict = {
   'order.serviceType': 'Service Type',
   'order.quantity': 'Quantity',
   'order.selectUnits': 'Select Units',
-  'order.totalMinutes': 'Total: {n}min',
-  'order.totalGames': 'Total: {n} Games',
-  'order.totalTimes': 'Total: {n} Times',
-  'order.totalUnits': 'Total: {n} {unit}(s)',
+  'order.totalUnits': 'Total: {quantity}',
   'order.priceSummary': 'Price Summary',
   'order.subtotal': 'Subtotal',
   'order.coupon': 'Coupon',
@@ -593,10 +587,7 @@ const ar: MessageDict = {
   'order.serviceType': 'نوع الخدمة',
   'order.quantity': 'الكمية',
   'order.selectUnits': 'اختر الكمية',
-  'order.totalMinutes': 'الإجمالي: {n} دقيقة',
-  'order.totalGames': 'الإجمالي: {n} مباراة',
-  'order.totalTimes': 'الإجمالي: {n} مرة',
-  'order.totalUnits': 'الإجمالي: {n} {unit}',
+  'order.totalUnits': 'الإجمالي: {quantity}',
   'order.priceSummary': 'ملخص السعر',
   'order.subtotal': 'المجموع الفرعي',
   'order.coupon': 'قسيمة',
@@ -1010,10 +1001,7 @@ const tr: MessageDict = {
   "order.serviceType": "Hizmet Türü",
   "order.quantity": "Adet",
   "order.selectUnits": "Birim Seç",
-  "order.totalMinutes": "Toplam: {n} dk",
-  "order.totalGames": "Toplam: {n} Oyun",
-  "order.totalTimes": "Toplam: {n} Kez",
-  "order.totalUnits": "Toplam: {n} {unit}",
+  "order.totalUnits": "Toplam: {quantity}",
   "order.priceSummary": "Fiyat Özeti",
   "order.subtotal": "Ara Toplam",
   "order.coupon": "Kupon",

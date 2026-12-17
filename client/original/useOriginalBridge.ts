@@ -2,6 +2,7 @@ import { useSourceCopy } from '../i18n/sourceCopy';
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import type { Notification, Post } from '@shared/types';
 import type { ReportAttachmentInput } from '@shared/moderation';
+import { normalizeServiceUnit } from '@shared/serviceUnits';
 import type { createEmptyApplicationDraft } from '../app/useAppState';
 
 export type ServicePromotion = ReturnType<typeof createEmptyApplicationDraft>['promotion'] & { startDate?: string; endDate?: string };
@@ -51,7 +52,7 @@ export function useOriginalBridge() {
   const playerServices = app.myCompanion ? [{
     id: app.myCompanion.id, name: app.myCompanion.gameName, coverName: app.myCompanion.intro,
     coverUrl: app.GAMES.find(game => game.name === app.myCompanion?.gameName)?.imageUrl ?? '/default-cover.svg',
-    voiceUrl: '', price: app.myCompanion.hourlyRate, unit: 'hr', rating: publicProfile?.rating ?? '—', reviews: publicProfile?.reviews?.length ?? '—',
+    voiceUrl: '', price: app.myCompanion.hourlyRate, unit: normalizeServiceUnit(app.myCompanion.serviceUnit), rating: publicProfile?.rating ?? '—', reviews: publicProfile?.reviews?.length ?? '—',
     status: app.myCompanion.availability, orders: publicProfile?.completedOrderCount ?? '—',
   }] : [];
   const legendIds = new Set(rankings.filter(row => row.poolTag === 'HIGH_PERFORMING').map(row => row.companionId));
@@ -60,18 +61,19 @@ export function useOriginalBridge() {
   const submitApplication = async () => {
     if (!app.requireAuthAction() || !app.authToken || submitting) return;
     if (playerApplicationData.services.length !== 1 || playerApplicationData.services[0].promotion?.type !== 'NONE') {
-      app.notify(localizeStatic("Only one hourly service without promotions is supported currently.", "يُدعم حاليًا سعر خدمة واحدة دون عروض ترويجية.")); return;
+      app.notify(localizeStatic("Only one service without promotions is supported currently.", "يُدعم حاليًا سعر خدمة واحدة دون عروض ترويجية.")); return;
     }
     const game = app.GAMES.find(row => row.id === playerApplicationData.gameId) ?? app.selectedGame;
     const intro = playerApplicationData.intro.trim() || app.applicationDetails.style.trim();
     const price = Number(playerApplicationData.services[0]?.price || playerApplicationData.price || app.applicationDetails.price);
     if (!game || !intro || !Number.isFinite(price) || price <= 0) {
-      app.notify(localizeStatic("Choose a game and enter an introduction and a valid hourly price.", "اختر لعبة وأدخل نبذة وسعرًا صالحًا.")); return;
+      app.notify(localizeStatic("Choose a game and enter an introduction and a valid price.", "اختر لعبة وأدخل نبذة وسعرًا صالحًا.")); return;
     }
     setSubmitting(true);
     const stillCurrent = captureSession();
     try {
-      const record = await businessApi.applyCompanion(app.authToken, game.name, intro, price);
+      // The one service's unit says what the price is charged per: an hour or a match.
+      const record = await businessApi.applyCompanion(app.authToken, game.name, intro, price, normalizeServiceUnit(playerApplicationData.services[0].unit));
       if (!stillCurrent()) return;
       app.recordCompanionApplication(record);
       app.notify(localizeStatic("Application submitted for review.", "تم إرسال الطلب للمراجعة."));

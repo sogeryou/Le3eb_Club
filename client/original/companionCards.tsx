@@ -1,13 +1,20 @@
 import { CountLabel } from '../i18n/count';
 import { LocalizedNumber } from '../i18n/LocalizedNumber';
+import { useI18n } from '../i18n/I18nProvider';
+import { perServiceUnit, serviceUnitSuffix } from '../i18n/serviceUnit';
 import { useSourceCopy } from '../i18n/sourceCopy';
-import { SourceLabel } from './SourceLabel';
 import { ResilientImage } from '../components/ResilientImage';
 import { useExposureBatch } from '../hooks/useExposure';
 import React, { useRef, useEffect } from 'react';
 import { Gamepad2, Star, Play } from 'lucide-react';
 import { Game, EPal } from '@shared/types';
 import { CoinIcon, GlassCard, WaveAnimation } from './presentationPrimitives';
+
+/** What a card's price is charged per: "per hour" / "per match", or the short "/h" / "/match". */
+const PriceUnit: React.FC<{ unit: EPal['priceUnit']; short?: boolean }> = ({ unit, short }) => {
+  const { locale } = useI18n();
+  return <>{short ? serviceUnitSuffix(unit, locale) : perServiceUnit(unit, locale)}</>;
+};
 
 export const EPalCard: React.FC<{
   epal: EPal;
@@ -81,7 +88,7 @@ export const EPalCard: React.FC<{
           <span className="text-sm">{<LocalizedNumber value={epal.price} />}</span>
           <CoinIcon />
         </div>
-        <span className="text-[9px] text-gray-500 font-bold uppercase tracking-tighter mt-0.5"><SourceLabel text={"per hour"} /></span>
+        <span className="text-[9px] text-gray-500 font-bold uppercase tracking-tighter mt-0.5"><PriceUnit unit={epal.priceUnit} /></span>
       </div>
 
       <button
@@ -127,7 +134,7 @@ function VoiceKey({ isPlaying, onPlayToggle, corner }: Pick<CompanionRowProps, '
 const rating = (value: number) => <LocalizedNumber value={value} options={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} />;
 
 /**
- * Home list row: avatar, name, "★ rating · game", hourly price and a book key. No card, no review count.
+ * Home list row: avatar, name, "★ rating · game", price per hour or per match and a book key. No card, no review count.
  * The rating appears once there is a review. Names and games take their own text direction (dir="auto"),
  * so an overlong Latin name on an Arabic page loses its end to the ellipsis, not its beginning.
  */
@@ -155,7 +162,7 @@ export const CompanionRow: React.FC<CompanionRowProps & { game?: string }> = ({ 
         <CoinIcon className="size-3.5" />
         <LocalizedNumber value={epal.price} />
       </div>
-      <span className="text-xs text-gray-500"><SourceLabel text={"per hour"} /></span>
+      <span className="text-xs text-gray-500"><PriceUnit unit={epal.priceUnit} /></span>
     </div>
     <button
       type="button"
@@ -173,7 +180,6 @@ export const CompanionRow: React.FC<CompanionRowProps & { game?: string }> = ({ 
  * scales or shifts when the row is pressed.
  */
 export const GameCompanionRow: React.FC<CompanionRowProps & { detail?: string }> = ({ epal, onProfileClick, onOrderClick, isPlaying, onPlayToggle, orderLabel, detail }) => {
-  const copy = useSourceCopy();
   return (
     <div className="flex cursor-pointer items-center gap-3 py-4" onClick={onProfileClick}>
       <div className="relative shrink-0">
@@ -202,7 +208,7 @@ export const GameCompanionRow: React.FC<CompanionRowProps & { detail?: string }>
       >
         <CoinIcon className="size-3.5" />
         <LocalizedNumber value={epal.price} />
-        <span className="text-xs font-semibold text-gray-500">{copy('/h', '/س')}</span>
+        <span className="text-xs font-semibold text-gray-500"><PriceUnit unit={epal.priceUnit} short /></span>
       </button>
     </div>
   );

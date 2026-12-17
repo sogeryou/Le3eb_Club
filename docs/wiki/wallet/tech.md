@@ -1,6 +1,6 @@
 # 钱包 · 技术文档
 
-> 最后核对：前端改版 v4 第 5 批（叠在 PR #57 上，2026-12-15，待审核）
+> 最后核对：按原型 v4 补改确认下单和钱包（分支 fix/proto-v4-wallet-confirm，2026-12-16）、前端改版 v4 第 5 批（叠在 PR #57 上，2026-12-15）
 
 ## 阿语有符号金额
 
@@ -30,10 +30,11 @@ flowchart LR
 | 文件 | 作用 |
 | --- | --- |
 | `client/original/pages/WalletPage.tsx` | 视图 `WALLET` 入口，组装 `WalletView` |
-| `client/original/WalletView.tsx` | 金币/钻石标签、余额区（可用金币；欠款时一行 `role="alert"` 的 `debtLine`）、套餐（充值直接在这里选，`RECHARGE` 视图、`RechargeView`、`RechargePage`、`MoneyPolicyNotice` 已删除；非沙盒时套餐置灰禁用，下面一行「真实充值暂不可用」；充值进行中套餐也禁用）、历史流水与筛选；第 66 行按 `currency`/`type` 猜币种 |
+| `client/original/WalletView.tsx` | 金币/钻石标签、余额区（可用金币；欠款时一行 `role="alert"` 的 `debtLine`）、套餐（充值直接在这里选，`RECHARGE` 视图、`RechargeView`、`RechargePage`、`MoneyPolicyNotice` 已删除；非沙盒时套餐置灰禁用，下面一行「真实充值暂不可用」；充值进行中套餐也禁用）、历史流水与筛选；按 `currency`/`type` 猜币种。页面结构按原型 v4：`PageHeader`（标准返回箭头，右侧放历史 / 筛选 / 日期图标）、灰色分段切换（Coins / Diamonds，钱包页和历史页共用同一个状态）、余额居中、套餐两列、钻石页主按钮 Exchange 次按钮 Withdraw、流水是带分隔线的扁平行。只改了结构和样式，充值、筛选、日期滚轮的处理函数没动 |
+| `client/lib/ledgerTime.ts` | `formatLedgerTime(timestamp, locale)`：流水时间，英语 `Dec 13, 2026 21:04`，阿语 / 土语用本语言月份名；固定公历、0–9 数字、24 小时制；读不出时间时返回「—」 |
 | `client/hooks/useMoneyPolicy.ts` | 拉 `/api/money/policy` |
 | `client/components/RegionChangePanel.tsx` | `walletDisplayState()`、`formatDebtNotice()`、三语钱包文案 |
-| `client/original/SupportingPages.tsx` | `OriginalWithdraw` / `OriginalExchange`：空功能页 |
+| `client/original/SupportingPages.tsx` | `OriginalWithdraw` / `OriginalExchange`：空功能页，共用 `EmptyFeature`（`PageHeader` 加居中的「No data available」和一行说明） |
 | `client/app/state/useWalletAndApplication.ts` | 钱包相关前端状态 |
 | `client/components/rechargeCopy.ts` | 充值提示的三语文案；`rechargeFailureText` 把接口错误码和浏览器网络错误换成用户能看懂的话，原始文本不上屏 |
 | `client/app/useAppState.ts` 的 `handleRecharge` | 充值流程；用 `rechargeInFlight` 这个 ref 防重入（同一帧里点两下只发一次 `/api/recharge/create`）。后端的 `/api/recharge/create` 没有幂等键，防重只在前端 |
