@@ -153,7 +153,7 @@ describe('Agency Card 1: multi-game companion profile split, storage migration &
       name: 'Second Service',
       description: 'Blocked without key',
       unit: 'hour',
-      unitPrice: 80,
+      unitPrice: 5,
       policyVersion: 'pol_v1',
     });
     expect(noKey.status).toBe(422);
@@ -168,7 +168,7 @@ describe('Agency Card 1: multi-game companion profile split, storage migration &
         name: 'Ranked Squad',
         description: 'High elo carry',
         unit: 'hour',
-        unitPrice: 120,
+        unitPrice: 60,
         policyVersion: 'pol_v1',
       },
       { [PLAYER_IDEMPOTENCY_HEADER]: 'card1-cap-attempt-01' },
@@ -234,7 +234,11 @@ describe('Agency Card 1: multi-game companion profile split, storage migration &
     // 4. Admin raises PUBG maxServicesPerGame to 2 -> policyVersion becomes pol_v2
     const raisePolicy = await call('PATCH', '/api/admin/game-policies/pubg', admin, {
       maxServicesPerGame: 2,
-      reason: 'J05 increase PUBG service limit to 2',
+      priceRanges: [
+        { unit: 'hour', minCoins: 5, maxCoins: 60, enabled: true },
+        { unit: 'match', minCoins: 5, maxCoins: 140, enabled: true },
+      ],
+      reason: 'Raise PUBG service limit to 2 and match price ceiling to 140',
     });
     expect(raisePolicy.status).toBe(200);
     expect(raisePolicy.body).toMatchObject({ gameId: 'pubg', policyVersion: 'pol_v2', maxServicesPerGame: 2 });
@@ -390,7 +394,7 @@ describe('Agency Card 1: multi-game companion profile split, storage migration &
         name: 'Valorant Ranked Duo',
         description: 'Fast comms ranked duo',
         unit: 'hour',
-        unitPrice: 95,
+        unitPrice: 60,
         listed: true,
         createdAt: now,
         updatedAt: now,
@@ -418,7 +422,7 @@ describe('Agency Card 1: multi-game companion profile split, storage migration &
       expect.arrayContaining(['local_cp_pubg', 'svc_pubg_player_val_1']),
     );
 
-    // Booking the Valorant service resolves gameName='Valorant', gameId='val', unitPrice=95
+    // Booking the Valorant service resolves gameName='Valorant', gameId='val', unitPrice=60
     const valOrder = await call('POST', '/api/orders', buyer, {
       companionId: 'local_cp_pubg',
       serviceId: 'svc_pubg_player_val_1',
@@ -433,8 +437,8 @@ describe('Agency Card 1: multi-game companion profile split, storage migration &
       serviceId: 'svc_pubg_player_val_1',
       serviceName: 'Valorant Ranked Duo',
       serviceUnit: 'hour',
-      unitPrice: 95,
-      totalPrice: 190,
+      unitPrice: 60,
+      totalPrice: 120,
     });
     expect((await call('POST', `/api/orders/${valOrder.body.id}/cancel`, buyer)).status).toBe(200);
 

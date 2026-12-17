@@ -27,8 +27,8 @@ import type {
 } from './types.js';
 
 export const DEFAULT_GAME_POLICY_VERSION = 'pol_v1';
-export const DEFAULT_UNIT_MIN_COINS = 1;
-export const DEFAULT_UNIT_MAX_COINS = 500;
+export const DEFAULT_UNIT_MIN_COINS = 5;
+export const DEFAULT_UNIT_MAX_COINS = 60;
 
 export const DEFAULT_PRICE_RANGES: readonly GameUnitPriceRangeConfig[] = Object.freeze([
   { unit: 'hour', minCoins: DEFAULT_UNIT_MIN_COINS, maxCoins: DEFAULT_UNIT_MAX_COINS, enabled: true },
