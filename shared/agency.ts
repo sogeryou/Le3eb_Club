@@ -156,6 +156,7 @@ export const AGENCY_LEAVE_METHODS = [
   'VOLUNTARY_APPROVED',
   'VOLUNTARY_PLATFORM_RULING',
   'OWNER_REMOVED',
+  'ACCOUNT_DELETED',
   'AGENCY_DISSOLVED',
 ] as const;
 export type AgencyLeaveMethod = (typeof AGENCY_LEAVE_METHODS)[number];

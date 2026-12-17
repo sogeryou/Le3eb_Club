@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import {
-  AGENCY_ERROR_CODES as E, type AgencyApplicationStatus, type AgencyDecision, type AgencyErrorCode,
+  AgencyLeaveMethodSchema, AGENCY_ERROR_CODES as E, type AgencyApplicationStatus, type AgencyDecision, type AgencyErrorCode,
   type AgencyInvitationStatus, type AgencyLeaveMethod, type AgencyProfileInput,
 } from '../../shared/agency.js';
 import type { Region } from '../../shared/regions.js';
@@ -69,6 +69,10 @@ export function validateAgencyState(state: Pick<PersistedState, 'agencies' | 'ag
   for (const member of state.agencyMemberships ?? []) {
     if (!member.id || seen.has(member.id)) throw Error('AGENCY_MEMBERSHIP_ID_INVALID');
     seen.add(member.id);
+    if ((member.leftAt != null) !== (member.leaveMethod != null) ||
+        (member.leaveMethod != null && !AgencyLeaveMethodSchema.safeParse(member.leaveMethod).success)) {
+      throw Error('AGENCY_LEAVE_METHOD_INVALID');
+    }
     if (member.leftAt != null) continue;
     if (!ids.has(member.agencyId) || active.has(member.userId)) throw Error('AGENCY_MEMBERSHIP_INVALID');
     active.set(member.userId, member.agencyId);

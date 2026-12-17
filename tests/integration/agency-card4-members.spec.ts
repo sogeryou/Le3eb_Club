@@ -92,6 +92,10 @@ describe.sequential('Card 4 • agency applications, membership and private acce
     firstId = current.agency!.id;
     expect(current).toMatchObject({ role: 'OWNER', agency: { publicId: expect.stringMatching(/^\d{6}$/), memberCount: 1 } });
     expect((await get(cover)).status).toBe(200);
+    expect((await get('/api/account/deletion', owner)).body.blocker).toBe('DELETION_AGENCY_OWNER');
+    for (const path of ['/api/account/deletion/code', '/api/account/deletion']) {
+      expect((await call('POST', path, owner, {})).body.error.code).toBe('DELETION_AGENCY_OWNER');
+    }
     const other = await call('POST', create, second, { name: 'Team Beta', intro: '' });
     expect((await decide(other.body.applicationId)).status).toBe(200);
     secondId = (await entry(second)).agency!.id;

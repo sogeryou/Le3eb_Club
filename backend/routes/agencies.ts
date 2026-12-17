@@ -107,8 +107,9 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
     const key = req.params.key;
     const id = key.split('/')[1];
     const allowed = () => {
-      if (!ownedImage(key, id, 'agency_cover') || !user(id) || user(id)?.deletion) return false;
+      if (!ownedImage(key, id, 'agency_cover') || !user(id)) return false;
       if (state.agencies.some(a => a.status === 'ACTIVE' && a.profile.coverKey === key)) return true;
+      if (user(id)?.deletion) return false;
       const viewer = actor(req);
       if (!viewer) return false;
       const binding = ctx.playerMembership?.(id);

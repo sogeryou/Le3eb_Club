@@ -12,7 +12,7 @@ const check = (members: MembershipRow[], agencies = [agency]) =>
 describe('Agency snapshot constraints', () => {
   it('accepts older snapshots and ended terms, rejects orphaned or overlapping memberships', () => {
     validateAgencyState({});
-    check([owner, { ...owner, id: 'past', leftAt: 2 }]);
+    check([owner, { ...owner, id: 'past', leftAt: 2, leaveMethod: 'OWNER_REMOVED' }]);
     expect(() => check([])).toThrow('AGENCY_OWNER_INVALID');
     expect(() => check([owner, { ...owner, id: 'duplicate' }])).toThrow('AGENCY_MEMBERSHIP_INVALID');
     expect(() => check([owner, { ...owner, leftAt: 1 }])).toThrow('AGENCY_MEMBERSHIP_ID_INVALID');

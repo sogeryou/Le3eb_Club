@@ -217,3 +217,76 @@ describe('account deletion lifecycle', () => {
     expect(state.users[0].nationality).toBeUndefined();
   });
 });
+
+describe('agency lifecycle at account deletion', () => {
+  function agencyFixture() {
+    const { state, service } = fixture();
+    const profile = { name: 'Live agency', intro: 'Live intro', coverKey: 'uploads/u/agency_cover/live.png' };
+    state.agencies = [{ id: 'a', ownerId: 'owner', publicId: '123456', region: 'ar', status: 'ACTIVE', profile, createdAt: 1, version: 1 }];
+    state.agencyMemberships = [
+      { id: 'owner-term', agencyId: 'a', userId: 'owner', joinedAt: 1 },
+      { id: 'old', agencyId: 'a', userId: 'u', joinedAt: 1, leftAt: 2, leaveMethod: 'OWNER_REMOVED' },
+      { id: 'current', agencyId: 'a', userId: 'u', joinedAt: 3 },
+    ];
+    return { state, service, profile };
+  }
+
+  it('blocks a current owner at request and at execution even when cooling hides the account', () => {
+    const { state, service } = agencyFixture();
+    const agency = state.agencies![0];
+    agency.ownerId = 'u';
+    expect(() => service.request('u', true, 100)).toThrow('DELETION_AGENCY_OWNER');
+    agency.ownerId = 'owner';
+    service.request('u', true, 100);
+    agency.ownerId = 'u';
+    expect(service.executeDue(100 + COOLING_MS)).toBe(0);
+    expect(state.users[0].deletionReview?.reason).toBe('DELETION_AGENCY_OWNER');
+    expect(state.agencyMemberships![2].leftAt).toBeUndefined();
+    expect(state.users[0].deletion?.anonymizedAt).toBeUndefined();
+  });
+
+  it('only closes current terms on execution and sanitizes pending, historical and replay data across reload', async () => {
+    const { state, service, profile } = agencyFixture();
+    const { validateAgencyState } = await import('../../backend/domain/agencies.js');
+    const { migrateState, validateStoredCollections } = await import('../../backend/state/jsonState.js');
+    const { validateSnapshot } = await import('../../scripts/pg-import.js');
+    const base = { userId: 'u', submittedAt: 3, version: 3, region: 'ar', status: 'PENDING_REVIEW' } as const;
+    state.agencyApplications = [
+      { ...base, id: 'create', type: 'CREATE_AGENCY', profile, history: [{ version: 2, submittedAt: 1, reviewerId: 'admin',
+        profile: { name: 'Old name', intro: 'Secret intro', coverKey: 'secret' },
+        decision: { action: 'REJECT', source: 'PLATFORM', reason: 'Update', decidedAt: 2 } }] },
+      { ...base, id: 'join', type: 'JOIN_AGENCY', agencyId: 'a', expiresAt: COOLING_MS + 500 },
+      { ...base, id: 'other', type: 'CREATE_AGENCY', userId: 'other', profile: { name: 'Other', intro: 'Keep' } },
+    ];
+    state.agencyInvitations = ['u', 'other', 'other'].map((userId, i) => ({
+      id: String(i), agencyId: 'a', userId, senderId: i === 1 ? 'u' : 'owner', status: 'PENDING',
+      version: 1, sentAt: 2, expiresAt: COOLING_MS + 500,
+    }));
+    state.agencyWrites = [{ id: 'retry', userId: 'admin', scope: 'AGENCY_CREATION_DECISION', requestKey: 'test-key',
+      requestHash: 'hash', statusCode: 200, createdAt: 1,
+      responseBody: { applicationId: 'create', profile, applicant: { userId: 'u', nickname: 'Private' } } }];
+    const request = service.request('u', true, 100);
+    expect(service.executeDue(101)).toBe(0);
+    service.cancel('u', request.requestId, 102);
+    expect(state.agencyMemberships!.filter(m => !m.leftAt)).toHaveLength(2);
+    expect(state.agencyApplications[0].profile).toEqual(profile);
+    service.request('u', true, 200);
+    const now = COOLING_MS + 200;
+    expect(service.executeDue(now)).toBe(1);
+    expect(service.executeDue(now + 1)).toBe(0);
+    expect(state.agencies![0].profile).toMatchObject({ name: 'Live agency', coverKey: 'uploads/u/agency_cover/live.png' });
+    expect(state.agencyApplications.map(r => r.status)).toEqual(['WITHDRAWN', 'WITHDRAWN', 'PENDING_REVIEW']);
+    expect(state.agencyApplications[2].profile?.intro).toBe('Keep');
+    expect(state.agencyInvitations.map(r => r.status)).toEqual(['INVALID', 'INVALID', 'PENDING']);
+    expect(JSON.stringify([state.agencyApplications, state.agencyWrites])).not.toMatch(/Live agency|live.png|Old name|Secret intro|secret|Private/);
+    const raw = JSON.parse(JSON.stringify(state));
+    validateStoredCollections(raw);
+    const restored = migrateState(raw);
+    validateAgencyState(restored);
+    expect(restored.agencyMemberships!.filter(m => !m.leftAt).map(m => m.userId)).toEqual(['owner']);
+    expect(restored.agencyMemberships![1].leaveMethod).toBe('OWNER_REMOVED');
+    expect(restored.agencyMemberships![2]).toMatchObject({ leftAt: now, leaveMethod: 'ACCOUNT_DELETED' });
+    expect(validateSnapshot(restored).agencyMemberships[2].leaveMethod).toBe('ACCOUNT_DELETED');
+    await service.cleanupAvatars(async (_id, _posts, retained) => { expect(retained?.has(profile.coverKey)).toBe(true); });
+  });
+});
