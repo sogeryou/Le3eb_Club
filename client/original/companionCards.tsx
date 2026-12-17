@@ -346,7 +346,7 @@ export const GameGridItem: React.FC<{
   addedLabel?: string;
   onClick: () => void;
 }> = ({ game, isFavorite, onToggleFavorite, addedLabel, onClick }) => (
-  <div className={`relative aspect-square rounded-xl overflow-hidden group border border-white/5 ${addedLabel ? 'grayscale' : ''}`}>
+  <div className={`relative aspect-[3/4] overflow-hidden rounded-[14px] group ${addedLabel ? 'grayscale' : ''}`}>
     <button type="button" aria-label={game.name} onClick={onClick} className="absolute inset-0 text-start">
       <ResilientImage
         src={game.imageUrl}
@@ -354,19 +354,21 @@ export const GameGridItem: React.FC<{
         className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
         referrerPolicy="no-referrer"
       />
-      <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent p-2 flex flex-col justify-end">
-        <span className="font-bold text-white text-[10px] leading-tight line-clamp-2"><bdi>{game.name}</bdi></span>
+      <div className="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/90 via-black/20 to-transparent p-2.5">
+        <span className="line-clamp-2 text-[13px] font-bold leading-[1.15] text-white"><bdi>{game.name}</bdi></span>
       </div>
 
-      {addedLabel && <span className="absolute top-1 start-1 rounded bg-black/80 px-1.5 py-1 text-[10px] text-white">{addedLabel}</span>}
+      {addedLabel && <span className="absolute start-2 top-2 rounded-lg bg-black/40 px-[7px] py-0.5 text-[11px] font-bold text-white">{addedLabel}</span>}
     </button>
     {onToggleFavorite && <button aria-label={game.name + ' ★'} aria-pressed={isFavorite}
       onClick={onToggleFavorite}
-      className="absolute top-1 right-1 p-1.5 rounded-full bg-black/40 backdrop-blur-md border border-white/10 active:scale-90 transition-transform"
+      className="absolute end-0 top-0 grid size-11 place-items-center active:scale-90 transition-transform"
     >
-      <Star
-        className={`w-3 h-3 ${isFavorite ? 'text-yellow-500 fill-current' : 'text-white'}`}
-      />
+      <span className="grid size-[30px] place-items-center rounded-full bg-black/30">
+        <Star
+          className={`size-[18px] ${isFavorite ? 'text-yellow-500 fill-current' : 'text-white'}`}
+        />
+      </span>
     </button>}
   </div>
 );

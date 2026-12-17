@@ -7,6 +7,9 @@ import { useApp } from '../app/AppContext';
 import { toEPal } from '../app/companionDiscovery';
 import { businessApi } from '../services/businessApi';
 
+/** Space between two slides, in px (matches gap-2.5 on the track). */
+const SLIDE_GAP = 10;
+
 export function HomeBanners({ refreshKey }: { refreshKey: number }) {
   const localizeStatic = useSourceCopy();
   const { authToken, locale, GAMES, navigateTo, setSelectedCategory, notify } = useApp();
@@ -56,10 +59,15 @@ export function HomeBanners({ refreshKey }: { refreshKey: number }) {
   const suppressClick = useRef(false);
   const [paused, setPaused] = useState(false);
 
-  // One slide width; the track's own direction (RTL or LTR) decides the scroll sign.
-  const offsetOf = (element: HTMLDivElement, slide: number) => (ar ? -1 : 1) * slide * element.clientWidth;
-  const slideAt = (element: HTMLDivElement) => element.clientWidth
-    ? Math.round(Math.abs(element.scrollLeft) / element.clientWidth) : 0;
+  // One step is a slide plus the gap to the next one (the next slide peeks in at the edge).
+  // The track's own direction (RTL or LTR) decides the scroll sign.
+  const stepOf = (element: HTMLDivElement) => {
+    const slide = element.firstElementChild as HTMLElement | null;
+    return slide ? slide.offsetWidth + SLIDE_GAP : element.clientWidth;
+  };
+  const offsetOf = (element: HTMLDivElement, slide: number) => (ar ? -1 : 1) * slide * stepOf(element);
+  const slideAt = (element: HTMLDivElement) => stepOf(element)
+    ? Math.round(Math.abs(element.scrollLeft) / stepOf(element)) : 0;
 
   function selectSlide(next: number) {
     const element = track.current;
@@ -136,11 +144,11 @@ export function HomeBanners({ refreshKey }: { refreshKey: number }) {
     );
     return (
       <div key={copy ? 'loop-copy' : banner.id} aria-hidden={copy || undefined}
-        className="aspect-[5/2] max-h-[280px] w-full shrink-0 snap-start overflow-hidden sm:aspect-[4/1]">
+        className="aspect-[328/177] max-h-[280px] w-full shrink-0 snap-start overflow-hidden rounded-[21px] bg-white/5 sm:aspect-[4/1]">
         {target.type === 'none' ? image : (
           <button
             type="button"
-            className="block size-full focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-purple-300"
+            className="block size-full rounded-[21px] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-purple-300"
             tabIndex={!copy && slideIndex === activeIndex ? 0 : -1}
             onClick={() => void openTarget(target)}
           >
@@ -186,13 +194,13 @@ export function HomeBanners({ refreshKey }: { refreshKey: number }) {
           event.preventDefault();
           event.stopPropagation();
         }}
-        className={`flex snap-x snap-mandatory overflow-x-auto rounded-2xl bg-white/5 no-scrollbar select-none ${count > 1 ? 'cursor-grab active:cursor-grabbing' : ''}`}
+        className={`-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 no-scrollbar select-none ${count > 1 ? 'cursor-grab active:cursor-grabbing' : ''}`}
       >
         {slides.map((banner, slideIndex) => renderSlide(banner, slideIndex))}
         {count > 1 && renderSlide(slides[0], count, true)}
       </div>
       {count > 1 && (
-        <div className="-mb-1.5 flex flex-wrap justify-center">
+        <div className="-mb-[19px] -mt-[9px] flex justify-center">
           {slides.map((banner, slideIndex) => (
             <button
               key={banner.id}
@@ -200,9 +208,9 @@ export function HomeBanners({ refreshKey }: { refreshKey: number }) {
               aria-label={banner.title}
               aria-current={slideIndex === activeIndex ? 'true' : undefined}
               onClick={() => selectSlide(slideIndex)}
-              className="grid size-11 place-items-center rounded-full"
+              className="grid h-11 place-items-center px-[2.5px]"
             >
-              <span aria-hidden="true" className={`h-1.5 rounded-full transition-all duration-300 ${slideIndex === activeIndex ? 'w-5 bg-purple-400' : 'w-1.5 bg-white/30'}`} />
+              <span aria-hidden="true" className={`h-1.5 rounded-full transition-all duration-300 ${slideIndex === activeIndex ? 'w-[18px] bg-purple-500' : 'w-1.5 bg-white/20'}`} />
             </button>
           ))}
         </div>
@@ -219,7 +227,7 @@ export function HomeBanners({ refreshKey }: { refreshKey: number }) {
     suppressClick.current = true;
     setTimeout(() => { suppressClick.current = false; }, 0);
     const dx = clientX - state.x;
-    const from = element.clientWidth ? Math.round(Math.abs(state.left) / element.clientWidth) : 0;
+    const from = stepOf(element) ? Math.round(Math.abs(state.left) / stepOf(element)) : 0;
     // Dragging against the reading direction moves forward: left in LTR, right in RTL.
     const step = Math.abs(dx) > 40 ? ((ar ? dx > 0 : dx < 0) ? 1 : -1) : 0;
     selectSlide(Math.max(0, Math.min(count, from + step)));

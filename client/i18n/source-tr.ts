@@ -1,5 +1,8 @@
 // Static product copy only. Never pass account names, user posts or identifiers through this map.
 export const TR_SOURCE_LABELS: Record<string, string> = {
+  "Phone Number": "Telefon Numarası",
+  "Email Address": "E-posta Adresi",
+  "Not bound": "Bağlı değil",
   "Weeks": "Hafta",
   "Legend": "Efsane",
   "{level} Companion": "{level} Oyun Arkadaşı",

@@ -51,7 +51,7 @@ export function HomeFeedPage() {
   return (
             <motion.div
               key="home"
-              className="space-y-5 px-4 pb-4"
+              className="space-y-5 px-4 pb-4 pt-1.5"
             >
               <DiscoveryState />
               <HomeBanners refreshKey={homeOrderSeed} />

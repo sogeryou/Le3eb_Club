@@ -1,6 +1,9 @@
 export const AR_SOURCE_LABELS: Record<string, string> = {
   'Application not approved': 'لم تتم الموافقة على الطلب', 'You can update your application and submit it again.': 'يمكنك تعديل طلبك وإرساله مرة أخرى.',
   'Wallet': 'المحفظة', 'Wallet Balance': 'رصيد المحفظة', 'Coin Balance': 'رصيد العملات',
+  'Phone Number': 'رقم الهاتف', 'Email Address': 'البريد الإلكتروني', 'Not bound': 'غير مرتبط',
+  'Bind': 'ربط', 'Link': 'ربط', 'Linked': 'مرتبط',
+  'Message Messages': 'رسائل المحادثات', 'Order Messages': 'رسائل الطلبات', 'System Messages': 'رسائل النظام', 'Post Messages': 'رسائل المنشورات',
   'Nickname': 'الاسم المستعار', 'Gender': 'الجنس', 'Female': 'أنثى', 'Male': 'ذكر',
   'Birthday': 'تاريخ الميلاد', 'Country / Region': 'البلد أو المنطقة', 'Bio': 'نبذة عنك',
   'Saving…': 'جارٍ الحفظ…', 'Discard': 'تجاهل', 'Discard unsaved changes?': 'هل تريد تجاهل التغييرات غير المحفوظة؟',

@@ -15,7 +15,7 @@ export function PageHeader({ title, onBack, backDisabled, end, sticky = false }:
 }) {
   const backLabel = useBackLabel();
   return (
-    <div className={`flex items-center justify-between gap-2 px-2 py-3 ${sticky ? 'sticky top-0 z-[60] bg-[#0f071a]/90 backdrop-blur-md' : ''}`}>
+    <div className={`flex min-h-[52px] items-center justify-between gap-2 px-2 py-1 ${sticky ? 'sticky top-0 z-[60] bg-[#0f071a]/90 backdrop-blur-md' : ''}`}>
       <div className="flex min-w-0 items-center gap-1">
         <button type="button" aria-label={backLabel} onClick={onBack} disabled={backDisabled}
           className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center rounded-full hover:bg-white/10 disabled:opacity-40">

@@ -262,19 +262,17 @@ export function WelcomeAuth() {
       onBack={() => { setDeletionRequest(null); setCode(''); setScreen('welcome'); }} />
   </main>;
   return <main className="welcome-auth" dir={language === 'ar' ? 'rtl' : 'ltr'} lang={language}>
-    <div className="wa-panel">
-    {screen === 'welcome' && <label className="mb-4 flex items-center justify-end gap-2 text-sm text-gray-300">
-      <span>{t('settings.language')}</span>
-      <select aria-label={t('settings.language')} value={locale} disabled={busy}
-        onChange={event => { if (isLocale(event.target.value)) setLocale(event.target.value); }}
-        className="min-h-11 rounded-xl border border-white/15 bg-[#1a0b2e] px-3 text-white">
-        <option value="ar">العربية</option><option value="en">English</option><option value="tr">Türkçe</option>
-      </select>
-    </label>}
+    <div className={screen === 'welcome' ? 'wa-panel wa-welcome' : 'wa-panel'}>
     {screen === 'welcome' ? <>
-      <div className="wa-hero">
+      <div className="wa-welcome-top">
         <Brand />
-        <div className="wa-hero-icon"><Gamepad2 aria-hidden="true" /></div>
+        <select aria-label={t('settings.language')} value={locale} disabled={busy}
+          onChange={event => { if (isLocale(event.target.value)) setLocale(event.target.value); }}>
+          <option value="ar">العربية</option><option value="en">English</option><option value="tr">Türkçe</option>
+        </select>
+      </div>
+      <div className="wa-hero">
+        <Gamepad2 className="wa-hero-icon" aria-hidden="true" />
         <h1>{copy.welcome}</h1>
         <p className="wa-muted">{copy.tagline}</p>
       </div>
