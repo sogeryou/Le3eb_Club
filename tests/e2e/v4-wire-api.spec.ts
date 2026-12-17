@@ -160,7 +160,7 @@ test('a service priced per match shows its unit from the card to the order page,
       await expect(details.nth(3).locator('dd')).toContainText('/ ' + text.unit);
       await expect(details.nth(5).locator('dd')).toHaveText(orderTime);
       if (locale === 'en') {
-        await expect(details.locator('dt')).toHaveText(['Order ID', 'Service Name', 'Quantity', 'Unit Price', 'Total Amount', 'Order Time', 'Service start', 'Service end']);
+        await expect(details.locator('dt')).toHaveText(['Order ID', 'Service', 'Quantity', 'Unit Price', 'Total', 'Order time', 'Service start', 'Service end']);
         // Not started yet: no start and no end. Both sides confirm: the start appears on its own, the end stays open.
         await expect(details.nth(6).locator('dd')).toHaveText('—');
         await expect(details.nth(7).locator('dd')).toHaveText('—');

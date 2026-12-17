@@ -4,7 +4,7 @@ import { useI18n } from '../i18n/I18nProvider';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { localizeServiceUnit, serviceQuantity } from '../i18n/serviceUnit';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, Calendar, Check, ChevronRight, Copy, MessageCircle, Search, Star } from 'lucide-react';
+import { Calendar, Check, ChevronRight, Copy, MessageSquare, Search, Star } from 'lucide-react';
 import { useApp } from '../app/AppContext';
 import type { OrderListSelection } from '../app/useAppState';
 import { businessApi, type BusinessOrder, type BusinessReview, type OrderListFilter } from '../services/businessApi';
@@ -24,6 +24,8 @@ const orderOwners = ['buyer', 'customer'] as const;
 // Marks a failed first load; the message itself is written in the reader's language when shown.
 const loadFailed = 'LOAD_FAILED';
 const orderUnavailable = 'ORDER_UNAVAILABLE';
+// A small grey caption above a block of the order page.
+const sectionLabel = 'pb-1.5 pt-[18px] text-[13px] font-semibold text-gray-400';
 const progressSteps = ['CREATED', 'ACCEPTED', 'IN_SERVICE', 'AWAITING_COMPLETION', 'COMPLETED'] as const;
 
 function displayStatus(order: BusinessOrder): BusinessOrder['status'] {
@@ -170,7 +172,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
    CANCELLED: undefined, ADMIN_CANCELLED: undefined,
  };
  const amount = (value: number, unitLabel?: string) => <span className="inline-flex flex-wrap items-center justify-end gap-1.5">
-   <bdi>{value}</bdi><span className="inline-flex" role="img" aria-label={localizeStatic("Coins", "عملة")}><CoinIcon /></span>{unitLabel && <bdi>/ {unitLabel}</bdi>}
+   <span className="inline-flex" role="img" aria-label={localizeStatic("Coins", "عملة")}><CoinIcon /></span><bdi>{value}</bdi>{unitLabel && <bdi>/ {unitLabel}</bdi>}
  </span>;
  const statusText = (order: BusinessOrder) => {
   const orderStatus = displayStatus(order);
@@ -190,11 +192,8 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
  if (reviewOrder) {
   const dismiss = () => { setReviewOrder(null); window.scrollTo(0, 0); };
   return <section className="min-h-dvh bg-[#0f071a]">
-   <header className="grid grid-cols-[1fr_auto_1fr] items-center border-b border-white/10 px-4 py-4 sm:px-6">
-    <button type="button" aria-label={localizeStatic("Back", "رجوع")} disabled={busy} onClick={dismiss} className="grid size-11 place-items-center justify-self-start rounded-xl border border-white/10 bg-white/5"><ArrowLeft className="size-5 rtl:rotate-180" aria-hidden="true" /></button>
-    <h1 className="text-center text-lg font-bold">{localizeStatic("Rate this service", "تقييم الخدمة")}</h1>
-   </header>
-   <form className="mx-auto flex max-w-md flex-col gap-5 px-5 py-6" onSubmit={async event => {
+   <PageHeader title={localizeStatic("Rate this service", "تقييم الخدمة")} onBack={dismiss} backDisabled={busy} />
+   <form className="mx-auto flex max-w-md flex-col gap-5 px-4 py-4" onSubmit={async event => {
     event.preventDefault();
     if (!authToken || lock.current || !content.trim()) return;
     lock.current = true;
@@ -227,11 +226,11 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
     <div>
      <label htmlFor="order-review-feedback" className="block text-sm font-semibold">{localizeStatic("Your feedback", "تعليقك")}</label>
      <textarea id="order-review-feedback" aria-describedby="order-review-count" required maxLength={reviewFeedbackLimit} value={content} onChange={event => setContent(event.target.value)}
-      disabled={busy} className="mt-2 block min-h-28 w-full rounded-xl border border-white/10 bg-white/5 p-3" />
+      disabled={busy} className="mt-2 block min-h-28 w-full rounded-xl bg-white/5 p-3 outline-none focus:ring-2 focus:ring-purple-500" />
      <p id="order-review-count" dir="ltr" className="mt-1 text-end text-xs tabular-nums text-gray-400">{content.length} / {reviewFeedbackLimit}</p>
     </div>
     {reviewError && <p role="alert" className="text-sm text-red-300">{reviewError}</p>}
-    <button type="submit" disabled={busy || !content.trim()} className="rounded-xl bg-purple-600 p-3 font-bold disabled:opacity-50">{localizeStatic("Submit Review", "إرسال التقييم")}</button>
+    <button type="submit" disabled={busy || !content.trim()} className="min-h-12 rounded-[14px] bg-purple-600 px-2 text-[15px] font-bold disabled:opacity-50">{localizeStatic("Submit Review", "إرسال التقييم")}</button>
     <button type="button" disabled={busy} onClick={dismiss} className="min-h-11 text-center text-sm font-bold text-gray-300">{localizeStatic("Skip", "تخطّي")}</button>
    </form>
   </section>;
@@ -255,11 +254,11 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
    ? `${selected.gameName} · ${selected.serviceName}` : selected?.serviceName;
   const rows: [string, ReactNode][] = selected ? [
    [localizeStatic("Order ID", "رقم الطلب"), selected.id],
-   [localizeStatic("Service Name", "اسم الخدمة"), serviceLine],
+   [localizeStatic("Service", "الخدمة"), serviceLine],
    [localizeStatic("Quantity", "الكمية"), serviceQuantity(selected.quantity, selected.serviceUnit, displayLocale)],
    [localizeStatic("Unit Price", "سعر الوحدة"), amount(selected.unitPrice, displayUnit)],
-   [selected.fundingStatus === 'RELEASED' ? (localizeStatic("Refunded", "المبلغ المُعاد")) : (localizeStatic("Total Amount", "المجموع")), <span key="total" className="font-bold text-white">{amount(selected.totalPrice)}</span>],
-   [localizeStatic("Order Time", "وقت الطلب"), <bdi key="created" dir="ltr">{formatOrderTime(selected.createdAt)}</bdi>],
+   [selected.fundingStatus === 'RELEASED' ? (localizeStatic("Refunded", "المبلغ المُعاد")) : (localizeStatic("Total", "الإجمالي")), <span key="total" className="font-bold text-white">{amount(selected.totalPrice)}</span>],
+   [localizeStatic("Order time", "وقت الطلب"), <bdi key="created" dir="ltr">{formatOrderTime(selected.createdAt)}</bdi>],
    [localizeStatic("Service start", "بدء الخدمة"), <bdi key="started" dir="ltr">{formatOrderTime(selected.serviceStartedAt ?? selected.startedAt)}</bdi>],
    [localizeStatic("Service end", "انتهاء الخدمة"), <bdi key="ended" dir="ltr">{formatOrderTime(serviceEndTime(selected))}</bdi>],
   ] : [];
@@ -281,13 +280,14 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
         </button>
        </p>
       </div>
-      <button type="button" aria-label={localizeStatic("Chat", "محادثة")} onClick={()=>chat(selected)} className="grid size-11 shrink-0 place-items-center rounded-full text-purple-300 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400"><MessageCircle className="size-5" aria-hidden="true" /></button>
+      <button type="button" aria-label={localizeStatic("Chat", "محادثة")} onClick={()=>chat(selected)} className="grid size-11 shrink-0 place-items-center rounded-full text-gray-200 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400"><MessageSquare className="size-5" aria-hidden="true" /></button>
      </div>
 
      {orderStatus === 'CANCELLED'
       ? <p className="py-3 font-semibold text-rose-300">{statusText(selected)}</p>
       : <>
-       <ol aria-label={localizeStatic("Order status", "حالة الطلب")} className="pb-1 pt-4">
+       <h2 className="pb-2 pt-5 text-[15px] font-bold">{localizeStatic("Progress", "التقدّم")}</h2>
+       <ol aria-label={localizeStatic("Order status", "حالة الطلب")} className="pb-1">
         {stepLabels.map((text, index) => <li key={text} aria-current={index === stepIndex ? 'step' : undefined}
          className={`relative flex gap-3 pb-[18px] text-[14.5px] last:pb-0 ${index > stepIndex ? 'text-gray-500' : index === stepIndex ? 'font-bold text-white' : 'text-white'}`}>
          <span aria-hidden="true" className={`relative z-[1] mt-1 size-3 shrink-0 rounded-full ${index <= stepIndex ? 'bg-purple-500' : 'bg-white/15'}`} />
@@ -300,12 +300,13 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
        </p>}
       </>}
 
-     <dl className="pt-4">{rows.map(([key, value]) => <div key={key} className="flex min-h-11 items-center justify-between gap-3 border-b border-white/10 py-2.5 text-[14.5px] first:border-t">
-      <dt className="shrink-0 text-gray-300">{key}</dt>
+     <h2 className={sectionLabel}>{localizeStatic("Details", "التفاصيل")}</h2>
+     <dl className="divide-y divide-white/10">{rows.map(([key, value]) => <div key={key} className="flex min-h-[54px] items-center justify-between gap-3 py-2.5">
+      <dt className="shrink-0 font-semibold text-white">{key}</dt>
       <dd className="min-w-0 text-end text-gray-400 [overflow-wrap:anywhere]">{typeof value === 'string' ? <bdi>{value}</bdi> : value}</dd>
      </div>)}</dl>
 
-     {selectedReview && (buyerView || selectedReview.status === 'APPROVED') && <div className="flex gap-3 pt-5">
+     {selectedReview && (buyerView || selectedReview.status === 'APPROVED') && <><h2 className={sectionLabel}>{localizeStatic("Review", "التقييم")}</h2><div className="flex gap-3 pt-1">
       <ResilientImage kind="avatar" src={reviewAuthor?.avatarUrl} className="size-10 shrink-0 rounded-full object-cover" />
       <div className="min-w-0 flex-1">
        <div className="flex items-baseline justify-between gap-3">
@@ -317,7 +318,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
        </div>
        {selectedReview.content && <p dir="auto" className="whitespace-pre-wrap break-words pt-1.5 text-sm text-gray-300">{selectedReview.content}</p>}
       </div>
-     </div>}
+     </div></>}
 
      {authToken && <OrderCompletionActions key={selected.id} order={selected} buyer={buyerView}
       companion={mine(selected)} token={authToken} ar={ar} onChange={updated => {
@@ -369,13 +370,13 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
    {isCompanion && <div role="group" aria-label={localizeStatic("Order ownership", "جهة الطلب")} className="mb-2 flex rounded-xl bg-white/5 p-[3px]">
     {orderOwners.map(value => <button key={value} type="button" aria-pressed={ownerView === value} onClick={() => updateSelection({ owner: value })}
      className={`min-h-11 min-w-0 flex-1 rounded-[9px] px-2 text-center text-sm font-semibold leading-tight focus-visible:outline-2 focus-visible:outline-purple-400 ${ownerView === value ? 'bg-white/15 text-white' : 'text-gray-400'}`}>
-     {value === 'buyer' ? (localizeStatic("My Orders", "طلباتي")) : (localizeStatic("Customer Orders", "طلبات العملاء"))}
+     {value === 'buyer' ? (localizeStatic("My orders", "طلباتي")) : (localizeStatic("Customer orders", "طلبات العملاء"))}
     </button>)}
    </div>}
    <div role="group" aria-label={localizeStatic("Order status", "حالة الطلب")} className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
     {orderTabs.map(value => <button key={value} type="button" aria-pressed={orderFilter === value}
      onClick={() => updateSelection({ status: value })} className="group flex min-h-11 shrink-0 items-center focus-visible:outline-none">
-     <span className={`flex h-[34px] items-center whitespace-nowrap rounded-full px-3.5 text-sm font-semibold group-focus-visible:outline-2 group-focus-visible:outline-purple-400 ${orderFilter === value ? 'bg-white text-[#0f071a]' : 'bg-white/5 text-gray-200'}`}>
+     <span className={`flex h-[34px] items-center whitespace-nowrap rounded-full px-3.5 text-sm font-semibold group-focus-visible:outline-2 group-focus-visible:outline-purple-400 ${orderFilter === value ? 'bg-white text-[#0f071a]' : 'bg-white/5 text-gray-400'}`}>
       {value === 'ALL' ? (localizeStatic("All", "الكل")) : label(value)}
      </span>
     </button>)}
@@ -397,7 +398,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
         <bdi dir="ltr" className="shrink-0">{formatOrderTime(order.createdAt)}</bdi>
        </span>
       </span>
-      <span className={`max-w-[6.25rem] shrink-0 text-end text-[13px] font-semibold leading-tight ${statusTone(order)}`}>{statusText(order)}</span>
+      <span className={`max-w-[58%] shrink-0 truncate text-end text-[13px] font-semibold ${statusTone(order)}`}>{statusText(order)}</span>
       <ChevronRight className="size-4 shrink-0 text-gray-500 rtl:rotate-180" aria-hidden="true" />
      </button>
      {pending && <div className="grid grid-cols-2 gap-2 pb-3">

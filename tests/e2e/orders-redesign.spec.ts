@@ -10,15 +10,15 @@ const expect = baseExpect.configure({ timeout: 15_000 });
 const orderTime = /^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}$/;
 const copy = {
   en: { messages: 'Messages', orders: 'Orders', tabs: 'Messages and orders', me: 'Me', history: 'Purchase History', playerCenter: 'Player Center',
-    owners: 'Order ownership', customerOrders: 'Customer Orders', awaiting: 'Awaiting confirmation', completed: 'Completed', back: 'Back',
+    owners: 'Order ownership', customerOrders: 'Customer Orders', customerTab: 'Customer orders', awaiting: 'Awaiting confirmation', completed: 'Completed', back: 'Back',
     dates: 'Filter dates', range: 'Date Range', start: 'Start Date', end: 'End Date', confirm: 'Confirm', apply: 'Apply', reset: 'Reset',
     reversed: 'Start date can’t be later than end date.', decline: 'Decline', loadFailed: 'Could not load orders. Try again.' },
   ar: { messages: 'الرسائل', orders: 'الطلبات', tabs: 'الرسائل والطلبات', me: 'أنا', history: 'سجل المشتريات', playerCenter: 'مركز اللاعب',
-    owners: 'جهة الطلب', customerOrders: 'طلبات العملاء', awaiting: 'بانتظار تأكيد المشتري', completed: 'مكتمل', back: 'رجوع',
+    owners: 'جهة الطلب', customerOrders: 'طلبات العملاء', customerTab: 'طلبات العملاء', awaiting: 'بانتظار تأكيد المشتري', completed: 'مكتمل', back: 'رجوع',
     dates: 'تصفية التاريخ', range: 'الفترة الزمنية', start: 'تاريخ البداية', end: 'تاريخ النهاية', confirm: 'تأكيد', apply: 'تطبيق', reset: 'إعادة تعيين',
     reversed: 'لا يمكن أن يكون تاريخ البداية بعد تاريخ النهاية.', decline: 'رفض', loadFailed: 'تعذّر تحميل الطلبات. حاول مجدداً.' },
   tr: { messages: 'Mesajlar', orders: 'Siparişler', tabs: 'Mesajlar ve siparişler', me: 'Profilim', history: 'Satın Alma Geçmişi', playerCenter: 'Oyuncu Merkezi',
-    owners: 'Sipariş sahibi', customerOrders: 'Müşteri Siparişleri', awaiting: 'Onay bekleniyor', completed: 'Tamamlandı', back: 'Geri',
+    owners: 'Sipariş sahibi', customerOrders: 'Müşteri Siparişleri', customerTab: 'Müşteri Siparişleri', awaiting: 'Onay bekleniyor', completed: 'Tamamlandı', back: 'Geri',
     dates: 'Tarihe göre filtrele', range: 'Tarih Aralığı', start: 'Başlangıç Tarihi', end: 'Bitiş Tarihi', confirm: 'Onayla', apply: 'Uygula', reset: 'Sıfırla',
     reversed: 'Başlangıç tarihi bitiş tarihinden sonra olamaz.', decline: 'Reddet', loadFailed: 'Siparişler yüklenemedi. Tekrar deneyin.' },
 } as const;
@@ -158,7 +158,7 @@ test('orders and messages follow the v4 layout in English, Arabic and Turkish', 
       // The service ends when the screenshot is sent; servers that do not record that moment show a dash until completion.
       await expect(rows.nth(7).locator('dd')).toHaveText(/^(—|\d{4}\/\d{2}\/\d{2} \d{2}:\d{2})$/);
       if (locale === 'en') {
-        await expect(rows.locator('dt')).toHaveText(['Order ID', 'Service Name', 'Quantity', 'Unit Price', 'Total Amount', 'Order Time', 'Service start', 'Service end']);
+        await expect(rows.locator('dt')).toHaveText(['Order ID', 'Service', 'Quantity', 'Unit Price', 'Total', 'Order time', 'Service start', 'Service end']);
         await expect(buyerPage.getByText('Companion', { exact: true })).toHaveCount(0);
         await expect(buyerPage.getByRole('button', { name: 'Copy ID', exact: true })).toBeVisible();
         await expect(buyerPage.getByRole('button', { name: 'Chat', exact: true })).toBeVisible();
@@ -220,7 +220,7 @@ test('orders and messages follow the v4 layout in English, Arabic and Turkish', 
       await playerPage.getByRole('button', { name: text.me, exact: true }).click();
       await playerPage.getByRole('button', { name: text.playerCenter }).click();
       await playerPage.getByRole('button', { name: text.customerOrders, exact: true }).click();
-      await expect(playerPage.getByRole('button', { name: text.customerOrders, exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await expect(playerPage.getByRole('button', { name: text.customerTab, exact: true })).toHaveAttribute('aria-pressed', 'true');
       await expect(playerPage.locator('article')).toHaveCount(5);
       await expect(playerPage.locator('article').filter({ hasText: '[LOCAL] Buyer 1' })).toHaveCount(5);
       await expect(playerPage.getByRole('button', { name: text.decline, exact: true })).toHaveCount(2);
@@ -232,9 +232,9 @@ test('orders and messages follow the v4 layout in English, Arabic and Turkish', 
     await playerPage.getByRole('button', { name: 'Messages', exact: true }).click();
     // Customer orders waiting to be accepted put a dot on the Orders tab.
     await playerPage.getByRole('group', { name: 'Messages and orders' }).getByRole('button', { name: 'Orders New activity', exact: true }).click();
-    await expect(playerPage.getByRole('button', { name: 'My Orders', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(playerPage.getByRole('button', { name: 'My orders', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(playerPage.getByText('No orders found', { exact: true })).toBeVisible();
-    await playerPage.getByRole('button', { name: 'Customer Orders', exact: true }).click();
+    await playerPage.getByRole('button', { name: 'Customer orders', exact: true }).click();
     const decline = playerPage.getByRole('button', { name: 'Decline', exact: true });
     const dialog = playerPage.getByRole('dialog', { name: 'Decline order', exact: true });
     await decline.first().click();
