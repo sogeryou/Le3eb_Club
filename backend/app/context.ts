@@ -31,6 +31,10 @@ export type AppContext = {
   users: PersistedState['users'];
   sessions: PersistedState['sessions'];
   companions: PersistedState['companions'];
+  companionGames: NonNullable<PersistedState['companionGames']>;
+  companionServices: NonNullable<PersistedState['companionServices']>;
+  gamePolicies: NonNullable<PersistedState['gamePolicies']>;
+  playerIdempotencyRecords: NonNullable<PersistedState['playerIdempotencyRecords']>;
   orders: PersistedState['orders'];
   conversations: PersistedState['conversations'];
   reviews: PersistedState['reviews'];

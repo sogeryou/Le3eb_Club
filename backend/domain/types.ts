@@ -17,6 +17,7 @@ import type {
   AssetLot,
   DebtObligation,
 } from '../../shared/assetLedger.js';
+import type { ServiceUnit } from '../../shared/serviceUnits.js';
 import type { CouponGrant, CouponTemplate, DeviceBan, ExposureLog, StoredSystemNotification, SupportTicket } from '../routes/ops.js';
 
 export type UserRole = 'USER' | 'PLAYER' | 'ADMIN';
@@ -143,6 +144,87 @@ export type StoredCommunityPost = {
   comments: StoredCommunityComment[];
 };
 
+export type CompanionGameStatus = 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'REMOVED';
+
+export type CompanionVoiceGreetingMetadata = {
+  durationSec: number;
+  sourceGameId?: string | null;
+};
+
+export type CompanionGameEntity = {
+  id: string;
+  companionId: string;
+  userId: string;
+  gameId: string;
+  gameName: string;
+  status: CompanionGameStatus;
+  approvedProfileVersion: number;
+  gameAccountId?: string;
+  rank?: string;
+  role?: string;
+  server?: string;
+  platform?: string;
+  style?: string;
+  introduction: string;
+  coverImageKey?: string;
+  coverUrl?: string;
+  coverIntro: string;
+  voiceGreeting?: CompanionVoiceGreetingMetadata;
+  pendingApplicationId?: string;
+  pendingApplicationVersion?: number;
+  latestRejectionReason?: string;
+  createdAt: number;
+  updatedAt: number;
+  removedAt?: number;
+};
+
+export type CompanionServiceEntity = {
+  id: string;
+  companionId: string;
+  companionGameId: string;
+  userId: string;
+  gameId: string;
+  name: string;
+  description: string;
+  unit: ServiceUnit;
+  unitPrice: number;
+  listed: boolean;
+  legacyServiceId?: string;
+  deletedAt?: number;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type GameUnitPriceRangeConfig = {
+  unit: ServiceUnit;
+  minCoins: number;
+  maxCoins: number;
+  enabled: boolean;
+};
+
+export type GameServicePolicyEntity = {
+  id: string;
+  gameId: string;
+  policyVersion: string;
+  enabled: boolean;
+  screenshotRequired: boolean;
+  maxServicesPerGame: number;
+  priceRanges: GameUnitPriceRangeConfig[];
+  updatedAt: number;
+  updatedBy?: string;
+};
+
+export type PlayerIdempotencyRecordEntity = {
+  id: string;
+  scope: string;
+  userId: string;
+  requestKey: string;
+  requestHash: string;
+  statusCode: number;
+  responseBody?: Record<string, unknown>;
+  createdAt: number;
+};
+
 export type PersistedState = {
   regionRequests?: RegionChangeRequest[];
   communityPosts: StoredCommunityPost[];
@@ -235,14 +317,23 @@ export type PersistedState = {
     status: 'PENDING' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
     rejectionReason?: string;
     availability: 'ONLINE' | 'OFFLINE' | 'BUSY';
+    firstApprovedAt?: number;
+    suspended?: boolean;
+    suspendedReason?: string;
     createdAt: number;
     updatedAt: number;
     services?: Array<{ id: string; name: string; unitPrice: number; unit: string }>;
   }>;
+  companionGames?: CompanionGameEntity[];
+  companionServices?: CompanionServiceEntity[];
+  gamePolicies?: GameServicePolicyEntity[];
+  playerIdempotencyRecords?: PlayerIdempotencyRecordEntity[];
   orders: Array<{
     id: string;
     userId: string;
     companionId: string;
+    gameId?: string;
+    serviceId?: string;
     serviceName: string;
     gameName?: string;
     serviceUnit?: string;

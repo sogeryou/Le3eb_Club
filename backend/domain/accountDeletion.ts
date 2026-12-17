@@ -179,6 +179,24 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
         for (const companion of state.companions.filter(c => c.userId === user.id)) {
           companion.intro = ''; companion.services = []; companion.rejectionReason = undefined; companion.availability = 'OFFLINE';
         }
+        for (const game of (state.companionGames ?? []).filter(g => g.userId === user.id)) {
+          game.introduction = '';
+          game.coverIntro = '';
+          delete game.coverUrl;
+          delete game.coverImageKey;
+          delete game.gameAccountId;
+          delete game.latestRejectionReason;
+          delete game.voiceGreeting;
+          game.status = 'REMOVED';
+          game.removedAt = now;
+          game.updatedAt = now;
+        }
+        for (const service of (state.companionServices ?? []).filter(s => s.userId === user.id)) {
+          service.description = '';
+          service.listed = false;
+          service.deletedAt = service.deletedAt ?? now;
+          service.updatedAt = now;
+        }
         for (const conversation of state.conversations) {
           conversation.messages = conversation.messages.map(message => message.senderId === user.id
             ? { sequence: message.sequence, senderId: message.senderId, content: '', createdAt: message.createdAt, deletedAt: now }
