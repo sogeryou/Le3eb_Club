@@ -28,7 +28,7 @@ export function CategoryServicesPage() {
               className="min-h-[calc(100dvh-5rem)] pb-6"
             >
               {/* Header */}
-              <div className="sticky top-0 z-50 bg-[#0f071a]/90 backdrop-blur-md">
+              <div className="sticky top-0 z-50 bg-canvas/90 backdrop-blur-md">
                 <PageHeader title={translate('category.servicesTitle')} onBack={handleBack} />
                 <EqualTabs label={translate('category.servicesTitle')} selected={selectedCategory} onSelect={setSelectedCategory}
                   options={[
@@ -54,7 +54,7 @@ export function CategoryServicesPage() {
 
                     if (filtered.length === 0) {
                       return (
-                        <p className="px-3.5 py-11 text-center text-base font-bold text-white">
+                        <p className="px-3.5 py-11 text-center text-base font-bold text-ink">
                           {selectedCategory === 'FAVOURITE' && searchQuery === ''
                             ? translate('category.noFavoritesYet')
                             : searchQuery ? translate('search.noResultsForQuery', { query: searchQuery }) : translate('category.noResultsForSearch')}

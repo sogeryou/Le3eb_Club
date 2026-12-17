@@ -60,7 +60,7 @@ export function PlayerServicesPage() {
   return (
             <motion.div
               key="player_services"
-              className="min-h-screen bg-[#0f071a] pb-28"
+              className="min-h-screen bg-canvas pb-28"
             >
               <PageHeader title={copy('Game Services', 'خدمات الألعاب')} onBack={handleBack} sticky end={
                 <HeaderIconButton label={sortLabel} active={showServiceSortMenu} onClick={() => setShowServiceSortMenu(!showServiceSortMenu)}>
@@ -70,8 +70,8 @@ export function PlayerServicesPage() {
 
               {Object.entries(grouped).map(([gameName, services]) => (
                 <section key={gameName}>
-                  <h2 className="flex items-center gap-2 px-4 pb-1.5 pt-[18px] text-[13px] font-semibold text-white">
-                    <i aria-hidden="true" className="h-3.5 w-[3px] rounded-sm bg-purple-500" /><bdi>{gameName}</bdi>
+                  <h2 className="flex items-center gap-2 px-4 pb-1.5 pt-[18px] text-[13px] font-semibold text-ink">
+                    <i aria-hidden="true" className="h-3.5 w-[3px] rounded-sm bg-brand" /><bdi>{gameName}</bdi>
                   </h2>
                   {services.map(service => {
                     const listed = service.status === 'ONLINE';
@@ -81,15 +81,15 @@ export function PlayerServicesPage() {
                         {/* Cover; tapping it plays the voice preview. */}
                         <button type="button" aria-label={copy('Voice preview', 'معاينة الصوت', 'Ses önizlemesi')} aria-pressed={playing}
                           onClick={() => setPlayingServiceId(playing ? null : service.id)}
-                          className="relative grid h-[58px] w-11 shrink-0 place-items-center overflow-hidden rounded-[14px] text-white transition-transform active:scale-95">
+                          className="relative grid h-[58px] w-11 shrink-0 place-items-center overflow-hidden rounded-[14px] text-ink transition-transform active:scale-95">
                           <ResilientImage src={service.coverUrl} alt="" className="absolute inset-0 h-full w-full object-cover" referrerPolicy="no-referrer" />
                           <span aria-hidden="true" className="absolute inset-0 bg-black/20" />
                           <span className="relative">{playing ? <WaveAnimation color="bg-white" /> : <Play className="size-[18px] fill-current" aria-hidden="true" />}</span>
                         </button>
 
                         <div className="ms-1 min-w-0 flex-1">
-                          <h3 className="truncate text-[15px] font-semibold text-white"><bdi>{service.name}</bdi></h3>
-                          <p className="flex items-center gap-1 truncate text-[13.5px] text-gray-400">
+                          <h3 className="truncate text-[15px] font-semibold text-ink"><bdi>{service.name}</bdi></h3>
+                          <p className="flex items-center gap-1 truncate text-[13.5px] text-ink-2">
                             <CoinIcon className="size-3.5" />
                             <span className="truncate"><LocalizedNumber value={service.price} /> / {localizeServiceUnit(service.unit, displayLocale)}</span>
                           </p>
@@ -99,16 +99,16 @@ export function PlayerServicesPage() {
                         <button type="button" role="switch" aria-checked={listed} aria-label={copy('Listed', 'معروضة', 'Yayında')}
                           onClick={() => setServiceToToggle(service)}
                           className="inline-flex min-h-11 shrink-0 items-center">
-                          <span className={`relative block h-[30px] w-[50px] rounded-full transition-colors ${listed ? 'bg-purple-500' : 'bg-white/15'}`}>
+                          <span className={`relative block h-[30px] w-[50px] rounded-full transition-colors ${listed ? 'bg-brand' : 'bg-surface-3'}`}>
                             <span className={`absolute start-[3px] top-[3px] size-6 rounded-full bg-white shadow transition-transform ${listed ? 'translate-x-5 rtl:-translate-x-5' : ''}`} />
                           </span>
                         </button>
                         <button type="button" aria-label={copy('Service settings', 'إعدادات الخدمة', 'Hizmet ayarları')} onClick={unavailable}
-                          className="inline-grid size-11 shrink-0 place-items-center rounded-full text-white hover:bg-white/10">
+                          className="inline-grid size-11 shrink-0 place-items-center rounded-full text-ink hover:bg-surface-2">
                           <Settings className="size-[18px]" aria-hidden="true" />
                         </button>
                         <button type="button" aria-label={copy('Delete Service', 'حذف الخدمة')} onClick={() => setServiceToDelete(service)}
-                          className="inline-grid size-11 shrink-0 place-items-center rounded-full text-red-400 hover:bg-white/10">
+                          className="inline-grid size-11 shrink-0 place-items-center rounded-full text-red-400 hover:bg-surface-2">
                           <X className="size-[18px]" aria-hidden="true" />
                         </button>
                       </div>
@@ -118,7 +118,7 @@ export function PlayerServicesPage() {
               ))}
 
               {/* Bottom bar */}
-              <div className="fixed inset-x-0 bottom-0 z-50 border-t border-white/[0.08] bg-[#0f071a] px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-2.5">
+              <div className="fixed inset-x-0 bottom-0 z-50 border-t border-line bg-canvas px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-2.5">
                 <button type="button"
                   onClick={() => {
                     setIsEditingService(false);
@@ -128,7 +128,7 @@ export function PlayerServicesPage() {
                     setPlayerApplicationData({ ...createEmptyApplicationDraft(), services: [] });
                     navigateTo('APPLY_PLAYER');
                   }}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-[14px] bg-purple-600 font-bold text-white transition-transform hover:bg-purple-500 active:scale-[0.97]"
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-[14px] bg-brand font-bold text-white transition-transform hover:bg-brand/90 active:scale-[0.97]"
                 >
                   <Plus className="size-[18px]" aria-hidden="true" />
                   <span>{copy('Add New Service', 'إضافة خدمة جديدة')}</span>
@@ -162,21 +162,21 @@ export function PlayerServicesPage() {
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
                       exit={{ opacity: 0 }}
-                      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/65 p-4"
+                      className="fixed inset-0 z-[100] flex items-center justify-center bg-scrim p-4"
                     >
                       <motion.div
                         role="alertdialog" aria-modal="true" aria-label={title}
                         initial={{ scale: 0.95, opacity: 0 }}
                         animate={{ scale: 1, opacity: 1 }}
                         exit={{ scale: 0.95, opacity: 0 }}
-                        className="w-full max-w-sm space-y-4 rounded-[20px] bg-[#1a102a] p-5"
+                        className="w-full max-w-sm space-y-4 rounded-[20px] raised p-5"
                       >
-                        <h3 className="text-center text-lg font-bold text-white">{title}</h3>
-                        <p className="text-center text-sm text-gray-300">{body}</p>
+                        <h3 className="text-center text-lg font-bold text-ink">{title}</h3>
+                        <p className="text-center text-sm text-ink-2">{body}</p>
                         <div className="flex gap-2.5">
-                          <button type="button" onClick={dismiss} className={`${dialogButton} bg-white/10 text-white`}>{copy('Cancel', 'إلغاء')}</button>
+                          <button type="button" onClick={dismiss} className={`${dialogButton} bg-surface-2 text-ink`}>{copy('Cancel', 'إلغاء')}</button>
                           <button type="button" onClick={() => unavailable()}
-                            className={`${dialogButton} text-white ${serviceToDelete ? 'bg-red-500' : 'bg-purple-600'}`}>
+                            className={`${dialogButton} text-white ${serviceToDelete ? 'bg-red-500' : 'bg-brand'}`}>
                             {serviceToDelete ? copy('Delete', 'حذف') : copy('Confirm', 'تأكيد')}
                           </button>
                         </div>

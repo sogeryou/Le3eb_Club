@@ -34,23 +34,23 @@ export const ManagePlaylinksView = ({
       <button
         type="button"
         onClick={onAdd}
-        className="grid size-11 place-items-center rounded-full hover:bg-white/10"
+        className="grid size-11 place-items-center rounded-full hover:bg-surface-2"
       >
         <Plus aria-hidden="true" className="size-6" /><span className="sr-only"><SourceLabel text={"Add Playlink"} /></span>
       </button>}>
       {playlinks.length === 0 ? (
         <div className="px-[30px] py-14 text-center">
-          <p className="text-base font-bold text-white"><SourceLabel text={"No Playlinks Found"} /></p>
+          <p className="text-base font-bold text-ink"><SourceLabel text={"No Playlinks Found"} /></p>
           <button
             type="button"
             onClick={onAdd}
-            className="mt-4 flex h-12 w-full items-center justify-center rounded-[14px] bg-purple-600 font-bold text-white"
+            className="mt-4 flex h-12 w-full items-center justify-center rounded-[14px] bg-brand font-bold text-white"
           >
             <SourceLabel text={"Add First Playlink"} />
           </button>
         </div>
       ) : (
-        <ul className="divide-y divide-white/[0.08] [&>li]:ms-[72px] [&>li>*]:-ms-[72px] [&>li>*]:w-[calc(100%+72px)]">
+        <ul className="divide-y divide-line [&>li]:ms-[72px] [&>li>*]:-ms-[72px] [&>li>*]:w-[calc(100%+72px)]">
           {playlinks.map(link => (
             <li key={link.id}>
               <div className="flex min-h-[54px] items-center gap-3 py-2.5 pe-1.5 ps-4">
@@ -58,13 +58,13 @@ export const ManagePlaylinksView = ({
                   <ResilientImage src={findCatalogGame(link.id)?.imageUrl ?? '/default-cover.svg'} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15px] font-semibold text-white"><bdi>{link.gameName}</bdi></span>
-                  <span className="block truncate text-[13.5px] text-gray-400"><bdi>{link.nickname}</bdi></span>
+                  <span className="block truncate text-[15px] font-semibold text-ink"><bdi>{link.gameName}</bdi></span>
+                  <span className="block truncate text-[13.5px] text-ink-2"><bdi>{link.nickname}</bdi></span>
                 </span>
                 <button
                   type="button"
                   onClick={() => onEdit(link.id)}
-                  className="grid size-11 shrink-0 place-items-center rounded-full text-white hover:bg-white/10"
+                  className="grid size-11 shrink-0 place-items-center rounded-full text-ink hover:bg-surface-2"
                 >
                   <Edit2 aria-hidden="true" className="size-[18px]" /><span className="sr-only"><SourceLabel text={"Edit Playlink"} /></span>
                 </button>
@@ -114,39 +114,39 @@ export const AddPlaylinkView = ({
     window.scrollTo(0, 0);
   }
   return (
-    <div className="flex min-h-screen flex-col bg-[#0f071a] pb-24">
+    <div className="flex min-h-screen flex-col bg-canvas pb-24">
       <PageHeader sticky title={copy(game ? 'Playlink Details' : 'Select Game')} backDisabled={busy}
         onBack={game && !initialData ? () => setGame(undefined) : onBack} />
       <div className="px-4">
         {!game ? <GameDirectoryGrid games={games} added={links.map(row => row.id)} onSelect={select} /> : <>
           <div className="flex items-center gap-3 pb-5 pt-2">
             <ResilientImage src={game.imageUrl} className="size-14 shrink-0 rounded-[14px] object-cover" />
-            <bdi className="text-base font-semibold text-white">{game.name}</bdi>
+            <bdi className="text-base font-semibold text-ink">{game.name}</bdi>
           </div>
           {invalid && <p role="alert" className="pb-4 text-sm text-amber-300">{{
             en: 'Some old options are no longer available. Please select again.',
             ar: 'بعض الخيارات السابقة لم تعد متاحة. يرجى الاختيار مجددًا.',
             tr: 'Bazı eski seçenekler artık geçerli değil. Lütfen yeniden seçin.',
           }[locale]}</p>}
-          <label className="block pb-2 text-[13px] font-semibold text-gray-400">
+          <label className="block pb-2 text-[13px] font-semibold text-ink-2">
             <SourceLabel text="Game Nickname/ID (Required)" />
             <input required disabled={busy} id="playlink-nickname" dir="auto" maxLength={playlinkNicknameLimit}
               value={form.nickname} onChange={e => setForm({ ...form, nickname: e.target.value })}
-              className="mt-2 block min-h-[50px] w-full rounded-[14px] bg-white/5 px-4 text-base font-normal text-white" />
+              className="mt-2 block min-h-[50px] w-full rounded-[14px] bg-surface-1 px-4 text-base font-normal text-ink" />
           </label>
           <GameFields game={game} values={form} disabled={busy} prefix="playlink" skip={['style']}
             onChange={(key, value) => setForm({ ...form, [key]: value })} />
           {/* Every game takes a typed play style, up to 20 characters counted the way the server counts them. */}
-          <label className={`flex min-h-16 items-center gap-3 text-sm ${hasChoices ? 'border-t border-white/10' : ''}`}>
-            <span className="shrink-0 text-gray-300">{gameLabel('style', locale)}</span>
+          <label className={`flex min-h-16 items-center gap-3 text-sm ${hasChoices ? 'border-t border-line' : ''}`}>
+            <span className="shrink-0 text-ink">{gameLabel('style', locale)}</span>
             <input id="playlink-style" type="text" disabled={busy} placeholder={applyCopy(locale).stylePlaceholder}
               value={form.style ?? ''} onChange={event => setForm({ ...form, style: clampPlayStyle(event.target.value) })}
-              className="min-h-11 min-w-0 flex-1 bg-transparent text-end font-semibold text-white outline-none placeholder:font-medium placeholder:text-gray-500" />
+              className="min-h-11 min-w-0 flex-1 bg-transparent text-end font-semibold text-ink outline-none placeholder:font-medium placeholder:text-ink-3" />
           </label>
-          <div className="fixed inset-x-0 bottom-0 z-40 bg-[#0f071a] p-4">
+          <div className="fixed inset-x-0 bottom-0 z-40 bg-canvas p-4">
             <button disabled={!form.nickname.trim() || busy}
               onClick={() => void onSave(game.id, { nickname: form.nickname.trim(), ...validOptions(game, form) })}
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-[14px] bg-purple-600 text-[15px] font-bold text-white disabled:opacity-40">
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-[14px] bg-brand text-[15px] font-bold text-white disabled:opacity-40">
               <Send className="size-4" /><SourceLabel text={busy ? 'Saving…' : 'Save'} />
             </button>
           </div>

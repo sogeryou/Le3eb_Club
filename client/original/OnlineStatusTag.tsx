@@ -9,7 +9,7 @@ export function OnlineStatusTag({ status }: { status: PresenceStatus }) {
   const icon = {
     Online: <Circle className="size-2.5 fill-current text-emerald-400" aria-hidden="true" />,
     Busy: <CircleMinus className="size-3.5 text-red-400" aria-hidden="true" />,
-    Offline: <Circle className="size-2.5 text-gray-500" strokeWidth={3} aria-hidden="true" />,
+    Offline: <Circle className="size-2.5 text-ink-3" strokeWidth={3} aria-hidden="true" />,
     Playing: <Gamepad2 className="size-3.5 text-sky-400" aria-hidden="true" />,
     Resting: <Moon className="size-3.5 text-amber-400" aria-hidden="true" />,
   }[status];

@@ -34,27 +34,27 @@ export function DateRangeSheet({ open, ar, range, onChange, onClose }: {
     <AnimatePresence>
       {open && <>
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}
-          className="fixed inset-0 z-[900] bg-black/60" />
+          className="fixed inset-0 z-[900] bg-scrim" />
         <motion.div role="dialog" aria-modal="true" aria-label={title} dir={ar ? 'rtl' : 'ltr'}
           initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', damping: 28, stiffness: 260 }}
-          className="fixed inset-x-0 bottom-0 z-[901] rounded-t-[20px] bg-[#1a102d] px-4 pb-6 pt-2 text-white shadow-2xl">
-          <div aria-hidden="true" className="mx-auto mb-3 h-[5px] w-9 rounded-full bg-white/15" />
+          className="fixed inset-x-0 bottom-0 z-[901] rounded-t-[20px] raised px-4 pb-6 pt-2 text-ink shadow-2xl">
+          <div aria-hidden="true" className="mx-auto mb-3 h-[5px] w-9 rounded-full bg-surface-3" />
           <h2 className="pb-1 text-lg font-bold">{title}</h2>
           {(['start', 'end'] as const).map(side => (
             <button key={side} type="button" onClick={() => setPicking(side)}
-              className="flex min-h-14 w-full items-center gap-3 border-b border-white/10 text-start focus-visible:outline-2 focus-visible:outline-purple-400">
+              className="flex min-h-14 w-full items-center gap-3 border-b border-line text-start focus-visible:outline-2 focus-visible:outline-brand-ink">
               <span className="min-w-0 flex-1 text-[15px] font-semibold">{labels[side]}</span>
-              <span className="shrink-0 text-sm text-gray-400">
+              <span className="shrink-0 text-sm text-ink-2">
                 {range[side] ? <bdi dir="ltr">{formatOrderDate(range[side])}</bdi> : localizeStatic('Select Date')}
               </span>
-              <ChevronRight className="size-4 shrink-0 text-gray-500 rtl:rotate-180" aria-hidden="true" />
+              <ChevronRight className="size-4 shrink-0 text-ink-3 rtl:rotate-180" aria-hidden="true" />
             </button>
           ))}
           <div className="mt-4 grid grid-cols-2 gap-2.5">
             <button type="button" onClick={() => { onChange({ start: '', end: '' }); onClose(); }}
-              className="min-h-12 rounded-[14px] bg-white/10 font-bold">{localizeStatic('Reset')}</button>
+              className="min-h-12 rounded-[14px] bg-surface-2 font-bold">{localizeStatic('Reset')}</button>
             <button type="button" onClick={onClose}
-              className="min-h-12 rounded-[14px] bg-purple-600 font-bold">{localizeStatic('Apply')}</button>
+              className="min-h-12 rounded-[14px] bg-brand font-bold text-white">{localizeStatic('Apply')}</button>
           </div>
         </motion.div>
       </>}

@@ -6,7 +6,7 @@ import { businessApi, type BusinessOrder } from '../services/businessApi';
 
 type Action = 'confirm' | 'submit' | 'dispute' | 'abort';
 /** The order page's action bar: pinned to the bottom of the screen, buttons side by side. */
-export const orderActionBar = 'sticky bottom-0 z-30 -mx-4 mt-5 border-t border-white/10 bg-[#0f071a] px-4 pb-4 pt-2.5';
+export const orderActionBar = 'sticky bottom-0 z-30 -mx-4 mt-5 border-t border-line bg-canvas px-4 pb-4 pt-2.5';
 export const orderActionButtons = 'grid grid-flow-col auto-cols-fr gap-2.5';
 export const orderActionButton = 'min-h-12 w-full rounded-[14px] px-2 py-2.5 text-[15px] font-bold leading-tight disabled:opacity-50';
 const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
@@ -162,8 +162,8 @@ export function OrderCompletionActions({ order, buyer, companion, token, ar, onC
     }
   }
 
-  const primary = `${orderActionButton} bg-purple-600`;
-  const secondary = `${orderActionButton} bg-white/10`;
+  const primary = `${orderActionButton} bg-brand text-white`;
+  const secondary = `${orderActionButton} bg-surface-2`;
   if (!serving && !awaiting && !proofId) return null;
   const buyerActs = buyer && (serving || awaiting);
   const companionActs = companion && serving;
@@ -171,14 +171,14 @@ export function OrderCompletionActions({ order, buyer, companion, token, ar, onC
   // The screenshot closes the order's details; the actions stay pinned to the bottom of the screen.
   return <>
     {proofId && <section className="pt-5">
-      <h2 className="pb-2 text-[13px] font-semibold text-gray-400">{localizeStatic("Completion screenshot", "إثبات إكمال الخدمة")}</h2>
-      {proofUrl && !proofError && <a href={proofUrl} target="_blank" rel="noopener noreferrer" className="block rounded-xl focus-visible:outline-2 focus-visible:outline-purple-400">
+      <h2 className="pb-2 text-[13px] font-semibold text-ink-2">{localizeStatic("Completion screenshot", "إثبات إكمال الخدمة")}</h2>
+      {proofUrl && !proofError && <a href={proofUrl} target="_blank" rel="noopener noreferrer" className="block rounded-xl focus-visible:outline-2 focus-visible:outline-brand-ink">
         <img className="max-h-64 w-full rounded-xl object-contain" src={proofUrl} onLoad={() => setDecodedProofUrl(proofUrl)} onError={() => setProofError(true)} alt={localizeStatic("Service completion screenshot", "لقطة إكمال الخدمة")} />
       </a>}
-      {proofError && <button type="button" onClick={() => setProofRetry(value => value + 1)} className="min-h-11 text-sm text-purple-300 underline">{localizeStatic("Reload screenshot", "إعادة تحميل اللقطة")}</button>}
+      {proofError && <button type="button" onClick={() => setProofRetry(value => value + 1)} className="min-h-11 text-sm text-brand-ink underline">{localizeStatic("Reload screenshot", "إعادة تحميل اللقطة")}</button>}
     </section>}
     {(buyerActs || companionActs || showNotice) && <div className={orderActionBar}>
-      {showNotice && <p role="status" className="pb-2 text-sm text-purple-200">{notice}</p>}
+      {showNotice && <p role="status" className="pb-2 text-sm text-brand-ink">{notice}</p>}
       <div className={orderActionButtons}>
         {buyerActs && <>
           <button type="button" className={primary} aria-haspopup="dialog" disabled={busy || (awaiting && !proofReady)} onClick={() => open('confirm')}>{title.confirm}</button>
@@ -191,18 +191,18 @@ export function OrderCompletionActions({ order, buyer, companion, token, ar, onC
       </div>
     </div>}
     <dialog ref={dialog} aria-labelledby="complete-order-title" dir={ar ? 'rtl' : 'ltr'} onClose={() => { setIntent(null); setFile(undefined); setAttachments([]); }} onCancel={event => { if (locked.current) event.preventDefault(); }}
-      className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-2xl border border-white/10 bg-[#1a0b2e] p-5 text-white backdrop:bg-black/65">
+      className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-2xl border border-line raised p-5 text-ink backdrop:bg-scrim">
       {intent && <form className="space-y-4" onSubmit={submit}>
         <h2 id="complete-order-title" className="text-center text-lg font-bold">{intent.action === 'submit' ? proofTitle : title[intent.action]}</h2>
-        {intent.action !== 'submit' && <p className="text-center text-sm text-gray-300">{description[intent.action]}</p>}
-        {intent.action === 'submit' && <label className="relative flex min-h-36 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-purple-400/45 bg-purple-500/10 p-3 text-center text-sm focus-within:outline-2 focus-within:outline-purple-400">
+        {intent.action !== 'submit' && <p className="text-center text-sm text-ink-2">{description[intent.action]}</p>}
+        {intent.action === 'submit' && <label className="relative flex min-h-36 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-brand/45 bg-brand-soft p-3 text-center text-sm focus-within:outline-2 focus-within:outline-brand-ink">
           {preview && preview.file === file ? <img src={preview.url}
             alt={localizeStatic("Service proof preview", "معاينة إثبات الخدمة")} className="max-h-48 w-full rounded-lg object-contain"
             onError={() => { setFile(undefined); setError(malformed); }} /> : <>
-            <ImagePlus className="size-6 text-purple-300" aria-hidden="true" />
+            <ImagePlus className="size-6 text-brand-ink" aria-hidden="true" />
             <span className="font-bold">{localizeStatic("Add screenshot", "أضف لقطة شاشة")}</span>
-            <span className="text-xs text-gray-300">{localizeStatic("Match history, results screen, or in-game scoreboard.", "سجل المباراة، شاشة النتائج أو لوحة النقاط.")}</span>
-            <span className="text-xs text-gray-400">{localizeStatic("1 image · JPEG, PNG or WebP · Up to 5 MB", "صورة واحدة · JPEG أو PNG أو WebP · حتى 5 ميغابايت")}</span>
+            <span className="text-xs text-ink-2">{localizeStatic("Match history, results screen, or in-game scoreboard.", "سجل المباراة، شاشة النتائج أو لوحة النقاط.")}</span>
+            <span className="text-xs text-ink-2">{localizeStatic("1 image · JPEG, PNG or WebP · Up to 5 MB", "صورة واحدة · JPEG أو PNG أو WebP · حتى 5 ميغابايت")}</span>
           </>}
           <input type="file" aria-label={localizeStatic("Screenshot", "لقطة شاشة")} accept={imageTypes.join(',')} disabled={busy} className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-wait" onChange={event => {
             const selected = event.currentTarget.files?.[0];
@@ -213,14 +213,14 @@ export function OrderCompletionActions({ order, buyer, companion, token, ar, onC
           }} />
         </label>}
         {intent.action === 'dispute' && <><label className="block text-sm">{localizeStatic("Reason", "سبب النزاع")}{requiredMark}
-          <textarea required disabled={busy} maxLength={500} value={reason} onChange={event => setReason(event.target.value)} className="mt-2 block min-h-20 w-full rounded-xl border border-white/10 bg-white/5 p-2" />
+          <textarea required disabled={busy} maxLength={500} value={reason} onChange={event => setReason(event.target.value)} className="mt-2 block min-h-20 w-full rounded-xl border border-line bg-surface-1 p-2" />
         </label>
           <div>
-            <label className="relative flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-purple-400/45 bg-purple-500/10 p-3 focus-within:outline-2 focus-within:outline-purple-400">
-              <Paperclip className="size-5 shrink-0 text-purple-300" aria-hidden="true" />
+            <label className="relative flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-brand/45 bg-brand-soft p-3 focus-within:outline-2 focus-within:outline-brand-ink">
+              <Paperclip className="size-5 shrink-0 text-brand-ink" aria-hidden="true" />
               <span className="min-w-0">
                 <span className="block text-sm font-bold">{localizeStatic("Add attachments", "إضافة مرفقات")}{requiredMark}</span>
-                <span id="dispute-attachment-limits" className="block text-xs leading-relaxed text-gray-300">{attachmentCount} · {attachmentLimits}</span>
+                <span id="dispute-attachment-limits" className="block text-xs leading-relaxed text-ink-2">{attachmentCount} · {attachmentLimits}</span>
               </span>
               <input type="file" multiple accept={disputeAttachmentAccept} disabled={busy || attachments.length === disputeAttachmentLimit}
                 className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
@@ -230,10 +230,10 @@ export function OrderCompletionActions({ order, buyer, companion, token, ar, onC
                   if (files.length) addAttachments(files);
                 }} />
             </label>
-            {!!attachments.length && <ul className="mt-2 divide-y divide-white/10">
+            {!!attachments.length && <ul className="mt-2 divide-y divide-line">
               {attachments.map((attachment, index) => <li key={`${attachment.name}-${attachment.size}-${attachment.lastModified}`} className="flex items-center gap-2 text-sm">
                 <bdi className="min-w-0 flex-1 break-all">{attachment.name}</bdi>
-                <button type="button" disabled={busy} className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg text-gray-300 hover:bg-white/10"
+                <button type="button" disabled={busy} className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg text-ink-2 hover:bg-surface-2"
                   aria-label={localizeStatic("Remove {0}", "حذف {0}", {0: attachment.name})}
                   onClick={() => { setAttachments(files => files.filter((_, i) => i !== index)); setError(''); }}>
                   <X className="size-4" aria-hidden="true" />

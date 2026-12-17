@@ -39,7 +39,7 @@ type FeedbackTarget = {
 
 const STATUS_TEXT_STYLES: Record<TicketStatus, string> = {
   OPEN: 'text-amber-300',
-  ASSIGNED: 'text-purple-300',
+  ASSIGNED: 'text-brand-ink',
   RESOLVED: 'text-emerald-300',
 };
 
@@ -302,19 +302,19 @@ export const FeedbackView = ({
   };
 
   return (
-    <div className="flex flex-col min-h-screen bg-[#0a0514] pb-28">
+    <div className="flex flex-col min-h-screen bg-canvas pb-28">
       {/* Header */}
-      <div className="p-4 flex items-center justify-between border-b border-white/5 sticky top-0 bg-[#0a0514]/90 backdrop-blur-md z-30">
-        <div className="flex items-center gap-3 min-w-0">
+      <div className="sticky top-0 z-30 flex h-[52px] items-center justify-between gap-2 bg-canvas/90 px-1 backdrop-blur-md">
+        <div className="flex items-center gap-1.5 min-w-0">
           <button
             type="button"
             aria-label={backLabel}
             onClick={handleHeaderBack}
-            className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/5 rounded-full transition-colors"
+            className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-surface-1 rounded-full transition-colors"
           >
-            <ArrowLeft className="w-6 h-6 text-white rtl:rotate-180" />
+            <ArrowLeft className="w-6 h-6 text-ink rtl:rotate-180" />
           </button>
-          <h2 className="text-lg font-bold text-white truncate">
+          <h2 className="text-lg font-bold text-ink truncate">
             {selectedTicketId ? copy.detailTitle : copy.pageTitle}
           </h2>
         </div>
@@ -324,7 +324,7 @@ export const FeedbackView = ({
             aria-label={copy.refresh}
             onClick={() => void (selectedTicketId ? loadTicketDetail(selectedTicketId) : loadTickets())}
             disabled={selectedTicketId ? detailLoading : ticketsLoading}
-            className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center rounded-full text-gray-400 hover:bg-white/5 hover:text-white transition-colors disabled:opacity-40"
+            className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center rounded-full text-ink-2 hover:bg-surface-1 hover:text-white transition-colors disabled:opacity-40"
           >
             <RefreshCw className={`w-5 h-5 ${(selectedTicketId ? detailLoading : ticketsLoading) ? 'animate-spin' : ''}`} />
           </button>
@@ -334,7 +334,7 @@ export const FeedbackView = ({
       {/* Top Tabs */}
       {!selectedTicketId && (
         <div className="px-5 pt-4">
-          <div role="tablist" className="grid grid-cols-2 gap-2 rounded-2xl border border-white/10 bg-white/5 p-1">
+          <div role="tablist" className="grid grid-cols-2 gap-2 rounded-2xl bg-surface-1 p-1">
             <button
               type="button"
               role="tab"
@@ -342,8 +342,8 @@ export const FeedbackView = ({
               onClick={() => setActiveTab('SUBMIT')}
               className={`min-h-11 rounded-xl px-3 text-xs font-bold ${
                 activeTab === 'SUBMIT'
-                  ? 'bg-purple-600 text-white shadow-[0_0_16px_rgba(168,85,247,0.35)]'
-                  : 'text-gray-400 hover:text-white'
+                  ? 'bg-surface-3 text-ink'
+                  : 'text-ink-2 hover:text-white'
               }`}
             >
               {copy.submitTab}
@@ -358,14 +358,14 @@ export const FeedbackView = ({
               }}
               className={`min-h-11 rounded-xl px-3 text-xs font-bold flex items-center justify-center gap-2 ${
                 activeTab === 'MY_TICKETS'
-                  ? 'bg-purple-600 text-white shadow-[0_0_16px_rgba(168,85,247,0.35)]'
-                  : 'text-gray-400 hover:text-white'
+                  ? 'bg-surface-3 text-ink'
+                  : 'text-ink-2 hover:text-white'
               }`}
             >
               <span>{copy.myTicketsTab}</span>
               {tickets.length > 0 && (
                 <span className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-black ${
-                  activeTab === 'MY_TICKETS' ? 'bg-white/20 text-white' : 'bg-white/10 text-gray-300'
+                  activeTab === 'MY_TICKETS' ? 'bg-surface-1 text-ink' : 'bg-surface-2 text-ink-2'
                 }`}>
                   {tickets.length}
                 </span>
@@ -381,7 +381,7 @@ export const FeedbackView = ({
           <div className="p-5 space-y-6">
             {/* Type Selection */}
             <div className="space-y-3">
-              <label className="block text-xs font-black text-gray-400 uppercase tracking-wider px-1">
+              <label className="block text-xs font-black text-ink-2 px-1">
                 {copy.feedbackType}
               </label>
               <div className="grid grid-cols-2 gap-2.5">
@@ -392,8 +392,8 @@ export const FeedbackView = ({
                     onClick={() => setFeedbackType(typeId)}
                     className={`min-h-11 px-4 py-3 rounded-2xl text-xs font-bold transition-all border ${
                       feedbackType === typeId
-                        ? 'bg-purple-600 border-purple-400 text-white shadow-[0_0_15px_rgba(168,85,247,0.4)]'
-                        : 'bg-white/5 border-white/10 text-gray-300 hover:bg-white/10'
+                        ? 'bg-brand border-brand text-white'
+                        : 'bg-surface-1 border-line text-ink-2 hover:bg-surface-2'
                     }`}
                   >
                     {copy.categories[typeId]}
@@ -404,20 +404,20 @@ export const FeedbackView = ({
 
             {/* Time Selection */}
             <div className="space-y-3">
-              <label className="block text-xs font-black text-gray-400 uppercase tracking-wider px-1">
+              <label className="block text-xs font-black text-ink-2 px-1">
                 {copy.occurrenceTime}
               </label>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => onOpenDatePicker('FEEDBACK_TIME', selectedTime, copy.occurrenceTimeTitle)}
-                  className="flex-1 bg-white/5 border border-white/10 rounded-2xl px-4 py-3.5 text-start group hover:bg-white/10 transition-all"
+                  className="flex-1 bg-surface-1 border border-line rounded-2xl px-4 py-3.5 text-start group hover:bg-surface-2 transition-all"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className={`text-sm font-semibold ${selectedTime ? 'text-white' : 'text-gray-500'}`}>
+                    <span className={`text-sm font-semibold ${selectedTime ? 'text-ink' : 'text-ink-3'}`}>
                       {selectedTime || copy.occurrenceTimePlaceholder}
                     </span>
-                    <Calendar className="w-5 h-5 shrink-0 text-gray-500 group-hover:text-purple-400 transition-colors" />
+                    <Calendar className="w-5 h-5 shrink-0 text-ink-3 group-hover:text-brand-ink transition-colors" />
                   </div>
                 </button>
                 {selectedTime && onClearTime && (
@@ -425,7 +425,7 @@ export const FeedbackView = ({
                     type="button"
                     aria-label={copy.removeImage}
                     onClick={onClearTime}
-                    className="inline-grid size-11 shrink-0 place-items-center rounded-2xl border border-white/10 bg-white/5 text-gray-400 hover:bg-white/10 hover:text-white"
+                    className="inline-grid size-11 shrink-0 place-items-center rounded-2xl border border-line bg-surface-1 text-ink-2 hover:bg-surface-2 hover:text-white"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -435,7 +435,7 @@ export const FeedbackView = ({
 
             {/* Description */}
             <div className="space-y-3">
-              <label htmlFor="ticket-description-input" className="block text-xs font-black text-gray-400 uppercase tracking-wider px-1">
+              <label htmlFor="ticket-description-input" className="block text-xs font-black text-ink-2 px-1">
                 {copy.descriptionLabel}
               </label>
               <div className="relative">
@@ -445,9 +445,9 @@ export const FeedbackView = ({
                   maxLength={TICKET_BODY_MAX}
                   onChange={e => setDescription(e.target.value)}
                   placeholder={copy.descriptionPlaceholder}
-                  className="w-full bg-white/5 border border-white/10 rounded-2xl p-4 pb-9 text-sm text-white placeholder:text-gray-500 focus:ring-2 focus:ring-purple-500/50 min-h-[140px] outline-none transition-all resize-none"
+                  className="w-full bg-surface-1 border border-line rounded-2xl p-4 pb-9 text-sm text-ink placeholder:text-ink-3 focus:ring-2 focus:ring-brand/50 min-h-[140px] outline-none transition-all resize-none"
                 />
-                <div dir="ltr" className="absolute bottom-3 end-4 text-[11px] font-semibold text-gray-500">
+                <div dir="ltr" className="absolute bottom-3 end-4 text-[11px] font-semibold text-ink-3">
                   {description.length} / {TICKET_BODY_MAX}
                 </div>
               </div>
@@ -456,14 +456,14 @@ export const FeedbackView = ({
             {/* Image Upload */}
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2 px-1">
-                <label htmlFor={submitInputId} className="text-xs font-black text-gray-400 uppercase tracking-wider">
+                <label htmlFor={submitInputId} className="text-xs font-black text-ink-2">
                   {copy.screenshotsLabel}
                 </label>
-                <span dir="ltr" className="text-[11px] text-gray-500">
+                <span dir="ltr" className="text-[11px] text-ink-3">
                   {submitImages.length} / {TICKET_ATTACHMENT_LIMIT}
                 </span>
               </div>
-              <p className="text-xs text-gray-500 px-1">{copy.screenshotsHint}</p>
+              <p className="text-xs text-ink-2 px-1">{copy.screenshotsHint}</p>
               <input
                 id={submitInputId}
                 ref={submitFileInputRef}
@@ -483,7 +483,7 @@ export const FeedbackView = ({
               )}
               <div className="grid grid-cols-3 gap-3">
                 {submitImages.map(item => (
-                  <div key={item.id} className="relative aspect-square rounded-2xl overflow-hidden border border-white/15 bg-white/5">
+                  <div key={item.id} className="relative aspect-square rounded-2xl overflow-hidden border border-line bg-surface-1">
                     <img src={item.previewUrl} alt={item.file.name} className="w-full h-full object-cover" />
                     <button
                       type="button"
@@ -499,7 +499,7 @@ export const FeedbackView = ({
                   <button
                     type="button"
                     onClick={() => submitFileInputRef.current?.click()}
-                    className="aspect-square rounded-2xl bg-white/5 border-2 border-dashed border-white/15 flex flex-col items-center justify-center gap-2 text-gray-400 hover:bg-white/10 hover:border-purple-400/40 hover:text-purple-200 transition-all p-2 text-center"
+                    className="aspect-square rounded-2xl bg-surface-1 border-2 border-dashed border-line flex flex-col items-center justify-center gap-2 text-ink-2 hover:bg-surface-2 hover:border-brand/40 hover:text-brand-ink transition-all p-2 text-center"
                   >
                     <Camera className="w-6 h-6" />
                     <span className="text-[11px] font-semibold leading-tight">{copy.addScreenshot}</span>
@@ -515,8 +515,8 @@ export const FeedbackView = ({
                 onClick={() => void handleSubmit()}
                 className={`w-full py-4 rounded-2xl font-black text-sm flex items-center justify-center gap-2.5 ${
                   !feedbackType || !description.trim() || isSubmitting
-                    ? 'bg-white/5 text-gray-600 border border-white/5 cursor-not-allowed'
-                    : 'bg-purple-600 text-white shadow-[0_0_25px_rgba(168,85,247,0.4)] active:scale-95 hover:brightness-110'
+                    ? 'bg-surface-1 text-ink-3 border border-line cursor-not-allowed'
+                    : 'bg-brand text-white active:scale-95 hover:brightness-110'
                 }`}
               >
                 {isSubmitting ? (
@@ -545,49 +545,49 @@ export const FeedbackView = ({
               <button
                 type="button"
                 onClick={() => void loadTickets()}
-                className="min-h-11 px-5 rounded-xl bg-white/10 text-sm font-bold text-white hover:bg-white/15"
+                className="min-h-11 px-5 rounded-xl bg-surface-2 text-sm font-bold text-ink hover:bg-surface-3"
               >
                 {copy.retry}
               </button>
             </div>
           ) : ticketsLoading && tickets.length === 0 ? (
-            <p role="status" className="py-12 text-center text-sm text-gray-400">
+            <p role="status" className="py-12 text-center text-sm text-ink-2">
               {copy.loadingTickets}
             </p>
           ) : tickets.length === 0 ? (
-            <div className="rounded-3xl border border-white/10 bg-white/5 px-6 py-12 text-center space-y-4">
-              <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-purple-500/15 text-purple-300">
+            <div className="rounded-3xl border border-line bg-surface-1 px-6 py-12 text-center space-y-4">
+              <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-brand-soft text-brand-ink">
                 <MessageSquare className="size-7" />
               </div>
               <div className="space-y-1.5">
-                <h3 className="text-base font-bold text-white">{copy.emptyTicketsTitle}</h3>
-                <p className="text-xs leading-relaxed text-gray-400">{copy.emptyTicketsBody}</p>
+                <h3 className="text-base font-bold text-ink">{copy.emptyTicketsTitle}</h3>
+                <p className="text-xs leading-relaxed text-ink-2">{copy.emptyTicketsBody}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveTab('SUBMIT')}
-                className="min-h-11 px-5 rounded-xl bg-purple-600 text-xs font-bold text-white hover:bg-purple-500 transition-colors"
+                className="min-h-11 px-5 rounded-xl bg-brand text-xs font-bold text-white hover:bg-brand/90 transition-colors"
               >
                 {copy.submitTab}
               </button>
             </div>
           ) : (
-            <ul className="divide-y divide-white/5">
+            <ul className="divide-y divide-line">
               {tickets.map(ticket => (
                 <li key={ticket.id}>
                   <button
                     type="button"
                     onClick={() => setSelectedTicketId(ticket.id)}
-                    className="w-full py-3.5 text-start space-y-1 hover:bg-white/5 transition-colors"
+                    className="w-full py-3.5 text-start space-y-1 hover:bg-surface-1 transition-colors"
                   >
                     <div className="flex items-baseline justify-between gap-3">
-                      <span className="text-sm font-bold text-white truncate">
+                      <span className="text-sm font-bold text-ink truncate">
                         <bdi>{formatTicketSubject(ticket.subject, copy)}</bdi>
                       </span>
-                      <RelativeEventTime timestamp={ticket.updatedAt} className="shrink-0 text-[11px] text-gray-500" />
+                      <RelativeEventTime timestamp={ticket.updatedAt} className="shrink-0 text-[11px] text-ink-3" />
                     </div>
                     <div className="flex items-baseline justify-between gap-3">
-                      <p className="min-w-0 truncate text-xs text-gray-400">
+                      <p className="min-w-0 truncate text-xs text-ink-2">
                         <bdi>{ticket.body}</bdi>
                       </p>
                       <span className={`shrink-0 text-[11px] font-semibold ${STATUS_TEXT_STYLES[ticket.status]}`}>
@@ -611,20 +611,20 @@ export const FeedbackView = ({
               <button
                 type="button"
                 onClick={() => void loadTicketDetail(selectedTicketId)}
-                className="min-h-11 px-5 rounded-xl bg-white/10 text-sm font-bold text-white hover:bg-white/15"
+                className="min-h-11 px-5 rounded-xl bg-surface-2 text-sm font-bold text-ink hover:bg-surface-3"
               >
                 {copy.retry}
               </button>
             </div>
           ) : detailLoading && !ticketDetail ? (
-            <p role="status" className="py-12 text-center text-sm text-gray-400">
+            <p role="status" className="py-12 text-center text-sm text-ink-2">
               {copy.loadingTickets}
             </p>
           ) : ticketDetail && (
             <>
               {/* Category and status only; the conversation reads like a chat. */}
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-base font-bold text-white">
+                <h3 className="text-base font-bold text-ink">
                   <bdi>{formatTicketSubject(ticketDetail.subject, copy)}</bdi>
                 </h3>
                 <span className={`text-xs font-semibold ${STATUS_TEXT_STYLES[ticketDetail.status]}`}>
@@ -640,14 +640,14 @@ export const FeedbackView = ({
                   const isSupport = message.authorRole === 'ADMIN';
                   return (
                     <li key={message.id} className={`flex flex-col gap-1 ${isSupport ? 'items-start' : 'items-end'}`}>
-                      <span className="px-1 text-[11px] text-gray-500">
+                      <span className="px-1 text-[11px] text-ink-3">
                         <span>{isSupport ? copy.supportBadge : copy.youBadge}</span>
                         <span aria-hidden="true"> · </span>
                         <RelativeEventTime timestamp={message.createdAt} />
                       </span>
                       {message.body && (
                         <p className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-wrap break-words leading-relaxed ${
-                          isSupport ? 'bg-white/10 text-white rounded-ss-md' : 'bg-purple-600 text-white rounded-se-md'
+                          isSupport ? 'bg-surface-2 text-ink rounded-ss-md' : 'bg-brand text-white rounded-se-md'
                         }`}>
                           <bdi>{message.body}</bdi>
                         </p>
@@ -678,7 +678,7 @@ export const FeedbackView = ({
 
               {/* Follow-up Composer OR Resolved Lock Notice */}
               {ticketDetail.status === 'RESOLVED' ? (
-                <p role="status" className="pt-2 text-center text-sm text-gray-400">
+                <p role="status" className="pt-2 text-center text-sm text-ink-2">
                   {copy.resolvedTitle}{' '}
                   <button
                     type="button"
@@ -686,14 +686,14 @@ export const FeedbackView = ({
                       setSelectedTicketId(null);
                       setActiveTab('SUBMIT');
                     }}
-                    className="min-h-11 font-semibold text-purple-300 hover:text-purple-200"
+                    className="min-h-11 font-semibold text-brand-ink hover:text-brand-ink"
                   >
                     {copy.resubmit}
                   </button>
                 </p>
               ) : (
-                <div className="space-y-3 border-t border-white/5 pt-4">
-                  <label htmlFor="ticket-reply-input" className="block text-xs font-black uppercase tracking-wider text-gray-400">
+                <div className="space-y-3 border-t border-line pt-4">
+                  <label htmlFor="ticket-reply-input" className="block text-xs font-black text-ink-2">
                     {copy.replyLabel}
                   </label>
                   <textarea
@@ -702,7 +702,7 @@ export const FeedbackView = ({
                     maxLength={TICKET_BODY_MAX}
                     onChange={e => setReplyBody(e.target.value)}
                     placeholder={copy.replyPlaceholder}
-                    className="w-full bg-[#0a0514]/70 border border-white/10 rounded-xl p-3.5 text-sm text-white placeholder:text-gray-500 focus:ring-2 focus:ring-purple-500/50 min-h-[96px] outline-none resize-none"
+                    className="w-full bg-canvas/70 border border-line rounded-xl p-3.5 text-sm text-ink placeholder:text-ink-3 focus:ring-2 focus:ring-brand/50 min-h-[96px] outline-none resize-none"
                   />
                   <input
                     id={replyInputId}
@@ -725,7 +725,7 @@ export const FeedbackView = ({
                   {replyImages.length > 0 && (
                     <div className="flex flex-wrap gap-2">
                       {replyImages.map(item => (
-                        <div key={item.id} className="relative size-16 rounded-xl overflow-hidden border border-white/15">
+                        <div key={item.id} className="relative size-16 rounded-xl overflow-hidden border border-line">
                           <img src={item.previewUrl} alt={item.file.name} className="w-full h-full object-cover" />
                           <button
                             type="button"
@@ -744,7 +744,7 @@ export const FeedbackView = ({
                       type="button"
                       disabled={replyImages.length >= TICKET_ATTACHMENT_LIMIT || isReplying}
                       onClick={() => replyFileInputRef.current?.click()}
-                      className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3.5 text-xs font-semibold text-gray-200 hover:bg-white/10 disabled:opacity-40"
+                      className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-surface-1 px-3.5 text-xs font-semibold text-ink hover:bg-surface-2 disabled:opacity-40"
                     >
                       <Paperclip className="size-4" />
                       <span>{copy.attachImage}</span>
@@ -753,7 +753,7 @@ export const FeedbackView = ({
                       type="button"
                       disabled={(!replyBody.trim() && replyImages.length === 0) || isReplying}
                       onClick={() => void handleSendReply()}
-                      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-purple-600 px-5 text-xs font-bold text-white hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-xs font-bold text-white hover:bg-brand/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                     >
                       {isReplying ? (
                         <>
@@ -788,7 +788,7 @@ export const FeedbackView = ({
             type="button"
             aria-label={copy.closePreview}
             onClick={() => setPreviewSrc(null)}
-            className="absolute top-4 end-4 inline-grid size-11 place-items-center rounded-full bg-white/15 text-white hover:bg-white/25"
+            className="absolute top-4 end-4 inline-grid size-11 place-items-center rounded-full bg-surface-3 text-ink hover:bg-surface-3"
           >
             <X className="size-6" />
           </button>

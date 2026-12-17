@@ -11,7 +11,7 @@ export function GiftButton({ companionId, name, onSent }: { companionId: string;
   const { locale, authToken, openAuthModal } = useApp();
   const [open, setOpen] = useState(false);
   return <>
-    <button type="button" aria-label={giftCopy[locale].title} className="grid size-12 shrink-0 place-items-center self-center rounded-2xl bg-purple-500/15 text-purple-300"
+    <button type="button" aria-label={giftCopy[locale].title} className="grid size-12 shrink-0 place-items-center self-center rounded-2xl bg-brand-soft text-brand-ink"
       onClick={() => authToken ? setOpen(true) : openAuthModal()}><Gift size={23}/></button>
     {open && authToken && <GiftDialog key={companionId} token={authToken} companionId={companionId} name={name}
       close={() => setOpen(false)} onSent={onSent}/>}
@@ -71,20 +71,20 @@ function GiftDialog({ token, companionId, name, close, onSent }: {
     notify(copy.sent);
   }
   const change = () => { retry.current = null; setError(''); };
-  const primary = 'mt-5 min-h-12 w-full rounded-2xl bg-purple-600 font-bold disabled:opacity-50';
-  const step = 'grid size-11 place-items-center rounded-full bg-white/5 disabled:opacity-30';
+  const primary = 'mt-5 min-h-12 w-full rounded-2xl bg-brand font-bold text-white disabled:opacity-50';
+  const step = 'grid size-11 place-items-center rounded-full bg-surface-1 disabled:opacity-30';
   return <dialog ref={dialog} dir={locale === 'ar' ? 'rtl' : 'ltr'} aria-label={copy.title}
     onCancel={event => { event.preventDefault(); if (!busy) close(); }}
-    className="fixed inset-x-0 top-auto bottom-0 mx-auto mb-0 w-full max-w-md max-h-[92dvh] rounded-t-3xl bg-[#180e27] p-5 pb-8 text-white backdrop:bg-black/65">
+    className="fixed inset-x-0 top-auto bottom-0 mx-auto mb-0 w-full max-w-md max-h-[92dvh] rounded-t-3xl raised p-5 pb-8 text-ink backdrop:bg-scrim">
     <header className="flex items-center gap-3">
       <button type="button" className="grid size-11 shrink-0 place-items-center disabled:opacity-30" disabled={busy} aria-label={copy.back} onClick={close}><ArrowLeft className="rtl:rotate-180"/></button>
-      <div className="min-w-0"><h2 className="font-bold text-lg">{copy.title}</h2><p dir="auto" className="text-sm truncate text-gray-300">{name}</p></div>
+      <div className="min-w-0"><h2 className="font-bold text-lg">{copy.title}</h2><p dir="auto" className="text-sm truncate text-ink-2">{name}</p></div>
     </header>
     <fieldset disabled={busy} className="mt-5">
-      <div className="flex justify-between text-sm text-gray-300"><span>{copy.coins}</span><bdi>{available ?? '—'}</bdi></div>
-      <div className="my-4 divide-y divide-white/10">
+      <div className="flex justify-between text-sm text-ink-2"><span>{copy.coins}</span><bdi>{available ?? '—'}</bdi></div>
+      <div className="my-4 divide-y divide-line">
         {items.map((row, i) => <button key={row.id} type="button" aria-pressed={i === index}
-          className="flex w-full items-center gap-3 py-3 text-start aria-pressed:text-purple-300"
+          className="flex w-full items-center gap-3 py-3 text-start aria-pressed:text-brand-ink"
           onClick={() => { if (i !== index) { change(); setIndex(i); } }}>
           <span className="text-2xl">{row.icon}</span><span className="flex-1 font-semibold">{row.name[locale]}</span>
           <span className="text-amber-300">{row.price}</span><Check size={20} className={i === index ? '' : 'invisible'}/>

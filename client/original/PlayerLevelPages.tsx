@@ -52,7 +52,7 @@ function Dialog({ label, onClose, children, layer = 'z-[100]', narrow = false }:
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className={`fixed inset-0 ${layer} flex items-end justify-center bg-black/60 p-4 sm:items-center`}
+      className={`fixed inset-0 ${layer} flex items-end justify-center bg-scrim p-4 sm:items-center`}
       onClick={onClose}
     >
       <motion.div
@@ -60,10 +60,10 @@ function Dialog({ label, onClose, children, layer = 'z-[100]', narrow = false }:
         initial={{ y: 100, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         exit={{ y: 100, opacity: 0 }}
-        className={`max-h-[calc(100dvh-2rem)] w-full overflow-y-auto rounded-[20px] bg-[#1a102a] pb-4 pt-5 ${narrow ? 'max-w-xs' : 'max-w-md'}`}
+        className={`max-h-[calc(100dvh-2rem)] w-full overflow-y-auto rounded-[20px] raised pb-4 pt-5 ${narrow ? 'max-w-xs' : 'max-w-md'}`}
         onClick={event => event.stopPropagation()}
       >
-        <h3 className="px-4 text-lg font-bold text-white">{label}</h3>
+        <h3 className="px-4 text-lg font-bold text-ink">{label}</h3>
         {children}
       </motion.div>
     </motion.div>
@@ -73,7 +73,7 @@ function Dialog({ label, onClose, children, layer = 'z-[100]', narrow = false }:
 /** Level, points, price and exposure for every tier; the player's own tier is highlighted. */
 function TierTable({ ranking }: { ranking?: PlayerRanking | null }) {
   const copy = usePlayerCopy();
-  const heading = 'px-1 py-2 text-start font-semibold text-gray-500';
+  const heading = 'px-1 py-2 text-start font-semibold text-ink-3';
   return (
     <table className="mx-4 w-[calc(100%-2rem)] border-collapse text-[13.5px]">
       <thead>
@@ -89,11 +89,11 @@ function TierTable({ ranking }: { ranking?: PlayerRanking | null }) {
           const current = l.level === ranking?.level;
           return (
             <tr key={l.level} aria-current={current ? 'true' : undefined}
-              className={`border-t border-white/[0.08] ${current ? 'font-bold text-purple-300' : 'text-white'}`}>
+              className={`border-t border-line ${current ? 'font-bold text-brand-ink' : 'text-ink'}`}>
               <td className="px-1 py-2.5">
                 <span className="inline-flex items-center gap-1.5">
                   <Ltr>{lv(copy)}{l.level}</Ltr>
-                  {ranking && l.level > ranking.level && <Lock className="size-3.5 text-gray-500" aria-hidden="true" />}
+                  {ranking && l.level > ranking.level && <Lock className="size-3.5 text-ink-3" aria-hidden="true" />}
                 </span>
               </td>
               <td className="px-1 py-2.5"><Ltr>{l.minPoints}+</Ltr></td>
@@ -121,7 +121,7 @@ export const DecayExplainerModal = ({
   const currentLevelInfo = COMPANION_LEVELS.find(l => l.level === ranking?.level);
   const decayAmount = ranking && currentLevelInfo ? Math.floor(ranking.score * currentLevelInfo.decayRate) : null;
   const penaltyAmount = ranking ? ranking.weeksWithoutOrder * 50 : null;
-  const note = 'px-4 text-[13px] leading-relaxed text-gray-400';
+  const note = 'px-4 text-[13px] leading-relaxed text-ink-2';
 
   return (
     <Dialog label={copy('Score Rules', 'قواعد النقاط')}>
@@ -129,14 +129,14 @@ export const DecayExplainerModal = ({
       <p className={note}>{copy('Every Monday, scores are reduced by a percentage based on your level.', 'كل يوم اثنين تُخفَّض النقاط بنسبة تعتمد على مستواك.')}</p>
       <div className="mt-3 grid grid-cols-3 gap-2.5 px-4">
         {COMPANION_LEVELS.map(l => (
-          <div key={l.level} className={`rounded-[10px] bg-white/[0.06] p-2 text-center ${l.level === ranking?.level ? 'text-purple-300' : 'text-white'}`}>
-            <p className="text-xs text-gray-400"><Ltr>{lv(copy)}{l.level}</Ltr></p>
+          <div key={l.level} className={`rounded-[10px] bg-surface-1 p-2 text-center ${l.level === ranking?.level ? 'text-brand-ink' : 'text-ink'}`}>
+            <p className="text-xs text-ink-2"><Ltr>{lv(copy)}{l.level}</Ltr></p>
             <p className="font-bold"><Ltr>{Math.round(l.decayRate * 100)}%</Ltr></p>
           </div>
         ))}
       </div>
       {currentLevelInfo && decayAmount !== null && (
-        <p className="mt-2.5 px-4 text-[13px] text-white">
+        <p className="mt-2.5 px-4 text-[13px] text-ink">
           {copy('Your score will decrease by {percent}% = -{points} pts this Monday.', 'ستنخفض نقاطك بنسبة {percent}% = -{points} نقطة هذا الاثنين.',
             'Puanınız bu pazartesi %{percent} = -{points} puan azalacak.', { percent: Math.round(currentLevelInfo.decayRate * 100), points: decayAmount })}
         </p>
@@ -170,8 +170,8 @@ export const DecayExplainerModal = ({
       </>}
 
       <div className="mt-5 flex gap-2.5 px-4">
-        <button type="button" onClick={onClose} className={`${sheetButton} bg-white/10 text-white`}>{copy('I Understand', 'فهمت')}</button>
-        <button type="button" onClick={onGoToTasks} className={`${sheetButton} bg-purple-600 text-white`}>{copy('Go Earn Points', 'اكسب النقاط')}</button>
+        <button type="button" onClick={onClose} className={`${sheetButton} bg-surface-2 text-ink`}>{copy('I Understand', 'فهمت')}</button>
+        <button type="button" onClick={onGoToTasks} className={`${sheetButton} bg-brand text-white`}>{copy('Go Earn Points', 'اكسب النقاط')}</button>
       </div>
     </Dialog>
   );
@@ -190,7 +190,7 @@ export const TierTableModal = ({
     <Dialog label={copy('Player Level', 'مستوى اللاعب')} onClose={onClose}>
       <div className="mt-2"><TierTable ranking={ranking} /></div>
       <div className="mt-4 flex px-4">
-        <button type="button" onClick={onClose} className={`${sheetButton} bg-white/10 text-white`}>{copy('Close', 'إغلاق')}</button>
+        <button type="button" onClick={onClose} className={`${sheetButton} bg-surface-2 text-ink`}>{copy('Close', 'إغلاق')}</button>
       </div>
     </Dialog>
   );
@@ -238,16 +238,16 @@ export const MetricHelpModal = ({
 
   return (
     <Dialog label={config.title} onClose={onClose} layer="z-[110]" narrow>
-      <p className="px-4 pt-1 text-[13px] leading-relaxed text-gray-400">{config.description}</p>
+      <p className="px-4 pt-1 text-[13px] leading-relaxed text-ink-2">{config.description}</p>
       <div className="mt-2">
         <KeyValues>
           {config.tiers.map((tier, i) => (
-            <KeyValue key={`metric-tier-${i}`} label={<Ltr>{tier.label}</Ltr>} value={<Ltr>+{tier.pts} {pts(copy)}</Ltr>} valueClassName="font-bold text-purple-300" />
+            <KeyValue key={`metric-tier-${i}`} label={<Ltr>{tier.label}</Ltr>} value={<Ltr>+{tier.pts} {pts(copy)}</Ltr>} valueClassName="font-bold text-brand-ink" />
           ))}
         </KeyValues>
       </div>
       <div className="mt-3 flex px-4">
-        <button type="button" onClick={onClose} className={`${sheetButton} bg-white/10 text-white`}>{copy('Got it', 'حسنًا')}</button>
+        <button type="button" onClick={onClose} className={`${sheetButton} bg-surface-2 text-ink`}>{copy('Got it', 'حسنًا')}</button>
       </div>
     </Dialog>
   );
@@ -288,7 +288,7 @@ export const CompanionLevelDashboard = ({
   const breakdown = ranking?.weeklyPointsBreakdown;
 
   return (
-    <motion.div className="min-h-screen bg-[#0f071a] pb-12">
+    <motion.div className="min-h-screen bg-canvas pb-12">
       <AnimatePresence>
         {showDecayModal && (
           <DecayExplainerModal
@@ -311,23 +311,23 @@ export const CompanionLevelDashboard = ({
       <PageHeader title={copy('My Level', 'مستواي')} onBack={onBack} sticky end={
         <button type="button" onClick={() => onNavigate('TASK_CENTER')} aria-label={copy('Task Center', 'مركز المهام')} title={copy('Task Center', 'مركز المهام')}
           className="inline-grid min-h-11 min-w-11 place-items-center">
-          <span className="grid size-9 place-items-center rounded-full bg-purple-600 text-white"><Zap className="size-[18px]" aria-hidden="true" /></span>
+          <span className="grid size-9 place-items-center rounded-full bg-brand text-white"><Zap className="size-[18px]" aria-hidden="true" /></span>
         </button>
       } />
 
       {/* Level card */}
-      <div className="mx-4 mt-1 rounded-2xl bg-white/[0.05] px-4 pb-4 pt-1">
+      <div className="mx-4 mt-1 rounded-2xl bg-surface-1 px-4 pb-4 pt-1">
         <div className="flex items-center justify-between">
-          <button type="button" className="-ms-2 min-h-11 px-2 text-[13px] font-semibold text-purple-300"
+          <button type="button" className="-ms-2 min-h-11 px-2 text-[13px] font-semibold text-brand-ink"
             onClick={() => onNavigate('LEVEL_BENEFITS')}>{copy('Level Benefits', 'مزايا المستوى')}</button>
           <button type="button" aria-label={copy('Level tiers', 'جدول المستويات')} title={copy('Level tiers', 'جدول المستويات')} onClick={() => setShowTierModal(true)}
-            className="-me-3 inline-grid size-11 place-items-center text-gray-500 hover:text-white">
+            className="-me-3 inline-grid size-11 place-items-center text-ink-3 hover:text-white">
             <HelpCircle className="size-[18px]" aria-hidden="true" />
           </button>
         </div>
 
         <div className="pb-2.5 text-center">
-          <Trophy className="mx-auto size-6 text-gray-400" strokeWidth={1.8} aria-hidden="true" />
+          <Trophy className="mx-auto size-6 text-ink-2" strokeWidth={1.8} aria-hidden="true" />
           <p className="text-[44px] font-extrabold leading-tight tracking-tight"><Ltr>{lv(copy)}{ranking?.level ?? '—'}</Ltr></p>
           <h2 className="font-semibold">
             {currentLevelInfo
@@ -337,7 +337,7 @@ export const CompanionLevelDashboard = ({
         </div>
 
         <ProgressBar percent={ranking && nextLevelInfo ? (ranking.score / nextLevelInfo.minPoints) * 100 : ranking?.level === 6 ? 100 : 0} />
-        <div className="mt-1.5 flex justify-between gap-3 text-xs text-gray-400">
+        <div className="mt-1.5 flex justify-between gap-3 text-xs text-ink-2">
           {ranking?.level === 6 ? (
             <><span><Ltr>{ranking.score}</Ltr> {pts(copy)}</span><span>{copy('Max level reached', 'بلغت أعلى مستوى', 'En yüksek seviyeye ulaşıldı')}</span></>
           ) : nextLevelInfo && ranking ? (
@@ -348,12 +348,12 @@ export const CompanionLevelDashboard = ({
           )}
         </div>
 
-        <div className="mt-2 flex items-center justify-between gap-3 border-t border-white/[0.08] pt-1">
+        <div className="mt-2 flex items-center justify-between gap-3 border-t border-line pt-1">
           <button type="button" onClick={() => setShowDecayModal(true)}
-            className="-ms-2 inline-flex min-h-11 items-center gap-1 px-2 text-start text-[13px] text-gray-400 hover:text-white">
+            className="-ms-2 inline-flex min-h-11 items-center gap-1 px-2 text-start text-[13px] text-ink-2 hover:text-white">
             {copy('Estimated Next Week', 'تقدير الأسبوع القادم')}<Info className="size-3.5 shrink-0" aria-hidden="true" />
           </button>
-          <b className={`shrink-0 ${dropLevelRisk ? 'text-red-400' : 'text-white'}`}>{projectedScore === null ? '—' : <><Ltr>{projectedScore}</Ltr> {pts(copy)}</>}</b>
+          <b className={`shrink-0 ${dropLevelRisk ? 'text-red-400' : 'text-ink'}`}>{projectedScore === null ? '—' : <><Ltr>{projectedScore}</Ltr> {pts(copy)}</>}</b>
         </div>
       </div>
 
@@ -361,10 +361,10 @@ export const CompanionLevelDashboard = ({
 
       <GroupLabel>{copy('Points Breakdown', 'تفاصيل النقاط')}</GroupLabel>
       <KeyValues>
-        <KeyValue label={copy('Activity Points', 'نقاط النشاط')} value={breakdown ? <Ltr>+{breakdown.activity}</Ltr> : '—'} valueClassName={breakdown ? 'text-green-400' : 'text-white'} />
-        <KeyValue label={copy('Service Points', 'نقاط الخدمة')} value={breakdown ? <Ltr>+{breakdown.service}</Ltr> : '—'} valueClassName={breakdown ? 'text-green-400' : 'text-white'} />
-        <KeyValue label={copy('Weekly Decay', 'التناقص الأسبوعي')} value={breakdown ? <Ltr>-{breakdown.decay}</Ltr> : '—'} valueClassName={breakdown ? 'text-red-400' : 'text-white'} />
-        <KeyValue label={copy('Penalties', 'العقوبات')} value={breakdown ? <Ltr>-{breakdown.penalty}</Ltr> : '—'} valueClassName={breakdown ? 'text-amber-400' : 'text-white'} />
+        <KeyValue label={copy('Activity Points', 'نقاط النشاط')} value={breakdown ? <Ltr>+{breakdown.activity}</Ltr> : '—'} valueClassName={breakdown ? 'text-green-400' : 'text-ink'} />
+        <KeyValue label={copy('Service Points', 'نقاط الخدمة')} value={breakdown ? <Ltr>+{breakdown.service}</Ltr> : '—'} valueClassName={breakdown ? 'text-green-400' : 'text-ink'} />
+        <KeyValue label={copy('Weekly Decay', 'التناقص الأسبوعي')} value={breakdown ? <Ltr>-{breakdown.decay}</Ltr> : '—'} valueClassName={breakdown ? 'text-red-400' : 'text-ink'} />
+        <KeyValue label={copy('Penalties', 'العقوبات')} value={breakdown ? <Ltr>-{breakdown.penalty}</Ltr> : '—'} valueClassName={breakdown ? 'text-amber-400' : 'text-ink'} />
       </KeyValues>
     </motion.div>
   );
@@ -422,7 +422,7 @@ export const TaskCenter = ({
   };
 
   return (
-    <motion.div className="min-h-screen bg-[#0f071a] pb-20">
+    <motion.div className="min-h-screen bg-canvas pb-20">
       <AnimatePresence>
         {helpType && (
           <MetricHelpModal
@@ -432,20 +432,20 @@ export const TaskCenter = ({
         )}
       </AnimatePresence>
 
-      <div className="sticky top-0 z-50 bg-[#0f071a]/95 backdrop-blur-md">
+      <div className="sticky top-0 z-50 bg-canvas/95 backdrop-blur-md">
         <PageHeader title={copy('Task Center', 'مركز المهام')} onBack={onBack} />
 
         {/* This week's totals */}
         <div className="flex items-end justify-between gap-3 px-4 pb-3 pt-1">
           <div className="min-w-0">
-            <p className="text-[13px] text-gray-400">{copy('This Week Progress', 'تقدم هذا الأسبوع')}</p>
+            <p className="text-[13px] text-ink-2">{copy('This Week Progress', 'تقدم هذا الأسبوع')}</p>
             <p>{totalEarned === null
               ? <b className="text-2xl">—</b>
-              : <><b className="text-2xl"><LocalizedNumber value={totalEarned} /></b> <span className="text-gray-400">{copy('Points earned', 'نقطة مكتسبة')}</span></>}</p>
+              : <><b className="text-2xl"><LocalizedNumber value={totalEarned} /></b> <span className="text-ink-2">{copy('Points earned', 'نقطة مكتسبة')}</span></>}</p>
           </div>
           {activeTab === 'ACTIVITY' && (
             <div className="shrink-0 text-end">
-              <p className="text-xs text-gray-400">{copy('Cap Remaining', 'المتبقي من الحد')}</p>
+              <p className="text-xs text-ink-2">{copy('Cap Remaining', 'المتبقي من الحد')}</p>
               <b>{totalEarned === null ? '—' : <><LocalizedNumber value={Math.max(0, totalCap - totalEarned)} /> {pts(copy)}</>}</b>
             </div>
           )}
@@ -463,27 +463,27 @@ export const TaskCenter = ({
           const name = copy(task.name, task.nameAr);
           const hasRules = task.id === 'reply' || task.id === 'accept' || task.id === 'rating';
           return (
-            <div key={task.id} className="border-b border-white/[0.08] px-4 py-3">
+            <div key={task.id} className="border-b border-line px-4 py-3">
               <div className="flex justify-between gap-2.5">
                 <div className="min-w-0">
                   <div className="flex items-center">
-                    <h3 className="min-w-0 text-[15px] font-semibold text-white">{name}</h3>
+                    <h3 className="min-w-0 text-[15px] font-semibold text-ink">{name}</h3>
                     {hasRules && (
                       <button type="button" aria-label={copy('{task} rules', 'قواعد {task}', '{task} kuralları', { task: name })} onClick={() => handleHelpClick(task.id)}
-                        className="-my-3 -ms-2 inline-grid size-11 shrink-0 place-items-center text-gray-500 hover:text-purple-300">
+                        className="-my-3 -ms-2 inline-grid size-11 shrink-0 place-items-center text-ink-3 hover:text-brand-ink">
                         <HelpCircle className="size-3.5" aria-hidden="true" />
                       </button>
                     )}
                   </div>
-                  <p className="text-[13px] text-gray-400"><bdi>{copy(task.description, task.descriptionAr)}</bdi></p>
+                  <p className="text-[13px] text-ink-2"><bdi>{copy(task.description, task.descriptionAr)}</bdi></p>
                 </div>
                 <div className="shrink-0 text-end">
-                  <b className="text-purple-300">{task.earnedPts === null ? '—' : <><Ltr>+<LocalizedNumber value={task.earnedPts} /></Ltr> {pts(copy)}</>}</b>
-                  <p className="text-xs text-gray-500">{copy('earned', 'مكتسبة')}</p>
+                  <b className="text-brand-ink">{task.earnedPts === null ? '—' : <><Ltr>+<LocalizedNumber value={task.earnedPts} /></Ltr> {pts(copy)}</>}</b>
+                  <p className="text-xs text-ink-3">{copy('earned', 'مكتسبة')}</p>
                 </div>
               </div>
 
-              <div className="mt-2 flex justify-between gap-3 text-xs text-gray-400">
+              <div className="mt-2 flex justify-between gap-3 text-xs text-ink-2">
                 <span>
                   {task.rate != null
                     ? <span className={getRateColor(task.rate)}><Ltr><LocalizedNumber value={(task.rate * 100)} options={{ minimumFractionDigits: 0, maximumFractionDigits: 0 }} />%</Ltr></span>
@@ -499,7 +499,7 @@ export const TaskCenter = ({
               )}
 
               {task.id === 'greet' && task.status !== 'COMPLETED' && (
-                <button type="button" onClick={() => onNavigate('NEW_USERS')} className="-mb-2 mt-1 min-h-11 text-start text-[13px] font-semibold text-purple-300">
+                <button type="button" onClick={() => onNavigate('NEW_USERS')} className="-mb-2 mt-1 min-h-11 text-start text-[13px] font-semibold text-brand-ink">
                   {copy('Find New Users to Greet →', 'ابحث عن مستخدمين جدد للترحيب بهم ←')}
                 </button>
               )}
@@ -524,7 +524,7 @@ export const LevelBenefits = ({
   const nextLevelInfo = ranking ? COMPANION_LEVELS.find(l => l.level === ranking.level + 1) : undefined;
 
   return (
-    <motion.div className="min-h-screen bg-[#0f071a] pb-20">
+    <motion.div className="min-h-screen bg-canvas pb-20">
       <PageHeader title={copy('Level Benefits', 'مزايا المستوى')} onBack={onBack} sticky />
 
       <CurrentBenefits ranking={ranking} price={currentLevelInfo?.price} />
@@ -533,7 +533,7 @@ export const LevelBenefits = ({
       <GroupLabel>{copy('Unlock Next Level', 'افتح المستوى التالي')}</GroupLabel>
       {nextLevelInfo && ranking ? <>
         <FlatRow
-          leading={<Lock className="size-6 shrink-0 text-gray-500" strokeWidth={1.8} aria-hidden="true" />}
+          leading={<Lock className="size-6 shrink-0 text-ink-3" strokeWidth={1.8} aria-hidden="true" />}
           title={<><Ltr>{lv(copy)}{nextLevelInfo.level}</Ltr> {copy(nextLevelInfo.name, nextLevelInfo.nameAr)}</>}
           description={<>{nextLevelInfo.minPoints - ranking.score} {copy('pts to unlock', 'نقطة للفتح')}</>} />
         <KeyValues>
@@ -542,18 +542,18 @@ export const LevelBenefits = ({
         </KeyValues>
       </> : ranking?.level === 6 ? (
         <FlatRow
-          leading={<Trophy className="size-6 shrink-0 text-yellow-500" strokeWidth={1.8} aria-hidden="true" />}
+          leading={<Trophy className="size-6 shrink-0 text-gold" strokeWidth={1.8} aria-hidden="true" />}
           title={copy("You've reached the top!", 'لقد بلغت القمة!')}
           description={copy('Maintain your score to keep these benefits.', 'حافظ على نقاطك للاحتفاظ بهذه المزايا.')} />
       ) : (
-        <FlatRow leading={<Lock className="size-6 shrink-0 text-gray-500" strokeWidth={1.8} aria-hidden="true" />} title="—" />
+        <FlatRow leading={<Lock className="size-6 shrink-0 text-ink-3" strokeWidth={1.8} aria-hidden="true" />} title="—" />
       )}
 
       <GroupLabel>{copy('Tier Comparison', 'مقارنة المستويات')}</GroupLabel>
       <TierTable ranking={ranking} />
 
       <GroupLabel>{copy('Earnings Estimator', 'حاسبة الأرباح')}</GroupLabel>
-      <p className="px-4 text-gray-400">—</p>
+      <p className="px-4 text-ink-2">—</p>
     </motion.div>
   );
 };

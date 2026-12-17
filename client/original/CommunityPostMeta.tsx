@@ -9,7 +9,7 @@ export function CommunityPostMeta({ timestamp, gameName, editedAt }: {
 }) {
   const localizeStatic = useSourceCopy();
   return (
-    <span className="flex max-w-full flex-wrap items-baseline gap-x-1.5 text-xs text-gray-400">
+    <span className="flex max-w-full flex-wrap items-baseline gap-x-1.5 text-xs text-ink-2">
       {gameName && (
         <span className="inline-flex min-w-0 max-w-full items-baseline gap-1.5">
           <bdi className="[overflow-wrap:anywhere]">{gameName}</bdi>

@@ -18,10 +18,10 @@ import { CoinIcon } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
 import { ApplyPlatformSheet } from './ApplyPlatformSheet';
 
-const sectionLabel = 'px-4 pb-1.5 pt-[18px] text-[13px] font-semibold text-gray-400';
+const sectionLabel = 'px-4 pb-1.5 pt-[18px] text-[13px] font-semibold text-ink-2';
 const fieldRow = 'flex min-h-[54px] w-full items-center gap-3 px-4';
-const fieldInput = 'w-full rounded-xl border-[1.5px] border-transparent bg-white/5 px-3.5 text-white outline-none transition-colors placeholder:text-gray-500 focus:border-purple-500';
-const dashedBox = 'flex w-full flex-col items-center justify-center gap-1.5 rounded-[10px] border-[1.5px] border-dashed border-white/20 text-gray-400';
+const fieldInput = 'w-full rounded-xl border-[1.5px] border-transparent bg-surface-1 px-3.5 text-ink outline-none transition-colors placeholder:text-ink-3 focus:border-brand';
+const dashedBox = 'flex w-full flex-col items-center justify-center gap-1.5 rounded-[10px] border-[1.5px] border-dashed border-surface-3 text-ink-2';
 
 export function ApplyPlayerPage() {
   const { locale, t } = useI18n();
@@ -75,21 +75,21 @@ export function ApplyPlayerPage() {
   ).sort(([a], [b]) => a.localeCompare(b, intlLocale(locale)));
 
   return (
-    <motion.div key="apply_player" className="flex min-h-screen flex-col bg-[#0f071a]">
+    <motion.div key="apply_player" className="flex min-h-screen flex-col bg-canvas">
       <PageHeader
         sticky
         title={label(playerApplicationStatus === 'APPROVED' ? 'Edit Service' : 'Become a Player')}
         onBack={back}
-        end={!pending && <span className="pe-2 text-[13px] text-gray-400">{t('apply.stepOf', { current: step, total: 4 })}</span>}
+        end={!pending && <span className="pe-2 text-[13px] text-ink-2">{t('apply.stepOf', { current: step, total: 4 })}</span>}
       />
 
       {pending ? (
         <div className="flex flex-1 flex-col items-center justify-center px-8 pb-24 text-center">
-          <History aria-hidden="true" className="mb-3 size-6 text-gray-400" />
-          <h2 className="font-bold text-white">{label('Application Pending')}</h2>
-          <p className="mt-1 max-w-[280px] text-sm text-gray-400">{copy.pendingBody}</p>
+          <History aria-hidden="true" className="mb-3 size-6 text-ink-2" />
+          <h2 className="font-bold text-ink">{label('Application Pending')}</h2>
+          <p className="mt-1 max-w-[280px] text-sm text-ink-2">{copy.pendingBody}</p>
           <button type="button" onClick={handleBack}
-            className="mt-4 h-12 rounded-[14px] bg-white/10 px-6 font-bold text-white transition-transform active:scale-[0.97]">
+            className="mt-4 h-12 rounded-[14px] bg-surface-2 px-6 font-bold text-ink transition-transform active:scale-[0.97]">
             {label('Back to Profile')}
           </button>
         </div>
@@ -97,7 +97,7 @@ export function ApplyPlayerPage() {
         <>
           <div className="flex gap-1 px-4 pb-2.5 pt-1.5">
             {[1, 2, 3, 4].map(bar => (
-              <i key={bar} className={`h-1 flex-1 rounded-sm transition-colors duration-300 ${bar <= step ? 'bg-purple-500' : 'bg-white/10'}`} />
+              <i key={bar} className={`h-1 flex-1 rounded-sm transition-colors duration-300 ${bar <= step ? 'bg-brand' : 'bg-surface-2'}`} />
             ))}
           </div>
 
@@ -105,18 +105,18 @@ export function ApplyPlayerPage() {
             {playerApplicationStatus === 'REJECTED' && (
               <div role="alert" className="mx-4 mb-3 space-y-1 rounded-xl bg-red-500/10 p-3">
                 <p className="font-bold text-red-300">{label('Application not approved')}</p>
-                {myCompanion?.rejectionReason && <p className="break-words text-sm text-gray-300">{myCompanion.rejectionReason}</p>}
-                <p className="text-xs text-gray-400">{label('You can update your application and submit it again.')}</p>
+                {myCompanion?.rejectionReason && <p className="break-words text-sm text-ink-2">{myCompanion.rejectionReason}</p>}
+                <p className="text-xs text-ink-2">{label('You can update your application and submit it again.')}</p>
               </div>
             )}
 
             {step === 1 && (
               <>
                 <div className="px-4">
-                  <h2 className="mb-0.5 mt-1.5 text-2xl font-bold text-white">{label('Choose Your Game')}</h2>
-                  <p className="mb-2.5 text-sm text-gray-400">{label('Select the main game you want to provide services for.')}</p>
+                  <h2 className="mb-0.5 mt-1.5 text-2xl font-bold text-ink">{label('Choose Your Game')}</h2>
+                  <p className="mb-2.5 text-sm text-ink-2">{label('Select the main game you want to provide services for.')}</p>
                   <div className="relative">
-                    <Search aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-gray-500" />
+                    <Search aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
                     <input
                       type="text"
                       placeholder={t('apply.searchGamesPlaceholder')}
@@ -126,19 +126,19 @@ export function ApplyPlayerPage() {
                     />
                   </div>
                 </div>
-                <div className="mx-4 mb-2 mt-3 flex rounded-xl bg-white/5 p-[3px]">
+                <div className="mx-4 mb-2 mt-3 flex rounded-xl bg-surface-1 p-[3px]">
                   {([['GAMES', 'Games'], ['CHILLING', 'Chill']] as const).map(([id, name]) => (
                     <button key={id} type="button" aria-pressed={selectedApplyGameCategory === id}
                       onClick={() => setSelectedApplyGameCategory(id)}
                       className={`min-h-11 flex-1 rounded-[10px] text-sm font-semibold transition-colors ${
-                        selectedApplyGameCategory === id ? 'bg-white/10 text-white' : 'text-gray-400'
+                        selectedApplyGameCategory === id ? 'bg-surface-2 text-ink' : 'text-ink-2'
                       }`}>
                       {label(name)}
                     </button>
                   ))}
                 </div>
                 {gamesByLetter.length === 0 && (
-                  <p role="status" className="px-4 py-10 text-center text-sm text-gray-400">
+                  <p role="status" className="px-4 py-10 text-center text-sm text-ink-2">
                     {applyGameSearchQuery.trim() ? t('category.noGamesForQuery', { query: applyGameSearchQuery.trim() }) : copy.noGames}
                   </p>
                 )}
@@ -150,12 +150,12 @@ export function ApplyPlayerPage() {
                       return (
                         <button key={`apply-game-selector-option-${row.id}`} type="button" aria-pressed={selected}
                           onClick={() => setPlayerApplicationData(prev => ({ ...prev, gameId: row.id, rank: '', mainPosition: '', server: '', platform: '', style: '' }))}
-                          className={`flex min-h-14 w-full items-center gap-3 px-4 text-start transition-colors ${selected ? 'bg-white/5' : ''}`}>
+                          className={`flex min-h-14 w-full items-center gap-3 px-4 text-start transition-colors ${selected ? 'bg-surface-1' : ''}`}>
                           <div className="size-10 shrink-0 overflow-hidden rounded-[10px]">
                             <ResilientImage src={row.imageUrl} className="h-full w-full object-cover" />
                           </div>
-                          <p className="min-w-0 flex-1 truncate font-semibold text-white"><bdi>{row.name}</bdi></p>
-                          {selected && <Check aria-hidden="true" className="size-5 shrink-0 text-purple-400" />}
+                          <p className="min-w-0 flex-1 truncate font-semibold text-ink"><bdi>{row.name}</bdi></p>
+                          {selected && <Check aria-hidden="true" className="size-5 shrink-0 text-brand-ink" />}
                         </button>
                       );
                     })}
@@ -167,9 +167,9 @@ export function ApplyPlayerPage() {
             {step === 2 && (
               <>
                 <div className="px-4 pb-1.5">
-                  <h2 className="mb-0.5 mt-1.5 text-2xl font-bold text-white">{label('Game Configuration')}</h2>
-                  <p className="text-[13px] text-gray-400">{label('Configure your {gameName} details.', { gameName: game?.name ?? '' })}</p>
-                  <p className="mt-1.5 text-xs text-gray-500">{localizeStatic('Currently only the game, introduction, price and pricing unit are saved. Other fields are optional and not stored yet.', 'يُحفظ حاليًا اسم اللعبة والنبذة والسعر ووحدة التسعير فقط. بقية الحقول اختيارية وغير محفوظة بعد.')}</p>
+                  <h2 className="mb-0.5 mt-1.5 text-2xl font-bold text-ink">{label('Game Configuration')}</h2>
+                  <p className="text-[13px] text-ink-2">{label('Configure your {gameName} details.', { gameName: game?.name ?? '' })}</p>
+                  <p className="mt-1.5 text-xs text-ink-2">{localizeStatic('Currently only the game, introduction, price and pricing unit are saved. Other fields are optional and not stored yet.', 'يُحفظ حاليًا اسم اللعبة والنبذة والسعر ووحدة التسعير فقط. بقية الحقول اختيارية وغير محفوظة بعد.')}</p>
                 </div>
                 {gameFields.map(field => {
                   const options = game?.options?.[field];
@@ -179,24 +179,24 @@ export function ApplyPlayerPage() {
                     return (
                       <button key={field} type="button" id="application-platform" aria-haspopup="dialog"
                         onClick={() => setPlatformOpen(true)} className={`${fieldRow} text-start`}>
-                        <span className="shrink-0 font-semibold text-white">{caption}</span>
-                        <span className="min-w-0 flex-1 truncate text-end font-semibold text-white">
+                        <span className="shrink-0 font-semibold text-ink">{caption}</span>
+                        <span className="min-w-0 flex-1 truncate text-end font-semibold text-ink">
                           {playerApplicationData.platform ? gameLabel(playerApplicationData.platform, locale) : '—'}
                         </span>
-                        <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-gray-400" />
+                        <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-ink-2" />
                       </button>
                     );
                   }
                   if (field === 'style') {
                     return (
                       <label key={field} className={fieldRow}>
-                        <span className="shrink-0 font-semibold text-white">{caption}</span>
+                        <span className="shrink-0 font-semibold text-ink">{caption}</span>
                         <input
                           id="application-style" type="text"
                           placeholder={copy.stylePlaceholder}
                           value={playerApplicationData.style}
                           onChange={event => setPlayerApplicationData(prev => ({ ...prev, style: clampPlayStyle(event.target.value) }))}
-                          className="min-h-11 min-w-0 flex-1 bg-transparent text-end font-semibold text-white outline-none placeholder:font-medium placeholder:text-gray-500"
+                          className="min-h-11 min-w-0 flex-1 bg-transparent text-end font-semibold text-ink outline-none placeholder:font-medium placeholder:text-ink-3"
                         />
                       </label>
                     );
@@ -204,16 +204,16 @@ export function ApplyPlayerPage() {
                   const key = field === 'role' ? 'mainPosition' : field;
                   return (
                     <label key={field} className={fieldRow}>
-                      <span className="shrink-0 font-semibold text-white">{caption}</span>
+                      <span className="shrink-0 font-semibold text-ink">{caption}</span>
                       <select
                         id={`application-${field}`}
                         value={playerApplicationData[key] || ''}
                         onChange={event => setPlayerApplicationData(prev => ({ ...prev, [key]: event.target.value }))}
-                        className="min-h-11 min-w-0 flex-1 appearance-none bg-transparent text-end font-semibold text-white outline-none">
+                        className="min-h-11 min-w-0 flex-1 appearance-none bg-transparent text-end font-semibold text-ink outline-none">
                         <option value="">—</option>
                         {options.map(value => <option key={value} value={value}>{gameLabel(value, locale)}</option>)}
                       </select>
-                      <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-gray-400" />
+                      <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-ink-2" />
                     </label>
                   );
                 })}
@@ -252,19 +252,19 @@ export function ApplyPlayerPage() {
             {step === 3 && (
               <>
                 <div className="px-4">
-                  <h2 className="mb-0.5 mt-1.5 text-2xl font-bold text-white">{label('Voice & Cover')}</h2>
-                  <p className="text-sm text-gray-400">{label('Make your profile stand out with a voice recording and a great cover.')}</p>
+                  <h2 className="mb-0.5 mt-1.5 text-2xl font-bold text-ink">{label('Voice & Cover')}</h2>
+                  <p className="text-sm text-ink-2">{label('Make your profile stand out with a voice recording and a great cover.')}</p>
                 </div>
 
                 <p className={sectionLabel}>{label('Voice Recording')}</p>
                 <div className="flex min-h-14 items-center gap-2 px-3">
                   <button type="button" aria-label={label('Start Recording')} onClick={unavailable}
                     className="grid size-11 shrink-0 place-items-center rounded-full">
-                    <span className="grid size-9 place-items-center rounded-full bg-purple-500/15 text-purple-300">
+                    <span className="grid size-9 place-items-center rounded-full bg-brand-soft text-brand-ink">
                       <Mic aria-hidden="true" className="size-[18px]" />
                     </span>
                   </button>
-                  <span className="min-w-0 flex-1 text-[13px] text-gray-400">{copy.recordGreeting}</span>
+                  <span className="min-w-0 flex-1 text-[13px] text-ink-2">{copy.recordGreeting}</span>
                 </div>
 
                 <p className={sectionLabel}>{label('Cover Image')}</p>
@@ -276,7 +276,7 @@ export function ApplyPlayerPage() {
                       <>
                         <ImageIcon aria-hidden="true" className="size-6" />
                         <span className="text-[13px]">{label('Upload Cover')}</span>
-                        <span className="text-xs text-gray-500">{label('Portrait recommended')}</span>
+                        <span className="text-xs text-ink-2">{label('Portrait recommended')}</span>
                       </>
                     )}
                   </button>
@@ -298,16 +298,16 @@ export function ApplyPlayerPage() {
             {step === 4 && (
               <>
                 <div className="px-4 pb-2">
-                  <h2 className="mb-0.5 mt-1.5 text-2xl font-bold text-white">{label('Service & Pricing')}</h2>
-                  <p className="text-sm text-gray-400">{copy.pricingSubtitle}</p>
+                  <h2 className="mb-0.5 mt-1.5 text-2xl font-bold text-ink">{label('Service & Pricing')}</h2>
+                  <p className="text-sm text-ink-2">{copy.pricingSubtitle}</p>
                 </div>
 
                 {services.map((service, index) => (
                   <div key={`apply-service-${service.id ?? index}`} className="flex min-h-[60px] items-center gap-3 ps-4 pe-2">
-                    <Gamepad2 aria-hidden="true" className="size-6 shrink-0 text-white" />
+                    <Gamepad2 aria-hidden="true" className="size-6 shrink-0 text-ink" />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate font-semibold text-white"><bdi>{service.serviceName}</bdi></p>
-                      <p className="flex items-center gap-1 text-[13.5px] text-gray-400">
+                      <p className="truncate font-semibold text-ink"><bdi>{service.serviceName}</bdi></p>
+                      <p className="flex items-center gap-1 text-[13.5px] text-ink-2">
                         <CoinIcon className="size-3.5" />
                         <LocalizedNumber value={service.price} />
                         <span>/ {localizeServiceUnit(service.unit, locale)}</span>
@@ -319,11 +319,11 @@ export function ApplyPlayerPage() {
                         setEditingServiceIndex(index);
                         navigateTo('APPLY_PLAYER_SERVICE_FORM');
                       }}
-                      className="grid size-11 shrink-0 place-items-center rounded-full text-white active:bg-white/10">
+                      className="grid size-11 shrink-0 place-items-center rounded-full text-ink active:bg-surface-2">
                       <Pencil aria-hidden="true" className="size-[18px]" />
                     </button>
                     <button type="button" aria-label={copy.deleteService} onClick={() => setServiceToDelete(index)}
-                      className="grid size-11 shrink-0 place-items-center rounded-full text-red-400 active:bg-white/10">
+                      className="grid size-11 shrink-0 place-items-center rounded-full text-red-400 active:bg-surface-2">
                       <X aria-hidden="true" className="size-[18px]" />
                     </button>
                   </div>
@@ -351,10 +351,10 @@ export function ApplyPlayerPage() {
             )}
           </div>
 
-          <div className="fixed inset-x-0 bottom-0 z-50 border-t border-white/10 bg-[#0f071a] px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3">
+          <div className="fixed inset-x-0 bottom-0 z-50 border-t border-line bg-canvas px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3">
             <button type="button" disabled={blocked}
               onClick={() => (step < 4 ? setPlayerApplicationStep(prev => prev + 1) : submitApplication())}
-              className="h-12 w-full rounded-[14px] bg-purple-600 font-bold text-white transition-transform active:scale-[0.97] disabled:opacity-35 disabled:active:scale-100">
+              className="h-12 w-full rounded-[14px] bg-brand font-bold text-white transition-transform active:scale-[0.97] disabled:opacity-35 disabled:active:scale-100">
               {step < 4 ? label('Next Step')
                 : playerApplicationStatus === 'APPROVED' ? label('Update Service') : label('Submit Application')}
             </button>
@@ -378,16 +378,16 @@ export function ApplyPlayerPage() {
       )}
 
       {serviceToDelete !== null && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-6" onClick={() => setServiceToDelete(null)}>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-scrim p-6" onClick={() => setServiceToDelete(null)}>
           <div role="alertdialog" aria-modal="true" aria-labelledby="apply-delete-service-title" aria-describedby="apply-delete-service-body"
             onClick={event => event.stopPropagation()}
             onKeyDown={event => { if (event.key === 'Escape') setServiceToDelete(null); }}
-            className="w-full max-w-sm rounded-2xl bg-[#1a102a] p-4">
-            <h3 id="apply-delete-service-title" className="text-lg font-bold text-white">{copy.deleteService}</h3>
-            <p id="apply-delete-service-body" className="mt-1 text-sm text-gray-400">{copy.deleteServiceBody}</p>
+            className="w-full max-w-sm rounded-2xl raised p-4">
+            <h3 id="apply-delete-service-title" className="text-lg font-bold text-ink">{copy.deleteService}</h3>
+            <p id="apply-delete-service-body" className="mt-1 text-sm text-ink-2">{copy.deleteServiceBody}</p>
             <div className="mt-4 flex gap-2">
               <button type="button" autoFocus onClick={() => setServiceToDelete(null)}
-                className="h-12 flex-1 rounded-[14px] bg-white/10 font-bold text-white">
+                className="h-12 flex-1 rounded-[14px] bg-surface-2 font-bold text-ink">
                 {label('Cancel')}
               </button>
               <button type="button"

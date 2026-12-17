@@ -123,13 +123,13 @@ export function ChangePasswordPage() {
               <div className="space-y-2">
                 <label
                   htmlFor="pw-current"
-                  className="block px-1 text-xs font-bold text-gray-300"
+                  className="block px-1 text-xs font-bold text-ink-2"
                 >
                   {copy.currentLabel}
                 </label>
                 <div className="relative">
                   <Lock
-                    className="pointer-events-none absolute start-4 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
+                    className="pointer-events-none absolute start-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-2"
                     aria-hidden="true"
                   />
                   <input
@@ -144,14 +144,14 @@ export function ChangePasswordPage() {
                       setPasswordForm(prev => ({ ...prev, current: e.target.value }));
                     }}
                     placeholder={copy.currentPlaceholder}
-                    className="min-h-12 w-full rounded-2xl border border-white/10 bg-white/5 px-12 py-3.5 text-base font-medium text-white outline-none transition-all placeholder:text-gray-500 focus:border-purple-400/70"
+                    className="min-h-12 w-full rounded-2xl border border-line bg-surface-1 px-12 py-3.5 text-base font-medium text-ink outline-none transition-all placeholder:text-ink-3 focus:border-brand/70"
                   />
                   <button
                     type="button"
                     aria-label={showCurrent ? copy.hidePassword : copy.showPassword}
                     onClick={() => setShowCurrent(v => !v)}
                     disabled={submitting}
-                    className="absolute end-1.5 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-xl text-gray-400 hover:text-white"
+                    className="absolute end-1.5 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-xl text-ink-2 hover:text-white"
                   >
                     {showCurrent ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
                   </button>
@@ -162,13 +162,13 @@ export function ChangePasswordPage() {
             <div className="space-y-2">
               <label
                 htmlFor="pw-new"
-                className="block px-1 text-xs font-bold text-gray-300"
+                className="block px-1 text-xs font-bold text-ink-2"
               >
                 {copy.newLabel}
               </label>
               <div className="relative">
                 <Lock
-                  className="pointer-events-none absolute start-4 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
+                  className="pointer-events-none absolute start-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-2"
                   aria-hidden="true"
                 />
                 <input
@@ -185,19 +185,19 @@ export function ChangePasswordPage() {
                     setPasswordForm(prev => ({ ...prev, new: e.target.value }));
                   }}
                   placeholder={copy.newPlaceholder}
-                  className="min-h-12 w-full rounded-2xl border border-white/10 bg-white/5 px-12 py-3.5 text-base font-medium text-white outline-none transition-all placeholder:text-gray-500 focus:border-purple-400/70"
+                  className="min-h-12 w-full rounded-2xl border border-line bg-surface-1 px-12 py-3.5 text-base font-medium text-ink outline-none transition-all placeholder:text-ink-3 focus:border-brand/70"
                 />
                 <button
                   type="button"
                   aria-label={showNew ? copy.hidePassword : copy.showPassword}
                   onClick={() => setShowNew(v => !v)}
                   disabled={submitting}
-                  className="absolute end-1.5 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-xl text-gray-400 hover:text-white"
+                  className="absolute end-1.5 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-xl text-ink-2 hover:text-white"
                 >
                   {showNew ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
                 </button>
               </div>
-              <p id="pw-rule-hint" className="px-1 text-xs text-gray-400">
+              <p id="pw-rule-hint" className="px-1 text-xs text-ink-2">
                 {copy.ruleHint}
               </p>
             </div>
@@ -205,13 +205,13 @@ export function ChangePasswordPage() {
             <div className="space-y-2">
               <label
                 htmlFor="pw-confirm"
-                className="block px-1 text-xs font-bold text-gray-300"
+                className="block px-1 text-xs font-bold text-ink-2"
               >
                 {copy.confirmLabel}
               </label>
               <div className="relative">
                 <Lock
-                  className="pointer-events-none absolute start-4 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
+                  className="pointer-events-none absolute start-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-2"
                   aria-hidden="true"
                 />
                 <input
@@ -227,14 +227,14 @@ export function ChangePasswordPage() {
                     setPasswordForm(prev => ({ ...prev, confirm: e.target.value }));
                   }}
                   placeholder={copy.confirmPlaceholder}
-                  className="min-h-12 w-full rounded-2xl border border-white/10 bg-white/5 px-12 py-3.5 text-base font-medium text-white outline-none transition-all placeholder:text-gray-500 focus:border-purple-400/70"
+                  className="min-h-12 w-full rounded-2xl border border-line bg-surface-1 px-12 py-3.5 text-base font-medium text-ink outline-none transition-all placeholder:text-ink-3 focus:border-brand/70"
                 />
                 <button
                   type="button"
                   aria-label={showConfirm ? copy.hidePassword : copy.showPassword}
                   onClick={() => setShowConfirm(v => !v)}
                   disabled={submitting}
-                  className="absolute end-1.5 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-xl text-gray-400 hover:text-white"
+                  className="absolute end-1.5 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-xl text-ink-2 hover:text-white"
                 >
                   {showConfirm ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
                 </button>
@@ -261,7 +261,7 @@ export function ChangePasswordPage() {
             <button
               type="submit"
               disabled={submitting || !authToken}
-              className="mt-4 min-h-12 w-full rounded-2xl bg-purple-600 px-5 py-3.5 text-sm font-black text-white shadow-[0_0_32px_rgba(168,85,247,0.35)] transition-all hover:bg-purple-500 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+              className="mt-4 min-h-12 w-full rounded-2xl bg-brand px-5 py-3.5 text-sm font-black text-white transition-all hover:bg-brand/90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {actionLabel}
             </button>

@@ -48,8 +48,8 @@ export function LegendListPage() {
               className="min-h-screen pb-20"
             >
               {/* Header */}
-              <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md px-6 py-4 flex items-center gap-4 border-b border-white/5 mb-6">
-                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
+              <div className="sticky top-0 z-50 mb-6 flex h-[52px] items-center gap-1.5 bg-canvas/80 px-1 backdrop-blur-md">
+                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-surface-2 rounded-full transition-colors">
                   <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                 </button>
                 <h2 className="text-lg font-bold">{t('legendEPals')}</h2>

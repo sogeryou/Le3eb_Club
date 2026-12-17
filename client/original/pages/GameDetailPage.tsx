@@ -57,27 +57,27 @@ export function GameDetailPage() {
               className="min-h-screen pb-10"
             >
               {/* Translucent top bar: the cover and the list scroll underneath it. */}
-              <div className="sticky top-0 z-50 flex h-[60px] items-center gap-1 px-2">
-                <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[76px] bg-gradient-to-b from-[#0f071a]/95 via-[#0f071a]/60 to-transparent backdrop-blur-[8px] [mask-image:linear-gradient(to_bottom,black_55%,transparent)]" />
+              <div className="sticky top-0 z-50 flex h-[52px] items-center gap-1.5 px-1">
+                <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[76px] bg-gradient-to-b from-canvas/95 via-canvas/60 to-transparent backdrop-blur-[8px] [mask-image:linear-gradient(to_bottom,black_55%,transparent)]" />
                 <button aria-label={backLabel}
                   onClick={handleBack}
-                  className="inline-grid size-11 shrink-0 place-items-center rounded-full text-white hover:bg-white/10"
+                  className="inline-grid size-11 shrink-0 place-items-center rounded-full text-ink hover:bg-surface-2"
                 >
                   <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                 </button>
-                <h1 className="min-w-0 flex-1 truncate px-1 text-lg font-bold text-white">{selectedGame?.name}</h1>
+                <h1 className="min-w-0 flex-1 truncate text-lg font-bold text-ink">{selectedGame?.name}</h1>
                 <button
                   aria-label={localizeStatic("Filter", "تصفية")}
                   aria-pressed={filtered}
                   onClick={() => setShowEpalFilterModal(true)}
-                  className={`inline-grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/10 ${filtered ? 'text-purple-300' : 'text-white'}`}
+                  className={`inline-grid size-11 shrink-0 place-items-center rounded-full hover:bg-surface-2 ${filtered ? 'text-brand-ink' : 'text-ink'}`}
                 >
                   <SlidersHorizontal className="size-[22px]" aria-hidden="true" />
                 </button>
               </div>
 
               <div className="px-4">
-                <div className="h-[230px] overflow-hidden rounded-[20px] bg-white/5">
+                <div className="h-[230px] overflow-hidden rounded-[20px] bg-surface-1">
                   <ResilientImage
                     src={selectedGame?.imageUrl}
                     alt={selectedGame?.name}
@@ -89,16 +89,16 @@ export function GameDetailPage() {
 
               <div className="px-4 pt-1.5">
                 {discoveryStatus === 'error' ? (
-                  <div role="alert" className="flex flex-col items-center justify-center gap-1 py-16 text-center text-sm text-gray-300">
+                  <div role="alert" className="flex flex-col items-center justify-center gap-1 py-16 text-center text-sm text-ink-2">
                     <p className="font-bold">{localizeStatic("Could not load the directory.", "تعذر تحميل الدليل.")}</p>
-                    <button type="button" onClick={() => void reloadDiscovery()} className="min-h-11 min-w-11 px-3 font-bold text-purple-300">
+                    <button type="button" onClick={() => void reloadDiscovery()} className="min-h-11 min-w-11 px-3 font-bold text-brand-ink">
                       {localizeStatic("Retry", "إعادة المحاولة")}
                     </button>
                   </div>
                 ) : filteredEpals.length === 0 && discoveryStatus === 'loading' ? (
-                  <p role="status" className="py-16 text-center text-sm text-gray-400">{localizeStatic("Loading companions…", "جارٍ التحميل…")}</p>
+                  <p role="status" className="py-16 text-center text-sm text-ink-2">{localizeStatic("Loading companions…", "جارٍ التحميل…")}</p>
                 ) : filteredEpals.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center gap-3 py-16 text-center text-gray-500">
+                  <div className="flex flex-col items-center justify-center gap-3 py-16 text-center text-ink-2">
                     <Search className="w-12 h-12 opacity-20" />
                     <p className="font-bold">{filtered ? t('noEPalsFound') : localizeStatic("No companions for this game yet", "لا يوجد رفقاء لهذه اللعبة بعد")}</p>
                     {filtered && (
@@ -107,14 +107,14 @@ export function GameDetailPage() {
                           setEpalFilters(EPAL_FILTER_DEFAULTS);
                           setEpalSortBy('DEFAULT');
                         }}
-                        className="min-h-11 px-3 text-sm font-bold text-purple-300"
+                        className="min-h-11 px-3 text-sm font-bold text-brand-ink"
                       >
                         {localizeStatic("Reset Filters", "إعادة تعيين الفلاتر")}
                       </button>
                     )}
                   </div>
                 ) : (
-                  <div className="divide-y divide-white/[0.06]">
+                  <div className="divide-y divide-line">
                     {filteredEpals.map(epal => {
                       const active = gameFields.find(key => epalFilters[key] !== 'ALL');
                       const value = active ? epal.gamePreferences?.[active] : epal.gamePreferences?.rank;
