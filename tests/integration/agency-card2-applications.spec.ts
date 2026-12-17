@@ -131,4 +131,45 @@ describe.sequential('Card 2 • private versioned applications', () => {
     expect((await call('DELETE', '/api/player/games/brawl', buyer)).status).toBe(200);
     expect((await call('GET', games[1].coverUrl)).status).toBe(404);
   });
+
+  it('enforces both default price ranges and rechecks a game-specific override before approval', async () => {
+    const input = await form('ADD_GAME', 'brawl');
+    const submit = (unit: string, unitPrice: number, policyVersion = input.policyVersion) =>
+      call('POST', base, buyer, { ...input, policyVersion, services: [{ ...input.services[0], unit, unitPrice }] });
+    for (const unit of ['hour', 'match']) {
+      for (const price of [4, 61]) {
+        expect(await submit(unit, price)).toMatchObject({
+          status: 422, body: { error: { code: 'PLAYER_VALIDATION_FAILED', details: { field: 'unitPrice' } } },
+        });
+      }
+      for (const price of [5, 60]) {
+        const pending = await submit(unit, price);
+        expect(pending.status).toBe(201);
+        expect((await decide(pending.body, 'REJECT')).status).toBe(200);
+      }
+    }
+    const original = await submit('match', 5);
+    expect(original.status).toBe(201);
+    const update = await call('PATCH', '/api/admin/game-policies/brawl', admin, {
+      priceRanges: [
+        { unit: 'hour', minCoins: 5, maxCoins: 60, enabled: true },
+        { unit: 'match', minCoins: 10, maxCoins: 80, enabled: true },
+      ],
+      reason: 'Adjust match pricing for Brawl Stars only',
+    });
+    expect(update.status).toBe(200);
+    expect((await decide(original.body)).body.error.code).toBe('PLAYER_POLICY_VERSION_STALE');
+    expect((await decide(original.body, 'REJECT')).status).toBe(200);
+    const version = update.body.policyVersion;
+    expect((await submit('match', 80)).body.error.code).toBe('PLAYER_POLICY_VERSION_STALE');
+    expect((await submit('hour', 80, version)).status).toBe(422);
+    expect((await submit('match', 9, version)).status).toBe(422);
+    expect((await submit('match', 81, version)).status).toBe(422);
+    const valid = await submit('match', 80, version);
+    expect(valid.status).toBe(201);
+    expect((await decide(valid.body)).status).toBe(200);
+    const unaffected = await call('GET', '/api/player/games/ludo/policy', buyer);
+    expect(unaffected.body.priceRanges).toEqual(['hour', 'match'].map(unit =>
+      ({ unit, minCoins: 5, maxCoins: 60, enabled: true })));
+  }, 30000);
 });
