@@ -423,12 +423,16 @@ describe('Card 1: Multi-game projection, directory, work status, and policy vali
       expect(PlayerGameSummarySchema.safeParse(summary).success).toBe(true);
     }
 
-    // Policy allows prices above old level cap (120 Coins) and marks voice greeting optional
+    // Both billing units share inclusive default bounds and voice greeting is optional
     const policy = resolveGamePolicy('val', 'ar', state.gamePolicies, 2)!;
     expect(PlayerGamePolicySchema.safeParse(policy).success).toBe(true);
     expect(policy.voiceGreetingRequired).toBe(false);
-    expect(validateServicePriceAgainstPolicy(policy, 'hour', 120).ok).toBe(true);
-    expect(validateServicePriceAgainstPolicy(policy, 'hour', 501).ok).toBe(false);
+    for (const unit of ['hour', 'match'] as const) {
+      expect(validateServicePriceAgainstPolicy(policy, unit, 4).ok).toBe(false);
+      expect(validateServicePriceAgainstPolicy(policy, unit, 5).ok).toBe(true);
+      expect(validateServicePriceAgainstPolicy(policy, unit, 60).ok).toBe(true);
+      expect(validateServicePriceAgainstPolicy(policy, unit, 61).ok).toBe(false);
+    }
 
     // Suspending companion hides from storefront and blocks going online
     noor.suspended = true;
