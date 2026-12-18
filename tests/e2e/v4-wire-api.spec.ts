@@ -43,6 +43,8 @@ test('a service priced per match shows its unit from the card to the order page,
     // The PUBG companion charges per match; the FC companion was saved before units existed.
     const state = app.state();
     state.companions.find((row: { id: string }) => row.id === 'local_cp_pubg').serviceUnit = 'match';
+    // Since the multi-game split the card reads its unit from the per-game services.
+    for (const service of state.companionServices ?? []) if (service.companionId === 'local_cp_pubg') service.unit = 'match';
     await app.restart({}, () => writeFile(app.root + '/backend/data/storage.json', JSON.stringify(state)));
 
     async function headersFor(email: string) {
