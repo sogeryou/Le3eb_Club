@@ -7,7 +7,7 @@ import { useI18n } from '../../i18n/I18nProvider';
 import { agencyApi } from '../../services/agencyApi';
 import { nonMemberState } from './agencyModel';
 import { agencyConfirmLine } from './AgencyMyPages';
-import { AgencyIdentity, AgencyLoadState, AgencyPage, CooldownLine, LoadMore, agencyUi, useNow } from './AgencyParts';
+import { AgencyIdentity, AgencyLoadState, AgencyPage, CooldownLine, LoadMore, RowButton, agencyUi, useNow } from './AgencyParts';
 import { useAgencyAction, useAgencyEntry, useAgencyList } from './agencyState';
 
 /**
@@ -30,7 +30,7 @@ export function AgencyJoinPage() {
   const entry = agency.entry;
   const title = t('agency.join');
   if (!entry) return <AgencyPage title={title}><AgencyLoadState status={agency.status} retry={() => void agency.reload()} /></AgencyPage>;
-  if (entry.role !== 'NONE') return <AgencyPage title={title}><p role="status" className="px-4 py-8 text-sm text-gray-300">{t('agency.unavailable')}</p></AgencyPage>;
+  if (entry.role !== 'NONE') return <AgencyPage title={title}><p role="status" className={agencyUi.message}>{t('agency.unavailable')}</p></AgencyPage>;
   const state = nonMemberState(entry, now);
   // The result says whether this agency can be applied to; the entry says whether the user may apply at all.
   const canApplyTo = (item: AgencySearchResult) => item.allowedActions.includes('APPLY_JOIN') && state.canApply;
@@ -47,7 +47,7 @@ export function AgencyJoinPage() {
   };
 
   return <AgencyPage title={title}>
-    <form role="search" className="flex gap-2 px-4 pt-1" onSubmit={event => {
+    <form role="search" className="flex items-center gap-2 px-4 pt-1" onSubmit={event => {
       event.preventDefault();
       const value = text.trim();
       if (!value) return;
@@ -55,8 +55,9 @@ export function AgencyJoinPage() {
       results.reload();
     }}>
       <input type="search" dir="auto" enterKeyHint="search" value={text} maxLength={AGENCY_SEARCH_QUERY_MAX} onChange={event => setText(event.target.value)}
-        aria-label={t('agency.join.placeholder')} placeholder={t('agency.join.placeholder')} className={`${agencyUi.field} min-w-0 flex-1`} />
-      <button type="submit" aria-label={t('agency.search')} className="grid size-12 shrink-0 place-items-center rounded-xl bg-purple-600 hover:bg-purple-500">
+        aria-label={t('agency.join.placeholder')} placeholder={t('agency.join.placeholder')}
+        className="h-11 min-w-0 flex-1 rounded-full border border-line bg-surface-1 px-4 text-[15px] text-ink outline-none placeholder:text-ink-3 focus:border-brand" />
+      <button type="submit" aria-label={t('agency.search')} className="grid size-11 shrink-0 place-items-center rounded-full bg-brand text-white transition-transform active:scale-[0.97]">
         <Search aria-hidden="true" className="size-5" />
       </button>
     </form>
@@ -67,13 +68,12 @@ export function AgencyJoinPage() {
     {searched === null ? null
       : results.status !== 'ready' ? <AgencyLoadState status={results.status} retry={results.reload} />
       : results.items.length === 0 ? <p className={agencyUi.empty}>{t('agency.join.empty')}</p>
-      : <ul className={`mt-4 ${agencyUi.list}`}>{results.items.map(item => <li key={item.id} data-agency-result className="py-4">
+      : <ul className="pt-3">{results.items.map(item => <li key={item.id} data-agency-result className={`${agencyUi.row} py-3.5`}>
         <AgencyIdentity agency={item} />
-        {(item.joinRequestPending || canApplyTo(item)) && <div className="flex justify-end pt-3">
+        {(item.joinRequestPending || canApplyTo(item)) && <div className="flex justify-end pt-1.5">
           {item.joinRequestPending
-            ? <p data-agency-status className="grid min-h-11 place-items-center text-sm font-semibold text-amber-300">{t('agency.status.pending')}</p>
-            : <button type="button" disabled={Boolean(action.busy)} aria-haspopup="dialog" className={agencyUi.rowPrimary}
-              onClick={() => setTarget(item)}>{t('agency.join.apply')}</button>}
+            ? <p data-agency-status className={`grid min-h-11 place-items-center text-sm font-semibold ${agencyUi.waiting}`}>{t('agency.status.pending')}</p>
+            : <RowButton tone="primary" disabled={Boolean(action.busy)} aria-haspopup="dialog" onClick={() => setTarget(item)}>{t('agency.join.apply')}</RowButton>}
         </div>}
       </li>)}</ul>}
     <LoadMore visible={results.hasMore} busy={results.loadingMore} onClick={() => void results.loadMore()} />

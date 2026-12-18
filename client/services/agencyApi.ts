@@ -5,6 +5,7 @@ import {
   AGENCY_COVER_MIMES,
   AGENCY_ERROR_CODES,
   AGENCY_IDEMPOTENCY_HEADER,
+  PLAYER_APPLICATION_API_ROUTES,
   type AgencyCreateApplication,
   type AgencyDecisionInput,
   type AgencyEntry,
@@ -31,6 +32,7 @@ import {
   type AgencyUploadPurpose,
   type AgencyWithdrawInput,
   type PlayerApplicationDecisionInput,
+  type PlayerApplicationDetail,
   type PlayerApplicationDecisionResponse,
 } from '@shared/agency';
 
@@ -177,6 +179,9 @@ export const agencyApi = {
   /** The decision endpoint is the one the platform back office uses; the server derives who is deciding. */
   playerApplications: (token: string, agencyId: string, cursor?: string) =>
     send<AgencyPage<AgencyPlayerApplication>>(token, 'playerApplications', { params: { agencyId }, search: { status: 'PENDING_REVIEW', cursor } }),
+  /** What the member sent: game details, screenshots (private paths) and services. 403 once the owner may no longer review it. */
+  playerApplicationDetail: (token: string, applicationId: string) =>
+    call<PlayerApplicationDetail>(token, 'GET', PLAYER_APPLICATION_API_ROUTES.getApplication.path.replace(':applicationId', encodeURIComponent(applicationId))),
   decidePlayerApplication: (token: string, applicationId: string, decision: PlayerApplicationDecisionInput) =>
     send<PlayerApplicationDecisionResponse>(token, 'decidePlayerApplication', { params: { applicationId }, body: decision }),
 

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { AGENCY_LEAVE_REASONS, AGENCY_NOTE_MAX, type AgencyEntry, type AgencyLeaveReason, type AgencyLeaveRequest } from '@shared/agency';
 import { useApp } from '../../app/AppContext';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { SheetAction } from '../../components/ui/BottomSheet';
 import { intlLocale } from '../../i18n/format';
 import { useI18n } from '../../i18n/I18nProvider';
 import type { AgencyMessageKey } from '../../i18n/agencyMessages';
@@ -34,7 +35,7 @@ export function AgencyLeavePage() {
   if (entry.role === 'NONE' && request?.status === 'APPROVED') {
     return <AgencyPage title={title}>
       <p data-agency-status className="px-4 pb-1 pt-2 text-base font-bold">{t('agency.leave.left')}</p>
-      <div className="px-4 pt-2">
+      <div className="pt-1">
         <DetailRows rows={[
           [t('agency.agency'), <bdi key="agency">{request.agencyName}</bdi>],
           [t('agency.leave.leftAt'), <AgencyTime key="left" value={request.leftAt} />],
@@ -43,8 +44,8 @@ export function AgencyLeavePage() {
       {entry.cooldownUntil && <CooldownLine until={entry.cooldownUntil} />}
     </AgencyPage>;
   }
-  if (entry.role === 'OWNER') return <AgencyPage title={title}><p role="status" className="px-4 py-8 text-sm leading-relaxed text-gray-300">{t('agency.leave.ownerNotice')}</p></AgencyPage>;
-  if (entry.role !== 'MEMBER' || !entry.agency) return <AgencyPage title={title}><p role="status" className="px-4 py-8 text-sm text-gray-300">{t('agency.unavailable')}</p></AgencyPage>;
+  if (entry.role === 'OWNER') return <AgencyPage title={title}><p role="status" className={`${agencyUi.message} leading-relaxed`}>{t('agency.leave.ownerNotice')}</p></AgencyPage>;
+  if (entry.role !== 'MEMBER' || !entry.agency) return <AgencyPage title={title}><p role="status" className={agencyUi.message}>{t('agency.unavailable')}</p></AgencyPage>;
 
   return <AgencyPage title={title}>
     {leaveInProgress(request)
@@ -68,7 +69,7 @@ function LeaveForm({ entry, agencyId, reload }: { entry: AgencyEntry; agencyId: 
   const cooldown = new Intl.NumberFormat(intlLocale(locale), { style: 'unit', unit: 'day', unitDisplay: 'long' }).format(entry.leaveCooldownDays);
   const busy = Boolean(action.busy);
 
-  return <form noValidate className="space-y-5 px-4 pt-1" onSubmit={async event => {
+  return <form noValidate className="space-y-5 pt-1" onSubmit={async event => {
     event.preventDefault();
     if (busy || !authToken || !allowed) return;
     if (!reason) {
@@ -87,38 +88,38 @@ function LeaveForm({ entry, agencyId, reload }: { entry: AgencyEntry; agencyId: 
       else if (failure.field === 'reasonCode') { setErrors({ reasonCode: t(failure.message) }); firstReason.current?.focus(); }
     }
   }}>
-    {previous?.status === 'PLATFORM_REJECTED' && <p role="status" className="text-sm leading-relaxed text-rose-300">
+    {previous?.status === 'PLATFORM_REJECTED' && <p role="status" className={`px-4 text-sm leading-relaxed ${agencyUi.refused}`}>
       {t('agency.leave.platformRejectedLine')}{previous.platformDecision?.reason ? <> {t('agency.reason')}: <bdi dir="auto" className="break-words">{previous.platformDecision.reason}</bdi></> : null}
     </p>}
     <fieldset disabled={busy || !allowed} aria-describedby={errors.reasonCode ? ids + 'reason-error' : undefined}>
-      <legend className={agencyUi.label}>{t('agency.leave.reasonLabel')}</legend>
-      <div className="mt-2 divide-y divide-white/[0.07] border-y border-white/[0.07]">
-        {AGENCY_LEAVE_REASONS.map((code, index) => <label key={code} className="flex min-h-12 cursor-pointer items-center gap-3 py-2 text-[15px]">
+      <legend className={`px-4 ${agencyUi.label}`}>{t('agency.leave.reasonLabel')}</legend>
+      <div className="mt-1.5">
+        {AGENCY_LEAVE_REASONS.map((code, index) => <label key={code} className={`${agencyUi.row} flex min-h-[54px] cursor-pointer items-center gap-3 py-2.5 text-[15px] font-semibold`}>
           <input ref={index === 0 ? firstReason : undefined} type="radio" name={ids + 'reason'} value={code} checked={reason === code}
-            onChange={() => { setReason(code); setErrors(current => ({ ...current, reasonCode: undefined })); }} className="size-5 shrink-0 accent-purple-500" />
+            onChange={() => { setReason(code); setErrors(current => ({ ...current, reasonCode: undefined })); }} className="size-5 shrink-0 accent-brand" />
           <span>{t(leaveReasonCopy[code])}</span>
         </label>)}
       </div>
-      {errors.reasonCode && <p id={ids + 'reason-error'} role="alert" className="pt-2 text-sm text-rose-300">{errors.reasonCode}</p>}
+      {errors.reasonCode && <p id={ids + 'reason-error'} role="alert" className={`px-4 pt-2 ${agencyUi.error}`}>{errors.reasonCode}</p>}
     </fieldset>
 
-    <div className="space-y-2">
+    <div className="space-y-2 px-4">
       <label htmlFor={ids + 'note'} className={agencyUi.label}>{t('agency.leave.noteLabel')}</label>
       <textarea id={ids + 'note'} ref={noteField} dir="auto" rows={3} maxLength={AGENCY_NOTE_MAX} value={note} disabled={busy || !allowed}
         aria-invalid={Boolean(errors.note)} aria-describedby={errors.note ? ids + 'note-error' : undefined}
-        onChange={event => { setNote(event.target.value); setErrors(current => ({ ...current, note: undefined })); }} className={agencyUi.field} />
-      {errors.note && <p id={ids + 'note-error'} role="alert" className="text-sm text-rose-300">{errors.note}</p>}
+        onChange={event => { setNote(event.target.value); setErrors(current => ({ ...current, note: undefined })); }} className={`${agencyUi.field} resize-none`} />
+      {errors.note && <p id={ids + 'note-error'} role="alert" className={agencyUi.error}>{errors.note}</p>}
     </div>
 
-    <ul data-agency-leave-rules className={`list-disc space-y-1 ps-5 ${agencyUi.note}`}>
+    <ul data-agency-leave-rules className={`list-disc space-y-1 pe-4 ps-9 ${agencyUi.note}`}>
       <li>{t('agency.leave.ruleReview')}</li>
       <li>{t('agency.leave.ruleTimeout')}</li>
       <li>{t('agency.leave.ruleMember')}</li>
       <li>{t('agency.leave.ruleCooldown', { duration: cooldown })}</li>
     </ul>
 
-    {!allowed && <p role="status" className="text-sm text-gray-300">{t('agency.unavailable')}</p>}
-    <button type="submit" disabled={busy || !allowed} className={agencyUi.primary}>{busy ? t('agency.submitting') : t('agency.leave.submit')}</button>
+    {!allowed && <p role="status" className="px-4 text-sm text-ink-2">{t('agency.unavailable')}</p>}
+    <div className="px-4"><SheetAction type="submit" disabled={busy || !allowed}>{busy ? t('agency.submitting') : t('agency.leave.submit')}</SheetAction></div>
   </form>;
 }
 
@@ -147,22 +148,23 @@ function LeaveProgress({ request, reload }: { request: AgencyLeaveRequest; reloa
     setConfirming(null);
   };
 
-  return <div className="px-4 pt-1">
-    <p data-agency-status className={`text-base font-bold ${request.status === 'OWNER_REJECTED' ? 'text-rose-300' : 'text-amber-300'}`}>{t(leaveStatusCopy[request.status])}</p>
-    <ol aria-label={t('agency.leave.progress')} className="pb-1 pt-4">
+  const refused = request.status === 'OWNER_REJECTED';
+  return <div className="pt-1">
+    <p data-agency-status className={`px-4 text-base font-bold ${refused ? agencyUi.refused : agencyUi.waiting}`}>{t(leaveStatusCopy[request.status])}</p>
+    <ol aria-label={t('agency.leave.progress')} className="px-4 pb-1 pt-4">
       {steps.map((label, index) => <li key={label} aria-current={index === current ? 'step' : undefined}
-        className={`relative flex gap-3 pb-[18px] text-[14.5px] last:pb-0 ${index > current ? 'text-gray-500' : index === current ? 'font-bold text-white' : 'text-white'}`}>
-        <span aria-hidden="true" className={`relative z-[1] mt-1 size-3 shrink-0 rounded-full ${index <= current ? request.status === 'OWNER_REJECTED' && index === current ? 'bg-rose-400' : 'bg-purple-500' : 'bg-white/15'}`} />
-        {index < steps.length - 1 && <span aria-hidden="true" className={`absolute -bottom-1 start-[5px] top-3.5 w-0.5 ${index < current ? 'bg-purple-500' : 'bg-white/15'}`} />}
+        className={`relative flex gap-3 pb-[18px] text-[14.5px] last:pb-0 ${index > current ? 'text-ink-3' : index === current ? 'font-bold text-ink' : 'text-ink'}`}>
+        <span aria-hidden="true" className={`relative z-[1] mt-1 size-3 shrink-0 rounded-full ${index <= current ? refused && index === current ? 'bg-bad' : 'bg-brand' : 'bg-surface-3'}`} />
+        {index < steps.length - 1 && <span aria-hidden="true" className={`absolute -bottom-1 start-[5px] top-3.5 w-0.5 ${index < current ? 'bg-brand' : 'bg-surface-3'}`} />}
         {label}
       </li>)}
     </ol>
 
-    <div className={`space-y-1 pt-3 ${agencyUi.note}`}>
+    <div data-agency-leave-notes className={`space-y-1 px-4 pt-3 ${agencyUi.note}`}>
       {request.status === 'WAITING_OWNER' && <p>{t('agency.leave.ownerDeadline', { date: agencyTimeText(request.ownerDeadlineAt) })}</p>}
       {explanation && <p>{t(explanation)}</p>}
-      {request.status === 'OWNER_REJECTED' && request.ownerDecision?.reason && (
-        <p className="text-rose-300">{t('agency.reason')}: <bdi dir="auto" className="break-words">{request.ownerDecision.reason}</bdi></p>
+      {refused && request.ownerDecision?.reason && (
+        <p className={agencyUi.refused}>{t('agency.reason')}: <bdi dir="auto" className="break-words">{request.ownerDecision.reason}</bdi></p>
       )}
       <p>{t('agency.leave.stillMember')}</p>
     </div>
@@ -172,14 +174,13 @@ function LeaveProgress({ request, reload }: { request: AgencyLeaveRequest; reloa
         [t('agency.leave.reasonLabel'), t(leaveReasonCopy[request.reasonCode] ?? 'agency.leave.reason.other')],
         ...(request.note ? [[t('agency.leave.noteLabel'), <span key="note" dir="auto" className="whitespace-pre-wrap">{request.note}</span>] as [string, ReactNode]] : []),
         [t('agency.submittedAt'), <AgencyTime key="submitted" value={request.submittedAt} />],
+        ...(request.escalatedAt ? [[t('agency.leave.escalatedAt'), <AgencyTime key="escalated" value={request.escalatedAt} />] as [string, ReactNode]] : []),
       ]} />
     </div>
 
-    <div className="space-y-3 pt-6">
-      {request.allowedActions.includes('APPEAL') && <button type="button" disabled={busy} aria-haspopup="dialog" className={agencyUi.primary}
-        onClick={() => setConfirming('APPEAL')}>{t('agency.leave.appeal')}</button>}
-      {request.allowedActions.includes('WITHDRAW') && <button type="button" disabled={busy} aria-haspopup="dialog" className={agencyUi.secondary}
-        onClick={() => setConfirming('WITHDRAW')}>{t('agency.leave.withdraw')}</button>}
+    <div className="space-y-2.5 px-4 pt-6">
+      {request.allowedActions.includes('APPEAL') && <SheetAction disabled={busy} aria-haspopup="dialog" onClick={() => setConfirming('APPEAL')}>{t('agency.leave.appeal')}</SheetAction>}
+      {request.allowedActions.includes('WITHDRAW') && <SheetAction tone="secondary" disabled={busy} aria-haspopup="dialog" onClick={() => setConfirming('WITHDRAW')}>{t('agency.leave.withdraw')}</SheetAction>}
     </div>
     <ConfirmDialog open={confirming !== null} busy={busy} ar={locale === 'ar'}
       title={t(confirming === 'APPEAL' ? 'agency.leave.appealConfirm' : 'agency.leave.withdrawConfirm')}

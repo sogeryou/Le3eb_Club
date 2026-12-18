@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { AgencyProfile, AgencyProfileInput } from '@shared/agency';
 import { useApp } from '../../app/AppContext';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { SheetAction } from '../../components/ui/BottomSheet';
 import { useI18n } from '../../i18n/I18nProvider';
 import { agencyApi } from '../../services/agencyApi';
 import { nonMemberState } from './agencyModel';
@@ -24,7 +25,7 @@ export function AgencyCreatePage() {
   const entry = agency.entry;
   const title = t('agency.create');
   if (!entry) return <AgencyPage title={title}><AgencyLoadState status={agency.status} retry={() => void agency.reload()} /></AgencyPage>;
-  if (entry.role !== 'NONE') return <AgencyPage title={title}><p role="status" className="px-4 py-8 text-sm text-gray-300">{t('agency.unavailable')}</p></AgencyPage>;
+  if (entry.role !== 'NONE') return <AgencyPage title={title}><p role="status" className={agencyUi.message}>{t('agency.unavailable')}</p></AgencyPage>;
 
   const token = agency.token;
   const latest = entry.latestApplication?.type === 'CREATE_AGENCY' ? entry.latestApplication : null;
@@ -42,11 +43,11 @@ export function AgencyCreatePage() {
       if (!failure) handleBack();
     };
     return <AgencyPage title={title}>
-      <p data-agency-status className="px-4 pb-1 pt-2 text-base font-bold text-amber-300">{t('agency.status.pending')}</p>
-      <p className="px-4 pb-4 text-[13px] text-gray-400">{t('agency.submittedAt')} <AgencyTime value={latest.submittedAt} /></p>
+      <p data-agency-status className={`px-4 pt-2 text-base font-bold ${agencyUi.waiting}`}>{t('agency.status.pending')}</p>
+      <p className={`px-4 pb-4 ${agencyUi.meta}`}>{t('agency.submittedAt')} <AgencyTime value={latest.submittedAt} /></p>
       <AgencyProfilePreview profile={latest.profile} />
       {latest.allowedActions.includes('WITHDRAW') && <div className="px-4 pt-6">
-        <button type="button" disabled={Boolean(action.busy)} aria-haspopup="dialog" className={agencyUi.secondary} onClick={() => setConfirming(true)}>{t('agency.withdraw')}</button>
+        <SheetAction tone="secondary" disabled={Boolean(action.busy)} aria-haspopup="dialog" onClick={() => setConfirming(true)}>{t('agency.withdraw')}</SheetAction>
       </div>}
       <ConfirmDialog open={confirming} busy={Boolean(action.busy)} ar={locale === 'ar'} title={t('agency.withdraw.confirm')}
         onDismiss={() => setConfirming(false)} onConfirm={() => void withdraw()} />
@@ -58,7 +59,7 @@ export function AgencyCreatePage() {
     return <AgencyPage title={title}>
       {state.cooldown && entry.cooldownUntil
         ? <CooldownLine until={entry.cooldownUntil} />
-        : <p role="status" className="px-4 py-8 text-sm text-gray-300">{t('agency.unavailable')}</p>}
+        : <p role="status" className={agencyUi.message}>{t('agency.unavailable')}</p>}
     </AgencyPage>;
   }
 
@@ -72,10 +73,10 @@ export function AgencyCreatePage() {
   });
 
   return <AgencyPage title={title}>
-    {rejected && <p role="status" className="px-4 pb-3 pt-1 text-sm leading-relaxed text-rose-300">
+    {rejected && <p role="status" className={`px-4 pb-3 pt-1 text-sm leading-relaxed ${agencyUi.refused}`}>
       {t('agency.create.rejected')}{rejected.decision?.reason ? <> {t('agency.reason')}: <bdi dir="auto" className="break-words">{rejected.decision.reason}</bdi></> : null}
     </p>}
-    <AgencyProfileForm key={rejected?.applicationId ?? 'new'} initial={rejected?.profile ?? emptyProfile} busy={Boolean(action.busy)}
+    <AgencyProfileForm key={rejected?.applicationId ?? 'new'} initial={rejected?.profile ?? emptyProfile} restrictedCover={Boolean(rejected)} busy={Boolean(action.busy)}
       submitLabel={t(rejected ? 'agency.create.resubmit' : 'agency.create.submit')} onSubmit={submit} />
   </AgencyPage>;
 }

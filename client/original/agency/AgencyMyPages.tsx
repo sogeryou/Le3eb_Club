@@ -6,7 +6,7 @@ import { useI18n } from '../../i18n/I18nProvider';
 import type { AgencyMessageKey } from '../../i18n/agencyMessages';
 import { agencyApi } from '../../services/agencyApi';
 import { nonMemberState } from './agencyModel';
-import { AgencyIdentity, AgencyLoadState, AgencyPage, AgencyTime, CooldownLine, LoadMore, agencyUi, useNow } from './AgencyParts';
+import { AgencyIdentity, AgencyLoadState, AgencyPage, AgencyTime, CooldownLine, LoadMore, RowButton, agencyUi, useNow } from './AgencyParts';
 import { useAgencyAction, useAgencyEntry, useAgencyList } from './agencyState';
 
 export const applicationStatusCopy: Record<AgencyMyApplication['status'], AgencyMessageKey> = {
@@ -18,11 +18,20 @@ export const applicationStatusCopy: Record<AgencyMyApplication['status'], Agency
 };
 
 const statusTone: Record<AgencyMyApplication['status'], string> = {
-  PENDING_REVIEW: 'text-amber-300',
-  APPROVED: 'text-emerald-300',
-  REJECTED: 'text-rose-300',
-  WITHDRAWN: 'text-gray-400',
-  EXPIRED: 'text-gray-400',
+  PENDING_REVIEW: agencyUi.waiting,
+  APPROVED: agencyUi.done,
+  REJECTED: agencyUi.refused,
+  WITHDRAWN: 'text-ink-2',
+  EXPIRED: 'text-ink-2',
+};
+
+export const invitationStatusCopy: Record<AgencyInvitation['status'], AgencyMessageKey> = {
+  PENDING: 'agency.invite.pending',
+  ACCEPTED: 'agency.invite.accepted',
+  DECLINED: 'agency.invite.declined',
+  EXPIRED: 'agency.status.expired',
+  REVOKED: 'agency.invite.revoked',
+  INVALID: 'agency.invite.invalid',
 };
 
 /** Name, ID and owner in one line for a confirmation, each isolated so mixed scripts keep their order. */
@@ -57,30 +66,27 @@ export function ApplicationItem({ application, onChanged }: { application: Agenc
     setConfirming(false);
   };
 
-  return <div data-agency-application={application.type} className="py-4">
+  return <div data-agency-application={application.type} className={`${agencyUi.row} py-3.5`}>
     <div className="flex items-baseline justify-between gap-3">
-      <p className="text-[13px] text-gray-400">{t(creation ? 'agency.application.create' : 'agency.application.join')}</p>
+      <p className={agencyUi.meta}>{t(creation ? 'agency.application.create' : 'agency.application.join')}</p>
       <p data-agency-status className={`shrink-0 text-sm font-semibold ${statusTone[application.status]}`}>{t(applicationStatusCopy[application.status])}</p>
     </div>
     <div className="pt-2">
       {creation
-        ? <p className="break-words text-base font-bold"><bdi>{application.profile.name}</bdi></p>
+        ? <p className="break-words text-[15px] font-semibold"><bdi>{application.profile.name}</bdi></p>
         : <AgencyIdentity agency={application.agency} />}
     </div>
-    <p className="pt-2 text-[13px] text-gray-400">
+    <p className={`pt-2 ${agencyUi.meta}`}>
       {t('agency.submittedAt')} <AgencyTime value={application.submittedAt} />
       {pending && application.expiresAt ? <> · {t('agency.expiresAt')} <AgencyTime value={application.expiresAt} /></> : null}
     </p>
     {application.status === 'REJECTED' && application.decision?.reason && (
-      <p className="pt-1 text-sm text-rose-300">{t('agency.reason')}: <bdi dir="auto" className="break-words">{application.decision.reason}</bdi></p>
+      <p className={`pt-1 ${agencyUi.error}`}>{t('agency.reason')}: <bdi dir="auto" className="break-words">{application.decision.reason}</bdi></p>
     )}
-    {((creation && pending) || canResubmit || canWithdraw) && <div className="flex flex-wrap justify-end gap-2 pt-3">
-      {creation && pending && <button type="button" className={agencyUi.rowAction} onClick={() => navigateTo('AGENCY_CREATE')}>{t('agency.viewDetails')}</button>}
-      {canResubmit && (
-        <button type="button" className={agencyUi.rowPrimary} onClick={() => navigateTo('AGENCY_CREATE')}>{t('agency.create.resubmit')}</button>
-      )}
-      {canWithdraw && <button type="button" disabled={Boolean(action.busy)} aria-haspopup="dialog" className={agencyUi.rowAction}
-        onClick={() => setConfirming(true)}>{t('agency.withdraw')}</button>}
+    {((creation && pending) || canResubmit || canWithdraw) && <div className="flex flex-wrap justify-end gap-2 pt-1.5">
+      {creation && pending && <RowButton onClick={() => navigateTo('AGENCY_CREATE')}>{t('agency.viewDetails')}</RowButton>}
+      {canResubmit && <RowButton tone="primary" onClick={() => navigateTo('AGENCY_CREATE')}>{t('agency.create.resubmit')}</RowButton>}
+      {canWithdraw && <RowButton disabled={Boolean(action.busy)} aria-haspopup="dialog" onClick={() => setConfirming(true)}>{t('agency.withdraw')}</RowButton>}
     </div>}
     <ConfirmDialog open={confirming} busy={Boolean(action.busy)} ar={locale === 'ar'} title={t('agency.withdraw.confirm')}
       onDismiss={() => setConfirming(false)} onConfirm={() => void withdraw()} />
@@ -95,14 +101,17 @@ export function AgencyMyApplicationsPage() {
   return <AgencyPage title={t('agency.myApplications')}>
     {list.status !== 'ready' ? <AgencyLoadState status={list.status} retry={list.reload} />
       : list.items.length === 0 ? <p className={agencyUi.empty}>{t('agency.myApplications.empty')}</p>
-      : <ul className={agencyUi.list}>{list.items.map(item => <li key={item.applicationId}>
-        <ApplicationItem application={item} onChanged={() => { list.reload(); void agency.reload(); }} />
-      </li>)}</ul>}
+      : <div>{list.items.map(item => (
+        <ApplicationItem key={item.applicationId} application={item} onChanged={() => { list.reload(); void agency.reload(); }} />
+      ))}</div>}
     <LoadMore visible={list.hasMore} busy={list.loadingMore} onClick={() => void list.loadMore()} />
   </AgencyPage>;
 }
 
-/** Invitations the user has received. Accepting joins at once; an invitation lasts 7 days. */
+/**
+ * Invitations the user has received, answered and lapsed ones included. Accepting joins at once;
+ * an invitation lasts 7 days. Only an invitation that still allows it shows Accept or Decline.
+ */
 export function AgencyMyInvitationsPage() {
   const { t, locale } = useI18n();
   const { handleBack, notify } = useApp();
@@ -137,15 +146,15 @@ export function AgencyMyInvitationsPage() {
     {state?.blockedBy === 'REGION_UNPLACED' && <p className={`px-4 pt-3 ${agencyUi.note}`}>{t('agency.blocked.regionUnplaced')}</p>}
     {list.status !== 'ready' ? <AgencyLoadState status={list.status} retry={list.reload} />
       : list.items.length === 0 ? <p className={agencyUi.empty}>{t('agency.invitations.empty')}</p>
-      : <ul className={`mt-3 ${agencyUi.list}`}>{list.items.map(item => <li key={item.invitationId} data-agency-invitation className="py-4">
+      : <ul className="pt-1">{list.items.map(item => <li key={item.invitationId} data-agency-invitation className={`${agencyUi.row} py-3.5`}>
         <AgencyIdentity agency={item.agency}>
-          <p>{t('agency.expiresAt')} <AgencyTime value={item.expiresAt} /></p>
+          {item.status === 'PENDING'
+            ? <p>{t('agency.expiresAt')} <AgencyTime value={item.expiresAt} /></p>
+            : <p data-agency-status>{t(invitationStatusCopy[item.status] ?? 'agency.invite.invalid')}</p>}
         </AgencyIdentity>
-        {(canDecline(item) || canAccept(item)) && <div className="flex justify-end gap-2 pt-3">
-          {canDecline(item) && <button type="button" disabled={Boolean(action.busy)} className={agencyUi.rowAction}
-            onClick={() => void respond(item, 'DECLINE')}>{t('agency.invitation.decline')}</button>}
-          {canAccept(item) && <button type="button" disabled={Boolean(action.busy)} aria-haspopup="dialog" className={agencyUi.rowPrimary}
-            onClick={() => setAccepting(item)}>{t('agency.invitation.accept')}</button>}
+        {(canDecline(item) || canAccept(item)) && <div className="flex justify-end gap-2 pt-1.5">
+          {canDecline(item) && <RowButton disabled={Boolean(action.busy)} onClick={() => void respond(item, 'DECLINE')}>{t('agency.invitation.decline')}</RowButton>}
+          {canAccept(item) && <RowButton tone="primary" disabled={Boolean(action.busy)} aria-haspopup="dialog" onClick={() => setAccepting(item)}>{t('agency.invitation.accept')}</RowButton>}
         </div>}
       </li>)}</ul>}
     <ConfirmDialog open={Boolean(accepting)} busy={Boolean(action.busy)} ar={locale === 'ar'} title={t('agency.invitation.confirm')}
