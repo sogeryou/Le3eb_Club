@@ -102,6 +102,9 @@ test('real catalog, zero/one online companion and game-scoped listing', async ({
   expect((await readGames()).every(game => game.onlineCompanions === 0)).toBe(true);
   expect((await request.post(`/api/admin/companions/${companion.id}/review`, { headers: auth(admin), data: { action: 'APPROVE' } })).ok()).toBeTruthy();
 
+  expect((await request.patch(`/api/companions/${companion.id}/availability`, {
+    headers: auth(token), data: { availability: 'ONLINE' },
+  })).ok()).toBeTruthy();
   // One approved ONLINE companion: counted under PUBG only, listed on the PUBG page and not on another game's page.
   // Home loads the directory once per session, so reload to pick up the approval.
   await page.reload();

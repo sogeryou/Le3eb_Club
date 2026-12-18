@@ -106,6 +106,9 @@ test('manual companion review gates discovery and orders', async ({ request, pag
   expect(await reapplication.json()).toMatchObject({ id, status: 'PENDING_REVIEW', intro: 'Revised introduction', hourlyRate: 7 });
   await expect(pending).toBeVisible();
   expect((await review('APPROVE')).ok()).toBeTruthy();
+  expect((await request.patch(`/api/companions/${id}/availability`, {
+    headers, data: { availability: 'ONLINE' },
+  })).ok()).toBeTruthy();
   expect(await listed()).toBe(true);
   expect((await order()).status()).toBe(201);
   const unchanged = await request.post('/api/companions/apply', { headers, data: { ...profile, intro: 'Revised introduction' } });
@@ -141,15 +144,12 @@ test('manual companion review gates discovery and orders', async ({ request, pag
   await fillApplication('Changed after approval');
   const edited = submitted();
   await page.getByRole('button', { name: 'Update Service', exact: true }).click();
-  expect((await edited).ok()).toBeTruthy();
-  await expect(page.getByRole('status').filter({ hasText: 'Application submitted for review.' })).toBeVisible();
-  await expect(pending).toBeVisible();
-  expect(await mine()).toMatchObject({ id, status: 'PENDING_REVIEW', intro: 'Changed after approval', hourlyRate: 7 });
-  await page.screenshot({ path: info.outputPath('profile-sent-for-review.png'), animations: 'disabled' });
-  expect(await listed()).toBe(false);
-  expect((await order()).status()).toBe(409);
-  const rankings = await request.get('/api/companions/rankings?limit=100');
-  expect((await rankings.json()).some((p: { companionId: string }) => p.companionId === id)).toBe(false);
+  const response = await edited;
+  expect(response.status()).toBe(409);
+  expect(await response.json()).toMatchObject({ error: { code: 'PLAYER_APPLICATION_REQUIRED' } });
+  expect(await mine()).toMatchObject({ id, status: 'APPROVED', intro: 'Revised introduction', hourlyRate: 7 });
+  expect(await listed()).toBe(true);
+  expect((await order()).status()).toBe(201);
   const audits = await request.get('/api/admin/audit-logs', { headers: admin });
   expect((await audits.json()).items).toEqual(expect.arrayContaining([
     expect.objectContaining({ action: 'COMPANION_REJECT', targetId: id, metadata: { status: 'REJECTED', reason: 'Introduction needs more detail' } }),

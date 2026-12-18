@@ -752,7 +752,7 @@ export function canPlayerGoOnline(
 }
 
 export function buildPlayerCenterEntry(
-  state: Pick<PersistedState, 'users' | 'companions' | 'companionGames' | 'companionServices'>,
+  state: Pick<PersistedState, 'users' | 'companions' | 'companionGames' | 'companionServices' | 'playerApplications' | 'playerDrafts'>,
   userId: string,
 ): PlayerCenterEntry {
   const user = state.users.find(u => u.id === userId);
@@ -761,6 +761,30 @@ export function buildPlayerCenterEntry(
   const games = state.companionGames ?? [];
   const services = state.companionServices ?? [];
 
+  if (!companion || companion.status === 'REJECTED') {
+    const latest = state.playerApplications?.find(r => r.userId === userId && r.form.type === 'FIRST_PLAYER');
+    const draft = state.playerDrafts?.filter(d => d.userId === userId && d.form.type === 'FIRST_PLAYER')
+      .sort((a, b) => b.savedAt - a.savedAt)[0];
+    const waiting = latest?.status === 'PENDING_REVIEW';
+    const restoredRejection = latest?.status === 'REJECTED' && latest.draftId === draft?.draftId &&
+      latest.version === draft?.version;
+    const editing = draft && !waiting && !restoredRejection && (!latest || draft.savedAt >= (latest.decision?.decidedAt ?? latest.submittedAt));
+    if (editing || waiting || latest?.status === 'REJECTED') {
+      return {
+        eligibilityStatus: editing ? 'DRAFT' : waiting ? 'FIRST_PENDING' : 'FIRST_REJECTED',
+        playerId: null, region, workStatus: null, approvedGameCount: 0, listedServiceCount: 0,
+        firstApplication: editing ? {
+          applicationId: draft.draftId, version: draft.version, status: 'DRAFT', gameId: draft.form.gameId,
+          gameName: findCatalogGame(draft.form.gameId)?.name ?? draft.form.gameId, submittedAt: null,
+        } : {
+          applicationId: latest!.id, version: latest!.version, status: latest!.status, gameId: latest!.form.gameId,
+          gameName: latest!.gameName, submittedAt: latest!.submittedAt, decision: latest!.decision ?? null,
+        },
+        allowedActions: [editing ? 'CONTINUE_DRAFT' : waiting ? 'WITHDRAW_FIRST_APPLICATION' : 'RESUBMIT_FIRST_APPLICATION'],
+        blockedReason: null,
+      };
+    }
+  }
   if (!companion) {
     return {
       eligibilityStatus: 'NOT_APPLIED',

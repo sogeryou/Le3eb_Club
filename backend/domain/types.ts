@@ -327,6 +327,8 @@ export type PersistedState = {
   companionGames?: CompanionGameEntity[];
   companionServices?: CompanionServiceEntity[];
   gamePolicies?: GameServicePolicyEntity[];
+  playerApplications?: import('./playerApplications.js').ApplicationRow[];
+  playerDrafts?: import('./playerApplications.js').DraftRow[];
   playerIdempotencyRecords?: PlayerIdempotencyRecordEntity[];
   orders: Array<{
     id: string;

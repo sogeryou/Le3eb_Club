@@ -92,6 +92,9 @@ test('configured sandbox credit and immutable historical quotes', async ({ app, 
   });
   const companion = await apply.json();
   expect((await request.post(`/api/admin/companions/${companion.id}/review`, { headers: auth(admin.token), data: { action: 'APPROVE' } })).ok()).toBeTruthy();
+  expect((await request.patch(`/api/companions/${companion.id}/availability`, {
+    headers: auth(seller.token), data: { availability: 'ONLINE' },
+  })).ok()).toBeTruthy();
   const ordered = await request.post('/api/orders', { headers: auth(buyer.token), data: { companionId: companion.id, quantity: 2 } });
   expect(ordered.status()).toBe(201);
   const order = await ordered.json();

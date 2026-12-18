@@ -177,7 +177,7 @@ describe.sequential('card 7: isolated core journey', () => {
     expect(detail.reviews).toEqual(expect.arrayContaining([expect.objectContaining({ rating: 5, content: review.content })]));
   });
 
-  it('requires admin review, shows rejection reasons and returns edits to review', async () => {
+  it('requires admin review, shows rejection reasons and protects the approved profile', async () => {
     const profile = { gameName: 'Valorant', intro: 'A local review application', hourlyRate: 7 };
     const first = await call('POST', '/api/companions/apply', third, profile);
     expect(first.body.status).toBe('PENDING_REVIEW');
@@ -189,8 +189,8 @@ describe.sequential('card 7: isolated core journey', () => {
     expect((await call('GET', '/api/companions/me', third)).body.rejectionReason).toBe('Add service details');
     expect((await call('POST', '/api/companions/apply', third, { ...profile, intro: 'Revised details' })).body.status).toBe('PENDING_REVIEW');
     expect((await call('POST', reviewPath, admin, { action: 'APPROVE' })).body.status).toBe('APPROVED');
-    expect((await call('POST', '/api/companions/apply', third, { ...profile, intro: 'Changed after approval' })).body.status).toBe('PENDING_REVIEW');
-    expect((await call('GET', `/api/companions/${id}`)).status).toBe(404);
+    expect((await call('POST', '/api/companions/apply', third, { ...profile, intro: 'Changed after approval' })).body.error.code).toBe('PLAYER_APPLICATION_REQUIRED');
+    expect((await call('GET', `/api/companions/${id}`)).body).toMatchObject({ intro: 'Revised details', availability: 'OFFLINE' });
     expect((await call('POST', '/api/orders', buyer, { companionId: id, quantity: 1 })).status).toBe(409);
   });
 

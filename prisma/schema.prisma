@@ -283,6 +283,19 @@ enum CompanionServiceUnit {
   match
 }
 
+enum PlayerApplicationStatus {
+  APPROVED
+  REJECTED
+  PENDING_REVIEW
+  WITHDRAWN
+}
+
+enum PlayerApplicationRegion {
+  ar
+  tr
+  en
+}
+
 enum OrderStatus {
   CREATED
   ACCEPTED
@@ -711,6 +724,8 @@ model User {
   companions               Companion[]               @relation("CompanionuserId")
   companionGames           CompanionGame[]           @relation("CompanionGameuserId")
   companionServices        CompanionService[]        @relation("CompanionServiceuserId")
+  playerApplications       PlayerApplication[]       @relation("PlayerApplicationuserId")
+  playerDrafts             PlayerDraft[]             @relation("PlayerDraftuserId")
   playerIdempotencyRecords PlayerIdempotencyRecord[] @relation("PlayerIdempotencyRecorduserId")
   orders                   Order[]                   @relation("OrderuserId")
   reviews                  Review[]                  @relation("ReviewuserId")
@@ -827,6 +842,37 @@ model GameServicePolicy {
   priceRanges        Json
   updatedAt          Float
   updatedBy          String?
+}
+
+model PlayerApplication {
+  id           String                  @id
+  userId       String
+  version      Float
+  status       PlayerApplicationStatus
+  gameName     String
+  region       PlayerApplicationRegion
+  submittedAt  Float
+  membershipId String?
+  agencyId     String?
+  form         Json
+  decision     Json?
+  reviewerId   String?
+  draftId      String?
+  user         User                    @relation("PlayerApplicationuserId", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+}
+
+model PlayerDraft {
+  id      String @id
+  userId  String
+  draftId String
+  version Float
+  savedAt Float
+  form    Json
+  user    User   @relation("PlayerDraftuserId", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
 }
 
 model PlayerIdempotencyRecord {

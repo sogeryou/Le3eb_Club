@@ -69,6 +69,8 @@ export const defaultState = (): PersistedState => ({
   companionGames: [],
   companionServices: [],
   gamePolicies: [],
+  playerApplications: [],
+  playerDrafts: [],
   playerIdempotencyRecords: [],
   conversations: [],
   orders: [],
@@ -108,6 +110,8 @@ export const sanitizePersistedState = (s: PersistedState) => {
   if (!Array.isArray(s.companionGames)) s.companionGames = [];
   if (!Array.isArray(s.companionServices)) s.companionServices = [];
   if (!Array.isArray(s.gamePolicies)) s.gamePolicies = [];
+  s.playerApplications ??= [];
+  s.playerDrafts ??= [];
   if (!Array.isArray(s.playerIdempotencyRecords)) s.playerIdempotencyRecords = [];
   if (!Array.isArray(s.conversations)) s.conversations = [];
   if (!Array.isArray(s.orders)) (s as any).orders = [];

@@ -119,6 +119,17 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     const gameName = game.name;
     const existing = companions.find(c => c.userId === userId);
     const effectiveUnit = requestedUnit ?? (existing ? companionServiceUnit(existing) : 'hour');
+    if (existing?.status === 'APPROVED') {
+      if (resolveStoredGame(existing.gameName)?.id === game.id && existing.intro === intro &&
+          existing.hourlyRate === hourlyRate && effectiveUnit === companionServiceUnit(existing)) {
+        return res.json(companionView(existing));
+      }
+      return sendError(res, 409, PLAYER_APPLICATION_ERROR_CODES.APPLICATION_REQUIRED,
+        'Open Game Services to apply for a new game or update your approved profile.');
+    }
+    if (ctx.playerApplications.some(r => r.userId === userId && r.status === 'PENDING_REVIEW')) {
+      return sendError(res, 409, PLAYER_APPLICATION_ERROR_CODES.FIRST_APPLICATION_PENDING, 'An application is already pending');
+    }
     const policy = resolveGamePolicy(game.id, userRegion, gamePolicies);
     if (policy) {
       const check = validateServicePriceAgainstPolicy(policy, effectiveUnit, hourlyRate);
@@ -132,10 +143,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     if (existing) {
       // An omitted unit keeps the saved one. A changed unit changes what the price buys, so it is reviewed like a price change.
       const serviceUnit = requestedUnit ?? companionServiceUnit(existing);
-      if (existing.status === 'APPROVED' && resolveStoredGame(existing.gameName)?.id === game.id && existing.intro === intro && existing.hourlyRate === hourlyRate &&
-        serviceUnit === companionServiceUnit(existing)) {
-        return res.json(companionView(existing));
-      }
+      existing.availability = 'OFFLINE';
       const now = Date.now();
       existing.serviceUnit = serviceUnit;
       // When services are configured, an order that names none is still charged hourlyRate, and the first service is treated as that
@@ -169,7 +177,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       hourlyRate,
       serviceUnit,
       status: 'PENDING_REVIEW' as const,
-      availability: 'ONLINE' as const,
+      availability: 'OFFLINE' as const,
       createdAt: now,
       updatedAt: now
     };

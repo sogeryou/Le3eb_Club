@@ -73,12 +73,13 @@ describe.sequential('v4: pricing unit, order times, order list filters and my re
     // Nothing changed and no unit sent: still approved, still hourly.
     expect((await call('POST', '/api/companions/apply', pubg, draft)).body).toMatchObject({ status: 'APPROVED', serviceUnit: 'hour' });
 
-    // Switching to per-match pricing changes what the price buys, so it goes back to review like a price change.
+    // Legacy reapplication cannot change the approved unit. An authorized service update can.
     const edited = await call('POST', '/api/companions/apply', pubg, { ...draft, serviceUnit: 'match' });
-    expect(edited.body).toMatchObject({ status: 'PENDING_REVIEW', serviceUnit: 'match', services: [{ unitPrice: 7, unit: 'match' }] });
-    expect((await call('GET', '/api/companions/me', pubg)).body).toMatchObject({ status: 'PENDING_REVIEW', serviceUnit: 'match' });
-    expect((await call('POST', '/api/orders', buyer, { companionId: 'local_cp_pubg', quantity: 1 })).body.error.code).toBe('ORDER_COMPANION_NOT_APPROVED');
-    expect((await call('POST', '/api/admin/companions/local_cp_pubg/review', admin, { action: 'APPROVE' })).status).toBe(200);
+    expect(edited).toMatchObject({ status: 409, body: { error: { code: 'PLAYER_APPLICATION_REQUIRED' } } });
+    expect((await call('GET', '/api/companions/me', pubg)).body).toMatchObject({ status: 'APPROVED', serviceUnit: 'hour' });
+    expect((await call('PATCH', '/api/admin/companions/local_cp_pubg/operator', admin, {
+      services: [{ id: 'local_cp_pubg', name: 'PUBG Mobile', unitPrice: 7, unit: 'match' }],
+    })).status).toBe(200);
     // The unit is kept when a later edit does not mention it.
     expect((await call('POST', '/api/companions/apply', pubg, draft)).body).toMatchObject({ status: 'APPROVED', serviceUnit: 'match' });
     expect(app.state().companions.find((row: { id: string }) => row.id === 'local_cp_pubg').serviceUnit).toBe('match');
@@ -144,11 +145,14 @@ describe.sequential('v4: pricing unit, order times, order list filters and my re
     expect((await list(buyer)).every(row => row.serviceUnit === 'hour' || row.serviceUnit === 'match')).toBe(true);
     expect((await act(legacyOrder.id, 'cancel', buyer)).status).toBe(200);
 
-    // The companion's own edit reaches the service buyers book, price and unit together.
+    // Only the authorized update reaches the service buyers book.
     const mine = (await call('GET', '/api/companions/me', fc)).body;
     const edited = await call('POST', '/api/companions/apply', fc, { gameName: mine.gameName, intro: mine.intro, hourlyRate: 9, serviceUnit: 'match' });
-    expect(edited.body).toMatchObject({ status: 'PENDING_REVIEW', hourlyRate: 9, serviceUnit: 'match', services: [{ id: 'svc_default', unitPrice: 9, unit: 'match' }] });
-    expect((await call('POST', '/api/admin/companions/local_cp_fc/review', admin, { action: 'APPROVE' })).status).toBe(200);
+    expect(edited).toMatchObject({ status: 409, body: { error: { code: 'PLAYER_APPLICATION_REQUIRED' } } });
+    expect((await call('GET', '/api/companions/me', fc)).body).toMatchObject({ status: 'APPROVED', serviceUnit: 'hour' });
+    expect((await call('PATCH', '/api/admin/companions/local_cp_fc/operator', admin, {
+      services: [{ id: 'svc_default', name: 'FC 陪玩', unitPrice: 9, unit: 'match' }],
+    })).status).toBe(200);
     const booked = await call('POST', '/api/orders', buyer, { companionId: 'local_cp_fc', serviceId: 'svc_default', quantity: 2 });
     expect(booked.body).toMatchObject({ serviceUnit: 'match', unitPrice: 9, totalPrice: 18 });
     expect((await act(booked.body.id, 'cancel', buyer)).status).toBe(200);

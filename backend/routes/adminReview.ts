@@ -88,6 +88,7 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
     if (companion.userId === (req as any).authUserId) return sendError(res, 403, 'COMPANION_SELF_REVIEW', 'You cannot review your own application');
     if (companion.status !== 'PENDING' && companion.status !== 'PENDING_REVIEW') return sendError(res, 409, 'COMPANION_REVIEW_NOT_PENDING', 'Only pending applications can be reviewed');
     if (body.expectedUpdatedAt !== undefined && body.expectedUpdatedAt !== companion.updatedAt) return sendError(res, 409, 'COMPANION_REVIEW_STALE', 'Application changed; reload before reviewing');
+    companion.availability = 'OFFLINE';
     companion.status = action === 'APPROVE' ? 'APPROVED' : 'REJECTED';
     if (action === 'REJECT') companion.rejectionReason = reason;
     else delete companion.rejectionReason;
@@ -105,6 +106,9 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
     if (!companion) return sendError(res, 404, 'COMPANION_NOT_FOUND', 'Companion not found');
     const game = typeof req.body?.gameId === 'string' ? findCatalogGame(req.body.gameId) : undefined;
     if (!game) return sendError(res, 400, 'COMPANION_GAME_INVALID', 'Select a supported game');
+    if (companion.status === 'APPROVED' || ctx.playerApplications.some(r => r.userId === companion.userId && r.status === 'PENDING_REVIEW')) {
+      return sendError(res, 409, PLAYER_APPLICATION_ERROR_CODES.APPLICATION_REQUIRED, 'Use a separate game application');
+    }
     const previous = companion.gameName;
     const now = Date.now();
     companion.gameName = game.name;

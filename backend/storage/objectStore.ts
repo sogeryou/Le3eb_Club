@@ -103,7 +103,12 @@ export class S3ObjectStore implements IObjectStore {
 
   async deleteAccountAvatars(userId: string) {
     if (!/^[a-zA-Z0-9_-]+$/.test(userId)) throw Error('Invalid avatar owner');
-    const prefix = `uploads/${userId}/avatars/`;
+    for (const folder of ['avatars', 'player_cover', 'player_game_screenshot']) {
+      await this.deleteAccountImages(`uploads/${userId}/${folder}/`);
+    }
+  }
+
+  private async deleteAccountImages(prefix: string) {
     // A stale listing or a huge prefix must not monopolize this retry worker.
     for (let batch = 0; batch < 10; batch++) {
       const listed = await this.client.send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, MaxKeys: 1000 }),
