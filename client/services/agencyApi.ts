@@ -21,6 +21,7 @@ import {
   type AgencyLeaveRequest,
   type AgencyMember,
   type AgencyMemberFilter,
+  type AgencyMembership,
   type AgencyMyApplication,
   type AgencyPage,
   type AgencyPerson,
@@ -38,8 +39,8 @@ import {
 
 /**
  * Every agency request the web client makes, in one place. Routes, payloads and answers are the
- * ones of the shared contract (shared/agency.ts). The backend that serves them is built separately,
- * so pages must survive a 404 here.
+ * ones of the shared contract (shared/agency.ts), served by backend/routes/agencies.ts. Pages still
+ * survive a 404 here (an older server, a route that was withdrawn).
  *
  * Failure semantics follow the joint integration note §5.2 and are carried by `AgencyApiError.status`:
  *   0    network failure or timeout — the same request may be retried with the same idempotency key
@@ -159,7 +160,7 @@ export const agencyApi = {
     }),
   /** The membership ID pins the removal to this very join, not to whoever holds the account later. */
   removeMember: (token: string, agencyId: string, membershipId: string) =>
-    send<void>(token, 'removeMember', { params: { agencyId, membershipId } }),
+    send<AgencyMembership>(token, 'removeMember', { params: { agencyId, membershipId } }),
 
   // --- Leaving -----------------------------------------------------------------------------------
   requestLeave: (token: string, agencyId: string, input: { reasonCode: AgencyLeaveReason; note: string }) =>

@@ -46,18 +46,18 @@ function NonMemberHome({ entry, reload }: { entry: AgencyEntry; reload: () => vo
   const invitations = entry.pendingInvitations;
   return <AgencyPage title={t('agency.center')}>
     {state.cooldown && entry.cooldownUntil && <CooldownLine until={entry.cooldownUntil} />}
+    {/* Waiting invitations come first: accepting one is the shortest way into an agency. */}
+    {state.invited && <div data-agency-invitations>
+      <FlatRow title={t('agency.invitations')} onClick={() => navigateTo('AGENCY_MY_INVITATIONS')}
+        description={invitations.latest ? <bdi>{invitations.latest.agency.name}</bdi> : undefined}
+        trailing={<RowEnd><bdi className="font-bold tabular-nums text-brand-ink">{invitations.count}</bdi></RowEnd>} />
+    </div>}
     <div className="space-y-2.5 px-4 pt-3">
       <SheetAction disabled={!state.canCreate} onClick={() => navigateTo('AGENCY_CREATE')}>{t('agency.create')}</SheetAction>
       <SheetAction tone="secondary" onClick={() => navigateTo('AGENCY_JOIN')}>{t('agency.join')}</SheetAction>
       {state.blockedBy === 'CREATION_PENDING' && <p className={agencyUi.note}>{t('agency.blocked.creationPending')}</p>}
       {state.blockedBy === 'REGION_UNPLACED' && <p className={agencyUi.note}>{t('agency.blocked.regionUnplaced')}</p>}
     </div>
-
-    {state.invited && <div data-agency-invitations className="pt-3">
-      <FlatRow title={t('agency.invitations')} onClick={() => navigateTo('AGENCY_MY_INVITATIONS')}
-        description={invitations.latest ? <bdi>{invitations.latest.agency.name}</bdi> : undefined}
-        trailing={<RowEnd><bdi className="font-bold tabular-nums text-brand-ink">{invitations.count}</bdi></RowEnd>} />
-    </div>}
 
     <SectionHeading small title={t('agency.myApplications')}
       end={entry.latestApplication ? <TextButton onClick={() => navigateTo('AGENCY_MY_APPLICATIONS')}>{t('agency.viewAll')}</TextButton> : undefined} />

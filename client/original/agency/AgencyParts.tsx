@@ -19,7 +19,7 @@ import { IdLabel } from '../../components/IdLabel';
 import { PageHeader } from '../../components/PageHeader';
 import { PrivateImage } from '../../components/PrivateImage';
 import { ResilientImage } from '../../components/ResilientImage';
-import { BottomSheet, SheetAction, SheetClose } from '../../components/ui/BottomSheet';
+import { BottomSheet, SheetAction } from '../../components/ui/BottomSheet';
 import { useI18n } from '../../i18n/I18nProvider';
 import { formatOrderTime } from '../../lib/orderTime';
 import { agencyApi } from '../../services/agencyApi';
@@ -224,7 +224,7 @@ export function RejectDialog({ title, busy, onClose, onSubmit }: {
   const field = useRef<HTMLTextAreaElement>(null);
   const fieldId = useId();
   const close = () => { if (!busy) onClose(); };
-  return <BottomSheet open onClose={close} title={title} initialFocus="sheet" titleEnd={<SheetClose onClick={close}>{t('agency.cancel')}</SheetClose>}>
+  return <BottomSheet open onClose={close} title={title} initialFocus="sheet" titleEnd={<TextButton onClick={close} className="px-2">{t('agency.cancel')}</TextButton>}>
     <form className="space-y-2.5 px-4 pt-1" onSubmit={async event => {
       event.preventDefault();
       if (busy) return;

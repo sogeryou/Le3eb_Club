@@ -1,3 +1,4 @@
+import { deflateSync } from 'node:zlib';
 import type { Page, Route } from '@playwright/test';
 import type { ZodTypeAny } from 'zod';
 import {
@@ -17,6 +18,7 @@ import {
   AgencyLeaveCreateInputSchema,
   AgencyLeaveRequestSchema,
   AgencyMemberSchema,
+  AgencyMembershipSchema,
   AgencyMyApplicationSchema,
   AgencyPersonSchema,
   AgencyPlayerApplicationSchema,
@@ -26,9 +28,11 @@ import {
   AgencySearchQuerySchema,
   AgencySearchResultSchema,
   AgencyWithdrawInputSchema,
+  PLAYER_APPLICATION_API_ROUTES,
   PLAYER_APPLICATION_ERROR_CODES,
   PlayerApplicationDecisionInputSchema,
   PlayerApplicationDecisionResponseSchema,
+  PlayerApplicationDetailSchema,
   createAgencyPageSchema,
   type AgencyCreateApplication,
   type AgencyDecision,
@@ -46,6 +50,7 @@ import {
   type AgencySearchResult,
   type AgencySummary,
   type PlayerApplicationDecisionResponse,
+  type PlayerApplicationDetail,
 } from '../../shared/agency';
 
 /**
@@ -54,8 +59,8 @@ import {
  * that state the way the PRD describes (apply → pending, accept → member, …), so a flow can be
  * followed across pages. It proves the pages, not the server.
  *
- * It is tied to the contract in three ways: requests are matched against `AGENCY_API_ROUTES` and
- * nothing else; every request body, query and idempotency key is checked with the contract's input
+ * It is tied to the contract in three ways: requests are matched against `AGENCY_API_ROUTES` (plus the
+ * three player-application reads an owner's review uses) and nothing else; every request body, query and idempotency key is checked with the contract's input
  * schemas; every answer is checked with the contract's response schemas. Anything that does not fit
  * is collected in `problems`, which the specs expect to stay empty.
  */
@@ -64,6 +69,33 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 /** Fixed clock for timestamps in fixtures, so screenshots do not change from run to run. */
 export const AGENCY_NOW = Date.UTC(2026, 11, 15, 9, 0, 0);
+
+/** A flat-colour PNG, so a cover or screenshot that loaded can be told from the placeholder in a picture. */
+function png(width: number, height: number, [r, g, b]: [number, number, number]): Buffer {
+  const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+    let crc = 0xffffffff;
+    for (const byte of body) crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+    const size = Buffer.alloc(4); size.writeUInt32BE(data.length);
+    const sum = Buffer.alloc(4); sum.writeUInt32BE((crc ^ 0xffffffff) >>> 0);
+    return Buffer.concat([size, body, sum]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0); header.writeUInt32BE(height, 4); header.set([8, 2, 0, 0, 0], 8);
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width * 3, Buffer.from([r, g, b]))]);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header),
+    chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: height }, () => row)))), chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+/** A real PNG, for the cover upload field. */
+export const sampleCoverPng = png(320, 180, [58, 76, 138]);
+const coverImage = sampleCoverPng;
+const screenshotImage = png(360, 200, [44, 92, 84]);
+
+/** The address the server gives a cover: public for a live agency's current cover, sign-in only otherwise. */
+export const coverPath = (key: string) => '/api/agencies/covers/' + encodeURIComponent(key);
 
 export const people = {
   owner: { userId: 'U100200', nickname: 'Sara Al-Harbi', avatarUrl: null },
@@ -75,7 +107,7 @@ export const people = {
 } satisfies Record<string, AgencyPerson>;
 
 export const nightOwls: AgencySummary = {
-  id: 'ag_1', publicId: '482913', name: 'Night Owls', coverUrl: null, region: 'ar', status: 'ACTIVE',
+  id: 'ag_1', publicId: '482913', name: 'Night Owls', coverUrl: coverPath('agency/night-owls.png'), region: 'ar', status: 'ACTIVE',
   intro: 'Evening squads for PUBG and Valorant. Friendly voice chat, Arabic and English.',
   owner: people.owner, memberCount: 24,
 };
@@ -102,7 +134,8 @@ export function emptyEntry(): AgencyEntry {
 
 export const creationApplication = (status: AgencyCreateApplication['status'], reason?: string): AgencyCreateApplication => ({
   type: 'CREATE_AGENCY', applicationId: 'app_create_1', version: status === 'PENDING_REVIEW' ? 1 : 2, status, submittedAt: AGENCY_NOW - 3 * HOUR, region: 'ar',
-  profile: { name: 'Riyadh Legends', coverUrl: null, intro: 'A new home for Riyadh players.' },
+  // A cover that is not approved yet: only its applicant and the platform can read it.
+  profile: { name: 'Riyadh Legends', coverUrl: coverPath('agency/riyadh-legends.png'), intro: 'A new home for Riyadh players.' },
   decision: status === 'REJECTED' ? { action: 'REJECT', source: 'PLATFORM', reason, decidedAt: AGENCY_NOW - HOUR } : null,
   allowedActions: status === 'PENDING_REVIEW' ? ['WITHDRAW'] : status === 'REJECTED' ? ['RESUBMIT'] : [],
 });
@@ -173,6 +206,23 @@ export function ownerEntry(): AgencyEntry {
   };
 }
 
+/** What Lina sent with application A17, as its reviewer reads it. */
+export const playerApplicationDetail = (): PlayerApplicationDetail => ({
+  applicationId: 'A17', version: 3, type: 'FIRST_PLAYER', status: 'PENDING_REVIEW', gameId: 'valorant', gameName: 'Valorant', region: 'ar',
+  applicant: people.lina, membershipId: 'm_lina', agencyId: nightOwls.id, viewerScope: 'AGENCY_OWNER',
+  gameDetails: {
+    gameAccountId: 'Lina#7781', rank: 'Diamond 2', role: 'Controller', server: 'Middle East', platform: 'PC', style: 'Calm shot-caller',
+    introduction: 'Three seasons in Diamond. I play evenings, Riyadh time, and I am happy to coach new players.',
+    evidenceAttachments: [
+      { attachmentId: 'ev_1', mime: 'image/png', accessPath: '/api/player/applications/A17/evidence/0' },
+      { attachmentId: 'ev_2', mime: 'image/png', accessPath: '/api/player/applications/A17/evidence/1' },
+    ],
+  },
+  presentation: { coverUrl: '/api/player/covers/' + encodeURIComponent('player/lina-valorant.png'), coverIntro: 'Evening Valorant, calm comms.', voiceGreeting: null },
+  services: [{ name: 'Ranked duo', description: 'Two ranked matches with voice chat.', unit: 'match', unitPrice: 120 }],
+  submittedAt: AGENCY_NOW - 4 * HOUR, decision: null, allowedActions: ['APPROVE', 'REJECT'],
+});
+
 export type AgencyMockState = {
   entry: AgencyEntry;
   search: AgencySearchResult[];
@@ -185,6 +235,13 @@ export type AgencyMockState = {
   sentInvitations: AgencyInvitation[];
   /** Users the owner can find by public ID. */
   directory: AgencyPerson[];
+  /**
+   * Stored covers by key. PUBLIC: the current cover of a live agency, readable by anyone.
+   * RESTRICTED: under review or refused, readable only with a sign-in token. A key not listed does not exist.
+   */
+  covers: Record<string, 'PUBLIC' | 'RESTRICTED'>;
+  /** Player applications the viewer may open in full, by ID. One not listed answers 403: the right to review it is gone. */
+  playerDetails: Record<string, PlayerApplicationDetail>;
   /** Rows per answer of a list route; the rest follows through `nextCursor`. */
   pageSize: number;
 };
@@ -213,14 +270,21 @@ export function ownerQueues(): Pick<AgencyMockState, 'joinRequests' | 'playerApp
   };
 }
 
-type RouteName = keyof typeof AGENCY_API_ROUTES;
+/** The player-application reads an owner's review needs. They live in the player contract, next to the decision route. */
+const PLAYER_READS = {
+  playerApplicationDetail: PLAYER_APPLICATION_API_ROUTES.getApplication,
+  playerEvidence: PLAYER_APPLICATION_API_ROUTES.getEvidence,
+  playerCover: PLAYER_APPLICATION_API_ROUTES.getCover,
+} as const;
+const MOCK_ROUTES = { ...AGENCY_API_ROUTES, ...PLAYER_READS };
+type RouteName = keyof typeof MOCK_ROUTES;
 type Body = { [key: string]: any }; // eslint-disable-line @typescript-eslint/no-explicit-any
-type Answer = { status: number; json?: unknown };
+type Answer = { status: number; json?: unknown; image?: Buffer };
 type Failure = { method: string; path: RegExp; status: number; body?: unknown; times: number };
-export type AgencyCall = { method: string; path: string; body: unknown; idempotencyKey: string | null };
+export type AgencyCall = { method: string; path: string; body: unknown; idempotencyKey: string | null; authorized: boolean };
 
 /** The contract's routes as matchers. Fixed paths come first, so `/me/invitations` is not read as an agency ID. */
-const routeTable = (Object.entries(AGENCY_API_ROUTES) as [RouteName, AgencyRouteDescriptor][])
+const routeTable = (Object.entries(MOCK_ROUTES) as [RouteName, AgencyRouteDescriptor][])
   .map(([name, route]) => ({
     name, route,
     keys: [...route.path.matchAll(/:(\w+)/g)].map(found => found[1]),
@@ -255,6 +319,8 @@ export async function mockAgency(page: Page, initial: Partial<AgencyMockState> =
   const state: AgencyMockState = {
     entry: emptyEntry(), search: [], myApplications: [], myInvitations: [], members: [...memberList],
     joinRequests: [], playerApplications: [], leaveRequests: [], sentInvitations: [], directory: Object.values(people), pageSize: 50,
+    covers: { 'agency/night-owls.png': 'PUBLIC', 'agency/riyadh-legends.png': 'RESTRICTED', 'agency/night-owls-new.png': 'RESTRICTED', 'player/lina-valorant.png': 'RESTRICTED' },
+    playerDetails: { A17: playerApplicationDetail() },
     ...initial,
   };
   const calls: AgencyCall[] = [];
@@ -273,10 +339,12 @@ export async function mockAgency(page: Page, initial: Partial<AgencyMockState> =
     let body: Body | undefined;
     try { body = request.postDataJSON() ?? undefined; } catch { body = undefined; }
     const idempotencyKey = await request.headerValue('idempotency-key');
-    calls.push({ method, path, body, idempotencyKey });
+    const authorized = /^Bearer \S+/.test(await request.headerValue('authorization') ?? '');
+    calls.push({ method, path, body, idempotencyKey, authorized });
 
     if (offline) return route.abort();
-    const send = (answer: Answer) => answer.json === undefined ? route.fulfill({ status: answer.status }) : route.fulfill({ status: answer.status, json: answer.json });
+    const send = (answer: Answer) => answer.image ? route.fulfill({ status: 200, contentType: 'image/png', body: answer.image })
+      : answer.json === undefined ? route.fulfill({ status: answer.status }) : route.fulfill({ status: answer.status, json: answer.json });
     const failure = failures.find(item => item.method === method && item.path.test(path) && item.times > 0);
     if (failure) {
       failure.times -= 1;
@@ -341,7 +409,11 @@ export async function mockAgency(page: Page, initial: Partial<AgencyMockState> =
       const end = start + state.pageSize;
       return ok(createAgencyPageSchema(schema), { items: items.slice(start, end), nextCursor: end < items.length ? String(end) : null });
     };
-    const profileFrom = (from: Body): AgencyProfile => ({ name: String(from.name).trim(), intro: String(from.intro).trim(), coverUrl: null });
+    /** The submitted profile. A new cover is stored as restricted until approved; without one the cover on file is kept. */
+    const profileFrom = (from: Body, kept: string | null = null): AgencyProfile => {
+      if (from.coverKey) state.covers[String(from.coverKey)] = 'RESTRICTED';
+      return { name: String(from.name).trim(), intro: String(from.intro).trim(), coverUrl: from.coverKey ? coverPath(String(from.coverKey)) : kept };
+    };
     const decisionOf = (from: Body): AgencyDecision => ({
       action: from.action, source: 'OWNER', decidedAt: AGENCY_NOW, ...(from.action === 'REJECT' ? { reason: String(from.reason).trim() } : {}),
     });
@@ -386,7 +458,13 @@ export async function mockAgency(page: Page, initial: Partial<AgencyMockState> =
           item.publicId === q || item.name.toLowerCase().includes(q) || item.owner.userId.toLowerCase() === q));
       },
       myApplications: () => paged(AgencyMyApplicationSchema, state.myApplications),
-      myInvitations: () => paged(AgencyInvitationSchema, state.myInvitations.filter(item => item.status === 'PENDING')),
+      // Every invitation the user ever received, answered and lapsed ones included, as the server lists them.
+      myInvitations: () => paged(AgencyInvitationSchema, state.myInvitations),
+      // A cover: anyone may read a public one; a restricted one needs the sign-in token. Otherwise it does not exist.
+      getCover: () => {
+        const access = Object.hasOwn(state.covers, params.key) ? state.covers[params.key] : null;
+        return access === 'PUBLIC' || (access === 'RESTRICTED' && authorized) ? { status: 200, image: coverImage } : error(404, AGENCY_ERROR_CODES.NOT_FOUND);
+      },
 
       submitCreation: () => {
         if (entry.latestApplication?.type === 'CREATE_AGENCY' && entry.latestApplication.status === 'PENDING_REVIEW') return conflict(AGENCY_ERROR_CODES.CREATION_PENDING);
@@ -401,7 +479,7 @@ export async function mockAgency(page: Page, initial: Partial<AgencyMockState> =
         if (!current || current.type !== 'CREATE_AGENCY' || current.applicationId !== params.applicationId) return error(404, AGENCY_ERROR_CODES.APPLICATION_NOT_FOUND);
         if (!current.allowedActions.includes('RESUBMIT')) return conflict(AGENCY_ERROR_CODES.REQUEST_ALREADY_DECIDED);
         if (current.version !== body!.expectedVersion) return stale(current.version);
-        const next: AgencyCreateApplication = { ...current, status: 'PENDING_REVIEW', version: current.version + 1, submittedAt: AGENCY_NOW, profile: profileFrom(body!), decision: null, allowedActions: ['WITHDRAW'] };
+        const next: AgencyCreateApplication = { ...current, status: 'PENDING_REVIEW', version: current.version + 1, submittedAt: AGENCY_NOW, profile: profileFrom(body!, current.profile.coverUrl), decision: null, allowedActions: ['WITHDRAW'] };
         entry.latestApplication = next;
         entry.allowedActions = [];
         state.myApplications = state.myApplications.map(item => item.applicationId === next.applicationId ? next : item);
@@ -453,7 +531,7 @@ export async function mockAgency(page: Page, initial: Partial<AgencyMockState> =
         if (member.isOwner) return conflict(AGENCY_ERROR_CODES.OWNER_CANNOT_REMOVE_SELF);
         state.members = state.members.filter(item => item !== member);
         if (entry.agency) entry.agency = { ...entry.agency, memberCount: entry.agency.memberCount - 1 };
-        return { status: 204 };
+        return ok(AgencyMembershipSchema, { membershipId: member.membershipId, agencyId: params.agencyId, joinedAt: member.joinedAt, leftAt: AGENCY_NOW, leaveMethod: 'OWNER_REMOVED' });
       },
 
       // --- Leaving, from the member's side -------------------------------------------------------
@@ -514,6 +592,17 @@ export async function mockAgency(page: Page, initial: Partial<AgencyMockState> =
         };
         return ok(PlayerApplicationDecisionResponseSchema, decided);
       },
+      // What the applicant sent, for whoever may review it. Screenshots and the unapproved cover need the token.
+      playerApplicationDetail: () => {
+        const detail = Object.hasOwn(state.playerDetails, params.applicationId) ? state.playerDetails[params.applicationId] : null;
+        return detail ? ok(PlayerApplicationDetailSchema, detail) : error(403, PLAYER_APPLICATION_ERROR_CODES.REVIEW_PERMISSION_LOST);
+      },
+      playerEvidence: () => {
+        const detail = Object.hasOwn(state.playerDetails, params.applicationId) ? state.playerDetails[params.applicationId] : null;
+        const listed = detail?.gameDetails.evidenceAttachments.some(item => item.accessPath === path);
+        return listed && authorized ? { status: 200, image: screenshotImage } : error(404, AGENCY_ERROR_CODES.NOT_FOUND);
+      },
+      playerCover: () => state.covers[params.key] && authorized ? { status: 200, image: coverImage } : error(404, AGENCY_ERROR_CODES.NOT_FOUND),
       leaveRequests: () => paged(AgencyLeaveRequestSchema, state.leaveRequests),
       decideLeaveRequest: () => {
         const taken = takeFromQueue(state.leaveRequests, item => item.requestId, params.requestId, 'leaveRequests', agencyCodes);
@@ -553,7 +642,7 @@ export async function mockAgency(page: Page, initial: Partial<AgencyMockState> =
       submitProfileChange: () => {
         if (!entry.agency || !entry.owner) return error(403, AGENCY_ERROR_CODES.FORBIDDEN);
         if (entry.owner.profileChange?.status === 'PENDING_REVIEW') return conflict(AGENCY_ERROR_CODES.PROFILE_CHANGE_PENDING);
-        const change = profileChange(profileFrom(body!), {
+        const change = profileChange(profileFrom(body!, entry.agency.coverUrl), {
           changeId: 'chg_new', agencyId: entry.agency.id, submittedAt: AGENCY_NOW,
           previousProfile: { name: entry.agency.name, coverUrl: entry.agency.coverUrl, intro: entry.agency.intro },
         });
@@ -569,6 +658,7 @@ export async function mockAgency(page: Page, initial: Partial<AgencyMockState> =
 
   await page.route('**/api/agencies/**', handle);
   await page.route('**/api/player/applications/**', handle);
+  await page.route('**/api/player/covers/**', handle);
   await page.route('**/api/uploads/signed', handle);
   await page.route('**/api/uploads/dev-put?**', handle);
 

@@ -25,15 +25,18 @@ import {
   AgencySearchResultSchema,
   AgencySummarySchema,
   AgencyWithdrawInputSchema,
+  PLAYER_APPLICATION_API_ROUTES,
   PlayerApplicationDecisionInputSchema,
+  PlayerApplicationDetailSchema,
 } from '../../shared/agency';
 import { AgencyApiError, agencyApi } from '../../client/services/agencyApi';
 import {
   creationApplication, desertFalcons, emptyEntry, invitation, joinRequest, leaveRequest, memberEntry, memberList, nightOwls, nightOwlsTwin,
-  ownerEntry, ownerMemberList, ownerQueues, people, profileChange, searchResult,
+  ownerEntry, ownerMemberList, ownerQueues, people, playerApplicationDetail, profileChange, searchResult,
 } from '../helpers/agencyMock';
 
-type RouteName = keyof typeof AGENCY_API_ROUTES;
+/** Every route the client calls for JSON. A cover is an image: it is read by an <img> or by PrivateImage, not by agencyApi. */
+type RouteName = Exclude<keyof typeof AGENCY_API_ROUTES, 'getCover'>;
 type Sent = { method: string; path: string; query: URLSearchParams; headers: Headers; body: unknown };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -103,7 +106,11 @@ const cases: Record<RouteName, { call: () => Promise<unknown>; path: string; inp
 };
 
 describe('agency client requests follow the shared contract', () => {
-  for (const name of Object.keys(AGENCY_API_ROUTES) as RouteName[]) {
+  it('has a case for every route but the cover image', () => {
+    expect(Object.keys(cases).sort()).toEqual(Object.keys(AGENCY_API_ROUTES).filter(name => name !== 'getCover').sort());
+  });
+
+  for (const name of Object.keys(cases) as RouteName[]) {
     it(`${name}: method, path, idempotency key and body`, async () => {
       const route = AGENCY_API_ROUTES[name];
       const sent = capture(() => route.method === 'DELETE' ? new Response(null, { status: 204 }) : json({}));
@@ -124,6 +131,20 @@ describe('agency client requests follow the shared contract', () => {
       if (route.method === 'GET') expect(request.body).toBeUndefined();
     });
   }
+
+  it('the owner reads a player application over the player contract route, as a plain read', async () => {
+    const sent = capture(() => json(playerApplicationDetail()));
+    const detail = await agencyApi.playerApplicationDetail('t', 'A 17');
+    expect(sent.map(request => [request.method, request.path, request.headers.get('Authorization'), request.headers.get(AGENCY_IDEMPOTENCY_HEADER)]))
+      .toEqual([['GET', '/api/player/applications/A%2017', 'Bearer t', null]]);
+    expect(sent[0].path).toMatch(new RegExp('^' + PLAYER_APPLICATION_API_ROUTES.getApplication.path.replace(/:(\w+)/g, '[^/]+') + '$'));
+    expect(PlayerApplicationDetailSchema.safeParse(detail).error?.issues ?? []).toEqual([]);
+  });
+
+  it('removing a member accepts the membership the server answers with', async () => {
+    capture(() => json({ membershipId: 'm_lina', agencyId: 'ag_1', joinedAt: 1, leftAt: 2, leaveMethod: 'OWNER_REMOVED' }));
+    await expect(agencyApi.removeMember('t', 'ag_1', 'm_lina')).resolves.toMatchObject({ membershipId: 'm_lina', leaveMethod: 'OWNER_REMOVED' });
+  });
 
   it('search sends q and the cursor in the form the contract reads', async () => {
     const sent = capture();
@@ -216,5 +237,12 @@ describe('agency e2e fixtures fit the shared contract', () => {
     for (const row of queues.playerApplications) fits(AgencyPlayerApplicationSchema, row);
     for (const row of queues.leaveRequests) fits(AgencyLeaveRequestSchema, row);
     for (const row of queues.sentInvitations) fits(AgencyInvitationSchema, row);
+  });
+
+  it('the player application an owner opens, with its private screenshot paths', () => {
+    const detail = playerApplicationDetail();
+    fits(PlayerApplicationDetailSchema, detail);
+    // The queue row and the detail are the same application at the same version.
+    expect(ownerQueues().playerApplications[0]).toMatchObject({ applicationId: detail.applicationId, version: detail.version, gameName: detail.gameName });
   });
 });

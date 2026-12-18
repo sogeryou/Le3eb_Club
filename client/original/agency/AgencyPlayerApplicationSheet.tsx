@@ -1,14 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { PlayerApplicationDetail } from '@shared/agency';
 import { PrivateImage } from '../../components/PrivateImage';
-import { BottomSheet, SheetClose } from '../../components/ui/BottomSheet';
+import { BottomSheet } from '../../components/ui/BottomSheet';
 import { GroupLabel } from '../../components/ui/FlatRows';
 import { LocalizedNumber } from '../../i18n/LocalizedNumber';
 import { useI18n } from '../../i18n/I18nProvider';
 import type { AgencyMessageKey } from '../../i18n/agencyMessages';
 import { localizeServiceUnit } from '../../i18n/serviceUnit';
 import { agencyApi, agencyErrorStatus } from '../../services/agencyApi';
-import { AgencyTime, DetailRows, PersonCell, PersonId, agencyUi } from './AgencyParts';
+import { AgencyTime, DetailRows, PersonCell, PersonId, TextButton, agencyUi } from './AgencyParts';
 
 type Loaded = { status: 'loading' } | { status: 'ready'; detail: PlayerApplicationDetail } | { status: 'forbidden' } | { status: 'error' };
 
@@ -57,7 +57,7 @@ export function PlayerApplicationSheet({ token, applicationId, onClose, onGone }
   else if (state.status === 'forbidden') body = <p role="alert" className={agencyUi.message}>{t('agency.player.noAccess')}</p>;
   else if (state.status === 'error') body = <div role="alert" className="px-4 py-8 text-center text-sm text-ink-2">
     <p>{t('agency.loadFailed')}</p>
-    <button type="button" className="min-h-11 px-3 font-semibold text-brand-ink" onClick={() => setAttempt(value => value + 1)}>{t('agency.retry')}</button>
+    <TextButton className="px-3" onClick={() => setAttempt(value => value + 1)}>{t('agency.retry')}</TextButton>
   </div>;
   else {
     const { detail } = state;
@@ -108,7 +108,7 @@ export function PlayerApplicationSheet({ token, applicationId, onClose, onGone }
     </div>;
   }
 
-  return <BottomSheet open onClose={close} title={t('agency.player.detailTitle')} titleEnd={<SheetClose onClick={close}>{t('agency.close')}</SheetClose>}>
+  return <BottomSheet open onClose={close} title={t('agency.player.detailTitle')} titleEnd={<TextButton onClick={close} className="px-2">{t('agency.close')}</TextButton>}>
     {body}
   </BottomSheet>;
 }

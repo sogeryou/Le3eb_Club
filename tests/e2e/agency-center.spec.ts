@@ -6,26 +6,29 @@ import { AGENCY_ERROR_CODES, PLAYER_APPLICATION_ERROR_CODES } from '../../shared
 import { BUSINESS_TOKEN_KEY } from '../../client/router/routes';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
 import {
-  AGENCY_NOW, creationApplication, desertFalcons, emptyEntry, invitation, joinRequest, leaveRequest, memberEntry, memberList, mockAgency, nightOwls,
-  nightOwlsTwin, ownerEntry, ownerMemberList, ownerQueues, people, profileChange, searchResult, type AgencyMockState,
+  AGENCY_NOW, coverPath, creationApplication, desertFalcons, emptyEntry, invitation, joinRequest, leaveRequest, memberEntry, memberList, mockAgency, nightOwls,
+  nightOwlsTwin, ownerEntry, ownerMemberList, ownerQueues, people, playerApplicationDetail, profileChange, searchResult, type AgencyMockState,
 } from '../helpers/agencyMock';
+import { accountDeletionCopy } from '../../client/components/accountDeletionCopy';
 import { isolatedApp } from '../helpers/isolatedApp';
 
 /**
- * Agency Center, phase A. The agency backend is built separately, so every agency route is answered
- * by tests/helpers/agencyMock.ts through page.route; the rest of the app is the real disposable server.
- * The stand-in checks each request and each of its own answers against the shared contract
- * (shared/agency.ts); after every test nothing may have fallen outside it.
+ * Agency Center pages, state by state. Every agency route is answered by tests/helpers/agencyMock.ts
+ * through page.route, so each state (cooldown, refused, 72-hour hand-over, lost access …) can be put
+ * on screen at will; the rest of the app is the real disposable server. The stand-in checks each
+ * request and each of its own answers against the shared contract (shared/agency.ts); after every
+ * test nothing may have fallen outside it. The same pages against the real agency backend are
+ * walked in agency-real-backend.spec.ts.
  *
- * Set AGENCY_SCREENSHOTS=<dir> to also write the 360×800 screenshots (English: every page;
- * Arabic and Turkish: the key pages).
+ * The layout checks run at 360×800, the narrowest phone supported. Set AGENCY_SCREENSHOTS=<dir> to
+ * run at 390×844 instead and write the screenshots (English: every page; Arabic and Turkish: the key pages).
  */
 type Locale = 'en' | 'ar' | 'tr';
 type Copy = (typeof messages)[Locale];
-const VIEWPORT = { width: 360, height: 800 };
+const shotDir = process.env.AGENCY_SCREENSHOTS ? path.resolve(process.env.AGENCY_SCREENSHOTS) : null;
+const VIEWPORT = shotDir ? { width: 390, height: 844 } : { width: 360, height: 800 };
 const meTab = { en: 'Me', ar: 'أنا', tr: 'Profilim' };
 const DAY = 86_400_000;
-const shotDir = process.env.AGENCY_SCREENSHOTS ? path.resolve(process.env.AGENCY_SCREENSHOTS) : null;
 const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
 let app: Awaited<ReturnType<typeof isolatedApp>>;
@@ -75,7 +78,7 @@ const heading = (page: Page, name: string) => page.getByRole('heading', { name, 
 const toast = (page: Page, text: string) => page.getByRole('status').filter({ hasText: text });
 const back = (page: Page, locale: Locale = 'en') => page.getByRole('button', { name: locale === 'ar' ? 'رجوع' : locale === 'tr' ? 'Geri' : 'Back', exact: true }).first().click();
 
-/** No sideways scrolling at 360 px, nothing wider than the screen, and every control at least 44×44. */
+/** No sideways scrolling, nothing wider than the screen, and every control at least 44×44. */
 async function audit(page: Page, label: string) {
   // The page slides in; measure once it rests at the screen edge.
   await expect.poll(() => page.locator('[data-agency-page]').evaluate(element => Math.round(element.getBoundingClientRect().left)), { message: label }).toBe(0);
@@ -309,7 +312,11 @@ test('non-member: invitations are summarised first; decline one, accept the othe
 
   await button(rows.nth(1), m['agency.invitation.decline']).click();
   await expect(toast(page, m['agency.invitation.declined'])).toBeVisible();
-  await expect(rows).toHaveCount(1);
+  // The server keeps answered invitations in the list: the declined one stays, with its outcome and nothing to press.
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1).locator('[data-agency-status]')).toHaveText(m['agency.invite.declined']);
+  await expect(rows.nth(1).getByRole('button')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: m['agency.invitation.accept'], exact: true })).toHaveCount(1);
   await button(rows.first(), m['agency.invitation.accept']).click();
   const dialog = page.getByRole('dialog', { name: m['agency.invitation.confirm'] });
   await expect(dialog).toContainText('482913');
@@ -499,11 +506,15 @@ test('leave: reason, rules before submitting, each review stage, appeal, withdra
 
   // Other ways into the platform stage, then the platform's two answers.
   for (const [escalation, line] of [['OWNER_APPROVED', 'agency.leave.platformAfterOwner'], ['OWNER_TIMEOUT', 'agency.leave.platformAfterTimeout']] as const) {
-    mock.state.entry.leaveRequest = leaveRequest('WAITING_PLATFORM', { escalation });
+    mock.state.entry.leaveRequest = leaveRequest('WAITING_PLATFORM', { escalation, escalatedAt: AGENCY_NOW - 3_600_000 });
     await enter();
     await page.locator('[data-agency-leave-status]').click();
     await expect(status).toHaveText(m['agency.leave.waitingPlatform']);
     await expect(page.getByText(m[line])).toBeVisible();
+    // When it went to the platform is shown; after the 72 hours the owner's deadline line is gone.
+    await expect(page.locator('dl > div').filter({ hasText: m['agency.leave.escalatedAt'] })).toContainText('2026/12/15 11:00');
+    await expect(page.locator('[data-agency-leave-notes]')).not.toContainText('2026/12/18');
+    await expect(page.getByText(m['agency.leave.stillMember'])).toBeVisible();
   }
   mock.state.entry = { ...memberEntry(), leaveRequest: leaveRequest('PLATFORM_REJECTED', { platformDecision: { action: 'REJECT', source: 'PLATFORM', reason: 'An order is still in dispute.', decidedAt: AGENCY_NOW } }) };
   await enter();
@@ -639,6 +650,36 @@ test('owner: the three review queues — approve, reject with a required reason,
   await expect(rows).toHaveCount(1);
   for (const text of ['Lina', m['agency.review.playerFirst'], 'Valorant']) await expect(rows.first()).toContainText(text);
   await audit(page, 'player applications');
+
+  // Details: what Lina sent, read fresh. The screenshots and the unapproved cover are read with the sign-in token.
+  await button(rows.first(), m['agency.viewDetails']).click();
+  const sheet = page.getByRole('dialog', { name: m['agency.player.detailTitle'] });
+  for (const text of ['Lina', 'U100318', 'Valorant', 'Lina#7781', 'Diamond 2', 'Controller', 'Middle East', 'Calm shot-caller', 'Three seasons in Diamond.', 'Ranked duo', '120']) {
+    await expect(sheet).toContainText(text);
+  }
+  await expect(sheet.locator('img[src^="blob:"]')).toHaveCount(3);
+  await expect(sheet.locator('[data-private-image="placeholder"]')).toHaveCount(0);
+  const privateReads = mock.calls.filter(call => /\/api\/player\/(applications\/A17\/evidence|covers)\//.test(call.path));
+  // (React's development double-mount can read each twice; what matters is which, and that all carried the token.)
+  expect([...new Set(privateReads.map(call => call.path))].sort()).toEqual(['/api/player/applications/A17/evidence/0', '/api/player/applications/A17/evidence/1', '/api/player/covers/player%2Flina-valorant.png']);
+  expect(privateReads.every(call => call.authorized)).toBe(true);
+  await audit(page, 'player application details');
+  await button(sheet, m['agency.close']).click();
+  await expect(sheet).toHaveCount(0);
+  expect(mock.writes().filter(call => call.path.includes('/player/'))).toHaveLength(0);
+
+  // The right to review it is gone (the member left, or ownership moved): only "No permission", nothing of the application.
+  mock.state.playerDetails = {};
+  await button(rows.first(), m['agency.viewDetails']).click();
+  await expect(sheet.getByRole('alert')).toHaveText(m['agency.player.noAccess']);
+  await expect(sheet.locator('[data-agency-player-detail], img')).toHaveCount(0);
+  await expect(sheet).not.toContainText('Lina#7781');
+  const reads = mock.calls.filter(call => call.path === '/api/agencies/ag_1/player-applications').length;
+  await button(sheet, m['agency.close']).click();
+  // Closing re-reads the queue, so a row the owner can no longer act on does not linger.
+  await expect.poll(() => mock.calls.filter(call => call.path === '/api/agencies/ag_1/player-applications').length).toBeGreaterThan(reads);
+  mock.state.playerDetails = { A17: playerApplicationDetail() };
+
   const before = mock.writes().length;
   mock.fail('POST', /player\/applications\/A17\/decision$/, 409, { error: { code: PLAYER_APPLICATION_ERROR_CODES.ALREADY_DECIDED, message: 'x' } });
   mock.state.playerApplications = [];
@@ -754,15 +795,130 @@ test('owner: invite by public user ID after checking who it is; edit the agency 
   expect(mock.writes().at(-1)).toMatchObject({ path: '/api/agencies/ag_1/profile-changes', body: { name: 'Night Owls Arabia', intro: nightOwls.intro } });
   expect(mock.writes().filter(call => call.path.endsWith('/profile-changes'))).toHaveLength(1);
   await expect(page.locator('[data-agency-status]')).toHaveText(m['agency.edit.pending']);
-  await expect(page.getByText('Night Owls Arabia')).toBeVisible();
+  await expect(page.getByText(m['agency.edit.pendingNote'])).toBeVisible();
+  await expect(page.locator('[data-agency-pending-change]')).toContainText('Night Owls Arabia');
   await expect(name).toHaveCount(0);
   await back(page);
+  // The overview keeps the approved profile, with "Under review" on the edit row.
   await expect(heading(page, 'Night Owls')).toBeVisible();
+  await expect(page.getByText('Night Owls Arabia')).toHaveCount(0);
   await expect(page.locator('[data-agency-edit-status]')).toHaveText(m['agency.edit.pending']);
   await page.context().close();
 });
 
-// --- Every page in three languages at 360×800: layout checks, and screenshots on request ----------------
+test('covers: a live agency cover loads openly; one under review or refused is read with the sign-in token, and falls back to the placeholder', async ({ browser }) => {
+  const pending = creationApplication('PENDING_REVIEW');
+  const { page, mock, m, enter } = await openApp(browser, 'en', { entry: { ...emptyEntry(), allowedActions: [], latestApplication: pending }, myApplications: [pending] });
+  const coverReads = () => mock.calls.filter(call => call.path.startsWith('/api/agencies/covers/'));
+  const pageAlerts = page.locator('[data-agency-page]').getByRole('alert');
+
+  // Pending creation: the cover is not public yet. It arrives over an authorised request and is shown from memory.
+  await enter();
+  await button(page, m['agency.viewDetails']).click();
+  const cover = page.locator('[data-agency-page] img');
+  await expect(cover).toHaveAttribute('src', /^blob:/);
+  // (React's development double-mount can read it twice; every read carried the token.)
+  expect([...new Set(coverReads().map(call => call.path))]).toEqual(['/api/agencies/covers/agency%2Friyadh-legends.png']);
+  expect(coverReads().every(call => call.authorized)).toBe(true);
+  expect(await cover.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(1);
+
+  // It cannot be read (gone, or the viewer lost access): the placeholder, and no error anywhere on the page.
+  mock.state.covers = { 'agency/night-owls.png': 'PUBLIC' };
+  await enter();
+  await button(page, m['agency.viewDetails']).click();
+  await expect(page.locator('[data-private-image="placeholder"]')).toHaveAttribute('src', '/default-cover.svg');
+  await expect(page.locator('[data-agency-status]')).toHaveText(m['agency.status.pending']);
+  await expect(pageAlerts).toHaveCount(0);
+  await expect(page.getByText(m['agency.loadFailed'])).toHaveCount(0);
+  await audit(page, 'pending cover unreadable');
+
+  // Refused creation, reopened for editing: its cover is read the same way.
+  mock.state.covers = { 'agency/night-owls.png': 'PUBLIC', 'agency/riyadh-legends.png': 'RESTRICTED', 'agency/night-owls-new.png': 'RESTRICTED' };
+  const rejected = creationApplication('REJECTED', 'The cover shows a third-party logo.');
+  mock.state.entry = { ...emptyEntry(), latestApplication: rejected };
+  await enter();
+  await button(page, m['agency.create.resubmit']).first().click();
+  await expect(page.locator('form img')).toHaveAttribute('src', /^blob:/);
+  expect(coverReads().at(-1)).toMatchObject({ path: '/api/agencies/covers/agency%2Friyadh-legends.png', authorized: true });
+
+  // A member's agency: the approved cover is public and loads as a plain image, with no token attached.
+  mock.state.entry = memberEntry();
+  const before = coverReads().length;
+  await enter();
+  const live = page.locator('[data-agency-page] img').first();
+  await expect(live).toHaveAttribute('src', coverPath('agency/night-owls.png'));
+  await expect.poll(() => live.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(1);
+  expect(coverReads().slice(before).map(call => [call.path, call.authorized])).toContainEqual(['/api/agencies/covers/agency%2Fnight-owls.png', false]);
+
+  // Owner with a change under review: the overview keeps the approved cover; the Edit page reads the submitted one with the token.
+  const owner = ownerEntry();
+  owner.owner!.profileChange = profileChange({ name: 'Night Owls Arabia', coverUrl: coverPath('agency/night-owls-new.png'), intro: nightOwls.intro });
+  mock.state.entry = owner;
+  await enter();
+  await expect(page.locator('[data-agency-page] img').first()).toHaveAttribute('src', coverPath('agency/night-owls.png'));
+  await page.getByRole('button', { name: m['agency.edit'] }).click();
+  await expect(page.locator('[data-agency-pending-change] img')).toHaveAttribute('src', /^blob:/);
+  expect(coverReads().at(-1)).toMatchObject({ path: '/api/agencies/covers/agency%2Fnight-owls-new.png', authorized: true });
+  await page.context().close();
+});
+
+test('my invitations: answered and lapsed ones stay listed with their outcome; only a waiting one can be answered', async ({ browser }) => {
+  const mine = [
+    invitation(nightOwls, people.me, 'inv_1'),
+    invitation(desertFalcons, people.me, 'inv_2', 'DECLINED'),
+    invitation(nightOwlsTwin, people.me, 'inv_3', 'EXPIRED'),
+    invitation(nightOwlsTwin, people.me, 'inv_4', 'REVOKED'),
+  ];
+  const { page, mock, m, enter } = await openApp(browser, 'en', { entry: { ...emptyEntry(), pendingInvitations: { count: 1, latest: mine[0] } }, myInvitations: mine });
+  await enter();
+  await page.locator('[data-agency-invitations]').click();
+  const rows = page.locator('[data-agency-invitation]');
+  await expect(rows).toHaveCount(4);
+  await expect(rows.first()).toContainText(m['agency.expiresAt']);
+  await expect(rows.first().getByRole('button')).toHaveCount(2);
+  await expect(rows.locator('[data-agency-status]')).toHaveText([m['agency.invite.declined'], m['agency.status.expired'], m['agency.invite.revoked']]);
+  await expect(page.getByRole('button', { name: m['agency.invitation.accept'], exact: true })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: m['agency.invitation.decline'], exact: true })).toHaveCount(1);
+  await audit(page, 'my invitations with history');
+  expect(mock.writes()).toHaveLength(0);
+  await page.context().close();
+});
+
+for (const locale of ['en', 'ar', 'tr'] as const) {
+  test(`delete account: an agency owner is told to contact support to transfer or dissolve first (${locale})`, async ({ browser }) => {
+    const { page, context } = await openApp(browser, locale, { entry: ownerEntry() });
+    const copy = accountDeletionCopy(locale);
+    const posts: string[] = [];
+    // The real route answers this for the owner of a live agency (backend/routes/accountDeletion.ts).
+    await page.route('**/api/account/deletion**', route => {
+      if (route.request().method() !== 'GET') posts.push(route.request().url());
+      return route.request().method() === 'GET'
+        ? route.fulfill({ json: { balance: 0, diamonds: 0, revision: '0'.repeat(64), frozenCoins: 0, blocker: 'DELETION_AGENCY_OWNER', reviewRequired: false, coolingDays: 7 } })
+        : route.fulfill({ status: 409, json: { error: { code: 'DELETION_AGENCY_OWNER', message: 'DELETION_AGENCY_OWNER' } } });
+    });
+    await page.goto(app.origin);
+    await page.getByRole('button', { name: meTab[locale], exact: true }).first().click();
+    await page.getByRole('button', { name: locale === 'ar' ? 'الإعدادات' : locale === 'tr' ? 'Ayarlar' : 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: copy.title, exact: true }).click();
+    const notice = page.locator('[data-deletion-blocker="DELETION_AGENCY_OWNER"]');
+    await expect(notice).toContainText(copy.agencyOwner);
+    await expect(notice.getByRole('button', { name: copy.contact })).toBeVisible();
+    // Only the owner line is shown, not the general "pending orders" one, and nothing can be sent.
+    await expect(page.getByText(copy.blocked)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: copy.send })).toBeDisabled();
+    await expect(page.getByRole('button', { name: copy.submit })).toBeDisabled();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    expect(posts).toEqual([]);
+    if (shotDir) {
+      mkdirSync(shotDir, { recursive: true });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({ path: path.join(shotDir, `${locale}-31-delete-account-owner.png`) });
+    }
+    await context.close();
+  });
+}
+
+// --- Every page in three languages on a phone screen: layout checks, and screenshots on request ---------
 
 type Scene = {
   name: string;
@@ -805,7 +961,7 @@ const scenes: Scene[] = [
     ready: page => page.locator('[data-agency-invitations]') },
   { name: '06-home-cooldown', key: true, state: () => ({ entry: cooldownEntry() }), ready: page => page.locator('[data-agency-cooldown]') },
   { name: '07-create-form', state: () => ({}), open: tap('agency.create'), ready: (page, m) => button(page, m['agency.create.submit']) },
-  { name: '08-create-pending-details', state: () => ({ entry: { ...emptyEntry(), allowedActions: [], latestApplication: creationApplication('PENDING_REVIEW') } }),
+  { name: '08-create-pending-details', key: true, state: () => ({ entry: { ...emptyEntry(), allowedActions: [], latestApplication: creationApplication('PENDING_REVIEW') } }),
     open: tap('agency.viewDetails'), ready: (page, m) => button(page, m['agency.withdraw']) },
   { name: '09-create-rejected-edit', state: () => ({ entry: { ...emptyEntry(), latestApplication: rejectedCreation() } }),
     open: tap('agency.create.resubmit'), ready: (page, m) => page.getByLabel(m['agency.form.name'], { exact: true }) },
@@ -825,36 +981,42 @@ const scenes: Scene[] = [
     open: async page => { await page.locator('[data-agency-leave-status]').click(); }, ready: (page, m) => button(page, m['agency.leave.withdraw']) },
   { name: '17-leave-owner-rejected', state: () => ({ entry: { ...memberEntry(), allowedActions: [], leaveRequest: ownerRejected() } }),
     open: async page => { await page.locator('[data-agency-leave-status]').click(); }, ready: (page, m) => button(page, m['agency.leave.appeal']) },
+  { name: '18b-leave-after-72-hours', key: true, state: () => ({ entry: { ...memberEntry(), allowedActions: [], leaveRequest: leaveRequest('WAITING_PLATFORM', { escalation: 'OWNER_TIMEOUT', escalatedAt: AGENCY_NOW - 3_600_000, submittedAt: AGENCY_NOW - 73 * 3_600_000, ownerDeadlineAt: AGENCY_NOW - 3_600_000 }) } }),
+    open: async page => { await page.locator('[data-agency-leave-status]').click(); }, ready: (page, m) => page.getByText(m['agency.leave.platformAfterTimeout']) },
   { name: '18-leave-waiting-platform', state: () => ({ entry: { ...memberEntry(), allowedActions: [], leaveRequest: leaveRequest('WAITING_PLATFORM', { escalation: 'OWNER_APPROVED' }) } }),
     open: async page => { await page.locator('[data-agency-leave-status]').click(); }, ready: (page, m) => page.getByText(m['agency.leave.platformAfterOwner']) },
   { name: '19-owner-overview', key: true, state: () => ({ entry: ownerEntry(), ...ownerQueues() }), ready: page => page.locator('[data-agency-stats]') },
   { name: '20-owner-leave-notice', state: () => ({ entry: ownerEntry() }), open: tap('agency.leave'), ready: (page, m) => page.getByRole('dialog', { name: m['agency.leave'] }) },
-  { name: '21-owner-members', state: () => ({ entry: ownerEntry(), members: ownerMemberList.slice() }), open: tap('agency.members'), ready: page => page.locator('[data-agency-members] li').nth(4) },
+  { name: '21-owner-members', key: true, state: () => ({ entry: ownerEntry(), members: ownerMemberList.slice() }), open: tap('agency.members'), ready: page => page.locator('[data-agency-members] li').nth(4) },
   { name: '22-owner-remove-confirm', state: () => ({ entry: ownerEntry(), members: ownerMemberList.slice() }),
     open: async (page, m) => { await tap('agency.members')(page, m); await page.getByRole('button', { name: m['agency.remove'], exact: true }).first().click(); },
     ready: (page, m) => page.getByRole('dialog', { name: m['agency.remove.title'] }) },
-  { name: '23-owner-join-requests', state: () => ({ entry: ownerEntry(), ...ownerQueues() }), open: openReview('agency.review.shortJoin'), ready: page => page.locator('[data-agency-review="JOIN"]').nth(1) },
+  { name: '23-owner-join-requests', key: true, state: () => ({ entry: ownerEntry(), ...ownerQueues() }), open: openReview('agency.review.shortJoin'), ready: page => page.locator('[data-agency-review="JOIN"]').nth(1) },
   { name: '24-owner-player-applications', state: () => ({ entry: ownerEntry(), ...ownerQueues() }), open: openReview('agency.review.shortPlayer'), ready: page => page.locator('[data-agency-review="PLAYER"]') },
+  { name: '24b-owner-player-application-details', key: true, state: () => ({ entry: ownerEntry(), ...ownerQueues() }),
+    open: async (page, m) => { await openReview('agency.review.shortPlayer')(page, m); await page.getByRole('button', { name: m['agency.viewDetails'], exact: true }).click(); },
+    ready: page => page.locator('[data-agency-player-detail] img[src^="blob:"]').first() },
   { name: '25-owner-leave-requests', key: true, state: () => ({ entry: ownerEntry(), ...ownerQueues() }), open: openReview('agency.review.shortLeave'), ready: page => page.locator('[data-agency-review="LEAVE"]') },
   { name: '26-owner-reject-reason', state: () => ({ entry: ownerEntry(), ...ownerQueues() }),
     open: async (page, m) => { await openReview('agency.review.shortJoin')(page, m); await page.getByRole('button', { name: m['agency.review.reject'], exact: true }).first().click(); },
     ready: (page, m) => page.getByRole('dialog', { name: m['agency.review.rejectTitle'] }) },
-  { name: '27-owner-invitations', state: () => ({ entry: ownerEntry(), ...ownerQueues() }),
+  { name: '27-owner-invitations', key: true, state: () => ({ entry: ownerEntry(), ...ownerQueues() }),
     open: async (page, m) => { await tap('agency.invitations')(page, m); await page.getByRole('searchbox').fill('U100671'); await page.getByRole('searchbox').press('Enter'); },
     ready: page => page.locator('[data-agency-invitee]') },
   { name: '27b-owner-revoke-confirm', state: () => ({ entry: ownerEntry(), ...ownerQueues() }),
     open: async (page, m) => { await tap('agency.invitations')(page, m); await page.getByRole('button', { name: m['agency.invite.revoke'], exact: true }).click(); },
     ready: (page, m) => page.getByRole('dialog', { name: m['agency.invite.revokeConfirm'] }) },
   { name: '28-owner-edit-form', state: () => ({ entry: ownerEntry() }), open: tap('agency.edit'), ready: (page, m) => button(page, m['agency.edit.submit']) },
-  { name: '29-owner-edit-under-review', state: () => {
+  { name: '29-owner-edit-under-review', key: true, state: () => {
     const entry = ownerEntry();
-    entry.owner!.profileChange = profileChange({ name: 'Night Owls Arabia', coverUrl: null, intro: 'Evening squads, now with a Saturday tournament.' });
+    entry.owner!.profileChange = profileChange({ name: 'Night Owls Arabia', coverUrl: coverPath('agency/night-owls-new.png'), intro: 'Evening squads, now with a Saturday tournament.' });
     return { entry };
-  }, open: tap('agency.edit'), ready: page => page.locator('[data-agency-status]') },
+  // The row's name now ends with its status ("Edit Agency Under review").
+  }, open: async (page, m) => { await page.getByRole('button', { name: m['agency.edit'] }).click(); }, ready: page => page.locator('[data-agency-status]') },
 ];
 
 for (const locale of ['en', 'ar', 'tr'] as const) {
-  test(`every agency page fits 360×800 with 44 px controls in ${locale}`, async ({ browser }) => {
+  test(`every agency page fits a phone screen with 44 px controls in ${locale}`, async ({ browser }) => {
     test.setTimeout(420_000);
     const { page, mock, m, enter } = await openApp(browser, locale);
     if (shotDir) mkdirSync(shotDir, { recursive: true });
@@ -882,7 +1044,7 @@ for (const locale of ['en', 'ar', 'tr'] as const) {
         const fresh = scene.state();
         Object.assign(mock.state, {
           entry: emptyEntry(), search: [], myApplications: [], myInvitations: [], joinRequests: [], playerApplications: [], leaveRequests: [], sentInvitations: [],
-          members: memberList.slice(), pageSize: 50, ...fresh,
+          members: memberList.slice(), pageSize: 50, playerDetails: { A17: playerApplicationDetail() }, ...fresh,
         });
         await enter();
         if (scene.open) await scene.open(page, m);
