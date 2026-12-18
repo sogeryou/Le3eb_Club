@@ -1,16 +1,36 @@
 import { IdLabel } from '../../components/IdLabel';
 import { CountLabel } from '../../i18n/count';
+import { useI18n } from '../../i18n/I18nProvider';
 import { LocalizedNumber } from '../../i18n/LocalizedNumber';
 import { useSourceCopy } from '../../i18n/sourceCopy';
 import { SourceLabel } from '../SourceLabel';
 import { ResilientImage } from '../../components/ResilientImage';
-import React from 'react';
-import { UserPlus, ChevronRight, CheckCircle2, ChevronDown, Zap, HelpCircle, Gem, FileText, BarChart3, Ban, Wallet, type LucideIcon } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import React, { useState } from 'react';
+import { UserPlus, ChevronRight, Check, ChevronDown, Zap, HelpCircle, Gem, FileText, BarChart3, Ban, Flag, Wallet, Gamepad2, Moon, type LucideIcon } from 'lucide-react';
+import { motion } from 'motion/react';
+import { BottomSheet, SheetAction } from '../../components/ui/BottomSheet';
+import { FlatRow } from '../../components/ui/FlatRows';
 import { GearIcon } from '../../components/GearIcon';
 import { useRegionCopy, walletDisplayState } from '../../components/RegionChangePanel';
+import { MyReportsDialog } from '../MyReportsDialog';
 import { CoinIcon, FlatRows, flatRowClass } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
+
+type UserStatus = 'ONLINE' | 'OFFLINE' | 'PLAYING' | 'RESTING';
+
+const statusOptions: readonly { id: UserStatus; label: [string, string] }[] = [
+  { id: 'ONLINE', label: ['Online', 'متصل'] },
+  { id: 'OFFLINE', label: ['Offline', 'غير متصل'] },
+  { id: 'PLAYING', label: ['Playing', 'يلعب الآن'] },
+  { id: 'RESTING', label: ['Resting', 'في استراحة'] },
+];
+
+/** Status marks from the prototype: a green dot, a grey ring, a blue gamepad and an amber moon. */
+function StatusIcon({ status }: { status: string }) {
+  if (status === 'PLAYING') return <Gamepad2 aria-hidden="true" className="size-3.5 shrink-0 text-sky-400" />;
+  if (status === 'RESTING') return <Moon aria-hidden="true" className="size-3.5 shrink-0 text-warn" />;
+  return <span aria-hidden="true" className={`size-[9px] shrink-0 rounded-full ${status === 'ONLINE' ? 'bg-ok' : 'ring-2 ring-inset ring-ink-3'}`} />;
+}
 
 /** One flat menu row: icon, title (optional second line), optional value, chevron. */
 function MeRow({ icon: Icon, tone = 'text-ink', label, detail, ariaLabel, onClick, children }: {
@@ -58,10 +78,10 @@ export function MePage() {
     userProfile,
     openMyProfile,
   } = usePresentation();
+  const { t } = useI18n();
+  const [showReports, setShowReports] = useState(false);
   const regionLabels = useRegionCopy();
   const displayWallet = walletDisplayState(wallet);
-  const statusDot = userStatus === 'ONLINE' ? 'bg-emerald-400' : userStatus === 'PLAYING' ? 'bg-blue-400'
-    : userStatus === 'RESTING' ? 'bg-yellow-400' : 'bg-ink-3';
   return (
             <motion.div
               key="me"
@@ -87,14 +107,11 @@ export function MePage() {
                       <span className="min-w-0 truncate" title={authUser?.id}>
                         <IdLabel value={authUser?.id ?? '—'} />
                       </span>
-                      <button type="button" onClick={() => setShowStatusModal(true)} aria-expanded={showStatusModal}
+                      <button type="button" onClick={() => setShowStatusModal(true)} aria-haspopup="dialog"
                         className="relative -my-[9px] inline-flex min-h-11 min-w-11 shrink-0 items-center rounded-full focus-visible:outline-2 focus-visible:outline-brand-ink">
                         <span className="inline-flex h-[26px] items-center gap-1.5 whitespace-nowrap rounded-full bg-surface-1 px-2.5 text-[12.5px] font-semibold text-ink-2">
-                          <span aria-hidden="true" className={`size-[9px] shrink-0 rounded-full ${statusDot}`} />
-                          {userStatus === 'ONLINE' ? (localizeStatic("Online", "متصل")) :
-                            userStatus === 'PLAYING' ? (localizeStatic("Playing", "يلعب الآن")) :
-                            userStatus === 'RESTING' ? (localizeStatic("Resting", "في استراحة")) :
-                            (localizeStatic("Offline", "غير متصل"))}
+                          <StatusIcon status={userStatus} />
+                          {localizeStatic(...(statusOptions.find(status => status.id === userStatus) ?? statusOptions[1]).label)}
                           <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
                         </span>
                       </button>
@@ -140,64 +157,31 @@ export function MePage() {
                   <MeRow icon={GearIcon} label="Settings" onClick={() => navigateTo('SETTINGS')} />
                   <MeRow icon={UserPlus} label="New Users" onClick={() => navigateTo('NEW_USERS')} />
                   <MeRow icon={Ban} tone="text-red-400" label="Blacklist" onClick={() => navigateTo('SETTINGS_BLACKLIST')} />
+                  {/* The report list needs a session, like the rows around it: a guest gets the sign-in prompt. */}
+                  <MeRow icon={Flag} label="My reports"
+                    onClick={() => isAuthenticated ? setShowReports(true) : openAuthModal(t('auth.loginRequiredFeature'))} />
                   <MeRow icon={HelpCircle} label="Feedback" onClick={() => navigateTo('FEEDBACK')} />
                 </FlatRows>
               </div>
 
-              {/* Status Selection Modal */}
-              <AnimatePresence>
-                {showStatusModal && (
-                  <div className="fixed inset-0 z-[100] flex items-end justify-center px-6 pb-12">
-                    <motion.div
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      onClick={() => setShowStatusModal(false)}
-                      className="absolute inset-0 bg-scrim"
-                    />
-                    <motion.div
-                      initial={{ y: '100%' }}
-                      animate={{ y: 0 }}
-                      exit={{ y: '100%' }}
-                      className="w-full max-w-md raised rounded-[32px] p-6 relative z-10 border border-line shadow-2xl"
-                    >
-                      <div className="w-12 h-1.5 bg-surface-2 rounded-full mx-auto mb-6" />
-                      <h3 className="text-lg font-bold text-ink mb-6 text-center"><SourceLabel text={"Adjust Status"} /></h3>
-                      <div className="grid grid-cols-1 gap-3">
-                        {[
-                          { id: 'ONLINE', label: 'Online', color: 'bg-emerald-400', icon: <div className="w-2 h-2 rounded-full bg-emerald-400" /> },
-                          { id: 'OFFLINE', label: 'Offline', color: 'bg-ink-3', icon: <div className="w-2 h-2 rounded-full bg-ink-3" /> },
-                          { id: 'PLAYING', label: 'Playing', color: 'bg-blue-500', icon: <div className="w-2 h-2 rounded-full bg-blue-500" /> },
-                          { id: 'RESTING', label: 'Resting', color: 'bg-yellow-500', icon: <div className="w-2 h-2 rounded-full bg-yellow-500" /> },
-                        ].map((status) => (
-                          <button
-                            key={status.id}
-                            onClick={() => {
-                              setUserStatus(status.id as any);
-                              setShowStatusModal(false);
-                            }}
-                            className={`flex items-center justify-between p-4 rounded-2xl border transition-all ${
-                              userStatus === status.id
-                                ? 'bg-brand-soft border-brand/50 text-ink'
-                                : 'bg-surface-1 border-line text-ink-2 hover:bg-surface-2'
-                            }`}
-                          >
-                            <div className="flex items-center gap-3">
-                              {status.icon}
-                              <span className="font-bold"><SourceLabel text={status.label} /></span>
-                            </div>
-                            {userStatus === status.id && <CheckCircle2 className="w-5 h-5 text-brand-ink" />}
-                          </button>
-                        ))}
-                      </div>
-                      <button
-                        onClick={() => setShowStatusModal(false)}
-                        className="w-full py-4 mt-6 bg-surface-1 rounded-2xl text-sm font-bold text-ink-2 hover:bg-surface-2 transition-all"
-                      ><SourceLabel text={"Cancel"} /></button>
-                    </motion.div>
-                  </div>
-                )}
-              </AnimatePresence>
+              <BottomSheet open={showStatusModal} onClose={() => setShowStatusModal(false)} title={localizeStatic("Adjust Status", "تغيير الحالة")}>
+                <FlatRows>
+                  {statusOptions.map(status => (
+                    <FlatRow key={status.id} current={userStatus === status.id}
+                      leading={<span className="grid w-4 shrink-0 place-items-center"><StatusIcon status={status.id} /></span>}
+                      title={localizeStatic(...status.label)}
+                      trailing={userStatus === status.id ? <Check aria-hidden="true" className="size-6 shrink-0 text-brand-ink" /> : <span />}
+                      onClick={() => {
+                        setUserStatus(status.id);
+                        setShowStatusModal(false);
+                      }} />
+                  ))}
+                </FlatRows>
+                <div className="px-4 pt-3">
+                  <SheetAction tone="secondary" onClick={() => setShowStatusModal(false)}>{localizeStatic("Cancel", "إلغاء")}</SheetAction>
+                </div>
+              </BottomSheet>
+              {showReports && isAuthenticated && <MyReportsDialog onClose={() => setShowReports(false)} />}
             </motion.div>
   );
 }

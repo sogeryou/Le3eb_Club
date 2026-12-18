@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Check, ChevronRight } from 'lucide-react';
-import { motion } from 'motion/react';
+import { BottomSheet, SheetClose } from './BottomSheet';
 
 /**
  * Flat building blocks for list pages (prototype v4): a small group label,
@@ -35,7 +35,7 @@ const divider = 'relative before:absolute before:end-0 before:top-0 before:h-px 
  * With `onClick` the whole row is a button and ends in a chevron unless `trailing` is given.
  * `inset="avatar"` starts the divider after a 44px avatar instead of at the page gutter.
  */
-export function FlatRow({ leading, title, description, trailing, onClick, inset = 'edge', expanded }: {
+export function FlatRow({ leading, title, description, trailing, onClick, inset = 'edge', expanded, current }: {
   leading?: ReactNode;
   title: ReactNode;
   description?: ReactNode;
@@ -43,6 +43,8 @@ export function FlatRow({ leading, title, description, trailing, onClick, inset 
   onClick?: () => void;
   inset?: 'edge' | 'avatar';
   expanded?: boolean;
+  /** Marks the chosen row of a pick list for assistive tech. */
+  current?: boolean;
 }) {
   const className = `${divider} ${inset === 'avatar' ? 'before:start-[72px]' : 'before:start-4'} flex min-h-[54px] w-full items-center gap-3 px-4 py-2.5 text-start`;
   const body = <>
@@ -54,7 +56,7 @@ export function FlatRow({ leading, title, description, trailing, onClick, inset 
     {trailing ?? (onClick && <ChevronRight className="size-[18px] shrink-0 text-ink-3 rtl:rotate-180" aria-hidden="true" />)}
   </>;
   return onClick
-    ? <button type="button" onClick={onClick} aria-expanded={expanded} className={`${className} hover:bg-surface-1 active:bg-surface-2`}>{body}</button>
+    ? <button type="button" onClick={onClick} aria-expanded={expanded} aria-current={current ? 'true' : undefined} className={`${className} hover:bg-surface-1 active:bg-surface-2`}>{body}</button>
     : <div className={className}>{body}</div>;
 }
 
@@ -114,38 +116,28 @@ export function HeaderIconButton({ label, onClick, children, active }: { label: 
   );
 }
 
-/** Bottom sheet with one row per option and a tick on the current one. */
-export function OptionSheet<T extends string>({ label, options, selected, onSelect, onClose, closeLabel }: {
+/** Bottom sheet with one row per option and a tick on the current one (prototype `pick`). */
+export function OptionSheet<T extends string>({ label, options, selected, onSelect, onClose, closeLabel, hideLabel = false }: {
   label: string;
   options: readonly { id: T; label: ReactNode; description?: ReactNode; end?: ReactNode }[];
   selected?: T | null;
   onSelect: (id: T) => void;
   onClose: () => void;
   closeLabel: string;
+  /** Keeps `label` as the accessible name only; the row then holds just Close. */
+  hideLabel?: boolean;
 }) {
   return (
-    <div className="fixed inset-0 z-[100] flex items-end bg-scrim" onClick={onClose}>
-      <motion.section
-        role="dialog" aria-modal="true" aria-label={label}
-        initial={{ y: '100%' }} animate={{ y: 0 }} transition={{ duration: 0.28, ease: [0.32, 0.72, 0, 1] }}
-        onClick={event => event.stopPropagation()}
-        onKeyDown={event => { if (event.key === 'Escape') onClose(); }}
-        className="mx-auto max-h-[80dvh] w-full max-w-2xl overflow-y-auto rounded-t-[20px] raised pb-[calc(12px+env(safe-area-inset-bottom))]"
-      >
-        <div className="flex items-center justify-between gap-2 pe-2 ps-4 pt-2">
-          <h2 className="min-w-0 truncate text-[17px] font-bold text-ink">{label}</h2>
-          <button type="button" autoFocus onClick={onClose} className="min-h-11 shrink-0 px-2 text-sm font-semibold text-brand-ink">{closeLabel}</button>
-        </div>
-        <FlatRows>
-          {options.map(option => (
-            <FlatRow key={option.id} title={option.label} description={option.description} onClick={() => onSelect(option.id)}
-              trailing={<span className="flex shrink-0 items-center gap-2 text-brand-ink">
-                {option.end}
-                {selected === option.id && <Check className="size-6" aria-hidden="true" />}
-              </span>} />
-          ))}
-        </FlatRows>
-      </motion.section>
-    </div>
+    <BottomSheet open onClose={onClose} label={label} title={hideLabel ? undefined : label} titleEnd={<SheetClose onClick={onClose}>{closeLabel}</SheetClose>}>
+      <FlatRows>
+        {options.map(option => (
+          <FlatRow key={option.id} title={option.label} description={option.description} onClick={() => onSelect(option.id)} current={selected === option.id}
+            trailing={<span className="flex shrink-0 items-center gap-2 text-brand-ink">
+              {option.end}
+              {selected === option.id && <Check className="size-6" aria-hidden="true" />}
+            </span>} />
+        ))}
+      </FlatRows>
+    </BottomSheet>
   );
 }

@@ -9,11 +9,18 @@ import { useMoneyPolicy } from '../hooks/useMoneyPolicy';
 import { useApp } from '../app/AppContext';
 import { useState } from 'react';
 import { Filter, Zap, History, Calendar, Gem, ArrowUpRight, ArrowDownLeft } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { OptionSheet } from '../components/ui/FlatRows';
+import { DateRangeSheet } from '../components/DateRangeSheet';
 import { Wallet as WalletType, RechargePackage, WalletTransaction } from '@shared/types';
 import { CoinIcon } from './presentationPrimitives';
 import { PageHeader } from '../components/PageHeader';
 import { formatLedgerTime } from '../lib/ledgerTime';
+
+const typeOptions = [
+  { id: 'ALL', label: 'All Types' },
+  { id: 'INCOME', label: 'Income' },
+  { id: 'EXPENSE', label: 'Expenses' },
+] as const;
 
 // A small grey caption above a block; the blocks themselves are flat, not cards.
 const sectionLabel = 'pb-1.5 pt-[18px] text-[13px] font-semibold text-ink-2';
@@ -28,10 +35,9 @@ export const WalletView = ({
   userDiamonds,
   onWithdraw,
   onExchange,
-  onOpenDatePicker,
   startDate,
   endDate,
-  onResetDates
+  onDatesChange
 }: {
   wallet: WalletType | null,
   transactions: WalletTransaction[],
@@ -42,10 +48,9 @@ export const WalletView = ({
   userDiamonds: number,
   onWithdraw: () => void,
   onExchange: () => void,
-  onOpenDatePicker: (id: string, value: string, title: string) => void,
   startDate: string,
   endDate: string,
-  onResetDates: () => void
+  onDatesChange: (range: { start: string; end: string }) => void
 }) => {
   const regionLabels = useRegionCopy();
   const displayWallet = walletDisplayState(wallet);
@@ -62,9 +67,6 @@ export const WalletView = ({
       ? { refund: 'Yükleme iadesi', repay: 'Otomatik borç ödemesi', left: 'Kalan borç', recharge: 'Jeton yükleme', reward: 'Ödül', notice: 'Mağaza iadesi · Bakiye değişmedi', income: 'Kazanç' }
       : { refund: 'Recharge refund', repay: 'Automatic repayment', left: 'Debt remaining', recharge: 'Recharge', reward: 'Reward', notice: 'Store refund · Balance unchanged', income: 'Earnings' };
   const formatCount = (value: number) => new Intl.NumberFormat(intlLocale(locale)).format(value);
-  const dateLabel = (date: string) => date
-    ? new Date(`${date}T00:00:00`).toLocaleDateString(intlLocale(locale), { calendar: 'gregory' })
-    : label('Select Date');
   const [walletTab, setWalletTab] = useState<'COINS' | 'DIAMONDS'>('COINS');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'EXPENSE' | 'INCOME'>('ALL');
   const [showDatePicker, setShowDatePicker] = useState(false);
@@ -121,119 +123,19 @@ export const WalletView = ({
           </button>
         ) : (
           <>
-            <div className="relative">
-              <button
-                aria-label={label('Transaction type')}
-                aria-expanded={showTypeMenu}
-                onClick={() => {
-                  setShowTypeMenu(!showTypeMenu);
-                  setShowDatePicker(false);
-                }}
-                className={`${iconButton} ${showTypeMenu || typeFilter !== 'ALL' ? 'text-brand-ink' : 'text-ink'}`}
-              >
-                <Filter className="size-5" />
-              </button>
-
-              <AnimatePresence>
-                {showTypeMenu && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                    role="group"
-                    aria-label={label('Transaction type')}
-                    className="absolute end-0 top-full mt-2 w-40 max-w-[calc(100vw-5rem)] raised-2 rounded-2xl shadow-2xl z-50 p-2 space-y-1"
-                  >
-                    {([
-                      { id: 'ALL', label: 'All Types' },
-                      { id: 'INCOME', label: 'Income' },
-                      { id: 'EXPENSE', label: 'Expenses' }
-                    ] as const).map(type => (
-                      <button
-                        key={type.id}
-                        aria-pressed={typeFilter === type.id}
-                        onClick={() => {
-                          setTypeFilter(type.id);
-                          setShowTypeMenu(false);
-                        }}
-                        className={`min-h-11 w-full px-4 py-2.5 rounded-xl text-sm font-semibold text-start transition-all ${
-                          typeFilter === type.id ? 'bg-surface-3 text-ink' : 'text-ink-2 hover:text-white hover:bg-surface-1'
-                        }`}
-                      >
-                        {label(type.label)}
-                      </button>
-                    ))}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-            <div className="relative">
-              <button
-                aria-label={label('Date Range')}
-                aria-expanded={showDatePicker}
-                onClick={() => {
-                  setShowDatePicker(!showDatePicker);
-                  setShowTypeMenu(false);
-                }}
-                className={`${iconButton} ${showDatePicker || startDate || endDate ? 'text-brand-ink' : 'text-ink'}`}
-              >
-                <Calendar className="size-5" />
-              </button>
-
-              <AnimatePresence>
-                {showDatePicker && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                    role="group"
-                    aria-label={label('Date Range')}
-                    className="absolute end-0 top-full mt-2 w-64 max-w-[calc(100vw-2rem)] raised-2 rounded-2xl shadow-2xl z-50 p-4 space-y-4"
-                  >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-semibold text-ink">{label('Date Range')}</span>
-                  </div>
-                  <div className="space-y-3">
-                    <div className="space-y-1.5">
-                      <label htmlFor="wallet-start-date" className="text-xs font-medium text-ink-2">{label('Start Date')}</label>
-                      <button
-                        id="wallet-start-date"
-                        onClick={() => onOpenDatePicker('WALLET_START', startDate, label('Start Date'))}
-                        className="min-h-11 w-full bg-surface-1 rounded-lg px-3 py-2 text-sm text-ink text-start font-medium"
-                      >
-                        {dateLabel(startDate)}
-                      </button>
-                    </div>
-                    <div className="space-y-1.5">
-                      <label htmlFor="wallet-end-date" className="text-xs font-medium text-ink-2">{label('End Date')}</label>
-                      <button
-                        id="wallet-end-date"
-                        onClick={() => onOpenDatePicker('WALLET_END', endDate, label('End Date'))}
-                        className="min-h-11 w-full bg-surface-1 rounded-lg px-3 py-2 text-sm text-ink text-start font-medium"
-                      >
-                        {dateLabel(endDate)}
-                      </button>
-                    </div>
-                    <div className="flex gap-2">
-                      <button
-                        onClick={onResetDates}
-                        className="min-h-11 flex-1 px-2 py-2 bg-surface-2 rounded-xl text-sm font-semibold text-ink"
-                      >
-                        {label('Reset')}
-                      </button>
-                      <button
-                        onClick={() => setShowDatePicker(false)}
-                        className="min-h-11 flex-1 py-2 bg-brand rounded-xl text-sm font-semibold text-white"
-                      >
-                        {label('Apply')}
-                      </button>
-                    </div>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+            <button aria-label={label('Transaction type')} aria-haspopup="dialog" onClick={() => setShowTypeMenu(true)}
+              className={`${iconButton} ${typeFilter !== 'ALL' ? 'text-brand-ink' : 'text-ink'}`}>
+              <Filter className="size-5" />
+            </button>
+            <button aria-label={label('Date Range')} aria-haspopup="dialog" onClick={() => setShowDatePicker(true)}
+              className={`${iconButton} ${startDate || endDate ? 'text-brand-ink' : 'text-ink'}`}>
+              <Calendar className="size-5" />
+            </button>
+            {showTypeMenu && <OptionSheet label={label('Transaction type')} hideLabel closeLabel={label('Close', 'إغلاق')}
+              options={typeOptions.map(type => ({ id: type.id, label: label(type.label) }))} selected={typeFilter}
+              onSelect={id => { setTypeFilter(id); setShowTypeMenu(false); }} onClose={() => setShowTypeMenu(false)} />}
+            <DateRangeSheet open={showDatePicker} ar={locale === 'ar'} range={{ start: startDate, end: endDate }}
+              onChange={onDatesChange} onClose={() => setShowDatePicker(false)} />
           </>
         )} />
 

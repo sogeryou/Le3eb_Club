@@ -300,10 +300,10 @@ const {
                 aria-describedby={confirmationDescription}
                 dir={ar ? 'rtl' : 'ltr'}
                 onCancel={event => { if (submitting.current) event.preventDefault(); }}
-                className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-[28px] border border-line raised p-6 text-ink shadow-2xl backdrop:bg-scrim"
+                className="m-auto w-[calc(100%-48px)] max-w-sm rounded-[20px] raised px-[18px] pb-4 pt-[22px] text-start text-ink backdrop:bg-scrim motion-safe:open:animate-dialog-pop"
               >
-                <h2 id={confirmationTitle} className="text-center text-xl font-bold">{localizeStatic("Confirm this order", "تأكيد هذا الطلب")}</h2>
-                <p id={confirmationDescription} className="mt-3 text-center text-sm leading-relaxed text-ink-2">
+                <h2 id={confirmationTitle} className="text-lg font-bold">{localizeStatic("Confirm this order", "تأكيد هذا الطلب")}</h2>
+                <p id={confirmationDescription} className="pt-1.5 text-[14.5px] text-ink-2">
                   {localizeStatic("{0} coins held until completion.", "تُجمّد {0} عملة حتى إكمال الطلب.", {0: heldCoins})}
                 </p>
                 {dialogAlert && (
@@ -312,13 +312,13 @@ const {
                   </p>
                 )}
                 {busy && <p role="status" className="mt-3 text-sm text-ink-2">{localizeStatic("Creating order…", "جارٍ إنشاء الطلب…")}</p>}
-                <div className="mt-6 grid grid-cols-2 gap-3">
+                <div className="mt-[18px] grid grid-cols-2 gap-2.5">
                   <button type="button" disabled={busy} onClick={() => confirmation.current?.close()}
-                    className="rounded-2xl border border-line bg-surface-1 px-3 py-3 font-bold disabled:opacity-60">
+                    className="min-h-12 rounded-[14px] bg-surface-1 px-3 font-bold disabled:opacity-60">
                     {localizeStatic("Back", "رجوع")}
                   </button>
                   <button type="button" disabled={busy || !!createdOrderId || isDebtBlocked} onClick={placeOrder}
-                    className="rounded-2xl bg-brand px-3 py-3 font-bold text-white disabled:opacity-45 disabled:cursor-not-allowed">
+                    className="min-h-12 rounded-[14px] bg-brand px-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-45">
                     {localizeStatic("Place order", "إرسال الطلب")}
                   </button>
                 </div>

@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   Calendar,
   Camera,
-  MessageSquare,
   Paperclip,
   RefreshCw,
   Send,
@@ -19,6 +18,7 @@ import {
   type TicketStatus,
 } from '@shared/tickets';
 import { useApp } from '../app/AppContext';
+import { SheetAction } from '../components/ui/BottomSheet';
 import { RelativeEventTime } from '../components/RelativeEventTime';
 import { businessApi } from '../services/businessApi';
 import { useBackLabel } from './backLabel';
@@ -36,6 +36,9 @@ type FeedbackTarget = {
   tab?: 'SUBMIT' | 'MY_TICKETS';
   ticketId?: string;
 } | null;
+
+// Small grey caption above each field (prototype `.lbl`).
+const fieldLabel = 'px-4 pb-1.5 pt-[18px] text-[13px] font-semibold text-ink-2';
 
 const STATUS_TEXT_STYLES: Record<TicketStatus, string> = {
   OPEN: 'text-amber-300',
@@ -302,7 +305,7 @@ export const FeedbackView = ({
   };
 
   return (
-    <div className="flex flex-col min-h-screen bg-canvas pb-28">
+    <div className="flex flex-col min-h-screen bg-canvas pb-10">
       {/* Header */}
       <div className="sticky top-0 z-30 flex h-[52px] items-center justify-between gap-2 bg-canvas/90 px-1 backdrop-blur-md">
         <div className="flex items-center gap-1.5 min-w-0">
@@ -333,212 +336,169 @@ export const FeedbackView = ({
 
       {/* Top Tabs */}
       {!selectedTicketId && (
-        <div className="px-5 pt-4">
-          <div role="tablist" className="grid grid-cols-2 gap-2 rounded-2xl bg-surface-1 p-1">
+        <div role="tablist" className="mx-4 mb-2 mt-1 flex rounded-xl bg-surface-1 p-[3px]">
+          {(['SUBMIT', 'MY_TICKETS'] as const).map(tab => (
             <button
+              key={tab}
               type="button"
               role="tab"
-              aria-selected={activeTab === 'SUBMIT'}
-              onClick={() => setActiveTab('SUBMIT')}
-              className={`min-h-11 rounded-xl px-3 text-xs font-bold ${
-                activeTab === 'SUBMIT'
-                  ? 'bg-surface-3 text-ink'
-                  : 'text-ink-2 hover:text-white'
-              }`}
-            >
-              {copy.submitTab}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'MY_TICKETS'}
+              aria-selected={activeTab === tab}
               onClick={() => {
-                setActiveTab('MY_TICKETS');
-                void loadTickets();
+                setActiveTab(tab);
+                if (tab === 'MY_TICKETS') void loadTickets();
               }}
-              className={`min-h-11 rounded-xl px-3 text-xs font-bold flex items-center justify-center gap-2 ${
-                activeTab === 'MY_TICKETS'
-                  ? 'bg-surface-3 text-ink'
-                  : 'text-ink-2 hover:text-white'
+              className={`flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[9px] px-2 text-center text-sm font-semibold leading-tight ${
+                activeTab === tab ? 'bg-surface-3 text-ink' : 'text-ink-2'
               }`}
             >
-              <span>{copy.myTicketsTab}</span>
-              {tickets.length > 0 && (
-                <span className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-black ${
-                  activeTab === 'MY_TICKETS' ? 'bg-surface-1 text-ink' : 'bg-surface-2 text-ink-2'
-                }`}>
-                  {tickets.length}
-                </span>
+              <span>{tab === 'SUBMIT' ? copy.submitTab : copy.myTicketsTab}</span>
+              {tab === 'MY_TICKETS' && tickets.length > 0 && (
+                <span className={`rounded-lg px-1.5 text-[11px] text-ink-2 ${activeTab === tab ? 'bg-surface-2' : 'bg-surface-3'}`}>{tickets.length}</span>
               )}
             </button>
-          </div>
+          ))}
         </div>
       )}
 
       {/* Submit Feedback Tab */}
       {!selectedTicketId && activeTab === 'SUBMIT' && (
-        <>
-          <div className="p-5 space-y-6">
-            {/* Type Selection */}
-            <div className="space-y-3">
-              <label className="block text-xs font-black text-ink-2 px-1">
-                {copy.feedbackType}
-              </label>
-              <div className="grid grid-cols-2 gap-2.5">
-                {TICKET_CATEGORIES.map(typeId => (
-                  <button
-                    key={typeId}
-                    type="button"
-                    onClick={() => setFeedbackType(typeId)}
-                    className={`min-h-11 px-4 py-3 rounded-2xl text-xs font-bold transition-all border ${
-                      feedbackType === typeId
-                        ? 'bg-brand border-brand text-white'
-                        : 'bg-surface-1 border-line text-ink-2 hover:bg-surface-2'
-                    }`}
-                  >
-                    {copy.categories[typeId]}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Time Selection */}
-            <div className="space-y-3">
-              <label className="block text-xs font-black text-ink-2 px-1">
-                {copy.occurrenceTime}
-              </label>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => onOpenDatePicker('FEEDBACK_TIME', selectedTime, copy.occurrenceTimeTitle)}
-                  className="flex-1 bg-surface-1 border border-line rounded-2xl px-4 py-3.5 text-start group hover:bg-surface-2 transition-all"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className={`text-sm font-semibold ${selectedTime ? 'text-ink' : 'text-ink-3'}`}>
-                      {selectedTime || copy.occurrenceTimePlaceholder}
-                    </span>
-                    <Calendar className="w-5 h-5 shrink-0 text-ink-3 group-hover:text-brand-ink transition-colors" />
-                  </div>
-                </button>
-                {selectedTime && onClearTime && (
-                  <button
-                    type="button"
-                    aria-label={copy.removeImage}
-                    onClick={onClearTime}
-                    className="inline-grid size-11 shrink-0 place-items-center rounded-2xl border border-line bg-surface-1 text-ink-2 hover:bg-surface-2 hover:text-white"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Description */}
-            <div className="space-y-3">
-              <label htmlFor="ticket-description-input" className="block text-xs font-black text-ink-2 px-1">
-                {copy.descriptionLabel}
-              </label>
-              <div className="relative">
-                <textarea
-                  id="ticket-description-input"
-                  value={description}
-                  maxLength={TICKET_BODY_MAX}
-                  onChange={e => setDescription(e.target.value)}
-                  placeholder={copy.descriptionPlaceholder}
-                  className="w-full bg-surface-1 border border-line rounded-2xl p-4 pb-9 text-sm text-ink placeholder:text-ink-3 focus:ring-2 focus:ring-brand/50 min-h-[140px] outline-none transition-all resize-none"
-                />
-                <div dir="ltr" className="absolute bottom-3 end-4 text-[11px] font-semibold text-ink-3">
-                  {description.length} / {TICKET_BODY_MAX}
-                </div>
-              </div>
-            </div>
-
-            {/* Image Upload */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2 px-1">
-                <label htmlFor={submitInputId} className="text-xs font-black text-ink-2">
-                  {copy.screenshotsLabel}
-                </label>
-                <span dir="ltr" className="text-[11px] text-ink-3">
-                  {submitImages.length} / {TICKET_ATTACHMENT_LIMIT}
+        <div>
+          {/* Type Selection */}
+          <h3 className={fieldLabel}>{copy.feedbackType}</h3>
+          <div className="grid grid-cols-2 gap-x-2.5 px-4">
+            {TICKET_CATEGORIES.map(typeId => (
+              <button
+                key={typeId}
+                type="button"
+                aria-pressed={feedbackType === typeId}
+                onClick={() => setFeedbackType(typeId)}
+                className="group grid min-h-11 min-w-0 items-center"
+              >
+                <span className={`flex min-h-[34px] items-center justify-center rounded-[17px] px-3.5 py-1 text-center text-sm font-semibold leading-tight transition-colors ${
+                  feedbackType === typeId ? 'bg-white text-canvas' : 'bg-surface-1 text-ink-2'
+                }`}>
+                  {copy.categories[typeId]}
                 </span>
-              </div>
-              <p className="text-xs text-ink-2 px-1">{copy.screenshotsHint}</p>
-              <input
-                id={submitInputId}
-                ref={submitFileInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                multiple
-                className="sr-only"
-                onChange={e => {
-                  appendPendingImages(e.target.files, submitImages, setSubmitImages, setSubmitFileError);
-                  e.target.value = '';
-                }}
-              />
-              {submitFileError && (
-                <p role="alert" className="rounded-xl border border-rose-400/35 bg-rose-500/15 px-3.5 py-2.5 text-xs text-rose-200">
-                  {submitFileError}
-                </p>
-              )}
-              <div className="grid grid-cols-3 gap-3">
-                {submitImages.map(item => (
-                  <div key={item.id} className="relative aspect-square rounded-2xl overflow-hidden border border-line bg-surface-1">
-                    <img src={item.previewUrl} alt={item.file.name} className="w-full h-full object-cover" />
-                    <button
-                      type="button"
-                      aria-label={copy.removeImage}
-                      onClick={() => removePendingImage(item.id, setSubmitImages, setSubmitFileError)}
-                      className="absolute top-1.5 end-1.5 inline-grid size-7 place-items-center rounded-full bg-black/75 text-white hover:bg-black"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
-                {submitImages.length < TICKET_ATTACHMENT_LIMIT && (
-                  <button
-                    type="button"
-                    onClick={() => submitFileInputRef.current?.click()}
-                    className="aspect-square rounded-2xl bg-surface-1 border-2 border-dashed border-line flex flex-col items-center justify-center gap-2 text-ink-2 hover:bg-surface-2 hover:border-brand/40 hover:text-brand-ink transition-all p-2 text-center"
-                  >
-                    <Camera className="w-6 h-6" />
-                    <span className="text-[11px] font-semibold leading-tight">{copy.addScreenshot}</span>
-                  </button>
-                )}
-              </div>
-            </div>
-            {/* Submit Button */}
-            <div className="pt-2">
+              </button>
+            ))}
+          </div>
+
+          {/* Time Selection */}
+          <h3 className={fieldLabel}>{copy.occurrenceTime}</h3>
+          <div className="mx-4 flex min-h-[50px] items-center rounded-xl bg-surface-1">
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => onOpenDatePicker('FEEDBACK_TIME', selectedTime, copy.occurrenceTimeTitle)}
+              className="flex min-h-[50px] min-w-0 flex-1 items-center justify-between gap-2 rounded-xl px-3.5 text-start"
+            >
+              <span className={selectedTime ? 'text-ink' : 'text-ink-3'}>
+                {selectedTime || copy.occurrenceTimePlaceholder}
+              </span>
+              {!(selectedTime && onClearTime) && <Calendar className="size-5 shrink-0 text-ink-3" aria-hidden="true" />}
+            </button>
+            {selectedTime && onClearTime && (
               <button
                 type="button"
-                disabled={!feedbackType || !description.trim() || isSubmitting}
-                onClick={() => void handleSubmit()}
-                className={`w-full py-4 rounded-2xl font-black text-sm flex items-center justify-center gap-2.5 ${
-                  !feedbackType || !description.trim() || isSubmitting
-                    ? 'bg-surface-1 text-ink-3 border border-line cursor-not-allowed'
-                    : 'bg-brand text-white active:scale-95 hover:brightness-110'
-                }`}
+                aria-label={copy.removeImage}
+                onClick={onClearTime}
+                className="inline-grid size-11 shrink-0 place-items-center rounded-full text-ink-2"
               >
-                {isSubmitting ? (
-                  <>
-                    <RefreshCw className="w-5 h-5 animate-spin" />
-                    <span>{copy.submitting}</span>
-                  </>
-                ) : (
-                  <>
-                    <Send className="w-4 h-4 rtl:rotate-180" />
-                    <span>{copy.submitButton}</span>
-                  </>
-                )}
+                <X className="size-5" />
               </button>
-            </div>
+            )}
           </div>
-        </>
+
+          {/* Description */}
+          <div className={`flex items-baseline justify-between gap-2 ${fieldLabel}`}>
+            <label htmlFor="ticket-description-input">{copy.descriptionLabel}</label>
+            <span dir="ltr" className="shrink-0 font-medium text-ink-3">{description.length} / {TICKET_BODY_MAX}</span>
+          </div>
+          <div className="px-4">
+            <textarea
+              id="ticket-description-input"
+              value={description}
+              maxLength={TICKET_BODY_MAX}
+              onChange={e => setDescription(e.target.value)}
+              placeholder={copy.descriptionPlaceholder}
+              className="block h-[110px] w-full resize-none rounded-xl border-[1.5px] border-transparent bg-surface-1 px-3.5 py-3 text-ink outline-none transition-colors placeholder:text-ink-3 focus:border-brand focus:bg-canvas"
+            />
+          </div>
+
+          {/* Image Upload */}
+          <div className={`flex items-baseline justify-between gap-2 ${fieldLabel}`}>
+            <label htmlFor={submitInputId}>{copy.screenshotsLabel}</label>
+            <span dir="ltr" className="shrink-0 font-medium text-ink-3">{submitImages.length} / {TICKET_ATTACHMENT_LIMIT}</span>
+          </div>
+          <input
+            id={submitInputId}
+            ref={submitFileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            className="sr-only"
+            onChange={e => {
+              appendPendingImages(e.target.files, submitImages, setSubmitImages, setSubmitFileError);
+              e.target.value = '';
+            }}
+          />
+          <div className="flex flex-wrap gap-2 px-4">
+            {submitImages.map(item => (
+              <div key={item.id} className="relative size-[72px] overflow-hidden rounded-[10px] bg-surface-1">
+                <img src={item.previewUrl} alt={item.file.name} className="h-full w-full object-cover" />
+                <button
+                  type="button"
+                  aria-label={copy.removeImage}
+                  onClick={() => removePendingImage(item.id, setSubmitImages, setSubmitFileError)}
+                  className="absolute end-0 top-0 grid size-11 place-items-start justify-items-end p-1"
+                >
+                  <span className="grid size-[22px] place-items-center rounded-full bg-surface-3 text-ink"><X className="size-3.5" aria-hidden="true" /></span>
+                </button>
+              </div>
+            ))}
+            {submitImages.length < TICKET_ATTACHMENT_LIMIT && (
+              <button
+                type="button"
+                aria-label={copy.addScreenshot}
+                onClick={() => submitFileInputRef.current?.click()}
+                className="grid size-[72px] place-items-center rounded-[10px] border-[1.5px] border-dashed border-surface-3 text-ink-2"
+              >
+                <Camera className="size-6" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          <p className="px-4 pt-1.5 text-[12.5px] text-ink-3">{copy.screenshotsHint}</p>
+          {submitFileError && (
+            <p role="alert" className="px-4 pt-1 text-[13px] text-rose-300">
+              {submitFileError}
+            </p>
+          )}
+
+          {/* Submit Button */}
+          <div className="px-4 pb-6 pt-3">
+            <SheetAction
+              disabled={!feedbackType || !description.trim() || isSubmitting}
+              onClick={() => void handleSubmit()}
+            >
+              {isSubmitting ? (
+                <>
+                  <RefreshCw className="size-5 animate-spin" aria-hidden="true" />
+                  <span>{copy.submitting}</span>
+                </>
+              ) : (
+                <>
+                  <Send className="size-[18px] rtl:rotate-180" aria-hidden="true" />
+                  <span>{copy.submitButton}</span>
+                </>
+              )}
+            </SheetAction>
+          </div>
+        </div>
       )}
 
       {/* My Feedback List Tab */}
       {!selectedTicketId && activeTab === 'MY_TICKETS' && (
-        <section aria-label={copy.myTicketsTab} className="px-5 py-2">
+        <section aria-label={copy.myTicketsTab} className="px-4">
           {ticketsError ? (
             <div role="alert" className="rounded-2xl border border-rose-400/30 bg-rose-500/10 p-5 text-center space-y-3">
               <p className="text-sm text-rose-200">{copy.loadTicketsFailed}</p>
@@ -555,21 +515,10 @@ export const FeedbackView = ({
               {copy.loadingTickets}
             </p>
           ) : tickets.length === 0 ? (
-            <div className="rounded-3xl border border-line bg-surface-1 px-6 py-12 text-center space-y-4">
-              <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-brand-soft text-brand-ink">
-                <MessageSquare className="size-7" />
-              </div>
-              <div className="space-y-1.5">
-                <h3 className="text-base font-bold text-ink">{copy.emptyTicketsTitle}</h3>
-                <p className="text-xs leading-relaxed text-ink-2">{copy.emptyTicketsBody}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveTab('SUBMIT')}
-                className="min-h-11 px-5 rounded-xl bg-brand text-xs font-bold text-white hover:bg-brand/90 transition-colors"
-              >
-                {copy.submitTab}
-              </button>
+            <div className="px-3 py-14 text-center text-ink-2">
+              <h3 className="pb-1 text-base font-bold text-ink">{copy.emptyTicketsTitle}</h3>
+              <p>{copy.emptyTicketsBody}</p>
+              <SheetAction className="mt-4" onClick={() => setActiveTab('SUBMIT')}>{copy.submitTab}</SheetAction>
             </div>
           ) : (
             <ul className="divide-y divide-line">

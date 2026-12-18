@@ -651,15 +651,20 @@ export function useAppState() {
     }
   }
 
+  // Counts page changes, so a page that loads before it opens can tell the user has since gone elsewhere.
+  const navigationCount = useRef(0);
+
   async function openCommunityProfile(id: string) {
     const token = authTokenRef.current;
     if (!token) return;
+    const startedAt = navigationCount.current;
     try {
       const person = await socialApi.person(token, relationshipUser(id));
       const detail = person.companionId
         ? toEPal(await businessApi.getCompanion(person.companionId, token))
         : relationshipProfile(person);
-      if (authTokenRef.current !== token) return;
+      // The profile is fetched first; if another page was opened meanwhile, that page stays.
+      if (authTokenRef.current !== token || navigationCount.current !== startedAt) return;
       navigateTo('PROFILE', {
         ...detail, userId: person.id, name: person.name, avatarUrl: safeAvatar(person.avatarUrl),
         bio: person.bio ?? detail.bio, playlinks: person.playlinks,
@@ -753,6 +758,7 @@ export function useAppState() {
   const legendEPals = EPALS;
 
   const navigateTo = (view: View, data?: any, options?: { companionDetailLoaded?: boolean }) => {
+    navigationCount.current += 1;
     if (view === 'HOME') void reloadDiscovery();
     const requiresAuth = viewRequiresAuth(view, data);
     if (requiresAuth && !isAuthenticatedRef.current) {
@@ -880,6 +886,7 @@ export function useAppState() {
   };
 
   const handleBack = () => {
+    navigationCount.current += 1;
     // Reset focus state when going back
     setFocusCommentInput(false);
     setShowImServiceCards(false);

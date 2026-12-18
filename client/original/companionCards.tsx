@@ -134,11 +134,12 @@ function VoiceKey({ isPlaying, onPlayToggle, corner }: Pick<CompanionRowProps, '
 const rating = (value: number) => <LocalizedNumber value={value} options={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} />;
 
 /**
- * Home list row: avatar, name, "★ rating · game", price per hour or per match and a book key. No card, no review count.
+ * Home list row: avatar, name, "★ rating · game", price per hour or per match and a book key. No card.
+ * `orders` adds the order count in brackets after the rating (New EPals list).
  * The rating appears once there is a review. Names and games take their own text direction (dir="auto"),
  * so an overlong Latin name on an Arabic page loses its end to the ellipsis, not its beginning.
  */
-export const CompanionRow: React.FC<CompanionRowProps & { game?: string }> = ({ epal, onProfileClick, onOrderClick, isPlaying, onPlayToggle, orderLabel, game }) => (
+export const CompanionRow: React.FC<CompanionRowProps & { game?: string; orders?: boolean }> = ({ epal, onProfileClick, onOrderClick, isPlaying, onPlayToggle, orderLabel, game, orders }) => (
   <div className="flex min-h-[4.5rem] cursor-pointer items-center gap-3 py-2.5" onClick={onProfileClick}>
     <div className="relative shrink-0">
       <ResilientImage kind="avatar" src={epal.avatarUrl} alt={epal.name}
@@ -153,6 +154,7 @@ export const CompanionRow: React.FC<CompanionRowProps & { game?: string }> = ({ 
         {epal.rating > 0 && <>
           <Star className="size-3.5 shrink-0 fill-current text-gold" aria-hidden="true" />
           <span className="shrink-0">{rating(epal.rating)}</span>
+          {orders && <span className="shrink-0 text-ink-3">(<LocalizedNumber value={epal.orderCount} />)</span>}
         </>}
         {game && <>{epal.rating > 0 && <span aria-hidden="true">·</span>}<span dir="auto" className="min-w-0 truncate">{game}</span></>}
       </p>
@@ -177,7 +179,8 @@ export const CompanionRow: React.FC<CompanionRowProps & { game?: string }> = ({ 
 
 /**
  * Game page row: the name and its rating share one text baseline, and nothing
- * scales or shifts when the row is pressed.
+ * scales or shifts when the row is pressed. A name too long for the space beside the
+ * price key (wider in Arabic and Turkish) runs onto a second line before it is cut.
  */
 export const GameCompanionRow: React.FC<CompanionRowProps & { detail?: string }> = ({ epal, onProfileClick, onOrderClick, isPlaying, onPlayToggle, orderLabel, detail }) => {
   return (
@@ -189,8 +192,8 @@ export const GameCompanionRow: React.FC<CompanionRowProps & { detail?: string }>
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-baseline gap-1.5">
-          <h4 className="min-w-0 truncate text-[17px] font-bold leading-6 text-ink">
-            <button type="button" dir="auto" className="max-w-full truncate align-bottom">{epal.name}</button>
+          <h4 className="min-w-0 text-[17px] font-bold leading-6 text-ink">
+            <button type="button" dir="auto" className="line-clamp-2 max-w-full text-start [overflow-wrap:anywhere]">{epal.name}</button>
           </h4>
           {epal.rating > 0 && <>
             <span className="shrink-0 text-[15px] leading-6 text-gold" aria-hidden="true">★</span>
@@ -204,7 +207,7 @@ export const GameCompanionRow: React.FC<CompanionRowProps & { detail?: string }>
         type="button"
         onClick={(e) => { e.stopPropagation(); onOrderClick(); }}
         aria-label={orderLabel}
-        className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-surface-1 px-3 text-base font-bold text-ink active:bg-surface-2"
+        className="flex min-h-11 shrink-0 items-center gap-1 rounded-full bg-surface-1 px-2.5 text-base font-bold text-ink active:bg-surface-2"
       >
         <CoinIcon className="size-3.5" />
         <LocalizedNumber value={epal.price} />

@@ -15,6 +15,7 @@ import { CancelOrderDialog } from '../components/CancelOrderDialog';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DateRangeSheet } from '../components/DateRangeSheet';
 import { PageHeader } from '../components/PageHeader';
+import { BottomSheet, SheetAction } from '../components/ui/BottomSheet';
 import { formatOrderTime, serviceEndTime, withinDayRange } from '../lib/orderTime';
 import { reviewFeedbackLimit } from '@shared/reviews';
 import { OrderCompletionActions, orderActionBar, orderActionButton, orderActionButtons } from '../views/OrderCompletionActions';
@@ -189,11 +190,11 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
   onDismiss={() => setDeclineId(undefined)}
   onConfirm={() => { setDeclineId(undefined); if (declining) void changeOrder(declining, 'reject'); }} />;
 
- if (reviewOrder) {
-  const dismiss = () => { setReviewOrder(null); window.scrollTo(0, 0); };
-  return <section className="min-h-dvh bg-canvas">
-   <PageHeader title={localizeStatic("Rate this service", "تقييم الخدمة")} onBack={dismiss} backDisabled={busy} />
-   <form className="mx-auto flex max-w-md flex-col gap-5 px-4 py-4" onSubmit={async event => {
+ // Rating opens over the order as a sheet once the buyer has confirmed completion.
+ const dismissReview = () => { if (!busy) setReviewOrder(null); };
+ const reviewSheet = <BottomSheet open={!!reviewOrder} onClose={dismissReview} initialFocus="sheet" dir={ar ? 'rtl' : 'ltr'}
+  title={localizeStatic("Rate this service", "تقييم الخدمة")}>
+  {reviewOrder && <form className="flex flex-col px-4" onSubmit={async event => {
     event.preventDefault();
     if (!authToken || lock.current || !content.trim()) return;
     lock.current = true;
@@ -202,7 +203,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
     try {
      const review = await businessApi.createReview(authToken, reviewOrder.id, rating, content.trim());
      setReviews(rows => [...rows, review]);
-     dismiss();
+     setReviewOrder(null);
     } catch {
      setReviewError(localizeStatic("Could not submit your review. Try again.", "تعذر إرسال التقييم. حاول مجدداً."));
     } finally { lock.current = false; setBusy(false); }
@@ -210,31 +211,28 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
     <div className="flex items-center gap-3">
      <ResilientImage kind="avatar" src={selected?.peer?.avatarUrl} className="size-11 shrink-0 rounded-full object-cover" />
      <div className="min-w-0">
-      {selected?.peer?.username && <p className="laeeb-nickname break-words font-bold"><bdi>{selected.peer.username}</bdi></p>}
-      <p className="text-sm text-ink-2"><bdi>{reviewOrder.serviceName}</bdi></p>
+      {selected?.peer?.username && <p className="laeeb-nickname break-words font-semibold"><bdi>{selected.peer.username}</bdi></p>}
+      <p className="text-[13.5px] text-ink-2"><bdi>{reviewOrder.serviceName}</bdi></p>
      </div>
     </div>
-    <fieldset>
+    <fieldset className="py-2.5">
      <legend className="sr-only">{localizeStatic("Star rating", "التقييم بالنجوم")}</legend>
-     <div className="flex justify-center gap-2">
+     <div className="flex justify-center">
       {[1, 2, 3, 4, 5].map(value => <label key={value} className="relative grid size-11 cursor-pointer place-items-center rounded-lg focus-within:outline-2 focus-within:outline-brand-ink">
        <input type="radio" name="rating" value={value} aria-label={localizeStatic("{0} out of 5", "{0} من 5", {0: value})} checked={value === rating} onChange={() => setRating(value)} disabled={busy} className="sr-only" />
-       <Star className={`size-7 ${value <= rating ? 'fill-brand-ink text-brand-ink' : 'text-ink-3'}`} aria-hidden="true" />
+       <Star className={`size-9 stroke-0 transition-colors ${value <= rating ? 'fill-gold' : 'fill-surface-3'}`} aria-hidden="true" />
       </label>)}
      </div>
     </fieldset>
-    <div>
-     <label htmlFor="order-review-feedback" className="block text-sm font-semibold">{localizeStatic("Your feedback", "تعليقك")}</label>
-     <textarea id="order-review-feedback" aria-describedby="order-review-count" required maxLength={reviewFeedbackLimit} value={content} onChange={event => setContent(event.target.value)}
-      disabled={busy} className="mt-2 block min-h-28 w-full rounded-xl bg-surface-1 p-3 outline-none focus:ring-2 focus:ring-brand" />
-     <p id="order-review-count" dir="ltr" className="mt-1 text-end text-xs tabular-nums text-ink-2">{content.length} / {reviewFeedbackLimit}</p>
-    </div>
-    {reviewError && <p role="alert" className="text-sm text-red-300">{reviewError}</p>}
-    <button type="submit" disabled={busy || !content.trim()} className="min-h-12 rounded-[14px] bg-brand px-2 text-[15px] font-bold text-white disabled:opacity-50">{localizeStatic("Submit Review", "إرسال التقييم")}</button>
-    <button type="button" disabled={busy} onClick={dismiss} className="min-h-11 text-center text-sm font-bold text-ink-2">{localizeStatic("Skip", "تخطّي")}</button>
-   </form>
-  </section>;
- }
+    <label htmlFor="order-review-feedback" className="block pb-1.5 text-[13px] font-semibold text-ink-2">{localizeStatic("Your feedback", "تعليقك")}</label>
+    <textarea id="order-review-feedback" aria-describedby="order-review-count" required maxLength={reviewFeedbackLimit} value={content} onChange={event => setContent(event.target.value)}
+     disabled={busy} className="block h-[110px] w-full resize-none rounded-xl border-[1.5px] border-transparent bg-surface-1 px-3.5 py-3 outline-none focus:border-brand" />
+    <p id="order-review-count" dir="ltr" className="pt-1 text-end text-xs tabular-nums text-ink-3">{content.length} / {reviewFeedbackLimit}</p>
+    {reviewError && <p role="alert" className="pt-1 text-sm text-red-300">{reviewError}</p>}
+    <SheetAction type="submit" className="mt-3" disabled={busy || !content.trim()}>{localizeStatic("Submit Review", "إرسال التقييم")}</SheetAction>
+    <button type="button" disabled={busy} onClick={dismissReview} className="mt-1 min-h-11 text-center text-sm font-semibold text-ink-2">{localizeStatic("Skip", "تخطّي")}</button>
+   </form>}
+ </BottomSheet>;
 
  const notices = <>
   {loading&&<p role="status" className="py-3 text-sm text-ink-2">{localizeStatic("Loading orders…", "جارٍ تحميل الطلبات…")}</p>}
@@ -329,7 +327,6 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
        if (buyerView && updated.status === 'COMPLETED' && !selectedReview) {
         setRating(5); setContent(''); setReviewError('');
         setReviewOrder(updated);
-        window.scrollTo(0, 0);
        }
       }} />}
 
@@ -352,6 +349,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
       onConfirm={() => { setCancelId(undefined); void changeOrder(selected); }} />
      {declineDialog}
     </>}
+    {reviewSheet}
    </div>
   </section>;
  }
@@ -410,6 +408,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
    {!loading&&!error&&!filtered.length&&<p className="py-14 text-center font-bold text-ink">{localizeStatic("No orders found", "لا توجد طلبات")}</p>}
   </div>
   {declineDialog}
+  {reviewSheet}
   {!embedded && <DateRangeSheet open={showDates} ar={ar} range={dates} onChange={setDates} onClose={() => setShowDates(false)} />}
  </section>;
 }

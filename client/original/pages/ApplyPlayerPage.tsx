@@ -382,7 +382,7 @@ export function ApplyPlayerPage() {
           <div role="alertdialog" aria-modal="true" aria-labelledby="apply-delete-service-title" aria-describedby="apply-delete-service-body"
             onClick={event => event.stopPropagation()}
             onKeyDown={event => { if (event.key === 'Escape') setServiceToDelete(null); }}
-            className="w-full max-w-sm rounded-2xl raised p-4">
+            className="w-full max-w-sm rounded-[20px] raised px-[18px] pb-4 pt-[22px] text-start">
             <h3 id="apply-delete-service-title" className="text-lg font-bold text-ink">{copy.deleteService}</h3>
             <p id="apply-delete-service-body" className="mt-1 text-sm text-ink-2">{copy.deleteServiceBody}</p>
             <div className="mt-4 flex gap-2">
@@ -395,7 +395,7 @@ export function ApplyPlayerPage() {
                   setPlayerApplicationData(prev => ({ ...prev, services: prev.services.filter((_, i) => i !== serviceToDelete) }));
                   setServiceToDelete(null);
                 }}
-                className="h-12 flex-1 rounded-[14px] bg-red-600 font-bold text-white">
+                className="h-12 flex-1 rounded-[14px] bg-bad font-bold text-white">
                 {label('Delete')}
               </button>
             </div>

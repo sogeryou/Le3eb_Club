@@ -69,10 +69,32 @@ export function HomeBanners({ refreshKey }: { refreshKey: number }) {
   const slideAt = (element: HTMLDivElement) => stepOf(element)
     ? Math.round(Math.abs(element.scrollLeft) / stepOf(element)) : 0;
 
+  // After settling on the trailing copy, silently return to the real first banner.
+  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(settle.current), []);
+  function returnToFirst(element: HTMLDivElement) {
+    element.style.scrollSnapType = 'none';
+    element.scrollTo({ left: 0, behavior: 'instant' });
+    element.style.scrollSnapType = '';
+  }
+
   function selectSlide(next: number) {
     const element = track.current;
     if (!element) return;
     const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+    if (count > 1 && slideAt(element) >= count) {
+      // The trailing copy of the first banner is on screen or gliding in.
+      if (next % count === 0) {
+        // The first banner was chosen: finish on its copy; the pending return swaps in the real one.
+        element.scrollTo({ left: offsetOf(element, count), behavior });
+        return;
+      }
+      // Another banner was chosen. The pending return would fire during this scroll, cancel it and
+      // leave the first banner showing, so it is done now, before the scroll starts.
+      clearTimeout(settle.current);
+      if (Math.abs(element.scrollLeft) >= count * stepOf(element) - 1) returnToFirst(element);
+      next %= count;
+    }
     element.scrollTo({ left: offsetOf(element, next), behavior });
   }
 
@@ -89,9 +111,6 @@ export function HomeBanners({ refreshKey }: { refreshKey: number }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- selectSlide only reads refs and the locale
   }, [count, paused, ar]);
 
-  // After settling on the trailing copy, silently return to the real first banner.
-  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(settle.current), []);
   function onTrackScroll(element: HTMLDivElement) {
     const position = slideAt(element);
     setIndex(count ? position % count : 0);
@@ -99,9 +118,7 @@ export function HomeBanners({ refreshKey }: { refreshKey: number }) {
     if (position >= count && count > 1) {
       settle.current = setTimeout(() => {
         if (drag.current || slideAt(element) < count) return;
-        element.style.scrollSnapType = 'none';
-        element.scrollTo({ left: 0, behavior: 'instant' });
-        element.style.scrollSnapType = '';
+        returnToFirst(element);
       }, 160);
     }
   }

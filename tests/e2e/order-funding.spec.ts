@@ -153,7 +153,7 @@ test('Arabic checkout and wallet filters fit a narrow screen and settled income 
 
     async function openFilter(name: string) {
       await playerPage.getByRole('button', { name, exact: true }).click();
-      const popup = playerPage.getByRole('group', { name, exact: true });
+      const popup = playerPage.getByRole('dialog', { name, exact: true });
       await expect(popup).toBeVisible();
       const bounds = await popup.boundingBox();
       expect(bounds!.x).toBeGreaterThanOrEqual(0);
