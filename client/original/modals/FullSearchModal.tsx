@@ -62,22 +62,22 @@ export function FullSearchModal() {
             onAnimationComplete={definition => {
               if (typeof definition === 'object' && 'y' in definition && definition.y === 0) input.current?.focus({ preventScroll: true });
             }}
-            className="fixed inset-0 z-[200] bg-[#0f071a] flex flex-col"
+            className="fixed inset-0 z-[200] bg-canvas flex flex-col"
           >
             {/* Search Header */}
-            <div className="flex items-center gap-1 px-2 py-3">
+            <div className="flex h-[52px] items-center gap-1.5 px-1">
               <button aria-label={backLabel}
                 onClick={() => {
                   setShowFullSearch(false);
                   setFullSearchQuery('');
                   setFullSearchResults([]);
                 }}
-                className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors"
+                className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-surface-2 rounded-full transition-colors"
               >
                 <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
               </button>
               <div className="relative me-2 flex-1">
-                <Search className="absolute start-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
+                <Search className="absolute start-4 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-3" />
                 <input
                   ref={input}
                   type="text"
@@ -96,7 +96,7 @@ export function FullSearchModal() {
                       setFullSearchResults([]);
                     }
                   }}
-                  className="h-11 w-full rounded-full border border-white/10 bg-white/5 pe-5 ps-11 text-[15px] text-white placeholder:text-gray-500 focus:border-purple-500/50 focus:outline-none"
+                  className="h-11 w-full rounded-full border border-line bg-surface-1 pe-5 ps-11 text-[15px] text-ink placeholder:text-ink-3 focus:border-brand/50 focus:outline-none"
                 />
               </div>
             </div>
@@ -105,21 +105,21 @@ export function FullSearchModal() {
             <div className="flex-1 overflow-y-auto px-6 py-6">
               {fullSearchQuery.trim() === '' ? (
                 <div className="h-full flex flex-col items-center justify-center text-center space-y-4">
-                  <div className="w-20 h-20 bg-white/5 rounded-full flex items-center justify-center border border-white/5">
-                    <Search className="w-10 h-10 text-gray-700" />
+                  <div className="w-20 h-20 bg-surface-1 rounded-full flex items-center justify-center border border-line">
+                    <Search className="w-10 h-10 text-ink-3" />
                   </div>
                   <div className="space-y-1">
-                    <p className="text-gray-400 font-bold">{t('searchForEPals')}</p>
-                    <p className="text-xs text-gray-600">{localizeStatic("Enter an ID or nickname to find someone", "أدخل معرّفًا أو اسمًا مستعارًا للعثور على شخص")}</p>
+                    <p className="text-ink-2 font-bold">{t('searchForEPals')}</p>
+                    <p className="text-xs text-ink-2">{localizeStatic("Enter an ID or nickname to find someone", "أدخل معرّفًا أو اسمًا مستعارًا للعثور على شخص")}</p>
                   </div>
                 </div>
               ) : fullSearchResults.length === 0 ? (
                 <div className="py-20 text-center space-y-4">
-                  <p className="text-gray-500 font-bold">{localizeStatic('No results found for "{0}"', 'لا توجد نتائج لـ "{0}"', { 0: fullSearchQuery })}</p>
+                  <p className="text-ink-2 font-bold">{localizeStatic('No results found for "{0}"', 'لا توجد نتائج لـ "{0}"', { 0: fullSearchQuery })}</p>
                 </div>
               ) : (
                 <div className="space-y-6">
-                  <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">{localizeStatic("Search Results", "نتائج البحث")}</p>
+                  <p className="text-[10px] font-bold text-ink-2">{localizeStatic("Search Results", "نتائج البحث")}</p>
                   <div className="space-y-4">
                     {fullSearchResults.map(epal => {
                       const session = currentView === 'IM' ? chatSessions.find(s => s.participantId === epal.id) : null;
@@ -135,25 +135,25 @@ export function FullSearchModal() {
                                 navigateTo('PROFILE', epal);
                               }
                             }}
-                            className="flex items-center gap-4 p-2 hover:bg-white/5 transition-all cursor-pointer rounded-xl"
+                            className="flex items-center gap-4 p-2 hover:bg-surface-1 transition-all cursor-pointer rounded-xl"
                           >
-                            <ResilientImage kind="avatar" src={epal.avatarUrl} className="w-14 h-14 rounded-full object-cover border border-white/10" referrerPolicy="no-referrer" />
+                            <ResilientImage kind="avatar" src={epal.avatarUrl} className="w-14 h-14 rounded-full object-cover border border-line" referrerPolicy="no-referrer" />
                             <div className="flex-1 min-w-0">
-                              <h4 className="font-bold text-white truncate">{epal.name}</h4>
+                              <h4 className="font-bold text-ink truncate">{epal.name}</h4>
                               {session ? (
                                 <div className="flex items-center justify-between gap-2 mt-0.5">
-                                  <p className="text-[11px] text-gray-500 truncate flex-1">{session.lastMessage}</p>
-                                  <span className="text-[9px] text-gray-700 shrink-0">{formatChatMessageTime(session.lastTimestamp, undefined, intlLocale(displayLocale))}</span>
+                                  <p className="text-[11px] text-ink-2 truncate flex-1">{session.lastMessage}</p>
+                                  <span className="text-[9px] text-ink-3 shrink-0">{formatChatMessageTime(session.lastTimestamp, undefined, intlLocale(displayLocale))}</span>
                                 </div>
                               ) : (
                                 <div className="flex items-center gap-2 mt-0.5">
-                                  <span className="text-[10px] text-gray-500 font-mono"><IdLabel value={epal.id} /></span>
-                                  <span className="text-gray-700 text-[10px]">•</span>
-                                  <span className="text-[10px] text-purple-400 font-bold">{epal.game}</span>
+                                  <span className="text-[10px] text-ink-2 font-mono"><IdLabel value={epal.id} /></span>
+                                  <span className="text-ink-2 text-[10px]">•</span>
+                                  <span className="text-[10px] text-brand-ink font-bold">{epal.game}</span>
                                 </div>
                               )}
                             </div>
-                            <ChevronRight className="w-5 h-5 text-gray-700 rtl:rotate-180" />
+                            <ChevronRight className="w-5 h-5 text-ink-3 rtl:rotate-180" />
                           </div>
                       );
                     })}

@@ -1,6 +1,7 @@
 import type { EPal } from '@shared/types';
 import type { PublicCompanion } from '../services/businessApi';
 import { resolveStoredGame } from '@shared/games';
+import { normalizeServiceUnit } from '@shared/serviceUnits';
 
 export const defaultAvatar = '/default-companion.svg';
 
@@ -37,13 +38,13 @@ export function toEPal(row: PublicCompanion): EPal {
   return {
     gamePreferences: row.gamePreferences,
     id: row.id, userId: row.userId, name: row.displayName, game: row.gameName, bio: row.intro,
-    avatarUrl: safeAvatar(row.avatarUrl), price: row.hourlyRate,
+    avatarUrl: safeAvatar(row.avatarUrl), price: row.hourlyRate, priceUnit: normalizeServiceUnit(row.serviceUnit),
     rating: row.rating ?? 0, orderCount: String(row.completedOrderCount), tags: [],
     onlineStatus: ({ ONLINE: 'Online', OFFLINE: 'Offline', BUSY: 'Busy' } as const)[row.availability],
     services: row.services?.map(service => ({
       id: service.id, name: service.name, icon: '', posterUrl: resolveStoredGame(service.name)?.imageUrl ?? '/default-cover.svg', description: row.intro,
       rating: row.rating ?? 0, orderCount: String(row.completedOrderCount), screenshots: [],
-      variants: [{ name: service.name, price: service.unitPrice, unit: service.unit }],
+      variants: [{ name: service.name, price: service.unitPrice, unit: normalizeServiceUnit(service.unit) }],
     })),
     reviews: row.reviews?.map(review => ({
       id: review.id, userName: review.displayName ?? '—', userAvatar: safeAvatar(review.avatarUrl),

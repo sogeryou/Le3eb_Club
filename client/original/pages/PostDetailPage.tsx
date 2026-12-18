@@ -36,20 +36,20 @@ export function PostDetailPage() {
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-baseline gap-1.5">
           <bdi className="min-w-0 truncate text-[15px] font-semibold">{selectedPost.userName}</bdi>
-          <span className="flex shrink-0 items-baseline gap-1.5 text-[13px] text-gray-400">
+          <span className="flex shrink-0 items-baseline gap-1.5 text-[13px] text-ink-2">
             <span aria-hidden="true">·</span>
             <RelativeEventTime timestamp={selectedPost.timestamp} className="whitespace-nowrap" />
             {selectedPost.editedAt && <span>· {localizeStatic("Edited", "تم التعديل")}</span>}
           </span>
         </span>
-        {selectedPost.gameName && <span className="mt-0.5 block truncate text-xs text-gray-400"><bdi>{selectedPost.gameName}</bdi></span>}
+        {selectedPost.gameName && <span className="mt-0.5 block truncate text-xs text-ink-2"><bdi>{selectedPost.gameName}</bdi></span>}
       </span>
     </>
   );
   return (
             <section key={`post-detail-${selectedPost.id}`} className="mx-auto min-h-dvh max-w-2xl">
-              <header className="sticky top-0 z-50 flex min-h-14 items-center gap-1 bg-[#0f071a]/95 px-2 backdrop-blur-md sm:px-4">
-                <button type="button" onClick={handleBack} aria-label={community.back} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/10">
+              <header className="sticky top-0 z-50 flex h-[52px] items-center gap-1.5 bg-canvas/95 px-1 backdrop-blur-md sm:px-4">
+                <button type="button" onClick={handleBack} aria-label={community.back} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-surface-2">
                   <ArrowLeft aria-hidden="true" className="size-6 rtl:rotate-180" />
                 </button>
                 <h1 className="min-w-0 truncate text-lg font-bold">{community.post}</h1>
@@ -60,7 +60,7 @@ export function PostDetailPage() {
                   <div className="flex min-h-11 items-center gap-2.5">{author}</div>
                 ) : (
                   <button type="button" aria-label={'Profile: ' + selectedPost.userName} onClick={() => openCommunityProfile(selectedPost.userId)}
-                    className="flex min-h-11 w-full items-center gap-2.5 rounded-lg text-start focus-visible:outline-2 focus-visible:outline-purple-400">{author}</button>
+                    className="flex min-h-11 w-full items-center gap-2.5 rounded-lg text-start focus-visible:outline-2 focus-visible:outline-brand-ink">{author}</button>
                 )}
                 {isPostTakenDown && selectedPost.moderation ? (
                   <div className="mt-3 pb-3">
@@ -76,11 +76,11 @@ export function PostDetailPage() {
                   </div>
                 ) : (
                   <>
-                    {selectedPost.content && <p dir="auto" className="mt-3 whitespace-pre-wrap break-words text-base leading-normal text-gray-100">{selectedPost.content}</p>}
+                    {selectedPost.content && <p dir="auto" className="mt-3 whitespace-pre-wrap break-words text-base leading-normal text-ink">{selectedPost.content}</p>}
                     {Boolean(selectedPost.images?.length) && <div className="mt-3"><PostImageGrid images={selectedPost.images || []} postId={selectedPost.id} /></div>}
-                    <div className="-ms-3 mt-1 flex items-center gap-2 text-sm font-semibold text-gray-400">
+                    <div className="-ms-3 mt-1 flex items-center gap-2 text-sm font-semibold text-ink-2">
                       <CommunityLike item={selectedPost} language={selectedLanguage} onChange={liked => likeCommunityPost(selectedPost, liked)} />
-                      <a href="#community-comments" aria-label={`${community.comments} ${selectedPost.comments}`} className="inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-3 tabular-nums hover:text-gray-200 focus-visible:outline-2 focus-visible:outline-purple-400">
+                      <a href="#community-comments" aria-label={`${community.comments} ${selectedPost.comments}`} className="inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-3 tabular-nums hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-ink">
                         <MessageSquare aria-hidden="true" className="size-[18px] shrink-0" />{selectedPost.comments}
                       </a>
                     </div>

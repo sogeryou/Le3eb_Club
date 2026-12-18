@@ -6,7 +6,7 @@ import { CommunityDialog } from './CommunityPostMenu';
 import { useModerationCopy } from './moderationCopy';
 
 const control = 'min-h-11 rounded-xl px-4 text-sm font-semibold transition-colors';
-const field = 'w-full rounded-xl border border-white/15 bg-[#11091d] p-3 text-sm text-white placeholder:text-gray-500 focus:border-purple-400 focus:outline-none';
+const field = 'w-full rounded-xl border border-line bg-surface-1 p-3 text-sm text-ink placeholder:text-ink-3 focus:border-brand focus:outline-none';
 
 export function ModerationAppealDialog({
   targetType,
@@ -66,21 +66,21 @@ export function ModerationAppealDialog({
             </span>
           </div>
           <div className="space-y-1">
-            <div className="text-xs font-semibold text-gray-400">{copy.appealYourReason}</div>
-            <p dir="auto" className="whitespace-pre-wrap break-words rounded-xl border border-white/10 bg-[#11091d] p-3 text-sm text-gray-100">
+            <div className="text-xs font-semibold text-ink-2">{copy.appealYourReason}</div>
+            <p dir="auto" className="whitespace-pre-wrap break-words rounded-xl border border-line bg-surface-1 p-3 text-sm text-ink">
               {existingAppeal.reason}
             </p>
           </div>
           {existingAppeal.reviewNote && (
             <div className="space-y-1">
-              <div className="text-xs font-semibold text-gray-400">{copy.supportNoteLabel}</div>
-              <p dir="auto" className="whitespace-pre-wrap break-words rounded-xl border border-white/10 bg-[#11091d] p-3 text-sm text-gray-200">
+              <div className="text-xs font-semibold text-ink-2">{copy.supportNoteLabel}</div>
+              <p dir="auto" className="whitespace-pre-wrap break-words rounded-xl border border-line bg-surface-1 p-3 text-sm text-ink">
                 {existingAppeal.reviewNote}
               </p>
             </div>
           )}
           <div className="flex justify-end">
-            <button type="button" onClick={onClose} className={`${control} border border-white/15 hover:bg-white/10`}>
+            <button type="button" onClick={onClose} className={`${control} border border-line hover:bg-surface-2`}>
               {copy.appealClose}
             </button>
           </div>
@@ -93,9 +93,9 @@ export function ModerationAppealDialog({
             void handleSubmit();
           }}
         >
-          <p className="text-sm leading-relaxed text-gray-300">{copy.appealDialogHint}</p>
+          <p className="text-sm leading-relaxed text-ink-2">{copy.appealDialogHint}</p>
           <label className="block space-y-1.5">
-            <span className="text-xs font-semibold text-gray-300">{copy.appealReasonLabel}</span>
+            <span className="text-xs font-semibold text-ink-2">{copy.appealReasonLabel}</span>
             <textarea
               dir="auto"
               rows={4}
@@ -117,14 +117,14 @@ export function ModerationAppealDialog({
               type="button"
               disabled={busy}
               onClick={onClose}
-              className={`${control} border border-white/15 hover:bg-white/10`}
+              className={`${control} border border-line hover:bg-surface-2`}
             >
               {copy.appealCancel}
             </button>
             <button
               type="submit"
               disabled={busy || !reason.trim()}
-              className={`${control} bg-purple-700 text-white enabled:hover:bg-purple-600 disabled:opacity-45`}
+              className={`${control} bg-brand text-white enabled:hover:bg-brand/90 disabled:opacity-45`}
             >
               {busy ? copy.appealSubmitting : copy.appealSubmitAction}
             </button>
@@ -182,7 +182,7 @@ export function ModerationBanner({
         <span data-testid={`moderation-reason-${targetId}`}>{copy.reasonLabel}: {reasonLabel}</span>
       </p>
       {moderation.supportNote && (
-        <p data-testid={`moderation-support-note-${targetId}`} className="text-xs text-gray-400">
+        <p data-testid={`moderation-support-note-${targetId}`} className="text-xs text-ink-2">
           {copy.supportNoteLabel}: <bdi dir="auto">{moderation.supportNote}</bdi>
         </p>
       )}
@@ -190,14 +190,14 @@ export function ModerationBanner({
         <div data-testid={`moderation-original-preview-${targetId}`} className="space-y-2 opacity-60">
           <span className="sr-only">{originalLabel}</span>
           {originalContent && (
-            <p dir="auto" className={`whitespace-pre-wrap break-words leading-relaxed text-gray-200 ${compact ? 'text-sm' : 'text-base'}`}>
+            <p dir="auto" className={`whitespace-pre-wrap break-words leading-relaxed text-ink ${compact ? 'text-sm' : 'text-base'}`}>
               {originalContent}
             </p>
           )}
           {originalImages && originalImages.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {originalImages.slice(0, 4).map((src, index) => (
-                <div key={`${src}-${index}`} className="size-20 overflow-hidden rounded-lg bg-white/5">
+                <div key={`${src}-${index}`} className="size-20 overflow-hidden rounded-lg bg-surface-1">
                   <CommunityImage src={src} alt="" className="size-full object-cover" />
                 </div>
               ))}
@@ -220,7 +220,7 @@ export function ModerationBanner({
               type="button"
               data-testid={`moderation-appeal-btn-${targetId}`}
               onClick={() => setDialogOpen(true)}
-              className="min-h-11 font-semibold text-purple-300 hover:text-purple-200"
+              className="min-h-11 font-semibold text-brand-ink hover:text-brand-ink"
             >
               {appeal ? copy.viewAppeal : copy.submitAppeal}
             </button>
@@ -228,7 +228,7 @@ export function ModerationBanner({
         </div>
       )}
       {appeal?.reviewNote && (
-        <p data-testid={`moderation-appeal-note-${targetId}`} className="text-xs text-gray-400">
+        <p data-testid={`moderation-appeal-note-${targetId}`} className="text-xs text-ink-2">
           {copy.supportNoteLabel}: <bdi dir="auto">{appeal.reviewNote}</bdi>
         </p>
       )}

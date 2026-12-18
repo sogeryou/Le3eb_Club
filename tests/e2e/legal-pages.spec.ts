@@ -17,7 +17,7 @@ for (const kind of ['privacy', 'terms'] as const) {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto(app.origin + '/' + kind);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(17, 16, 26)');
+    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(16, 17, 20)');
     for (const [lang, copy] of Object.entries(expected)) {
       await page.getByRole('combobox').selectOption(lang);
       await page.reload();
@@ -57,7 +57,7 @@ test('welcome and OAuth email entry expose legal links without authentication', 
   await expect(page.getByRole('link', { name: 'Privacy Policy' })).toBeVisible();
 });
 
-test('the extracted settings page opens the same public legal URLs', async ({ page }) => {
+test('the settings page opens the legal texts inside the app, with a title bar and a back arrow', async ({ page }) => {
   const seeded = await isolatedApp({ client: true });
   try {
     const response = await page.request.post(seeded.origin + '/api/auth/login', { data: { email: 'buyer1@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD } });
@@ -66,13 +66,19 @@ test('the extracted settings page opens the same public legal URLs', async ({ pa
     await page.addInitScript(({ key, token }) => {
       localStorage.setItem(key, token); localStorage.setItem('le3eb_locale', 'en');
     }, { key: BUSINESS_TOKEN_KEY, token });
-    for (const [name, path] of [['Privacy Policy', '/privacy'], ['Terms of Service', '/terms']]) {
-      await page.goto(seeded.origin);
-      await page.getByRole('button', { name: 'Me', exact: true }).last().click();
-      await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.goto(seeded.origin);
+    await page.getByRole('button', { name: 'Me', exact: true }).last().click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    for (const [name, sections] of [['Privacy Policy', 11], ['Terms of Service', 12]] as const) {
       await page.getByRole('button', { name, exact: true }).click();
-      await expect(page).toHaveURL(seeded.origin + path);
+      // The legal text opens as an in-app page: the address stays on the app and the page keeps the standard header.
+      await expect(page).toHaveURL(seeded.origin + '/');
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+      await expect(page.locator('.legal-body section')).toHaveCount(sections);
+      await expect(page.locator('.legal-meta')).toContainText('support@le3eb.club');
+      await expect(page.getByTestId('legal-effective')).toBeVisible();
+      await page.getByRole('button', { name: 'Back', exact: true }).click();
+      await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
     }
   } finally { await seeded.stop(); }
 });

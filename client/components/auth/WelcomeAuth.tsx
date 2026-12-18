@@ -257,24 +257,22 @@ export function WelcomeAuth() {
     raw.replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) % 16)).replace(/\D/g, '');
 
   if (deletion) return <DeletionCancellation proof={deletion} onExit={() => { setDeletion(null); setCode(''); setScreen('welcome'); }} />;
-  if (deletionRequest) return <main className="min-h-screen bg-[#0f071a] text-white">
+  if (deletionRequest) return <main className="min-h-screen bg-canvas text-ink">
     <AccountDeletion token={deletionRequest.deletionToken} restrictedStatus={deletionRequest.accountStatus}
       onBack={() => { setDeletionRequest(null); setCode(''); setScreen('welcome'); }} />
   </main>;
   return <main className="welcome-auth" dir={language === 'ar' ? 'rtl' : 'ltr'} lang={language}>
-    <div className="wa-panel">
-    {screen === 'welcome' && <label className="mb-4 flex items-center justify-end gap-2 text-sm text-gray-300">
-      <span>{t('settings.language')}</span>
-      <select aria-label={t('settings.language')} value={locale} disabled={busy}
-        onChange={event => { if (isLocale(event.target.value)) setLocale(event.target.value); }}
-        className="min-h-11 rounded-xl border border-white/15 bg-[#1a0b2e] px-3 text-white">
-        <option value="ar">العربية</option><option value="en">English</option><option value="tr">Türkçe</option>
-      </select>
-    </label>}
+    <div className={screen === 'welcome' ? 'wa-panel wa-welcome' : 'wa-panel'}>
     {screen === 'welcome' ? <>
-      <div className="wa-hero">
+      <div className="wa-welcome-top">
         <Brand />
-        <div className="wa-hero-icon"><Gamepad2 aria-hidden="true" /></div>
+        <select aria-label={t('settings.language')} value={locale} disabled={busy}
+          onChange={event => { if (isLocale(event.target.value)) setLocale(event.target.value); }}>
+          <option value="ar">العربية</option><option value="en">English</option><option value="tr">Türkçe</option>
+        </select>
+      </div>
+      <div className="wa-hero">
+        <Gamepad2 className="wa-hero-icon" aria-hidden="true" />
         <h1>{copy.welcome}</h1>
         <p className="wa-muted">{copy.tagline}</p>
       </div>
@@ -285,7 +283,7 @@ export function WelcomeAuth() {
     </> : <>
       <header className="wa-header">
         <button type="button" className="wa-back" onClick={back} disabled={busy} aria-label={copy.back}><ArrowLeft /></button>
-        <Brand />
+        {screen === 'email' && <Brand />}
       </header>
       {screen === 'email' && <>
         <h1>{register ? copy.register : copy.login}</h1>
@@ -376,7 +374,7 @@ export function WelcomeAuth() {
         </p>
       </>}
       {screen === 'reset' && <>
-        <h1>{copy.resetTitle}</h1>
+        <h1 className="wa-title-sm">{copy.resetTitle}</h1>
         <p className="wa-muted">{copy.resetSubtitle}</p>
         <form className="wa-stack wa-email" onSubmit={event => submit(event, () => sendResetCode(email))}>
           <label>{copy.email} <span className="wa-required">*</span>
@@ -387,15 +385,14 @@ export function WelcomeAuth() {
         </form>
       </>}
       {screen === 'reset-verify' && <>
-        <h1>{copy.resetVerifyTitle}</h1>
-        <p className="wa-muted">{copy.resetSent}</p>
-        <p className="wa-email-line"><b dir="ltr">{email}</b>
+        <h1 className="wa-title-sm">{copy.resetVerifyTitle}</h1>
+        <p className="wa-sent">{copy.resetSent} <b dir="ltr">{email}</b>{' '}
           <button type="button" className="wa-link" disabled={busy} onClick={back}>{copy.edit}</button>
         </p>
         <form className="wa-stack" onSubmit={event => submit(event, submitPasswordReset)}>
           <div className="wa-code-wrap" dir="ltr">
             <div className="wa-code-boxes" aria-hidden="true">
-              {Array.from({ length: 6 }, (_, i) => <span key={i}>{code[i] || '·'}</span>)}
+              {Array.from({ length: 6 }, (_, i) => <span key={i} data-active={i === Math.min(code.length, 5)}>{code[i]}</span>)}
             </div>
             <input aria-label={copy.code} inputMode="numeric" autoComplete="one-time-code" value={code} maxLength={6}
               autoFocus onChange={event => setCode(normalizeDigits(event.target.value))} />
@@ -461,9 +458,8 @@ export function WelcomeAuth() {
         </p>
       </>}
       {screen === 'code' && <>
-        <h1>{copy.verifyTitle}</h1>
-        <p className="wa-muted">{pending?.kind === 'confirm-google' ? copy.googleConfirm : copy.sent}</p>
-        <p className="wa-email-line"><b dir="ltr">{email}</b>
+        <h1 className="wa-title-sm">{copy.verifyTitle}</h1>
+        <p className="wa-sent">{pending?.kind === 'confirm-google' ? copy.googleConfirm : copy.sent} <b dir="ltr">{email}</b>{' '}
           {pending?.kind !== 'confirm-google' && <button type="button" className="wa-link" disabled={busy} onClick={back}>{copy.edit}</button>}
         </p>
         <form className="wa-stack" onSubmit={event => submit(event, async () => {
@@ -472,7 +468,7 @@ export function WelcomeAuth() {
         })}>
           <div className="wa-code-wrap" dir="ltr">
             <div className="wa-code-boxes" aria-hidden="true">
-              {Array.from({ length: 6 }, (_, i) => <span key={i}>{code[i] || '·'}</span>)}
+              {Array.from({ length: 6 }, (_, i) => <span key={i} data-active={i === Math.min(code.length, 5)}>{code[i]}</span>)}
             </div>
             <input aria-label={copy.code} inputMode="numeric" autoComplete="one-time-code" value={code} maxLength={6}
               autoFocus onChange={event => setCode(normalizeDigits(event.target.value))} />
@@ -486,7 +482,7 @@ export function WelcomeAuth() {
         </p>
       </>}
       {screen === 'profile' && <>
-        <h1>{copy.profile}</h1>
+        <h1 className="wa-title-sm wa-title-profile">{copy.profile}</h1>
         <form className="wa-stack" onSubmit={event => {
           event.preventDefault();
           setError(null);
@@ -498,7 +494,6 @@ export function WelcomeAuth() {
               <img src={photoUrl || DEFAULT_REGISTRATION_AVATAR} alt="" />
               <span className="wa-avatar-add"><Plus aria-hidden="true" /></span>
             </button>
-            <b>{copy.photo}</b>
             <input type="file" hidden ref={photoInput} aria-label={copy.photo} accept={acceptedPhotos}
               disabled={busy} onChange={event => {
                 choosePhoto(event.currentTarget.files?.[0]);
@@ -511,7 +506,7 @@ export function WelcomeAuth() {
             <input className="laeeb-nickname" value={username} onChange={event => setUsername(event.target.value)} autoComplete="nickname"
               maxLength={128} dir="auto" placeholder={copy.nicknameHint} aria-describedby="wa-nickname-rule"
               aria-invalid={username.length > 0 && !isValidNickname(username)} required />
-            <span id="wa-nickname-rule" className="sr-only">{copy.nicknameRule}</span>
+            <span id="wa-nickname-rule" className="wa-hint">{copy.nicknameRule}</span>
           </label>
             <label>{copy.gender} <span className="wa-required">*</span>
               <span className="wa-select-wrap">
@@ -531,9 +526,9 @@ export function WelcomeAuth() {
               </span>
             </label>
           <div>
-            <div id="wa-birth-label">{copy.birth} <span className="wa-required">*</span></div>
+            <div id="wa-birth-label" className="wa-field-label">{copy.birth} <span className="wa-required">*</span></div>
             <button className="wa-date-trigger" type="button" ref={dateTrigger} aria-labelledby="wa-birth-label wa-birth-value"
-              aria-haspopup="dialog" onClick={() => setDateOpen(true)} disabled={busy}>
+              aria-haspopup="dialog" data-filled={Boolean(displayDate)} onClick={() => setDateOpen(true)} disabled={busy}>
               <span id="wa-birth-value">{displayDate || copy.pickDate}</span><ChevronDown aria-hidden="true" />
             </button>
             <p className="wa-muted wa-adult">{copy.adult}</p>

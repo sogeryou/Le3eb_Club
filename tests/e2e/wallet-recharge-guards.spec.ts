@@ -148,10 +148,9 @@ test('wallet recharges once per tap, speaks the user\'s language on failure, and
       await button(page, s('Back', 'رجوع')).click();
 
       // My reports: with a long list the Close button is on screen without scrolling.
-      await page.route('**/api/community/reports', route => route.fulfill({ json: Array.from({ length: 30 }, (_, i) => ({
-        id: 'report-' + i, targetType: 'COMMUNITY_POST', targetId: 'post-' + i, reason: 'SPAM', status: 'PENDING', createdAt: Date.now() - i * 60_000,
+      await page.route('**/api/moderation/reports', route => route.request().method() !== 'GET' ? route.continue() : route.fulfill({ json: Array.from({ length: 30 }, (_, i) => ({
+        id: 'report-' + i, targetType: 'COMMUNITY_POST', targetId: 'post-' + i, reason: 'SPAM', status: 'PENDING', createdAt: Date.now() - i * 60_000, resolvedAt: null,
       })) }));
-      await button(page, s('Settings')).click();
       await button(page, myReports[locale]).click();
       const dialog = page.getByRole('dialog', { name: myReports[locale] });
       await expect(dialog.getByRole('listitem')).toHaveCount(30);
@@ -164,6 +163,7 @@ test('wallet recharges once per tap, speaks the user\'s language on failure, and
       await shot('my-reports-long');
       await close.click();
       await expect(dialog).toHaveCount(0);
+      await button(page, s('Settings')).click();
 
       // Account deletion: a one-line confirmation row is still 44px tall.
       await button(page, accountDeletionCopy(locale).title).click();

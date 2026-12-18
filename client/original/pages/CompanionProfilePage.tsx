@@ -1,5 +1,6 @@
 import { GiftButton } from '../../components/GiftButton';
 import { gameLabel } from '@shared/gameOptions';
+import { playStyleLabel } from '../playStyleInput';
 import type { EPalService } from '@shared/types';
 import { IdLabel } from '../../components/IdLabel';
 import { CountLabel } from '../../i18n/count';
@@ -86,15 +87,15 @@ function ServiceCards({ services, activeId, onActive, playing, onPlay }: {
               key={`profile-service-${service.id}`}
               data-service-card={service.id}
               onClick={() => { if (multiple && index !== activeIndex) scrollTo(index); }}
-              className={`relative overflow-hidden rounded-2xl bg-white/5 ${multiple ? 'w-[min(300px,82vw)] shrink-0 cursor-pointer snap-start' : 'w-full'}`}
+              className={`relative overflow-hidden rounded-2xl bg-surface-1 ${multiple ? 'w-[min(300px,82vw)] shrink-0 cursor-pointer snap-start' : 'w-full'}`}
             >
               <div className="relative aspect-video">
                 <ResilientImage src={service.posterUrl} alt="" className="absolute inset-0 size-full object-cover" referrerPolicy="no-referrer" />
-                <div className="absolute inset-0 flex flex-col justify-end gap-0.5 bg-gradient-to-t from-black/85 via-black/20 to-transparent p-3.5 text-white">
+                <div className="absolute inset-0 flex flex-col justify-end gap-0.5 bg-gradient-to-t from-black/85 via-black/20 to-transparent p-3.5 text-ink">
                   <h3 className="text-xl font-bold leading-tight"><bdi>{service.name}</bdi></h3>
-                  <p className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-white/90">
+                  <p className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-ink">
                     {service.rating > 0 && <>
-                      <span className="text-yellow-500" aria-hidden="true">★</span>
+                      <span className="text-gold" aria-hidden="true">★</span>
                       <span><LocalizedNumber value={service.rating} options={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} /></span>
                       <span aria-hidden="true">·</span>
                     </>}
@@ -114,7 +115,7 @@ function ServiceCards({ services, activeId, onActive, playing, onPlay }: {
                 onClick={event => { event.stopPropagation(); onPlay(event); }}
                 className="absolute end-1.5 top-1.5 grid size-11 place-items-center"
               >
-                <span className="grid size-9 place-items-center rounded-full bg-purple-600 text-white">
+                <span className="grid size-9 place-items-center rounded-full bg-brand text-white">
                   {playing ? <WaveAnimation color="bg-white" /> : <Play className="size-4 fill-current" aria-hidden="true" />}
                 </span>
               </button>
@@ -126,7 +127,7 @@ function ServiceCards({ services, activeId, onActive, playing, onPlay }: {
         <div className="flex justify-center gap-1.5 pt-2.5" aria-hidden="true">
           {services.map((service, index) => (
             <span key={`profile-service-dot-${service.id}`}
-              className={`h-1.5 rounded-full transition-all duration-300 ${index === activeIndex ? 'w-[18px] bg-purple-400' : 'w-1.5 bg-white/20'}`} />
+              className={`h-1.5 rounded-full transition-all duration-300 ${index === activeIndex ? 'w-[18px] bg-brand' : 'w-1.5 bg-surface-3'}`} />
           ))}
         </div>
       )}
@@ -202,7 +203,7 @@ export function CompanionProfilePage() {
     ? OWN_STATUS[userStatus] ?? 'Offline'
     : selectedEPal.onlineStatus;
   const cover = services[0]?.posterUrl ?? selectedEPal.playlinks?.[0]?.posterUrl ?? selectedEPal.avatarUrl;
-  const barKey = `inline-grid size-11 shrink-0 place-items-center rounded-full text-white transition-colors ${solid ? 'hover:bg-white/10' : 'bg-black/30'}`;
+  const barKey = `inline-grid size-11 shrink-0 place-items-center rounded-full text-white transition-colors ${solid ? 'hover:bg-surface-2' : 'bg-black/30'}`;
   const tabs = [
     { id: 'Playlink', label: localizeStatic("Playlink", "روابط اللعب") },
     { id: 'Service', label: localizeStatic("Service", "الخدمات"), hidden: services.length === 0 },
@@ -217,8 +218,8 @@ export function CompanionProfilePage() {
     ['FOLLOWING', selectedEPal.followingCount, 'Following'],
   ] as const).map(([tab, value, noun]) => {
     const content = <>
-      <b className="font-bold text-white"><LocalizedNumber value={value ?? '—'} /></b>{' '}
-      <span className="text-gray-400"><CountLabel noun={noun} /></span>
+      <b className="font-bold text-ink"><LocalizedNumber value={value ?? '—'} /></b>{' '}
+      <span className="text-ink-2"><CountLabel noun={noun} /></span>
     </>;
     return ownProfile
       ? <button type="button" key={tab} onClick={() => openContacts(tab)} className="min-h-11">{content}</button>
@@ -229,11 +230,11 @@ export function CompanionProfilePage() {
               key="profile"
               className="pb-28"
             >
-              <div className={`sticky top-0 z-50 -mb-14 flex h-14 items-center gap-1 px-2 transition-colors duration-200 ${solid ? 'bg-[#0f071a] shadow-[0_1px_0_rgba(255,255,255,0.08)]' : ''}`}>
+              <div className={`sticky top-0 z-50 -mb-[52px] flex h-[52px] items-center gap-1.5 px-1 transition-colors duration-200 ${solid ? 'bg-canvas shadow-[0_1px_0_rgba(255,255,255,0.08)]' : ''}`}>
                 <button aria-label={backLabel} onClick={handleBack} className={barKey}>
                   <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                 </button>
-                <div aria-hidden="true" className={`min-w-0 flex-1 truncate px-1 text-lg font-bold transition-opacity duration-200 ${solid ? 'opacity-100' : 'opacity-0'}`}>
+                <div aria-hidden="true" className={`min-w-0 flex-1 truncate text-lg font-bold transition-opacity duration-200 ${solid ? 'opacity-100' : 'opacity-0'}`}>
                   <bdi>{selectedEPal.name}</bdi>
                 </div>
                 {!isSelf && (
@@ -259,7 +260,7 @@ export function CompanionProfilePage() {
                             initial={{ opacity: 0, scale: 0.95, y: -10 }}
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.95, y: -10 }}
-                            className="absolute top-12 end-0 w-44 bg-[#1a0b2e] border border-white/10 rounded-2xl shadow-2xl overflow-hidden z-[70] p-1.5"
+                            className="absolute top-12 end-0 w-44 raised-2 rounded-2xl shadow-2xl overflow-hidden z-[70] p-1.5"
                           >
                             <button
                               onClick={() => {
@@ -267,9 +268,9 @@ export function CompanionProfilePage() {
                                 setReportContext('USER');
                                 setIsReportModalOpen(true);
                               }}
-                              className="flex min-h-11 w-full items-center gap-3 rounded-xl px-4 text-start text-gray-200 hover:bg-white/5"
+                              className="flex min-h-11 w-full items-center gap-3 rounded-xl px-4 text-start text-ink hover:bg-surface-1"
                             >
-                              <Flag className="size-[18px] text-gray-400" />
+                              <Flag className="size-[18px] text-ink-2" />
                               <span className="text-sm font-semibold">{t('report')}</span>
                             </button>
                             <button
@@ -301,15 +302,15 @@ export function CompanionProfilePage() {
                 )}
               </div>
 
-              <div className="relative h-[140px] bg-white/5">
+              <div className="relative h-[140px] bg-surface-1">
                 <ResilientImage src={cover} alt="" className="size-full object-cover" referrerPolicy="no-referrer" />
-                <div className="absolute inset-0 bg-gradient-to-b from-[#0f071a]/25 to-[#0f071a]/75" />
+                <div className="absolute inset-0 bg-gradient-to-b from-canvas/25 to-canvas/75" />
               </div>
 
               <div className="relative -mt-[46px] px-4">
                 <div className="flex items-end justify-between gap-3">
                   <ResilientImage kind="avatar" src={selectedEPal.avatarUrl} alt={selectedEPal.name}
-                    className="size-[88px] shrink-0 rounded-full object-cover ring-4 ring-[#0f071a]" referrerPolicy="no-referrer" />
+                    className="size-[88px] shrink-0 rounded-full object-cover ring-4 ring-canvas" referrerPolicy="no-referrer" />
                   {!isSelf && (
                     <button
                       disabled={pendingRelations.size > 0}
@@ -321,7 +322,7 @@ export function CompanionProfilePage() {
                         setShowUnfollowModal(true);
                       }}
                       className={`min-h-11 min-w-[92px] shrink-0 rounded-full px-4 text-sm font-bold text-white transition-colors disabled:opacity-60 ${
-                        following ? 'bg-white/10' : 'bg-purple-600'}`}
+                        following ? 'bg-surface-2' : 'bg-brand text-white'}`}
                     >
                       {following ? (displayLocale === 'tr' ? message('community.following') : localizeStatic("Following", "تتابعه"))
                         : followersOfMe.has(selectedEPal.id) ? localizeStatic("Follow back", "رد المتابعة")
@@ -336,7 +337,7 @@ export function CompanionProfilePage() {
                   {selectedEPal.gender === 'Male' && <Mars className="size-[18px] shrink-0 text-sky-300" aria-hidden="true" />}
                 </div>
 
-                <div className="-my-1.5 flex items-center text-[13px] text-gray-400">
+                <div className="-my-1.5 flex items-center text-[13px] text-ink-2">
                   <IdLabel value={selectedEPal.id.slice(0, 8)} />
                   <button
                     aria-label={localizeStatic("Copy ID", "نسخ المعرّف")}
@@ -350,7 +351,7 @@ export function CompanionProfilePage() {
                 <div className="-my-1.5 flex flex-wrap items-center gap-x-4 text-[13px]">{counts}</div>
 
                 {(status || selectedEPal.region) && (
-                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-gray-400">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink-2">
                     {status && <OnlineStatusTag status={status} />}
                     {selectedEPal.region && (
                       <span className="inline-flex items-center gap-1"><MapPin className="size-3.5" aria-hidden="true" />{selectedEPal.region}</span>
@@ -358,21 +359,21 @@ export function CompanionProfilePage() {
                   </div>
                 )}
 
-                {selectedEPal.bio && <p dir="auto" className="mb-1 mt-2.5 text-[15px] leading-snug text-gray-100">{selectedEPal.bio}</p>}
+                {selectedEPal.bio && <p dir="auto" className="mb-1 mt-2.5 text-[15px] leading-snug text-ink">{selectedEPal.bio}</p>}
               </div>
 
               {/* Profile Tabs */}
-              <div className="sticky top-14 z-40 mt-2 flex border-b border-white/[0.08] bg-[#0f071a] px-4">
+              <div className="sticky top-14 z-40 mt-2 flex border-b border-line bg-canvas px-4">
                 {tabs.map(tab => (
                   <button
                     key={tab.id}
                     onClick={() => setProfileTab(tab.id as 'Playlink' | 'Service' | 'Post')}
                     aria-pressed={profileTab === tab.id}
-                    className={`relative min-h-11 flex-1 text-center text-[15px] font-bold transition-colors ${profileTab === tab.id ? 'text-white' : 'text-gray-500'}`}
+                    className={`relative min-h-11 flex-1 text-center text-[15px] font-bold transition-colors ${profileTab === tab.id ? 'text-ink' : 'text-ink-3'}`}
                   >
                     {tab.label}
                     {profileTab === tab.id && (
-                      <motion.div layoutId="activeTab" className="absolute inset-x-0 -bottom-px h-[3px] rounded-t-full bg-purple-500" />
+                      <motion.div layoutId="activeTab" className="absolute inset-x-0 -bottom-px h-[3px] rounded-t-full bg-brand" />
                     )}
                   </button>
                 ))}
@@ -389,7 +390,7 @@ export function CompanionProfilePage() {
                       onPlay={event => handlePlayToggle(selectedEPal.id, event)}
                     />
 
-                    {activeService.description && <p dir="auto" className="mt-3 text-[15px] leading-snug text-gray-100">{activeService.description}</p>}
+                    {activeService.description && <p dir="auto" className="mt-3 text-[15px] leading-snug text-ink">{activeService.description}</p>}
 
                     {activeService.details && Object.values(activeService.details).some(Boolean) && (
                       <>
@@ -399,7 +400,7 @@ export function CompanionProfilePage() {
                               initial={{ height: 0, opacity: 0 }}
                               animate={{ height: 'auto', opacity: 1 }}
                               exit={{ height: 0, opacity: 0 }}
-                              className="divide-y divide-white/[0.06] overflow-hidden"
+                              className="divide-y divide-line overflow-hidden"
                             >
                               {([
                                 ['rank', localizeStatic("Rank", "الرتبة")],
@@ -409,8 +410,8 @@ export function CompanionProfilePage() {
                                 ['platform', localizeStatic("Platform", "المنصة")],
                               ] as const).filter(([key]) => activeService.details?.[key]).map(([key, label]) => (
                                 <div key={key} className="flex justify-between gap-3 py-2.5 text-sm">
-                                  <dt className="text-gray-400">{label}</dt>
-                                  <dd className="text-white"><bdi>{activeService.details?.[key]}</bdi></dd>
+                                  <dt className="text-ink-2">{label}</dt>
+                                  <dd className="text-ink"><bdi>{activeService.details?.[key]}</bdi></dd>
                                 </div>
                               ))}
                             </motion.dl>
@@ -419,21 +420,21 @@ export function CompanionProfilePage() {
                         <button
                           onClick={() => setShowServiceDetails(!showServiceDetails)}
                           aria-expanded={showServiceDetails}
-                          className="min-h-11 text-sm font-semibold text-purple-300"
+                          className="min-h-11 text-sm font-semibold text-brand-ink"
                         >
                           {showServiceDetails ? localizeStatic("View Less", "عرض أقل") : localizeStatic("View More", "عرض المزيد")}
                         </button>
                       </>
                     )}
 
-                    <h4 className="pb-1 pt-4 text-[13px] font-semibold text-gray-400">{localizeStatic("Service Types", "أنواع الخدمة")}</h4>
-                    <div className="divide-y divide-white/[0.06]">
+                    <h4 className="pb-1 pt-4 text-[13px] font-semibold text-ink-2">{localizeStatic("Service Types", "أنواع الخدمة")}</h4>
+                    <div className="divide-y divide-line">
                       {activeService.variants.map(v => {
                         const text = (
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate font-semibold text-white"><bdi>{v.name}</bdi></span>
-                            <span className="flex items-center gap-1 text-[13.5px] text-gray-400">
-                              <LocalizedNumber value={v.price} /> <CoinIcon /> <span>/ {localizeServiceUnit(v.unit, displayLocale)}</span>
+                            <span className="block truncate font-semibold text-ink"><bdi>{v.name}</bdi></span>
+                            <span className="flex items-center gap-1 text-[13.5px] text-ink-2">
+                              <CoinIcon /> <LocalizedNumber value={v.price} /> <span>/ {localizeServiceUnit(v.unit, displayLocale)}</span>
                             </span>
                           </span>
                         );
@@ -446,7 +447,7 @@ export function CompanionProfilePage() {
                               className="flex min-h-[54px] w-full items-center gap-3 py-2 text-start"
                             >
                               {text}
-                              <ChevronRight className="size-[18px] shrink-0 text-gray-500 rtl:rotate-180" aria-hidden="true" />
+                              <ChevronRight className="size-[18px] shrink-0 text-ink-3 rtl:rotate-180" aria-hidden="true" />
                             </button>
                           );
                       })}
@@ -457,15 +458,15 @@ export function CompanionProfilePage() {
                       <h3 className="text-[17px] font-bold">{localizeStatic("User Reviews", "تقييمات المستخدمين")}</h3>
                       <button
                         onClick={() => navigateTo('ALL_REVIEWS', { epal: selectedEPal })}
-                        className="inline-flex min-h-11 items-center gap-0.5 ps-2 text-sm font-semibold text-purple-300"
+                        className="inline-flex min-h-11 items-center gap-0.5 ps-2 text-sm font-semibold text-brand-ink"
                       >{localizeStatic("View All", "عرض الكل")}<ChevronRight className="size-4 rtl:rotate-180" aria-hidden="true" />
                       </button>
                     </div>
                     {selectedEPal.reviewTags && selectedEPal.reviewTags.length > 0 && (
                       <div className="flex flex-wrap gap-2">
                         {selectedEPal.reviewTags.map((tag, idx) => (
-                          <span key={`${tag.name}-${idx}`} className="inline-flex h-[30px] items-center gap-1.5 rounded-full bg-white/[0.06] px-3 text-[13px] font-semibold text-gray-300">
-                            <bdi>{tag.name}</bdi> <span className="text-gray-500">{tag.count}</span>
+                          <span key={`${tag.name}-${idx}`} className="inline-flex h-[30px] items-center gap-1.5 rounded-full bg-surface-1 px-3 text-[13px] font-semibold text-ink-2">
+                            <bdi>{tag.name}</bdi> <span className="text-ink-3">{tag.count}</span>
                           </span>
                         ))}
                       </div>
@@ -476,12 +477,12 @@ export function CompanionProfilePage() {
                 {profileTab === 'Playlink' && (
                   <div className="pt-3">
                     {ownProfile && <button type="button" onClick={() => navigateTo('MANAGE_PLAYLINKS')}
-                      className="mb-3 flex h-11 w-full items-center justify-center gap-2 rounded-[14px] bg-white/[0.08] text-sm font-bold text-white">
+                      className="mb-3 flex h-11 w-full items-center justify-center gap-2 rounded-[14px] bg-surface-2 text-sm font-bold text-ink">
                       <Gamepad2 className="size-[18px]" aria-hidden="true" />{localizeStatic("Manage Playlinks", "إدارة روابط اللعب")}
                     </button>}
                     {!selectedEPal.playlinks && <ProfileLoadState failed={profileReadState === 'error'} retry={retryProfileRead}
                       message={ownProfile ? undefined : localizeStatic("Could not load this profile.", "تعذر تحميل هذا الملف الشخصي.")} />}
-                    {selectedEPal.playlinks?.length === 0 && <p className="py-10 text-center text-sm text-gray-400">{localizeStatic("No Playlinks Found", "لا توجد روابط لعب")}</p>}
+                    {selectedEPal.playlinks?.length === 0 && <p className="py-10 text-center text-sm text-ink-2">{localizeStatic("No Playlinks Found", "لا توجد روابط لعب")}</p>}
                     <div className="grid grid-cols-2 gap-2.5">
                       {selectedEPal.playlinks?.map((pl) => (
                         <button
@@ -490,7 +491,7 @@ export function CompanionProfilePage() {
                             setSelectedPlaylinkId(pl.id);
                             setShowPlaylinkModal(true);
                           }}
-                          className="relative flex aspect-[4/5] flex-col justify-end overflow-hidden rounded-[14px] p-2.5 text-start text-white"
+                          className="relative flex aspect-[4/5] flex-col justify-end overflow-hidden rounded-[14px] p-2.5 text-start text-ink"
                         >
                           <ResilientImage
                             src={pl.posterUrl}
@@ -501,7 +502,8 @@ export function CompanionProfilePage() {
                           <span className="relative text-xs opacity-80"><bdi>{pl.gameName}</bdi></span>
                           <span className="relative mt-0.5 text-[17px] font-bold leading-tight [overflow-wrap:anywhere]"><bdi>{pl.nickname}</bdi></span>
                           <span className="relative mt-0.5 truncate text-[11.5px] font-semibold opacity-80">
-                            {[pl.rank, pl.server, pl.role, pl.platform, pl.style].filter(Boolean).slice(0, 2).map(tag => gameLabel(tag!, displayLocale)).join(' · ')}
+                            {[pl.rank, pl.server, pl.role, pl.platform].filter(Boolean).map(tag => gameLabel(tag!, displayLocale))
+                              .concat(pl.style ? [playStyleLabel(pl.style, displayLocale)] : []).slice(0, 2).join(' · ')}
                           </span>
                         </button>
                       ))}
@@ -510,16 +512,16 @@ export function CompanionProfilePage() {
                 )}
 
                 {profileTab === 'Post' && (
-                  <div className="divide-y divide-white/[0.06]">
+                  <div className="divide-y divide-line">
                     {profilePosts.length === 0 && (profilePostsStatus === 'error' ? (
                       <div role="alert" className="space-y-1 py-8 text-center text-sm">
                         <p>{community.loadError}</p>
-                        <button type="button" onClick={retryProfilePosts} className="min-h-11 min-w-11 rounded-xl px-3 font-semibold text-purple-300">{community.retry}</button>
+                        <button type="button" onClick={retryProfilePosts} className="min-h-11 min-w-11 rounded-xl px-3 font-semibold text-brand-ink">{community.retry}</button>
                       </div>
                     ) : profilePostsStatus === 'loading' ? (
-                      <p role="status" className="py-10 text-center text-sm text-gray-400">{community.loading}</p>
+                      <p role="status" className="py-10 text-center text-sm text-ink-2">{community.loading}</p>
                     ) : (
-                      <p className="py-10 text-center text-sm text-gray-400">{localizeStatic("No posts yet", "لا توجد منشورات بعد")}</p>
+                      <p className="py-10 text-center text-sm text-ink-2">{localizeStatic("No posts yet", "لا توجد منشورات بعد")}</p>
                     ))}
                     {profilePosts.map((post) => (
                       <div
@@ -540,11 +542,11 @@ export function CompanionProfilePage() {
                           <div className="min-w-0">
                             <p className="truncate text-sm font-semibold">{post.accountDeleted ? deletionCopy.deletedAccount : post.userName}</p>
                             <RelativeEventTime timestamp={post.timestamp}
-                              className="block text-xs text-gray-500" />
+                              className="block text-xs text-ink-3" />
                           </div>
                         </div>
                         {post.accountDeleted ? (
-                          <p dir="auto" className="text-sm italic text-gray-400">{deletionCopy.deletedPost}</p>
+                          <p dir="auto" className="text-sm italic text-ink-2">{deletionCopy.deletedPost}</p>
                         ) : post.moderation?.status === 'TAKEN_DOWN' ? (
                           <ModerationBanner
                             targetType="COMMUNITY_POST"
@@ -567,11 +569,11 @@ export function CompanionProfilePage() {
                                 compact
                               />
                             )}
-                            <p dir="auto" className="text-[15px] text-gray-100 line-clamp-3 [overflow-wrap:anywhere]">{post.content}</p>
+                            <p dir="auto" className="text-[15px] text-ink line-clamp-3 [overflow-wrap:anywhere]">{post.content}</p>
                             {post.images && post.images.length > 0 && (
                               <div className={`grid ${post.images.length > 1 ? 'grid-cols-2' : 'grid-cols-1'} gap-2`}>
                                 {post.images.slice(0, 2).map((img, idx) => (
-                                  <div key={`${img}-${idx}`} className="aspect-video rounded-xl bg-white/5 overflow-hidden">
+                                  <div key={`${img}-${idx}`} className="aspect-video rounded-xl bg-surface-1 overflow-hidden">
                                     <CommunityImage src={img} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
                                   </div>
                                 ))}
@@ -586,7 +588,7 @@ export function CompanionProfilePage() {
               </div>
 
               {/* Profile actions */}
-              {!ownProfile && <div className="fixed inset-x-0 bottom-0 z-50 border-t border-white/[0.08] bg-[#0f071a] px-4 pb-4 pt-2.5">
+              {!ownProfile && <div className="fixed inset-x-0 bottom-0 z-50 border-t border-line bg-canvas px-4 pb-4 pt-2.5">
                 <div className="mx-auto flex max-w-md gap-2.5">
                   {selectedEPal.services?.length ? <GiftButton companionId={selectedEPal.id} name={selectedEPal.name}/> : null}
                   <button
@@ -595,7 +597,7 @@ export function CompanionProfilePage() {
                       if (isInteractionBlocked(selectedEPal.id)) return;
                       navigateTo('IM_DETAIL', selectedEPal.services?.length ? {companionId: selectedEPal.id} : {userId: selectedEPal.userId});
                     }}
-                    className="flex h-12 flex-1 items-center justify-center gap-2 rounded-[14px] bg-white/[0.08] font-bold text-white"
+                    className="flex h-12 flex-1 items-center justify-center gap-2 rounded-[14px] bg-surface-2 font-bold text-ink"
                   >
                     <MessageSquare className="size-[18px]" aria-hidden="true" />{localizeStatic("Chat", "محادثة")}</button>
                   {selectedEPal.services?.some(service => service.variants.length > 0) && <button
@@ -604,7 +606,7 @@ export function CompanionProfilePage() {
                       const variant = activeService?.variants[0];
                       if (variant) navigateTo('ORDER_CONFIRM', { epal: selectedEPal, variant });
                     }}
-                    className="flex h-12 flex-1 items-center justify-center gap-2 rounded-[14px] bg-purple-600 font-bold text-white"
+                    className="flex h-12 flex-1 items-center justify-center gap-2 rounded-[14px] bg-brand font-bold text-white"
                   >
                     <Play className="size-[18px] fill-current" aria-hidden="true" />{localizeStatic("Play", "العب")}</button>}
                 </div>

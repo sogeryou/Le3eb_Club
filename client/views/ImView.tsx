@@ -56,20 +56,20 @@ export function ImView() {
     { id: 'ORDER', label: localizeStatic("Orders", "الطلبات"), active: rows.some(row => row.hasNewOrder) },
   ] as const;
   return <section key="im">
-    <div role="group" aria-label={localizeStatic("Messages and orders", "الرسائل والطلبات")} className="flex border-b border-white/10 px-4">
+    <div role="group" aria-label={localizeStatic("Messages and orders", "الرسائل والطلبات")} className="flex border-b border-line px-4">
       {tabs.map(tab => <button key={tab.id} type="button" aria-pressed={imTab === tab.id} onClick={() => setImTab(tab.id)}
-        className={`relative flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 text-center text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-purple-400 ${imTab === tab.id ? 'text-white' : 'text-gray-500 hover:text-gray-300'}`}>
+        className={`relative flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 text-center text-[15px] font-bold focus-visible:outline-2 focus-visible:outline-brand-ink ${imTab === tab.id ? 'text-ink' : 'text-ink-3 hover:text-ink-2'}`}>
         <span className="truncate">{tab.label}</span>
         {tab.active && <>
           <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-red-500" />
           <span className="sr-only">{activity}</span>
         </>}
         {imTab === tab.id && <motion.span aria-hidden="true" data-tab-underline layoutId="im-tab-underline"
-          className="pointer-events-none absolute inset-x-0 -bottom-px h-[3px] rounded-t-full bg-purple-500" />}
+          className="pointer-events-none absolute inset-x-0 -bottom-px h-[3px] rounded-t-full bg-brand" />}
       </button>)}
     </div>
     {imTab === 'ORDER' ? <div className="px-4"><OriginalOrders embedded /></div> : <div className="px-4">
-      {loading && <p role="status" className="py-3 text-sm text-gray-400">{localizeStatic("Loading conversations…", "جارٍ التحميل…")}</p>}
+      {loading && <p role="status" className="py-3 text-sm text-ink-2">{localizeStatic("Loading conversations…", "جارٍ التحميل…")}</p>}
       {failed && <p role="alert" className="py-3 text-sm text-red-300">{localizeStatic("Could not load conversations.", "تعذر تحميل المحادثات.")} <button className="min-h-11 underline" onClick={() => setRevision(n => n + 1)}>{localizeStatic("Retry", "إعادة المحاولة")}</button></p>}
       {rows.map(row => {
         const lastMessageAt = row.lastMessage ? new Date(row.lastMessage.createdAt) : null;
@@ -79,25 +79,25 @@ export function ImView() {
           type="button"
           key={row.id}
           onClick={() => navigateTo('IM_DETAIL', { conversationId: row.id })}
-          className="flex w-full items-center gap-3 border-b border-white/10 py-3 text-start focus-visible:outline-2 focus-visible:outline-purple-400"
+          className="flex w-full items-center gap-3 border-b border-line py-3 text-start focus-visible:outline-2 focus-visible:outline-brand-ink"
         >
           <ResilientImage kind="avatar" src={row.peer.avatarUrl} className="size-[54px] shrink-0 rounded-full object-cover" />
           <span className="min-w-0 flex-1">
             <span className="flex min-w-0 items-baseline justify-between gap-2">
               <strong className="laeeb-nickname min-w-0 flex-1 truncate text-[16.5px] font-bold"><bdi>{row.peer.deleted || row.deletedSenderIds?.includes(row.peer.id) ? accountDeletionCopy(locale).deletedAccount : row.peer.displayName}</bdi></strong>
-              {messageTime && <time dateTime={messageTime.toISOString()} className="shrink-0 text-xs tabular-nums text-gray-500">
+              {messageTime && <time dateTime={messageTime.toISOString()} className="shrink-0 text-xs tabular-nums text-ink-3">
                 <bdi>{formatConversationTime(messageTime, now, locale)}</bdi>
               </time>}
             </span>
-            <span className={`mt-px block truncate text-start text-[14.5px] ${unread ? 'font-semibold text-white' : 'text-gray-400'}`} dir="auto">
+            <span className={`mt-px block truncate text-start text-[14.5px] ${unread ? 'font-semibold text-ink' : 'text-ink-2'}`} dir="auto">
               {row.lastMessage?.deletedAt ? accountDeletionCopy(locale).deletedMessage : row.lastMessage?.gift ? giftText(row.lastMessage.gift, locale) : row.lastMessage?.content ?? localizeStatic('New conversation', 'محادثة جديدة')}
             </span>
           </span>
-          {unread && <span className="size-2 shrink-0 rounded-full bg-purple-400" role="img"
+          {unread && <span className="size-2 shrink-0 rounded-full bg-brand" role="img"
             aria-label={localizeStatic("{0} unread", "{0} غير مقروءة", {0: row.unreadCount > 99 ? '99+' : row.unreadCount})} />}
         </button>;
       })}
-      {!loading && !failed && !rows.length && <p className="py-14 text-center font-bold text-gray-300">{localizeStatic("No messages yet", "لا توجد رسائل بعد")}</p>}
+      {!loading && !failed && !rows.length && <p className="py-14 text-center font-bold text-ink">{localizeStatic("No messages yet", "لا توجد رسائل بعد")}</p>}
     </div>}
   </section>;
 }

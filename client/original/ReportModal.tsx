@@ -1,8 +1,9 @@
 import { SourceLabel } from './SourceLabel';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import React, { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { X, Flag, Image as ImageIcon, ChevronRight } from 'lucide-react';
+import { X, Camera } from 'lucide-react';
+import { BottomSheet, SheetAction } from '../components/ui/BottomSheet';
+import { FlatRow, FlatRows } from '../components/ui/FlatRows';
 import { REPORT_ATTACHMENT_MAX_BYTES, REPORT_MAX_ATTACHMENTS, reportAttachmentMimes, type ReportAttachmentInput } from '@shared/moderation';
 import { businessApi } from '../services/businessApi';
 import { useApp } from '../app/AppContext';
@@ -146,161 +147,91 @@ export const ReportModal = ({ isOpen, onClose, targetName: _targetName, context 
     setUploadError(null);
   };
 
+  const typeLabel = (type: ReportType) => <SourceLabel text={REPORT_TYPE_LABELS[type]} />;
+
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
-          onClick={handleClose}
-        >
-          <motion.div
-            initial={{ scale: 0.9, opacity: 0, y: 20 }}
-            animate={{ scale: 1, opacity: 1, y: 0 }}
-            exit={{ scale: 0.9, opacity: 0, y: 20 }}
-            className="w-full max-w-md bg-[#1a0b2e] border border-white/10 rounded-[32px] overflow-hidden shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Header */}
-            <div className="p-6 pb-0 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-red-500/20 flex items-center justify-center text-red-500">
-                  <Flag className="w-6 h-6" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-black text-white">{context === 'USER' ? <SourceLabel text={"Report User"} /> : <SourceLabel text={"Report Post"} />}</h3>
-                </div>
+    <BottomSheet open={isOpen} onClose={handleClose} initialFocus="sheet"
+      title={<SourceLabel text={context === 'USER' ? 'Report User' : 'Report Post'} />}>
+      {step === 'TYPE' || !selectedType ? <>
+        <p className="px-4 pb-1 text-[13px] text-ink-2"><SourceLabel text={"Please select report type (Required)"} /></p>
+        <FlatRows>
+          {types.map(type => <FlatRow key={type} title={typeLabel(type)} onClick={() => handleTypeSelect(type)} />)}
+        </FlatRows>
+      </> : (
+        <div className="px-4">
+          <div className="flex min-h-11 items-center justify-between gap-3">
+            <b className="min-w-0 text-[15px] font-bold [overflow-wrap:anywhere]">{typeLabel(selectedType)}</b>
+            <button type="button" onClick={() => setStep('TYPE')} className="-me-2 min-h-11 shrink-0 px-2 text-sm font-semibold text-brand-ink">
+              <SourceLabel text={"Change Type"} />
+            </button>
+          </div>
+
+          <label className="mt-2 block">
+            <span className="mb-1.5 block text-[13px] font-semibold text-ink-2"><SourceLabel text={"Description (Optional)"} /></span>
+            <textarea
+              dir="auto"
+              maxLength={500}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder={localizeStatic("Please provide details about the violation...")}
+              className="block h-[110px] w-full resize-none rounded-xl border-[1.5px] border-transparent bg-surface-1 px-3.5 py-3 text-ink outline-none placeholder:text-ink-3 focus:border-brand"
+            />
+          </label>
+
+          <div className="mt-4 flex items-center justify-between gap-2">
+            <span className="text-[13px] font-semibold text-ink-2"><SourceLabel text={"Evidence Screenshots (Optional)"} /></span>
+            <span className="shrink-0 text-xs text-ink-3">{modCopy.evidenceCount(images.length, REPORT_MAX_ATTACHMENTS)}</span>
+          </div>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            aria-label={modCopy.evidenceAdd}
+            className="sr-only"
+            onChange={event => { void handleFileChange(event); }}
+          />
+          <div className="mt-2 flex flex-wrap gap-2">
+            {images.map((item, i) => (
+              <div key={item.key} className="relative size-[72px] overflow-hidden rounded-[10px]">
+                <img src={item.previewUrl} alt="" className="h-full w-full object-cover" />
+                <button
+                  type="button"
+                  aria-label={modCopy.evidenceRemove(i + 1)}
+                  onClick={() => removeImage(i)}
+                  className="absolute end-0 top-0 grid size-11 place-items-start justify-items-end p-1"
+                >
+                  <span className="grid size-5 place-items-center rounded-full bg-black/70"><X className="size-3 text-white" aria-hidden="true" /></span>
+                </button>
               </div>
+            ))}
+            {images.length < REPORT_MAX_ATTACHMENTS && (
               <button
                 type="button"
-                aria-label={modCopy.appealClose}
-                onClick={handleClose}
-                className="p-2 hover:bg-white/5 rounded-full transition-colors"
+                aria-label={modCopy.evidenceAdd}
+                disabled={isUploading || isSubmitting}
+                onClick={() => fileInputRef.current?.click()}
+                className="grid size-[72px] place-items-center rounded-[10px] border-[1.5px] border-dashed border-surface-3 text-ink-2 disabled:opacity-50"
               >
-                <X className="w-6 h-6 text-gray-400" />
+                <Camera className="size-6" aria-hidden="true" />
               </button>
-            </div>
+            )}
+          </div>
+          <p className="pt-2 text-[12.5px] text-ink-3">{isUploading ? modCopy.evidenceUploading : modCopy.evidenceHint}</p>
+          {uploadError && <p role="alert" className="pt-1 text-[13px] text-rose-300">{uploadError}</p>}
 
-            <div className="p-6">
-              {step === 'TYPE' ? (
-                <div className="space-y-4">
-                  <p className="text-xs font-bold text-gray-400 px-1"><SourceLabel text={"Please select report type (Required)"} /></p>
-                  <div className="space-y-2">
-                    {types.map((type) => (
-                      <button
-                        type="button"
-                        key={type}
-                        onClick={() => handleTypeSelect(type)}
-                        className="w-full p-4 flex items-center justify-between bg-white/5 border border-white/5 rounded-2xl hover:bg-white/10 hover:border-white/10 transition-all active:scale-[0.98] group"
-                      >
-                        <span className="text-sm font-bold text-white group-hover:text-purple-400 transition-colors">
-                          <SourceLabel text={REPORT_TYPE_LABELS[type]} />
-                        </span>
-                        <ChevronRight className="w-4 h-4 text-gray-600 group-hover:text-purple-400 transition-all rtl:rotate-180" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-6">
-                  {/* Selected Type Badge */}
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setStep('TYPE')}
-                      className="text-[10px] font-bold text-purple-400 uppercase tracking-widest hover:text-white transition-colors"
-                    >
-                      <SourceLabel text={"Change Type"} /></button>
-                    <span className="px-3 py-1 bg-red-500/20 text-red-400 rounded-full text-[10px] font-black uppercase tracking-widest border border-red-500/20">
-                      <SourceLabel text={REPORT_TYPE_LABELS[selectedType!]} />
-                    </span>
-                  </div>
-
-                  {/* Description Input */}
-                  <div className="space-y-2">
-                    <label className="text-xs font-bold text-gray-400 px-1"><SourceLabel text={"Description (Optional)"} /></label>
-                    <textarea
-                      dir="auto"
-                      value={description}
-                      onChange={(e) => setDescription(e.target.value)}
-                      placeholder={localizeStatic("Please provide details about the violation...")}
-                      className="w-full min-h-[120px] p-4 bg-white/5 border border-white/5 rounded-2xl text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-purple-500/50 transition-all resize-none"
-                    />
-                  </div>
-
-                  {/* Evidence Upload */}
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between px-1">
-                      <label className="text-xs font-bold text-gray-400"><SourceLabel text={"Evidence Screenshots (Optional)"} /></label>
-                      <span className="text-[10px] font-medium text-gray-500">{modCopy.evidenceCount(images.length, REPORT_MAX_ATTACHMENTS)}</span>
-                    </div>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      multiple
-                      aria-label={modCopy.evidenceAdd}
-                      className="sr-only"
-                      onChange={event => { void handleFileChange(event); }}
-                    />
-                    <div className="grid grid-cols-4 gap-3">
-                      {images.map((item, i) => (
-                        <div key={item.key} className="relative aspect-square rounded-xl overflow-hidden border border-white/10 group">
-                          <img src={item.previewUrl} alt="" className="w-full h-full object-cover" />
-                          <button
-                            type="button"
-                            aria-label={modCopy.evidenceRemove(i + 1)}
-                            onClick={() => removeImage(i)}
-                            className="absolute end-1 top-1 p-1 bg-black/70 backdrop-blur-md rounded-lg transition-opacity"
-                          >
-                            <X className="w-3 h-3 text-white" />
-                          </button>
-                        </div>
-                      ))}
-                      {images.length < REPORT_MAX_ATTACHMENTS && (
-                        <button
-                          type="button"
-                          disabled={isUploading || isSubmitting}
-                          onClick={() => fileInputRef.current?.click()}
-                          className="aspect-square rounded-xl border-2 border-dashed border-white/10 hover:border-purple-500/50 hover:bg-purple-500/5 transition-all flex flex-col items-center justify-center gap-1 group disabled:opacity-50"
-                        >
-                          <ImageIcon className="w-5 h-5 text-gray-500 group-hover:text-purple-400 transition-colors" />
-                          <span className="text-[10px] font-bold text-gray-500 group-hover:text-purple-400">{modCopy.evidenceAdd}</span>
-                        </button>
-                      )}
-                    </div>
-                    <p className="text-[10px] text-gray-500 font-medium px-1">{isUploading ? modCopy.evidenceUploading : modCopy.evidenceHint}</p>
-                    {uploadError && <p role="alert" className="px-1 text-xs text-red-300">{uploadError}</p>}
-                  </div>
-
-                  {/* Submit Button */}
-                  <button
-                    type="button"
-                    onClick={handleSubmit}
-                    disabled={isSubmitting || isUploading}
-                    className={`w-full py-4 rounded-2xl font-black transition-all active:scale-95 flex items-center justify-center gap-2 ${
-                      isSubmitting || isUploading
-                        ? 'bg-purple-600/50 text-white/50 cursor-not-allowed'
-                        : 'bg-purple-600 text-white hover:bg-purple-500 shadow-lg shadow-purple-600/20'
-                    }`}
-                  >
-                    {isSubmitting ? (
-                      <>
-                        <div className="w-4 h-4 border-2 border-white/20 border-t-white rounded-full animate-spin" />
-                        <span>{modCopy.reportSubmitting}</span>
-                      </>
-                    ) : (
-                      <span>{modCopy.reportSubmit}</span>
-                    )}
-                  </button>
-                </div>
-              )}
-            </div>
-          </motion.div>
-        </motion.div>
+          <SheetAction className="mt-4" onClick={handleSubmit} disabled={isSubmitting || isUploading}>
+            {isSubmitting ? (
+              <>
+                <span className="size-4 animate-spin rounded-full border-2 border-surface-3 border-t-white" aria-hidden="true" />
+                <span>{modCopy.reportSubmitting}</span>
+              </>
+            ) : (
+              <span>{modCopy.reportSubmit}</span>
+            )}
+          </SheetAction>
+        </div>
       )}
-    </AnimatePresence>
+    </BottomSheet>
   );
 };

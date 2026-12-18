@@ -48,6 +48,7 @@ import { usePresentationModel, PresentationContext } from './presentationModel';
 import { PersonalProfileEditor } from './PersonalProfileEditor';
 
 import { AppPageTransition } from '../components/AppPageTransition';
+import { BrandLogo } from '../components/BrandLogo';
 
 import { SectionTitleBar } from '../components/SectionNavigation';
 import { SourceLabel } from './SourceLabel';
@@ -65,8 +66,8 @@ import { CommunityGamePicker } from './CommunityGamePicker';
 import { ImView } from '../views/ImView';
 import { ImDetailView } from '../views/ImDetailView';
 import { CompanionLevelDashboard, TaskCenter, LevelBenefits, DecayExplainerModal, IncomeReview, CustomerReview, IcebreakerPoolView } from './SupportingPages';
-import React from 'react';
-import { Search, Home, MessageSquare, User, ArrowLeft, Users, Bell, CheckCheck, X, Globe } from 'lucide-react';
+import React, { useEffect, useRef } from 'react';
+import { Search, ArrowLeft, Users, Bell, CheckCheck, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 import { ReportModal } from './ReportModal';
@@ -160,47 +161,50 @@ return (
         if (distance >= 72 && distance > Math.abs(end.clientX - start.x) * 1.3) refreshHome();
       }}
       onTouchCancel={() => { homePullStart.current = null; }}
-      className={`min-h-screen bg-[#0f071a] text-white font-sans selection:bg-purple-500/30 ${selectedLanguage === 'Arabic' ? 'text-start' : 'text-start'}`}
+      className="min-h-screen bg-canvas font-app text-start text-ink selection:bg-brand-soft ltr:text-[15px] ltr:leading-[1.4]"
     >
       <AuthModal />
-      {toastMessage && <div role="status" className="fixed bottom-24 inset-x-4 z-[300] rounded-2xl border border-purple-400/30 bg-[#211034] px-5 py-4 text-center">{toastMessage}</div>}
+      {toastMessage && <TopToast message={toastMessage} />}
       {/* Header */}
       {['HOME', 'IM', 'ME'].includes(currentView) && (
-        <header className={`sticky top-0 z-50 flex items-center justify-between backdrop-blur-md ${currentView === 'IM' ? 'bg-[#0f071a]/95 px-4 sm:px-6' : 'bg-[#0f071a]/80 px-6 py-4'}`}>
+        <header className={`sticky top-0 z-50 flex items-center justify-between backdrop-blur-md ${currentView === 'IM' ? 'bg-canvas/95 ps-4 pe-1.5 sm:px-6' : currentView === 'HOME' ? 'h-[60px] bg-canvas/80 px-4' : 'h-[52px] bg-canvas/80 px-4'}`}>
           {currentView === 'HOME' ? (
-            <div className="flex-1 max-w-xs">
+            <>
+              <BrandLogo />
               <button
                 onClick={() => setShowFullSearch(true)}
-                className="flex min-h-11 w-full items-center bg-white/5 rounded-full px-4 py-2 border border-white/10 hover:border-purple-500/50 transition-all text-start"
+                className="inline-flex h-11 shrink-0 items-center"
               >
-                <Search className="w-4 h-4 text-gray-400" />
-                <span className="ms-2 text-sm text-gray-500">{t('search')}</span>
+                <span className="inline-flex h-10 items-center gap-1.5 rounded-full bg-surface-1 px-[15px] text-sm font-semibold text-ink-2">
+                  <Search aria-hidden="true" className="size-[18px]" />
+                  {t('search')}
+                </span>
               </button>
-            </div>
+            </>
           ) : (
-            <div className="flex items-center gap-4 w-full">
+            <div className="flex items-center gap-1 w-full">
               {viewHistory.length > 1 && (
-                <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full">
+                <button aria-label={backLabel} onClick={handleBack} className="-ms-2.5 inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-surface-2 rounded-full">
                   <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
                 </button>
               )}
               {currentView === 'IM' ? (
                 <SectionTitleBar title={t('messages')}>
-                  <button type="button" aria-label={t('search')} onClick={() => setShowFullSearch(true)} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400">
-                    <Search aria-hidden="true" className="size-5" />
+                  <button type="button" aria-label={t('search')} onClick={() => setShowFullSearch(true)} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand-ink">
+                    <Search aria-hidden="true" className="size-6" />
                   </button>
-                  <button type="button" aria-label={localizeStatic("Contacts", "جهات الاتصال")} onClick={() => navigateTo('CONTACTS')} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400">
-                    <Users aria-hidden="true" className="size-5" />
+                  <button type="button" aria-label={localizeStatic("Contacts", "جهات الاتصال")} onClick={() => navigateTo('CONTACTS')} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand-ink">
+                    <Users aria-hidden="true" className="size-6" />
                   </button>
-                  <button type="button" aria-label={localizeStatic("Notifications", "الإشعارات")} onClick={() => navigateTo('NOTIFICATIONS')} className="relative grid size-11 shrink-0 place-items-center rounded-full hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-purple-400">
-                    <Bell aria-hidden="true" className="size-5" />
+                  <button type="button" aria-label={localizeStatic("Notifications", "الإشعارات")} onClick={() => navigateTo('NOTIFICATIONS')} className="relative grid size-11 shrink-0 place-items-center rounded-full hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand-ink">
+                    <Bell aria-hidden="true" className="size-6" />
                     {systemNotifications.some(item => !item.read) && (
-                      <span className="absolute top-2.5 end-2.5 size-2 rounded-full bg-red-500 ring-2 ring-[#0f071a]" />
+                      <span className="absolute top-2.5 end-2.5 size-2 rounded-full bg-red-500 ring-2 ring-canvas" />
                     )}
                   </button>
                 </SectionTitleBar>
               ) : (
-                <h2 className={`text-lg font-bold flex-1 min-w-0 ${viewHistory.length === 1 ? 'text-center' : ''}`}>{t('me')}</h2>
+                <h2 className="min-w-0 flex-1 truncate text-[22px] font-extrabold tracking-tight">{t('me')}</h2>
               )}
             </div>
           )}
@@ -220,10 +224,10 @@ return (
 
           {currentView === 'POST_DETAIL' && !selectedPost && (
             <section className="mx-auto max-w-2xl px-4 py-3">
-              <button type="button" onClick={handleBack} aria-label={community.back} className="grid size-11 place-items-center rounded-xl hover:bg-white/5">
+              <button type="button" onClick={handleBack} aria-label={community.back} className="grid size-11 place-items-center rounded-xl hover:bg-surface-1">
                 <ArrowLeft aria-hidden="true" className="size-5 rtl:rotate-180" />
               </button>
-              <p role="status" className="py-12 text-center text-sm text-gray-400">{localizeStatic("This post is unavailable.", "هذا المنشور غير متاح.")}</p>
+              <p role="status" className="py-12 text-center text-sm text-ink-2">{localizeStatic("This post is unavailable.", "هذا المنشور غير متاح.")}</p>
             </section>
           )}
           {currentView === 'POST_DETAIL' && selectedPost && <PostDetailPage />}
@@ -233,7 +237,7 @@ return (
           {currentView === 'GAME_DETAIL' && <GameDetailPage />}
 
           {currentView === 'PROFILE' && profileUnavailable && (
-            <SettingsSubPage title={localizeStatic("Profile")} onBack={handleBack}><p role="status" className="px-4 py-8 text-gray-400">
+            <SettingsSubPage title={localizeStatic("Profile")} onBack={handleBack}><p role="status" className="px-4 py-8 text-ink-2">
               <SourceLabel text={"This account is unavailable."} />
             </p></SettingsSubPage>
           )}
@@ -392,13 +396,13 @@ return (
         <RechargeLoadingOverlay />
 
       {/* Bottom Navigation */}
-      {(currentView === 'HOME' || currentView === 'COMMUNITY' || currentView === 'CATEGORY_SERVICES' || currentView === 'IM' || currentView === 'ME') && (
+      {(currentView === 'HOME' || currentView === 'COMMUNITY' || currentView === 'IM' || currentView === 'ME') && (
         <nav className="fixed bottom-0 left-0 right-0 z-[100] pointer-events-none">
-          <div className="grid grid-cols-4 items-center border-t border-white/5 bg-[#1a0b2e] px-4 py-0.5 shadow-2xl pointer-events-auto">
-            <NavButton icon={Home} active={currentView === 'HOME' || currentView === 'CATEGORY_SERVICES'} onClick={refreshHome} label={t('home')} />
-            <NavButton icon={Globe} active={currentView === 'COMMUNITY'} onClick={() => navigateTo('COMMUNITY')} label={t('community')} />
-            <NavButton icon={MessageSquare} active={currentView === 'IM'} onClick={() => navigateTo('IM')} label={t('messages')} />
-            <NavButton icon={User} active={currentView === 'ME'} onClick={() => navigateTo('ME')} label={t('me')} />
+          <div className="grid grid-cols-4 items-center border-t border-line bg-canvas pointer-events-auto">
+            <NavButton icon="home" active={currentView === 'HOME'} onClick={refreshHome} label={t('home')} />
+            <NavButton icon="globe" active={currentView === 'COMMUNITY'} onClick={() => navigateTo('COMMUNITY')} label={t('community')} />
+            <NavButton icon="chat" active={currentView === 'IM'} onClick={() => navigateTo('IM')} label={t('messages')} />
+            <NavButton icon="user" active={currentView === 'ME'} onClick={() => navigateTo('ME')} label={t('me')} />
           </div>
         </nav>
       )}
@@ -490,6 +494,22 @@ return (
   );
 }
 
+/**
+ * The app toast. It is a manual popover, so it joins the top layer and stays readable above an
+ * open sheet or dialog instead of being dimmed behind its scrim.
+ */
+function TopToast({ message }: { message: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node || typeof node.showPopover !== 'function') return;
+    node.showPopover();
+    return () => { if (node.matches(':popover-open')) node.hidePopover(); };
+  }, [message]);
+  return <div ref={ref} popover="manual" role="status"
+    className="fixed inset-x-4 bottom-24 top-auto z-[300] m-0 w-auto rounded-[22px] border-0 bg-ink px-5 py-3 text-center text-sm font-semibold text-canvas">{message}</div>;
+}
+
 const Toast = ({ message, type, onClose }: { message: string, type: 'SUCCESS' | 'ERROR' | 'INFO', onClose: () => void }) => {
   return (
     <motion.div
@@ -498,21 +518,21 @@ const Toast = ({ message, type, onClose }: { message: string, type: 'SUCCESS' | 
       exit={{ opacity: 0, y: 50 }}
       className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[200] w-[90%] max-w-sm"
     >
-      <div className={`px-6 py-4 rounded-3xl backdrop-blur-xl border border-white/10 shadow-2xl flex items-center justify-between gap-4 ${
-        type === 'SUCCESS' ? 'bg-purple-500/20' :
-        type === 'ERROR' ? 'bg-red-500/20' : 'bg-purple-600/20'
+      <div className={`px-6 py-4 rounded-3xl backdrop-blur-xl border border-line shadow-2xl flex items-center justify-between gap-4 ${
+        type === 'SUCCESS' ? 'bg-brand-soft' :
+        type === 'ERROR' ? 'bg-red-500/20' : 'bg-brand-soft'
       }`}>
         <div className="flex items-center gap-3">
           <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
-            type === 'SUCCESS' ? 'bg-purple-500/20 text-purple-400' :
-            type === 'ERROR' ? 'bg-red-500/20 text-red-400' : 'bg-purple-500/20 text-purple-400'
+            type === 'SUCCESS' ? 'bg-brand-soft text-brand-ink' :
+            type === 'ERROR' ? 'bg-red-500/20 text-red-400' : 'bg-brand-soft text-brand-ink'
           }`}>
             {type === 'SUCCESS' ? <CheckCheck className="w-4 h-4" /> :
              type === 'ERROR' ? <X className="w-4 h-4" /> : <Bell className="w-4 h-4" />}
           </div>
-          <p className="text-white text-sm font-bold">{message}</p>
+          <p className="text-ink text-sm font-bold">{message}</p>
         </div>
-        <button onClick={onClose} className="text-gray-500 hover:text-white transition-colors">
+        <button onClick={onClose} className="text-ink-3 hover:text-white transition-colors">
           <X className="w-4 h-4" />
         </button>
       </div>
