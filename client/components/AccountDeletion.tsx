@@ -7,6 +7,7 @@ import { accountDeletionCopy } from './accountDeletionCopy';
 import { PageHeader } from './PageHeader';
 
 const button = 'min-h-11 rounded-xl border border-surface-3 px-4 py-3 disabled:opacity-50';
+const AGENCY_OWNER = 'DELETION_AGENCY_OWNER';
 
 export function DeletionCancellation({ proof, onExit }: { proof: DeletionLogin; onExit: () => void }) {
   const { locale } = useApp();
@@ -54,11 +55,13 @@ export function AccountDeletion({ onBack, token, restrictedStatus }: {
     if (busy) return;
     setBusy(true); setError('');
     try { await action(); } catch (reason) {
-      if (reason instanceof Error && ['DELETION_BLOCKED_BY_DEBT', 'DELETION_BALANCE_CHANGED', 'DELETION_ASSETS_CHANGED', 'DELETION_MANUAL_REVIEW_REQUIRED'].includes(reason.message) && activeToken) {
+      const code = reason instanceof Error ? reason.message : '';
+      if (['DELETION_AGENCY_OWNER', 'DELETION_BLOCKED_BY_DEBT', 'DELETION_BALANCE_CHANGED', 'DELETION_ASSETS_CHANGED', 'DELETION_MANUAL_REVIEW_REQUIRED'].includes(code) && activeToken) {
         setPreview(await businessApi.deletionPreview(activeToken).catch(() => null));
         setDiamonds(false); setCoins(false); setCode('');
       }
-      setError(reason instanceof Error && reason.message === 'AUTH_EMAIL_CODE_COOLDOWN' ? copy.cooldown : copy.failed);
+      // Becoming an owner after the page opened is answered with the same line the page shows up front.
+      setError(code === 'AUTH_EMAIL_CODE_COOLDOWN' ? copy.cooldown : code === 'DELETION_AGENCY_OWNER' ? copy.agencyOwner : copy.failed);
     } finally { setBusy(false); }
   };
   return <section className="mx-auto max-w-xl space-y-5 p-6 pb-24" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
@@ -66,8 +69,9 @@ export function AccountDeletion({ onBack, token, restrictedStatus }: {
       : <div className="-mx-4 -mt-4"><PageHeader title={copy.title} onBack={onBack} backDisabled={busy} /></div>}
     {requested ? <><p>{copy.frozen}</p><p>{copy.deadline}: {new Date(requested).toLocaleString(locale)}</p>
       <button className={button} onClick={() => token ? onBack() : void handleLogout()}>{copy.exit}</button></> : <>
-      {preview?.blocker === 'DELETION_BLOCKED_BY_DEBT' && <p role="alert" className="text-amber-300">
-        <span>{copy.debt}</span>{' '}
+      {/* An owner must hand the agency over or dissolve it first; only support can do either. */}
+      {(preview?.blocker === 'DELETION_BLOCKED_BY_DEBT' || preview?.blocker === AGENCY_OWNER) && <p role="alert" data-deletion-blocker={preview.blocker} className="text-amber-300">
+        <span>{preview.blocker === AGENCY_OWNER ? copy.agencyOwner : copy.debt}</span>{' '}
         {restrictedStatus ? <a className="font-semibold text-brand-ink underline underline-offset-2" href={'mailto:' + LEGAL_CONTACT_EMAIL}>{copy.contact}</a> :
         <button type="button" className="inline min-h-0 p-0 font-semibold text-brand-ink underline underline-offset-2"
           onClick={() => navigateTo('FEEDBACK')}>{copy.contact}</button>}
@@ -79,7 +83,7 @@ export function AccountDeletion({ onBack, token, restrictedStatus }: {
           <dt>{[copy.balance, copy.diamonds][i]}</dt><dd><LtrAmount>{preview ? preview[key].toLocaleString(locale === 'ar' ? 'en' : locale) : '…'}</LtrAmount></dd>
         </div>)}
       </dl><p className="text-sm text-ink-2">{copy.records}</p>
-      {preview?.blocker && preview.blocker !== 'DELETION_BLOCKED_BY_DEBT' && <p role="alert" className="text-amber-300">{preview.reviewRequired ? copy.reviewRequired : preview.blocker === 'DELETION_PENDING_REGION_CHANGE' ? copy.pendingRegionChange : copy.blocked}</p>}
+      {preview?.blocker && preview.blocker !== 'DELETION_BLOCKED_BY_DEBT' && preview.blocker !== AGENCY_OWNER && <p role="alert" className="text-amber-300">{preview.reviewRequired ? copy.reviewRequired : preview.blocker === 'DELETION_PENDING_REGION_CHANGE' ? copy.pendingRegionChange : copy.blocked}</p>}
       <form className="space-y-5" onSubmit={event => { event.preventDefault(); void perform(async () => {
         if (!activeToken || !preview) return;
         const result = await businessApi.requestDeletion(activeToken, code, diamonds, preview.diamonds, preview.revision);
@@ -106,6 +110,6 @@ export function AccountDeletion({ onBack, token, restrictedStatus }: {
           (preview.diamonds > 0 && !diamonds) || code.length !== 6}>{busy ? copy.wait : copy.submit}</button>
       </form>
     </>}
-    {error && <p role="alert" className="text-red-300">{error}</p>}
+    {error && !(preview?.blocker === AGENCY_OWNER && error === copy.agencyOwner) && <p role="alert" className="text-red-300">{error}</p>}
   </section>;
 }
