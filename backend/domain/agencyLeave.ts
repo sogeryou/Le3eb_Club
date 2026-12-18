@@ -14,6 +14,13 @@ export type LeaveRow = {
 export type CooldownChange = {
   id: string; userId: string; leaveCooldownDays: number; reason: string; updatedAt: number;
 };
+// The current owner and the recorded first reviewer may differ after a transfer.
+export function independentLeaveReviewer(row: LeaveRow, ownerId: string, reviewerId: string) {
+  if (reviewerId === ownerId || reviewerId === row.ownerReviewerId) return false;
+  // Only a timeout can legitimately reach the platform without a first reviewer.
+  return !!row.ownerReviewerId || row.escalation === 'OWNER_TIMEOUT';
+}
+
 export const cooldownDays = (s: AgencyState) => s.agencyCooldowns[0]?.leaveCooldownDays ?? AGENCY_LEAVE_COOLDOWN_DEFAULT_DAYS;
 export const openLeave = (r: LeaveRow) => canTransitionAgencyLeaveStatus(r.status, 'WITHDRAWN');
 export const deadline = (r: LeaveRow) => r.submittedAt + AGENCY_LEAVE_OWNER_TIMEOUT_MS;

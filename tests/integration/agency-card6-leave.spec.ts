@@ -217,4 +217,40 @@ describe.sequential('Card 6 • voluntary leave and cooldown', () => {
     expect((await entry(second)).cooldownUntil).toBeNull();
     expect(await enroll(second)).not.toBe(old);
   }, 30000);
+
+  it('blocks both the first reviewer and the new owner on the platform after a transfer', async () => {
+    const prior = (await entry(buyer)).leaveRequest!.requestId;
+    await enroll(admin);
+    const id = (await submit(second)).body.requestId;
+    expect((await act(id, owner, decision)).status).toBe(200);
+    const url = queueUrl + '/' + id + '/decision';
+    const actions = async (token: string) => {
+      const response = await get(queueUrl + '?status=WAITING_PLATFORM', token);
+      expect(response.status).toBe(200);
+      return response.body.items.find((r: { requestId: string }) => r.requestId === id).allowedActions;
+    };
+    expect((await get(config, content)).status).toBe(403);
+    expect((await call('POST', url, content, final)).status).toBe(403);
+    expect(await actions(admin)).toEqual(['APPROVE', 'REJECT']);
+    await restart(s => {
+      s.agencies!.find(a => a.id === agencyId)!.ownerId = 'local_admin';
+      for (const userId of ['local_player_pubg', 'local_player_fc', 'local_buyer_1']) {
+        const user = s.users.find(u => u.id === userId)!;
+        user.role = 'ADMIN';
+        user.adminRoleTemplate = 'SUPER_ADMIN';
+      }
+    });
+    expect((await act(prior, admin, final, 'decision', 'stable-final')).status).toBe(403);
+    for (const token of [owner, admin, second]) {
+      expect(await actions(token)).toEqual([]);
+      for (const action of ['APPROVE', 'REJECT']) {
+        const result = await call('POST', url, token, { ...final, action, reason: 'Review', ownerReviewerId: 'forged' });
+        expect(result.status).toBe(403);
+        if (token === second) expect(result.body.error.code).toBe('AGENCY_SELF_REVIEW_FORBIDDEN');
+      }
+    }
+    expect((await entry(second)).leaveRequest).toMatchObject({ status: 'WAITING_PLATFORM', version: 2 });
+    expect(await actions(buyer)).toEqual(['APPROVE', 'REJECT']);
+    expect((await call('POST', url, buyer, final)).body.status).toBe('APPROVED');
+  }, 30000);
 });

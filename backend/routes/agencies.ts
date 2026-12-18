@@ -1,5 +1,5 @@
 import { AGENCY_COMMISSION_DEFAULT_RATE_BPS } from '../../shared/agencyAttribution.js';
-import { approveLeave, cooldownDays, effectiveLeave, openLeave, transitionLeave, type LeaveRow } from '../domain/agencyLeave.js';
+import { approveLeave, cooldownDays, effectiveLeave, independentLeaveReviewer, openLeave, transitionLeave, type LeaveRow } from '../domain/agencyLeave.js';
 import { randomUUID } from 'node:crypto';
 import type express from 'express';
 import { z } from 'zod';
@@ -305,6 +305,12 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
     if (action === 'platform' && !superAdmin(id)) throw forbidden();
     if (!original || (self && original.userId !== id)) throw new AgencyError(E.LEAVE_REQUEST_NOT_FOUND, 404);
     if (!self && original.userId === id) throw new AgencyError(E.SELF_REVIEW_FORBIDDEN, 403);
+    if (action === 'platform') {
+      // Check the live owner before write() can replay an earlier successful decision.
+      const agency = state.agencies.find(a => a.id === original.agencyId);
+      const row = original.leaveRequests!.find(r => r.id === requestId)!;
+      if (!agency || agency.ownerId === id || row.ownerReviewerId === id) throw forbidden();
+    }
     if (action === 'owner') {
       owner(id, original.agencyId);
       // Do not replay a cached private decision once this membership has ended.
@@ -346,6 +352,7 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
         if (row.status !== 'WAITING_PLATFORM' || !row.escalation || row.escalation !== req.body.escalation) {
           throw new AgencyError(E.LEAVE_NOT_ESCALATED);
         }
+        if (!independentLeaveReviewer(row, agency.ownerId, id)) throw forbidden();
         const input = AgencyPlatformLeaveDecisionInputSchema.parse(req.body);
         row.platformReviewerId = id;
         row.platformDecision = { action: input.action, source: 'PLATFORM', decidedAt: now, reason: input.reason || undefined };

@@ -1,4 +1,4 @@
-import { cooldownDays, deadline, effectiveLeave, openLeave, type LeaveRow } from './agencyLeave.js';
+import { cooldownDays, deadline, effectiveLeave, independentLeaveReviewer, openLeave, type LeaveRow } from './agencyLeave.js';
 import {
   AGENCY_ERROR_CODES as E, type AgencyLeaveRequest,
   type AgencyProfileChange, type AgencyEntry, type AgencyInvitation, type AgencyMember, type AgencyMyApplication,
@@ -91,7 +91,9 @@ export function agencyViews(ctx: AppContext, state: AgencyState, viewer: string,
         allowedActions.push('WITHDRAW');
         if (row.status === 'OWNER_REJECTED') allowedActions.push('APPEAL');
       } else if (m.userId !== viewer && ((scope === 'owner' && row.status === 'WAITING_OWNER') ||
-        (scope === 'platform' && row.status === 'WAITING_PLATFORM'))) allowedActions.push('APPROVE', 'REJECT');
+        (scope === 'platform' && row.status === 'WAITING_PLATFORM' && independentLeaveReviewer(row, agency.ownerId, viewer)))) {
+        allowedActions.push('APPROVE', 'REJECT');
+      }
     }
     return {
       requestId: row.id, version: row.version, status: row.status, agencyId: agency.id, agencyName: agency.profile.name,

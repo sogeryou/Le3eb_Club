@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AGENCY_LEAVE_OWNER_TIMEOUT_MS } from '../../shared/agency.js';
 import { cooldownUntil, type AgencyState, type MembershipRow } from '../../backend/domain/agencies.js';
-import { approveLeave, effectiveLeave, sweepLeaves, type LeaveRow } from '../../backend/domain/agencyLeave.js';
+import { approveLeave, effectiveLeave, independentLeaveReviewer, sweepLeaves, type LeaveRow } from '../../backend/domain/agencyLeave.js';
 
 function fixture() {
   const row: LeaveRow = { id: 'r', version: 1, status: 'WAITING_OWNER', submittedAt: 100, reasonCode: 'OTHER', note: '' };
@@ -43,5 +43,24 @@ describe('Card 6 leave boundaries', () => {
     const end = now + 90 * 86400000;
     expect(cooldownUntil(state, 'u', end - 1)).toBe(end);
     expect(cooldownUntil(state, 'u', end)).toBeNull();
+  });
+});
+
+describe('platform leave reviewer independence', () => {
+  it.each(['OWNER_APPROVED', 'APPEAL'] as const)('excludes both owners on %s after transfer', escalation => {
+    const { row } = fixture();
+    row.escalation = escalation;
+    expect(independentLeaveReviewer(row, 'current', 'other')).toBe(false);
+    row.ownerReviewerId = 'previous';
+    expect(independentLeaveReviewer(row, 'current', 'previous')).toBe(false);
+    expect(independentLeaveReviewer(row, 'current', 'current')).toBe(false);
+    expect(independentLeaveReviewer(row, 'current', 'other')).toBe(true);
+  });
+
+  it('excludes the current owner even when nobody handled the first step', () => {
+    const { row } = fixture();
+    const timeout = effectiveLeave(row, row.submittedAt + AGENCY_LEAVE_OWNER_TIMEOUT_MS);
+    expect(independentLeaveReviewer(timeout, 'current', 'current')).toBe(false);
+    expect(independentLeaveReviewer(timeout, 'current', 'other')).toBe(true);
   });
 });
