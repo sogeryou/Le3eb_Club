@@ -1,5 +1,6 @@
+import { cooldownDays, deadline, effectiveLeave, openLeave, type LeaveRow } from './agencyLeave.js';
 import {
-  AGENCY_ERROR_CODES as E, AGENCY_LEAVE_COOLDOWN_DEFAULT_DAYS,
+  AGENCY_ERROR_CODES as E, type AgencyLeaveRequest,
   type AgencyProfileChange, type AgencyEntry, type AgencyInvitation, type AgencyMember, type AgencyMyApplication,
   type AgencyProfileInput, type AgencySummary, type AgencySearchResult, type AgencyCreateApplication,
 } from '../../shared/agency.js';
@@ -81,19 +82,42 @@ export function agencyViews(ctx: AppContext, state: AgencyState, viewer: string,
         viewer === a.ownerId ? ['REVOKE'] : [],
     };
   };
+  const leave = (m: MembershipRow, original: LeaveRow, scope: 'member' | 'owner' | 'platform'): AgencyLeaveRequest => {
+    const row = effectiveLeave(original, now);
+    const agency = getAgency(m.agencyId);
+    const allowedActions: AgencyLeaveRequest['allowedActions'] = [];
+    if (m.leftAt == null && agency.status === 'ACTIVE' && agency.ownerId !== m.userId) {
+      if (scope === 'member' && m.userId === viewer && openLeave(row)) {
+        allowedActions.push('WITHDRAW');
+        if (row.status === 'OWNER_REJECTED') allowedActions.push('APPEAL');
+      } else if (m.userId !== viewer && ((scope === 'owner' && row.status === 'WAITING_OWNER') ||
+        (scope === 'platform' && row.status === 'WAITING_PLATFORM'))) allowedActions.push('APPROVE', 'REJECT');
+    }
+    return {
+      requestId: row.id, version: row.version, status: row.status, agencyId: agency.id, agencyName: agency.profile.name,
+      membershipId: m.id, member: { ...person(m.userId), platformRole: platformRole(m.userId) },
+      reasonCode: row.reasonCode, note: row.note, submittedAt: row.submittedAt, ownerDeadlineAt: deadline(row),
+      escalation: row.escalation ?? null, escalatedAt: row.escalatedAt, appealNote: row.appealNote,
+      ownerDecision: row.ownerDecision, platformDecision: row.platformDecision,
+      leftAt: row.status === 'APPROVED' ? m.leftAt : undefined, allowedActions,
+    };
+  };
   const entry = (): AgencyEntry => {
     const a = current && getAgency(current.agencyId);
+    const term = current ?? (cooldown ? state.agencyMemberships.find(m => m.userId === viewer && m.cooldownUntil === cooldown) : undefined);
+    const latestLeave = term?.leaveRequests?.[0];
     const edit = a?.profileChanges?.[0];
     const latest = state.agencyApplications.find(r => r.userId === viewer);
     const invitations = state.agencyInvitations.filter(r => r.userId === viewer && invitePending(r, now));
     return {
       role: !a ? 'NONE' : a.ownerId === viewer ? 'OWNER' : 'MEMBER',
-      region: user.region ?? null, cooldownUntil: cooldown, leaveCooldownDays: AGENCY_LEAVE_COOLDOWN_DEFAULT_DAYS,
-      allowedActions: eligible ? ['CREATE_AGENCY', 'APPLY_JOIN', 'ACCEPT_INVITATION'] : [],
+      region: user.region ?? null, cooldownUntil: cooldown, leaveCooldownDays: cooldownDays(state),
+      allowedActions: eligible ? ['CREATE_AGENCY', 'APPLY_JOIN', 'ACCEPT_INVITATION'] :
+        a && a.ownerId !== viewer && (!latestLeave || !openLeave(latestLeave)) ? ['REQUEST_LEAVE'] : [],
       agency: a ? summary(a) : null, membership: current ? {
         membershipId: current.id, agencyId: current.agencyId, joinedAt: current.joinedAt,
       } : null,
-      latestApplication: latest ? application(latest) : null, leaveRequest: null,
+      latestApplication: latest ? application(latest) : null, leaveRequest: term && latestLeave ? leave(term, latestLeave, 'member') : null,
       pendingInvitations: { count: invitations.length, latest: invitations.length ? invitation(invitations[0]) : null },
       owner: a?.ownerId === viewer ? {
         playerCount: members(a.id).filter(m => platformRole(m.userId) === 'PLAYER').length,
@@ -101,12 +125,13 @@ export function agencyViews(ctx: AppContext, state: AgencyState, viewer: string,
           joinRequests: state.agencyApplications.filter(r => r.agencyId === a.id && joinPending(r, now)).length,
           playerApplications: ctx.playerApplications.filter(r => r.agencyId === a.id && r.status === 'PENDING_REVIEW' &&
             ownsApplication(ctx, viewer, r)).length,
-          leaveRequests: 0,
+          leaveRequests: members(a.id).filter(m => m.leaveRequests?.[0] &&
+            effectiveLeave(m.leaveRequests[0], now).status === 'WAITING_OWNER').length,
         },
         profileChange: edit && edit.status !== 'APPROVED' && edit.submittedBy === viewer &&
           ctx.playerMembership?.(viewer)?.membershipId === edit.membershipId ? profileChangeView(edit) : null,
       } : null,
     };
   };
-  return { entry, application, creation, invitation, member, members, person, getAgency, searchResult };
+  return { entry, leave, application, creation, invitation, member, members, person, getAgency, searchResult };
 }

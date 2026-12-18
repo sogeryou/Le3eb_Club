@@ -1,9 +1,12 @@
+import { AGENCY_COMMISSION_DEFAULT_RATE_BPS } from '../../shared/agencyAttribution.js';
+import { approveLeave, cooldownDays, effectiveLeave, openLeave, transitionLeave, type LeaveRow } from '../domain/agencyLeave.js';
 import { randomUUID } from 'node:crypto';
 import type express from 'express';
 import { z } from 'zod';
 import {
   AGENCY_API_ROUTES as R, ADMIN_AGENCY_API_ROUTES as Admin, AGENCY_ERROR_CODES as E,
   AGENCY_IDEMPOTENCY_HEADER, AGENCY_INVITATION_TTL_MS, AGENCY_JOIN_REQUEST_TTL_MS,
+  AgencyAdminConfigPatchInputSchema, AgencyLeaveCreateInputSchema, AgencyLeaveAppealInputSchema, AgencyPlatformLeaveDecisionInputSchema,
   AgencyIdempotencyKeySchema, AgencyDecisionInputSchema, AgencyProfileInputSchema, AgencyResubmitCreationInputSchema,
   AgencyWithdrawInputSchema, AgencySearchQuerySchema, AgencyMemberFilterSchema, AgencyInvitationCreateInputSchema,
   AgencyInvitationRespondInputSchema, AgencyInvitationRevokeInputSchema, type AgencyMembership,
@@ -76,9 +79,9 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
       if (prior.requestHash !== requestHash) throw new AgencyError(E.IDEMPOTENCY_CONFLICT);
       return res.status(prior.statusCode).json(prior.responseBody);
     }
-    const { agencies, agencyApplications, agencyInvitations, agencyMemberships, agencyWrites } = state;
-    const before = { agencies, agencyApplications, agencyInvitations, agencyMemberships, agencyWrites };
-    const next = { ...structuredClone({ agencies, agencyApplications, agencyInvitations, agencyMemberships }),
+    const { agencies, agencyApplications, agencyInvitations, agencyMemberships, agencyCooldowns, agencyWrites } = state;
+    const before = { agencies, agencyApplications, agencyInvitations, agencyMemberships, agencyCooldowns, agencyWrites };
+    const next = { ...structuredClone({ agencies, agencyApplications, agencyInvitations, agencyMemberships, agencyCooldowns }),
       agencyWrites: agencyWrites.slice() };
     const now = Date.now();
     const { body, target, status = 200 } = change(next, now);
@@ -237,6 +240,125 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
   });
   app.post(R.withdrawCreation.path, auth, withdraw('CREATE_AGENCY'));
   app.post(R.withdrawJoinRequest.path, auth, withdraw('JOIN_AGENCY'));
+
+  const config = (s: AgencyState) => ({
+    leaveCooldownDays: cooldownDays(s), updatedAt: s.agencyCooldowns[0]?.updatedAt ?? 0,
+    defaultCommissionRateBps: AGENCY_COMMISSION_DEFAULT_RATE_BPS, nextEffectiveAt: null,
+  });
+  app.get(Admin.getConfig.path, auth, handle((req, res) => {
+    if (!superAdmin(actor(req))) throw forbidden();
+    res.json(config(state));
+  }));
+  app.patch(Admin.updateConfig.path, auth, handle((req, res) => {
+    const id = actor(req);
+    if (!superAdmin(id)) throw forbidden();
+    const input = AgencyAdminConfigPatchInputSchema.parse(req.body);
+    const days = input.leaveCooldownDays;
+    if (days === undefined || input.agencyId || input.defaultCommissionRateBps !== undefined ||
+        input.agencyCommissionRateBps !== undefined) throw invalid('leaveCooldownDays');
+    write(req, res, 'AGENCY_COOLDOWN_CHANGE', (s, now) => {
+      const target = randomUUID();
+      s.agencyCooldowns.unshift({ id: target, userId: id, leaveCooldownDays: days, reason: input.reason, updatedAt: now });
+      return { target, body: config(s) };
+    });
+  }));
+
+  app.post(R.requestLeave.path, auth, handle((req, res) => {
+    const id = actor(req);
+    const input = AgencyLeaveCreateInputSchema.parse(req.body);
+    write(req, res, 'AGENCY_LEAVE_REQUEST', (s, now) => {
+      const member = activeMembership(s, id);
+      if (!member || member.agencyId !== req.params.agencyId) throw new AgencyError(E.MEMBER_GONE);
+      const view = agencyViews(ctx, s, id, now);
+      const agency = view.getAgency(member.agencyId);
+      if (agency.ownerId === id) throw new AgencyError(E.OWNER_CANNOT_LEAVE);
+      if (agency.status !== 'ACTIVE' || user(id)?.region !== agency.region) throw forbidden();
+      const rows = member.leaveRequests ??= [];
+      if (rows.some(openLeave)) throw new AgencyError(E.LEAVE_REQUEST_EXISTS);
+      const row: LeaveRow = { reasonCode: input.reasonCode, note: input.note, id: randomUUID(), status: 'WAITING_OWNER', version: 1, submittedAt: now };
+      rows.unshift(row);
+      return { target: row.id, status: 201, body: view.leave(member, row, 'member') };
+    });
+  }));
+
+  const leaveQueue = (platform: boolean) => handle((req, res) => {
+    const id = actor(req);
+    if (platform) {
+      if (!superAdmin(id)) throw forbidden();
+    } else owner(id, req.params.agencyId);
+    const now = Date.now();
+    const view = agencyViews(ctx, state, id, now);
+    const rows = state.agencyMemberships.filter(m => platform || (m.agencyId === req.params.agencyId && m.leftAt == null))
+      .flatMap(m => (m.leaveRequests ?? []).map(r => ({ id: r.id, member: m, row: effectiveLeave(r, now) })))
+      .filter(({ row }) => (!platform || row.escalation) && (!req.query.status || req.query.status === row.status))
+      .sort((a, b) => b.row.submittedAt - a.row.submittedAt);
+    res.json(page(req, rows, item => view.leave(item.member, item.row, platform ? 'platform' : 'owner')));
+  });
+  app.get(R.leaveRequests.path, auth, leaveQueue(false));
+  app.get(Admin.listLeaveRequests.path, auth, leaveQueue(true));
+
+  const leaveAction = (action: 'withdraw' | 'appeal' | 'owner' | 'platform') => handle((req, res) => {
+    const id = actor(req);
+    const { requestId } = req.params;
+    const original = state.agencyMemberships.find(m => m.leaveRequests?.some(r => r.id === requestId));
+    const self = action === 'withdraw' || action === 'appeal';
+    if (action === 'platform' && !superAdmin(id)) throw forbidden();
+    if (!original || (self && original.userId !== id)) throw new AgencyError(E.LEAVE_REQUEST_NOT_FOUND, 404);
+    if (!self && original.userId === id) throw new AgencyError(E.SELF_REVIEW_FORBIDDEN, 403);
+    if (action === 'owner') {
+      owner(id, original.agencyId);
+      // Do not replay a cached private decision once this membership has ended.
+      if (original.leftAt != null) throw new AgencyError(E.MEMBER_GONE);
+    }
+    write(req, res, 'AGENCY_LEAVE_' + action.toUpperCase(), (s, now) => {
+      const member = activeMembership(s, original.userId);
+      if (!member || member.id !== original.id) throw new AgencyError(E.MEMBER_GONE);
+      const view = agencyViews(ctx, s, id, now);
+      const agency = view.getAgency(member.agencyId);
+      if (agency.ownerId === member.userId) throw new AgencyError(E.OWNER_CANNOT_LEAVE);
+      if (agency.status !== 'ACTIVE') throw new AgencyError(E.DISSOLVED);
+      const row = member.leaveRequests!.find(r => r.id === requestId)!;
+      Object.assign(row, effectiveLeave(row, now));
+      if (!openLeave(row)) throw new AgencyError(E.REQUEST_ALREADY_DECIDED);
+      const { expectedVersion } = AgencyWithdrawInputSchema.parse(req.body);
+      checkVersion(row, expectedVersion);
+      if (action === 'withdraw') {
+        transitionLeave(row, 'WITHDRAWN');
+        row.withdrawnAt = now;
+      } else if (action === 'appeal') {
+        const input = AgencyLeaveAppealInputSchema.parse(req.body);
+        if (row.status !== 'OWNER_REJECTED') throw new AgencyError(E.LEAVE_NOT_ESCALATED);
+        transitionLeave(row, 'WAITING_PLATFORM');
+        row.escalation = 'APPEAL';
+        row.escalatedAt = now;
+        row.appealNote = input.note;
+      } else if (action === 'owner') {
+        if (row.status !== 'WAITING_OWNER') throw new AgencyError(E.REQUEST_ALREADY_DECIDED);
+        const input = AgencyDecisionInputSchema.parse(req.body);
+        row.ownerReviewerId = id;
+        row.ownerDecision = { action: input.action, source: 'OWNER', decidedAt: now, reason: input.reason || undefined };
+        transitionLeave(row, input.action === 'APPROVE' ? 'WAITING_PLATFORM' : 'OWNER_REJECTED');
+        if (input.action === 'APPROVE') {
+          row.escalation = 'OWNER_APPROVED';
+          row.escalatedAt = now;
+        }
+      } else {
+        if (row.status !== 'WAITING_PLATFORM' || !row.escalation || row.escalation !== req.body.escalation) {
+          throw new AgencyError(E.LEAVE_NOT_ESCALATED);
+        }
+        const input = AgencyPlatformLeaveDecisionInputSchema.parse(req.body);
+        row.platformReviewerId = id;
+        row.platformDecision = { action: input.action, source: 'PLATFORM', decidedAt: now, reason: input.reason || undefined };
+        if (input.action === 'APPROVE') approveLeave(member, row, cooldownDays(s), now);
+        else transitionLeave(row, 'PLATFORM_REJECTED');
+      }
+      return { target: row.id, body: view.leave(member, row, action === 'owner' || action === 'platform' ? action : 'member') };
+    });
+  });
+  app.post(R.withdrawLeave.path, auth, leaveAction('withdraw'));
+  app.post(R.appealLeave.path, auth, leaveAction('appeal'));
+  app.post(R.decideLeaveRequest.path, auth, leaveAction('owner'));
+  app.post(Admin.decideLeaveRequest.path, auth, leaveAction('platform'));
 
   const joinQueue = (platform: boolean) => handle((req, res) => {
     const id = actor(req);

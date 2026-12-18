@@ -1,6 +1,7 @@
+import { closeLeave, openLeave, type LeaveRow, type CooldownChange } from './agencyLeave.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import {
-  AgencyLeaveMethodSchema, AGENCY_ERROR_CODES as E, type AgencyApplicationStatus, type AgencyDecision, type AgencyErrorCode,
+  AgencyAdminConfigSchema, AgencyLeaveStatusSchema, AgencyLeaveMethodSchema, AGENCY_ERROR_CODES as E, type AgencyApplicationStatus, type AgencyDecision, type AgencyErrorCode,
   type AgencyProfileChangeStatus, type AgencyInvitationStatus, type AgencyLeaveMethod, type AgencyProfileInput,
 } from '../../shared/agency.js';
 import type { Region } from '../../shared/regions.js';
@@ -21,6 +22,7 @@ export type AgencyRow = {
 };
 export type MembershipRow = {
   id: string; agencyId: string; userId: string; joinedAt: number;
+  leaveRequests?: LeaveRow[];
   leftAt?: number; leaveMethod?: AgencyLeaveMethod; cooldownUntil?: number;
 };
 export type AgencyApplicationRow = {
@@ -38,6 +40,7 @@ export type AgencyState = {
   agencyMemberships: MembershipRow[];
   agencyApplications: AgencyApplicationRow[];
   agencyInvitations: InvitationRow[];
+  agencyCooldowns: CooldownChange[];
   agencyWrites: PlayerIdempotencyRecordEntity[];
 };
 
@@ -68,7 +71,11 @@ export function playerMembership(state: AgencyState, getUser: (id: string) => Us
   return { membershipId: member.id, agencyId: agency.id, ownerId: owner.id };
 }
 
-export function validateAgencyState(state: Pick<PersistedState, 'agencies' | 'agencyMemberships'>) {
+export function validateAgencyState(state: Pick<PersistedState, 'agencies' | 'agencyMemberships' | 'agencyCooldowns'>) {
+  for (const config of state.agencyCooldowns ?? []) {
+    if (!AgencyAdminConfigSchema.shape.leaveCooldownDays.safeParse(config.leaveCooldownDays).success) throw Error('AGENCY_COOLDOWN_INVALID');
+  }
+  const requests = new Set<string>();
   const agencies = state.agencies ?? [];
   const active = new Map<string, string>();
   const seen = new Set<string>();
@@ -76,6 +83,16 @@ export function validateAgencyState(state: Pick<PersistedState, 'agencies' | 'ag
   for (const member of state.agencyMemberships ?? []) {
     if (!member.id || seen.has(member.id)) throw Error('AGENCY_MEMBERSHIP_ID_INVALID');
     seen.add(member.id);
+    for (const [i, row] of (member.leaveRequests ?? []).entries()) {
+      if (!row.id || requests.has(row.id) || !AgencyLeaveStatusSchema.safeParse(row.status).success ||
+          !Number.isInteger(row.version) || row.version < 1 || !Number.isFinite(row.submittedAt) ||
+          (openLeave(row) && (i !== 0 || member.leftAt != null)) ||
+          (row.status === 'WAITING_PLATFORM' && !row.escalation) ||
+          (row.status === 'APPROVED' && (member.leftAt == null || row.platformDecision?.action !== 'APPROVE'))) {
+        throw Error('AGENCY_LEAVE_REQUEST_INVALID');
+      }
+      requests.add(row.id);
+    }
     if ((member.leftAt != null) !== (member.leaveMethod != null) ||
         (member.leaveMethod != null && !AgencyLeaveMethodSchema.safeParse(member.leaveMethod).success)) {
       throw Error('AGENCY_LEAVE_METHOD_INVALID');
@@ -158,6 +175,7 @@ export function removeMember(state: AgencyState, agency: AgencyRow, membershipId
   const member = state.agencyMemberships.find(m => m.id === membershipId && m.agencyId === agency.id && m.leftAt == null);
   if (!member) throw new AgencyError(E.MEMBER_GONE);
   if (member.userId === agency.ownerId) throw new AgencyError(E.OWNER_CANNOT_REMOVE_SELF);
+  closeLeave(member, now);
   member.leftAt = now;
   member.leaveMethod = 'OWNER_REMOVED';
   return member;

@@ -1,3 +1,4 @@
+import { closeLeave } from './agencyLeave.js';
 import { createAssetLedgerService } from './assetLedger.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { PersistedState, UserEntity } from './types.js';
@@ -271,7 +272,10 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
 
 function anonymizeAgencyData(state: PersistedState, id: string, now: number) {
   for (const m of state.agencyMemberships ?? []) {
-    if (m.userId !== id || m.leftAt != null) continue;
+    if (m.userId !== id) continue;
+    for (const row of m.leaveRequests ?? []) { row.note = ''; delete row.appealNote; }
+    if (m.leftAt != null) continue;
+    closeLeave(m, now);
     m.leftAt = now;
     m.leaveMethod = 'ACCOUNT_DELETED';
   }
@@ -302,7 +306,11 @@ function anonymizeAgencyData(state: PersistedState, id: string, now: number) {
     if (typeof body.applicationId === 'string' && creations.has(body.applicationId)) {
       body.profile = { ...redacted(), coverUrl: null };
     }
-    for (const field of ['applicant', 'invitee']) {
+    if ((body.member as { userId?: string } | undefined)?.userId === id) {
+      body.note = '';
+      delete body.appealNote;
+    }
+    for (const field of ['applicant', 'invitee', 'member']) {
       const person = body[field] as { userId?: string } | undefined;
       if (person?.userId === id) body[field] = { ...person, nickname: 'Deleted account', avatarUrl: null };
     }

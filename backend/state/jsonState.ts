@@ -74,6 +74,7 @@ export const defaultState = (): PersistedState => ({
   agencyMemberships: [],
   agencyApplications: [],
   agencyInvitations: [],
+  agencyCooldowns: [],
   agencyWrites: [],
   playerApplications: [],
   playerDrafts: [],
@@ -120,6 +121,7 @@ export const sanitizePersistedState = (s: PersistedState) => {
   s.agencyMemberships ??= [];
   s.agencyApplications ??= [];
   s.agencyInvitations ??= [];
+  s.agencyCooldowns ??= [];
   s.agencyWrites ??= [];
   s.playerApplications ??= [];
   s.playerDrafts ??= [];

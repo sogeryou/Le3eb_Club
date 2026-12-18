@@ -61,6 +61,7 @@ import { registerAccountDeletion } from './routes/accountDeletion.js';
 import { purgeAccountAvatars } from './storage/accountAvatars.js';
 import { registerBusinessRoutes } from './routes/business.js';
 import { playerMembership, type AgencyState } from './domain/agencies.js';
+import { sweepLeaves } from './domain/agencyLeave.js';
 import { registerAgencyRoutes } from './routes/agencies.js';
 import { registerPlayerApplicationRoutes } from './routes/playerApplications.js';
 import { registerPlayerServiceRoutes } from './routes/playerServices.js';
@@ -570,6 +571,14 @@ async function startServer() {
   const orderExpiryTimer = setInterval(expireWaitingOrders, 10_000);
   orderExpiryTimer.unref();
 
+  const escalateLeaves = () => {
+    try { sweepLeaves(agencies, persistState); }
+    catch { logger.error('agency_leave_escalation_failed'); }
+  };
+  escalateLeaves();
+  const leaveTimer = setInterval(escalateLeaves, 60_000);
+  leaveTimer.unref();
+
   const executeAccountDeletions = () => {
     try { accountDeletion.executeDue(); }
     catch { logger.error('account_deletion_execution_failed'); }
@@ -596,6 +605,7 @@ async function startServer() {
   const gracefulShutdown = (signal: string) => {
     clearInterval(orderExpiryTimer);
     clearInterval(snapshotTimer);
+    clearInterval(leaveTimer);
     clearInterval(deletionTimer);
     logger.info({ signal }, 'shutdown_started');
     shuttingDown = true;
