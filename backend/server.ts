@@ -1,3 +1,4 @@
+import { notificationVisible, notifyTimeouts } from './domain/agencyNotifications.js';
 import { registerGiftRoutes } from './routes/gifts.js';
 import { registerLedgerRoutes } from './routes/assetLedger.js';
 import { createAssetLedgerService, migrateStateToV16 } from './domain/assetLedger.js';
@@ -509,6 +510,7 @@ async function startServer() {
     deviceBans,
     exposureLogs,
     tickets,
+    notificationVisible: item => notificationVisible(appContext, agencies, item),
     systemNotifications,
     communityPosts: state.communityPosts,
     auditLogs,
@@ -575,7 +577,10 @@ async function startServer() {
   orderExpiryTimer.unref();
 
   const escalateLeaves = () => {
-    try { sweepLeaves(agencies, persistState); }
+    try {
+      const expired = sweepLeaves(agencies, persistState);
+      if (expired.length) notifyTimeouts(appContext, expired);
+    }
     catch { logger.error('agency_leave_escalation_failed'); }
   };
   escalateLeaves();
