@@ -80,7 +80,7 @@ describe.sequential('Card 2 • private versioned applications', () => {
     expect(detail.viewerScope).toBe('PLATFORM_ADMIN');
     expect(JSON.stringify(detail)).not.toContain(input.gameDetails.screenshotKeys[0]);
     const evidence = detail.gameDetails.evidenceAttachments[0].accessPath;
-    expect((await call('GET', evidence, other)).status).toBe(403);
+    expect((await call('GET', evidence, other)).status).toBe(404);
     expect((await call('GET', evidence, admin)).status).toBe(200);
     expect((await call('GET', detail.presentation.coverUrl)).status).toBe(404);
     expect((await call('GET', detail.presentation.coverUrl, other)).status).toBe(404);

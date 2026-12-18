@@ -331,6 +331,7 @@ export type PersistedState = {
   agencyMemberships?: import('./agencies.js').AgencyState['agencyMemberships'];
   agencyApplications?: import('./agencies.js').AgencyState['agencyApplications'];
   agencyInvitations?: import('./agencies.js').AgencyState['agencyInvitations'];
+  agencyCooldowns?: import('./agencies.js').AgencyState['agencyCooldowns'];
   agencyWrites?: import('./agencies.js').AgencyState['agencyWrites'];
   playerApplications?: import('./playerApplications.js').ApplicationRow[];
   playerDrafts?: import('./playerApplications.js').DraftRow[];

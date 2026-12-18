@@ -91,7 +91,7 @@ describe('Card 2 • shared owner/platform decision', () => {
     expect((await get('owner', evidence)).status).toBe(200);
     expect((await get('owner', cover)).status).toBe(200);
     relation.ownerId = 'newOwner';
-    expect((await get('owner', evidence)).status).toBe(403);
+    expect((await get('owner', evidence)).status).toBe(404);
     expect((await get('owner', cover)).status).toBe(404);
     expect((await get('owner')).status).toBe(403);
     expect((await act('owner')).status).toBe(403);
@@ -104,6 +104,28 @@ describe('Card 2 • shared owner/platform decision', () => {
     expect((await get('newOwner', queue)).status).toBe(403);
   });
 
+  it.each(['APPROVE', 'REJECT'])('limits reviewed screenshots to the current term after %s', async action => {
+    const { get, act, relation, ctx } = fixture();
+    const path = '/api/player/applications/a1/evidence/0';
+    expect((await act('admin', action)).status).toBe(200);
+    const check = async (id: string, status: number) => {
+      const response = await get(id, path);
+      expect(response.status).toBe(status);
+      expect(response.headers['cache-control']).toBe('private, no-store');
+    };
+    await check('owner', 200);
+    await check('noPermission', 404);
+    relation.ownerId = 'newOwner';
+    await check('owner', 404);
+    await check('newOwner', 200);
+    ctx.playerMembership = vi.fn().mockReturnValueOnce(relation).mockReturnValue(undefined);
+    await check('newOwner', 404);
+    ctx.playerMembership = () => ({ ...relation, membershipId: 'another-term' });
+    await check('newOwner', 404);
+    await check('buyer', 200);
+    await check('admin', 200);
+  });
+
   it('stops publishing a cover for a suspended player or deleted account', async () => {
     const { ctx, get, act, row } = fixture();
     const cover = '/api/player/covers/' + encodeURIComponent(row.form.presentation.coverImageKey!);
@@ -114,7 +136,7 @@ describe('Card 2 • shared owner/platform decision', () => {
     ctx.companions[0].suspended = false;
     Object.assign(ctx.users[0], { deletion: { status: 'DELETED' } });
     expect((await get('newOwner', cover)).status).toBe(404);
-    expect((await get('admin', '/api/player/applications/a1/evidence/0')).status).toBe(403);
+    expect((await get('admin', '/api/player/applications/a1/evidence/0')).status).toBe(404);
   });
 
   it('does not replace a more recent draft on rejection or decision replay', async () => {

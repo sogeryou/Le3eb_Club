@@ -27,9 +27,10 @@ Sources: backend/domain/types.ts, backend/routes/ops.ts, shared/regions.ts, shar
 | companionServices | CompanionService | id | id, companionId, companionGameId, userId, gameId, name, description, unit, unitPrice, listed, legacyServiceId, deletedAt, createdAt, updatedAt |
 | gamePolicies | GameServicePolicy | id | id, gameId, policyVersion, enabled, screenshotRequired, maxServicesPerGame, priceRanges, updatedAt, updatedBy |
 | agencies | Agency | id | id, publicId, ownerId, region, status, profileChanges, pendingCover, profile, createdAt, version |
-| agencyMemberships | AgencyMembership | id | id, agencyId, userId, joinedAt, leftAt, leaveMethod, cooldownUntil |
+| agencyMemberships | AgencyMembership | id | id, agencyId, userId, joinedAt, leaveRequests, leftAt, leaveMethod, cooldownUntil |
 | agencyApplications | AgencyApplication | id | id, userId, region, type, agencyId, profile, version, status, submittedAt, expiresAt, decision, reviewerId, history |
 | agencyInvitations | AgencyInvitation | id | id, agencyId, userId, senderId, sentAt, expiresAt, version, status, respondedAt |
+| agencyCooldowns | AgencyCooldown | id | id, userId, leaveCooldownDays, reason, updatedAt |
 | agencyWrites | AgencyWrite | id | id, scope, userId, requestKey, requestHash, statusCode, responseBody, createdAt |
 | playerApplications | PlayerApplication | id | id, userId, version, status, gameName, region, submittedAt, membershipId, agencyId, form, decision, reviewerId, draftId |
 | playerDrafts | PlayerDraft | id | id, userId, draftId, version, savedAt, form |

@@ -776,6 +776,7 @@ model User {
   agencyMemberships        AgencyMembership[]        @relation("AgencyMembershipuserId")
   agencyApplications       AgencyApplication[]       @relation("AgencyApplicationuserId")
   agencyInvitations        AgencyInvitation[]        @relation("AgencyInvitationuserId")
+  agencyCooldowns          AgencyCooldown[]          @relation("AgencyCooldownuserId")
   agencyWrites             AgencyWrite[]             @relation("AgencyWriteuserId")
   playerApplications       PlayerApplication[]       @relation("PlayerApplicationuserId")
   playerDrafts             PlayerDraft[]             @relation("PlayerDraftuserId")
@@ -921,6 +922,7 @@ model AgencyMembership {
   agencyId      String
   userId        String
   joinedAt      Float
+  leaveRequests Json?
   leftAt        Float?
   leaveMethod   AgencyMembershipLeaveMethod?
   cooldownUntil Float?
@@ -967,6 +969,17 @@ model AgencyInvitation {
 
   @@index([userId])
   @@index([agencyId])
+}
+
+model AgencyCooldown {
+  id                String @id
+  userId            String
+  leaveCooldownDays Float
+  reason            String
+  updatedAt         Float
+  user              User   @relation("AgencyCooldownuserId", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
 }
 
 model AgencyWrite {

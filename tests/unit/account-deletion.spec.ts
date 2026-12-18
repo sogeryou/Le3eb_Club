@@ -250,6 +250,10 @@ describe('agency lifecycle at account deletion', () => {
     const { validateAgencyState } = await import('../../backend/domain/agencies.js');
     const { migrateState, validateStoredCollections } = await import('../../backend/state/jsonState.js');
     const { validateSnapshot } = await import('../../scripts/pg-import.js');
+    state.agencyMemberships![1].leaveRequests = [{ id: 'past', submittedAt: 1, version: 2, status: 'WITHDRAWN',
+      reasonCode: 'OTHER', note: 'Private history', appealNote: 'Private appeal' }];
+    state.agencyMemberships![2].leaveRequests = [{ id: 'pending', submittedAt: 4, version: 1, status: 'WAITING_OWNER',
+      reasonCode: 'OTHER', note: 'Private note' }];
     const base = { userId: 'u', submittedAt: 3, version: 3, region: 'ar', status: 'PENDING_REVIEW' } as const;
     state.agencyApplications = [
       { ...base, id: 'create', type: 'CREATE_AGENCY', profile, history: [{ version: 2, submittedAt: 1, reviewerId: 'admin',
@@ -279,6 +283,8 @@ describe('agency lifecycle at account deletion', () => {
     expect(state.agencyApplications[2].profile?.intro).toBe('Keep');
     expect(state.agencyInvitations.map(r => r.status)).toEqual(['INVALID', 'INVALID', 'PENDING']);
     expect(JSON.stringify([state.agencyApplications, state.agencyWrites])).not.toMatch(/Live agency|live.png|Old name|Secret intro|secret|Private/);
+    expect(state.agencyMemberships![2].leaveRequests![0].status).toBe('WITHDRAWN');
+    expect(JSON.stringify(state.agencyMemberships)).not.toContain('Private');
     const raw = JSON.parse(JSON.stringify(state));
     validateStoredCollections(raw);
     const restored = migrateState(raw);
