@@ -46,6 +46,30 @@ enum SystemNotificationKind {
   CONTENT_REMOVED
   APPEAL_APPROVED
   APPEAL_REJECTED
+  AGENCY_CREATE_APPROVED
+  AGENCY_CREATE_REJECTED
+  AGENCY_JOIN_REQUEST_RECEIVED
+  AGENCY_JOIN_APPROVED
+  AGENCY_JOIN_REJECTED
+  AGENCY_INVITATION_RECEIVED
+  AGENCY_INVITATION_ACCEPTED
+  AGENCY_INVITATION_DECLINED
+  AGENCY_MEMBER_REMOVED
+  AGENCY_LEAVE_REQUEST_RECEIVED
+  AGENCY_LEAVE_OWNER_APPROVED
+  AGENCY_LEAVE_OWNER_REJECTED
+  AGENCY_LEAVE_ESCALATED_TIMEOUT
+  AGENCY_LEAVE_ESCALATED_APPEAL
+  AGENCY_LEAVE_PLATFORM_APPROVED
+  AGENCY_LEAVE_PLATFORM_REJECTED
+  AGENCY_PROFILE_CHANGE_APPROVED
+  AGENCY_PROFILE_CHANGE_REJECTED
+  AGENCY_OWNER_TRANSFERRED
+  AGENCY_DISSOLVED
+  AGENCY_COMMISSION_PAID
+  PLAYER_APPLICATION_SUBMITTED
+  PLAYER_APPLICATION_APPROVED
+  PLAYER_APPLICATION_REJECTED
 }
 
 enum SystemNotificationTargetType {
@@ -547,18 +571,20 @@ model SocialNotification {
 }
 
 model SystemNotification {
-  id            String                        @id
-  recipientId   String
-  kind          SystemNotificationKind
-  ticketId      String?
-  ticketSubject String?
-  preview       String?
-  targetType    SystemNotificationTargetType?
-  targetId      String?
-  postId        String?
-  reasonCode    SystemNotificationReasonCode?
-  timestamp     Float
-  readAt        Float?
+  id                String                        @id
+  recipientId       String
+  kind              SystemNotificationKind
+  agency            Json?
+  playerApplication Json?
+  ticketId          String?
+  ticketSubject     String?
+  preview           String?
+  targetType        SystemNotificationTargetType?
+  targetId          String?
+  postId            String?
+  reasonCode        SystemNotificationReasonCode?
+  timestamp         Float
+  readAt            Float?
 }
 
 model Conversation {
@@ -955,17 +981,18 @@ model AgencyApplication {
 }
 
 model AgencyInvitation {
-  id          String                 @id
-  agencyId    String
-  userId      String
-  senderId    String
-  sentAt      Float
-  expiresAt   Float
-  version     Float
-  status      AgencyInvitationStatus
-  respondedAt Float?
-  user        User                   @relation("AgencyInvitationuserId", fields: [userId], references: [id], onDelete: Restrict)
-  agency      Agency                 @relation("AgencyInvitationagencyId", fields: [agencyId], references: [id], onDelete: Restrict)
+  id            String                 @id
+  agencyId      String
+  userId        String
+  senderId      String
+  sentAt        Float
+  expiresAt     Float
+  version       Float
+  status        AgencyInvitationStatus
+  closureReason String?
+  respondedAt   Float?
+  user          User                   @relation("AgencyInvitationuserId", fields: [userId], references: [id], onDelete: Restrict)
+  agency        Agency                 @relation("AgencyInvitationagencyId", fields: [agencyId], references: [id], onDelete: Restrict)
 
   @@index([userId])
   @@index([agencyId])

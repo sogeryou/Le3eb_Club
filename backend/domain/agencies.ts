@@ -33,7 +33,7 @@ export type AgencyApplicationRow = {
 };
 export type InvitationRow = {
   id: string; agencyId: string; userId: string; senderId: string; sentAt: number; expiresAt: number;
-  version: number; status: AgencyInvitationStatus; respondedAt?: number;
+  version: number; status: AgencyInvitationStatus; closureReason?: string; respondedAt?: number;
 };
 export type AgencyState = {
   agencies: AgencyRow[];

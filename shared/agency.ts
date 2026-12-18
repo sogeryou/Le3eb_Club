@@ -387,6 +387,9 @@ export const AgencySummarySchema = AgencyProfileSchema.extend({
 });
 export type AgencySummary = z.infer<typeof AgencySummarySchema>;
 
+export const AdminAgencySummarySchema = AgencySummarySchema.extend({ version: AgencyPositiveVersionSchema });
+export type AdminAgencySummary = z.infer<typeof AdminAgencySummarySchema>;
+
 /**
  * Search result item (PRD §5.2.3 & REPORT.md item #7).
  * Only returns same-region active agencies; multi-apply eligibility is governed by `allowedActions`.
@@ -458,7 +461,8 @@ export const AgencyCreateApplicationSchema = AgencyApplicationBaseSchema.extend(
 export type AgencyCreateApplication = z.infer<typeof AgencyCreateApplicationSchema>;
 
 export const AdminAgencyCreateApplicationSchema = AgencyCreateApplicationSchema.extend({
-  applicant: AgencyPersonSchema,
+  agencyId: z.string().nullable().optional(), agencyName: z.string().optional(), ownerUserId: z.string().nullable().optional(),
+  applicant: AgencyPersonSchema.extend({ region: RegionSchema.nullable().optional() }),
 });
 export type AdminAgencyCreateApplication = z.infer<typeof AdminAgencyCreateApplicationSchema>;
 
@@ -556,6 +560,19 @@ export const AgencyProfileChangeSchema = z.object({
   allowedActions: z.array(z.enum(['APPROVE', 'REJECT'])),
 });
 export type AgencyProfileChange = z.infer<typeof AgencyProfileChangeSchema>;
+
+const adminReviewFields = {
+  agencyId: z.string(), agencyName: z.string(), ownerUserId: z.string().nullable(),
+  applicant: AgencyPersonSchema.extend({ region: RegionSchema.nullable() }),
+};
+export const AdminAgencyJoinRequestSchema = AgencyJoinRequestSchema.extend({
+  ...adminReviewFields, applicant: adminReviewFields.applicant.extend({ platformRole: AgencyPlatformRoleSchema }),
+});
+export const AdminAgencyLeaveRequestSchema = AgencyLeaveRequestSchema.extend(adminReviewFields);
+export const AdminAgencyProfileChangeSchema = AgencyProfileChangeSchema.extend(adminReviewFields);
+export type AdminAgencyJoinRequest = z.infer<typeof AdminAgencyJoinRequestSchema>;
+export type AdminAgencyLeaveRequest = z.infer<typeof AdminAgencyLeaveRequestSchema>;
+export type AdminAgencyProfileChange = z.infer<typeof AdminAgencyProfileChangeSchema>;
 
 export const AgencyOwnerOverviewSchema = z.object({
   playerCount: z.number().int().nonnegative(),
@@ -814,6 +831,7 @@ export const AGENCY_API_ROUTES = {
  * Platform Admin Agency queues, read-only invitation audit, config, and v1 admin-only transfer/dissolution (PRD §5.8).
  */
 export const ADMIN_AGENCY_API_ROUTES = {
+  listMembers: { method: 'GET', path: '/api/admin/agencies/:agencyId/members', requiresIdempotencyKey: false },
   listAgencies: { method: 'GET', path: '/api/admin/agencies', requiresIdempotencyKey: false },
   listCreateApplications: { method: 'GET', path: '/api/admin/agencies/create-applications', requiresIdempotencyKey: false },
   decideCreateApplication: {
