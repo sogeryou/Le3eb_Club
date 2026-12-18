@@ -135,5 +135,5 @@ export function agencyViews(ctx: AppContext, state: AgencyState, viewer: string,
       } : null,
     };
   };
-  return { entry, leave, application, creation, invitation, member, members, person, getAgency, searchResult };
+  return { entry, platformRole, summary, leave, application, creation, invitation, member, members, person, getAgency, searchResult };
 }

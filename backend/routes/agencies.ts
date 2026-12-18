@@ -1,3 +1,5 @@
+import { notifyAgency } from '../domain/agencyNotifications.js';
+import { changeLeadership } from '../domain/agencyAdministration.js';
 import { AGENCY_COMMISSION_DEFAULT_RATE_BPS } from '../../shared/agencyAttribution.js';
 import { approveLeave, cooldownDays, effectiveLeave, independentLeaveReviewer, openLeave, transitionLeave, type LeaveRow } from '../domain/agencyLeave.js';
 import { randomUUID } from 'node:crypto';
@@ -6,6 +8,7 @@ import { z } from 'zod';
 import {
   AGENCY_API_ROUTES as R, ADMIN_AGENCY_API_ROUTES as Admin, AGENCY_ERROR_CODES as E,
   AGENCY_IDEMPOTENCY_HEADER, AGENCY_INVITATION_TTL_MS, AGENCY_JOIN_REQUEST_TTL_MS,
+  AgencyAdminTransferOwnerInputSchema, AgencyAdminDissolveInputSchema,
   AgencyAdminConfigPatchInputSchema, AgencyLeaveCreateInputSchema, AgencyLeaveAppealInputSchema, AgencyPlatformLeaveDecisionInputSchema,
   AgencyIdempotencyKeySchema, AgencyDecisionInputSchema, AgencyProfileInputSchema, AgencyResubmitCreationInputSchema,
   AgencyWithdrawInputSchema, AgencySearchQuerySchema, AgencyMemberFilterSchema, AgencyInvitationCreateInputSchema,
@@ -67,7 +70,8 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
   // The runtime persists one JSON snapshot. Keep validation, transition, audit and
   // durable replay result synchronous after any asynchronous media verification.
   function write(req: express.Request, res: express.Response, action: string,
-    change: (s: AgencyState, now: number) => { target: string; body: Record<string, unknown>; status?: number }) {
+    change: (s: AgencyState, now: number) => { target: string; body: Record<string, unknown>; status?: number;
+      leadership?: { previousOwnerId: string; nextOwnerId: string | null; reason: string } }) {
     const id = actor(req);
     if (!available(user(id))) throw forbidden();
     const key = AgencyIdempotencyKeySchema.safeParse(req.get(AGENCY_IDEMPOTENCY_HEADER));
@@ -84,20 +88,30 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
     const next = { ...structuredClone({ agencies, agencyApplications, agencyInvitations, agencyMemberships, agencyCooldowns }),
       agencyWrites: agencyWrites.slice() };
     const now = Date.now();
-    const { body, target, status = 200 } = change(next, now);
+    const { body, target, leadership, status = 200 } = change(next, now);
     validateAgencyState(next);
     next.agencyWrites.push({ id: recordId, userId: id, scope: action, requestKey: key.data, requestHash,
       statusCode: status, responseBody: body, createdAt: now });
+    const detached = leadership ? ctx.playerApplications.filter(r => r.agencyId === target && r.status === 'PENDING_REVIEW' &&
+      (!leadership.nextOwnerId || r.userId === leadership.nextOwnerId)).map(row => ({
+        row, agencyId: row.agencyId, membershipId: row.membershipId,
+      })) : [];
     const length = ctx.auditLogs.length;
     try {
+      for (const { row } of detached) {
+        if (!leadership?.nextOwnerId) delete row.agencyId;
+        delete row.membershipId;
+      }
       Object.assign(state, next);
-      ctx.appendAuditLog(id, action, 'agency', target, { status: body.status, version: body.version });
+      ctx.appendAuditLog(id, action, 'agency', target, { status: body.status, version: body.version, ...leadership });
       ctx.persistState();
     } catch (e) {
+      for (const { row, agencyId, membershipId } of detached) Object.assign(row, { agencyId, membershipId });
       Object.assign(state, before);
       ctx.auditLogs.splice(0, ctx.auditLogs.length - length);
       throw e;
     }
+    notifyAgency(ctx, before, state, now);
     return res.status(status).json(body);
   }
 
@@ -143,11 +157,59 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
     const id = actor(req);
     res.json(page(req, state.agencyApplications.filter(r => r.userId === id), agencyViews(ctx, state, id, Date.now()).application));
   }));
+  function adminFields(view: ReturnType<typeof agencyViews>, agencyId: string | undefined, applicant: string, name?: string) {
+    const agency = agencyId ? view.getAgency(agencyId) : undefined;
+    return {
+      agencyId: agencyId ?? null, agencyName: name ?? agency?.profile.name,
+      ownerUserId: agency?.status === 'ACTIVE' ? agency.ownerId : null,
+      applicant: { ...view.person(applicant), region: user(applicant)?.region ?? null },
+    };
+  }
+
+  app.get(Admin.listAgencies.path, auth, handle((req, res) => {
+    if (!superAdmin(actor(req))) throw forbidden();
+    const view = agencyViews(ctx, state, actor(req), Date.now());
+    const q = req.query.q ? AgencySearchQuerySchema.parse(req.query).q.toLowerCase() : '';
+    const rows = state.agencies.filter(a => (!req.query.status || req.query.status === a.status) &&
+      (!q || a.publicId === q || a.ownerId.toLowerCase() === q || a.profile.name.toLowerCase().includes(q)));
+    res.json(page(req, rows, a => ({ ...view.summary(a), version: a.version })));
+  }));
+  app.get(Admin.listMembers.path, auth, handle((req, res) => {
+    if (!superAdmin(actor(req))) throw forbidden();
+    const view = agencyViews(ctx, state, actor(req), Date.now());
+    res.json(page(req, view.members(view.getAgency(req.params.agencyId).id), view.member));
+  }));
+  app.get(Admin.listInvitations.path, auth, handle((req, res) => {
+    if (!superAdmin(actor(req))) throw forbidden();
+    const view = agencyViews(ctx, state, actor(req), Date.now());
+    const rows = state.agencyInvitations.filter(r => (!req.query.agencyId || req.query.agencyId === r.agencyId) &&
+      (!req.query.status || req.query.status === view.invitation(r).status));
+    res.json(page(req, rows, r => ({ ...view.invitation(r), allowedActions: [] })));
+  }));
+
+  const leadership = (transfer: boolean) => handle((req, res) => {
+    const id = actor(req);
+    if (!superAdmin(id)) throw forbidden();
+    const target = transfer ? AgencyAdminTransferOwnerInputSchema.parse(req.body) : undefined;
+    const input = target ?? AgencyAdminDissolveInputSchema.parse(req.body);
+    write(req, res, transfer ? 'AGENCY_OWNER_TRANSFERRED' : 'AGENCY_DISSOLVED', (s, now) => {
+      const view = agencyViews(ctx, s, id, now);
+      const agency = view.getAgency(req.params.agencyId);
+      checkVersion(agency, input.expectedVersion);
+      const previousOwnerId = agency.ownerId;
+      changeLeadership(s, agency, id, now, user, target);
+      return { target: agency.id, body: { ...view.summary(agency), version: agency.version },
+        leadership: { previousOwnerId, nextOwnerId: target?.targetUserId ?? null, reason: input.reason } };
+    });
+  });
+  app.post(Admin.transferOwner.path, auth, leadership(true));
+  app.post(Admin.dissolveAgency.path, auth, leadership(false));
+
   app.get(Admin.listCreateApplications.path, auth, handle((req, res) => {
     if (!superAdmin(actor(req))) throw forbidden();
     const view = agencyViews(ctx, state, actor(req), Date.now());
     const rows = state.agencyApplications.filter(r => r.type === 'CREATE_AGENCY' && (!req.query.status || r.status === req.query.status));
-    res.json(page(req, rows, r => ({ ...view.creation(r), applicant: view.person(r.userId) })));
+    res.json(page(req, rows, r => ({ ...view.creation(r), ...adminFields(view, r.agencyId, r.userId, r.profile!.name) })));
   }));
 
   const creation = (resubmit: boolean) => handle(async (req, res) => {
@@ -204,7 +266,7 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
       row.decision = { action: input.action, source: 'PLATFORM', decidedAt: now,
         ...(input.action === 'REJECT' ? { reason: input.reason } : {}) };
       const view = agencyViews(ctx, s, id, now);
-      return { target: row.id, body: { ...view.creation(row), applicant: view.person(row.userId) } };
+      return { target: row.id, body: { ...view.creation(row), ...adminFields(view, row.agencyId, row.userId, row.profile!.name) } };
     });
   }));
 
@@ -292,7 +354,10 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
       .flatMap(m => (m.leaveRequests ?? []).map(r => ({ id: r.id, member: m, row: effectiveLeave(r, now) })))
       .filter(({ row }) => (!platform || row.escalation) && (!req.query.status || req.query.status === row.status))
       .sort((a, b) => b.row.submittedAt - a.row.submittedAt);
-    res.json(page(req, rows, item => view.leave(item.member, item.row, platform ? 'platform' : 'owner')));
+    res.json(page(req, rows, item => ({
+      ...view.leave(item.member, item.row, platform ? 'platform' : 'owner'),
+      ...(platform ? adminFields(view, item.member.agencyId, item.member.userId) : {}),
+    })));
   });
   app.get(R.leaveRequests.path, auth, leaveQueue(false));
   app.get(Admin.listLeaveRequests.path, auth, leaveQueue(true));
@@ -380,7 +445,10 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
       return !req.query.status || status === req.query.status;
     });
     res.json(page(req, rows, row => ({
-      ...view.application(row), allowedActions: joinPending(row, now) && row.userId !== id ? ['APPROVE', 'REJECT'] : [],
+      ...view.application(row), ...(platform ? adminFields(view, row.agencyId, row.userId) : {}),
+      applicant: { ...view.person(row.userId), platformRole: view.platformRole(row.userId),
+        ...(platform ? { region: user(row.userId)?.region ?? null } : {}) },
+      allowedActions: joinPending(row, now) && row.userId !== id ? ['APPROVE', 'REJECT'] : [],
     })));
   });
   app.get(R.joinRequests.path, auth, joinQueue(false));
@@ -458,11 +526,15 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
   app.get(Admin.listProfileChanges.path, auth, handle((req, res) => {
     const id = actor(req);
     if (!superAdmin(id)) throw forbidden();
+    const view = agencyViews(ctx, state, id, Date.now());
     const rows = state.agencies.flatMap(a => a.profileChanges ?? [])
       .filter(r => !req.query.status || r.status === req.query.status)
       .sort((a, b) => b.submittedAt - a.submittedAt)
       .map(row => ({ id: row.changeId, row }));
-    res.json(page(req, rows, r => profileChangeView(r.row, currentSubmitter(r.row) ? id : undefined)));
+    res.json(page(req, rows, r => ({
+      ...profileChangeView(r.row, currentSubmitter(r.row) ? id : undefined),
+      ...adminFields(view, r.row.agencyId, r.row.submittedBy),
+    })));
   }));
 
   app.post(Admin.decideProfileChange.path, auth, handle((req, res) => {

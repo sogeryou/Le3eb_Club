@@ -1,3 +1,5 @@
+import { AGENCY_NOTIFICATION_KINDS, AgencyNotificationPayloadSchema } from '../../shared/agency.js';
+import { PLAYER_APPLICATION_NOTIFICATION_KINDS } from '../../shared/playerApplications.js';
 import { z } from 'zod';
 import { snapshotSchema } from '../../scripts/pg-snapshot-schema.js';
 import { CountrySchema, RegionSchema } from '../../shared/regions.js';
@@ -111,7 +113,11 @@ const schema = snapshotSchema.extend({
   })),
   systemNotifications: z.array(z.object({
     id: z.string(), recipientId: z.string(),
-    kind: z.enum(['TICKET_REPLY', 'TICKET_RESOLVED', 'CONTENT_REMOVED', 'APPEAL_APPROVED', 'APPEAL_REJECTED']),
+    kind: z.enum(['TICKET_REPLY', 'TICKET_RESOLVED', 'CONTENT_REMOVED', 'APPEAL_APPROVED', 'APPEAL_REJECTED',
+      ...AGENCY_NOTIFICATION_KINDS, ...PLAYER_APPLICATION_NOTIFICATION_KINDS]),
+    agency: AgencyNotificationPayloadSchema.optional(),
+    playerApplication: z.object({ applicationId: z.string(), version: z.number().int().positive(),
+      agencyId: z.string().optional(), dedupeKey: z.string() }).strict().optional(),
     ticketId: z.string().optional(), ticketSubject: z.string().optional(), preview: z.string().optional(),
     targetType: z.enum(['COMMUNITY_POST', 'COMMUNITY_COMMENT']).optional(), targetId: z.string().optional(),
     postId: z.string().optional(), reasonCode: z.enum(moderationTakedownReasonCodes).optional(),

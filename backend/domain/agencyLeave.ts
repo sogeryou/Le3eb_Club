@@ -9,7 +9,7 @@ export type LeaveRow = {
   id: string; version: number; status: AgencyLeaveStatus; reasonCode: AgencyLeaveReason; note: string;
   submittedAt: number; escalation?: AgencyLeaveEscalation; escalatedAt?: number; appealNote?: string;
   ownerDecision?: AgencyDecision; ownerReviewerId?: string; platformDecision?: AgencyDecision;
-  platformReviewerId?: string; withdrawnAt?: number; cooldownDays?: number;
+  platformReviewerId?: string; withdrawnAt?: number; closureReason?: string; cooldownDays?: number;
 };
 export type CooldownChange = {
   id: string; userId: string; leaveCooldownDays: number; reason: string; updatedAt: number;
@@ -32,20 +32,21 @@ export function effectiveLeave(row: LeaveRow, now: number): LeaveRow {
 }
 
 export function sweepLeaves(state: AgencyState, persist: () => void, now = Date.now()) {
-  const changed: Array<{ rows: LeaveRow[]; previous: LeaveRow }> = [];
+  const changed: Array<{ member: MembershipRow; rows: LeaveRow[]; previous: LeaveRow }> = [];
   for (const m of state.agencyMemberships) {
     const rows = m.leaveRequests;
     if (m.leftAt != null || !rows?.length) continue;
     const next = effectiveLeave(rows[0], now);
     if (next === rows[0]) continue;
-    changed.push({ rows, previous: rows[0] });
+    changed.push({ member: m, rows, previous: rows[0] });
     rows[0] = next;
   }
-  if (!changed.length) return;
+  if (!changed.length) return [];
   try { persist(); } catch (error) {
     for (const { rows, previous } of changed) rows[0] = previous;
     throw error;
   }
+  return changed.map(c => c.member);
 }
 
 export function closeLeave(member: MembershipRow, now: number) {

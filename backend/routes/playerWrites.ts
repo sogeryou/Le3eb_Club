@@ -1,3 +1,4 @@
+import { notifyPlayer } from '../domain/agencyNotifications.js';
 import { createHash } from 'node:crypto';
 import type express from 'express';
 import { PLAYER_APPLICATION_ERROR_CODES, PLAYER_IDEMPOTENCY_HEADER, PlayerIdempotencyKeySchema } from '../../shared/playerApplications.js';
@@ -105,6 +106,9 @@ export function playerWrites(ctx: AppContext) {
     } catch (error) {
       restore();
       throw error;
+    }
+    if (result.status < 300 && (scope === 'player.submit' || scope === 'player.decision')) {
+      notifyPlayer(ctx, String(result.body.applicationId));
     }
     return res.status(result.status).json(result.body);
   };
