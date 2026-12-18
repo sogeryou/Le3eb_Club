@@ -1,3 +1,5 @@
+import { hasAgencyTie } from './agencyRegion.js';
+import { REGION_AGENCY_MEMBERSHIP_ACTIVE_ERROR } from '../../shared/agency.js';
 import { createHash } from 'node:crypto';
 import type { PersistedState } from './types.js';
 import { countryRegion, languageRegion, regionPolicy } from './regions.js';
@@ -37,6 +39,7 @@ export function migrateRegions(source: PersistedState): { state: PersistedState;
     const country = countryRegion(user.nationality ?? user.country);
     const language = languageRegion(user.systemLanguage) ?? (user.systemLanguage?.split('-')[0] === 'en' ? 'en' : null);
     const region = country;
+    if (region && hasAgencyTie(state, user.id)) throw Error(REGION_AGENCY_MEMBERSHIP_ACTIVE_ERROR);
     const next = { ...user, ...(region ? { region } : {}), regionReviewRequired: !region, regionRevision: (user.regionRevision ?? 0) + 1,
       regionDecision: { region, reason: user.nationality ? 'explicit-nationality' : region ? 'registration-country' : 'missing-registration-country',
         conflict: Boolean(country && language && country !== language), scores: { ar: 0, tr: 0, en: 0 }, policyVersion: regionPolicy.version, source: 'migration' as const } };
@@ -71,6 +74,10 @@ export function rollbackRegions(source: PersistedState, manifest: RegionMigratio
     const index = Array.isArray(collection) ? collection.findIndex(row => row.id === change.key) : change.key;
     const row = (collection as unknown as Record<string | number, unknown>)[index];
     if (!row || hash(row) !== hash(change.after)) throw new Error('MIGRATION_ROLLBACK_CONFLICT');
+    if (change.collection === 'users' && hasAgencyTie(state, change.key) &&
+        (change.before as { region?: string })?.region !== (change.after as { region?: string })?.region) {
+      throw Error(REGION_AGENCY_MEMBERSHIP_ACTIVE_ERROR);
+    }
   }
   for (const change of manifest.changes) {
     const collection = state[change.collection];

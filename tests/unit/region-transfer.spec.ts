@@ -11,7 +11,7 @@ function fixture() {
   state.diamondWallets.u = { userId: 'u', balance: 20, lastUpdated: 1 };
   migrateStateToV16(state);
   let saves = 0;
-  const ctx = { ...state, ledgerState: state, ledger: createAssetLedgerService(state, () => ctx.persistState()), getUserById: (id: string) => state.users.find(u => u.id === id),
+  const ctx = { ...state, agencyState: state, ledgerState: state, ledger: createAssetLedgerService(state, () => ctx.persistState()), getUserById: (id: string) => state.users.find(u => u.id === id),
     persistState: () => { saves++; }, appendAuditLog: (actorUserId: string, action: string, targetType: 'user', targetId: string, metadata: Record<string, unknown>) => {
       state.auditLogs.unshift({ id: 'a', actorUserId, action, targetType, targetId, metadata, timestamp: 1, prevHash: 'GENESIS', hash: createHash('sha256').update(action).digest('hex') });
     } };
@@ -80,4 +80,25 @@ it.each(['PENDING','PAID','withdraw','frozen','diamond','debt','deletion'] as co
   expect(f.preview).toThrow();
   expect(() => f.confirm(q)).toThrow();
   expect(f.state).toEqual(before);
+});
+
+it('rechecks membership before any ledger access and does not write on a blocked transfer', () => {
+  const f = fixture();
+  const quote = f.preview();
+  f.state.agencyMemberships = [{ id: 'term', agencyId: 'agency', userId: 'u', joinedAt: 10 }];
+  const before = structuredClone(f.state);
+  f.ctx.ledger.readUserAccounts = () => { throw Error('unexpected ledger read'); };
+  expect(f.preview).toThrow('REGION_AGENCY_MEMBERSHIP_ACTIVE');
+  expect(() => f.confirm(quote)).toThrow('REGION_AGENCY_MEMBERSHIP_ACTIVE');
+  expect(f.saves()).toBe(0);
+  expect(f.state).toEqual(before);
+});
+
+it('fails closed for an active owner even when the membership record is missing', () => {
+  const f = fixture();
+  f.state.agencies = [{ id: 'a', ownerId: 'u', publicId: '123456', version: 1, createdAt: 2,
+    region: 'ar', profile: { name: 'Agency', intro: '' }, status: 'ACTIVE' }];
+  expect(f.preview).toThrow('REGION_AGENCY_MEMBERSHIP_ACTIVE');
+  f.state.agencies[0].status = 'DISSOLVED';
+  expect(f.preview().from).toBe('ar');
 });

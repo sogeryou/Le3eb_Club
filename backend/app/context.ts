@@ -36,6 +36,7 @@ export type AppContext = {
   gamePolicies: NonNullable<PersistedState['gamePolicies']>;
   playerApplications: NonNullable<PersistedState['playerApplications']>;
   playerDrafts: NonNullable<PersistedState['playerDrafts']>;
+  agencyState: Pick<PersistedState, 'agencyMemberships' | 'agencies'>;
   playerMembership?: (userId: string) => { membershipId: string; agencyId: string; ownerId: string } | undefined;
   playerIdempotencyRecords: NonNullable<PersistedState['playerIdempotencyRecords']>;
   orders: PersistedState['orders'];
