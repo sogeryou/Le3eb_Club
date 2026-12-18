@@ -1,14 +1,28 @@
 import path from 'node:path';
 import { DATA_DIR } from '../state/jsonState.js';
-import { rm } from 'node:fs/promises';
+import { readdir, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolveObjectStore, S3ObjectStore } from './objectStore.js';
 
-export async function purgeAccountAvatars(userId: string, postIds: string[] = []) {
+export async function purgeAccountAvatars(userId: string, postIds: string[] = [], retained = new Set<string>()) {
   if (!/^[a-zA-Z0-9_-]+$/.test(userId)) throw Error('Invalid avatar owner');
   const store = resolveObjectStore();
-  if (store instanceof S3ObjectStore) await store.deleteAccountAvatars(userId);
-  await rm(path.join(DATA_DIR, 'player-images', 'uploads', userId), { recursive: true, force: true });
+  if (store instanceof S3ObjectStore) await store.deleteAccountAvatars(userId, retained);
+  const images = path.join(DATA_DIR, 'player-images', 'uploads', userId);
+  if (!retained.size) await rm(images, { recursive: true, force: true });
+  else {
+    for (const folder of ['player_cover', 'player_game_screenshot']) {
+      await rm(path.join(images, folder), { recursive: true, force: true });
+    }
+    const covers = path.join(images, 'agency_cover');
+    const names = await readdir(covers).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    });
+    for (const name of names) {
+      if (!retained.has(`uploads/${userId}/agency_cover/${name}`)) await rm(path.join(covers, name), { force: true });
+    }
+  }
   const directory = fileURLToPath(new URL(`../data/avatars/uploads/${userId}/avatars/`, import.meta.url));
   await rm(directory, { recursive: true, force: true });
   for (const postId of postIds) {

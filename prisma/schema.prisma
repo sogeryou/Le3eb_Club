@@ -283,6 +283,53 @@ enum CompanionServiceUnit {
   match
 }
 
+enum AgencyRegion {
+  ar
+  tr
+  en
+}
+
+enum AgencyStatus {
+  ACTIVE
+  DISSOLVED
+}
+
+enum AgencyMembershipLeaveMethod {
+  VOLUNTARY_APPROVED
+  VOLUNTARY_PLATFORM_RULING
+  OWNER_REMOVED
+  ACCOUNT_DELETED
+  AGENCY_DISSOLVED
+}
+
+enum AgencyApplicationRegion {
+  ar
+  tr
+  en
+}
+
+enum AgencyApplicationType {
+  CREATE_AGENCY
+  JOIN_AGENCY
+}
+
+enum AgencyApplicationStatus {
+  APPROVED
+  REJECTED
+  EXPIRED
+  PENDING_REVIEW
+  WITHDRAWN
+}
+
+enum AgencyInvitationStatus {
+  PENDING
+  EXPIRED
+  ACCEPTED
+  DECLINED
+  REVOKED
+  INVALID
+}
+
 enum PlayerApplicationStatus {
   APPROVED
   REJECTED
@@ -297,8 +344,8 @@ enum PlayerApplicationRegion {
 }
 
 enum OrderStatus {
-  CREATED
   ACCEPTED
+  CREATED
   IN_SERVICE
   AWAITING_COMPLETION
   COMPLETED
@@ -353,6 +400,7 @@ enum RiskEventStatus {
 
 enum AuditLogTargetType {
   companion
+  agency
   order
   review
   risk
@@ -724,6 +772,11 @@ model User {
   companions               Companion[]               @relation("CompanionuserId")
   companionGames           CompanionGame[]           @relation("CompanionGameuserId")
   companionServices        CompanionService[]        @relation("CompanionServiceuserId")
+  agencies                 Agency[]                  @relation("AgencyownerId")
+  agencyMemberships        AgencyMembership[]        @relation("AgencyMembershipuserId")
+  agencyApplications       AgencyApplication[]       @relation("AgencyApplicationuserId")
+  agencyInvitations        AgencyInvitation[]        @relation("AgencyInvitationuserId")
+  agencyWrites             AgencyWrite[]             @relation("AgencyWriteuserId")
   playerApplications       PlayerApplication[]       @relation("PlayerApplicationuserId")
   playerDrafts             PlayerDraft[]             @relation("PlayerDraftuserId")
   playerIdempotencyRecords PlayerIdempotencyRecord[] @relation("PlayerIdempotencyRecorduserId")
@@ -842,6 +895,91 @@ model GameServicePolicy {
   priceRanges        Json
   updatedAt          Float
   updatedBy          String?
+}
+
+model Agency {
+  id                 String              @id
+  publicId           String              @unique
+  ownerId            String
+  region             AgencyRegion
+  status             AgencyStatus
+  pendingCover       Json?
+  profile            Json
+  createdAt          Float
+  version            Float
+  owner              User                @relation("AgencyownerId", fields: [ownerId], references: [id], onDelete: Restrict)
+  agencyMemberships  AgencyMembership[]  @relation("AgencyMembershipagencyId")
+  agencyApplications AgencyApplication[] @relation("AgencyApplicationagencyId")
+  agencyInvitations  AgencyInvitation[]  @relation("AgencyInvitationagencyId")
+
+  @@index([ownerId])
+}
+
+model AgencyMembership {
+  id            String                       @id
+  agencyId      String
+  userId        String
+  joinedAt      Float
+  leftAt        Float?
+  leaveMethod   AgencyMembershipLeaveMethod?
+  cooldownUntil Float?
+  agency        Agency                       @relation("AgencyMembershipagencyId", fields: [agencyId], references: [id], onDelete: Restrict)
+  user          User                         @relation("AgencyMembershipuserId", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([agencyId])
+  @@index([userId])
+}
+
+model AgencyApplication {
+  id          String                  @id
+  userId      String
+  region      AgencyApplicationRegion
+  type        AgencyApplicationType
+  agencyId    String?
+  profile     Json?
+  version     Float
+  status      AgencyApplicationStatus
+  submittedAt Float
+  expiresAt   Float?
+  decision    Json?
+  reviewerId  String?
+  history     Json?
+  user        User                    @relation("AgencyApplicationuserId", fields: [userId], references: [id], onDelete: Restrict)
+  agency      Agency?                 @relation("AgencyApplicationagencyId", fields: [agencyId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([agencyId])
+}
+
+model AgencyInvitation {
+  id          String                 @id
+  agencyId    String
+  userId      String
+  senderId    String
+  sentAt      Float
+  expiresAt   Float
+  version     Float
+  status      AgencyInvitationStatus
+  respondedAt Float?
+  user        User                   @relation("AgencyInvitationuserId", fields: [userId], references: [id], onDelete: Restrict)
+  agency      Agency                 @relation("AgencyInvitationagencyId", fields: [agencyId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([agencyId])
+}
+
+model AgencyWrite {
+  id           String @id
+  scope        String
+  userId       String
+  requestKey   String
+  requestHash  String
+  statusCode   Float
+  responseBody Json?
+  createdAt    Float
+  user         User   @relation("AgencyWriteuserId", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
 }
 
 model PlayerApplication {

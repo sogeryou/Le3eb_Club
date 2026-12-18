@@ -101,20 +101,25 @@ export class S3ObjectStore implements IObjectStore {
     return base ? `${base.replace(/\/+$/, '')}/${key}` : applicationAvatarUrl(key);
   }
 
-  async deleteAccountAvatars(userId: string) {
+  async deleteAccountAvatars(userId: string, retained = new Set<string>()) {
     if (!/^[a-zA-Z0-9_-]+$/.test(userId)) throw Error('Invalid avatar owner');
-    for (const folder of ['avatars', 'player_cover', 'player_game_screenshot']) {
-      await this.deleteAccountImages(`uploads/${userId}/${folder}/`);
+    for (const folder of ['avatars', 'agency_cover', 'player_cover', 'player_game_screenshot']) {
+      await this.deleteAccountImages(`uploads/${userId}/${folder}/`, retained);
     }
   }
 
-  private async deleteAccountImages(prefix: string) {
+  private async deleteAccountImages(prefix: string, retained: Set<string>) {
     // A stale listing or a huge prefix must not monopolize this retry worker.
+    let startAfter: string | undefined;
     for (let batch = 0; batch < 10; batch++) {
-      const listed = await this.client.send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, MaxKeys: 1000 }),
+      const listed = await this.client.send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, MaxKeys: 1000, StartAfter: startAfter }),
         { abortSignal: AbortSignal.timeout(10_000) });
-      const keys = (listed.Contents ?? []).flatMap(object => object.Key?.startsWith(prefix) ? [{ Key: object.Key }] : []);
-      if (!keys.length) return;
+      const keys = (listed.Contents ?? []).flatMap(object => object.Key?.startsWith(prefix) && !retained.has(object.Key) ? [{ Key: object.Key }] : []);
+      if (!keys.length) {
+        if (!listed.IsTruncated) return;
+        startAfter = listed.Contents?.at(-1)?.Key;
+        continue;
+      }
       const result = await this.client.send(new DeleteObjectsCommand({ Bucket: this.bucket, Delete: { Objects: keys } }),
         { abortSignal: AbortSignal.timeout(10_000) });
       if (result.Errors?.length) throw Error('Avatar cleanup incomplete');

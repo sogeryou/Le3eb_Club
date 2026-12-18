@@ -15,7 +15,7 @@ function canonicalJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
-function hashPayload(value: unknown): string {
+export function hashPayload(value: unknown): string {
   return createHash('sha256').update(canonicalJson(value)).digest('hex');
 }
 
