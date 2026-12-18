@@ -11,9 +11,9 @@ import {
 import type { AppContext } from '../app/context.js';
 import {
   activeMembership, admit, AgencyError, allocatePublicId, available, invitePending, joinPending, removeMember,
-  requireEligible, validateAgencyState, type AgencyApplicationRow, type AgencyRow, type AgencyState, type InvitationRow,
+  requireEligible, validateAgencyState, type AgencyApplicationRow, type AgencyRow, type AgencyState, type InvitationRow, type ProfileChangeRow,
 } from '../domain/agencies.js';
-import { agencyViews } from '../domain/agencyViews.js';
+import { agencyViews, profileChangeView } from '../domain/agencyViews.js';
 import { ownedImage, readPlayerImage } from '../storage/playerImages.js';
 import { hashPayload } from './playerWrites.js';
 
@@ -237,6 +237,131 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
   });
   app.post(R.withdrawCreation.path, auth, withdraw('CREATE_AGENCY'));
   app.post(R.withdrawJoinRequest.path, auth, withdraw('JOIN_AGENCY'));
+
+  const joinQueue = (platform: boolean) => handle((req, res) => {
+    const id = actor(req);
+    if (platform) {
+      if (!superAdmin(id)) throw forbidden();
+    } else owner(id, req.params.agencyId);
+    const now = Date.now();
+    const view = agencyViews(ctx, state, id, now);
+    const rows = state.agencyApplications.filter(r => {
+      if (r.type !== 'JOIN_AGENCY' || (!platform && r.agencyId !== req.params.agencyId)) return false;
+      const status = r.status === 'PENDING_REVIEW' && !joinPending(r, now) ? 'EXPIRED' : r.status;
+      return !req.query.status || status === req.query.status;
+    });
+    res.json(page(req, rows, row => ({
+      ...view.application(row), allowedActions: joinPending(row, now) && row.userId !== id ? ['APPROVE', 'REJECT'] : [],
+    })));
+  });
+  app.get(R.joinRequests.path, auth, joinQueue(false));
+  app.get(Admin.listJoinRequests.path, auth, joinQueue(true));
+
+  const decideJoin = (platform: boolean) => handle((req, res) => {
+    const id = actor(req);
+    const { applicationId } = req.params;
+    if (platform && !superAdmin(id)) throw forbidden();
+    const original = state.agencyApplications.find(r => r.type === 'JOIN_AGENCY' && r.id === applicationId);
+    if (!original) throw new AgencyError(E.APPLICATION_NOT_FOUND, 404);
+    if (original.userId === id) throw new AgencyError(E.SELF_REVIEW_FORBIDDEN, 403);
+    if (!platform) owner(id, original.agencyId!);
+    const input = AgencyDecisionInputSchema.parse(req.body);
+    const source = platform ? 'PLATFORM' : 'OWNER';
+    write(req, res, 'AGENCY_JOIN_DECISION_' + source, (s, now) => {
+      const row = s.agencyApplications.find(r => r.id === applicationId)!;
+      if (!joinPending(row, now)) throw new AgencyError(E.REQUEST_ALREADY_DECIDED);
+      checkVersion(row, input.expectedVersion);
+      const view = agencyViews(ctx, s, id, now);
+      const agency = view.getAgency(row.agencyId!);
+      if (agency.status !== 'ACTIVE') throw new AgencyError(E.DISSOLVED);
+      row.version++;
+      row.reviewerId = id;
+      row.decision = { action: input.action, source, decidedAt: now,
+        ...(input.action === 'REJECT' ? { reason: input.reason } : {}) };
+      // Mark this request first so admit only closes competing intents.
+      row.status = input.action === 'APPROVE' ? 'APPROVED' : 'REJECTED';
+      if (input.action === 'APPROVE') {
+        if (agency.region !== row.region) throw new AgencyError(E.REGION_MISMATCH);
+        admit(s, agency, user(row.userId)!, now);
+      }
+      return { target: row.id, body: view.application(row) };
+    });
+  });
+  app.post(R.decideJoinRequest.path, auth, decideJoin(false));
+  app.post(Admin.decideJoinRequest.path, auth, decideJoin(true));
+
+  app.post(R.submitProfileChange.path, auth, handle(async (req, res) => {
+    const id = actor(req);
+    const { agencyId } = req.params;
+    owner(id, agencyId);
+    const membershipId = ctx.playerMembership!(id)!.membershipId;
+    const baseVersion = state.agencies.find(a => a.id === agencyId)!.version;
+    const profile = AgencyProfileInputSchema.parse(req.body);
+    if (profile.coverKey && !await readPlayerImage(profile.coverKey, id, 'agency_cover')) {
+      throw new AgencyError(E.COVER_INVALID, 422, { field: 'cover' });
+    }
+    owner(id, agencyId);
+    if (ctx.playerMembership!(id)?.membershipId !== membershipId) throw forbidden();
+    write(req, res, 'AGENCY_PROFILE_SUBMIT', (s, now) => {
+      const agency = agencyViews(ctx, s, id, now).getAgency(agencyId);
+      checkVersion(agency, baseVersion);
+      const changes = agency.profileChanges ??= [];
+      if (changes.some(r => r.status === 'PENDING_REVIEW')) throw new AgencyError(E.PROFILE_CHANGE_PENDING);
+      if (profile.coverKey && profile.coverKey !== agency.profile.coverKey) {
+        agency.pendingCover = { key: profile.coverKey, submittedBy: id, membershipId };
+      }
+      profile.coverKey ??= agency.profile.coverKey;
+      const row: ProfileChangeRow = {
+        changeId: randomUUID(), agencyId, submittedBy: id, membershipId, submittedAt: now,
+        baseVersion, version: 1, status: 'PENDING_REVIEW', profile, previousProfile: { ...agency.profile },
+      };
+      changes.unshift(row);
+      return { target: row.changeId, status: 201, body: profileChangeView(row) };
+    });
+  }));
+
+  const currentSubmitter = (row: ProfileChangeRow) => {
+    const binding = ctx.playerMembership?.(row.submittedBy);
+    return binding?.ownerId === row.submittedBy && binding.agencyId === row.agencyId &&
+      binding.membershipId === row.membershipId;
+  };
+
+  app.get(Admin.listProfileChanges.path, auth, handle((req, res) => {
+    const id = actor(req);
+    if (!superAdmin(id)) throw forbidden();
+    const rows = state.agencies.flatMap(a => a.profileChanges ?? [])
+      .filter(r => !req.query.status || r.status === req.query.status)
+      .sort((a, b) => b.submittedAt - a.submittedAt)
+      .map(row => ({ id: row.changeId, row }));
+    res.json(page(req, rows, r => profileChangeView(r.row, currentSubmitter(r.row) ? id : undefined)));
+  }));
+
+  app.post(Admin.decideProfileChange.path, auth, handle((req, res) => {
+    const id = actor(req);
+    if (!superAdmin(id)) throw forbidden();
+    const input = AgencyDecisionInputSchema.parse(req.body);
+    write(req, res, 'AGENCY_PROFILE_DECISION', (s, now) => {
+      const agency = s.agencies.find(a => a.profileChanges?.some(r => r.changeId === req.params.changeId));
+      const row = agency?.profileChanges?.find(r => r.changeId === req.params.changeId);
+      if (!agency || !row) throw new AgencyError(E.PROFILE_CHANGE_NOT_FOUND, 404);
+      if (row.submittedBy === id || agency.ownerId === id) throw new AgencyError(E.SELF_REVIEW_FORBIDDEN, 403);
+      if (row.status !== 'PENDING_REVIEW') throw new AgencyError(E.REQUEST_ALREADY_DECIDED);
+      checkVersion(row, input.expectedVersion);
+      checkVersion(agency, row.baseVersion);
+      if (row.agencyId !== agency.id || !currentSubmitter(row) || agency.status !== 'ACTIVE') throw forbidden();
+      if (input.action === 'APPROVE') {
+        agency.profile = { ...row.profile };
+        agency.version++;
+      }
+      delete agency.pendingCover;
+      row.version++;
+      row.reviewerId = id;
+      row.status = input.action === 'APPROVE' ? 'APPROVED' : 'REJECTED';
+      row.decision = { action: input.action, source: 'PLATFORM', decidedAt: now,
+        ...(input.action === 'REJECT' ? { reason: input.reason } : {}) };
+      return { target: row.changeId, body: profileChangeView(row) };
+    });
+  }));
 
   const listInvitations = (sent: boolean) => handle((req, res) => {
     const id = actor(req);

@@ -51,10 +51,34 @@ function fixture() {
     .post(path + (action === 'WITHDRAW' ? '/withdraw' : '/decision'))
     .set('test-user', id).set('Idempotency-Key', 'test-key-' + id)
     .send({ action, expectedVersion: 3, reason: 'Not enough detail', source: 'PLATFORM', membershipId: 'forged' });
-  return { row, relation, ctx, get, act };
+  return { app, row, relation, ctx, get, act };
 }
 
 describe('Card 2 • shared owner/platform decision', () => {
+  it('does not rebind to a new membership while verifying uploads', async () => {
+    const { app, row, relation, ctx } = fixture();
+    ctx.playerApplications.length = 0;
+    ctx.playerMembership = vi.fn().mockReturnValueOnce(relation).mockReturnValue({ ...relation, membershipId: 'm2' });
+    const result = await request(app).post('/api/player/applications')
+      .set('test-user', 'buyer').set('Idempotency-Key', 'test-membership-change').send(row.form);
+    expect(result.status).toBe(409);
+    expect(result.body.code).toMatch(/VERSION_CONFLICT/);
+    expect(ctx.playerApplications).toHaveLength(0);
+  });
+
+  it('keeps an owner submission platform-only after a transfer', async () => {
+    const { app, row, relation, ctx } = fixture();
+    ctx.playerApplications.length = 0;
+    relation.ownerId = 'buyer';
+    const result = await request(app).post('/api/player/applications')
+      .set('test-user', 'buyer').set('Idempotency-Key', 'test-owner-submission').send(row.form);
+    expect(result.status).toBe(201);
+    const path = '/api/player/applications/' + result.body.applicationId;
+    relation.ownerId = 'newOwner';
+    expect((await request(app).get(path).set('test-user', 'newOwner')).status).toBe(403);
+    expect((await request(app).get(path).set('test-user', 'admin')).status).toBe(200);
+  });
+
   it('scopes the queue and replay to the current owner and original uninterrupted membership', async () => {
     const { get, act, relation, ctx } = fixture();
     const queue = '/api/agencies/agency/player-applications';

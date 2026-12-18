@@ -1,14 +1,21 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import {
   AgencyLeaveMethodSchema, AGENCY_ERROR_CODES as E, type AgencyApplicationStatus, type AgencyDecision, type AgencyErrorCode,
-  type AgencyInvitationStatus, type AgencyLeaveMethod, type AgencyProfileInput,
+  type AgencyProfileChangeStatus, type AgencyInvitationStatus, type AgencyLeaveMethod, type AgencyProfileInput,
 } from '../../shared/agency.js';
 import type { Region } from '../../shared/regions.js';
 import type { PersistedState, UserEntity, PlayerIdempotencyRecordEntity } from './types.js';
 
+export type ProfileChangeRow = {
+  changeId: string; agencyId: string; submittedBy: string; membershipId: string;
+  submittedAt: number; version: number; baseVersion: number; status: AgencyProfileChangeStatus;
+  profile: AgencyProfileInput; previousProfile: AgencyProfileInput;
+  decision?: AgencyDecision; reviewerId?: string;
+};
+
 export type AgencyRow = {
   id: string; publicId: string; ownerId: string; region: Region; status: 'ACTIVE' | 'DISSOLVED';
-  // Only the private media binding. The profile review workflow owns its lifecycle.
+  profileChanges?: ProfileChangeRow[];
   pendingCover?: { key: string; submittedBy: string; membershipId: string };
   profile: AgencyProfileInput; createdAt: number; version: number;
 };
