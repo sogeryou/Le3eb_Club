@@ -419,6 +419,7 @@ async function startServer() {
 
   const agencies = state as typeof state & AgencyState;
   const appContext: AppContext = {
+    agencyState: agencies,
     playerMembership: id => playerMembership(agencies, getUserById, id),
     regionRequests: state.regionRequests!,
     social: createSocialState(state, persistState),
