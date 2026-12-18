@@ -63,6 +63,7 @@ import { registerBusinessRoutes } from './routes/business.js';
 import { playerMembership, type AgencyState } from './domain/agencies.js';
 import { sweepLeaves } from './domain/agencyLeave.js';
 import { registerAgencyRoutes } from './routes/agencies.js';
+import { PLAYER_APPLICATION_API_ROUTES } from '../shared/playerApplications.js';
 import { registerPlayerApplicationRoutes } from './routes/playerApplications.js';
 import { registerPlayerServiceRoutes } from './routes/playerServices.js';
 import { registerCommunityRoutes } from './routes/community.js';
@@ -367,6 +368,8 @@ async function startServer() {
   const ordinarySessionBlocked = (user: (typeof users)[number]) =>
     Boolean(user.deletion) || user.accountStatus === 'FROZEN' || user.accountStatus === 'RISK_HOLD';
   const authMiddleware: express.RequestHandler = async (req, res, next) => {
+    const unauthorized = () => req.route?.path === PLAYER_APPLICATION_API_ROUTES.getEvidence.path
+      ? res.sendStatus(404) : sendError(res, 401, 'AUTH_UNAUTHORIZED', 'Unauthorized');
     const authReq = req as AuthRequest;
     const raw = req.headers.authorization || '';
     const token = raw.startsWith('Bearer ') ? raw.slice(7) : '';
@@ -380,7 +383,7 @@ async function startServer() {
           || (user.authVersion ?? 0) !== (payload.authVersion ?? 0)
           || (user.tokenEpoch ?? 0) !== (payload.epoch ?? 0)
         ) {
-          return sendError(res, 401, 'AUTH_UNAUTHORIZED', 'Unauthorized');
+          return unauthorized();
         }
         authReq.authUserId = payload.sub;
         authReq.authUser = user;
@@ -390,11 +393,11 @@ async function startServer() {
     }
     const session = sessions[token];
     if (!session || session.expiresAt < Date.now()) {
-      return sendError(res, 401, 'AUTH_UNAUTHORIZED', 'Unauthorized');
+      return unauthorized();
     }
     const user = getUserById(session.userId);
     if (!user || ordinarySessionBlocked(user) || (user.authVersion ?? 0) !== (session.authVersion ?? 0)) {
-      return sendError(res, 401, 'AUTH_UNAUTHORIZED', 'Unauthorized');
+      return unauthorized();
     }
     authReq.authUserId = session.userId;
     authReq.authUser = user;

@@ -233,7 +233,7 @@ describe.sequential('Card 4 • agency applications, membership and private acce
         expect((await remove(old)).body.error.code).toBe('AGENCY_MEMBER_GONE');
       }
       expect((await get(path, owner)).status).toBe(403);
-      expect((await get(evidence, owner)).status).toBe(403);
+      expect((await get(evidence, owner)).status).toBe(404);
       expect((await call('POST', path + '/decision', owner, { action: 'APPROVE', expectedVersion: 1 })).status).toBe(403);
     }
     expect((await call('POST', path + '/decision', content, { action: 'APPROVE', expectedVersion: 1 })).body.source).toBe('PLATFORM');

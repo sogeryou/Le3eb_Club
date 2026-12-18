@@ -24,6 +24,13 @@ describe.sequential('Card 6 • voluntary leave and cooldown', () => {
   };
   const get = (url: string, token?: string) => call('GET', url, token);
   const entry = async (token: string) => AgencyEntrySchema.parse((await get(root + '/me', token)).body);
+  const upload = async (token: string, purpose: string) => {
+    const { body } = await call('POST', '/api/uploads/signed', token, { purpose, mime: 'image/png' });
+    const result = await fetch(app.origin + body.url, { method: 'PUT',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'image/png' }, body: Buffer.from('89504e470d0a1a0a', 'hex') });
+    expect(result.status).toBe(204);
+    return body.key as string;
+  };
   const restart = (edit: (s: PersistedState) => void) => app.restart({}, () => {
     const file = path.join(app.root, 'backend/data/storage.json');
     const state = JSON.parse(readFileSync(file, 'utf8'));
@@ -132,6 +139,39 @@ describe.sequential('Card 6 • voluntary leave and cooldown', () => {
     expect((await act(id, owner, decision, 'decision', 'past-owner')).status).toBe(409);
     expect((await act(id, admin, final)).body.error.code).toBe('AGENCY_MEMBER_GONE');
     expect((await entry(buyer)).leaveRequest).toBeNull();
+  });
+
+  it('revokes reviewed screenshot access at formal exit and keeps it revoked on rejoining', async () => {
+    const submitted = await call('POST', '/api/player/applications', buyer, {
+      type: 'FIRST_PLAYER', gameId: 'ludo', rulesAccepted: true, rulesVersion: 'v1', policyVersion: 'pol_v1',
+      gameDetails: { introduction: 'A detailed introduction', screenshotKeys: [await upload(buyer, 'player_game_screenshot')] },
+      presentation: { coverIntro: 'Welcome', coverImageKey: await upload(buyer, 'player_cover') },
+      services: [{ name: 'Duo', description: 'Friendly games', unit: 'hour', unitPrice: 10 }],
+    });
+    expect(submitted.status).toBe(201);
+    const path = '/api/player/applications/' + submitted.body.applicationId;
+    const evidence = (await get(path, owner)).body.gameDetails.evidenceAttachments[0].accessPath;
+    expect((await call('POST', path + '/decision', content, decision)).status).toBe(200);
+    const check = async (token: string | undefined, status: number) => {
+      expect(await get(evidence, token)).toMatchObject({ status, cache: 'private, no-store' });
+    };
+    await check(owner, 200);
+    for (const token of [undefined, 'invalid', second]) await check(token, 404);
+    const old = (await entry(buyer)).membership!.membershipId;
+    const setDays = async (leaveCooldownDays: number) => {
+      expect((await call('PATCH', config, admin, { leaveCooldownDays, reason: 'Test immediate rejoin' })).status).toBe(200);
+    };
+    await setDays(0);
+    const id = (await submit()).body.requestId;
+    expect((await act(id, owner, decision)).status).toBe(200);
+    await check(owner, 200);
+    expect((await act(id, admin, final)).status).toBe(200);
+    await check(owner, 404);
+    expect(await enroll()).not.toBe(old);
+    await check(owner, 404);
+    await check(buyer, 200);
+    await check(content, 200);
+    await setDays(7);
   });
 
   it('serializes withdrawal and approval, then applies seven days only at formal exit', async () => {

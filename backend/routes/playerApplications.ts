@@ -61,8 +61,7 @@ export function registerPlayerApplicationRoutes(app: express.Application, ctx: A
   const canSee = (id: string, r: ApplicationRow) => !ctx.getUserById(r.userId)?.deletion &&
     (id === r.userId || !!reviewSource(ctx, id, r));
   const fail = (res: express.Response, code: PlayerApplicationErrorCode, field?: string, message?: string): undefined => {
-    const status = code === E.SUSPENDED || code === E.SELF_REVIEW_FORBIDDEN || code === E.REVIEW_PERMISSION_LOST ||
-      code === E.EVIDENCE_FORBIDDEN ? 403 : code.endsWith('_NOT_FOUND') ? 404 :
+    const status = code === E.SUSPENDED || code === E.SELF_REVIEW_FORBIDDEN || code === E.REVIEW_PERMISSION_LOST ? 403 : code.endsWith('_NOT_FOUND') ? 404 :
       code === E.VALIDATION_FAILED || code === E.REASON_REQUIRED || code === E.ATTACHMENT_INVALID ? 422 : 409;
     sendError(res, status, code, message ?? code, field ? { field } : undefined);
   };
@@ -225,11 +224,11 @@ export function registerPlayerApplicationRoutes(app: express.Application, ctx: A
 
   app.get(routes.getEvidence.path, auth, async (req, res) => {
     const row = find(req);
-    if (!row || !canSee(actor(req), row)) return fail(res, E.EVIDENCE_FORBIDDEN);
+    if (!row || !canSee(actor(req), row)) return res.sendStatus(404);
     const key = row.form.gameDetails.screenshotKeys?.find((_, i) => String(i) === req.params.attachmentId);
     const file = key && await readPlayerImage(key, row.userId, 'player_game_screenshot');
-    if (!canSee(actor(req), row)) return fail(res, E.EVIDENCE_FORBIDDEN);
-    if (!file) return res.sendStatus(404);
+    // Membership may have ended or changed while the private object was loading.
+    if (!file || !canSee(actor(req), row)) return res.sendStatus(404);
     res.set('X-Content-Type-Options', 'nosniff').type(file.mime).send(file.bytes);
   });
 
