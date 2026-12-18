@@ -33,21 +33,21 @@ export function ApplyPlatformSheet({ title, options, value, cancelLabel, confirm
     column.current?.scrollTo({ top: clamped * ROW });
   };
   return (
-    <div className="fixed inset-0 z-[100] flex items-end bg-black/60" onClick={onClose}>
+    <div className="fixed inset-0 z-[100] flex items-end bg-scrim" onClick={onClose}>
       <motion.section
         role="dialog" aria-modal="true" aria-labelledby={id}
         initial={{ y: '100%' }} animate={{ y: 0 }} transition={{ duration: 0.28, ease: [0.32, 0.72, 0, 1] }}
         onClick={event => event.stopPropagation()}
         onKeyDown={event => { if (event.key === 'Escape') onClose(); }}
-        className="w-full rounded-t-[20px] bg-[#1a102a] pb-[calc(18px+env(safe-area-inset-bottom))]"
+        className="w-full rounded-t-[20px] raised pb-[calc(18px+env(safe-area-inset-bottom))]"
       >
         <div className="grid grid-cols-[1fr_auto_1fr] items-center px-2 pt-2">
-          <button type="button" onClick={onClose} className="min-h-11 justify-self-start px-3 text-gray-400">{cancelLabel}</button>
-          <h2 id={id} className="font-bold text-white">{title}</h2>
+          <button type="button" onClick={onClose} className="min-h-11 justify-self-start px-3 text-ink-2">{cancelLabel}</button>
+          <h2 id={id} className="font-bold text-ink">{title}</h2>
           <span />
         </div>
         <div className="relative mx-4 mb-3.5 mt-1.5 h-[220px] overflow-hidden">
-          <i aria-hidden="true" className="absolute inset-x-0 top-[88px] h-11 rounded-[10px] bg-white/10" />
+          <i aria-hidden="true" className="absolute inset-x-0 top-[88px] h-11 rounded-[10px] bg-surface-2" />
           <div
             ref={column} role="listbox" tabIndex={0} aria-labelledby={id} aria-activedescendant={`${id}-${index}`}
             onScroll={event => setIndex(Math.min(options.length - 1, Math.max(0, Math.round(event.currentTarget.scrollTop / ROW))))}
@@ -62,7 +62,7 @@ export function ApplyPlatformSheet({ title, options, value, cancelLabel, confirm
               <div
                 key={option.value} id={`${id}-${position}`} role="option" aria-selected={position === index}
                 onClick={() => select(position)}
-                className={`h-11 cursor-pointer snap-center text-[17px] leading-[44px] ${position === index ? 'font-bold text-white' : 'text-gray-400'}`}
+                className={`h-11 cursor-pointer snap-center text-[17px] leading-[44px] ${position === index ? 'font-bold text-ink' : 'text-ink-2'}`}
               >
                 {option.label}
               </div>
@@ -71,7 +71,7 @@ export function ApplyPlatformSheet({ title, options, value, cancelLabel, confirm
         </div>
         <div className="px-4">
           <button type="button" onClick={() => onConfirm(options[index].value)}
-            className="h-12 w-full rounded-[14px] bg-purple-600 font-bold text-white transition-transform active:scale-[0.97]">
+            className="h-12 w-full rounded-[14px] bg-brand font-bold text-white transition-transform active:scale-[0.97]">
             {confirmLabel}
           </button>
         </div>

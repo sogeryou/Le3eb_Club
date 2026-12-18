@@ -1,55 +1,111 @@
 import { LocalizedNumber } from '../i18n/LocalizedNumber';
-import { SourceLabel } from './SourceLabel';
-import { useSourceCopy } from '../i18n/sourceCopy';
-import React, { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import {
-  Trophy,
-  TrendingUp,
-  ArrowLeft,
-  HelpCircle,
-  Zap,
-  Star,
-  MessageCircle,
-  FileText,
-  Gift,
-  AlertTriangle,
-  CheckCircle2,
-  Lock,
-  Info
-} from 'lucide-react';
+import { Trophy, HelpCircle, Zap, Lock, Info } from 'lucide-react';
 import type { PlayerRanking } from '@shared/types';
 import type { View } from '../router/routes';
-import { CoinIcon } from '../components/ui/CoinIcon';
 import { LEVEL_TIERS } from '../../backend/policy/leveling';
+import { PageHeader } from '../components/PageHeader';
+import { EqualTabs } from '../components/SectionNavigation';
+import { FlatRow, GroupLabel, KeyValue, KeyValues, ProgressBar } from '../components/ui/FlatRows';
+import { usePlayerCopy, type PlayerCopy } from './playerCenterCopy';
 
-const levelNames = ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Legend'];
+const levelNames = [
+  ['Bronze', 'برونزي'], ['Silver', 'فضي'], ['Gold', 'ذهبي'], ['Platinum', 'بلاتيني'], ['Diamond', 'ماسي'], ['Legend', 'أسطوري'],
+] as const;
 const COMPANION_LEVELS = LEVEL_TIERS.map(tier => ({
-  level: tier.level, name: levelNames[tier.level - 1], minPoints: tier.scoreMin, decayRate: tier.decayPct,
+  level: tier.level, name: levelNames[tier.level - 1][0], nameAr: levelNames[tier.level - 1][1], minPoints: tier.scoreMin, decayRate: tier.decayPct,
   price: `$${tier.minRateUsd}–${tier.maxRateUsd}`,
 }));
 
 type TaskProgress = {
   id: string;
   name: string;
+  nameAr: string;
   description: string;
+  descriptionAr: string;
   earnedPts: number | null;
   capPts: number;
   currentValue: number | null;
   status: 'COMPLETED' | 'IN_PROGRESS' | null;
   unit: string;
+  unitAr: string;
   rate?: number | null;
 };
 
-const GlassCard = ({ children, className = "", onClick, ...props }: { children: React.ReactNode, className?: string, onClick?: () => void, [key: string]: any }) => (
-  <div
-    onClick={onClick}
-    className={`bg-white/[0.04] backdrop-blur-2xl border border-white/[0.07] rounded-3xl overflow-hidden shadow-sm transition-all duration-200 ${className} ${onClick ? 'cursor-pointer active:scale-[0.98]' : ''}`}
-    {...props}
-  >
-    {children}
-  </div>
-);
+const pts = (copy: PlayerCopy) => copy('pts', 'نقطة');
+const lv = (copy: PlayerCopy) => copy('LV.', 'LV.');
+/** Prices and scores keep their left-to-right order inside Arabic text. */
+const Ltr = ({ children }: { children: ReactNode }) => <bdi dir="ltr">{children}</bdi>;
+
+const sheetButton = 'h-12 flex-1 rounded-[14px] px-3 text-[15px] font-bold transition-transform active:scale-[0.97]';
+
+function Dialog({ label, onClose, children, layer = 'z-[100]', narrow = false }: {
+  label: string;
+  onClose?: () => void;
+  children: ReactNode;
+  layer?: string;
+  narrow?: boolean;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className={`fixed inset-0 ${layer} flex items-end justify-center bg-scrim p-4 sm:items-center`}
+      onClick={onClose}
+    >
+      <motion.div
+        role="dialog" aria-modal="true" aria-label={label}
+        initial={{ y: 100, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        exit={{ y: 100, opacity: 0 }}
+        className={`max-h-[calc(100dvh-2rem)] w-full overflow-y-auto rounded-[20px] raised pb-4 pt-5 ${narrow ? 'max-w-xs' : 'max-w-md'}`}
+        onClick={event => event.stopPropagation()}
+      >
+        <h3 className="px-4 text-lg font-bold text-ink">{label}</h3>
+        {children}
+      </motion.div>
+    </motion.div>
+  );
+}
+
+/** Level, points, price and exposure for every tier; the player's own tier is highlighted. */
+function TierTable({ ranking }: { ranking?: PlayerRanking | null }) {
+  const copy = usePlayerCopy();
+  const heading = 'px-1 py-2 text-start font-semibold text-ink-3';
+  return (
+    <table className="mx-4 w-[calc(100%-2rem)] border-collapse text-[13.5px]">
+      <thead>
+        <tr>
+          <th className={heading}>{copy('Level', 'المستوى')}</th>
+          <th className={heading}>{copy('Points', 'النقاط')}</th>
+          <th className={heading}>{copy('Price', 'السعر')}</th>
+          <th className={heading}>{copy('Exposure', 'الظهور')}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {COMPANION_LEVELS.map(l => {
+          const current = l.level === ranking?.level;
+          return (
+            <tr key={l.level} aria-current={current ? 'true' : undefined}
+              className={`border-t border-line ${current ? 'font-bold text-brand-ink' : 'text-ink'}`}>
+              <td className="px-1 py-2.5">
+                <span className="inline-flex items-center gap-1.5">
+                  <Ltr>{lv(copy)}{l.level}</Ltr>
+                  {ranking && l.level > ranking.level && <Lock className="size-3.5 text-ink-3" aria-hidden="true" />}
+                </span>
+              </td>
+              <td className="px-1 py-2.5"><Ltr>{l.minPoints}+</Ltr></td>
+              <td className="px-1 py-2.5"><Ltr>{l.price}</Ltr></td>
+              <td className="px-1 py-2.5">—</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
 
 // --- Module 4: Decay & Penalty Explainer Modal ---
 export const DecayExplainerModal = ({
@@ -61,120 +117,63 @@ export const DecayExplainerModal = ({
   onClose: () => void,
   onGoToTasks: () => void
 }) => {
+  const copy = usePlayerCopy();
   const currentLevelInfo = COMPANION_LEVELS.find(l => l.level === ranking?.level);
   const decayAmount = ranking && currentLevelInfo ? Math.floor(ranking.score * currentLevelInfo.decayRate) : null;
   const penaltyAmount = ranking ? ranking.weeksWithoutOrder * 50 : null;
+  const note = 'px-4 text-[13px] leading-relaxed text-ink-2';
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-    >
-      <motion.div
-        initial={{ y: 100, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        exit={{ y: 100, opacity: 0 }}
-        className="w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto bg-[#1a102a] border border-white/[0.07] rounded-[32px] shadow-2xl"
-      >
-        <div className="p-6 space-y-6">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xl font-black text-white"><SourceLabel text={"Score Rules"} /></h3>
+    <Dialog label={copy('Score Rules', 'قواعد النقاط')}>
+      <GroupLabel>{copy('Weekly Decay', 'التناقص الأسبوعي')}</GroupLabel>
+      <p className={note}>{copy('Every Monday, scores are reduced by a percentage based on your level.', 'كل يوم اثنين تُخفَّض النقاط بنسبة تعتمد على مستواك.')}</p>
+      <div className="mt-3 grid grid-cols-3 gap-2.5 px-4">
+        {COMPANION_LEVELS.map(l => (
+          <div key={l.level} className={`rounded-[10px] bg-surface-1 p-2 text-center ${l.level === ranking?.level ? 'text-brand-ink' : 'text-ink'}`}>
+            <p className="text-xs text-ink-2"><Ltr>{lv(copy)}{l.level}</Ltr></p>
+            <p className="font-bold"><Ltr>{Math.round(l.decayRate * 100)}%</Ltr></p>
           </div>
+        ))}
+      </div>
+      {currentLevelInfo && decayAmount !== null && (
+        <p className="mt-2.5 px-4 text-[13px] text-ink">
+          {copy('Your score will decrease by {percent}% = -{points} pts this Monday.', 'ستنخفض نقاطك بنسبة {percent}% = -{points} نقطة هذا الاثنين.',
+            'Puanınız bu pazartesi %{percent} = -{points} puan azalacak.', { percent: Math.round(currentLevelInfo.decayRate * 100), points: decayAmount })}
+        </p>
+      )}
 
-          <div className="space-y-4 max-h-[60vh] overflow-y-auto no-scrollbar pr-1">
-            {/* Section 1: Weekly Decay */}
-            <div className="space-y-3">
-              <div className="flex items-center gap-2 text-purple-400">
-                <TrendingUp className="w-4 h-4" />
-                <span className="text-xs font-black uppercase tracking-widest"><SourceLabel text={"Weekly Decay"} /></span>
-              </div>
-              <p className="text-xs text-gray-400 leading-relaxed">
-                <SourceLabel text={"Every Monday, scores are reduced by a percentage based on your level."} /></p>
-              <div className="grid grid-cols-3 gap-2">
-                {COMPANION_LEVELS.map(l => (
-                  <div key={l.level} className={`p-2 rounded-xl border ${l.level === ranking?.level ? 'bg-purple-600/20 border-purple-500/50' : 'bg-white/[0.04] border-white/5'}`}>
-                    <p className="text-[8px] font-black text-gray-500 uppercase"><SourceLabel text={"LV."} />{l.level}</p>
-                    <p className={`text-xs font-black ${l.level === ranking?.level ? 'text-white' : 'text-gray-400'}`}>{Math.round(l.decayRate * 100)}%</p>
-                  </div>
-                ))}
-              </div>
-              {currentLevelInfo && decayAmount !== null && <div className="p-3 bg-purple-500/10 rounded-xl border border-purple-500/20">
-                <p className="text-[10px] text-purple-300 font-bold">
-                  <SourceLabel text={"Your score will decrease by"} /><span className="text-white">{<LocalizedNumber value={(currentLevelInfo.decayRate * 100)} options={{ minimumFractionDigits: 0, maximumFractionDigits: 0 }} />}%</span> = <span className="text-white">-{decayAmount} <SourceLabel text={"pts"} /></span> <SourceLabel text={"this Monday."} /></p>
-              </div>}
-            </div>
+      <GroupLabel>{copy('Inactivity Penalties', 'عقوبات عدم النشاط')}</GroupLabel>
+      <p className={note}>{copy('If you have no order income for consecutive weeks, additional penalties apply.', 'إذا لم تحقق دخلًا من الطلبات لأسابيع متتالية تُطبَّق عقوبات إضافية.')}</p>
+      <KeyValues>
+        {[1, 2, 3, 4].map(w => (
+          <KeyValue key={`inactivity-penalty-week-${w}`}
+            label={<><LocalizedNumber value={w} /> {w > 1 ? copy('Weeks', 'أسابيع') : copy('Week', 'أسبوع')}</>}
+            value={<Ltr>-{w * 50} {pts(copy)}</Ltr>} valueClassName="text-red-400" />
+        ))}
+      </KeyValues>
+      {ranking && ranking.weeksWithoutOrder > 0 && (
+        <p className="px-4 pt-1 text-[13px] text-amber-400">
+          {copy('Current streak: {weeks} week(s). Penalty: -{points} pts.', 'السلسلة الحالية: {weeks} أسبوع. العقوبة: -{points} نقطة.',
+            'Mevcut seri: {weeks} hafta. Ceza: -{points} puan.', { weeks: ranking.weeksWithoutOrder, points: penaltyAmount ?? 0 })}
+        </p>
+      )}
 
-            {/* Section 2: Inactivity Penalties */}
-            <div className="space-y-3 pt-4 border-t border-white/5">
-              <div className="flex items-center gap-2 text-orange-400">
-                <AlertTriangle className="w-4 h-4" />
-                <span className="text-xs font-black uppercase tracking-widest"><SourceLabel text={"Inactivity Penalties"} /></span>
-              </div>
-              <p className="text-xs text-gray-400 leading-relaxed">
-                <SourceLabel text={"If you have no order income for consecutive weeks, additional penalties apply."} /></p>
-              <div className="space-y-2">
-                {[1, 2, 3, 4].map(w => (
-                  <div key={`inactivity-penalty-week-${w}`} className="flex items-center justify-between text-[10px]">
-                    <span className="text-gray-500 font-bold"><LocalizedNumber value={w} /> <SourceLabel text={w > 1 ? 'Weeks' : 'Week'} /></span>
-                    <span className="text-red-400 font-black">-{w * 50} <SourceLabel text={"pts"} /></span>
-                  </div>
-                ))}
-              </div>
-              {ranking && ranking.weeksWithoutOrder > 0 && (
-                <div className="p-3 bg-orange-500/10 rounded-xl border border-orange-500/20">
-                  <p className="text-[10px] text-orange-300 font-bold">
-                    <SourceLabel text={"Current streak:"} /><span className="text-white">{ranking.weeksWithoutOrder} <SourceLabel text={"week(s)"} /></span><SourceLabel text={". Penalty:"} /><span className="text-white">-{penaltyAmount} <SourceLabel text={"pts"} /></span>.
-                  </p>
-                </div>
-              )}
-            </div>
+      <GroupLabel>{copy('Protections', 'الحماية')}</GroupLabel>
+      <ul className={`${note} list-disc space-y-1 ps-9`}>
+        <li>{copy('No decay applies in the week you level up.', 'لا يُطبَّق التناقص في الأسبوع الذي ترتقي فيه.')}</li>
+        <li>{copy('If your score reaches 0, no further decay or penalty is applied.', 'إذا وصلت نقاطك إلى 0 فلن يُطبَّق أي تناقص أو عقوبة إضافية.')}</li>
+      </ul>
 
-            {/* Section 3: Protections */}
-            <div className="space-y-3 pt-4 border-t border-white/5">
-              <div className="flex items-center gap-2 text-green-400">
-                <CheckCircle2 className="w-4 h-4" />
-                <span className="text-xs font-black uppercase tracking-widest"><SourceLabel text={"Protections"} /></span>
-              </div>
-              <ul className="space-y-2">
-                <li className="flex gap-2 text-[10px] text-gray-400">
-                  <div className="w-1 h-1 rounded-full bg-green-500 mt-1.5 shrink-0" />
-                  <SourceLabel text={"No decay applies in the week you level up."} /></li>
-                <li className="flex gap-2 text-[10px] text-gray-400">
-                  <div className="w-1 h-1 rounded-full bg-green-500 mt-1.5 shrink-0" />
-                  <SourceLabel text={"If your score reaches 0, no further decay or penalty is applied."} /></li>
-              </ul>
-            </div>
+      {ranking && (ranking.weeksWithoutOrder >= 3 || ranking.weeklyStats.consecutiveL1Weeks >= 3) && <>
+        <GroupLabel><span className="text-red-400">{copy('Disqualification Warning', 'تحذير من فقدان الأهلية')}</span></GroupLabel>
+        <p className={note}>{copy('If you remain at Level 1 for 4 consecutive weeks, your companion qualification will be suspended for 1 month.', 'إذا بقيت في المستوى 1 لمدة 4 أسابيع متتالية فسيُعلَّق تأهيلك كمرافق لمدة شهر.')}</p>
+      </>}
 
-            {/* Section 4: Disqualification Warning */}
-            {ranking && (ranking.weeksWithoutOrder >= 3 || ranking.weeklyStats.consecutiveL1Weeks >= 3) && (
-              <div className="p-4 bg-red-500/10 rounded-2xl border border-red-500/20 space-y-2">
-                <div className="flex items-center gap-2 text-red-400">
-                  <AlertTriangle className="w-4 h-4" />
-                  <span className="text-[10px] font-black uppercase tracking-widest"><SourceLabel text={"Disqualification Warning"} /></span>
-                </div>
-                <p className="text-[10px] text-red-300 leading-relaxed font-medium">
-                  <SourceLabel text={"If you remain at Level 1 for 4 consecutive weeks, your companion qualification will be suspended for 1 month."} /></p>
-              </div>
-            )}
-          </div>
-
-          <div className="flex gap-3 pt-2">
-            <button
-              onClick={onClose}
-              className="flex-1 py-4 bg-white/[0.04] rounded-2xl font-black text-gray-400 text-xs uppercase tracking-widest hover:bg-white/10 transition-all"
-            >
-              <SourceLabel text={"I Understand"} /></button>
-            <button
-              onClick={onGoToTasks}
-              className="flex-1 py-4 bg-purple-600 rounded-2xl font-black text-white text-xs uppercase tracking-widest shadow-lg shadow-purple-500/20 active:scale-95 transition-all"
-            >
-              <SourceLabel text={"Go Earn Points"} /></button>
-          </div>
-        </div>
-      </motion.div>
-    </motion.div>
+      <div className="mt-5 flex gap-2.5 px-4">
+        <button type="button" onClick={onClose} className={`${sheetButton} bg-surface-2 text-ink`}>{copy('I Understand', 'فهمت')}</button>
+        <button type="button" onClick={onGoToTasks} className={`${sheetButton} bg-brand text-white`}>{copy('Go Earn Points', 'اكسب النقاط')}</button>
+      </div>
+    </Dialog>
   );
 };
 
@@ -186,67 +185,14 @@ export const TierTableModal = ({
   ranking?: PlayerRanking | null,
   onClose: () => void
 }) => {
+  const copy = usePlayerCopy();
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-      onClick={onClose}
-    >
-      <motion.div
-        initial={{ y: 100, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        exit={{ y: 100, opacity: 0 }}
-        className="w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto bg-[#1a102a] border border-white/[0.07] rounded-[32px] shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="p-6 space-y-6">
-          <div className="flex items-center justify-center">
-            <h3 className="text-xl font-black text-white"><SourceLabel text={"Player Level"} /></h3>
-          </div>
-
-          <div className="overflow-hidden rounded-2xl border border-white/[0.07]">
-            <div className="overflow-x-auto no-scrollbar">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-white/[0.04] border-b border-white/[0.07]">
-                    <th className="px-4 py-3 text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Level"} /></th>
-                    <th className="px-4 py-3 text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Points"} /></th>
-                    <th className="px-4 py-3 text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Price"} /></th>
-                    <th className="px-4 py-3 text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Exposure"} /></th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/5">
-                  {COMPANION_LEVELS.map(l => (
-                    <tr
-                      key={l.level}
-                      className={`transition-colors ${l.level === ranking?.level ? 'bg-purple-600/10' : 'hover:bg-white/[0.02]'}`}
-                    >
-                      <td className="px-4 py-4">
-                        <div className="flex items-center gap-2">
-                          <span className={`text-[10px] font-black ${l.level === ranking?.level ? 'text-white' : 'text-gray-400'}`}><SourceLabel text={"LV."} />{l.level}</span>
-                          {ranking && l.level > ranking.level && <Lock className="w-2.5 h-2.5 text-gray-700" />}
-                        </div>
-                      </td>
-                      <td className="px-4 py-4 text-[10px] font-bold text-gray-500">{l.minPoints}+</td>
-                      <td className="px-4 py-4 text-[10px] font-bold text-gray-500">{l.price}</td>
-                      <td className="px-4 py-4 text-[10px] font-bold text-gray-500 truncate max-w-[80px]">—</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <button
-            onClick={onClose}
-            className="w-full py-4 bg-purple-600 rounded-2xl font-black text-white text-xs uppercase tracking-widest shadow-lg shadow-purple-500/20 active:scale-95 transition-all"
-          >
-            <SourceLabel text={"Close"} /></button>
-        </div>
-      </motion.div>
-    </motion.div>
+    <Dialog label={copy('Player Level', 'مستوى اللاعب')} onClose={onClose}>
+      <div className="mt-2"><TierTable ranking={ranking} /></div>
+      <div className="mt-4 flex px-4">
+        <button type="button" onClick={onClose} className={`${sheetButton} bg-surface-2 text-ink`}>{copy('Close', 'إغلاق')}</button>
+      </div>
+    </Dialog>
   );
 };
 
@@ -258,35 +204,32 @@ export const MetricHelpModal = ({
   type: 'REPLY' | 'ACCEPT' | 'RATING',
   onClose: () => void
 }) => {
+  const copy = usePlayerCopy();
+  const rateTiers = [
+    { label: '≥ 90%', pts: 35 },
+    { label: '≥ 75%', pts: 20 },
+    { label: '≥ 60%', pts: 5 },
+    { label: '< 60%', pts: 0 },
+  ];
   const configs = {
     REPLY: {
-      title: 'Reply Rate Rules (5min)',
-      description: 'Points earned based on your message response rate within 5 minutes this week.',
-      tiers: [
-        { label: '≥ 90%', pts: 35 },
-        { label: '≥ 75%', pts: 20 },
-        { label: '≥ 60%', pts: 5 },
-        { label: '< 60%', pts: 0 },
-      ]
+      title: copy('Reply Rate Rules (5min)', 'قواعد معدل الرد (5 دقائق)'),
+      description: copy('Points earned based on your message response rate within 5 minutes this week.', 'النقاط المكتسبة بحسب معدل ردّك على الرسائل خلال 5 دقائق هذا الأسبوع.'),
+      tiers: rateTiers,
     },
     ACCEPT: {
-      title: 'Acceptance Rate Rules (5min)',
-      description: 'Points earned based on your order acceptance rate within 5 minutes this week.',
-      tiers: [
-        { label: '≥ 90%', pts: 35 },
-        { label: '≥ 75%', pts: 20 },
-        { label: '≥ 60%', pts: 5 },
-        { label: '< 60%', pts: 0 },
-      ]
+      title: copy('Acceptance Rate Rules (5min)', 'قواعد معدل القبول (5 دقائق)'),
+      description: copy('Points earned based on your order acceptance rate within 5 minutes this week.', 'النقاط المكتسبة بحسب معدل قبولك للطلبات خلال 5 دقائق هذا الأسبوع.'),
+      tiers: rateTiers,
     },
     RATING: {
-      title: 'Weekly Rating Rules',
-      description: 'Points earned based on your total stars received this week.',
+      title: copy('Weekly Rating Rules', 'قواعد التقييم الأسبوعي'),
+      description: copy('Points earned based on your total stars received this week.', 'النقاط المكتسبة بحسب مجموع النجوم التي حصلت عليها هذا الأسبوع.'),
       tiers: [
-        { label: '≥ 150 Stars', pts: 50 },
-        { label: '≥ 100 Stars', pts: 30 },
-        { label: '≥ 50 Stars', pts: 10 },
-        { label: '≥ 20 Stars', pts: 5 },
+        { label: copy('≥ 150 Stars', '≥ 150 نجمة'), pts: 50 },
+        { label: copy('≥ 100 Stars', '≥ 100 نجمة'), pts: 30 },
+        { label: copy('≥ 50 Stars', '≥ 50 نجمة'), pts: 10 },
+        { label: copy('≥ 20 Stars', '≥ 20 نجمة'), pts: 5 },
       ]
     }
   };
@@ -294,45 +237,32 @@ export const MetricHelpModal = ({
   const config = configs[type];
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-      onClick={onClose}
-    >
-      <motion.div
-        initial={{ y: 100, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        exit={{ y: 100, opacity: 0 }}
-        className="w-full max-w-xs bg-[#1a102a] border border-white/[0.07] rounded-[32px] overflow-hidden shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="p-6 space-y-6">
-          <div className="text-center space-y-1">
-            <h3 className="text-lg font-black text-white"><SourceLabel text={config.title} /></h3>
-            <p className="text-[10px] text-gray-500 font-medium"><SourceLabel text={config.description} /></p>
-          </div>
-
-          <div className="space-y-2">
-            {config.tiers.map((tier, i) => (
-              <div key={`metric-tier-${i}`} className="flex items-center justify-between p-3 bg-white/[0.04] rounded-xl border border-white/5">
-                <span className="text-xs font-bold text-gray-400"><SourceLabel text={tier.label} /></span>
-                <span className="text-xs font-black text-purple-400">+{tier.pts} <SourceLabel text={"pts"} /></span>
-              </div>
-            ))}
-          </div>
-
-          <button
-            onClick={onClose}
-            className="w-full py-3 bg-white/[0.04] rounded-xl font-black text-gray-400 text-[10px] uppercase tracking-widest hover:bg-white/10 transition-all"
-          >
-            <SourceLabel text={"Got it"} /></button>
-        </div>
-      </motion.div>
-    </motion.div>
+    <Dialog label={config.title} onClose={onClose} layer="z-[110]" narrow>
+      <p className="px-4 pt-1 text-[13px] leading-relaxed text-ink-2">{config.description}</p>
+      <div className="mt-2">
+        <KeyValues>
+          {config.tiers.map((tier, i) => (
+            <KeyValue key={`metric-tier-${i}`} label={<Ltr>{tier.label}</Ltr>} value={<Ltr>+{tier.pts} {pts(copy)}</Ltr>} valueClassName="font-bold text-brand-ink" />
+          ))}
+        </KeyValues>
+      </div>
+      <div className="mt-3 flex px-4">
+        <button type="button" onClick={onClose} className={`${sheetButton} bg-surface-2 text-ink`}>{copy('Got it', 'حسنًا')}</button>
+      </div>
+    </Dialog>
   );
 };
+
+function CurrentBenefits({ ranking, price }: { ranking?: PlayerRanking | null; price?: string }) {
+  const copy = usePlayerCopy();
+  return <>
+    <GroupLabel>{copy('Current Benefits', 'المزايا الحالية')}{ranking && <> <Ltr>({lv(copy)}{ranking.level})</Ltr></>}</GroupLabel>
+    <KeyValues>
+      <KeyValue label={copy('Pricing Range', 'نطاق السعر')} value={price ? <Ltr>{price}</Ltr> : '—'} />
+      <KeyValue label={copy('Exposure', 'الظهور')} value="—" />
+    </KeyValues>
+  </>;
+}
 
 // --- Module 1: My Level Dashboard ---
 export const CompanionLevelDashboard = ({
@@ -344,7 +274,7 @@ export const CompanionLevelDashboard = ({
   onBack: () => void,
   onNavigate: (view: View) => void
 }) => {
-  const localizeStatic = useSourceCopy();
+  const copy = usePlayerCopy();
   const [showDecayModal, setShowDecayModal] = useState(false);
   const [showTierModal, setShowTierModal] = useState(false);
 
@@ -355,11 +285,10 @@ export const CompanionLevelDashboard = ({
     ? ranking.justLeveledUpThisWeek ? ranking.score : Math.max(0, Math.floor(ranking.score * (1 - currentLevelInfo.decayRate)) - ranking.weeksWithoutOrder * 50)
     : null;
   const dropLevelRisk = !!ranking && !!currentLevelInfo && projectedScore !== null && ranking.level > 1 && projectedScore < currentLevelInfo.minPoints;
+  const breakdown = ranking?.weeklyPointsBreakdown;
 
   return (
-    <motion.div
-      className="min-h-screen pb-12 bg-[#0f071a] space-y-8"
-    >
+    <motion.div className="min-h-screen bg-canvas pb-12">
       <AnimatePresence>
         {showDecayModal && (
           <DecayExplainerModal
@@ -379,163 +308,64 @@ export const CompanionLevelDashboard = ({
         )}
       </AnimatePresence>
 
-      {/* Fixed Header */}
-      <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md border-b border-white/[0.06] p-6 flex items-center justify-between">
-        <button onClick={onBack} aria-label={localizeStatic("Back")} className="p-2 bg-white/[0.04] rounded-xl border border-white/[0.07]">
-          <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
+      <PageHeader title={copy('My Level', 'مستواي')} onBack={onBack} sticky end={
+        <button type="button" onClick={() => onNavigate('TASK_CENTER')} aria-label={copy('Task Center', 'مركز المهام')} title={copy('Task Center', 'مركز المهام')}
+          className="inline-grid min-h-11 min-w-11 place-items-center">
+          <span className="grid size-9 place-items-center rounded-full bg-brand text-white"><Zap className="size-[18px]" aria-hidden="true" /></span>
         </button>
-        <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2"><SourceLabel text={"My Level"} /></h1>
-        <button
-          onClick={() => onNavigate('TASK_CENTER')}
-          aria-label={localizeStatic("Task Center")}
-          className="p-2 bg-purple-600 rounded-xl shadow-lg shadow-purple-500/20 text-white"
-        >
-          <Zap className="w-5 h-5" />
-        </button>
-      </div>
+      } />
 
-      <div className="px-6 space-y-8">
-        {/* Level Card (Progress Box) */}
-        <GlassCard className="p-8 bg-gradient-to-br from-purple-600/20 via-purple-900/10 to-transparent border-purple-500/30 relative overflow-hidden">
-          <button type="button" className="absolute start-4 top-4 z-20 rounded-lg border border-white/10 px-2 py-1 text-xs text-purple-200"
-            onClick={() => onNavigate('LEVEL_BENEFITS')}><SourceLabel text={"Level Benefits"} /></button>
-          {/* Quick Actions in Progress Box */}
-          <div className="absolute top-4 right-4 z-20">
-            <button
-              aria-label={localizeStatic("Level tiers")} onClick={() => setShowTierModal(true)}
-              className="p-1.5 bg-white/[0.04] rounded-lg border border-white/[0.07] text-gray-400 hover:text-white transition-colors"
-            >
-              <HelpCircle className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="flex flex-col items-center text-center space-y-6">
-            {/* Badge */}
-            <div className="relative pb-6">
-              <div className="w-24 h-24 rounded-[32px] bg-gradient-to-br from-purple-500 to-blue-600 flex items-center justify-center shadow-[0_0_40px_rgba(16,185,129,0.4)] border-2 border-white/20">
-                <Trophy className="w-12 h-12 text-white" />
-              </div>
-              <div className="absolute bottom-2 left-1/2 -translate-x-1/2 px-4 py-1 bg-white rounded-full shadow-xl z-20">
-                <span className="text-[10px] font-black text-purple-600 uppercase tracking-widest whitespace-nowrap"><SourceLabel text={"LV."} />{ranking?.level ?? '—'}</span>
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <h2 className="text-2xl font-black text-white tracking-tight">{currentLevelInfo ? localizeStatic('{level} Companion', undefined, { level: localizeStatic(currentLevelInfo.name) }) : <SourceLabel text={"Companion Level"} />}</h2>
-            </div>
-
-            {/* Progress Bar */}
-            <div className="w-full space-y-3">
-              {ranking?.level === 6 ? (
-                <div className="py-2 px-6 bg-yellow-500/10 border border-yellow-500/20 rounded-full inline-block">
-                  <span className="text-[10px] font-black text-yellow-500 uppercase tracking-widest"><SourceLabel text={"MAX LEVEL REACHED"} /></span>
-                </div>
-              ) : nextLevelInfo && ranking ? (
-                <>
-                  <div className="w-full h-2 bg-white/[0.04] rounded-full overflow-hidden border border-white/[0.06] relative">
-                    <motion.div
-                      initial={{ width: 0 }}
-                      animate={{ width: `${Math.min(100, (ranking.score / nextLevelInfo.minPoints) * 100)}%` }}
-                      className="h-full bg-gradient-to-r from-purple-600 to-blue-500"
-                    />
-                  </div>
-                  <div className="flex justify-between items-center text-[10px] font-black uppercase tracking-widest">
-                    <span className="text-gray-400">{ranking.score} <SourceLabel text={"pts"} /></span>
-                    <span className="text-purple-400">{nextLevelInfo.minPoints - ranking.score} <SourceLabel text={"pts to LV."} />{ranking.level + 1}</span>
-                  </div>
-                </>
-              ) : (
-                <div className="space-y-2">
-                  <div className="h-2 rounded-full bg-white/10" />
-                  <div className="flex justify-between text-xs text-gray-400"><span><SourceLabel text={"Points"} /></span><span>—</span></div>
-                </div>
-              )}
-            </div>
-
-            {/* Projected Score Inside Box */}
-            <div className="w-full pt-6 border-t border-white/[0.06] flex items-center justify-between">
-              <div className="text-left space-y-1">
-                <div className="flex items-center gap-1.5">
-                  <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Estimated Next Week"} /></p>
-                  <button
-                    aria-label={localizeStatic("Score rules")} onClick={() => setShowDecayModal(true)}
-                    className="text-gray-600 hover:text-purple-400 transition-colors"
-                  >
-                    <Info className="w-3 h-3" />
-                  </button>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className={`text-xl font-black ${dropLevelRisk ? 'text-red-400' : 'text-white'}`}>{projectedScore ?? '—'}</span>
-                  <span className="text-[8px] font-bold text-gray-500 uppercase"><SourceLabel text={"pts"} /></span>
-                </div>
-              </div>
-              <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${dropLevelRisk ? 'bg-red-500/10 text-red-400' : 'bg-purple-500/10 text-purple-400'}`}>
-                <TrendingUp className={`w-5 h-5 ${dropLevelRisk ? 'rotate-180' : ''}`} />
-              </div>
-            </div>
-          </div>
-        </GlassCard>
-
-        {/* Current Benefits Section */}
-        <div className="space-y-4">
-          <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text={"Current Benefits"} />{ranking ? ` (LV.${ranking.level})` : ''}</p>
-          <div className="grid grid-cols-2 gap-4">
-            <GlassCard className="p-5 space-y-3 bg-purple-600/10 border-purple-500/20">
-              <div className="w-10 h-10 rounded-xl bg-purple-600/20 flex items-center justify-center text-purple-400">
-                <CoinIcon className="w-5 h-5" textClassName="text-[10px]" />
-              </div>
-              <div className="space-y-0.5">
-                <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Pricing Range"} /></p>
-                <p className="text-sm font-black text-white">{currentLevelInfo?.price ?? '—'}</p>
-              </div>
-            </GlassCard>
-            <GlassCard className="p-5 space-y-3 bg-blue-600/10 border-blue-500/20">
-              <div className="w-10 h-10 rounded-xl bg-blue-600/20 flex items-center justify-center text-blue-400">
-                <Zap className="w-5 h-5" />
-              </div>
-              <div className="space-y-0.5">
-                <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Exposure"} /></p>
-                <p className="text-sm font-black text-white">—</p>
-              </div>
-            </GlassCard>
-          </div>
+      {/* Level card */}
+      <div className="mx-4 mt-1 rounded-2xl bg-surface-1 px-4 pb-4 pt-1">
+        <div className="flex items-center justify-between">
+          <button type="button" className="-ms-2 min-h-11 px-2 text-[13px] font-semibold text-brand-ink"
+            onClick={() => onNavigate('LEVEL_BENEFITS')}>{copy('Level Benefits', 'مزايا المستوى')}</button>
+          <button type="button" aria-label={copy('Level tiers', 'جدول المستويات')} title={copy('Level tiers', 'جدول المستويات')} onClick={() => setShowTierModal(true)}
+            className="-me-3 inline-grid size-11 place-items-center text-ink-3 hover:text-white">
+            <HelpCircle className="size-[18px]" aria-hidden="true" />
+          </button>
         </div>
 
-        {/* Points Breakdown */}
-        <div className="space-y-4">
-          <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text={"Points Breakdown"} /></p>
-          <div className="grid grid-cols-2 gap-4">
-            <GlassCard className="p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <Zap className="w-4 h-4 text-yellow-500" />
-                <span className="text-xs font-black text-white">{ranking ? '+' + ranking.weeklyPointsBreakdown.activity : '—'}</span>
-              </div>
-              <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Activity Points"} /></p>
-            </GlassCard>
-            <GlassCard className="p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <Star className="w-4 h-4 text-blue-400" />
-                <span className="text-xs font-black text-white">{ranking ? '+' + ranking.weeklyPointsBreakdown.service : '—'}</span>
-              </div>
-              <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Service Points"} /></p>
-            </GlassCard>
-            <GlassCard className="p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <TrendingUp className="w-4 h-4 text-red-400 rotate-180" />
-                <span className="text-xs font-black text-red-400">{ranking ? '-' + ranking.weeklyPointsBreakdown.decay : '—'}</span>
-              </div>
-              <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Weekly Decay"} /></p>
-            </GlassCard>
-            <GlassCard className="p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <AlertTriangle className="w-4 h-4 text-orange-400" />
-                <span className="text-xs font-black text-orange-400">{ranking ? '-' + ranking.weeklyPointsBreakdown.penalty : '—'}</span>
-              </div>
-              <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Penalties"} /></p>
-            </GlassCard>
-          </div>
+        <div className="pb-2.5 text-center">
+          <Trophy className="mx-auto size-6 text-ink-2" strokeWidth={1.8} aria-hidden="true" />
+          <p className="text-[44px] font-extrabold leading-tight tracking-tight"><Ltr>{lv(copy)}{ranking?.level ?? '—'}</Ltr></p>
+          <h2 className="font-semibold">
+            {currentLevelInfo
+              ? copy('{level} Companion', 'مرافق {level}', undefined, { level: copy(currentLevelInfo.name, currentLevelInfo.nameAr) })
+              : copy('Companion Level', 'مستوى المرافق')}
+          </h2>
+        </div>
+
+        <ProgressBar percent={ranking && nextLevelInfo ? (ranking.score / nextLevelInfo.minPoints) * 100 : ranking?.level === 6 ? 100 : 0} />
+        <div className="mt-1.5 flex justify-between gap-3 text-xs text-ink-2">
+          {ranking?.level === 6 ? (
+            <><span><Ltr>{ranking.score}</Ltr> {pts(copy)}</span><span>{copy('Max level reached', 'بلغت أعلى مستوى', 'En yüksek seviyeye ulaşıldı')}</span></>
+          ) : nextLevelInfo && ranking ? (
+            <><span><Ltr>{ranking.score}</Ltr> {pts(copy)}</span>
+              <span>{nextLevelInfo.minPoints - ranking.score} {copy('pts to LV.', 'نقطة للوصول إلى LV.')}{ranking.level + 1}</span></>
+          ) : (
+            <><span>{copy('Points', 'النقاط')}</span><span>—</span></>
+          )}
+        </div>
+
+        <div className="mt-2 flex items-center justify-between gap-3 border-t border-line pt-1">
+          <button type="button" onClick={() => setShowDecayModal(true)}
+            className="-ms-2 inline-flex min-h-11 items-center gap-1 px-2 text-start text-[13px] text-ink-2 hover:text-white">
+            {copy('Estimated Next Week', 'تقدير الأسبوع القادم')}<Info className="size-3.5 shrink-0" aria-hidden="true" />
+          </button>
+          <b className={`shrink-0 ${dropLevelRisk ? 'text-red-400' : 'text-ink'}`}>{projectedScore === null ? '—' : <><Ltr>{projectedScore}</Ltr> {pts(copy)}</>}</b>
         </div>
       </div>
+
+      <CurrentBenefits ranking={ranking} price={currentLevelInfo?.price} />
+
+      <GroupLabel>{copy('Points Breakdown', 'تفاصيل النقاط')}</GroupLabel>
+      <KeyValues>
+        <KeyValue label={copy('Activity Points', 'نقاط النشاط')} value={breakdown ? <Ltr>+{breakdown.activity}</Ltr> : '—'} valueClassName={breakdown ? 'text-green-400' : 'text-ink'} />
+        <KeyValue label={copy('Service Points', 'نقاط الخدمة')} value={breakdown ? <Ltr>+{breakdown.service}</Ltr> : '—'} valueClassName={breakdown ? 'text-green-400' : 'text-ink'} />
+        <KeyValue label={copy('Weekly Decay', 'التناقص الأسبوعي')} value={breakdown ? <Ltr>-{breakdown.decay}</Ltr> : '—'} valueClassName={breakdown ? 'text-red-400' : 'text-ink'} />
+        <KeyValue label={copy('Penalties', 'العقوبات')} value={breakdown ? <Ltr>-{breakdown.penalty}</Ltr> : '—'} valueClassName={breakdown ? 'text-amber-400' : 'text-ink'} />
+      </KeyValues>
     </motion.div>
   );
 };
@@ -550,25 +380,28 @@ export const TaskCenter = ({
   onBack: () => void,
   onNavigate: (view: View) => void
 }) => {
-  const localizeStatic = useSourceCopy();
+  const copy = usePlayerCopy();
   const [activeTab, setActiveTab] = useState<'ACTIVITY' | 'SERVICE'>('ACTIVITY');
   const [helpType, setHelpType] = useState<'REPLY' | 'ACCEPT' | 'RATING' | null>(null);
 
   const stats = ranking?.weeklyStats;
+  const unit = {
+    days: 'أيام', posts: 'منشورات', users: 'مستخدمين', '%': '%', stars: 'نجوم', diamonds: 'ماسات',
+  };
   const activityTasks: TaskProgress[] = [
-    { id: 'login', name: 'Daily Login', description: '+3 pts/day', earnedPts: stats ? (stats.logins * 3) : null, capPts: 15, currentValue: stats ? (stats.logins) : null, status: stats ? (stats.logins >= 5 ? 'COMPLETED' : 'IN_PROGRESS') : null, unit: 'days' },
-    { id: 'post', name: 'Daily Post', description: '+5 pts/day', earnedPts: stats ? (stats.posts * 5) : null, capPts: 15, currentValue: stats ? (stats.posts) : null, status: stats ? (stats.posts >= 3 ? 'COMPLETED' : 'IN_PROGRESS') : null, unit: 'posts' },
-    { id: 'greet', name: 'Greet New Users', description: '+5 pts/reply', earnedPts: stats ? (stats.greetings * 5) : null, capPts: 50, currentValue: stats ? (stats.greetings) : null, status: stats ? (stats.greetings >= 10 ? 'COMPLETED' : 'IN_PROGRESS') : null, unit: 'users' },
-    { id: 'reply', name: 'Reply Rate (5min)', description: '≥90%=35pts', earnedPts: stats ? (stats.responseRate >= 0.9 ? 35 : stats.responseRate >= 0.75 ? 20 : stats.responseRate >= 0.6 ? 5 : 0) : null, capPts: 35, currentValue: stats ? (stats.responseRate * 100) : null, status: stats ? (stats.responseRate >= 0.9 ? 'COMPLETED' : 'IN_PROGRESS') : null, unit: '%', rate: stats ? (stats.responseRate ) : null},
-    { id: 'accept', name: 'Acceptance Rate (5min)', description: '≥90%=35pts', earnedPts: stats ? (stats.acceptanceRate >= 0.9 ? 35 : stats.acceptanceRate >= 0.75 ? 20 : stats.acceptanceRate >= 0.6 ? 5 : 0) : null, capPts: 35, currentValue: stats ? (stats.acceptanceRate * 100) : null, status: stats ? (stats.acceptanceRate >= 0.9 ? 'COMPLETED' : 'IN_PROGRESS') : null, unit: '%', rate: stats ? (stats.acceptanceRate ) : null},
+    { id: 'login', name: 'Daily Login', nameAr: 'تسجيل الدخول اليومي', description: '+3 pts/day', descriptionAr: '+3 نقاط/يوم', earnedPts: stats ? (stats.logins * 3) : null, capPts: 15, currentValue: stats ? (stats.logins) : null, status: stats ? (stats.logins >= 5 ? 'COMPLETED' : 'IN_PROGRESS') : null, unit: 'days', unitAr: unit.days },
+    { id: 'post', name: 'Daily Post', nameAr: 'منشور يومي', description: '+5 pts/day', descriptionAr: '+5 نقاط/يوم', earnedPts: stats ? (stats.posts * 5) : null, capPts: 15, currentValue: stats ? (stats.posts) : null, status: stats ? (stats.posts >= 3 ? 'COMPLETED' : 'IN_PROGRESS') : null, unit: 'posts', unitAr: unit.posts },
+    { id: 'greet', name: 'Greet New Users', nameAr: 'رحّب بالمستخدمين الجدد', description: '+5 pts/reply', descriptionAr: '+5 نقاط/رد', earnedPts: stats ? (stats.greetings * 5) : null, capPts: 50, currentValue: stats ? (stats.greetings) : null, status: stats ? (stats.greetings >= 10 ? 'COMPLETED' : 'IN_PROGRESS') : null, unit: 'users', unitAr: unit.users },
+    { id: 'reply', name: 'Reply Rate (5min)', nameAr: 'معدل الرد (5 دقائق)', description: '≥90%=35pts', descriptionAr: '≥90% = 35 نقطة', earnedPts: stats ? (stats.responseRate >= 0.9 ? 35 : stats.responseRate >= 0.75 ? 20 : stats.responseRate >= 0.6 ? 5 : 0) : null, capPts: 35, currentValue: stats ? (stats.responseRate * 100) : null, status: stats ? (stats.responseRate >= 0.9 ? 'COMPLETED' : 'IN_PROGRESS') : null, unit: '%', unitAr: unit['%'], rate: stats ? (stats.responseRate ) : null},
+    { id: 'accept', name: 'Acceptance Rate (5min)', nameAr: 'معدل القبول (5 دقائق)', description: '≥90%=35pts', descriptionAr: '≥90% = 35 نقطة', earnedPts: stats ? (stats.acceptanceRate >= 0.9 ? 35 : stats.acceptanceRate >= 0.75 ? 20 : stats.acceptanceRate >= 0.6 ? 5 : 0) : null, capPts: 35, currentValue: stats ? (stats.acceptanceRate * 100) : null, status: stats ? (stats.acceptanceRate >= 0.9 ? 'COMPLETED' : 'IN_PROGRESS') : null, unit: '%', unitAr: unit['%'], rate: stats ? (stats.acceptanceRate ) : null},
   ];
 
   const serviceTasks: TaskProgress[] = [
-    { id: 'new_users', name: 'New Users Served', description: '+10 pts/user', earnedPts: stats ? (stats.newUsersServed * 10) : null, capPts: 100, currentValue: stats ? (stats.newUsersServed) : null, status: stats ? (stats.newUsersServed >= 10 ? 'COMPLETED' : 'IN_PROGRESS') : null, unit: 'users' },
-    { id: 'repeat_users', name: 'Repeat Users Served', description: '+5 pts/user', earnedPts: stats ? (stats.repeatUsersServed * 5) : null, capPts: 100, currentValue: stats ? (stats.repeatUsersServed) : null, status: stats ? (stats.repeatUsersServed >= 20 ? 'COMPLETED' : 'IN_PROGRESS') : null, unit: 'users' },
-    { id: 'rating', name: 'Weekly Rating Stars', description: '≥150=50pts', earnedPts: stats ? (stats.totalStars >= 150 ? 50 : stats.totalStars >= 100 ? 30 : stats.totalStars >= 50 ? 10 : stats.totalStars >= 20 ? 5 : 0) : null, capPts: 150, currentValue: stats ? (stats.totalStars) : null, status: stats ? (stats.totalStars >= 150 ? 'COMPLETED' : 'IN_PROGRESS') : null, unit: 'stars' },
-    { id: 'gift', name: 'Gift Revenue', description: '+2 pts/10 diamonds', earnedPts: stats ? (Math.floor(stats.giftIncome / 10) * 2) : null, capPts: 9999, currentValue: stats ? (stats.giftIncome) : null, status: stats ? ('IN_PROGRESS') : null, unit: 'diamonds' },
-    { id: 'revenue', name: 'Total Revenue', description: '+1 pt/20 diamonds', earnedPts: stats ? (Math.floor(stats.totalIncome / 20) * 1) : null, capPts: 9999, currentValue: stats ? (stats.totalIncome) : null, status: stats ? ('IN_PROGRESS') : null, unit: 'diamonds' },
+    { id: 'new_users', name: 'New Users Served', nameAr: 'مستخدمون جدد تمت خدمتهم', description: '+10 pts/user', descriptionAr: '+10 نقاط/مستخدم', earnedPts: stats ? (stats.newUsersServed * 10) : null, capPts: 100, currentValue: stats ? (stats.newUsersServed) : null, status: stats ? (stats.newUsersServed >= 10 ? 'COMPLETED' : 'IN_PROGRESS') : null, unit: 'users', unitAr: unit.users },
+    { id: 'repeat_users', name: 'Repeat Users Served', nameAr: 'عملاء متكررون تمت خدمتهم', description: '+5 pts/user', descriptionAr: '+5 نقاط/مستخدم', earnedPts: stats ? (stats.repeatUsersServed * 5) : null, capPts: 100, currentValue: stats ? (stats.repeatUsersServed) : null, status: stats ? (stats.repeatUsersServed >= 20 ? 'COMPLETED' : 'IN_PROGRESS') : null, unit: 'users', unitAr: unit.users },
+    { id: 'rating', name: 'Weekly Rating Stars', nameAr: 'نجوم التقييم الأسبوعية', description: '≥150=50pts', descriptionAr: '≥150 = 50 نقطة', earnedPts: stats ? (stats.totalStars >= 150 ? 50 : stats.totalStars >= 100 ? 30 : stats.totalStars >= 50 ? 10 : stats.totalStars >= 20 ? 5 : 0) : null, capPts: 150, currentValue: stats ? (stats.totalStars) : null, status: stats ? (stats.totalStars >= 150 ? 'COMPLETED' : 'IN_PROGRESS') : null, unit: 'stars', unitAr: unit.stars },
+    { id: 'gift', name: 'Gift Revenue', nameAr: 'إيرادات الهدايا', description: '+2 pts/10 diamonds', descriptionAr: '+2 نقطة/10 ماسات', earnedPts: stats ? (Math.floor(stats.giftIncome / 10) * 2) : null, capPts: 9999, currentValue: stats ? (stats.giftIncome) : null, status: stats ? ('IN_PROGRESS') : null, unit: 'diamonds', unitAr: unit.diamonds },
+    { id: 'revenue', name: 'Total Revenue', nameAr: 'إجمالي الإيرادات', description: '+1 pt/20 diamonds', descriptionAr: '+1 نقطة/20 ماسة', earnedPts: stats ? (Math.floor(stats.totalIncome / 20) * 1) : null, capPts: 9999, currentValue: stats ? (stats.totalIncome) : null, status: stats ? ('IN_PROGRESS') : null, unit: 'diamonds', unitAr: unit.diamonds },
   ];
 
   const currentTasks = activeTab === 'ACTIVITY' ? activityTasks : serviceTasks;
@@ -576,10 +409,10 @@ export const TaskCenter = ({
   const totalCap = activeTab === 'ACTIVITY' ? 150 : 9999;
 
   const getRateColor = (rate: number) => {
-    if (rate >= 0.9) return 'text-green-500';
-    if (rate >= 0.75) return 'text-yellow-500';
-    if (rate >= 0.6) return 'text-orange-500';
-    return 'text-red-500';
+    if (rate >= 0.9) return 'text-green-400';
+    if (rate >= 0.75) return 'text-yellow-400';
+    if (rate >= 0.6) return 'text-orange-400';
+    return 'text-red-400';
   };
 
   const handleHelpClick = (taskId: string) => {
@@ -589,9 +422,7 @@ export const TaskCenter = ({
   };
 
   return (
-    <motion.div
-      className="min-h-screen pb-20 bg-[#0f071a] space-y-6"
-    >
+    <motion.div className="min-h-screen bg-canvas pb-20">
       <AnimatePresence>
         {helpType && (
           <MetricHelpModal
@@ -601,108 +432,80 @@ export const TaskCenter = ({
         )}
       </AnimatePresence>
 
-      {/* Fixed Header */}
-      <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md border-b border-white/[0.06] p-6 flex items-center justify-between">
-        <button onClick={onBack} aria-label={localizeStatic("Back")} className="p-2 bg-white/[0.04] rounded-xl border border-white/[0.07] relative z-10">
-          <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
-        </button>
-        <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2"><SourceLabel text={"Task Center"} /></h1>
-        <div className="w-10" />
-      </div>
+      <div className="sticky top-0 z-50 bg-canvas/95 backdrop-blur-md">
+        <PageHeader title={copy('Task Center', 'مركز المهام')} onBack={onBack} />
 
-      <div className="px-6 space-y-6">
-
-      {/* Summary Bar */}
-      <GlassCard className="p-4 bg-purple-600/10 border-purple-500/20">
-        <div className="flex items-center justify-between">
-          <div className="space-y-0.5">
-            <p className="text-[8px] font-black text-purple-400 uppercase tracking-widest"><SourceLabel text={"This Week Progress"} /></p>
-            <p className="text-sm font-black text-white">{totalEarned === null ? '—' : <><LocalizedNumber value={totalEarned} /> <SourceLabel text="Points earned" /></>}</p>
+        {/* This week's totals */}
+        <div className="flex items-end justify-between gap-3 px-4 pb-3 pt-1">
+          <div className="min-w-0">
+            <p className="text-[13px] text-ink-2">{copy('This Week Progress', 'تقدم هذا الأسبوع')}</p>
+            <p>{totalEarned === null
+              ? <b className="text-2xl">—</b>
+              : <><b className="text-2xl"><LocalizedNumber value={totalEarned} /></b> <span className="text-ink-2">{copy('Points earned', 'نقطة مكتسبة')}</span></>}</p>
           </div>
           {activeTab === 'ACTIVITY' && (
-            <div className="text-right">
-              <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Cap Remaining"} /></p>
-              <p className="text-sm font-black text-purple-400">{totalEarned === null ? '—' : <><LocalizedNumber value={Math.max(0, totalCap - totalEarned)} /> <SourceLabel text="pts" /></>}</p>
+            <div className="shrink-0 text-end">
+              <p className="text-xs text-ink-2">{copy('Cap Remaining', 'المتبقي من الحد')}</p>
+              <b>{totalEarned === null ? '—' : <><LocalizedNumber value={Math.max(0, totalCap - totalEarned)} /> {pts(copy)}</>}</b>
             </div>
           )}
         </div>
-      </GlassCard>
 
-      {/* Tabs */}
-      <div className="flex bg-white/[0.04] p-1 rounded-2xl border border-white/[0.07]">
-        <button
-          aria-pressed={activeTab === 'ACTIVITY'} onClick={() => setActiveTab('ACTIVITY')}
-          className={`flex-1 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${activeTab === 'ACTIVITY' ? 'bg-purple-600 text-white shadow-lg' : 'text-gray-500'}`}
-        >
-          <SourceLabel text={"Activity Tasks"} /></button>
-        <button
-          aria-pressed={activeTab === 'SERVICE'} onClick={() => setActiveTab('SERVICE')}
-          className={`flex-1 py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${activeTab === 'SERVICE' ? 'bg-purple-600 text-white shadow-lg' : 'text-gray-500'}`}
-        >
-          <SourceLabel text={"Service Tasks"} /></button>
+        <EqualTabs label={copy('Task Center', 'مركز المهام')} selected={activeTab} onSelect={setActiveTab} options={[
+          { id: 'ACTIVITY', label: copy('Activity Tasks', 'مهام النشاط') },
+          { id: 'SERVICE', label: copy('Service Tasks', 'مهام الخدمة') },
+        ]} />
       </div>
 
-      {/* Task List */}
-      <div className="space-y-4">
-        {currentTasks.map(task => (
-          <GlassCard key={task.id} className="p-5 space-y-4">
-            <div className="flex items-start justify-between">
-              <div className="space-y-1">
-                <div className="flex items-center gap-1.5">
-                  <h4 className="font-bold text-white text-sm"><SourceLabel text={task.name} /></h4>
-                  {(task.id === 'reply' || task.id === 'accept' || task.id === 'rating') && (
-                    <button
-                      aria-label={task.name + ' rules'} onClick={() => handleHelpClick(task.id)}
-                      className="text-gray-600 hover:text-purple-400 transition-colors"
-                    >
-                      <HelpCircle className="w-3 h-3" />
-                    </button>
-                  )}
+      {/* Task list */}
+      <div>
+        {currentTasks.map(task => {
+          const name = copy(task.name, task.nameAr);
+          const hasRules = task.id === 'reply' || task.id === 'accept' || task.id === 'rating';
+          return (
+            <div key={task.id} className="border-b border-line px-4 py-3">
+              <div className="flex justify-between gap-2.5">
+                <div className="min-w-0">
+                  <div className="flex items-center">
+                    <h3 className="min-w-0 text-[15px] font-semibold text-ink">{name}</h3>
+                    {hasRules && (
+                      <button type="button" aria-label={copy('{task} rules', 'قواعد {task}', '{task} kuralları', { task: name })} onClick={() => handleHelpClick(task.id)}
+                        className="-my-3 -ms-2 inline-grid size-11 shrink-0 place-items-center text-ink-3 hover:text-brand-ink">
+                        <HelpCircle className="size-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-[13px] text-ink-2"><bdi>{copy(task.description, task.descriptionAr)}</bdi></p>
                 </div>
-                <p className="text-[10px] text-gray-500 font-medium"><SourceLabel text={task.description} /></p>
+                <div className="shrink-0 text-end">
+                  <b className="text-brand-ink">{task.earnedPts === null ? '—' : <><Ltr>+<LocalizedNumber value={task.earnedPts} /></Ltr> {pts(copy)}</>}</b>
+                  <p className="text-xs text-ink-3">{copy('earned', 'مكتسبة')}</p>
+                </div>
               </div>
-              <div className="text-right">
-                <p className="text-xs font-black text-purple-400">{task.earnedPts === null ? '—' : <>+<LocalizedNumber value={task.earnedPts} /> <SourceLabel text="pts" /></>}</p>
-                <p className="text-[8px] font-bold text-gray-600 uppercase tracking-widest"><SourceLabel text={"earned"} /></p>
-              </div>
-            </div>
 
-            <div className="space-y-2">
-              <div className="flex justify-between items-end">
-                <div className="flex items-baseline gap-1">
-                  {task.rate != null ? (
-                    <span className={`text-lg font-black ${getRateColor(task.rate)}`}>{<LocalizedNumber value={(task.rate * 100)} options={{ minimumFractionDigits: 0, maximumFractionDigits: 0 }} />}%</span>
-                  ) : (
-                    <span className="text-lg font-black text-white">{task.currentValue ?? '—'}</span>
-                  )}
-                  <span className="text-[10px] text-gray-500 font-bold">/ {task.capPts === 9999 ? '∞' : task.capPts} <SourceLabel text={task.unit} /></span>
-                </div>
-                <div className={`px-2 py-0.5 rounded-md text-[8px] font-black uppercase tracking-widest ${
-                  task.status === 'COMPLETED' ? 'bg-green-500/10 text-green-400' :
-                  task.status === 'IN_PROGRESS' ? 'bg-blue-500/10 text-blue-400' :
-                  'bg-white/[0.04] text-gray-500'
-                }`}>
-                  <SourceLabel text={task.status?.replace('_', ' ') ?? '—'} />
-                </div>
+              <div className="mt-2 flex justify-between gap-3 text-xs text-ink-2">
+                <span>
+                  {task.rate != null
+                    ? <span className={getRateColor(task.rate)}><Ltr><LocalizedNumber value={(task.rate * 100)} options={{ minimumFractionDigits: 0, maximumFractionDigits: 0 }} />%</Ltr></span>
+                    : (task.currentValue ?? '—')}
+                  {' '}/ {task.capPts === 9999 ? '∞' : task.capPts} {copy(task.unit, task.unitAr)}
+                </span>
+                <span className={task.status === 'COMPLETED' ? 'text-green-400' : ''}>
+                  {task.status === 'COMPLETED' ? copy('Completed', 'مكتمل') : task.status === 'IN_PROGRESS' ? copy('In progress', 'قيد التنفيذ', 'Devam ediyor') : '—'}
+                </span>
               </div>
               {task.capPts !== 9999 && (
-                <div className="w-full h-1 bg-white/[0.04] rounded-full overflow-hidden">
-                  <motion.div
-                    initial={{ width: 0 }}
-                    animate={{ width: `${Math.min(100, ((task.currentValue ?? 0) / task.capPts) * 100)}%` }}
-                    className={`h-full ${task.status === 'COMPLETED' ? 'bg-green-500' : 'bg-purple-600'}`}
-                  />
-                </div>
+                <ProgressBar className="mt-1.5" percent={((task.currentValue ?? 0) / task.capPts) * 100} done={task.status === 'COMPLETED'} />
+              )}
+
+              {task.id === 'greet' && task.status !== 'COMPLETED' && (
+                <button type="button" onClick={() => onNavigate('NEW_USERS')} className="-mb-2 mt-1 min-h-11 text-start text-[13px] font-semibold text-brand-ink">
+                  {copy('Find New Users to Greet →', 'ابحث عن مستخدمين جدد للترحيب بهم ←')}
+                </button>
               )}
             </div>
-
-            {task.id === 'greet' && task.status !== 'COMPLETED' && (
-              <button onClick={() => onNavigate('NEW_USERS')} className="w-full py-2 bg-white/[0.04] border border-white/[0.07] rounded-xl text-[10px] font-black text-purple-400 uppercase tracking-widest hover:bg-white/10 transition-all">
-                <SourceLabel text={"Find New Users to Greet →"} /></button>
-            )}
-          </GlassCard>
-        ))}
-      </div>
+          );
+        })}
       </div>
     </motion.div>
   );
@@ -716,137 +519,41 @@ export const LevelBenefits = ({
   ranking?: PlayerRanking | null,
   onBack: () => void
 }) => {
-  const localizeStatic = useSourceCopy();
+  const copy = usePlayerCopy();
   const currentLevelInfo = COMPANION_LEVELS.find(l => l.level === ranking?.level);
   const nextLevelInfo = ranking ? COMPANION_LEVELS.find(l => l.level === ranking.level + 1) : undefined;
 
   return (
-    <motion.div
-      className="min-h-screen pb-20 bg-[#0f071a] p-6 space-y-8"
-    >
-      {/* Header */}
-      <div className="flex items-center justify-between relative">
-        <button onClick={onBack} aria-label={localizeStatic("Back")} className="p-2 bg-white/[0.04] rounded-xl border border-white/[0.07] relative z-10">
-          <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
-        </button>
-        <h1 className="text-xl font-bold absolute left-1/2 -translate-x-1/2"><SourceLabel text={"Level Benefits"} /></h1>
-        <div className="w-10" />
-      </div>
+    <motion.div className="min-h-screen bg-canvas pb-20">
+      <PageHeader title={copy('Level Benefits', 'مزايا المستوى')} onBack={onBack} sticky />
 
-      {/* Current Benefits */}
-      <div className="space-y-4">
-        <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text={"Current Benefits"} />{ranking ? ` (LV.${ranking.level})` : ''}</p>
-        <div className="grid grid-cols-2 gap-4">
-          <GlassCard className="p-5 space-y-3 bg-purple-600/10 border-purple-500/20">
-            <div className="w-10 h-10 rounded-xl bg-purple-600/20 flex items-center justify-center text-purple-400">
-              <CoinIcon className="w-5 h-5" textClassName="text-[10px]" />
-            </div>
-            <div className="space-y-0.5">
-              <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Pricing Range"} /></p>
-              <p className="text-sm font-black text-white">{currentLevelInfo?.price ?? '—'}</p>
-            </div>
-          </GlassCard>
-          <GlassCard className="p-5 space-y-3 bg-blue-600/10 border-blue-500/20">
-            <div className="w-10 h-10 rounded-xl bg-blue-600/20 flex items-center justify-center text-blue-400">
-              <Zap className="w-5 h-5" />
-            </div>
-            <div className="space-y-0.5">
-              <p className="text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Exposure"} /></p>
-              <p className="text-sm font-black text-white">—</p>
-            </div>
-          </GlassCard>
-        </div>
-      </div>
+      <CurrentBenefits ranking={ranking} price={currentLevelInfo?.price} />
 
-      {/* Next Level Teaser */}
-      <div className="space-y-4">
-        <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest px-2"><SourceLabel text={"Unlock Next Level"} /></p>
-        {nextLevelInfo && ranking ? (
-          <GlassCard className="p-6 relative group">
-            <div className="absolute top-4 right-4">
-              <Lock className="w-5 h-5 text-gray-700 group-hover:text-purple-500 transition-colors" />
-            </div>
-            <div className="flex items-center gap-4 mb-6">
-              <div className="w-14 h-14 rounded-2xl bg-white/[0.04] border border-white/[0.07] flex items-center justify-center">
-                <Trophy className="w-7 h-7 text-gray-600" />
-              </div>
-              <div>
-                <h4 className="text-lg font-black text-white"><SourceLabel text={"LV."} />{nextLevelInfo.level} <SourceLabel text={nextLevelInfo.name} /></h4>
-                <p className="text-[10px] text-purple-400 font-black uppercase tracking-widest">{nextLevelInfo.minPoints - ranking.score} <SourceLabel text={"pts to unlock"} /></p>
-              </div>
-            </div>
-            <div className="space-y-3">
-              <div className="flex items-center justify-between text-[10px]">
-                <span className="text-gray-500 font-bold uppercase"><SourceLabel text={"Pricing Range"} /></span>
-                <span className="text-white font-black">{nextLevelInfo.price}</span>
-              </div>
-              <div className="flex items-center justify-between text-[10px]">
-                <span className="text-gray-500 font-bold uppercase"><SourceLabel text={"Exposure"} /></span>
-                <span className="text-white font-black">—</span>
-              </div>
-            </div>
-          </GlassCard>
-        ) : ranking?.level === 6 ? (
-          <GlassCard className="p-8 text-center bg-gradient-to-br from-yellow-500/10 to-transparent border-yellow-500/20">
-            <Trophy className="w-12 h-12 text-yellow-500 mx-auto mb-4" />
-            <h4 className="text-lg font-black text-white mb-2"><SourceLabel text={"You've reached the top!"} /></h4>
-            <p className="text-xs text-gray-500 font-medium"><SourceLabel text={"Maintain your score to keep these benefits."} /></p>
-          </GlassCard>
-        ) : <GlassCard className="p-6"><Lock className="mb-3 size-6 text-gray-400" /><p className="text-sm font-bold">—</p></GlassCard>}
-      </div>
+      {/* Next level */}
+      <GroupLabel>{copy('Unlock Next Level', 'افتح المستوى التالي')}</GroupLabel>
+      {nextLevelInfo && ranking ? <>
+        <FlatRow
+          leading={<Lock className="size-6 shrink-0 text-ink-3" strokeWidth={1.8} aria-hidden="true" />}
+          title={<><Ltr>{lv(copy)}{nextLevelInfo.level}</Ltr> {copy(nextLevelInfo.name, nextLevelInfo.nameAr)}</>}
+          description={<>{nextLevelInfo.minPoints - ranking.score} {copy('pts to unlock', 'نقطة للفتح')}</>} />
+        <KeyValues>
+          <KeyValue label={copy('Pricing Range', 'نطاق السعر')} value={<Ltr>{nextLevelInfo.price}</Ltr>} />
+          <KeyValue label={copy('Exposure', 'الظهور')} value="—" />
+        </KeyValues>
+      </> : ranking?.level === 6 ? (
+        <FlatRow
+          leading={<Trophy className="size-6 shrink-0 text-gold" strokeWidth={1.8} aria-hidden="true" />}
+          title={copy("You've reached the top!", 'لقد بلغت القمة!')}
+          description={copy('Maintain your score to keep these benefits.', 'حافظ على نقاطك للاحتفاظ بهذه المزايا.')} />
+      ) : (
+        <FlatRow leading={<Lock className="size-6 shrink-0 text-ink-3" strokeWidth={1.8} aria-hidden="true" />} title="—" />
+      )}
 
-      {/* Comparison Table */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between px-2">
-          <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Tier Comparison"} /></p>
-        </div>
+      <GroupLabel>{copy('Tier Comparison', 'مقارنة المستويات')}</GroupLabel>
+      <TierTable ranking={ranking} />
 
-        <GlassCard className="overflow-hidden">
-          <div className="overflow-x-auto no-scrollbar">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-white/[0.04] border-b border-white/[0.07]">
-                  <th className="px-4 py-3 text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Level"} /></th>
-                  <th className="px-4 py-3 text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Points"} /></th>
-                  <th className="px-4 py-3 text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Price"} /></th>
-                  <th className="px-4 py-3 text-[8px] font-black text-gray-500 uppercase tracking-widest"><SourceLabel text={"Exposure"} /></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5">
-                {COMPANION_LEVELS.map(l => (
-                  <tr
-                    key={l.level}
-                    className={`transition-colors ${l.level === ranking?.level ? 'bg-purple-600/10' : 'hover:bg-white/[0.02]'}`}
-                  >
-                    <td className="px-4 py-4">
-                      <div className="flex items-center gap-2">
-                        <span className={`text-[10px] font-black ${l.level === ranking?.level ? 'text-white' : 'text-gray-400'}`}><SourceLabel text={"LV."} />{l.level}</span>
-                        {ranking && l.level > ranking.level && <Lock className="w-2.5 h-2.5 text-gray-700" />}
-                      </div>
-                    </td>
-                    <td className="px-4 py-4 text-[10px] font-bold text-gray-500">{l.minPoints}+</td>
-                    <td className="px-4 py-4 text-[10px] font-bold text-gray-500">{l.price}</td>
-                    <td className="px-4 py-4 text-[10px] font-bold text-gray-500 truncate max-w-[80px]">—</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </GlassCard>
-      </div>
-
-      {/* Earnings Estimator */}
-      <GlassCard className="p-6 bg-gradient-to-br from-blue-600/10 to-transparent border-blue-500/20 space-y-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-500/20 flex items-center justify-center text-blue-400">
-            <TrendingUp className="w-6 h-6" />
-          </div>
-          <h4 className="font-bold text-white text-sm"><SourceLabel text={"Earnings Estimator"} /></h4>
-        </div>
-        <p className="text-xs text-gray-400 leading-relaxed">
-          —
-        </p>
-      </GlassCard>
+      <GroupLabel>{copy('Earnings Estimator', 'حاسبة الأرباح')}</GroupLabel>
+      <p className="px-4 text-ink-2">—</p>
     </motion.div>
   );
 };

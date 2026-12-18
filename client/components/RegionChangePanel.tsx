@@ -75,5 +75,5 @@ export async function regionCall<T>(token: string, path: string, body?: object):
   return readJsonResponse<T>(await fetch(apiUrl(path), { method: body ? 'POST' : 'GET',
     headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined }));
 }
-export const regionFieldClass = 'block w-full rounded-xl border border-white/20 bg-[#1a0b2e] p-3 text-white';
-export const regionButtonClass = 'min-h-11 rounded-xl bg-purple-600 px-4 py-2 font-bold disabled:opacity-40';
+export const regionFieldClass = 'block w-full rounded-xl border border-surface-3 bg-surface-1 p-3 text-ink';
+export const regionButtonClass = 'min-h-11 rounded-xl bg-brand px-4 py-2 font-bold text-white disabled:opacity-40';

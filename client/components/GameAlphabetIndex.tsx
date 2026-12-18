@@ -56,16 +56,18 @@ export function GameAlphabetIndex({ letters, label, onSelect }: {
   if (!letters.length) return null;
 
   return (
-    <div className="pointer-events-none fixed end-1 top-1/2 z-40 w-11 -translate-y-1/2">
+    <div className="pointer-events-none fixed end-0 top-[calc(50%+3.5rem)] z-40 w-7 -translate-y-1/2">
       {showLetter && (
         <span
           aria-hidden="true"
           data-game-index-bubble
-          className="absolute bottom-full start-1/2 mb-2 grid size-11 -translate-x-1/2 place-items-center rounded-xl border border-purple-300/40 bg-[#2d1840] text-lg font-bold text-purple-100 rtl:translate-x-1/2"
+          className="absolute end-10 grid size-[52px] place-items-center rounded-full bg-brand text-2xl font-extrabold text-white"
+          style={{ top: `calc(${(current + 0.5) / letters.length * 100}% - 26px)` }}
         >
           {letters[current]}
         </span>
       )}
+      {/* The touch strip is the whole reserved end gutter, so it never takes taps meant for a game tile. */}
       <div
         role="slider"
         tabIndex={0}
@@ -84,11 +86,11 @@ export function GameAlphabetIndex({ letters, label, onSelect }: {
         onLostPointerCapture={finish}
         onKeyDown={moveByKey}
         onBlur={() => { if (pointer.current === null) setShowLetter(false); }}
-        className="pointer-events-auto flex w-full touch-none select-none flex-col rounded-full border border-purple-400/20 bg-[#1b1127]/95 text-center text-[10px] font-semibold leading-none text-purple-100 outline-none focus-visible:outline-2 focus-visible:outline-purple-400"
-        style={{ height: `min(44dvh, ${Math.max(48, letters.length * 21)}px)` }}
+        className="pointer-events-auto flex w-full touch-none select-none flex-col rounded-md text-center text-[10.5px] font-bold leading-none text-brand-ink outline-none focus-visible:outline-2 focus-visible:outline-brand-ink"
+        style={{ height: `min(60dvh, ${Math.max(48, letters.length * 17)}px)` }}
       >
-        {letters.map((letter, index) => (
-          <span aria-hidden="true" key={letter} className={`grid min-h-0 flex-1 place-items-center rounded-full ${index === current ? 'bg-purple-500/25 text-white' : ''}`}>
+        {letters.map(letter => (
+          <span aria-hidden="true" key={letter} className="grid min-h-0 flex-1 place-items-center">
             {letter}
           </span>
         ))}

@@ -7,7 +7,7 @@ export const PostImageGrid = ({ images, postId }: { images: string[], postId?: s
 
   if (images.length === 1) {
     return (
-      <div className="rounded-2xl sm:rounded-3xl overflow-hidden border border-white/5 bg-white/5">
+      <div className="rounded-2xl sm:rounded-3xl overflow-hidden border border-line bg-surface-1">
         <CommunityImage
           src={images[0]}
           alt={localizeStatic("Post content")}
@@ -21,7 +21,7 @@ export const PostImageGrid = ({ images, postId }: { images: string[], postId?: s
   const gridCols = (images.length === 2 || images.length === 4) ? 'grid-cols-2' : 'grid-cols-3';
 
   return (
-    <div className={`grid ${gridCols} gap-1 rounded-2xl overflow-hidden border border-white/5 bg-[#0f071a]`}>
+    <div className={`grid ${gridCols} gap-1 rounded-2xl overflow-hidden border border-line bg-canvas`}>
       {images.map((img, i) => (
         <div key={`post-grid-img-${postId || 'single'}-${i}`} className="aspect-square relative group overflow-hidden">
           <CommunityImage

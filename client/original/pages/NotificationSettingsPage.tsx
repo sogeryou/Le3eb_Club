@@ -23,7 +23,7 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { useSourceCopy } from '../../i18n/sourceCopy';
 import { SourceLabel } from '../SourceLabel';
-import { SettingsSubPage } from '../presentationPrimitives';
+import { FlatRows, SettingsSubPage, flatRowClass } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
 
 export function NotificationSettingsPage() {
@@ -37,28 +37,36 @@ export function NotificationSettingsPage() {
             <motion.div
               key="settings_notifications"
             >
-              <SettingsSubPage title={localizeStatic("Notifications")} onBack={handleBack}>
-                <div className="px-6 space-y-4">
+              <SettingsSubPage flush title={localizeStatic("Notifications")} onBack={handleBack}>
+                <FlatRows>
                   {[
                     { key: 'message', label: 'Message Messages' },
                     { key: 'order', label: 'Order Messages' },
                     { key: 'system', label: 'System Messages' },
                     { key: 'post', label: 'Post Messages' }
-                  ].map(({ key, label }) => (
-                    <div key={key} className="w-full flex items-center justify-between p-6 bg-white/[0.02] border border-white/5 rounded-3xl">
-                      <span className="font-bold text-gray-300"><SourceLabel text={label} /></span>
-                      <button
-                        onClick={unavailable}
-                        className={`w-10 h-5 rounded-full relative transition-colors ${notificationSettings[key as keyof typeof notificationSettings] ? 'bg-purple-600' : 'bg-white/10'}`}
-                      >
-                        <motion.div
-                          animate={{ x: notificationSettings[key as keyof typeof notificationSettings] ? 24 : 4 }}
-                          className="absolute top-1 w-3 h-3 rounded-full bg-white"
-                        />
-                      </button>
-                    </div>
-                  ))}
-                </div>
+                  ].map(({ key, label }) => {
+                    const on = notificationSettings[key as keyof typeof notificationSettings];
+                    return (
+                      <li key={key}>
+                        <div className={`${flatRowClass} justify-between`}>
+                          <span className="min-w-0 text-[15px] font-semibold text-ink"><SourceLabel text={label} /></span>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={on}
+                            aria-label={localizeStatic(label)}
+                            onClick={unavailable}
+                            className="-my-2 grid h-11 w-[50px] shrink-0 place-items-center"
+                          >
+                            <span className={`relative block h-[30px] w-[50px] rounded-full transition-colors ${on ? 'bg-brand' : 'bg-surface-2'}`}>
+                              <span className={`absolute start-[3px] top-[3px] size-6 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-5 rtl:-translate-x-5' : ''}`} />
+                            </span>
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </FlatRows>
               </SettingsSubPage>
             </motion.div>
   );

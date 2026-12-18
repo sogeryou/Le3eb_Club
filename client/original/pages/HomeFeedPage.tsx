@@ -51,7 +51,7 @@ export function HomeFeedPage() {
   return (
             <motion.div
               key="home"
-              className="space-y-5 px-4 pb-4"
+              className="space-y-5 px-4 pb-4 pt-1.5"
             >
               <DiscoveryState />
               <HomeBanners refreshKey={homeOrderSeed} />
@@ -62,7 +62,7 @@ export function HomeFeedPage() {
                   <h3 className="text-[17px] font-bold tracking-tight">{t('trendingRealms')}</h3>
                   <button
                     onClick={openAllGames}
-                    className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center ps-2 text-sm font-semibold text-purple-300"
+                    className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center ps-2 text-sm font-semibold text-brand-ink"
                   >
                     {t('viewAll')}
                   </button>
@@ -81,15 +81,15 @@ export function HomeFeedPage() {
                         referrerPolicy="no-referrer"
                       />
                       <div className="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/85 via-black/15 to-transparent p-2.5">
-                        <span className="font-bold leading-tight text-white">{game.name}</span>
-                        <span className="mt-0.5 text-[11.5px] font-semibold text-white/80">{typeof game.onlineCompanions === 'number' ? game.onlineCompanions : '—'} {localizeStatic("Online", "متصل")}</span>
+                        <span className="font-bold leading-tight text-ink">{game.name}</span>
+                        <span className="mt-0.5 text-[11.5px] font-semibold text-ink">{typeof game.onlineCompanions === 'number' ? game.onlineCompanions : '—'} {localizeStatic("Online", "متصل")}</span>
                       </div>
                     </div>
                   ))}
                   <button
                     type="button"
                     onClick={openAllGames}
-                    className="grid h-[150px] w-[100px] shrink-0 snap-start place-items-center rounded-[14px] bg-white/5 px-2 text-center text-sm font-bold text-purple-300"
+                    className="grid h-[150px] w-[100px] shrink-0 snap-start place-items-center rounded-[14px] bg-surface-1 px-2 text-center text-sm font-bold text-brand-ink"
                   >
                     {t('viewAll')}
                   </button>
@@ -99,7 +99,7 @@ export function HomeFeedPage() {
               {bookableHomeCompanions.length > 0 && (
                 <section>
                   <h3 className="pb-1 text-[17px] font-bold tracking-tight">{localizeStatic("Available Companions", "رفقاء متاحون")}</h3>
-                  <div className="divide-y divide-white/[0.06]">
+                  <div className="divide-y divide-line">
                     {bookableHomeCompanions.map((epal, index) => {
                       const placement = { companionId: epal.id, position: index + 1, surface: 'home' as const };
                       return (

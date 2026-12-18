@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Search } from 'lucide-react';
 import type { Game } from '@shared/types';
 import { useGameDirectory } from '../app/state/useGameDirectory';
 import { useI18n } from '../i18n/I18nProvider';
@@ -19,25 +18,25 @@ export function GameDirectoryGrid({ games, added, favorites = [], onFavorite, on
   const copy = useSourceCopy();
   const { groupedGames } = useGameDirectory({ GAMES: games, favorites, searchQuery: query.trim(), selectedCategory: 'GAMES', locale });
   const groups = groupedGames ?? {};
-  return <div className="space-y-6 pe-7 pt-4">
-    <label className="flex items-center gap-2 rounded-xl bg-white/5 px-3 text-gray-400">
-      <Search className="size-4" aria-hidden />
-      <input type="search" value={query} onChange={event => setQuery(event.target.value)}
-        className="min-h-11 min-w-0 flex-1 bg-transparent text-sm text-white"
-        aria-label={t('apply.searchGamesPlaceholder')} placeholder={t('apply.searchGamesPlaceholder')} />
-    </label>
-    {!Object.keys(groups).length && <p className="py-12 text-center text-gray-400">{t('search.noResultsForQuery', { query })}</p>}
-    {Object.entries(groups).map(([letter, rows]) => (
-      <section key={letter} id={'letter-' + letter} className="scroll-mt-36 space-y-4">
-        <h3 className="border-b border-white/5 pb-2 text-xl font-bold text-purple-400">{letter}</h3>
-        <div className="grid grid-cols-3 gap-4">
-          {rows.map(game => <GameGridItem key={game.id} game={game} onClick={() => onSelect(game)}
-            addedLabel={added?.includes(game.id) ? { en: 'Added', ar: 'مضاف', tr: 'Eklendi' }[locale] : undefined}
-            isFavorite={favorites.includes(game.id)}
-            onToggleFavorite={onFavorite && (event => onFavorite(game.id, event))} />)}
-        </div>
-      </section>
-    ))}
+  return <div className="pt-2.5">
+    <input type="search" value={query} onChange={event => setQuery(event.target.value)}
+      className="block min-h-11 w-full min-w-0 rounded-xl bg-surface-1 px-3.5 text-[15px] text-ink placeholder:text-ink-3"
+      aria-label={t('apply.searchGamesPlaceholder')} placeholder={t('apply.searchGamesPlaceholder')} />
+    {!Object.keys(groups).length && <p className="py-14 text-center text-base font-bold text-ink">{t('search.noResultsForQuery', { query })}</p>}
+    {/* The end gutter (28px from the screen edge) is reserved for the A–Z index. */}
+    <div className="-me-4 pb-6 pe-7">
+      {Object.entries(groups).map(([letter, rows]) => (
+        <section key={letter} id={'letter-' + letter} className="scroll-mt-28">
+          <h3 className="pb-1.5 pt-[18px] text-[13px] font-semibold text-ink-2">{letter}</h3>
+          <div className="grid grid-cols-3 gap-2.5">
+            {rows.map(game => <GameGridItem key={game.id} game={game} onClick={() => onSelect(game)}
+              addedLabel={added?.includes(game.id) ? { en: 'Added', ar: 'مضاف', tr: 'Eklendi' }[locale] : undefined}
+              isFavorite={favorites.includes(game.id)}
+              onToggleFavorite={onFavorite && (event => onFavorite(game.id, event))} />)}
+          </div>
+        </section>
+      ))}
+    </div>
     <GameAlphabetIndex letters={Object.keys(groups)} label={copy('Game alphabet index', 'فهرس الألعاب حسب الحرف')}
       onSelect={letter => document.getElementById('letter-' + letter)?.scrollIntoView({ block: 'start', behavior: 'instant' })} />
   </div>;

@@ -56,6 +56,24 @@ test('home carousel, delayed search focus, follow confirmation and own follower 
     await expect(dot('Banner 1')).toHaveAttribute('aria-current', 'true', { timeout: 8_000 });
     await dot('Banner 2').click();
     await expect(dot('Banner 2')).toHaveAttribute('aria-current', 'true');
+    // A dot tapped just after the carousel wraps round keeps its banner. The wrap ends on a copy of the
+    // first banner and, 160 ms later, swaps in the real one; that swap used to cancel a scroll the tap had
+    // just started and leave the first banner showing. The mouse rests on the dot, so auto-advance is paused.
+    for (const delay of [0, 60, 90, 120, 150, 200]) {
+      await carousel.evaluate(async (region, wait) => {
+        const track = region.querySelector<HTMLElement>('[data-banner-track]')!;
+        const step = (track.firstElementChild as HTMLElement).offsetWidth + 10;
+        const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+        track.scrollTo({ left: step, behavior: 'instant' });
+        await sleep(300);
+        const wrapped = new Promise(resolve => track.addEventListener('scrollend', resolve, { once: true }));
+        track.scrollTo({ left: 2 * step, behavior: 'smooth' }); // what the 4-second tick does on the last banner
+        await wrapped;
+        await sleep(wait);
+        region.querySelector<HTMLElement>('button[aria-label="Banner 2"]')!.click();
+      }, delay);
+      await expect(dot('Banner 2'), `tapped ${delay} ms after the wrap`).toHaveAttribute('aria-current', 'true');
+    }
 
     // Available Companions rows show the game and no review count. A companion nobody has
     // reviewed yet shows no rating either, rather than "0.0".
@@ -79,7 +97,7 @@ test('home carousel, delayed search focus, follow confirmation and own follower 
     await expect(following).toBeVisible();
     await expect(page.getByText('Mutual', { exact: true })).toHaveCount(0);
     await following.click();
-    const confirm = page.getByRole('alertdialog');
+    const confirm = page.getByRole('dialog');
     await expect(confirm).toContainText(`Unfollow ${COMPANION}?`);
     await confirm.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(confirm).toHaveCount(0);
@@ -98,7 +116,26 @@ test('home carousel, delayed search focus, follow confirmation and own follower 
     await own.addInitScript(signIn, { key: BUSINESS_TOKEN_KEY, token: owner });
     await own.goto(app.origin);
     await own.getByRole('button', { name: 'Me', exact: true }).click();
+    // "My profile" loads the profile before showing it. A page opened while that load is pending stays:
+    // the Me page has its own Followers link, and the late profile used to replace the Contacts it opened.
+    let slowProfile = true;
+    await own.route('**/api/community/people/**', async route => {
+      if (slowProfile) await new Promise(resolve => setTimeout(resolve, 600));
+      await route.continue();
+    });
+    const lateProfile = own.waitForResponse(response => response.url().includes('/api/community/people/'));
     await own.getByRole('button', { name: 'My profile' }).click();
+    await own.getByRole('button', { name: '1 Followers', exact: true }).click();
+    await expect(own.getByRole('heading', { level: 1, name: 'Contacts' })).toBeVisible();
+    await (await lateProfile).finished();
+    await own.waitForTimeout(500);
+    await expect(own.getByRole('heading', { level: 1, name: 'Contacts' })).toBeVisible();
+    await own.getByRole('button', { name: 'Back', exact: true }).first().click();
+    slowProfile = false;
+
+    // The Me page shows the same name and counts, so wait for something only the profile has.
+    await own.getByRole('button', { name: 'My profile' }).click();
+    await expect(own.getByRole('button', { name: 'Edit Profile', exact: true })).toBeVisible();
     await expect(own.getByRole('heading', { level: 1, name: COMPANION })).toBeVisible();
     await expect(own.getByRole('button', { name: /^(Follow|Following)$/ })).toHaveCount(0);
     await own.getByRole('button', { name: '1 Followers', exact: true }).click();

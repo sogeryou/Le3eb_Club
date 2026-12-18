@@ -1,6 +1,114 @@
 @import "tailwindcss";
 @source "../admin";
 
+/*
+ * Prototype v4 palette (dark only). These are the single source of colour for the client app:
+ * use the utilities they generate (bg-canvas, bg-surface-1, text-ink-2, bg-brand, border-line …)
+ * instead of hex values or Tailwind's purple/violet/gray scales. The admin console keeps its own palette.
+ *
+ *   canvas      page background                       surface-1  panels, inputs, chips, cards
+ *   surface-2   pressed rows, avatars, strong fills   surface-3  switch tracks, selected segments
+ *   raised      sheets, dialogs and toasts            line       hairlines and borders
+ *   ink         primary text                          ink-2      secondary text
+ *   ink-3       placeholders, inactive icons and meta text only (3.9:1 on canvas, below body-text contrast)
+ *   brand       fills: buttons, switches, selected    brand-ink  brand-coloured text, links and icons
+ *   brand-soft  tinted brand fill                     gold / dia / like  coins and stars, diamonds, likes
+ *   scrim       the dim layer behind sheets and dialogs (no blur)
+ *   ok / warn   status marks: online, resting
+ *   bad         destructive confirm buttons (prototype --bad) and red menu rows (4.7:1 on a sheet)
+ *
+ * brand (#7B5CFF) is 4.36:1 on canvas, so it is never used as a text colour: text uses brand-ink (8.5:1).
+ */
+@theme static {
+  --color-canvas: #101114;
+  --color-surface-1: #181a1f;
+  --color-surface-2: #22252b;
+  --color-surface-3: #2c3038;
+  --color-raised: #181a1f;
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-ink: #f2f3f5;
+  --color-ink-2: #9ca2ad;
+  --color-ink-3: #6c727d;
+  --color-brand: #7b5cff;
+  --color-brand-ink: #b3a2ff;
+  --color-brand-soft: rgb(123 92 255 / 0.16);
+  --color-gold: #f2b01e;
+  --color-dia: #39c6f0;
+  --color-like: #ff4d6d;
+  --color-scrim: rgb(0 0 0 / 0.55);
+  --color-bad: #f0454b;
+  --color-ok: #2bd576;
+  --color-warn: #f5b83d;
+
+  /* Sheets slide up and dialogs pop in, as in the prototype; both are skipped for reduced motion. */
+  --animate-sheet-up: sheet-up 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+  --animate-dialog-pop: dialog-pop 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
+  @keyframes sheet-up {
+    from { transform: translateY(100%); }
+  }
+  @keyframes dialog-pop {
+    from { opacity: 0; transform: scale(0.92); }
+  }
+}
+
+/*
+ * Sheets, dialogs, menus and toasts sit on the raised surface. Fills inside them step up one level,
+ * as in the prototype (.sheet .inp, .dlg .field input → s2), so the same bg-surface-1 input or chip
+ * stays visible whether it is on the page or inside a sheet.
+ */
+@utility raised {
+  background-color: var(--color-raised);
+  --color-surface-1: #22252b;
+  --color-surface-2: #2c3038;
+  --color-surface-3: #363b45;
+}
+
+/* Dropdown menus (prototype .ddm) are one level above sheets. */
+@utility raised-2 {
+  background-color: #22252b;
+  --color-surface-1: #2c3038;
+  --color-surface-2: #363b45;
+  --color-surface-3: #414753;
+}
+
+/*
+ * Figtree is the prototype v4 typeface for English and Turkish. It is served from this origin
+ * (no font service, no CSP change): one variable file per subset, 30 KB together, limited here to
+ * the weights the prototype uses (400–800). latin-ext carries ğ ş İ and is fetched only when a page
+ * needs it. Licence: SIL OFL 1.1, client/public/figtree-OFL.txt.
+ * Arabic keeps the system typeface for every glyph, so Latin letters and digits inside Arabic
+ * text sit on the same baseline and metrics as before.
+ */
+@font-face {
+  font-family: 'Figtree';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('/figtree-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Figtree';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('/figtree-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+:root {
+  --font-app: ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+  --font-app-features: normal;
+}
+:root:not(:lang(ar)) {
+  --font-app: 'Figtree', -apple-system, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+  --font-app-features: 'tnum';
+}
+/* The user app's typeface. Put it on a root element of the app; the admin console does not use it. */
+@utility font-app {
+  font-family: var(--font-app);
+  font-feature-settings: var(--font-app-features);
+}
+
 @font-face {
   font-family: 'Laeeb Nickname Arabic';
   src: url('/nickname-amiri.ttf') format('truetype');
@@ -16,6 +124,9 @@
 
 .laeeb-nickname {
   font-family: 'Laeeb Nickname Arabic', 'Laeeb Nickname Latin', 'Laeeb Cairo', system-ui, sans-serif;
+}
+:root:not(:lang(ar)) .laeeb-nickname {
+  font-family: 'Laeeb Nickname Arabic', 'Laeeb Nickname Latin', 'Figtree', 'Laeeb Cairo', system-ui, sans-serif;
 }
 
 @layer utilities {

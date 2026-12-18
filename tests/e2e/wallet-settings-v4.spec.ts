@@ -31,6 +31,11 @@ for (const locale of ['en', 'ar', 'tr'] as const) {
         headers: { Authorization: 'Bearer ' + buyer }, data: { reason: 'SPAM' },
       });
       expect(reported.ok()).toBeTruthy();
+      // And a later report against a player: "My reports" lists every kind of report, not only community ones.
+      const playerReport = await request.post(app.origin + '/api/moderation/reports', {
+        headers: { Authorization: 'Bearer ' + buyer }, data: { targetType: 'COMPANION', targetId: 'local_cp_pubg', reason: 'Did not show up' },
+      });
+      expect(playerReport.ok()).toBeTruthy();
 
       const s = (text: string, arabic?: string) => sourceCopy(locale, text, arabic);
       const m = messages[locale];
@@ -80,19 +85,29 @@ for (const locale of ['en', 'ar', 'tr'] as const) {
       await expect(packs).toHaveCount(6);
       await back();
 
-      // Settings: "My reports" sits between Notifications and Clear Cache and opens the report list.
-      await button(s('Settings')).click();
-      const rows = page.getByRole('button').filter({ hasText: new RegExp(`^(${[s('Notifications'), myReports[locale], s('Clear Cache')].join('|')})`) });
-      await expect(rows).toHaveCount(3);
+      // Me: "My reports" sits between Blacklist and Feedback and opens the report list.
+      const rows = page.getByRole('button').filter({ hasText: new RegExp(`^(${[s('Blacklist'), myReports[locale], s('Feedback')].join('|')})$`) });
+      await expect(rows).toHaveText([s('Blacklist'), myReports[locale], s('Feedback')]);
       await expect(rows.nth(1)).toHaveText(myReports[locale]);
       expect((await rows.nth(1).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      const reportsRead = page.waitForRequest(req => req.method() === 'GET' && new URL(req.url()).pathname === '/api/moderation/reports');
       await rows.nth(1).click();
+      await reportsRead;
       const dialog = page.getByRole('dialog', { name: myReports[locale] });
-      await expect(dialog.getByRole('listitem')).toHaveCount(1);
-      await expect(dialog.getByRole('listitem')).toContainText(s('Post', 'منشور'));
-      await expect(dialog.getByRole('listitem')).toContainText(s('Pending', 'قيد المراجعة'));
+      // Newest first: the report against the player, then the reported post.
+      await expect(dialog.getByRole('listitem')).toHaveCount(2);
+      await expect(dialog.getByRole('listitem').first()).toContainText(s('Player', 'لاعب'));
+      await expect(dialog.getByRole('listitem').last()).toContainText(s('Post', 'منشور'));
+      for (const item of await dialog.getByRole('listitem').all()) await expect(item).toContainText(s('Pending', 'قيد المراجعة'));
       await dialog.getByRole('button', { name: s('Close', 'إغلاق'), exact: true }).click();
       await expect(dialog).toHaveCount(0);
+
+      // Settings no longer lists it: Notifications is followed directly by Clear Cache.
+      await button(s('Settings')).click();
+      const general = page.getByRole('button').filter({ hasText: new RegExp(`^(${[s('Notifications'), myReports[locale], s('Clear Cache')].join('|')})`) });
+      await expect(general).toHaveCount(2);
+      await expect(general.first()).toHaveText(s('Notifications'));
+      await expect(page.getByRole('button', { name: myReports[locale], exact: true })).toHaveCount(0);
 
       // Account deletion: one coin total and the diamond balance.
       await button(d.title).click();
