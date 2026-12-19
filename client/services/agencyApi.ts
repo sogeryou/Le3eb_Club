@@ -66,7 +66,8 @@ const REQUEST_TIMEOUT_MS = 20_000;
  */
 const unanswered = new Map<string, { key: string; body: string }>();
 
-async function call<T>(token: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: object): Promise<T> {
+/** Shared with playerApplicationApi.ts: same failure semantics, same idempotency handling. */
+export async function call<T>(token: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: object): Promise<T> {
   const headers = new Headers({ Authorization: 'Bearer ' + token, Accept: 'application/json' });
   const serialized = body === undefined ? undefined : JSON.stringify(body);
   const scope = method + ' ' + path;
