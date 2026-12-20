@@ -39,6 +39,7 @@ import { zValidate } from '../middleware/validate.js';
 import { normalizeUserPassword } from '../state/jsonState.js';
 import type { AppContext } from '../app/context.js';
 import { isDeviceBanned } from './ops.js';
+import { registerLoginMethods } from './loginMethods.js';
 import { registerWelcomeAuth } from './welcomeAuth.js';
 
 type AuthReq = express.Request & { authUserId?: string; authJti?: string };
@@ -107,6 +108,7 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
   };
 
   registerWelcomeAuth(app, ctx, issueSessionForUser);
+  registerLoginMethods(app, ctx);
 
   app.post('/api/auth/register', zValidate(RegisterBodySchema), async (req, res) => {
     if (process.env.NODE_ENV === 'production') {
@@ -207,7 +209,18 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
     res.json(await issueSessionForUser(user));
   });
 
-  app.post('/api/auth/email-code/send', zValidate(EmailCodeSendBodySchema), async (req, res) => {
+  app.post('/api/auth/email-code/send', zValidate(EmailCodeSendBodySchema), (req, res, next) => {
+    const { purpose, email } = (req as express.Request & { validatedBody: { purpose: EmailCodePurpose; email: string } }).validatedBody;
+    if (!['link_google', 'unlink_google', 'link_email'].includes(purpose)) return next();
+    res.set('Cache-Control', 'no-store');
+    return ctx.authMiddleware(req, res, () => {
+      const user = ctx.getUserById((req as AuthReq).authUserId ?? '');
+      if (!user || user.role === 'ADMIN' || user.deletion || user.deletionReview || normalizeAuthEmail(user.email) !== normalizeAuthEmail(email)) {
+        return ctx.sendError(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE', 'Account unavailable');
+      }
+      next();
+    });
+  }, async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const body = (req as express.Request & { validatedBody: { email: string; purpose: EmailCodePurpose; deviceId?: string; locale?: string } }).validatedBody;
     const email = normalizeAuthEmail(body.email);
@@ -320,6 +333,7 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
       if (body.deviceId) user.deviceId = body.deviceId;
       user.lastLoginAt = now;
       user.emailVerifiedAt = user.emailVerifiedAt || now;
+      if (user.googleSubject) user.emailLoginVerifiedAt = now;
       observeAtLogin(user, placementSignals({ phone: user.phone, client, ip }), now);
     }
     ctx.persistState();
