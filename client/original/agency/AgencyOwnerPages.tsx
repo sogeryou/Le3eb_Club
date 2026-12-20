@@ -19,7 +19,7 @@ import {
   RoleTags, RowButton, agencyTimeText, agencyUi,
 } from './AgencyParts';
 import { PlayerApplicationSheet } from './AgencyPlayerApplicationSheet';
-import { useAgencyAction, useAgencyEntry, useAgencyList } from './agencyState';
+import { useAgencyAction, useAgencyEntry, useAgencyList, useReviewTabRequest } from './agencyState';
 
 /** Owner pages share one gate: the entry must still say OWNER, otherwise nothing of the agency is shown. */
 function OwnerPage({ title, children }: {
@@ -128,7 +128,8 @@ export function AgencyApplicationsPage() {
 function ApplicationsBody({ agency, token, reloadEntry }: { agency: AgencySummary; token: string; reloadEntry: () => Promise<void> }) {
   const { t, locale } = useI18n();
   const { notify } = useApp();
-  const [tab, setTab] = useState<ReviewTab>('JOIN');
+  const [tab, setTab] = useState<ReviewTab>(() => useReviewTabRequest.getState().tab ?? 'JOIN');
+  useEffect(() => { useReviewTabRequest.getState().request(null); }, []);
   const list = useAgencyList<ReviewItem>(`review:${agency.id}:${tab}`, async cursor => {
     if (tab === 'JOIN') {
       const page = await agencyApi.joinRequests(token, agency.id, cursor);
