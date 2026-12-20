@@ -34,6 +34,8 @@ export function AgencyJoinPage() {
   const state = nonMemberState(entry, now);
   // The result says whether this agency can be applied to; the entry says whether the user may apply at all.
   const canApplyTo = (item: AgencySearchResult) => item.allowedActions.includes('APPLY_JOIN') && state.canApply;
+  // An account without a region cannot search (AGENCY_REGION_UNPLACED); say so instead of failing.
+  const unplaced = state.blockedBy === 'REGION_UNPLACED';
 
   const apply = async () => {
     if (!token || !target) return;
@@ -50,14 +52,14 @@ export function AgencyJoinPage() {
     <form role="search" className="flex items-center gap-2 px-4 pt-1" onSubmit={event => {
       event.preventDefault();
       const value = text.trim();
-      if (!value) return;
+      if (!value || unplaced) return;
       setSearched(value);
       results.reload();
     }}>
-      <input type="search" dir="auto" enterKeyHint="search" value={text} maxLength={AGENCY_SEARCH_QUERY_MAX} onChange={event => setText(event.target.value)}
+      <input type="search" dir="auto" enterKeyHint="search" disabled={unplaced} value={text} maxLength={AGENCY_SEARCH_QUERY_MAX} onChange={event => setText(event.target.value)}
         aria-label={t('agency.join.placeholder')} placeholder={t('agency.join.placeholder')}
-        className="h-11 min-w-0 flex-1 rounded-full border border-line bg-surface-1 px-4 text-[15px] text-ink outline-none placeholder:text-ink-3 focus:border-brand" />
-      <button type="submit" aria-label={t('agency.search')} className="grid size-11 shrink-0 place-items-center rounded-full bg-brand text-white transition-transform active:scale-[0.97]">
+        className="h-11 min-w-0 flex-1 rounded-full border border-line bg-surface-1 px-4 text-[15px] text-ink outline-none placeholder:text-ink-3 focus:border-brand disabled:opacity-60" />
+      <button type="submit" aria-label={t('agency.search')} disabled={unplaced} className="grid size-11 shrink-0 place-items-center rounded-full bg-brand text-white transition-transform active:scale-[0.97] disabled:opacity-35">
         <Search aria-hidden="true" className="size-5" />
       </button>
     </form>

@@ -388,6 +388,8 @@ test('non-member: an account without a region is told why, and a dissolved agenc
   await enter();
   await expect(page.getByText(m['agency.blocked.regionUnplaced'])).toBeVisible();
   await expect(button(page, m['agency.create'])).toBeDisabled();
+  // Searching would only fail with AGENCY_REGION_UNPLACED, so Join is closed too.
+  await expect(button(page, m['agency.join'])).toBeDisabled();
   const latest = page.locator('[data-agency-application="JOIN_AGENCY"]');
   await expect(latest.locator('[data-agency-dissolved]')).toHaveText(m['agency.status.dissolved']);
   await expect(button(latest, m['agency.withdraw'])).toHaveCount(0);
@@ -903,6 +905,11 @@ for (const locale of ['en', 'ar', 'tr'] as const) {
     const notice = page.locator('[data-deletion-blocker="DELETION_AGENCY_OWNER"]');
     await expect(notice).toContainText(copy.agencyOwner);
     await expect(notice.getByRole('button', { name: copy.contact })).toBeVisible();
+    // A 44 px tap target, and the page is painted to the bottom of the screen.
+    expect((await notice.getByRole('button', { name: copy.contact }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(await page.locator('[data-deletion-page]').evaluate(node => ({
+      background: getComputedStyle(node).backgroundColor, fills: node.getBoundingClientRect().height >= window.innerHeight,
+    }))).toEqual({ background: 'rgb(16, 17, 20)', fills: true });
     // Only the owner line is shown, not the general "pending orders" one, and nothing can be sent.
     await expect(page.getByText(copy.blocked)).toHaveCount(0);
     await expect(page.getByRole('button', { name: copy.send })).toBeDisabled();
@@ -965,6 +972,7 @@ const scenes: Scene[] = [
     open: tap('agency.viewDetails'), ready: (page, m) => button(page, m['agency.withdraw']) },
   { name: '09-create-rejected-edit', state: () => ({ entry: { ...emptyEntry(), latestApplication: rejectedCreation() } }),
     open: tap('agency.create.resubmit'), ready: (page, m) => page.getByLabel(m['agency.form.name'], { exact: true }) },
+  { name: '01b-home-no-region', state: () => ({ entry: { ...emptyEntry(), region: null, allowedActions: [] } }), ready: (page, m) => page.getByText(m['agency.blocked.regionUnplaced']) },
   { name: '10-join-results', state: () => ({ search: searchable() }), open: searchFor('Night Owls'), ready: page => page.locator('[data-agency-result]').nth(1) },
   { name: '11-join-confirm', key: true, state: () => ({ search: searchable() }),
     open: async (page, m) => { await searchFor('305518')(page, m); await page.getByRole('button', { name: m['agency.join.apply'], exact: true }).click(); },
@@ -1003,6 +1011,12 @@ const scenes: Scene[] = [
   { name: '27-owner-invitations', key: true, state: () => ({ entry: ownerEntry(), ...ownerQueues() }),
     open: async (page, m) => { await tap('agency.invitations')(page, m); await page.getByRole('searchbox').fill('U100671'); await page.getByRole('searchbox').press('Enter'); },
     ready: page => page.locator('[data-agency-invitee]') },
+  // A long user ID is cut at its own end in Arabic too, and the empty box follows the page direction.
+  { name: '27c-owner-invitations-long-id', state: () => {
+    const queues = ownerQueues();
+    const long = 'user_533cd665-ef6f-4a81-96cf-6771674c0048';
+    return { entry: ownerEntry(), ...queues, sentInvitations: queues.sentInvitations.map((item, index) => index ? item : { ...item, invitee: { ...item.invitee, userId: long } }) };
+  }, open: tap('agency.invitations'), ready: page => page.locator('[data-agency-invitation]').first() },
   { name: '27b-owner-revoke-confirm', state: () => ({ entry: ownerEntry(), ...ownerQueues() }),
     open: async (page, m) => { await tap('agency.invitations')(page, m); await page.getByRole('button', { name: m['agency.invite.revoke'], exact: true }).click(); },
     ready: (page, m) => page.getByRole('dialog', { name: m['agency.invite.revokeConfirm'] }) },
@@ -1050,7 +1064,8 @@ for (const locale of ['en', 'ar', 'tr'] as const) {
         if (scene.open) await scene.open(page, m);
         await expect(scene.ready(page, m)).toBeVisible();
         await audit(page, `${locale} ${scene.name}`);
-        await shoot(scene.name, locale === 'en' || Boolean(scene.key));
+        // AGENCY_SCREENSHOTS_ALL=1 also photographs every scene in Arabic and Turkish.
+        await shoot(scene.name, locale === 'en' || Boolean(scene.key) || process.env.AGENCY_SCREENSHOTS_ALL === '1');
       });
     }
 
