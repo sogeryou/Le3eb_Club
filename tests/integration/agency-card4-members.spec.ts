@@ -126,6 +126,38 @@ describe.sequential('Card 4 • agency applications, membership and private acce
     expect((await get(url, admin)).status).toBe(404);
   }, 30000);
 
+  it('keeps the invitee inbox separate from the owner list for decline and acceptance', async () => {
+    const inbox = root + '/me/invitations';
+    const sent = root + '/' + firstId + '/invitations';
+    const first = AgencyInvitationSchema.parse((await invite()).body);
+    const received = await get(inbox, buyer);
+    expect(received).toMatchObject({ status: 200, body: { items: [{
+      invitationId: first.invitationId, status: 'PENDING', allowedActions: ['ACCEPT', 'DECLINE'],
+    }], nextCursor: null } });
+    expect(await get(inbox, second)).toMatchObject({ status: 200, body: { items: [] } });
+    expect((await get(sent, buyer)).status).toBe(403);
+    expect((await get(sent, second)).status).toBe(403);
+    expect(await get(sent, owner)).toMatchObject({ status: 200, body: { items: [{
+      invitationId: first.invitationId, allowedActions: ['REVOKE'],
+    }] } });
+
+    const respond = root + '/invitations/' + received.body.items[0].invitationId + '/respond';
+    const decline = { action: 'DECLINE', expectedVersion: first.version };
+    expect((await call('POST', respond, second, decline)).status).toBe(404);
+    expect((await call('POST', respond, buyer, decline)).body.status).toBe('DECLINED');
+    expect((await get(inbox, buyer)).body.items[0].status).toBe('DECLINED');
+    expect((await entry(buyer)).membership).toBeNull();
+
+    const next = AgencyInvitationSchema.parse((await invite()).body);
+    const pending = (await get(inbox, buyer)).body.items.find((row: { status: string }) => row.status === 'PENDING');
+    expect(pending.invitationId).toBe(next.invitationId);
+    expect((await accept(pending.invitationId, second)).status).toBe(404);
+    expect((await accept(pending.invitationId)).body.status).toBe('ACCEPTED');
+    const current = await entry(buyer);
+    expect(current.agency!.id).toBe(firstId);
+    expect((await remove(current.membership!.membershipId)).status).toBe(200);
+  });
+
   it('limits search and requests to region, protects withdrawal and creation locks', async () => {
     const search = async (q: string, token = buyer) => (await get(root + '/search?q=' + q, token)).body.items;
     const found = AgencySearchResultSchema.parse((await search('alPh'))[0]);

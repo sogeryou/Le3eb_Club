@@ -570,8 +570,9 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
     const rows = state.agencyInvitations.filter(r => sent ? r.agencyId === req.params.agencyId : r.userId === id);
     res.json(page(req, rows, agencyViews(ctx, state, id, Date.now()).invitation));
   });
-  app.get(R.invitations.path, auth, listInvitations(true));
+  // Register the literal /me path before :agencyId can capture it.
   app.get(R.myInvitations.path, auth, listInvitations(false));
+  app.get(R.invitations.path, auth, listInvitations(true));
 
   function invitee(s: AgencyState, id: string, agency: AgencyRow, now: number) {
     const target = user(id);
