@@ -15,6 +15,10 @@ import {
   type PlayerGameEdit,
   type PlayerGamePolicy,
   type PlayerGameSummary,
+  type PlayerServiceCreateInput,
+  type PlayerServiceCreateResponse,
+  type PlayerServiceItem,
+  type PlayerServicePatchInput,
   type PlayerUploadPurpose,
 } from '@shared/playerApplications';
 import { AgencyApiError, call } from './agencyApi';
@@ -87,6 +91,14 @@ export const playerApplicationApi = {
     send<PlayerApplicationDetail>(token, 'getApplication', { params: { applicationId } }),
   decide: (token: string, applicationId: string, decision: PlayerApplicationDecisionInput) =>
     send<PlayerApplicationDecisionResponse>(token, 'decideApplication', { params: { applicationId }, body: decision }),
+  /** The player's own services, per approved game. Every write carries its own idempotency key. */
+  createService: (token: string, gameId: string, input: PlayerServiceCreateInput) =>
+    send<PlayerServiceCreateResponse>(token, 'createService', { params: { gameId }, body: input }),
+  /** Also pauses (`listed: false`) and relists a service. */
+  updateService: (token: string, serviceId: string, input: PlayerServicePatchInput) =>
+    send<{ service: PlayerServiceItem; workStatus: string }>(token, 'updateService', { params: { serviceId }, body: input }),
+  deleteService: (token: string, serviceId: string) =>
+    send<{ deleted: true; serviceId: string; workStatus: string }>(token, 'deleteService', { params: { serviceId } }),
   adminQueue: (token: string, options: { status?: string; cursor?: string } = {}) =>
     send<{ items: PlayerApplicationQueueItem[]; nextCursor: string | null }>(token, 'adminListApplications', { search: options }),
 
