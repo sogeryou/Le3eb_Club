@@ -8,6 +8,7 @@ import {
 } from '../shared/playerApplications';
 import { gameFields, gameLabel } from '../shared/gameOptions';
 import { PrivateImage } from '../client/components/PrivateImage';
+import { useRegionCopy } from '../client/components/RegionChangePanel';
 import { useI18n } from '../client/i18n/I18nProvider';
 import { localizeServiceUnit } from '../client/i18n/serviceUnit';
 import { AgencyApiError } from '../client/services/agencyApi';
@@ -31,6 +32,8 @@ const TAKEN = new Set<string>([E.ALREADY_DECIDED, E.VERSION_CONFLICT, E.NOT_PEND
  */
 export function PlayerApplicationReview({ token }: { token: string }) {
   const { t, locale } = useI18n();
+  const regionNames = useRegionCopy().names;
+  const regionName = (region?: string | null) => region ? regionNames[region as keyof typeof regionNames] ?? region : '—';
   const [status, setStatus] = useState<PlayerSubmittedApplicationStatus>('PENDING_REVIEW');
   const [queue, setQueue] = useState<Queue>({ status: 'loading', items: [], nextCursor: null });
   const [selected, setSelected] = useState<string | null>(null);
@@ -120,7 +123,7 @@ export function PlayerApplicationReview({ token }: { token: string }) {
             className={`flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-start text-xs hover:bg-white/5 ${selected === item.applicationId ? 'bg-white/10' : ''}`}>
             <span className="min-w-0 flex-1">
               <span className="block truncate font-bold"><bdi>{item.applicant.nickname}</bdi> · <bdi>{item.gameName}</bdi></span>
-              <span className="block truncate text-gray-400">{t(`admin.playerApps.type.${item.type}`)} · {item.region ?? '—'} · {time(item.submittedAt)}</span>
+              <span className="block truncate text-gray-400">{t(`admin.playerApps.type.${item.type}`)} · {regionName(item.region)} · {time(item.submittedAt)}</span>
             </span>
             <span className="shrink-0 text-gray-300">{t(`admin.playerApps.status.${item.status}`)}</span>
           </button>
@@ -142,7 +145,7 @@ export function PlayerApplicationReview({ token }: { token: string }) {
           [t('admin.playerApps.applicant'), `${d.applicant.nickname} (${d.applicant.userId})`],
           [t('admin.playerApps.game'), d.gameName],
           [t('admin.playerApps.type'), t(`admin.playerApps.type.${d.type}`)],
-          [t('admin.playerApps.region'), d.region],
+          [t('admin.playerApps.region'), regionName(d.region)],
           [t('admin.playerApps.agency'), d.agencyId ?? t('admin.playerApps.noAgency')],
           [t('admin.playerApps.submittedAt'), time(d.submittedAt)],
           ...([[t('player.apply.account'), d.gameDetails.gameAccountId], ...gameFields.map(field => [gameLabel(field, locale), d.gameDetails[field]] as const)] as const)

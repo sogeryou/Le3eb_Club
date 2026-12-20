@@ -900,8 +900,11 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
         </header>
 
         <main className="flex-1 overflow-y-auto p-4 md:p-6 space-y-5">
+          {/* The community region filter and region review do not apply to the player application queue. */}
+          {activeNav !== 'playerApplications' && <>
           <label className="block">{regionLabels.title}<select aria-label={regionLabels.all} className={selectClass} value={regionFilter} onChange={e => { setAdminRegionFilter(e.target.value); setRegionFilter(e.target.value); }}><option value="">{regionLabels.all}</option>{(['ar', 'tr', 'en'] as const).map(r => <option key={r} value={r}>{regionLabels.names[r]}</option>)}<option value="unplaced">{regionLabels.unplaced}</option></select></label>
           {permissions.includes("REGION_REVIEW") && <RegionManager token={token} />}
+          </>}
           {activeNav === 'dashboard' && (
             <section className={cardClass}>
               <h3 className="text-lg font-bold mb-3">核心指标</h3>
