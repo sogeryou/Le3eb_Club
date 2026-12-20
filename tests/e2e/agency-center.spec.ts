@@ -388,6 +388,8 @@ test('non-member: an account without a region is told why, and a dissolved agenc
   await enter();
   await expect(page.getByText(m['agency.blocked.regionUnplaced'])).toBeVisible();
   await expect(button(page, m['agency.create'])).toBeDisabled();
+  // Searching would only fail with AGENCY_REGION_UNPLACED, so Join is closed too.
+  await expect(button(page, m['agency.join'])).toBeDisabled();
   const latest = page.locator('[data-agency-application="JOIN_AGENCY"]');
   await expect(latest.locator('[data-agency-dissolved]')).toHaveText(m['agency.status.dissolved']);
   await expect(button(latest, m['agency.withdraw'])).toHaveCount(0);
@@ -903,6 +905,11 @@ for (const locale of ['en', 'ar', 'tr'] as const) {
     const notice = page.locator('[data-deletion-blocker="DELETION_AGENCY_OWNER"]');
     await expect(notice).toContainText(copy.agencyOwner);
     await expect(notice.getByRole('button', { name: copy.contact })).toBeVisible();
+    // A 44 px tap target, and the page is painted to the bottom of the screen.
+    expect((await notice.getByRole('button', { name: copy.contact }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(await page.locator('[data-deletion-page]').evaluate(node => ({
+      background: getComputedStyle(node).backgroundColor, fills: node.getBoundingClientRect().height >= window.innerHeight,
+    }))).toEqual({ background: 'rgb(16, 17, 20)', fills: true });
     // Only the owner line is shown, not the general "pending orders" one, and nothing can be sent.
     await expect(page.getByText(copy.blocked)).toHaveCount(0);
     await expect(page.getByRole('button', { name: copy.send })).toBeDisabled();
