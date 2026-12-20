@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
@@ -187,28 +188,92 @@ test('player adds a game, the platform refuses and approves it, the player resub
   await ar.context.close();
 });
 
-test('the legacy application answer PLAYER_APPLICATION_REQUIRED sends the player to Game Services', async ({ browser, request }) => {
-  const token = await signIn(request, 'buyer1');
-  const { page, context } = await phone(browser, token, 'en');
-  await page.route('**/api/companions/apply', route => route.fulfill({
-    status: 409, contentType: 'application/json',
-    body: JSON.stringify({ error: { code: 'PLAYER_APPLICATION_REQUIRED', message: 'Open Game Services' } }),
-  }));
-  await page.goto(app.origin);
-  await page.getByRole('button', { name: 'Me', exact: true }).first().click();
-  await page.getByRole('button', { name: /Become a Player/i }).click();
-  await page.getByRole('button', { name: 'PUBG Mobile', exact: true }).click();
-  const next = page.getByRole('button', { name: 'Next Step', exact: true });
-  await next.click();
-  await page.getByRole('textbox', { name: 'Tell users about your skills and playstyle...' }).fill('Duo partner');
-  await next.click();
-  await next.click();
-  await page.getByRole('button', { name: 'Add Service', exact: true }).click();
-  await page.getByRole('textbox', { name: 'e.g. Pro Carry Service' }).fill('Duo');
-  await page.getByPlaceholder('Hourly price in coins').fill('7');
-  await page.getByRole('button', { name: 'Add Service', exact: true }).click();
-  await page.getByRole('button', { name: 'Submit Application', exact: true }).click();
-  await expect(page.getByText(messages.en['player.legacyRedirect'])).toBeVisible();
-  await expect(page.locator('[data-player-games]')).toBeVisible();
-  await context.close();
+async function api(request: import('@playwright/test').APIRequestContext, method: 'GET' | 'POST', url: string, token: string, data?: object) {
+  const response = await request.fetch(app.origin + url, {
+    method, data, headers: { Authorization: 'Bearer ' + token, ...(method === 'GET' ? {} : { 'Idempotency-Key': randomUUID() }) },
+  });
+  const body = await response.json().catch(() => null);
+  expect(response.status(), method + ' ' + url + ' ' + JSON.stringify(body)).toBeLessThan(300);
+  return body;
+}
+
+test('Become a Player sends a FIRST_PLAYER application that reaches the agency owner\'s queue', async ({ browser, request }) => {
+  test.setTimeout(240_000);
+  const [ownerToken, memberToken, adminToken] = await Promise.all(['buyer1', 'buyer2', 'admin'].map(name => signIn(request, name)));
+  // An agency with buyer2 as a member, set up through the API (its pages are covered elsewhere).
+  await api(request, 'POST', '/api/agencies/applications', ownerToken, { name: 'Falcons', intro: '' });
+  const creation = (await api(request, 'GET', '/api/agencies/me', ownerToken)).latestApplication;
+  await api(request, 'POST', `/api/admin/agencies/create-applications/${creation.applicationId}/decision`, adminToken, { action: 'APPROVE', expectedVersion: creation.version });
+  const agencyId = (await api(request, 'GET', '/api/agencies/me', ownerToken)).agency.id as string;
+  await api(request, 'POST', `/api/agencies/${agencyId}/join-requests`, memberToken);
+  const join = (await api(request, 'GET', `/api/agencies/${agencyId}/join-requests?status=PENDING_REVIEW`, ownerToken)).items[0];
+  await api(request, 'POST', `/api/agencies/join-requests/${join.applicationId}/decision`, ownerToken, { action: 'APPROVE', expectedVersion: join.version });
+
+  // Arabic first (screens only), then English sends the application.
+  for (const locale of ['ar', 'en'] as const) {
+    const m = messages[locale];
+    const { page, context, shoot } = await phone(browser, memberToken, locale);
+    await page.goto(app.origin);
+    await page.getByRole('button', { name: m['nav.me'], exact: true }).first().click();
+    await page.getByRole('button', { name: /Become a Player|انضم كلاعب/ }).first().click();
+    await expect(page.locator('[data-player-first="NOT_APPLIED"]')).toBeVisible();
+    await shoot('10-first-choose-game');
+    await page.locator('[data-player-pick="pubg"]').click();
+    const form = page.locator('[data-player-apply="pubg"]');
+    await expect(form.getByRole('button', { name: m['player.apply.submit'] })).toBeVisible();
+    await shoot('11-first-form');
+    if (locale === 'ar') { await context.close(); continue; }
+    for (const select of await form.locator('select').all()) {
+      if (await select.inputValue()) continue;
+      await select.selectOption((await select.locator('option').nth(1).getAttribute('value'))!);
+    }
+    await form.getByLabel(m['player.apply.intro']).fill('Calm PUBG player, good comms and patient with new players.');
+    await form.getByLabel(m['player.apply.addScreenshot']).setInputFiles(upload('rank.png'));
+    await expect(form.locator('[data-player-screenshots] img')).toHaveCount(1);
+    await form.getByLabel(m['player.apply.coverImage']).setInputFiles(upload('cover.png'));
+    await expect(form.getByText(m['player.apply.changeCover'])).toBeVisible();
+    await form.getByLabel(m['player.apply.coverIntro']).fill('Squad partner');
+    await form.getByLabel(m['player.apply.serviceName']).fill('Ranked squad');
+    await form.getByLabel(m['player.apply.serviceDescription']).fill('Rank up together.');
+    await form.getByLabel(m['player.apply.price']).fill('50');
+    await form.getByLabel(m['player.apply.rules']).check();
+    const submitted = page.waitForResponse(res => res.url().endsWith('/api/player/applications') && res.request().method() === 'POST');
+    await form.getByRole('button', { name: m['player.apply.submit'] }).click();
+    expect((await submitted).status()).toBe(201);
+    await expect(page.locator('[data-player-first="FIRST_PENDING"]')).toBeVisible();
+    await shoot('12-first-pending');
+    await context.close();
+  }
+  {
+    const ar = await phone(browser, memberToken, 'ar');
+    await ar.page.goto(app.origin);
+    await ar.page.getByRole('button', { name: messages.ar['nav.me'], exact: true }).first().click();
+    await ar.page.getByRole('button', { name: /انضم كلاعب/ }).first().click();
+    await expect(ar.page.locator('[data-player-first="FIRST_PENDING"]')).toContainText(messages.ar['player.first.pendingTitle']);
+    await ar.shoot('12-first-pending');
+    await ar.context.close();
+  }
+
+  // The owner and the platform see the same application.
+  const owned = await api(request, 'GET', `/api/agencies/${agencyId}/player-applications?status=PENDING_REVIEW`, ownerToken);
+  expect(owned.items).toEqual([expect.objectContaining({ type: 'FIRST_PLAYER', gameId: 'pubg' })]);
+  const platform = await api(request, 'GET', '/api/admin/player/applications?status=PENDING_REVIEW&type=FIRST_PLAYER', adminToken);
+  expect(platform.items.map((item: { applicationId: string }) => item.applicationId)).toContain(owned.items[0].applicationId);
+
+  // The owner refuses it; Become a Player shows why and reopens the restored form.
+  await api(request, 'POST', `/api/player/applications/${owned.items[0].applicationId}/decision`, ownerToken,
+    { action: 'REJECT', expectedVersion: owned.items[0].version, reason: 'Add a rank screenshot.' });
+  for (const locale of ['en', 'ar'] as const) {
+    const m = messages[locale];
+    const { page, context, shoot } = await phone(browser, memberToken, locale);
+    await page.goto(app.origin);
+    await page.getByRole('button', { name: m['nav.me'], exact: true }).first().click();
+    await page.getByRole('button', { name: /Become a Player|انضم كلاعب/ }).first().click();
+    await expect(page.locator('[data-player-first-rejected]')).toContainText('Add a rank screenshot.');
+    await shoot('13-first-rejected');
+    await page.getByRole('button', { name: m['player.first.resubmit'] }).click();
+    await expect(page.locator('[data-player-apply="pubg"] [data-player-screenshots] img[src^="blob:"]')).toHaveCount(1);
+    await shoot('14-first-resubmit');
+    await context.close();
+  }
 });

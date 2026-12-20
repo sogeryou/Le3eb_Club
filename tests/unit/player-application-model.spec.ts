@@ -88,6 +88,12 @@ describe('player form', () => {
     expect(checkPlayerForm(form, policy, 'EDIT_GAME_PROFILE')).toBeNull();
   });
 
+  it('sends the one service with a first application', () => {
+    const input = playerSubmitInput(filled(), { type: 'FIRST_PLAYER', gameId: 'pubg', policy, draft: null, rulesVersion: 'r1' });
+    expect(input.services).toEqual([{ name: 'Ranked duo', description: 'Climb together', unit: 'hour', unitPrice: 50 }]);
+    expect(PlayerApplicationSubmitInputSchema.safeParse(input).success).toBe(true);
+  });
+
   it('never sends prices with a profile update', () => {
     const input = playerSubmitInput(filled(), { type: 'EDIT_GAME_PROFILE', gameId: 'pubg', policy, draft: null, rulesVersion: 'r1' });
     expect(input.services).toBeUndefined();

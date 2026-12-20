@@ -149,7 +149,7 @@ export const playerPriceRange = (policy: PlayerGamePolicy, unit: ServiceUnit) =>
 
 /** The submit body. A restored draft must be named with its version, or the server refuses it. */
 export function playerSubmitInput(form: PlayerGameForm, context: {
-  type: Extract<PlayerApplicationType, 'ADD_GAME' | 'EDIT_GAME_PROFILE'>;
+  type: Extract<PlayerApplicationType, 'FIRST_PLAYER' | 'ADD_GAME' | 'EDIT_GAME_PROFILE'>;
   gameId: string;
   policy: PlayerGamePolicy;
   draft: PlayerDraftDetail | null;
@@ -170,7 +170,7 @@ export function playerSubmitInput(form: PlayerGameForm, context: {
       screenshotKeys: form.screenshotKeys,
     },
     presentation: { coverImageKey: form.coverImageKey, coverIntro: form.coverIntro.trim() },
-    ...(context.type === 'ADD_GAME' ? {
+    ...(context.type !== 'EDIT_GAME_PROFILE' ? {
       services: [{ name: form.service.name.trim(), description: form.service.description.trim(),
         unit: form.service.unit as ServiceUnit, unitPrice: Number(form.service.price) }],
     } : {}),

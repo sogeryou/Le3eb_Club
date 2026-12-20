@@ -64,7 +64,7 @@ export function PlayerGameApplyPage() {
   const fieldRefs = useRef(new Map<PlayerFormField, HTMLElement>());
 
   useEffect(() => () => { for (const url of previews.current.values()) URL.revokeObjectURL(url); }, []);
-  useEffect(() => { if (!target) navigateTo('PLAYER_SERVICES'); }, [target, navigateTo]);
+  useEffect(() => { if (!target) navigateTo('ME'); }, [target, navigateTo]);
 
   const read = useCallback(async () => {
     if (!authToken || !target) return;
@@ -89,7 +89,8 @@ export function PlayerGameApplyPage() {
 
   if (!target) return null;
   const editing = target.type === 'EDIT_GAME_PROFILE';
-  const title = editing ? t('player.apply.titleEdit') : t('player.apply.titleAdd');
+  const first = target.type === 'FIRST_PLAYER';
+  const title = editing ? t('player.apply.titleEdit') : first ? t('player.apply.titleFirst') : t('player.apply.titleAdd');
 
   const focus = (field: PlayerFormField) => fieldRefs.current.get(field)?.focus();
   const ref = (field: PlayerFormField) => (node: HTMLElement | null) => { if (node) fieldRefs.current.set(field, node); else fieldRefs.current.delete(field); };
@@ -125,7 +126,8 @@ export function PlayerGameApplyPage() {
     try {
       await playerApplicationApi.submit(authToken, playerSubmitInput(form, { type: target.type, gameId: target.gameId, policy, draft, rulesVersion: PLAYER_RULES_VERSION }));
       notify(t('player.apply.submitted'));
-      navigateTo('PLAYER_SERVICES');
+      // Back to the page that opened the form (Become a Player or Game Services); it reads the new state.
+      handleBack();
     } catch (failure) {
       const outcome = classifyPlayerFailure(failure);
       if (outcome.kind === 'field') {

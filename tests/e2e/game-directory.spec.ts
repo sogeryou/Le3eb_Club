@@ -78,20 +78,16 @@ test('real catalog, zero/one online companion and game-scoped listing', async ({
   await expect(page.getByRole('button', { name: 'Counter-Strike 2', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Me', exact: true }).click();
   await page.getByRole('button', { name: /Become a Player/i }).click();
-  await expect(page.getByRole('heading', { name: 'Choose Your Game' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Choose your game' })).toBeVisible();
   for (const game of initial) await expect(page.getByRole('button', { name: game.name, exact: true })).toBeVisible();
   await expect(page.getByText(/League Pro|Tactical Duo|Battle Royale|Open World/)).toHaveCount(0);
   await expectGameCovers(page.locator('button').filter({ has: page.locator('img[src^="/game"]') }));
   await page.screenshot({ path: info.outputPath('application-catalog.png'), animations: 'disabled', fullPage: true });
   await page.getByRole('button', { name: 'Valorant', exact: true }).click();
-  await page.getByRole('button', { name: 'Next Step' }).click();
-  // Platform is a row that opens a bottom sheet with the game's own platforms.
-  await page.locator('#application-platform').click();
-  const platforms = page.getByRole('dialog', { name: 'Platform' });
-  await expect(platforms.getByRole('option')).toHaveText(['PC', 'Console']);
-  await platforms.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(platforms).toBeHidden();
-  await expect(page.locator('#application-role option')).toHaveText(['—', 'Duelist', 'Initiator', 'Controller', 'Sentinel']);
+  // The per-game form offers the game's own platforms and roles (from the game policy).
+  const form = page.locator('[data-player-apply]');
+  await expect(form.getByRole('combobox', { name: /^Platform/ }).locator('option')).toHaveText(['Choose', 'PC', 'Console']);
+  await expect(form.getByRole('combobox', { name: /^Position/ }).locator('option')).toHaveText(['Choose', 'Duelist', 'Initiator', 'Controller', 'Sentinel']);
   const saved = await request.put('/api/profile/me/playlinks/pubg', { headers: auth(token), data: { nickname: 'Nova', role: 'Support', rank: 'Gold' } });
   expect(saved.ok()).toBeTruthy();
   const invalid = await request.post('/api/companions/apply', { headers: auth(token), data: { gameName: 'Open World', intro: 'Not supported', hourlyRate: 7 } });

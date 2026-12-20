@@ -3,7 +3,7 @@ import type { PlayerApplicationType } from '@shared/playerApplications';
 
 /** The game the application form is opened for, chosen on the Game Services page. */
 export type PlayerGameTarget = {
-  type: Extract<PlayerApplicationType, 'ADD_GAME' | 'EDIT_GAME_PROFILE'>;
+  type: Extract<PlayerApplicationType, 'FIRST_PLAYER' | 'ADD_GAME' | 'EDIT_GAME_PROFILE'>;
   gameId: string;
   gameName: string;
   /** The reason the last application for this game was turned down, shown above the restored form. */

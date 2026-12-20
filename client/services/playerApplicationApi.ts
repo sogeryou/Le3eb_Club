@@ -9,6 +9,8 @@ import {
   type PlayerApplicationSubmitInput,
   type PlayerApplicationSubmitResponse,
   type PlayerApplicationType,
+  type PlayerApplicationWithdrawResponse,
+  type PlayerCenterEntry,
   type PlayerDraftDetail,
   type PlayerGameEdit,
   type PlayerGamePolicy,
@@ -68,6 +70,10 @@ export type PlayerApplicationQueueItem = {
 export const playerOwnImagePath = (key: string) => routePath('getPrivateImage', { key });
 
 export const playerApplicationApi = {
+  /** Where the account stands as a player: not applied, first application pending or refused, approved. */
+  center: (token: string) => send<PlayerCenterEntry>(token, 'center'),
+  withdraw: (token: string, applicationId: string, expectedVersion: number) =>
+    send<PlayerApplicationWithdrawResponse>(token, 'withdrawApplication', { params: { applicationId }, body: { expectedVersion } }),
   myGames: (token: string) => call<{ playerId: string | null; games: PlayerGameSummary[] }>(token, 'GET', '/api/player/me/games'),
   policy: (token: string, gameId: string) => send<PlayerGamePolicy>(token, 'gamePolicy', { params: { gameId } }),
   /** The approved profile of one game, to prefill an edit. */
