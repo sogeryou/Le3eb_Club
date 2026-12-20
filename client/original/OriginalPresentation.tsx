@@ -43,6 +43,12 @@ import { LinkedAccountsPage } from './pages/LinkedAccountsPage';
 import { ContactsPage } from './pages/ContactsPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { PostDetailPage } from './pages/PostDetailPage';
+import { AgencyCenterPage } from './agency/AgencyCenterPage';
+import { AgencyCreatePage } from './agency/AgencyCreatePage';
+import { AgencyJoinPage } from './agency/AgencyJoinPage';
+import { AgencyLeavePage } from './agency/AgencyLeavePage';
+import { AgencyMyApplicationsPage, AgencyMyInvitationsPage } from './agency/AgencyMyPages';
+import { AgencyApplicationsPage, AgencyEditPage, AgencyInvitationsPage, AgencyMembersPage } from './agency/AgencyOwnerPages';
 import { usePresentationModel, PresentationContext } from './presentationModel';
 
 import { PersonalProfileEditor } from './PersonalProfileEditor';
@@ -271,6 +277,17 @@ return (
           {currentView === 'RANKING_CENTER' && <CompanionLevelDashboard ranking={playerRanking} onBack={handleBack} onNavigate={navigateTo} />}
 
           {currentView === 'PLAYER_CENTER' && <OriginalPlayerCenter ranking={playerRanking} />}
+
+          {currentView === 'AGENCY_CENTER' && <AgencyCenterPage />}
+          {currentView === 'AGENCY_CREATE' && <AgencyCreatePage />}
+          {currentView === 'AGENCY_JOIN' && <AgencyJoinPage />}
+          {currentView === 'AGENCY_MY_APPLICATIONS' && <AgencyMyApplicationsPage />}
+          {currentView === 'AGENCY_MY_INVITATIONS' && <AgencyMyInvitationsPage />}
+          {currentView === 'AGENCY_LEAVE' && <AgencyLeavePage />}
+          {currentView === 'AGENCY_MEMBERS' && <AgencyMembersPage />}
+          {currentView === 'AGENCY_APPLICATIONS' && <AgencyApplicationsPage />}
+          {currentView === 'AGENCY_INVITATIONS' && <AgencyInvitationsPage />}
+          {currentView === 'AGENCY_EDIT' && <AgencyEditPage />}
 
           {currentView === 'COMPANION_LEVEL_DASHBOARD' && (
             <CompanionLevelDashboard

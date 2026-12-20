@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { CheckCheck } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { SystemNotification } from '@shared/tickets';
+import { isAgencyNotificationKind } from '@shared/agency';
+import { useI18n } from '../../i18n/I18nProvider';
 import { useSourceCopy } from '../../i18n/sourceCopy';
 import { RelativeEventTime } from '../../components/RelativeEventTime';
 import { PageHeader } from '../../components/PageHeader';
@@ -19,6 +21,7 @@ export function NotificationsPage() {
   const ticketCopy = useTicketCopy();
   const moderation = useModerationCopy();
   const { notify } = useApp();
+  const { t } = useI18n();
   const {
     authToken,
     handleBack,
@@ -56,6 +59,10 @@ export function NotificationsPage() {
         });
       } else if (item.ticketId) {
         navigateTo('FEEDBACK', { tab: 'MY_TICKETS', ticketId: item.ticketId });
+      } else if (isAgencyNotificationKind(item.kind)) {
+        // Agency Center re-reads the entry when it opens, so a stale notification cannot show
+        // a page the user has since lost access to.
+        navigateTo('AGENCY_CENTER');
       }
     } catch {
       notify(ticketCopy.genericError);
@@ -141,7 +148,7 @@ export function NotificationsPage() {
                       <div className="min-w-0 flex-1 space-y-0.5">
                         <div className="flex items-baseline justify-between gap-2">
                           <h3 className="text-[15px] font-semibold leading-snug text-ink">
-                            {ticketCopy.systemNotificationTitles[item.kind]}
+                            {ticketCopy.systemNotificationTitles[item.kind] ?? (isAgencyNotificationKind(item.kind) ? t('agency.notification.title') : '')}
                           </h3>
                           <RelativeEventTime timestamp={item.timestamp} className="shrink-0 text-xs text-ink-2" />
                         </div>
