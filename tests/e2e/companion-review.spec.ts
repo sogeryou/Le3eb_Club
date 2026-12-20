@@ -138,13 +138,12 @@ test('manual companion review gates discovery and orders', async ({ request, pag
   expect(await smallButtons()).toEqual([]);
   await page.getByRole('button', { name: 'Game Services', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Game Services' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Add New Service', exact: true })).toBeVisible();
+  // Games are added and profiles changed one game at a time (player-games-real-backend.spec.ts);
+  // the legacy single-profile route refuses an approved player's change.
+  await expect(page.locator('[data-player-game="pubg"]')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add Game', exact: true })).toBeVisible();
   expect(await smallButtons()).toEqual([]);
-  await page.getByRole('button', { name: 'Add New Service', exact: true }).click();
-  await fillApplication('Changed after approval');
-  const edited = submitted();
-  await page.getByRole('button', { name: 'Update Service', exact: true }).click();
-  const response = await edited;
+  const response = await request.post('/api/companions/apply', { headers, data: { ...profile, intro: 'Changed after approval' } });
   expect(response.status()).toBe(409);
   expect(await response.json()).toMatchObject({ error: { code: 'PLAYER_APPLICATION_REQUIRED' } });
   expect(await mine()).toMatchObject({ id, status: 'APPROVED', intro: 'Revised introduction', hourlyRate: 7 });

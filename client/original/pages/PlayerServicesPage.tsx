@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 import type { PlayerGameSummary } from '@shared/playerApplications';
 import { useApp } from '../../app/AppContext';
 import { PageHeader } from '../../components/PageHeader';
+import { PrivateImage } from '../../components/PrivateImage';
 import { ResilientImage } from '../../components/ResilientImage';
 import { BottomSheet, SheetClose } from '../../components/ui/BottomSheet';
 import { useI18n } from '../../i18n/I18nProvider';
@@ -73,7 +74,9 @@ export function PlayerServicesPage() {
             : null;
       return <section key={game.playerGameId} data-player-game={game.gameId} className="pb-2">
         <div className="flex items-center gap-3 px-4 pb-1.5 pt-[18px]">
-          <ResilientImage kind="cover" src={game.coverUrl ?? poster} alt="" className="h-[58px] w-11 shrink-0 rounded-[14px] object-cover" />
+          {/* A cover still under review is not public, so it is read with the sign-in token; unreadable shows the placeholder. */}
+          {game.coverUrl ? <PrivateImage kind="cover" src={game.coverUrl} token={authToken} alt="" className="h-[58px] w-11 shrink-0 rounded-[14px] object-cover" />
+            : <ResilientImage kind="cover" src={poster} alt="" className="h-[58px] w-11 shrink-0 rounded-[14px] object-cover" />}
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-[15px] font-semibold text-ink"><bdi>{game.gameName}</bdi></h2>
             {line && <p className={`text-[13.5px] leading-snug ${line.tone}`}><bdi>{line.text}</bdi></p>}
