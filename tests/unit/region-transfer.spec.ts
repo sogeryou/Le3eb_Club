@@ -81,3 +81,55 @@ it.each(['PENDING','PAID','withdraw','frozen','diamond','debt','deletion'] as co
   expect(() => f.confirm(q)).toThrow();
   expect(f.state).toEqual(before);
 });
+
+it('retains transfer quotes even without a coin delta and separates order creation from actual credit', () => {
+  const { ctx, state } = fixture();
+  const same = priceBook({});
+  const move = (target: 'en' | 'tr' | 'ar', now: number, pricing: typeof book) => {
+    const quote = previewTransfer(ctx, 'admin', 'u', { target, reason: 'Verified' }, now, pricing);
+    return confirmTransfer(ctx, 'admin', 'u', quote, now + 1, pricing);
+  };
+  const prior = move('en', 10, same);
+  const order = { id: 'purchase', userId: 'u', amount: 1, coins: 100, packageId: 'usd_1',
+    paymentMethod: 'APPLE_PAY' as const, status: 'SUCCESS' as const, timestamp: 15 };
+  state.rechargeOrders.push(order);
+  const credit = ctx.ledger.recordRecharge({ userId: 'u', rechargeOrderId: order.id, amount: order.coins,
+    timestamp: 20, description: 'Settled purchase' });
+  expect(credit.entry.timestamp).toBe(20);
+  expect(credit.lot?.originLedgerEntryId).toBe(credit.entry.id);
+  expect(credit.entry.timestamp).toBeGreaterThan(order.timestamp);
+  const down = move('tr', 30, book);
+  const up = move('ar', 40, book);
+  const flat = move('en', 50, same);
+  expect(state.auditLogs.filter(a => a.action === 'REGION_TRANSFER').map(a => a.metadata)).toEqual([
+    expect.objectContaining({ ...flat, executedAt: 51 }),
+    expect.objectContaining({ ...up, executedAt: 41 }),
+    expect.objectContaining({ ...down, executedAt: 31 }),
+    expect.objectContaining({ ...prior, executedAt: 11 }),
+  ]);
+  const coinChanges = state.assetLedgerEntries!.filter(e => e.category === 'REGION_CLEAR' && e.currency === 'COIN');
+  expect(coinChanges.map(e => e.referenceId)).toEqual([down.transferId, up.transferId]);
+  expect(coinChanges.map(e => e.deltas.COIN_AVAILABLE)).toEqual([down.targetCoins - down.coins, up.targetCoins - up.coins]);
+  expect(ctx.ledger.verifyInvariants().violations).toEqual([]);
+});
+
+it('keeps a same-price chargeback exact when the remaining coins were spent before transfer', () => {
+  const { ctx, state } = fixture();
+  const purchase = { id: 'r', userId: 'u', coins: 100, amount: 1, packageId: 'usd_1', transactionId: 'receipt',
+    paymentMethod: 'GOOGLE_PAY' as const, status: 'SUCCESS' as const, timestamp: 2 };
+  state.rechargeOrders.push(purchase);
+  const input = { userId: 'u', rechargeOrderId: purchase.id, amount: purchase.coins, description: 'Purchase' };
+  ctx.ledger.recordRecharge({ ...input, timestamp: 3 });
+  ctx.ledger.recordAdminAdjust({ userId: 'u', coinDelta: -200, reason: 'Spent', timestamp: 4 });
+  const same = priceBook({});
+  const quote = previewTransfer(ctx, 'admin', 'u', { target: 'en', reason: 'Verified' }, 5, same);
+  expect(quote.targetCoins).toBe(0);
+  confirmTransfer(ctx, 'admin', 'u', quote, 6, same);
+  const refund = { ...input, timestamp: 7, actorId: 'admin', description: 'Chargeback' };
+  expect(ctx.ledger.recordRefundClawback(refund)).toMatchObject({ reclaimed: 0, debtCreated: 100 });
+  expect(ctx.ledger.recordRefundClawback(refund).idempotentReplay).toBe(true);
+  expect(state.debtObligations).toHaveLength(1);
+  ctx.ledger.recordRecharge({ ...input, rechargeOrderId: 'later', amount: 110, timestamp: 8 });
+  expect(ctx.ledger.readUserAccounts('u')).toMatchObject({ recoverableDebt: 0, availableCoins: 10 });
+  expect(ctx.ledger.verifyInvariants().violations).toEqual([]);
+});
