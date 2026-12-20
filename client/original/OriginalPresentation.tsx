@@ -517,7 +517,7 @@ function TopToast({ message }: { message: string }) {
     return () => { if (node.matches(':popover-open')) node.hidePopover(); };
   }, [message]);
   return <div ref={ref} popover="manual" role="status"
-    className="fixed inset-x-4 bottom-24 top-auto z-[300] m-0 w-auto rounded-[22px] border-0 bg-ink px-5 py-3 text-center text-sm font-semibold text-canvas">{message}</div>;
+    className="raised fixed inset-x-4 bottom-24 top-auto z-[300] m-0 w-auto rounded-[22px] border border-line px-5 py-3 text-center text-sm font-semibold text-ink shadow-[0_8px_24px_rgb(0_0_0/0.45)]">{message}</div>;
 }
 
 const Toast = ({ message, type, onClose }: { message: string, type: 'SUCCESS' | 'ERROR' | 'INFO', onClose: () => void }) => {

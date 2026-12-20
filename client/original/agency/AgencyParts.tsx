@@ -15,7 +15,6 @@ import {
 } from '@shared/agency';
 import { useApp } from '../../app/AppContext';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { IdLabel } from '../../components/IdLabel';
 import { PageHeader } from '../../components/PageHeader';
 import { PrivateImage } from '../../components/PrivateImage';
 import { ResilientImage } from '../../components/ResilientImage';
@@ -186,8 +185,13 @@ export function MemberRow({ member, end }: { member: AgencyMember; end?: ReactNo
   </li>;
 }
 
+/** "ID: …" on one line. The ID itself is left to right and cut at its own end, also in Arabic. */
 export function PersonId({ userId }: { userId: string }) {
-  return <span className={`block truncate ${agencyUi.meta}`}><IdLabel value={userId} /></span>;
+  const { t } = useI18n();
+  return <span data-id-label="true" className={`flex min-w-0 gap-1 ${agencyUi.meta}`}>
+    <span className="shrink-0">{t('search.epalIdPrefix')}</span>
+    <span dir="ltr" className="min-w-0 truncate">{userId}</span>
+  </span>;
 }
 
 export function LoadMore({ visible, busy, onClick }: { visible: boolean; busy: boolean; onClick: () => void }) {
@@ -320,7 +324,8 @@ export function AgencyProfileForm({ initial, restrictedCover = false, busy, subm
 
     <div className="space-y-2">
       <span className={agencyUi.label}>{t('agency.form.cover')}</span>
-      <label className={`relative grid aspect-[16/9] w-full cursor-pointer place-items-center overflow-hidden rounded-xl bg-surface-1 text-ink-2 outline-2 outline-offset-2 outline-transparent focus-within:outline-brand ${disabled ? 'opacity-60' : ''}`}>
+      {/* Empty, it is the prototype's dashed upload box; with a cover, the picture fills it. */}
+      <label data-agency-cover-picker className={`relative grid aspect-[16/9] w-full cursor-pointer place-items-center overflow-hidden rounded-[10px] text-ink-2 outline-2 outline-offset-2 outline-transparent focus-within:outline-brand ${shownCover ? 'bg-surface-1' : 'border-[1.5px] border-dashed border-surface-3'} ${disabled ? 'opacity-60' : ''}`}>
         {cover ? <img src={cover.previewUrl} alt="" className="absolute inset-0 size-full object-cover" />
           : initial.coverUrl ? <AgencyCover src={initial.coverUrl} restricted={restrictedCover} className="absolute inset-0 size-full object-cover" /> : null}
         <span className={`relative flex flex-col items-center gap-1 px-3 text-center text-[13.5px] ${shownCover ? 'rounded-xl bg-canvas/70 px-3 py-2 text-ink' : ''}`}>
