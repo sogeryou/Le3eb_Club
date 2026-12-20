@@ -71,14 +71,14 @@ export interface CompanionRanking {
 }
 
 
-import { orderListQuery, type OrderListFilter, type OrderStatus } from '../lib/orderList';
-export type { OrderListFilter, OrderStatus } from '../lib/orderList';
+import { orderListQuery, type OrderListFilter, type OrderPageRequest, type OrderStatus } from '../lib/orderList';
+export type { OrderListFilter, OrderPageRequest, OrderStatus } from '../lib/orderList';
 
 /**
- * One order as GET /api/orders and GET /api/orders/:id return it. The responses of order
- * actions carry the stored order only, so the service fields are optional here.
+ * One order as the signed-in user sees it. The list, the order read, placing an order, every
+ * order action and the orders in a chat all return this same view.
  */
-export interface BusinessOrder extends Partial<OrderServiceFields> {
+export interface BusinessOrder extends OrderServiceFields {
   id: string;
   userId: string;
   companionId: string;
@@ -381,6 +381,13 @@ export const businessApi = {
   /** The signed-in user's orders, oldest first, filtered by the server. */
   listOrders(token: string, filter?: OrderListFilter) {
     return request<BusinessOrder[]>(`/api/orders${orderListQuery(filter)}`, 'GET', undefined, token);
+  },
+  /**
+   * One page of the signed-in user's orders, newest first. A cursor the server no longer finds
+   * in this filtered list fails with ORDER_FILTER_INVALID: start again from the first page.
+   */
+  listOrderPage(token: string, page: OrderPageRequest) {
+    return request<{ items: BusinessOrder[]; nextCursor: string | null }>(`/api/orders${orderListQuery(page)}`, 'GET', undefined, token);
   },
   /** One order, for its buyer or its companion. Fails with ORDER_NOT_FOUND or ORDER_FORBIDDEN. */
   getOrder(token: string, orderId: string) {

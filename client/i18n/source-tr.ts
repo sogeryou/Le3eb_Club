@@ -242,6 +242,8 @@ export const TR_SOURCE_LABELS: Record<string, string> = {
   "Order status": "Sipariş durumu",
   "All": "Tümü",
   "No orders found": "Sipariş bulunamadı",
+  "Could not load more orders.": "Daha fazla sipariş yüklenemedi.",
+  "Loading more orders…": "Daha fazla sipariş yükleniyor…",
   "Available coins": "Kullanılabilir jeton",
   "Recharge Coins": "Jeton Yükle",
   "BONUS": "BONUS",
