@@ -1,9 +1,11 @@
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { REGION_AGENCY_MEMBERSHIP_ACTIVE_ERROR } from '../../shared/agency.js';
+import { hasAgencyTie } from './agencyRegion.js';
 import type { AppContext } from '../app/context.js';
 import type { Region } from '../../shared/regions.js';
 import { conversion, prices } from '../policy/regionPrices.js';
 
-type Context = Pick<AppContext, 'ledger' | 'ledgerState' | 'users' | 'companions' | 'orders' | 'wallets' | 'diamondWallets' |
+type Context = Pick<AppContext, 'agencyState' | 'ledger' | 'ledgerState' | 'users' | 'companions' | 'orders' | 'wallets' | 'diamondWallets' |
   'walletTransactions' | 'withdrawalRequests' | 'rechargeOrders' | 'appendAuditLog' | 'getUserById'>;
 type Input = { target: Region; reason: string };
 const secret = randomBytes(32);
@@ -13,6 +15,8 @@ function inspect(ctx: Context, actor: string, id: string, input: Input, book: ty
   if (!user) throw Error('REGION_USER_NOT_FOUND');
   if (actor === id || user.role === 'ADMIN') throw Error('REGION_REVIEW_FORBIDDEN');
   if (user.deletion || user.deletionReview) throw Error('REGION_DELETION_PENDING');
+  // Both preview and confirmation read the live snapshot before touching assets.
+  if (hasAgencyTie(ctx.agencyState, id)) throw Error(REGION_AGENCY_MEMBERSHIP_ACTIVE_ERROR);
   if (!user.region || user.region === input.target) throw Error('REGION_TARGET_INVALID');
   if (!input.reason.trim()) throw Error('REGION_REASON_REQUIRED');
   const companions = ctx.companions.filter(c => c.userId === id);

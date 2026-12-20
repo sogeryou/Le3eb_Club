@@ -64,3 +64,18 @@ it('preserves purchased debt, upgrades only super-admin permission and rolls bac
   expect(rollbackRegions(state, manifest)).toEqual(source);
   expect(migrateRegions(state).manifest.changes).toHaveLength(0);
 });
+
+it('does not place an unplaced member or roll back placement after joining', () => {
+  const source = defaultState();
+  source.users = [{ id: 'u', username: 'Member', email: 'u@example.invalid', passwordHash: '', role: 'USER', createdAt: 1, country: 'TR' }];
+  const { state, manifest } = migrateRegions(source);
+  for (const snapshot of [source, state]) {
+    snapshot.agencies = [{ id: 'a', ownerId: 'u', publicId: '123456', version: 1, createdAt: 2,
+      region: 'ar', profile: { name: 'Agency', intro: '' }, status: 'ACTIVE' }];
+    snapshot.agencyMemberships = [{ id: 'term', agencyId: 'a', userId: 'u', joinedAt: 2 }];
+  }
+  const before = structuredClone([source, state]);
+  expect(() => migrateRegions(source)).toThrow('REGION_AGENCY_MEMBERSHIP_ACTIVE');
+  expect(() => rollbackRegions(state, manifest)).toThrow('REGION_AGENCY_MEMBERSHIP_ACTIVE');
+  expect([source, state]).toEqual(before);
+});
