@@ -1,3 +1,4 @@
+import { personalPage, personalPageQuery } from '../domain/personalPage.js';
 import { communityReportReasons } from '../../shared/social.js';
 import { APPEAL_REASON_MAX_LENGTH } from '../../shared/moderation.js';
 import { profileBio } from '../domain/personalProfile.js';
@@ -378,20 +379,18 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
   }
   app.post(path + '/:id/report', authMiddleware, report);
   app.post(path + '/:id/comments/:commentId/report', authMiddleware, report);
-  app.get('/api/community/reports', authMiddleware, (req, res) => {
-    res.set('Cache-Control', 'private, no-store').json(ctx.moderationReports
-      .filter(item => item.reporterUserId === userId(req) &&
-        ['COMMUNITY_POST', 'COMMUNITY_COMMENT', 'USER'].includes(item.targetType))
-      .sort((a, b) => b.createdAt - a.createdAt)
-      .map(item => serializeModerationReport(item, 'user')));
-  });
-
-  // Me → My reports: every report the signed-in user filed, whatever it targets. Read-only.
   app.get('/api/moderation/reports', authMiddleware, (req, res) => {
-    res.set('Cache-Control', 'private, no-store').json(ctx.moderationReports
-      .filter(item => item.reporterUserId === userId(req))
-      .sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id))
-      .map(serializeOwnReport));
+    const query = personalPageQuery.safeParse(req.query);
+    const invalid = () => sendError(res, 400, 'REPORT_PAGE_INVALID', 'Invalid pagination');
+    if (!query.success) return invalid();
+    const rows = ctx.moderationReports.filter(item => item.reporterUserId === userId(req));
+    res.set('Cache-Control', 'private, no-store');
+    if (query.data.limit === undefined && query.data.cursor === undefined) {
+      return res.json(rows.sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id)).map(serializeOwnReport));
+    }
+    const page = personalPage(rows, query.data);
+    if (!page) return invalid();
+    res.json({ ...page, items: page.items.map(serializeOwnReport) });
   });
 
   app.get('/api/moderation/reports/:reportId/attachments/:attachmentId', authMiddleware, async (req, res) => {
