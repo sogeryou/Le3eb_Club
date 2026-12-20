@@ -54,7 +54,8 @@ function NonMemberHome({ entry, reload }: { entry: AgencyEntry; reload: () => vo
     </div>}
     <div className="space-y-2.5 px-4 pt-3">
       <SheetAction disabled={!state.canCreate} onClick={() => navigateTo('AGENCY_CREATE')}>{t('agency.create')}</SheetAction>
-      <SheetAction tone="secondary" onClick={() => navigateTo('AGENCY_JOIN')}>{t('agency.join')}</SheetAction>
+      {/* Without a region there is no agency to search: the server refuses with AGENCY_REGION_UNPLACED. */}
+      <SheetAction tone="secondary" disabled={state.blockedBy === 'REGION_UNPLACED'} onClick={() => navigateTo('AGENCY_JOIN')}>{t('agency.join')}</SheetAction>
       {state.blockedBy === 'CREATION_PENDING' && <p className={agencyUi.note}>{t('agency.blocked.creationPending')}</p>}
       {state.blockedBy === 'REGION_UNPLACED' && <p className={agencyUi.note}>{t('agency.blocked.regionUnplaced')}</p>}
     </div>

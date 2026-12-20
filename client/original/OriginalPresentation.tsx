@@ -14,7 +14,6 @@ import { LanguageConfirmModal } from './modals/LanguageConfirmModal';
 import { DeletePlaylinkModal } from './modals/DeletePlaylinkModal';
 import { SubmissionToast } from './modals/SubmissionToast';
 import { LegendListPage } from './pages/LegendListPage';
-import { ApplyPlayerCategoryPage } from './pages/ApplyPlayerCategoryPage';
 import { LanguageSettingsPage } from './pages/LanguageSettingsPage';
 import { PrivacyPage } from './pages/PrivacyPage';
 import { TermsPage } from './pages/TermsPage';
@@ -27,8 +26,8 @@ import { ManagePlaylinksPage } from './pages/ManagePlaylinksPage';
 import { AddPlaylinkPage } from './pages/AddPlaylinkPage';
 import { ApplyPlayerPage } from './pages/ApplyPlayerPage';
 import { CompanionProfilePage } from './pages/CompanionProfilePage';
-import { PlayerServiceFormPage } from './pages/PlayerServiceFormPage';
 import { PlayerServicesPage } from './pages/PlayerServicesPage';
+import { PlayerGameApplyPage } from './pages/PlayerGameApplyPage';
 import { MePage } from './pages/MePage';
 import { AllReviewsPage } from './pages/AllReviewsPage';
 import { GameDetailPage } from './pages/GameDetailPage';
@@ -36,7 +35,6 @@ import { CategoryServicesPage } from './pages/CategoryServicesPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { CommunityPage } from './pages/CommunityPage';
 import { PlaylinkModal } from './pages/PlaylinkModal';
-import { ApplyPlayerDetailsPage } from './pages/ApplyPlayerDetailsPage';
 import { HomeFeedPage } from './pages/HomeFeedPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { LinkedAccountsPage } from './pages/LinkedAccountsPage';
@@ -88,7 +86,7 @@ import { NavButton, ProfileLoadState, SettingsSubPage } from './presentationPrim
 
 // --- Components ---
 
-type View = 'HOME' | 'COMMUNITY' | 'POST_DETAIL' | 'GAME_DETAIL' | 'PROFILE' | 'ORDER_CONFIRM' | 'LEGEND_LIST' | 'ALL_REVIEWS' | 'CATEGORY_SERVICES' | 'IM' | 'IM_DETAIL' | 'NOTIFICATIONS' | 'CONTACTS' | 'ME' | 'WALLET' | 'WITHDRAW' | 'EXCHANGE_DIAMONDS' | 'APPLY_PLAYER' | 'APPLY_PLAYER_CATEGORY' | 'APPLY_PLAYER_DETAILS' | 'APPLY_PLAYER_SERVICE_FORM' | 'SETTINGS' | 'PURCHASE_HISTORY' | 'PLAYER_ORDERS' | 'ORDER_DETAIL' | 'SETTINGS_EDIT_PROFILE' | 'SETTINGS_CHANGE_PASSWORD' | 'SETTINGS_LINKED_ACCOUNTS' | 'SETTINGS_LANGUAGE' | 'SETTINGS_PRIVACY' | 'SETTINGS_TERMS' | 'PLAYER_CENTER' | 'RANKING_CENTER' | 'PLAYER_SERVICES' | 'COMPANION_LEVEL_DASHBOARD' | 'TASK_CENTER' | 'LEVEL_BENEFITS' | 'INCOME_REVIEW' | 'CUSTOMER_REVIEW' | 'SETTINGS_NOTIFICATIONS' | 'SETTINGS_BLACKLIST' | 'FEEDBACK' | 'MANAGE_PLAYLINKS' | 'ADD_PLAYLINK' | 'NEW_USERS' | 'NEW_EPALS_LIST';
+type View = 'HOME' | 'COMMUNITY' | 'POST_DETAIL' | 'GAME_DETAIL' | 'PROFILE' | 'ORDER_CONFIRM' | 'LEGEND_LIST' | 'ALL_REVIEWS' | 'CATEGORY_SERVICES' | 'IM' | 'IM_DETAIL' | 'NOTIFICATIONS' | 'CONTACTS' | 'ME' | 'WALLET' | 'WITHDRAW' | 'EXCHANGE_DIAMONDS' | 'APPLY_PLAYER' | 'SETTINGS' | 'PURCHASE_HISTORY' | 'PLAYER_ORDERS' | 'ORDER_DETAIL' | 'SETTINGS_EDIT_PROFILE' | 'SETTINGS_CHANGE_PASSWORD' | 'SETTINGS_LINKED_ACCOUNTS' | 'SETTINGS_LANGUAGE' | 'SETTINGS_PRIVACY' | 'SETTINGS_TERMS' | 'PLAYER_CENTER' | 'RANKING_CENTER' | 'PLAYER_SERVICES' | 'PLAYER_GAME_APPLY' | 'COMPANION_LEVEL_DASHBOARD' | 'TASK_CENTER' | 'LEVEL_BENEFITS' | 'INCOME_REVIEW' | 'CUSTOMER_REVIEW' | 'SETTINGS_NOTIFICATIONS' | 'SETTINGS_BLACKLIST' | 'FEEDBACK' | 'MANAGE_PLAYLINKS' | 'ADD_PLAYLINK' | 'NEW_USERS' | 'NEW_EPALS_LIST';
 
 export default function OriginalPresentation() {
   const localizeStatic = useSourceCopy();
@@ -268,10 +266,6 @@ return (
 
           {currentView === 'APPLY_PLAYER' && <ApplyPlayerPage />}
 
-          {currentView === 'APPLY_PLAYER_CATEGORY' && <ApplyPlayerCategoryPage />}
-
-          {currentView === 'APPLY_PLAYER_DETAILS' && <ApplyPlayerDetailsPage />}
-
           {currentView === 'SETTINGS' && <SettingsPage />}
 
           {currentView === 'RANKING_CENTER' && <CompanionLevelDashboard ranking={playerRanking} onBack={handleBack} onNavigate={navigateTo} />}
@@ -324,8 +318,7 @@ return (
           )}
 
           {currentView === 'PLAYER_SERVICES' && <PlayerServicesPage />}
-
-          {currentView === 'APPLY_PLAYER_SERVICE_FORM' && <PlayerServiceFormPage />}
+          {currentView === 'PLAYER_GAME_APPLY' && <PlayerGameApplyPage />}
 
           {currentView === 'WITHDRAW' && <OriginalWithdraw />}
 
@@ -524,7 +517,7 @@ function TopToast({ message }: { message: string }) {
     return () => { if (node.matches(':popover-open')) node.hidePopover(); };
   }, [message]);
   return <div ref={ref} popover="manual" role="status"
-    className="fixed inset-x-4 bottom-24 top-auto z-[300] m-0 w-auto rounded-[22px] border-0 bg-ink px-5 py-3 text-center text-sm font-semibold text-canvas">{message}</div>;
+    className="raised fixed inset-x-4 bottom-24 top-auto z-[300] m-0 w-auto rounded-[22px] border border-line px-5 py-3 text-center text-sm font-semibold text-ink shadow-[0_8px_24px_rgb(0_0_0/0.45)]">{message}</div>;
 }
 
 const Toast = ({ message, type, onClose }: { message: string, type: 'SUCCESS' | 'ERROR' | 'INFO', onClose: () => void }) => {

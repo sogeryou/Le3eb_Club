@@ -45,30 +45,6 @@ test('manual companion review gates discovery and orders', async ({ request, pag
     localStorage.setItem('business_workbench_token', token);
   }, headers.Authorization.slice(7));
   await page.goto('/');
-  const openApplication = async () => {
-    await page.getByRole('button', { name: 'Me', exact: true }).click();
-    await page.getByRole('button', { name: /Become a Player/i }).click();
-  };
-  const pending = page.getByRole('heading', { name: 'Application Pending' });
-  const nextStep = page.getByRole('button', { name: 'Next Step', exact: true });
-  const fillApplication = async (intro: string) => {
-    await expect(page.getByRole('heading', { name: 'Choose Your Game' })).toBeVisible();
-    await page.getByRole('button', { name: 'PUBG Mobile', exact: true }).click();
-    await nextStep.click();
-    const introduction = page.getByRole('textbox', { name: 'Tell users about your skills and playstyle...' });
-    await introduction.fill(intro);
-    await expect(introduction).toHaveValue(intro);
-    await nextStep.click();
-    await nextStep.click();
-    await page.getByRole('button', { name: 'Add Service', exact: true }).click();
-    await page.getByRole('textbox', { name: 'e.g. Pro Carry Service' }).fill('Duo');
-    await page.getByPlaceholder('Hourly price in coins').fill(String(profile.hourlyRate));
-    await page.getByRole('button', { name: 'Add Service', exact: true }).click();
-  };
-  const submitted = () => page.waitForResponse(res => res.url().endsWith('/api/companions/apply') && res.request().method() === 'POST');
-  await openApplication();
-  await expect(pending).toBeVisible();
-  await page.screenshot({ path: info.outputPath('pending-application.png'), animations: 'disabled' });
   const adminContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   try {
     await adminContext.addInitScript(token => {
@@ -89,22 +65,12 @@ test('manual companion review gates discovery and orders', async ({ request, pag
     expect((await rejected).ok()).toBeTruthy();
   } finally { await adminContext.close(); }
   expect(await mine()).toMatchObject({ status: 'REJECTED', rejectionReason: 'Introduction needs more detail' });
-  // A rejected application reopens the wizard and tells the applicant why.
-  await page.getByRole('button', { name: 'Back to Profile', exact: true }).click();
-  await page.getByRole('button', { name: /Become a Player/i }).click();
-  await expect(page.getByRole('heading', { name: 'Choose Your Game' })).toBeVisible();
-  await expect(pending).toBeHidden();
-  const notice = page.getByRole('alert').filter({ hasText: 'Application not approved' });
-  await expect(notice).toContainText('Introduction needs more detail');
-  await page.screenshot({ path: info.outputPath('rejected-application.png'), animations: 'disabled' });
+  // The web client applies through per-game applications now (player-games-real-backend.spec.ts);
+  // the legacy route is still served for older clients and is resubmitted here directly.
   expect((await order()).status()).toBe(409);
-  await fillApplication('Revised introduction');
-  const reapplied = submitted();
-  await page.getByRole('button', { name: 'Submit Application', exact: true }).click();
-  const reapplication = await reapplied;
+  const reapplication = await request.post('/api/companions/apply', { headers, data: { ...profile, intro: 'Revised introduction' } });
   expect(reapplication.ok()).toBeTruthy();
   expect(await reapplication.json()).toMatchObject({ id, status: 'PENDING_REVIEW', intro: 'Revised introduction', hourlyRate: 7 });
-  await expect(pending).toBeVisible();
   expect((await review('APPROVE')).ok()).toBeTruthy();
   expect((await request.patch(`/api/companions/${id}/availability`, {
     headers, data: { availability: 'ONLINE' },
@@ -127,7 +93,8 @@ test('manual companion review gates discovery and orders', async ({ request, pag
     await buyerPage.screenshot({ path: info.outputPath('approved-on-home.png'), animations: 'disabled' });
   } finally { await buyerContext.close(); }
   // An approved player changes their service through Player Center > Game Services.
-  await page.getByRole('button', { name: 'Back to Profile', exact: true }).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Me', exact: true }).click();
   await page.getByRole('button', { name: 'Player Center', exact: true }).click();
   // Every control on the two player pages is a full 44px touch target.
   const smallButtons = () => page.locator('button:visible').evaluateAll(buttons => buttons
@@ -138,13 +105,12 @@ test('manual companion review gates discovery and orders', async ({ request, pag
   expect(await smallButtons()).toEqual([]);
   await page.getByRole('button', { name: 'Game Services', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Game Services' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Add New Service', exact: true })).toBeVisible();
+  // Games are added and profiles changed one game at a time (player-games-real-backend.spec.ts);
+  // the legacy single-profile route refuses an approved player's change.
+  await expect(page.locator('[data-player-game="pubg"]')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add Game', exact: true })).toBeVisible();
   expect(await smallButtons()).toEqual([]);
-  await page.getByRole('button', { name: 'Add New Service', exact: true }).click();
-  await fillApplication('Changed after approval');
-  const edited = submitted();
-  await page.getByRole('button', { name: 'Update Service', exact: true }).click();
-  const response = await edited;
+  const response = await request.post('/api/companions/apply', { headers, data: { ...profile, intro: 'Changed after approval' } });
   expect(response.status()).toBe(409);
   expect(await response.json()).toMatchObject({ error: { code: 'PLAYER_APPLICATION_REQUIRED' } });
   expect(await mine()).toMatchObject({ id, status: 'APPROVED', intro: 'Revised introduction', hourlyRate: 7 });

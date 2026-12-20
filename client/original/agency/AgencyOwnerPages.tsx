@@ -264,7 +264,7 @@ function InvitationsBody({ agency, token }: { agency: AgencySummary; token: stri
 
   return <>
     <form role="search" className="flex items-center gap-2 px-4 pt-1" onSubmit={event => { event.preventDefault(); void find(); }}>
-      <input type="search" dir="ltr" inputMode="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={text} maxLength={64}
+      <input type="search" dir={text ? 'ltr' : undefined} inputMode="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={text} maxLength={64}
         onChange={event => { setText(event.target.value); setLookup({ status: 'idle' }); }}
         aria-label={t('agency.invite.placeholder')} placeholder={t('agency.invite.placeholder')}
         className="h-11 min-w-0 flex-1 rounded-full border border-line bg-surface-1 px-4 text-[15px] text-ink outline-none placeholder:text-start placeholder:text-ink-3 focus:border-brand" />

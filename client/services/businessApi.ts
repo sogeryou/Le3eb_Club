@@ -311,9 +311,6 @@ export const businessApi = {
     return request<{ ok: boolean }>('/api/auth/logout', 'POST', undefined, token);
   },
   /** `serviceUnit` says what the rate is charged per; left out, the server keeps the saved unit (per hour on a first application). */
-  applyCompanion(token: string, gameName: string, intro: string, hourlyRate: number, serviceUnit?: ServiceUnit) {
-    return request<CompanionProfile>('/api/companions/apply', 'POST', { gameName, intro, hourlyRate, ...(serviceUnit ? { serviceUnit } : {}) }, token);
-  },
   getMyCompanion(token: string) {
     return request<CompanionProfile | null>('/api/companions/me', 'GET', undefined, token);
   },
