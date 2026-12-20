@@ -1,11 +1,15 @@
 import { apiUrl } from '@shared/apiClient';
 import {
+  ADMIN_AGENCY_API_ROUTES,
   AGENCY_API_ROUTES,
   AGENCY_COVER_MAX_BYTES,
   AGENCY_COVER_MIMES,
   AGENCY_ERROR_CODES,
   AGENCY_IDEMPOTENCY_HEADER,
   PLAYER_APPLICATION_API_ROUTES,
+  type AdminAgencySummary,
+  type AgencyAdminDissolveInput,
+  type AgencyAdminTransferOwnerInput,
   type AgencyCreateApplication,
   type AgencyDecisionInput,
   type AgencyEntry,
@@ -234,4 +238,34 @@ export const agencyApi = {
     if (!upload.ok) throw new AgencyApiError(upload.status, 'UPLOAD_FAILED');
     return { key: signed.key };
   },
+};
+
+type AdminRouteName = keyof typeof ADMIN_AGENCY_API_ROUTES;
+function adminPath(name: AdminRouteName, agencyId?: string, search: Record<string, string | undefined> = {}) {
+  const path = ADMIN_AGENCY_API_ROUTES[name].path.replace(':agencyId', () => {
+    if (!agencyId) throw new AgencyApiError(0, 'ROUTE_PARAMETER_MISSING');
+    return encodeURIComponent(agencyId);
+  });
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(search)) if (value) query.set(key, value);
+  const text = query.toString();
+  return text ? `${path}?${text}` : path;
+}
+
+/**
+ * Platform guild management (super admins only; anyone else gets 403). Transfer and dissolve carry
+ * the version the admin was looking at and a required reason; each write has its own idempotency key.
+ */
+export const agencyAdminApi = {
+  agencies: (token: string, options: { q?: string; status?: string; cursor?: string } = {}) =>
+    call<AgencyPage<AdminAgencySummary>>(token, 'GET', adminPath('listAgencies', undefined, options)),
+  members: (token: string, agencyId: string, cursor?: string) =>
+    call<AgencyPage<AgencyMember>>(token, 'GET', adminPath('listMembers', agencyId, { cursor })),
+  /** Read-only audit: invitations are never approved by the platform. */
+  invitations: (token: string, agencyId: string, cursor?: string) =>
+    call<AgencyPage<AgencyInvitation>>(token, 'GET', adminPath('listInvitations', undefined, { agencyId, cursor })),
+  transferOwner: (token: string, agencyId: string, input: AgencyAdminTransferOwnerInput) =>
+    call<AdminAgencySummary>(token, 'POST', adminPath('transferOwner', agencyId), input),
+  dissolve: (token: string, agencyId: string, input: AgencyAdminDissolveInput) =>
+    call<AdminAgencySummary>(token, 'POST', adminPath('dissolveAgency', agencyId), input),
 };

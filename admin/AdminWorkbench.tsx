@@ -3,6 +3,7 @@ import { CompanionRegionControl } from "./CompanionRegionControl";
 import { setAdminRegionFilter } from "./services/adminApi";
 import { useRegionCopy } from "../client/components/RegionChangePanel";
 import { RegionManager } from "./RegionManager";
+import { AgencyManagement } from "./AgencyManagement";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ResilientImage } from '../client/components/ResilientImage';
 import { GAME_CATALOG } from '../shared/games';
@@ -22,7 +23,8 @@ import {
   Banknote,
   Flag,
   BarChart3,
-  Images
+  Images,
+  Building2
 } from 'lucide-react';
 import { HomeBannerManager } from './HomeBannerManager';
 import { adminApi } from './services/adminApi';
@@ -59,6 +61,7 @@ type NavId =
   | 'reviews'
   | 'risks'
   | 'finance'
+  | 'agencies'
   | 'audit';
 
 const MODULES: SchemaModule[] = [
@@ -122,6 +125,7 @@ const NAV_ITEMS: Array<{ id: NavId; labelKey: MessageKey; icon: typeof LayoutDas
   { id: 'reviews', labelKey: 'admin.nav.reviews', icon: Star },
   { id: 'risks', labelKey: 'admin.nav.risks', icon: ShieldAlert },
   { id: 'finance', labelKey: 'admin.nav.finance', icon: Wallet },
+  { id: 'agencies', labelKey: 'agency.admin.title', icon: Building2 },
   { id: 'audit', labelKey: 'admin.nav.audit', icon: ScrollText }
 ];
 
@@ -137,6 +141,7 @@ const NAV_TITLE_KEY: Record<NavId, MessageKey> = {
   reviews: 'admin.nav.reviews',
   risks: 'admin.nav.risks',
   finance: 'admin.nav.finance',
+  agencies: 'agency.admin.title',
   audit: 'admin.nav.audit'
 };
 
@@ -892,8 +897,9 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
         </header>
 
         <main className="flex-1 overflow-y-auto p-4 md:p-6 space-y-5">
-          <label className="block">{regionLabels.title}<select aria-label={regionLabels.all} className={selectClass} value={regionFilter} onChange={e => { setAdminRegionFilter(e.target.value); setRegionFilter(e.target.value); }}><option value="">{regionLabels.all}</option>{(['ar', 'tr', 'en'] as const).map(r => <option key={r} value={r}>{regionLabels.names[r]}</option>)}<option value="unplaced">{regionLabels.unplaced}</option></select></label>
-          {permissions.includes("REGION_REVIEW") && <RegionManager token={token} />}
+          {/* Guilds are listed across regions, so the region filter does not apply there. */}
+          {activeNav !== 'agencies' && <>          <label className="block">{regionLabels.title}<select aria-label={regionLabels.all} className={selectClass} value={regionFilter} onChange={e => { setAdminRegionFilter(e.target.value); setRegionFilter(e.target.value); }}><option value="">{regionLabels.all}</option>{(['ar', 'tr', 'en'] as const).map(r => <option key={r} value={r}>{regionLabels.names[r]}</option>)}<option value="unplaced">{regionLabels.unplaced}</option></select></label>
+          {permissions.includes("REGION_REVIEW") && <RegionManager token={token} />}</>}
           {activeNav === 'dashboard' && (
             <section className={cardClass}>
               <h3 className="text-lg font-bold mb-3">核心指标</h3>
@@ -1513,6 +1519,8 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
               </section>
             );
           })()}
+          {activeNav === 'agencies' && token && <AgencyManagement token={token} />}
+
           {activeNav === 'banners' && canManageBanners && <HomeBannerManager key={regionFilter} token={token} />}
 
           {activeNav === 'companions' && (

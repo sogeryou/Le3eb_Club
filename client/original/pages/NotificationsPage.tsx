@@ -71,6 +71,21 @@ export function NotificationsPage() {
     if (busyId) return;
     setBusyId(item.id);
     try {
+      if (authToken && (isAgencyNotificationKind(item.kind) || isPlayerNoticeKind(item.kind))) {
+        // The notice may be old: read the current state now and follow it only if it still applies.
+        // The server stops listing a notice once it no longer applies, so marking it read may then
+        // fail; that must not hide the answer.
+        const target = await noticeTarget(authToken, item);
+        if (!item.read) await markSystemNotificationsRead(item.id).catch(() => undefined);
+        if (target.kind === 'noAccess') {
+          notify(t('agency.notice.noAccess'));
+          reloadSystemNotifications();
+        } else {
+          useReviewTabRequest.getState().request(target.reviewTab ?? null);
+          navigateTo(target.view);
+        }
+        return;
+      }
       if (!item.read) {
         await markSystemNotificationsRead(item.id);
       }
@@ -83,15 +98,6 @@ export function NotificationsPage() {
         });
       } else if (item.ticketId) {
         navigateTo('FEEDBACK', { tab: 'MY_TICKETS', ticketId: item.ticketId });
-      } else if (authToken && (isAgencyNotificationKind(item.kind) || isPlayerNoticeKind(item.kind))) {
-        // The notice may be old: read the current state now and follow it only if it still applies.
-        const target = await noticeTarget(authToken, item);
-        if (target.kind === 'noAccess') {
-          notify(t('agency.notice.noAccess'));
-        } else {
-          useReviewTabRequest.getState().request(target.reviewTab ?? null);
-          navigateTo(target.view);
-        }
       }
     } catch {
       notify(ticketCopy.genericError);
