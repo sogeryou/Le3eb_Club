@@ -1,0 +1,16 @@
+import { create } from 'zustand';
+import type { PlayerApplicationType } from '@shared/playerApplications';
+
+/** The game the application form is opened for, chosen on the Game Services page. */
+export type PlayerGameTarget = {
+  type: Extract<PlayerApplicationType, 'FIRST_PLAYER' | 'ADD_GAME' | 'EDIT_GAME_PROFILE'>;
+  gameId: string;
+  gameName: string;
+  /** The reason the last application for this game was turned down, shown above the restored form. */
+  rejectionReason: string | null;
+};
+
+export const usePlayerGameFlow = create<{ target: PlayerGameTarget | null; open: (target: PlayerGameTarget) => void }>(set => ({
+  target: null,
+  open: target => set({ target }),
+}));

@@ -1,0 +1,117 @@
+import { apiUrl } from '@shared/apiClient';
+import {
+  PLAYER_APPLICATION_API_ROUTES,
+  PLAYER_IMAGE_MAX_BYTES,
+  PLAYER_IMAGE_MIMES,
+  type PlayerApplicationDecisionInput,
+  type PlayerApplicationDecisionResponse,
+  type PlayerApplicationDetail,
+  type PlayerApplicationSubmitInput,
+  type PlayerApplicationSubmitResponse,
+  type PlayerApplicationType,
+  type PlayerApplicationWithdrawResponse,
+  type PlayerCenterEntry,
+  type PlayerDraftDetail,
+  type PlayerGameEdit,
+  type PlayerGamePolicy,
+  type PlayerGameSummary,
+  type PlayerUploadPurpose,
+} from '@shared/playerApplications';
+import { AgencyApiError, call } from './agencyApi';
+
+/**
+ * Per-game player applications (cards 2 and 3): one application per game, reviewed by the agency
+ * owner or the platform. Routes come from `PLAYER_APPLICATION_API_ROUTES`; failures carry the same
+ * `AgencyApiError` status semantics as the agency client (0 network, 403 access, 404 missing,
+ * 409 state moved on, 422 field).
+ */
+export const PlayerApiError = AgencyApiError;
+
+type RouteName = keyof typeof PLAYER_APPLICATION_API_ROUTES;
+
+/** Bumped when the player rules text the applicant accepts changes. */
+export const PLAYER_RULES_VERSION = 'player-rules-v1';
+
+function routePath(name: RouteName, params: Record<string, string> = {}, search: Record<string, string | undefined> = {}) {
+  const path = PLAYER_APPLICATION_API_ROUTES[name].path.replace(/:(\w+)/g, (_, key: string) => {
+    const value = params[key];
+    if (!value) throw new AgencyApiError(0, 'ROUTE_PARAMETER_MISSING');
+    return encodeURIComponent(value);
+  });
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(search)) if (value) query.set(key, value);
+  const text = query.toString();
+  return text ? `${path}?${text}` : path;
+}
+
+function send<T>(token: string, name: RouteName, options: { params?: Record<string, string>; search?: Record<string, string | undefined>; body?: object } = {}) {
+  const route = PLAYER_APPLICATION_API_ROUTES[name];
+  return call<T>(token, route.method, routePath(name, options.params, options.search), route.method === 'GET' ? undefined : options.body);
+}
+
+/** One row of the platform review queue (`GET /api/admin/player/applications`). */
+export type PlayerApplicationQueueItem = {
+  applicationId: string;
+  version: number;
+  type: PlayerApplicationType;
+  status: PlayerApplicationDetail['status'];
+  gameId: string;
+  gameName: string;
+  submittedAt: number;
+  applicant: { userId: string; nickname: string; avatarUrl: string | null };
+  membershipId: string | null;
+  agencyId?: string | null;
+  region?: string;
+  decision?: PlayerApplicationDetail['decision'];
+  allowedActions: Array<'APPROVE' | 'REJECT'>;
+};
+
+/** The applicant reads their own uploads (cover, screenshots) through this auth-gated path. */
+export const playerOwnImagePath = (key: string) => routePath('getPrivateImage', { key });
+
+export const playerApplicationApi = {
+  /** Where the account stands as a player: not applied, first application pending or refused, approved. */
+  center: (token: string) => send<PlayerCenterEntry>(token, 'center'),
+  withdraw: (token: string, applicationId: string, expectedVersion: number) =>
+    send<PlayerApplicationWithdrawResponse>(token, 'withdrawApplication', { params: { applicationId }, body: { expectedVersion } }),
+  myGames: (token: string) => call<{ playerId: string | null; games: PlayerGameSummary[] }>(token, 'GET', '/api/player/me/games'),
+  policy: (token: string, gameId: string) => send<PlayerGamePolicy>(token, 'gamePolicy', { params: { gameId } }),
+  /** The approved profile of one game, to prefill an edit. */
+  gameEdit: (token: string, gameId: string) => send<PlayerGameEdit>(token, 'getGameEdit', { params: { gameId } }),
+  /** The restored form after a rejection or withdrawal; 404 when there is none. */
+  gameDraft: (token: string, type: PlayerApplicationType, gameId: string) =>
+    send<PlayerDraftDetail>(token, 'getGameDraft', { params: { type, gameId } }),
+  submit: (token: string, input: PlayerApplicationSubmitInput) =>
+    send<PlayerApplicationSubmitResponse>(token, 'submitApplication', { body: input }),
+  detail: (token: string, applicationId: string) =>
+    send<PlayerApplicationDetail>(token, 'getApplication', { params: { applicationId } }),
+  decide: (token: string, applicationId: string, decision: PlayerApplicationDecisionInput) =>
+    send<PlayerApplicationDecisionResponse>(token, 'decideApplication', { params: { applicationId }, body: decision }),
+  adminQueue: (token: string, options: { status?: string; cursor?: string } = {}) =>
+    send<{ items: PlayerApplicationQueueItem[]; nextCursor: string | null }>(token, 'adminListApplications', { search: options }),
+
+  /** Signed upload of a cover or a game screenshot (the same steps as avatars and agency covers). */
+  async uploadImage(token: string, file: File, purpose: PlayerUploadPurpose): Promise<{ key: string }> {
+    const field = purpose === 'player_cover' ? 'coverImage' : 'screenshot';
+    if (!(PLAYER_IMAGE_MIMES as readonly string[]).includes(file.type) || !file.size || file.size > PLAYER_IMAGE_MAX_BYTES) {
+      throw new AgencyApiError(422, 'PLAYER_ATTACHMENT_INVALID', field as never);
+    }
+    const signed = await call<{ url: string; key: string; maxBytes: number; headers?: { 'If-None-Match'?: string } }>(
+      token, 'POST', '/api/uploads/signed', { purpose, mime: file.type });
+    if (file.size > signed.maxBytes) throw new AgencyApiError(422, 'PLAYER_ATTACHMENT_INVALID', field as never);
+    const local = signed.url.startsWith('/api/uploads/dev-put?');
+    if (!local && !signed.url.startsWith('https://')) throw new AgencyApiError(0, 'UPLOAD_LOCATION_INVALID');
+    let upload: Response;
+    try {
+      upload = await fetch(local ? apiUrl(signed.url) : signed.url, {
+        method: 'PUT', body: file, redirect: 'error',
+        headers: local ? { 'Content-Type': file.type, Authorization: 'Bearer ' + token }
+          : { 'Content-Type': file.type, ...(signed.headers?.['If-None-Match'] === '*' ? { 'If-None-Match': '*' } : {}) },
+      });
+    } catch {
+      throw new AgencyApiError(0, 'NETWORK');
+    }
+    if (!upload.ok) throw new AgencyApiError(upload.status, 'UPLOAD_FAILED');
+    return { key: signed.key };
+  },
+};

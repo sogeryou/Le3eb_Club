@@ -22,9 +22,12 @@ import {
   Banknote,
   Flag,
   BarChart3,
-  Images
+  Images,
+  ClipboardCheck
 } from 'lucide-react';
 import { HomeBannerManager } from './HomeBannerManager';
+import { PlayerApplicationReview } from './PlayerApplicationReview';
+import { PLAYER_APPLICATION_ERROR_CODES } from '../shared/playerApplications';
 import { adminApi } from './services/adminApi';
 import { useI18n } from '../client/i18n/I18nProvider';
 import type { MessageKey } from '../client/i18n/messages';
@@ -54,6 +57,7 @@ type NavId =
   | 'reports'
   | 'data'
   | 'companions'
+  | 'playerApplications'
   | 'orders'
   | 'banners'
   | 'reviews'
@@ -117,6 +121,7 @@ const NAV_ITEMS: Array<{ id: NavId; labelKey: MessageKey; icon: typeof LayoutDas
   { id: 'reports', labelKey: 'admin.nav.reports', icon: Flag },
   { id: 'data', labelKey: 'admin.nav.data', icon: BarChart3 },
   { id: 'companions', labelKey: 'admin.nav.companions', icon: Gamepad2 },
+  { id: 'playerApplications', labelKey: 'admin.nav.playerApplications', icon: ClipboardCheck },
   { id: 'orders', labelKey: 'admin.nav.orders', icon: ShoppingBag },
   { id: 'banners', labelKey: 'admin.nav.banners', icon: Images },
   { id: 'reviews', labelKey: 'admin.nav.reviews', icon: Star },
@@ -132,6 +137,7 @@ const NAV_TITLE_KEY: Record<NavId, MessageKey> = {
   reports: 'admin.nav.reports',
   data: 'admin.nav.data',
   companions: 'admin.nav.companions',
+  playerApplications: 'admin.nav.playerApplications',
   orders: 'admin.nav.orders',
   banners: 'admin.nav.banners',
   reviews: 'admin.nav.reviews',
@@ -497,7 +503,9 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
       await loadAll(token);
       setStatus(t('admin.status.runCompleted', { label }));
     } catch (error) {
-      setStatus((error as Error).message || t('admin.status.operationFailed'));
+      const message = (error as Error).message;
+      // Approved players' games are changed through Player Applications, not the legacy record.
+      setStatus(message === PLAYER_APPLICATION_ERROR_CODES.APPLICATION_REQUIRED ? t('admin.playerApps.legacyEdit') : message || t('admin.status.operationFailed'));
     }
   };
   const reviewCompanion = (record: { id: string; updatedAt: number }, action: 'APPROVE' | 'REJECT') => {
@@ -548,7 +556,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
 
   const activeModule = MODULES.find(m => m.key === activeNav);
   const canManageBanners = permissions.includes('BANNER_MANAGE');
-  const navItems = NAV_ITEMS.filter(item => (item.id !== 'banners' || canManageBanners) && (item.id !== 'finance' || permissions.includes('FINANCE_RECON')));
+  const navItems = NAV_ITEMS.filter(item => (item.id !== 'banners' || canManageBanners) && (item.id !== 'finance' || permissions.includes('FINANCE_RECON')) && (item.id !== 'playerApplications' || permissions.includes('COMPANION_REVIEW')));
 
   const renderOrderActions = (record: any) => {
     const canRefund = !['CANCELLED', 'COMPLETED'].includes(record.status) && record.fundingStatus !== 'SPENT' && !record.settlementDone;
@@ -892,8 +900,11 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
         </header>
 
         <main className="flex-1 overflow-y-auto p-4 md:p-6 space-y-5">
+          {/* The community region filter and region review do not apply to the player application queue. */}
+          {activeNav !== 'playerApplications' && <>
           <label className="block">{regionLabels.title}<select aria-label={regionLabels.all} className={selectClass} value={regionFilter} onChange={e => { setAdminRegionFilter(e.target.value); setRegionFilter(e.target.value); }}><option value="">{regionLabels.all}</option>{(['ar', 'tr', 'en'] as const).map(r => <option key={r} value={r}>{regionLabels.names[r]}</option>)}<option value="unplaced">{regionLabels.unplaced}</option></select></label>
           {permissions.includes("REGION_REVIEW") && <RegionManager token={token} />}
+          </>}
           {activeNav === 'dashboard' && (
             <section className={cardClass}>
               <h3 className="text-lg font-bold mb-3">核心指标</h3>
@@ -1513,6 +1524,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
               </section>
             );
           })()}
+          {activeNav === 'playerApplications' && token && permissions.includes('COMPANION_REVIEW') && <PlayerApplicationReview token={token} />}
           {activeNav === 'banners' && canManageBanners && <HomeBannerManager key={regionFilter} token={token} />}
 
           {activeNav === 'companions' && (
