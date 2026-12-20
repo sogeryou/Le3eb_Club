@@ -136,8 +136,12 @@ import { apiUrl, readJsonResponse } from '@shared/apiClient';
 
 type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT';
 
+export type LoginMethods = { email: string; googleLinked: boolean; emailLinked: boolean; canUnlinkGoogle: boolean };
+export type LoginMethodPurpose = 'link_google' | 'link_email' | 'unlink_google';
+
 async function request<T>(path: string, method: HttpMethod, body?: unknown, token?: string): Promise<T> {
-  if (path.startsWith("/api/auth/") && body && typeof body === "object") body = { ...body, regionSignals: { platform: "web", systemLanguage: navigator.language, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } };
+  // Sign-in requests carry region hints; login-method changes take exact fields only.
+  if (path.startsWith("/api/auth/") && !path.startsWith("/api/auth/login-methods") && body && typeof body === "object") body = { ...body, regionSignals: { platform: "web", systemLanguage: navigator.language, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } };
   const response = await fetch(apiUrl(path), {
     method,
     headers: {
@@ -167,6 +171,22 @@ export const businessApi = {
   cancelDeletion(token: string) { return request('/api/account/deletion/cancel', 'POST', {}, token); },
   confirmWelcomeEmail(email: string, code: string, deviceId?: string, googleTicket?: string) {
     return request<WelcomeResult>('/api/auth/welcome/email', 'POST', { email, code, deviceId, googleTicket });
+  },
+  /** Settings > Login methods: what this account can sign in with. */
+  loginMethods(token: string) { return request<LoginMethods>('/api/auth/login-methods', 'GET', undefined, token); },
+  /** Sends a 6-digit code to the signed-in account's own email for a login-method change. */
+  sendLoginMethodCode(token: string, email: string, purpose: LoginMethodPurpose, locale?: string) {
+    return request<{ cooldownSec: number; expiresInSec: number }>('/api/auth/email-code/send', 'POST', { email, purpose, locale }, token);
+  },
+  linkGoogle(token: string, email: string, code: string, googleTicket: string) {
+    return request<LoginMethods>('/api/auth/login-methods/google', 'POST', { email, code, googleTicket }, token);
+  },
+  linkEmailLogin(token: string, email: string, code: string) {
+    return request<LoginMethods>('/api/auth/login-methods/email', 'POST', { email, code }, token);
+  },
+  /** Signs out every device, this one included. */
+  unlinkGoogle(token: string, email: string, code: string) {
+    return request<LoginMethods>('/api/auth/login-methods/google/unlink', 'POST', { email, code }, token);
   },
   startGoogleAuth() {
     return request<{ clientId: string; nonce: string }>('/api/auth/welcome/google/start', 'POST', {});

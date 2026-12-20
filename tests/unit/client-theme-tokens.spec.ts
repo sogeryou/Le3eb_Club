@@ -14,8 +14,6 @@ const root = path.resolve(__dirname, '../../client');
 const allowed: Record<string, RegExp[]> = {
   // The admin sign-in gate belongs to the admin console, which keeps its own palette.
   'app/AdminRoute.tsx': [/.*/],
-  // Third-party brand colours of the linked account providers.
-  'original/pages/LinkedAccountsPage.tsx': [/bg-\[#(?:3f4ba6|a6453f|3f61a6|4d4d4d)\]/],
   // The le3eb mark uses the prototype's own logo colours.
   'components/BrandLogo.tsx': [/#bba6ff|#171426/],
 };
