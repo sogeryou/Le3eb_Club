@@ -22,8 +22,8 @@ describe('system notices', () => {
   it('has a title for every agency and player notice in all three languages', () => {
     const kinds = [...AGENCY_NOTIFICATION_KINDS, 'PLAYER_APPLICATION_SUBMITTED', 'PLAYER_APPLICATION_APPROVED', 'PLAYER_APPLICATION_REJECTED'];
     for (const dict of [agencyEn, agencyAr, agencyTr] as Record<string, string>[]) {
-      for (const kind of kinds) expect(dict[`notice.${kind}`], kind).toBeTruthy();
-      expect(dict['notice.noAccess']).toBeTruthy();
+      for (const kind of kinds) expect(dict[`agency.notice.${kind}`], kind).toBeTruthy();
+      expect(dict['agency.notice.noAccess']).toBeTruthy();
     }
   });
 

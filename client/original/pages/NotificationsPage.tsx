@@ -87,7 +87,7 @@ export function NotificationsPage() {
         // The notice may be old: read the current state now and follow it only if it still applies.
         const target = await noticeTarget(authToken, item);
         if (target.kind === 'noAccess') {
-          notify(t('notice.noAccess'));
+          notify(t('agency.notice.noAccess'));
         } else {
           useReviewTabRequest.getState().request(target.reviewTab ?? null);
           navigateTo(target.view);
@@ -114,7 +114,7 @@ export function NotificationsPage() {
 
   const systemTitle = (item: SystemFeedItem) => {
     if (isAgencyNotificationKind(item.kind) || isPlayerNoticeKind(item.kind)) {
-      return t(`notice.${item.kind}` as AgencyMessageKey);
+      return t(`agency.notice.${item.kind}` as AgencyMessageKey);
     }
     return ticketCopy.systemNotificationTitles[item.kind] ?? '';
   };
