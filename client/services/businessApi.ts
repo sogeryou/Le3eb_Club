@@ -9,6 +9,7 @@ import {
   TICKET_IMAGE_MIMES,
   type SupportTicketView,
   type SystemNotification,
+  type SystemFeedItem,
 } from '@shared/tickets';
 
 import type {
@@ -298,7 +299,7 @@ export const businessApi = {
     return { key: signed.key, name: file.name || undefined };
   },
   listSystemNotifications(token: string) {
-    return request<SystemNotification[]>('/api/notifications/system', 'GET', undefined, token);
+    return request<SystemFeedItem[]>('/api/notifications/system', 'GET', undefined, token);
   },
   markSystemNotificationsRead(token: string, id?: string) {
     return request<void>('/api/notifications/system/read', 'PUT', id ? { id } : {}, token);

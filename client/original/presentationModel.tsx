@@ -2,7 +2,7 @@ import type { Locale } from '../i18n/locale';
 import { useI18n } from '../i18n/I18nProvider';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { createContext, useCallback, useContext } from 'react';
-import type { SystemNotification } from '@shared/tickets';
+import type { SystemFeedItem } from '@shared/tickets';
 import { businessApi } from '../services/businessApi';
 import { useBackLabel } from './backLabel';
 
@@ -151,7 +151,7 @@ const [showPlaylinkSelection, setShowPlaylinkSelection] = useState(false);
  // so the page header button and the shared confirmation can reach it.
  const [socialUnread, setSocialUnread] = useState(false);
  const socialMarkAllRead = useRef<(() => Promise<void>) | null>(null);
- const [systemNotifications, setSystemNotifications] = useState<SystemNotification[]>([]);
+ const [systemNotifications, setSystemNotifications] = useState<SystemFeedItem[]>([]);
  const [systemNotificationsLoading, setSystemNotificationsLoading] = useState(false);
  const [systemNotificationsFailed, setSystemNotificationsFailed] = useState(false);
  const [systemNotificationsRevision, setSystemNotificationsRevision] = useState(0);

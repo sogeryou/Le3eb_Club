@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CheckCheck } from 'lucide-react';
 import { motion } from 'motion/react';
-import type { SystemNotification } from '@shared/tickets';
+import type { SystemFeedItem } from '@shared/tickets';
 import { isAgencyNotificationKind } from '@shared/agency';
 import { useI18n } from '../../i18n/I18nProvider';
 import { useSourceCopy } from '../../i18n/sourceCopy';
@@ -14,7 +14,31 @@ import { useTicketCopy } from '../ticketCopy';
 import { useModerationCopy } from '../moderationCopy';
 import { communityApi } from '../../services/communityApi';
 import { usePresentation } from '../presentationModel';
+import { agencyApi, agencyErrorStatus } from '../../services/agencyApi';
+import { useReviewTabRequest } from '../agency/agencyState';
+import type { AgencyMessageKey } from '../../i18n/agencyMessages';
+import {
+  agencyNoticeTarget, isPlayerNoticeKind, playerResultTarget, playerSubmittedTarget, type NoticeTarget,
+} from '../notifications/systemNotice';
 import { useApp } from '../../app/AppContext';
+
+/** 401/403/404 on the fresh read mean the notice no longer applies to this reader. */
+const lostAccess = (error: unknown) => [401, 403, 404].includes(agencyErrorStatus(error));
+
+async function noticeTarget(token: string, item: SystemFeedItem): Promise<NoticeTarget> {
+  try {
+    if (item.kind === 'PLAYER_APPLICATION_APPROVED' || item.kind === 'PLAYER_APPLICATION_REJECTED') {
+      const applicationId = item.playerApplication?.applicationId;
+      if (!applicationId) return { kind: 'noAccess' };
+      return playerResultTarget(await agencyApi.playerApplicationDetail(token, applicationId));
+    }
+    const entry = await agencyApi.entry(token);
+    return item.kind === 'PLAYER_APPLICATION_SUBMITTED' ? playerSubmittedTarget(item, entry) : agencyNoticeTarget(item, entry);
+  } catch (error) {
+    if (lostAccess(error)) return { kind: 'noAccess' };
+    throw error;
+  }
+}
 
 export function NotificationsPage() {
   const localizeStatic = useSourceCopy();
@@ -43,7 +67,7 @@ export function NotificationsPage() {
 
   const hasUnreadSystem = systemNotifications.some(item => !item.read);
 
-  const handleOpenSystemNotification = async (item: SystemNotification) => {
+  const handleOpenSystemNotification = async (item: SystemFeedItem) => {
     if (busyId) return;
     setBusyId(item.id);
     try {
@@ -59,10 +83,15 @@ export function NotificationsPage() {
         });
       } else if (item.ticketId) {
         navigateTo('FEEDBACK', { tab: 'MY_TICKETS', ticketId: item.ticketId });
-      } else if (isAgencyNotificationKind(item.kind)) {
-        // Agency Center re-reads the entry when it opens, so a stale notification cannot show
-        // a page the user has since lost access to.
-        navigateTo('AGENCY_CENTER');
+      } else if (authToken && (isAgencyNotificationKind(item.kind) || isPlayerNoticeKind(item.kind))) {
+        // The notice may be old: read the current state now and follow it only if it still applies.
+        const target = await noticeTarget(authToken, item);
+        if (target.kind === 'noAccess') {
+          notify(t('notice.noAccess'));
+        } else {
+          useReviewTabRequest.getState().request(target.reviewTab ?? null);
+          navigateTo(target.view);
+        }
       }
     } catch {
       notify(ticketCopy.genericError);
@@ -72,14 +101,22 @@ export function NotificationsPage() {
   };
 
   // One line under the title: the reason or the content for moderation results, the reply for tickets.
-  const systemDetail = (item: SystemNotification) => {
+  const systemDetail = (item: SystemFeedItem) => {
     if (item.content) {
       const reason = item.kind === 'CONTENT_REMOVED' && item.content.reasonCode
         ? `${moderation.reasonLabel}: ${moderation.takedownReasons[item.content.reasonCode]}`
         : '';
       return [reason, item.content.excerpt].filter(Boolean).join(' · ');
     }
+    if (item.agency?.agencyName) return item.agency.agencyName;
     return item.preview ?? '';
+  };
+
+  const systemTitle = (item: SystemFeedItem) => {
+    if (isAgencyNotificationKind(item.kind) || isPlayerNoticeKind(item.kind)) {
+      return t(`notice.${item.kind}` as AgencyMessageKey);
+    }
+    return ticketCopy.systemNotificationTitles[item.kind] ?? '';
   };
 
   const tabUnread = {
@@ -148,7 +185,7 @@ export function NotificationsPage() {
                       <div className="min-w-0 flex-1 space-y-0.5">
                         <div className="flex items-baseline justify-between gap-2">
                           <h3 className="text-[15px] font-semibold leading-snug text-ink">
-                            {ticketCopy.systemNotificationTitles[item.kind] ?? (isAgencyNotificationKind(item.kind) ? t('agency.notification.title') : '')}
+                            {systemTitle(item)}
                           </h3>
                           <RelativeEventTime timestamp={item.timestamp} className="shrink-0 text-xs text-ink-2" />
                         </div>

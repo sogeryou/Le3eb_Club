@@ -155,3 +155,13 @@ function useAgencyEntryReload() {
   const load = useEntryStore(state => state.load);
   return () => authToken ? load(authToken) : Promise.resolve();
 }
+
+type ReviewTabName = 'JOIN' | 'PLAYER' | 'LEAVE';
+/**
+ * The review queue a notification asked for. The Applications page starts on it and then clears
+ * it, so opening the page again later starts on its usual first tab.
+ */
+export const useReviewTabRequest = create<{ tab: ReviewTabName | null; request: (tab: ReviewTabName | null) => void }>(set => ({
+  tab: null,
+  request: tab => set({ tab }),
+}));
