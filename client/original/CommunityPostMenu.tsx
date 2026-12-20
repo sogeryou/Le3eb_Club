@@ -7,7 +7,7 @@ import type { Post } from '@shared/types';
 import { businessApi } from '../services/businessApi';
 import { socialApi } from '../services/socialApi';
 import { useApp } from '../app/AppContext';
-import { useModerationCopy } from './moderationCopy';
+import { reportAttachmentErrors, useModerationCopy } from './moderationCopy';
 
 const control = 'min-h-11 rounded-xl px-3 text-sm font-semibold';
 const field = 'w-full rounded-xl border border-line bg-surface-1 p-3 text-ink';
@@ -135,8 +135,9 @@ export function CommunityContentMenu({ post, commentId, commentUserId }: { post:
         clearEvidence();
       }
       setMode(null);
-    } catch {
-      setError(true);
+    } catch (failure) {
+      if (mode === 'report' && reportAttachmentErrors.includes((failure as Error).message)) setUploadError(modCopy.evidenceRejected);
+      else setError(true);
     } finally {
       setBusy(false);
     }
@@ -175,6 +176,7 @@ export function CommunityContentMenu({ post, commentId, commentUserId }: { post:
               type="file"
               accept="image/jpeg,image/png,image/webp"
               multiple
+              disabled={evidence.length >= REPORT_MAX_ATTACHMENTS}
               aria-label={modCopy.evidenceAdd}
               className="sr-only"
               onChange={event => { void handleSelectImages(event); }}

@@ -64,4 +64,12 @@ export const AR_SOURCE_LABELS: Record<string, string> = {
   'Service & Pricing': 'الخدمة والتسعير',
   'Set the hourly price for your selected game. Extra services and promotions are not supported yet.': 'حدد سعر الساعة للعبة المختارة. لا تتوفر الخدمات الإضافية والعروض الترويجية بعد.',
   'Cancel': 'إلغاء', 'Confirm': 'تأكيد', 'Save': 'حفظ', 'Delete': 'حذف', 'Update Service': 'تحديث الخدمة', 'Logout Account': 'تسجيل الخروج',
+  // Report sheet (profile and post reports).
+  'Report User': 'الإبلاغ عن المستخدم', 'Report Post': 'الإبلاغ عن المنشور',
+  'Please select report type (Required)': 'اختر نوع البلاغ (مطلوب)', 'Change Type': 'تغيير النوع',
+  'Description (Optional)': 'الوصف (اختياري)', 'Please provide details about the violation...': 'اكتب تفاصيل المخالفة...',
+  'Evidence Screenshots (Optional)': 'صور الإثبات (اختياري)',
+  'Pornography/Inappropriate': 'محتوى إباحي/غير لائق', 'Harassment/Abuse': 'تحرش/إساءة',
+  'Induced Offline Transaction': 'استدراج للتعامل خارج المنصة', 'Fraudulent Behavior': 'سلوك احتيالي', 'Other': 'أخرى',
+  'Malicious Provocation': 'استفزاز متعمد', 'Advertising/Traffic Diversion': 'إعلانات/تحويل الزيارات', 'Spam Content': 'محتوى مزعج',
 };
