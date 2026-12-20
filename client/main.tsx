@@ -5,8 +5,10 @@ import { LegalPage } from './views/LegalPage';
 import LegacySunset from './LegacySunset.tsx';
 import { I18nProvider } from './i18n/I18nProvider.tsx';
 import './index.css';
+import { captureSharedPostLink } from './app/sharedPostLink';
 
 const useLegacy = window.location.pathname.startsWith('/legacy');
+captureSharedPostLink();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

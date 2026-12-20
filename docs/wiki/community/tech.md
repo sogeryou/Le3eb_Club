@@ -22,8 +22,10 @@ flowchart LR
 | 内容 | 文件 |
 | --- | --- |
 | 视图路由（单页状态机，非 URL 路由） | `client/router/routes.ts`（`COMMUNITY`、`POST_DETAIL`、`PROFILE`、`CONTACTS`、`SETTINGS_BLACKLIST`、`GAME_DETAIL`、`HOME`），`client/router/guards.ts` |
-| 社区首页 | `client/original/pages/CommunityPage.tsx` |
-| 帖子详情 / 评论 | `client/original/pages/PostDetailPage.tsx`、`client/original/CommunityComments.tsx` |
+| 社区首页 | `client/original/pages/CommunityPage.tsx`（标题栏搜索图标展开搜索框；帖子卡片和翻页哨兵在 `client/original/CommunityPostCard.tsx`） |
+| 帖子详情 / 评论 | `client/original/pages/PostDetailPage.tsx`（操作行末尾的书签按钮切换收藏）、`client/original/CommunityComments.tsx`；「⋯」菜单的「分享」在 `client/original/CommunityPostMenu.tsx` |
+| 我的收藏 | `client/original/pages/CommunityFavoritesPage.tsx`（视图 `COMMUNITY_FAVORITES`，入口是「我」页的「My Favourites」行；v4 原型没有这个页面，所以放在「我」页） |
+| 分享链接打开帖子 | `client/app/sharedPostLink.ts`：`main.tsx` 启动时取走地址里的 `?postId=`，存进本标签页的 sessionStorage；登录后 `useAppState` 读帖子详情并进入 `POST_DETAIL`，读不到显示「帖子不可用」 |
 | 发帖 / 选游戏 | `client/original/CommunityComposer.tsx`、`client/original/CommunityGamePicker.tsx`；入口是 `CommunityPage.tsx` 顶部的「+」图标按钮（`aria-label` 为「New post」三语） |
 | 帖子菜单（删除、举报） | `client/original/CommunityPostMenu.tsx` |
 | 点赞、图片 | `client/original/CommunityLike.tsx`、`client/original/PostImageGrid.tsx`、`client/original/CommunityImage.tsx` |
@@ -32,7 +34,7 @@ flowchart LR
 | 关系状态与文案 | `client/hooks/useRelationships.ts`、`client/lib/relationshipCopy.ts` |
 | 首页 / Banner | `client/original/pages/HomeFeedPage.tsx`、`client/views/HomeBanners.tsx` |
 | 游戏目录 / 详情 | `client/original/GameDirectoryGrid.tsx`、`client/app/state/useGameDirectory.ts`、`client/components/GameAlphabetIndex.tsx`、`client/original/pages/GameDetailPage.tsx` |
-| 数据加载、排序 | `client/app/useAppState.ts`（`filteredPosts`、社区列表/详情 effect、`applyCommunityWrite`） |
+| 数据加载、排序 | `client/app/useAppState.ts`（社区列表按服务端分页读：`feed=hot|latest|following`、`gameId`、搜索词 `q`（停止输入 300 毫秒后发）、`limit=20`；滚到底部读下一页（`loadMoreCommunity`），`COMMUNITY_PAGE_INVALID` 时从第一页重读；排序与筛选全在服务端；详情 effect、`applyCommunityWrite`、`favoriteCommunityPost`、`shareCommunityPost`） |
 | API 客户端 | `client/services/communityApi.ts`、`client/services/socialApi.ts` |
 | 文案 | `client/original/communityCopy.ts` |
 | 后台 Banner 管理 | `admin/HomeBannerManager.tsx`、`admin/services/adminApi.ts` |
@@ -103,7 +105,7 @@ flowchart LR
 | 游戏目录在线数 | `backend/domain/gameDirectory.ts` 的 `gameDirectory`，`GET /api/games` 返回每款游戏的 imageUrl、options 和在线数。已有七款沿用基线文件，新增游戏默认取 /games/{id}.svg，别名由 resolveStoredGame 解析到同一资源 |
 | 陪玩筛选 | `backend/domain/publicCompanion.ts` 从当前游戏名片投影 `gamePreferences`，仅含配置内选项。筛选、申请与名片共用 `client/original/GameFields.tsx`。切换游戏清空专属条件 |
 | 社区筛选 | `CommunityGamePicker` 接收同一 GAMES，按游戏 ID 筛选。发布时由 `backend/routes/community.ts` 核验目录 |
-| 热门/最新/关注排序（前端） | `client/app/useAppState.ts` 的 `filteredPosts` |
+| 热门/最新/关注排序 | 服务端（`GET /api/community/posts?feed=`），前端按返回顺序显示 |
 | 注销后内容清空 | `backend/domain/accountDeletion.ts`（帖子/评论置 `accountDeletedAt`） |
 | 拉黑影响陪玩/下单 | `backend/routes/business.ts`（`social.blocked`） |
 
