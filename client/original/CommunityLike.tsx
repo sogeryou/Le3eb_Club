@@ -33,7 +33,7 @@ export function CommunityLike({ item, label, language, onChange }: {
         aria-pressed={liked}
         disabled={pending !== null}
         onClick={toggle}
-        className={`inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-3 tabular-nums focus-visible:outline-2 focus-visible:outline-purple-400 ${liked ? 'text-[#FF4D6D]' : 'hover:text-gray-200'}`}
+        className={`inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-3 tabular-nums focus-visible:outline-2 focus-visible:outline-brand-ink ${liked ? 'text-like' : 'hover:text-ink'}`}
       >
         <Heart aria-hidden="true" className={`size-[18px] shrink-0 ${liked ? 'fill-current' : ''}`} />{count}
       </button>

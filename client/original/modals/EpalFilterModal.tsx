@@ -28,8 +28,8 @@ export function epalFiltersActive(filters: EpalFilters, sort: EpalSort) {
 }
 
 const chip = (on: boolean) => `min-h-11 rounded-full px-4 text-sm font-semibold transition-colors ${
-  on ? 'bg-white text-[#0f071a]' : 'bg-white/[0.06] text-gray-300'}`;
-const label = 'pb-1.5 pt-5 text-[13px] font-semibold text-gray-400';
+  on ? 'bg-white text-canvas' : 'bg-surface-1 text-ink-2'}`;
+const label = 'pb-1.5 pt-5 text-[13px] font-semibold text-ink-2';
 
 export function EpalFilterModal() {
   const copy = useSourceCopy();
@@ -58,7 +58,7 @@ export function EpalFilterModal() {
               animate={{ x: 0 }}
               exit={{ x: enterFrom }}
               transition={{ type: 'tween', duration: 0.22, ease: 'easeOut' }}
-              className="fixed inset-0 bg-[#0f071a] z-[401] flex flex-col"
+              className="fixed inset-0 bg-canvas z-[401] flex flex-col"
             >
               <PageHeader title={copy('Filters', 'الفلاتر')} onBack={() => setShowEpalFilterModal(false)} />
 
@@ -111,7 +111,7 @@ export function EpalFilterModal() {
 
                 <div className={label + ' flex items-center justify-between gap-3'}>
                   <h3 id="epal-price-label">{copy('Price Range', 'نطاق السعر')}</h3>
-                  <span className="text-sm text-white">
+                  <span className="text-sm text-ink">
                     <bdi><LocalizedNumber value={epalFilters.priceRange[0]} /> - <LocalizedNumber value={epalFilters.priceRange[1]} /></bdi> {copy('Coins', 'العملات')}
                   </span>
                 </div>
@@ -122,7 +122,7 @@ export function EpalFilterModal() {
                   max="100"
                   value={epalFilters.priceRange[1]}
                   onChange={(e) => setEpalFilters(prev => ({ ...prev, priceRange: [prev.priceRange[0], parseInt(e.target.value)] }))}
-                  className="h-11 w-full cursor-pointer accent-purple-500"
+                  className="h-11 w-full cursor-pointer accent-brand"
                 />
 
                 {hasGameFields && <h3 className={label}><bdi>{selectedGame?.name}</bdi></h3>}
@@ -131,21 +131,21 @@ export function EpalFilterModal() {
               </div>
 
               {/* Fixed Footer */}
-              <div className="flex shrink-0 gap-2.5 border-t border-white/[0.08] bg-[#0f071a] px-4 pb-4 pt-2.5">
+              <div className="flex shrink-0 gap-2.5 border-t border-line bg-canvas px-4 pb-4 pt-2.5">
                 <button
                   type="button"
                   onClick={() => {
                     setEpalFilters(EPAL_FILTER_DEFAULTS);
                     setEpalSortBy('DEFAULT');
                   }}
-                  className="h-12 flex-1 rounded-[14px] bg-white/[0.08] font-bold text-white"
+                  className="h-12 flex-1 rounded-[14px] bg-surface-2 font-bold text-ink"
                 >
                   {copy('Reset All', 'إعادة تعيين الكل')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowEpalFilterModal(false)}
-                  className="h-12 flex-1 rounded-[14px] bg-purple-600 font-bold text-white"
+                  className="h-12 flex-1 rounded-[14px] bg-brand font-bold text-white"
                 >
                   {copy('Apply Filters', 'تطبيق الفلاتر')}
                 </button>

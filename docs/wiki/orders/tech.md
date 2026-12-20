@@ -1,6 +1,6 @@
 # 陪玩与订单 · 技术文档
 
-> 最后核对：单余额与运营转区（PR #57，2026-12-14）、PR #59（原基线 main f190b10，2026-12-15）、PR #61（原基线 main f190b10，2026-12-15）
+> 最后核对：按原型 v4 补改确认下单和钱包（分支 fix/proto-v4-wallet-confirm，2026-12-16）、单余额与运营转区（PR #57，2026-12-14）、PR #59（原基线 main f190b10，2026-12-15）、PR #61（原基线 main f190b10，2026-12-15）
 
 ## 概览
 
@@ -27,17 +27,19 @@ stateDiagram-v2
 
 | 文件 | 作用 |
 | --- | --- |
-| `client/views/OrderConfirmView.tsx` | 视图 `ORDER_CONFIRM`：选服务、确认框、`requestId` 防重、错误提示 |
+| `client/views/OrderConfirmView.tsx` | 视图 `ORDER_CONFIRM`：选服务、确认框、`requestId` 防重、错误提示。排版按原型 v4：`PageHeader`、扁平分区（不用 `GlassCard`）、底部固定实底栏放确认按钮，页面留 `pb-32` 让 Final Price 滚到栏上方 |
 | `client/views/ImDetailView.tsx` + `client/views/ChatOrderPanel.tsx` | 聊天页内订单卡片与操作 |
-| `client/original/OriginalOrders.tsx` | 同一个订单列表：`MY_ORDERS` / `PURCHASE_HISTORY`（默认 My orders）、`PLAYER_ORDERS`（默认 Customer orders）、消息页 Orders 标签（`embedded`）；`ORDER_DETAIL`；评价表单。前进进入列表时重置到入口对应的子标签，返回时保留 |
+| `client/original/OriginalOrders.tsx` | 同一个订单列表：`MY_ORDERS` / `PURCHASE_HISTORY`（默认 My orders）、`PLAYER_ORDERS`（默认 Customer orders）、消息页 Orders 标签（`embedded`）；`ORDER_DETAIL`；评价表单。列表按当前子标签和状态标签调 `listOrders(token, orderListFilter(owner, tab))`；详情调 `getOrder(token, id)`（每 4 秒重读；`ORDER_NOT_FOUND` / `ORDER_FORBIDDEN` 显示「订单不可用」）。操作接口返回的是存储里的订单（没有 `serviceStartedAt`、`viewerRole`、`peer`），所以每次操作后再读一次详情。买卖方判断用响应里的 `viewerRole`。搜索、日期范围和「争议被后台取消算已完成」仍在前端处理。前进进入列表时重置到入口对应的子标签，返回时保留 |
 | `client/lib/orderTime.ts` | 订单时间格式 `YYYY/MM/DD HH:mm`、日期范围判断（`startsAfterEnd`、`withinDayRange`）、本地日期（`localDay`、`isFutureDay`：日期滚轮的默认值和「不能选未来」都用它，不用 `toISOString()` 的 UTC 日期）、服务结束时间（`serviceEndTime`：响应里有 `serviceEndedAt` 就用它，没有这个字段时退回 `completedAt`） |
 | `client/components/DateRangeSheet.tsx` + `client/original/DatePickerModal.tsx` | 订单日期范围弹层和日期滚轮；滚轮先改草稿，点 Confirm 才生效，起始晚于结束时不能确认（钱包流水共用同一个滚轮，判断在 `presentationModel.dateRangeInvalid`） |
 | `client/views/OrderCompletionActions.tsx` | 提交截图、查看截图、确认完成、争议附件、停止服务 |
 | `client/components/CancelOrderDialog.tsx`、`client/components/ConfirmDialog.tsx` | 取消确认框、通用二次确认框（拒单用） |
+| `client/lib/orderList.ts` | 列表筛选参数：`orderListFilter`（子标签 + 状态标签 → `role` / `status` / `excludeStatus`）、`orderListQuery`（拼查询串）、`orderTabStatuses`（Ongoing = `ACCEPTED,IN_SERVICE,AWAITING_COMPLETION,DISPUTED`；Completed = `COMPLETED,CANCELLED`，其中被取消但不算完成的由前端去掉） |
+| `client/i18n/serviceUnit.ts` | 计价单位三语文案：`localizeServiceUnit`、`serviceUnitSuffix`（/h、/match）、`perServiceUnit`（per hour）、`servicePricePlaceholder`、`serviceQuantity`（「3 matches」，阿语按单数/双数/复数变形）；未知单位一律按小时 |
 | `client/lib/resolveOrderContext.ts` | 订单上下文解析 |
 | `client/original/PlayerReviewPages.tsx` | 陪玩收入/评价页 |
-| `client/original/pages/ApplyPlayerPage.tsx` + `ApplyPlatformSheet.tsx` + `PlayerServiceFormPage.tsx` | 视图 `APPLY_PLAYER`（四步申请）和 `APPLY_PLAYER_SERVICE_FORM`（服务表单）；新增文案在 `client/original/applyCopy.ts`，可选单位列表 `serviceUnits` 也在那里；打法风格的 20 字截断在 `client/original/playStyleInput.ts`（`clampPlayStyle`，按码点计数、不切开组合表情）；提交只调 `applyCompanion(gameName, intro, hourlyRate)` |
-| `client/services/businessApi.ts` | `createOrder`、`updateOrder`、`confirmOrderCompletion`、争议/截图上传、`createReview` 等 |
+| `client/original/pages/ApplyPlayerPage.tsx` + `ApplyPlatformSheet.tsx` + `PlayerServiceFormPage.tsx` | 视图 `APPLY_PLAYER`（四步申请）和 `APPLY_PLAYER_SERVICE_FORM`（服务表单）；新增文案在 `client/original/applyCopy.ts`；可选单位用 `shared/serviceUnits.ts` 的 `serviceUnits`（hour、match）；打法风格的 20 字截断在 `client/original/playStyleInput.ts`（`clampPlayStyle`，按码点计数、不切开组合表情）；提交调 `applyCompanion(gameName, intro, hourlyRate, serviceUnit)` |
+| `client/services/businessApi.ts` | `listOrders(token, filter?)`、`getOrder`、`createOrder`、`updateOrder`、`confirmOrderCompletion`、争议/截图上传、`createReview` 等 |
 | `admin/AdminWorkbench.tsx` | 后台「订单管理」：查看凭证、退款关闭/强制取消、判给陪玩 |
 
 ## 后端接口

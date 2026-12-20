@@ -1,5 +1,6 @@
 import type { RechargeOrder, RechargePackage, Wallet as WalletType, WalletTransaction } from '@shared/types';
-import type { ReportAttachmentInput } from '@shared/moderation';
+import type { MyReportView, ReportAttachmentInput } from '@shared/moderation';
+import type { ServiceUnit } from '@shared/serviceUnits';
 import type { ConversationSummary, DirectMessage, MessagePage } from '@shared/directMessages';
 import type { PublicMoneyPolicy } from '@shared/money';
 import type { Game } from '@shared/types';
@@ -16,6 +17,7 @@ import type {
   DeletionLogin,
   DeletionRequestLogin,
   LoginResult,
+  OrderServiceFields,
   WelcomeResult,
   RegistrationProfile,
   PublicCompanion,
@@ -37,6 +39,9 @@ export interface CompanionProfile {
   gameName: string;
   intro: string;
   hourlyRate: number;
+  /** What `hourlyRate` is charged per. Older servers leave it out; it then reads as per hour. */
+  serviceUnit?: ServiceUnit;
+  services?: { id: string; name: string; unitPrice: number; unit: ServiceUnit }[];
   status: 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
   rejectionReason?: string;
   availability: 'ONLINE' | 'OFFLINE' | 'BUSY';
@@ -47,6 +52,7 @@ export interface CompanionRanking {
   companionId: string;
   gameName: string;
   hourlyRate: number;
+  serviceUnit?: ServiceUnit;
   availability: 'ONLINE' | 'OFFLINE' | 'BUSY';
   avgRating: number;
   completedOrderCount: number;
@@ -65,13 +71,19 @@ export interface CompanionRanking {
 }
 
 
-export interface BusinessOrder {
+import { orderListQuery, type OrderListFilter, type OrderStatus } from '../lib/orderList';
+export type { OrderListFilter, OrderStatus } from '../lib/orderList';
+
+/**
+ * One order as GET /api/orders and GET /api/orders/:id return it. The responses of order
+ * actions carry the stored order only, so the service fields are optional here.
+ */
+export interface BusinessOrder extends Partial<OrderServiceFields> {
   id: string;
   userId: string;
   companionId: string;
   serviceName: string;
   gameName?: string;
-  serviceUnit?: string;
   peer?: { id: string; username: string | null; avatarUrl: string | null };
   quantity: number;
   unitPrice: number;
@@ -90,7 +102,7 @@ export interface BusinessOrder {
   disputeReason?: string;
   serverTime?: number;
   cancellationReason?: 'CANCELLED' | 'REJECTED' | 'ACCEPT_TIMEOUT' | 'START_TIMEOUT' | 'COMPANION_STOPPED' | 'ADMIN_CANCELLED';
-  status: 'CREATED' | 'ACCEPTED' | 'IN_SERVICE' | 'AWAITING_COMPLETION' | 'COMPLETED' | 'CANCELLED' | 'DISPUTED';
+  status: OrderStatus;
   completionProof?: { id: string; mime: string; submittedAt: number };
   createdAt?: number;
   updatedAt?: number;
@@ -297,8 +309,9 @@ export const businessApi = {
   logout(token: string) {
     return request<{ ok: boolean }>('/api/auth/logout', 'POST', undefined, token);
   },
-  applyCompanion(token: string, gameName: string, intro: string, hourlyRate: number) {
-    return request<CompanionProfile>('/api/companions/apply', 'POST', { gameName, intro, hourlyRate }, token);
+  /** `serviceUnit` says what the rate is charged per; left out, the server keeps the saved unit (per hour on a first application). */
+  applyCompanion(token: string, gameName: string, intro: string, hourlyRate: number, serviceUnit?: ServiceUnit) {
+    return request<CompanionProfile>('/api/companions/apply', 'POST', { gameName, intro, hourlyRate, ...(serviceUnit ? { serviceUnit } : {}) }, token);
   },
   getMyCompanion(token: string) {
     return request<CompanionProfile | null>('/api/companions/me', 'GET', undefined, token);
@@ -365,8 +378,17 @@ export const businessApi = {
     if (!response.ok) await readJsonResponse<never>(response);
     return response.blob();
   },
-  listOrders(token: string) {
-    return request<BusinessOrder[]>('/api/orders', 'GET', undefined, token);
+  /** The signed-in user's orders, oldest first, filtered by the server. */
+  listOrders(token: string, filter?: OrderListFilter) {
+    return request<BusinessOrder[]>(`/api/orders${orderListQuery(filter)}`, 'GET', undefined, token);
+  },
+  /** One order, for its buyer or its companion. Fails with ORDER_NOT_FOUND or ORDER_FORBIDDEN. */
+  getOrder(token: string, orderId: string) {
+    return request<BusinessOrder>(`/api/orders/${encodeURIComponent(orderId)}`, 'GET', undefined, token);
+  },
+  /** Every report the signed-in user has filed, newest first. */
+  listMyReports(token: string) {
+    return request<MyReportView[]>('/api/moderation/reports', 'GET', undefined, token);
   },
   getMoneyPolicy() {
     return request<PublicMoneyPolicy>('/api/money/policy', 'GET', undefined, localStorage.getItem(BUSINESS_TOKEN_KEY) ?? undefined);

@@ -54,6 +54,10 @@ test('welcomes signed-out users, sends returning users to Discover, and complete
     await expect(finish).toBeDisabled();
     const nickname = page.getByRole('textbox', { name: 'Nickname' });
     await expect(nickname).toHaveAttribute('placeholder', '2–24 characters');
+    // Prototype form layout: 50px fields, the nickname rule written out under its field, grey policy links.
+    await expect(nickname).toHaveCSS('height', '50px');
+    await expect(page.getByText('Use 2–24 characters, including at least two letters or digits.')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Privacy Policy' })).toHaveCSS('color', 'rgb(156, 162, 173)');
     await nickname.fill('Hello@Laeeb');
     await expect(nickname).toHaveAttribute('aria-invalid', 'true');
     const styledName = '★𞸋𞸀𞸏𞸁-𝓛𝓪𝓮𝓮𝓫★';
@@ -123,7 +127,8 @@ test('welcomes signed-out users, sends returning users to Discover, and complete
     const cropped = await avatar.evaluate(avatarPixels);
     expect(cropped).toMatchObject({ width: 512, height: 512 });
     expect(cropped.rgba[2]).toBeGreaterThan(230);
-    expect(await avatar.evaluate(image => image.getBoundingClientRect().height)).toBeLessThan(67);
+    // The picked photo fills the 96px disc and no more.
+    expect(await avatar.evaluate(image => image.getBoundingClientRect().height)).toBeLessThanOrEqual(96);
     await finish.click();
     const confirmation = page.getByRole('dialog', { name: 'Confirm your gender' });
     await expect(confirmation).toBeVisible();

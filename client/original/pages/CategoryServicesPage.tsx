@@ -1,23 +1,17 @@
 import { intlLocale } from '../../i18n/format';
 import { useI18n } from '../../i18n/I18nProvider';
-import { SourceLabel } from '../SourceLabel';
-
 import { GameDirectoryGrid } from '../GameDirectoryGrid';
-
 import React from 'react';
-import { Search, Star, ArrowLeft } from 'lucide-react';
 import { motion } from 'motion/react';
-import { Category } from '@shared/types';
-
+import { PageHeader } from '../../components/PageHeader';
+import { EqualTabs } from '../../components/SectionNavigation';
 import { GameGridItem } from '../companionCards';
-
 import { usePresentation } from '../presentationModel';
 
 export function CategoryServicesPage() {
  const { locale: displayLocale, t: translate } = useI18n();
 
   const {
-    backLabel,
     selectedCategory,
     setSelectedCategory,
     searchQuery,
@@ -31,48 +25,25 @@ export function CategoryServicesPage() {
   return (
             <motion.div
               key="category_services"
-              className="min-h-screen pb-20"
+              className="min-h-[calc(100dvh-5rem)] pb-6"
             >
               {/* Header */}
-              <div className="sticky top-0 z-50 bg-[#0f071a]/80 backdrop-blur-md border-b border-white/5">
-                <div className="px-6 py-4 flex items-center gap-4">
-                  <button aria-label={backLabel} onClick={handleBack} className="inline-grid min-h-11 min-w-11 shrink-0 place-items-center p-2 hover:bg-white/10 rounded-full transition-colors">
-                    <ArrowLeft className="w-6 h-6 rtl:rotate-180" />
-                  </button>
-                  <h2 className="text-lg font-bold">{translate('category.servicesTitle')}</h2>
-                </div>
-
-                <div className="flex px-6 border-b border-white/5">
-                  {[
-                    { id: 'FAVOURITE', label: 'Favorite' },
-                    { id: 'GAMES', label: 'Games' },
-                    { id: 'CHILLING', label: 'Chilling' }
-                  ].map(tab => (
-                    <button
-                      key={`category-service-tab-${tab.id}`}
-                      onClick={() => setSelectedCategory(tab.id as Category)}
-                      className={`flex-1 py-3 text-sm font-bold transition-all relative ${
-                        selectedCategory === tab.id ? 'text-purple-400' : 'text-gray-500'
-                      }`}
-                    >
-                      <SourceLabel text={tab.label} />
-                      {selectedCategory === tab.id && (
-                        <motion.div
-                          layoutId="activeCategoryTab"
-                          className="absolute bottom-0 left-0 right-0 h-0.5 bg-purple-500"
-                        />
-                      )}
-                    </button>
-                  ))}
-                </div>
+              <div className="sticky top-0 z-50 bg-canvas/90 backdrop-blur-md">
+                <PageHeader title={translate('category.servicesTitle')} onBack={handleBack} />
+                <EqualTabs label={translate('category.servicesTitle')} selected={selectedCategory} onSelect={setSelectedCategory}
+                  options={[
+                    { id: 'FAVOURITE', label: translate('category.tabFavorite') },
+                    { id: 'GAMES', label: translate('apply.tabGames') },
+                    { id: 'CHILLING', label: translate('category.tabChilling') },
+                  ]} />
               </div>
 
-              <div className="px-6 space-y-6">
+              <div className="px-4">
                 {selectedCategory === 'GAMES' ? (
                   <GameDirectoryGrid games={GAMES} favorites={favorites} onFavorite={toggleFavorite}
                     onSelect={game => navigateTo('GAME_DETAIL', game)} />
               ) : (
-                <div className="space-y-6 pt-4">
+                <div className="pt-3">
                   {(() => {
                     const filtered = (selectedCategory === 'FAVOURITE'
                       ? GAMES.filter(g => favorites.includes(g.id))
@@ -83,24 +54,16 @@ export function CategoryServicesPage() {
 
                     if (filtered.length === 0) {
                       return (
-                        <div className="flex flex-col items-center justify-center py-20 text-gray-500 gap-4">
-                          {selectedCategory === 'FAVOURITE' && searchQuery === '' ? (
-                            <>
-                              <Star className="w-12 h-12 opacity-20" />
-                              <p className="font-bold"><SourceLabel text={"No favorites yet"} /></p>
-                            </>
-                          ) : (
-                            <>
-                              <Search className="w-12 h-12 opacity-20" />
-                              <p className="font-bold">{searchQuery ? translate('search.noResultsForQuery', { query: searchQuery }) : translate('category.noResultsForSearch')}</p>
-                            </>
-                          )}
-                        </div>
+                        <p className="px-3.5 py-11 text-center text-base font-bold text-ink">
+                          {selectedCategory === 'FAVOURITE' && searchQuery === ''
+                            ? translate('category.noFavoritesYet')
+                            : searchQuery ? translate('search.noResultsForQuery', { query: searchQuery }) : translate('category.noResultsForSearch')}
+                        </p>
                       );
                     }
 
                     return (
-                      <div className="grid grid-cols-3 gap-4">
+                      <div className="grid grid-cols-3 gap-2.5">
                         {filtered.map(game => (
                           <GameGridItem
                             key={`category-service-game-${game.id}`}

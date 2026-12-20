@@ -25,7 +25,7 @@ flowchart LR
 | View | 文件 | 说明 |
 | --- | --- | --- |
 | `PROFILE` | `client/original/pages/CompanionProfilePage.tsx` | 公开主页，分页 Playlink / Service / Post；不可见时 `OriginalPresentation.tsx` 显示 "This account is unavailable." |
-| `SETTINGS_EDIT_PROFILE` | `client/original/PersonalProfileEditor.tsx` | 编辑昵称/地区/简介，性别生日只读（接口已支持改生日，页面待 v4 前端接入），未保存离开弹 `<dialog>` |
+| `SETTINGS_EDIT_PROFILE` | `client/original/PersonalProfileEditor.tsx` | 编辑昵称/地区/简介/生日，性别只读；生日用 `DatePickerModal`（`mode="BIRTHDAY"`），能不能改由后端判断，`PROFILE_BIRTHDATE_INVALID` 在生日下方显示三语提示（`usePersonalProfile.save` 返回 `{ ok, code }`）；未保存离开弹 `<dialog>` |
 | `MANAGE_PLAYLINKS` | `client/original/pages/ManagePlaylinksPage.tsx` | 名片列表与删除 |
 | `ADD_PLAYLINK` | `client/original/pages/AddPlaylinkPage.tsx` | 新增和编辑共用 GameDirectoryGrid，可直接点已有名片 |
 | （弹窗） | `client/original/pages/PlaylinkModal.tsx` | 访客查看名片 |
@@ -75,7 +75,7 @@ flowchart LR
 - 资料校验与保存：`backend/routes/personalProfile.ts`：`profileChanges`、`playlinkFields`（zod）、`owner()`（用 `ctx.social.visible(id, id)` 判本人账号可用）、`save()`（persist 失败回滚）。
 - 简介回退到陪玩介绍：`backend/domain/personalProfile.ts:profileBio`。
 - 昵称规则：`shared/registration.ts:isValidNickname`、`normalizeNickname`。生日规则：同文件的 `isAdultBirthDate`（与注册共用，18 岁按 UTC 日期算）；改资料时另加下限 `1900-01-01`（`backend/routes/personalProfile.ts`，注册没有这个下限）。
-- Play style 清理与长度：`shared/gameOptions.ts:cleanPlayStyle`、`playStyleLength`；读写两侧都经过 `shared/games.ts:validOptions`。
+- Play style 清理与长度：`shared/gameOptions.ts:cleanPlayStyle`、`playStyleLength`；读写两侧都经过 `shared/games.ts:validOptions`。前端 `client/original/playStyleInput.ts`：Playlink 编辑页（`PlaylinkViews.tsx`）和申请页的输入框都用 `clampPlayStyle` 截到 20 个码点（取原文和 NFC 后两者中较长的长度，不切开组合表情）；`playStyleLabel` 只翻译旧的四个固定选项，自己写的文字原样显示；`PLAYLINK_STYLE_INVALID` 显示三语提示。
 - 主页可见性（拉黑、同区、账号可见）：`backend/domain/social.ts:visible`、`person`；主页接口在 `backend/routes/community.ts` 的 `/api/community/people/:id`。
 - 陪玩公开卡片：`backend/domain/publicCompanion.ts:publicCompanion`（仅 APPROVED、未注销、游戏可解析；评分为已审核评价均值）；列表/详情区过滤在 `backend/routes/business.ts:visibleCompanions`。
 - 头像校验：`backend/storage/avatarUpload.ts`：`AVATAR_MAX_BYTES`（5 MB）、`avatarKey`、`isOwnedAvatarKey`、`imageMime`（按文件头识别）、`matchesAvatarMime`。

@@ -45,7 +45,6 @@ export function WalletPage() {
     setWalletStartDate,
     walletEndDate,
     setWalletEndDate,
-    setDatePickerTarget,
   } = usePresentation();
   return (
             <motion.div
@@ -62,12 +61,11 @@ export function WalletPage() {
                 userDiamonds={userDiamonds}
                 onWithdraw={() => navigateTo('WITHDRAW')}
                 onExchange={() => navigateTo('EXCHANGE_DIAMONDS')}
-                onOpenDatePicker={(id, val, title) => setDatePickerTarget({ id, value: val, title })}
                 startDate={walletStartDate}
                 endDate={walletEndDate}
-                onResetDates={() => {
-                  setWalletStartDate('');
-                  setWalletEndDate('');
+                onDatesChange={range => {
+                  setWalletStartDate(range.start);
+                  setWalletEndDate(range.end);
                 }}
               />
             </motion.div>

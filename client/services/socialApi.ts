@@ -20,7 +20,6 @@ export const socialApi = {
     request<ProfilePerson>(token, community + '/people/' + encodeURIComponent(id)),
   notifications: (token: string) => request<SocialNotification[]>(token, community + '/notifications'),
   markRead: (token: string, id?: string) => request<void>(token, community + '/notifications/read', 'PUT', id ? {id} : {}),
-  reports: (token: string) => request<CommunityReport[]>(token, community + '/reports'),
   report: (
     token: string,
     postId: string,
