@@ -1,190 +1,117 @@
-import { localizeServiceUnit } from '../../i18n/serviceUnit';
+import { useCallback, useEffect, useState } from 'react';
+import { Plus } from 'lucide-react';
+import type { PlayerGameSummary } from '@shared/playerApplications';
+import { useApp } from '../../app/AppContext';
+import { PageHeader } from '../../components/PageHeader';
+import { ResilientImage } from '../../components/ResilientImage';
+import { BottomSheet, SheetClose } from '../../components/ui/BottomSheet';
 import { useI18n } from '../../i18n/I18nProvider';
 import { LocalizedNumber } from '../../i18n/LocalizedNumber';
-import { createEmptyApplicationDraft } from '../../app/useAppState';
-import { ResilientImage } from '../../components/ResilientImage';
-import { PageHeader } from '../../components/PageHeader';
-import { HeaderIconButton, OptionSheet } from '../../components/ui/FlatRows';
-import { Play, Plus, SlidersHorizontal, Settings, X } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
-import { CoinIcon, WaveAnimation } from '../presentationPrimitives';
-import { usePresentation } from '../presentationModel';
-import { usePlayerCopy } from '../playerCenterCopy';
+import { localizeServiceUnit } from '../../i18n/serviceUnit';
+import { playerApplicationApi } from '../../services/playerApplicationApi';
+import { CoinIcon } from '../presentationPrimitives';
+import { RowButton, agencyUi } from '../agency/AgencyParts';
+import { playerGameState } from '../player/playerApplicationModel';
+import { usePlayerGameFlow, type PlayerGameTarget } from '../player/playerGameFlow';
 
-const dialogButton = 'h-12 flex-1 rounded-[14px] px-3 text-[15px] font-bold transition-transform active:scale-[0.97]';
+type Load = { status: 'loading' } | { status: 'error' } | { status: 'ready'; games: PlayerGameSummary[] };
 
+/**
+ * Game Services: one section per game the player has applied for. Each game is applied for and
+ * reviewed on its own; a refused game can be corrected and sent again, an approved one edited.
+ */
 export function PlayerServicesPage() {
-  const { locale: displayLocale } = useI18n();
-  const copy = usePlayerCopy();
-  const {
-    setPlayerApplicationStep,
-    setPlayerApplicationData,
-    navigateTo,
-    handleBack,
-    playerServices,
-    unavailable,
-    serviceSort,
-    setServiceSort,
-    showServiceSortMenu,
-    setShowServiceSortMenu,
-    serviceToToggle,
-    setServiceToToggle,
-    serviceToDelete,
-    setServiceToDelete,
-    playingServiceId,
-    setPlayingServiceId,
-    setIsEditingService,
-  } = usePresentation();
+  const { t, locale } = useI18n();
+  const { authToken, handleBack, navigateTo, GAMES } = useApp();
+  const openForm = usePlayerGameFlow(state => state.open);
+  const [load, setLoad] = useState<Load>({ status: 'loading' });
+  const [picking, setPicking] = useState(false);
 
-  const sortedServices = [...playerServices].sort((a, b) => {
-    if (serviceSort === 'NAME_ASC') return a.name.localeCompare(b.name);
-    if (serviceSort === 'NAME_DESC') return b.name.localeCompare(a.name);
-    // orders is '—' until the public profile loads.
-    if (serviceSort === 'ORDERS_DESC') return (Number(b.orders) || 0) - (Number(a.orders) || 0);
-    if (serviceSort === 'ORDERS_ASC') return (Number(a.orders) || 0) - (Number(b.orders) || 0);
-    return 0;
-  });
-  const grouped = sortedServices.reduce((acc, s) => {
-    if (!acc[s.name]) acc[s.name] = [];
-    acc[s.name].push(s);
-    return acc;
-  }, {} as Record<string, typeof playerServices>);
-  const sortOptions = [
-    { id: 'NAME_ASC', label: copy('Name (A-Z)', 'الاسم (أ-ي)') },
-    { id: 'NAME_DESC', label: copy('Name (Z-A)', 'الاسم (ي-أ)') },
-    { id: 'ORDERS_DESC', label: copy('Orders (High-Low)', 'الطلبات (الأكثر أولًا)') },
-    { id: 'ORDERS_ASC', label: copy('Orders (Low-High)', 'الطلبات (الأقل أولًا)') },
-  ] as const;
-  const sortLabel = copy('Sort By', 'الترتيب حسب');
+  const read = useCallback(() => {
+    if (!authToken) return () => {};
+    let active = true;
+    setLoad({ status: 'loading' });
+    playerApplicationApi.myGames(authToken)
+      .then(result => { if (active) setLoad({ status: 'ready', games: result.games.filter(game => game.status !== 'REMOVED') }); })
+      .catch(() => { if (active) setLoad({ status: 'error' }); });
+    return () => { active = false; };
+  }, [authToken]);
+  useEffect(() => read(), [read]);
 
-  return (
-            <motion.div
-              key="player_services"
-              className="min-h-screen bg-canvas pb-28"
-            >
-              <PageHeader title={copy('Game Services', 'خدمات الألعاب')} onBack={handleBack} sticky end={
-                <HeaderIconButton label={sortLabel} active={showServiceSortMenu} onClick={() => setShowServiceSortMenu(!showServiceSortMenu)}>
-                  <SlidersHorizontal className="size-[18px]" aria-hidden="true" />
-                </HeaderIconButton>
-              } />
+  const open = (target: PlayerGameTarget) => {
+    openForm(target);
+    navigateTo('PLAYER_GAME_APPLY');
+  };
+  const games = load.status === 'ready' ? load.games : [];
+  const taken = new Set(games.map(game => game.gameId));
+  const available = GAMES.filter(game => !taken.has(game.id));
 
-              {Object.entries(grouped).map(([gameName, services]) => (
-                <section key={gameName}>
-                  <h2 className="flex items-center gap-2 px-4 pb-1.5 pt-[18px] text-[13px] font-semibold text-ink">
-                    <i aria-hidden="true" className="h-3.5 w-[3px] rounded-sm bg-brand" /><bdi>{gameName}</bdi>
-                  </h2>
-                  {services.map(service => {
-                    const listed = service.status === 'ONLINE';
-                    const playing = playingServiceId === service.id;
-                    return (
-                      <div key={service.id} className="flex min-h-[54px] items-center gap-2 px-4 py-2.5">
-                        {/* Cover; tapping it plays the voice preview. */}
-                        <button type="button" aria-label={copy('Voice preview', 'معاينة الصوت', 'Ses önizlemesi')} aria-pressed={playing}
-                          onClick={() => setPlayingServiceId(playing ? null : service.id)}
-                          className="relative grid h-[58px] w-11 shrink-0 place-items-center overflow-hidden rounded-[14px] text-ink transition-transform active:scale-95">
-                          <ResilientImage src={service.coverUrl} alt="" className="absolute inset-0 h-full w-full object-cover" referrerPolicy="no-referrer" />
-                          <span aria-hidden="true" className="absolute inset-0 bg-black/20" />
-                          <span className="relative">{playing ? <WaveAnimation color="bg-white" /> : <Play className="size-[18px] fill-current" aria-hidden="true" />}</span>
-                        </button>
+  return <section className="min-h-screen bg-canvas pb-28 text-ink" data-player-games>
+    <PageHeader title={t('player.games.title')} onBack={handleBack} sticky />
 
-                        <div className="ms-1 min-w-0 flex-1">
-                          <h3 className="truncate text-[15px] font-semibold text-ink"><bdi>{service.name}</bdi></h3>
-                          <p className="flex items-center gap-1 truncate text-[13.5px] text-ink-2">
-                            <CoinIcon className="size-3.5" />
-                            <span className="truncate"><LocalizedNumber value={service.price} /> / {localizeServiceUnit(service.unit, displayLocale)}</span>
-                          </p>
-                        </div>
+    {load.status === 'loading' && <p role="status" className="px-4 py-8 text-center text-sm text-ink-2">{t('common.loading')}</p>}
+    {load.status === 'error' && <div role="alert" className="px-4 py-8 text-center text-sm text-ink-2">
+      <p>{t('player.games.loadFailed')}</p>
+      <RowButton onClick={() => read()}>{t('player.games.retry')}</RowButton>
+    </div>}
+    {load.status === 'ready' && !games.length && <p className={agencyUi.empty}>{t('player.games.empty')}</p>}
 
-                        {/* The switch keeps its size; the button around it is the 44px touch target. */}
-                        <button type="button" role="switch" aria-checked={listed} aria-label={copy('Listed', 'معروضة', 'Yayında')}
-                          onClick={() => setServiceToToggle(service)}
-                          className="inline-flex min-h-11 shrink-0 items-center">
-                          <span className={`relative block h-[30px] w-[50px] rounded-full transition-colors ${listed ? 'bg-brand' : 'bg-surface-3'}`}>
-                            <span className={`absolute start-[3px] top-[3px] size-6 rounded-full bg-white shadow transition-transform ${listed ? 'translate-x-5 rtl:-translate-x-5' : ''}`} />
-                          </span>
-                        </button>
-                        <button type="button" aria-label={copy('Service settings', 'إعدادات الخدمة', 'Hizmet ayarları')} onClick={unavailable}
-                          className="inline-grid size-11 shrink-0 place-items-center rounded-full text-ink hover:bg-surface-2">
-                          <Settings className="size-[18px]" aria-hidden="true" />
-                        </button>
-                        <button type="button" aria-label={copy('Delete Service', 'حذف الخدمة')} onClick={() => setServiceToDelete(service)}
-                          className="inline-grid size-11 shrink-0 place-items-center rounded-full text-red-400 hover:bg-surface-2">
-                          <X className="size-[18px]" aria-hidden="true" />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </section>
-              ))}
+    {games.map(game => {
+      const state = playerGameState(game);
+      const poster = GAMES.find(row => row.id === game.gameId)?.imageUrl ?? null;
+      const line = state.kind === 'pending' ? { text: t('player.games.pending'), tone: agencyUi.waiting }
+        : state.kind === 'rejected' ? { text: state.reason ? t('player.games.rejected', { reason: state.reason }) : t('player.games.rejectedNoReason'), tone: agencyUi.refused }
+          : state.kind === 'editPending' ? { text: t('player.games.editPending'), tone: agencyUi.waiting }
+            : state.kind === 'editRejected' ? { text: t('player.games.editRejected', { reason: state.reason }), tone: agencyUi.refused }
+              : null;
+      const action = state.kind === 'rejected'
+        ? { label: t('player.games.resubmit'), target: { type: 'ADD_GAME', gameId: game.gameId, gameName: game.gameName, rejectionReason: state.reason } as const }
+        : state.kind === 'editRejected'
+          ? { label: t('player.games.resubmit'), target: { type: 'EDIT_GAME_PROFILE', gameId: game.gameId, gameName: game.gameName, rejectionReason: state.reason } as const }
+          : state.kind === 'live'
+            ? { label: t('player.games.edit'), target: { type: 'EDIT_GAME_PROFILE', gameId: game.gameId, gameName: game.gameName, rejectionReason: null } as const }
+            : null;
+      return <section key={game.playerGameId} data-player-game={game.gameId} className="pb-2">
+        <div className="flex items-center gap-3 px-4 pb-1.5 pt-[18px]">
+          <ResilientImage kind="cover" src={game.coverUrl ?? poster} alt="" className="h-[58px] w-11 shrink-0 rounded-[14px] object-cover" />
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-[15px] font-semibold text-ink"><bdi>{game.gameName}</bdi></h2>
+            {line && <p className={`text-[13.5px] leading-snug ${line.tone}`}><bdi>{line.text}</bdi></p>}
+          </div>
+          {action && <RowButton tone={state.kind === 'live' ? 'plain' : 'primary'} onClick={() => open(action.target)}>{action.label}</RowButton>}
+        </div>
+        {game.status === 'APPROVED' && !game.services.length && <p className={`px-4 ${agencyUi.meta}`}>{t('player.games.noServices')}</p>}
+        {game.services.map(service => <div key={service.serviceId} className={`${agencyUi.row} flex min-h-[54px] items-center gap-2 py-2.5`}>
+          <div className="min-w-0 flex-1">
+            <h3 className="truncate text-[15px] font-semibold text-ink"><bdi>{service.name}</bdi></h3>
+            <p className="flex items-center gap-1 truncate text-[13.5px] text-ink-2">
+              <CoinIcon className="size-3.5" />
+              <span className="truncate"><LocalizedNumber value={service.unitPrice} /> / {localizeServiceUnit(service.unit, locale)}</span>
+            </p>
+          </div>
+        </div>)}
+      </section>;
+    })}
 
-              {/* Bottom bar */}
-              <div className="fixed inset-x-0 bottom-0 z-50 border-t border-line bg-canvas px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-2.5">
-                <button type="button"
-                  onClick={() => {
-                    setIsEditingService(false);
-                    setPlayerApplicationStep(1);
-                    // Start from the full empty draft: the old literal dropped serviceName, price,
-                    // unit and promotion, leaving them undefined.
-                    setPlayerApplicationData({ ...createEmptyApplicationDraft(), services: [] });
-                    navigateTo('APPLY_PLAYER');
-                  }}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-[14px] bg-brand font-bold text-white transition-transform hover:bg-brand/90 active:scale-[0.97]"
-                >
-                  <Plus className="size-[18px]" aria-hidden="true" />
-                  <span>{copy('Add New Service', 'إضافة خدمة جديدة')}</span>
-                </button>
-              </div>
+    {load.status === 'ready' && <div className="fixed inset-x-0 bottom-0 z-50 border-t border-line bg-canvas px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-2.5">
+      <button type="button" onClick={() => setPicking(true)}
+        className="flex h-12 w-full items-center justify-center gap-2 rounded-[14px] bg-brand font-bold text-white transition-transform hover:bg-brand/90 active:scale-[0.97]">
+        <Plus className="size-[18px]" aria-hidden="true" />
+        <span>{t('player.games.add')}</span>
+      </button>
+    </div>}
 
-              {showServiceSortMenu && (
-                <OptionSheet label={sortLabel} closeLabel={copy('Close', 'إغلاق')} selected={serviceSort} options={sortOptions}
-                  onClose={() => setShowServiceSortMenu(false)}
-                  onSelect={id => {
-                    setServiceSort(id);
-                    setShowServiceSortMenu(false);
-                  }} />
-              )}
-
-              {/* Confirmation dialogs */}
-              <AnimatePresence>
-                {(serviceToToggle || serviceToDelete) && (() => {
-                  const title = serviceToDelete
-                    ? copy('Delete Service?', 'هل تريد حذف الخدمة؟')
-                    : serviceToToggle.status === 'ONLINE' ? copy('Take Down Service?', 'هل تريد إيقاف عرض الخدمة؟') : copy('List Service?', 'هل تريد عرض الخدمة؟');
-                  const body = serviceToDelete
-                    ? copy('This action cannot be undone. All service data and history will be permanently removed.', 'لا يمكن التراجع عن هذا الإجراء. ستُحذف جميع بيانات الخدمة وسجلّها نهائيًا.')
-                    : serviceToToggle.status === 'ONLINE'
-                      ? copy('This service will be hidden from the marketplace. You can list it again anytime.', 'ستُخفى هذه الخدمة من السوق. يمكنك عرضها مجددًا في أي وقت.')
-                      : copy('This service will be visible to all users in the marketplace.', 'ستظهر هذه الخدمة لجميع المستخدمين في السوق.');
-                  const dismiss = () => (serviceToDelete ? setServiceToDelete(null) : setServiceToToggle(null));
-                  return (
-                    <motion.div
-                      key={serviceToDelete ? 'delete' : 'toggle'}
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      className="fixed inset-0 z-[100] flex items-center justify-center bg-scrim p-4"
-                    >
-                      <motion.div
-                        role="alertdialog" aria-modal="true" aria-label={title}
-                        initial={{ scale: 0.95, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        exit={{ scale: 0.95, opacity: 0 }}
-                        className="w-full max-w-sm rounded-[20px] raised px-[18px] pb-4 pt-[22px] text-start"
-                      >
-                        <h3 className="text-lg font-bold text-ink">{title}</h3>
-                        <p className="pt-1.5 text-[14.5px] text-ink-2">{body}</p>
-                        <div className="mt-[18px] flex gap-2.5">
-                          <button type="button" onClick={dismiss} className={`${dialogButton} bg-surface-2 text-ink`}>{copy('Cancel', 'إلغاء')}</button>
-                          <button type="button" onClick={() => unavailable()}
-                            className={`${dialogButton} text-white ${serviceToDelete ? 'bg-bad' : 'bg-brand'}`}>
-                            {serviceToDelete ? copy('Delete', 'حذف') : copy('Confirm', 'تأكيد')}
-                          </button>
-                        </div>
-                      </motion.div>
-                    </motion.div>
-                  );
-                })()}
-              </AnimatePresence>
-            </motion.div>
-  );
+    <BottomSheet open={picking} onClose={() => setPicking(false)} title={t('player.games.pickTitle')}
+      titleEnd={<SheetClose onClick={() => setPicking(false)}>{t('player.games.close')}</SheetClose>}>
+      {available.length ? <ul className="max-h-[60vh] overflow-y-auto">
+        {available.map(game => <li key={game.id}>
+          <button type="button" data-player-pick={game.id} onClick={() => { setPicking(false); open({ type: 'ADD_GAME', gameId: game.id, gameName: game.name, rejectionReason: null }); }}
+            className="flex min-h-[54px] w-full items-center gap-3 px-1 py-2 text-start hover:bg-surface-1">
+            <ResilientImage kind="cover" src={game.imageUrl} alt="" className="size-10 shrink-0 rounded-xl object-cover" />
+            <bdi className="truncate text-[15px] font-semibold text-ink">{game.name}</bdi>
+          </button>
+        </li>)}
+      </ul> : <p className={agencyUi.empty}>{t('player.games.pickEmpty')}</p>}
+    </BottomSheet>
+  </section>;
 }

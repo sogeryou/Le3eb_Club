@@ -11,12 +11,15 @@ export type PlayerServiceDraft = { id: string; serviceName: string; price: numbe
 import { walletDisplayState } from '../components/RegionChangePanel';
 import { useApp } from '../app/AppContext';
 import { useActiveSessionGuard } from './useActiveSessionGuard';
+import { useI18n } from '../i18n/I18nProvider';
+import { PLAYER_APPLICATION_ERROR_CODES } from '@shared/playerApplications';
 import { safeAvatar } from '../app/companionDiscovery';
 import { businessApi, type BusinessDashboard, type CompanionRanking, type PublicCompanion } from '../services/businessApi';
 
 /** The supplied source owns presentation; only the existing backend owns domain state. */
 export function useOriginalBridge() {
  const localizeStatic = useSourceCopy();
+  const { t } = useI18n();
   const app = useApp();
   const captureSession = useActiveSessionGuard();
   const [dashboard, setDashboard] = useState<BusinessDashboard | null>(null);
@@ -78,7 +81,16 @@ export function useOriginalBridge() {
       app.recordCompanionApplication(record);
       app.notify(localizeStatic("Application submitted for review.", "تم إرسال الطلب للمراجعة."));
       app.navigateTo('APPLY_PLAYER');
-    } catch (error) { if (stillCurrent()) app.notify((error as Error).message); }
+    } catch (error) {
+      if (!stillCurrent()) return;
+      // Approved players change games and profiles through per-game applications now.
+      if ((error as Error).message === PLAYER_APPLICATION_ERROR_CODES.APPLICATION_REQUIRED) {
+        app.notify(t('player.legacyRedirect'));
+        app.navigateTo('PLAYER_SERVICES');
+        return;
+      }
+      app.notify((error as Error).message);
+    }
     finally { if (stillCurrent()) setSubmitting(false); }
   };
   const handleReportSubmit = async (report: { type: string; description: string; images: ReportAttachmentInput[] }) => {
