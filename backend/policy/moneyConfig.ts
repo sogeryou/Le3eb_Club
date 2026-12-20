@@ -12,7 +12,8 @@ const Config = z.object({
   withdrawStepUsd: z.number().finite().positive().max(1_000_000).default(0.02),
   withdrawPlatformFeeRate: z.number().finite().min(0).lt(1).default(0),
   exchangeDiamonds: z.number().int().positive().max(1_000_000).default(100),
-  exchangeCoins: z.number().int().positive().max(1_000_000).default(80),
+  exchangeCoins: z.number().int().positive().max(1_000_000).default(100),
+  withdrawWeeklyLimit: z.number().int().positive().safe().default(3),
   rechargeAmountsUsd: z.array(z.number().int().positive().max(1_000_000)).min(1).max(20).default([1, 5, 10, 20, 50, 100]),
   sandboxChannelFeeUsd: z.number().finite().nonnegative().max(1_000_000).default(0),
   rechargePackageTolerance: z.number().finite().min(0).max(0.01).default(0.01),
@@ -39,6 +40,21 @@ export function makeMoneyConfig(input: unknown = {}) {
 
 export type MoneyConfig = ReturnType<typeof makeMoneyConfig>;
 export const moneyConfig = makeMoneyConfig(process.env.MONEY_POLICY_JSON === undefined ? {} : JSON.parse(process.env.MONEY_POLICY_JSON));
+
+export const DiamondRules = Config.pick({
+  diamondsPerUsd: true, withdrawMinUsd: true, withdrawStepUsd: true, withdrawPlatformFeeRate: true,
+  maxWithdrawDiamonds: true, withdrawWeeklyLimit: true, exchangeDiamonds: true, exchangeCoins: true,
+});
+export type DiamondRules = z.infer<typeof DiamondRules>;
+export function diamondRules(config: MoneyConfig): DiamondRules {
+  return DiamondRules.strip().parse(config);
+}
+
+export function withDiamondRules(config: MoneyConfig, rules?: DiamondRules) {
+  if (!rules) return config;
+  const { policyId: _, ...base } = config;
+  return makeMoneyConfig({ ...base, ...rules });
+}
 
 export function moneySnapshot(config: MoneyConfig): MoneyPolicySnapshot {
   const { policyId, coinsPerUsd, diamondsPerUsd, orderDiamondsPerCoin, withdrawMinUsd, withdrawStepUsd,

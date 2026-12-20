@@ -37,6 +37,7 @@ export type AppContext = {
   riskEvents: PersistedState['riskEvents'];
   auditLogs: PersistedState['auditLogs'];
   communityPosts: PersistedState['communityPosts'];
+  diamondPolicies: NonNullable<PersistedState['diamondPolicies']>;
   withdrawalRequests: PersistedState['withdrawalRequests'];
   moderationReports: PersistedState['moderationReports'];
   moderationAppeals: NonNullable<PersistedState['moderationAppeals']>;

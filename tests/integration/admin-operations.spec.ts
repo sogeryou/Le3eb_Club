@@ -193,13 +193,16 @@ describe.sequential('admin operations routes', () => {
       expect(state().diamondWallets.local_buyer_1.balance).toBe(100);
     });
 
-    it('approves a withdrawal by deducting diamonds once', async () => {
+    it('approves a legacy pending withdrawal by freezing once without settling', async () => {
       const url = '/api/admin/operations/withdrawals/fx_withdrawal/review';
       expect((await call('POST', url, tokens.super, { decision: 'MAYBE' })).status).toBe(400);
       const result = await call('POST', url, tokens.super, { decision: 'APPROVE', note: 'paid' });
       expect(result.status).toBe(200);
       expect(find('withdrawalRequests', 'fx_withdrawal')).toMatchObject({ status: 'APPROVED', reviewedBy: 'local_admin', adminNote: 'paid' });
       expect(state().diamondWallets.local_buyer_1.balance).toBe(40);
+      expect(state().diamondWallets.local_buyer_1.frozenBalance).toBe(60);
+      expect(state().assetLedgerEntries.filter((e: { referenceId: string }) => e.referenceId === 'fx_withdrawal'))
+        .toEqual([expect.objectContaining({ category: 'WITHDRAW_HOLD' })]);
       expect(audit('WITHDRAW_APPROVE', 'fx_withdrawal')).toBeTruthy();
       const again = await call('POST', url, tokens.super, { decision: 'APPROVE' });
       expect(again.status).toBe(400);
@@ -207,7 +210,7 @@ describe.sequential('admin operations routes', () => {
     });
 
     it('rejects a withdrawal without moving diamonds', async () => {
-      const result = await call('POST', '/api/admin/operations/withdrawals/fx_withdrawal_large/review', tokens.super, { decision: 'REJECT' });
+      const result = await call('POST', '/api/admin/operations/withdrawals/fx_withdrawal_large/review', tokens.super, { decision: 'REJECT', note: 'Invalid amount' });
       expect(result.status).toBe(200);
       expect(find('withdrawalRequests', 'fx_withdrawal_large').status).toBe('REJECTED');
       expect(state().diamondWallets.local_buyer_1.balance).toBe(40);

@@ -66,6 +66,7 @@ export const defaultState = (): PersistedState => ({
   reviews: [],
   riskEvents: [],
   auditLogs: [],
+  diamondPolicies: [],
   withdrawalRequests: [],
   moderationReports: [],
   moderationAppeals: [],

@@ -1,3 +1,4 @@
+import { registerDiamondRoutes } from './diamonds.js';
 import { frozenCoinsFor } from '../domain/orderFunding.js';
 import type express from 'express';
 import { z } from 'zod';
@@ -12,7 +13,7 @@ import {
 } from '../domain/moderation.js';
 import { loadEnv } from '../config/env.js';
 import { prices } from "../policy/regionPrices.js";
-import { buildRechargePackages, moneyConfig as globalConfig, moneySnapshot, quoteRecharge } from '../policy/moneyConfig.js';
+import { buildRechargePackages, withDiamondRules, moneyConfig as globalConfig, moneySnapshot, quoteRecharge } from '../policy/moneyConfig.js';
 import { recordStoreRefund, type ExecutedStoreRefund } from '../domain/storeRefund.js';
 
 const StoreRefundSchema = z.object({
@@ -33,8 +34,6 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
     dailyRechargeLimits,
     maxDailyRecharge,
     walletTransactions,
-    diamondWallets,
-    withdrawalRequests,
     moderationReports,
     persistState,
     sendError,
@@ -50,7 +49,7 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
   const pricing = (req: express.Request) => {
     const id = (req as express.Request & { authUserId?: string }).authUserId;
     const region = id ? getUserById(id)?.region : undefined;
-    return region ? prices[region] : globalConfig;
+    return withDiamondRules(region ? prices[region] : globalConfig, ctx.diamondPolicies[0]?.rules);
   };
   app.get('/api/recharge/packages', optionalAuth, (req, res) => {
     res.set('Cache-Control', 'private, no-store');
@@ -63,7 +62,8 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
     res.set('Cache-Control', 'private, no-store');
     const moneyConfig = pricing(req);
     res.json({ ...moneySnapshot(moneyConfig), rechargeMode: sandboxEnabled() ? 'sandbox' : 'unavailable',
-      withdrawalsEnabled: false, exchangeEnabled: false });
+      withdrawalsEnabled: false, exchangeEnabled: true, maxWithdrawDiamonds: moneyConfig.maxWithdrawDiamonds,
+      withdrawWeeklyLimit: moneyConfig.withdrawWeeklyLimit });
   });
 
   app.post('/api/recharge/create', authMiddleware, (req, res) => {
@@ -235,9 +235,7 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
     res.json(rows.slice(cursor, pageSize ? cursor + pageSize : undefined));
   });
 
-  app.post('/api/wallet/withdraw-requests', authMiddleware, (req, res) => {
-    return sendError(res, 503, 'WITHDRAWAL_WORKFLOW_UNAVAILABLE', 'Withdrawals are not enabled until the reviewed payout workflow is implemented');
-  });
+  registerDiamondRoutes(app, ctx, pricing);
 
   app.post('/api/moderation/reports', authMiddleware, async (req, res) => {
     const reporterUserId = (req as any).authUserId as string;

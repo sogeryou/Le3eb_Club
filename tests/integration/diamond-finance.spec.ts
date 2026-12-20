@@ -1,0 +1,159 @@
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local.js';
+import { isolatedApp, type IsolatedApp } from '../helpers/isolatedApp.js';
+import { verifyLedgerInvariants } from '../../backend/domain/assetLedger.js';
+import { validateSnapshot } from '../../scripts/pg-import.js';
+
+describe.sequential('diamond finance', () => {
+  let app: IsolatedApp;
+  let admin: string, buyer: string, other: string, content: string;
+  const settings = '/api/admin/finance/diamond-policy';
+  const exchange = '/api/wallet/exchange';
+  const withdraw = '/api/wallet/withdraw-requests';
+  const queue = '/api/admin/operations/withdrawals';
+  const call = async (url: string, token: string, body?: object, key: string = randomUUID(), method = body ? 'POST' : 'GET') => {
+    const response = await fetch(app.origin + url, { method, headers: {
+      Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'Idempotency-Key': key,
+    }, body: body && JSON.stringify(body) });
+    return { status: response.status, body: await response.json().catch(() => null) };
+  };
+  const credit = (id: string, diamondDelta: number) =>
+    call('/api/admin/operations/users/' + id + '/wallet-adjust', admin, { diamondDelta, reason: 'Isolated fixture' });
+  const submit = (key?: string) => call(withdraw, buyer, { diamondAmount: 3000, channel: 'manual' }, key);
+  const cancel = (id: string, token = buyer) => call(withdraw + '/' + id + '/cancel', token, {});
+  const review = (id: string, decision: string, note?: string, token = admin) =>
+    call(queue + '/' + id + '/review', token, { decision, note });
+  const patch = (version: number, rules: object, token = admin) =>
+    call(settings, token, { expectedVersion: version, rules, reason: 'New terms' }, randomUUID(), 'PATCH');
+  const balance = () => app.state().diamondWallets.local_buyer_1;
+  beforeAll(async () => {
+    app = await isolatedApp({ seeded: true });
+    [admin, buyer, other, content] = await Promise.all(['admin', 'buyer1', 'buyer2', 'content-admin'].map(async name =>
+      (await call('/api/auth/login', '', { email: name + '@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD })).body.token));
+    expect((await credit('local_buyer_1', 12000)).status).toBe(200);
+    expect((await credit('local_buyer_2', 100)).status).toBe(200);
+  }, 60000);
+  afterAll(async () => { await app?.stop(); });
+
+  it('holds once and rejects missing keys, changed payloads and unauthorized decisions', async () => {
+    expect((await call(withdraw, buyer, { diamondAmount: 3000 }, '')).status).toBe(422);
+    expect((await call(withdraw, buyer, { diamondAmount: 3000, channel: 'bank' })).status).toBe(422);
+    expect((await call(withdraw, buyer, { diamondAmount: 2999 })).body.error.code).toBe('WITHDRAW_BELOW_MIN');
+    expect((await call(withdraw, buyer, { diamondAmount: 250001 })).body.error.code).toBe('WITHDRAW_ABOVE_MAX');
+    const pair = await Promise.all([submit('same-key'), submit('same-key')]);
+    expect(pair.map(r => r.status).sort()).toEqual([200, 201]);
+    expect(pair[0].body).toEqual(pair[1].body);
+    const { id } = pair[0].body;
+    expect(pair[0].body).toMatchObject({ payoutUsd: 20, feeUsd: 0, status: 'PENDING' });
+    expect(balance()).toMatchObject({ balance: 9000, frozenBalance: 3000 });
+    expect((await call(withdraw, buyer, { diamondAmount: 6000 }, 'same-key')).status).toBe(409);
+    expect((await cancel(id, other)).status).toBe(404);
+    expect((await review(id, 'APPROVE', '', content)).status).toBe(403);
+    expect((await review(id, 'REJECT', '  ')).status).toBe(422);
+    expect((await call(queue, buyer)).status).toBe(403);
+    expect((await call(queue, admin)).body.items[0].id).toBe(id);
+    expect((await call(exchange, buyer, { diamondAmount: 9001 })).status).toBe(409);
+  });
+
+  it('versions restricted config, survives restart and retains original payout terms', async () => {
+    const changes = { exchangeCoins: 2, exchangeDiamonds: 3, withdrawPlatformFeeRate: 0.1 };
+    expect((await patch(0, changes, content)).status).toBe(403);
+    expect((await patch(0, { exchangeCoins: 0 })).status).toBe(422);
+    expect((await patch(0, { coinsPerUsd: 1 })).status).toBe(422);
+    expect((await patch(0, { maxWithdrawDiamonds: 1 })).status).toBe(422);
+    const results = await Promise.all([patch(0, changes), patch(0, changes)]);
+    expect(results.map(r => r.status).sort()).toEqual([200, 409]);
+    await app.restart();
+    expect((await call(settings, admin)).body).toMatchObject({ version: 1, rules: changes });
+    expect((await call('/api/money/policy', buyer)).body).toMatchObject({ ...changes, exchangeEnabled: true });
+    const row = (await submit('same-key')).body;
+    expect(row.payoutUsd).toBe(20);
+    expect((await review(row.id, 'APPROVE')).body.status).toBe('APPROVED');
+    expect((await cancel(row.id)).status).toBe(409);
+    expect((await review(row.id, 'APPROVE')).status).toBe(400);
+    expect(balance()).toMatchObject({ balance: 9000, frozenBalance: 3000 });
+    expect(app.state().diamondPolicies).toHaveLength(1);
+    expect(app.state().auditLogs).toContainEqual(expect.objectContaining({ action: 'DIAMOND_POLICY_UPDATE',
+      actorUserId: 'local_admin', metadata: expect.objectContaining({ before: expect.objectContaining({ version: 0 }),
+        after: expect.objectContaining({ version: 1 }) }) }));
+  }, 30000);
+
+  it('limits parallel requests, restores frozen amounts once and frees rejected and cancelled slots', async () => {
+    const requests = await Promise.all([submit(), submit(), submit()]);
+    const accepted = requests.filter(r => r.status === 201);
+    expect(accepted).toHaveLength(2);
+    expect(accepted[0].body.payoutUsd).toBe(18);
+    expect(requests.find(r => r.status === 409)?.body.error.code).toBe('WITHDRAWAL_WEEKLY_LIMIT');
+    const [a, b] = accepted.map(r => r.body.id);
+    expect((await cancel(a)).body.status).toBe('CANCELLED');
+    expect((await cancel(a)).body.status).toBe('CANCELLED');
+    expect((await review(b, 'REJECT', 'Incorrect details')).body.status).toBe('REJECTED');
+    expect((await review(b, 'REJECT', 'Again')).status).toBe(400);
+    expect(balance()).toMatchObject({ balance: 9000, frozenBalance: 3000 });
+    const fresh = await submit();
+    expect(fresh.status).toBe(201);
+    const race = await Promise.all([cancel(fresh.body.id), review(fresh.body.id, 'REJECT', 'Check')]);
+    expect(race.filter(r => r.status === 200)).toHaveLength(1);
+    expect(balance()).toMatchObject({ balance: 9000, frozenBalance: 3000 });
+    expect(verifyLedgerInvariants(app.state()).violations).toEqual([]);
+  });
+
+  it('floors once, prevents overspending, and replays the original exchange after policy updates', async () => {
+    const trade = () => call(exchange, other, { diamondAmount: 80 }, 'exchange-1');
+    const both = await Promise.all([trade(), trade()]);
+    expect(both.map(r => r.status).sort()).toEqual([200, 201]);
+    expect(both[0].body).toEqual(both[1].body);
+    expect(both[0].body.coins).toBe(53);
+    expect((await call(exchange, other, { diamondAmount: 81 }, 'exchange-1')).status).toBe(409);
+    expect((await call(exchange, other, { diamondAmount: 1 })).status).toBe(422);
+    const race = await Promise.all([1, 2].map(() => call(exchange, other, { diamondAmount: 20 })));
+    expect(race.map(r => r.status).sort()).toEqual([201, 409]);
+    expect((await patch(1, { exchangeDiamonds: 100, exchangeCoins: 100 })).status).toBe(200);
+    expect((await trade()).body).toEqual(both[0].body);
+    const state = app.state();
+    expect(state.wallets.local_buyer_2.balance).toBe(66);
+    expect(state.diamondWallets.local_buyer_2.balance).toBe(0);
+    expect(verifyLedgerInvariants(state).balanced).toBe(true);
+    expect(() => validateSnapshot(state)).not.toThrow();
+  });
+
+  it('rolls back requests, policy, audit and ledger on failed saves', async () => {
+    const file = path.join(app.root, 'backend/data/storage.json');
+    const before = app.state();
+    renameSync(file, file + '.held');
+    mkdirSync(file);
+    try {
+      expect((await patch(2, { exchangeCoins: 20 })).status).toBe(500);
+      expect((await submit('retry-later')).status).toBe(500);
+      expect((await call(exchange, buyer, { diamondAmount: 100 })).status).toBe(500);
+    } finally { rmSync(file, { recursive: true }); renameSync(file + '.held', file); }
+    expect((await call(settings, admin)).body.version).toBe(2);
+    expect((await submit('retry-later')).status).toBe(201);
+    expect(balance()).toMatchObject({ balance: 6000, frozenBalance: 6000 });
+    expect(app.state().auditLogs).toHaveLength(before.auditLogs.length + 1);
+    expect(verifyLedgerInvariants(app.state()).balanced).toBe(true);
+  });
+
+  it('keeps financial review separate from pricing and blocks self review', async () => {
+    await app.restart({}, () => {
+      const state = app.state();
+      const reviewer = state.users.find((u: { id: string }) => u.id === 'local_content_admin');
+      reviewer.adminRoleTemplate = 'FINANCE_ADMIN';
+      reviewer.permissions = ['FINANCE_RECON'];
+      writeFileSync(path.join(app.root, 'backend/data/storage.json'), JSON.stringify(state));
+    });
+    expect((await call(queue, content)).status).toBe(200);
+    expect((await call(settings, content)).status).toBe(403);
+    expect((await patch(2, { withdrawWeeklyLimit: 10 }, content)).status).toBe(403);
+    expect((await credit('local_content_admin', 3000)).status).toBe(200);
+    const row = await call(withdraw, content, { diamondAmount: 3000 });
+    expect(row.status).toBe(201);
+    expect((await review(row.body.id, 'APPROVE', '', content)).body.error.code).toBe('WITHDRAWAL_SELF_REVIEW');
+    expect((await review(row.body.id, 'REJECT', 'Self', content)).status).toBe(403);
+    expect((await cancel(row.body.id, content)).status).toBe(200);
+    expect(verifyLedgerInvariants(app.state()).balanced).toBe(true);
+  }, 30000);
+});
