@@ -469,6 +469,7 @@ model CommunityPost {
   deletedAt        Float?
   imageMimes       Json
   likedBy          Json
+  favoritedBy      Json?
   comments         Json
 }
 
@@ -715,6 +716,7 @@ model User {
   profileBio           String?
   playlinks            Json?
   googleSubject        String?                @unique
+  emailLoginVerifiedAt Float?
   appleSubject         String?                @unique
   emailVerifiedAt      Float?
   lastLoginAt          Float?

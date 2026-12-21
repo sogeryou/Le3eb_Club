@@ -1,9 +1,8 @@
+import { useState } from 'react';
 import { SectionTabs, SectionTitleBar } from '../../components/SectionNavigation';
-import { ResilientImage } from '../../components/ResilientImage';
-import { CommunityLike } from '../CommunityLike';
-import { Gamepad2, MessageSquare, Plus, ChevronDown } from 'lucide-react';
-import { CommunityPostMeta } from '../CommunityPostMeta';
-import { PostImageGrid } from '../PostImageGrid';
+import { Gamepad2, Plus, ChevronDown, Search, X } from 'lucide-react';
+import { useApp } from '../../app/AppContext';
+import { CommunityPostCard, NextPageSentinel } from '../CommunityPostCard';
 import { usePresentation } from '../presentationModel';
 
 export function CommunityPage() {
@@ -26,16 +25,32 @@ export function CommunityPage() {
     restoreCommunityFeedScroll,
     community,
   } = usePresentation();
+  const { communitySearch, setCommunitySearch, communityQuery, communityCursor, communityMore, loadMoreCommunity } = useApp();
+  // The search box opens under the title; it stays open while it holds words.
+  const [searching, setSearching] = useState(Boolean(communitySearch));
+  const closeSearch = () => { setSearching(false); setCommunitySearch(''); };
   return (
             <section key="community" className="mx-auto max-w-2xl">
               <header className="sticky top-0 z-50 bg-canvas/95 backdrop-blur-md">
                 <div className="ps-4 pe-1.5 sm:px-6">
                   <SectionTitleBar title={t('community')}>
+                  <button type="button" aria-label={community.search} title={community.search} aria-expanded={searching}
+                    onClick={() => searching ? closeSearch() : setSearching(true)}
+                    className="me-2 grid size-11 shrink-0 place-items-center rounded-full text-ink hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand-ink">
+                    <Search aria-hidden="true" className="size-[22px]" />
+                  </button>
                   <button type="button" aria-label={community.newPost} title={community.newPost} onClick={() => setShowCreatePost(true)} className="grid size-11 shrink-0 place-items-center rounded-full text-brand-ink hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand-ink">
                     <Plus aria-hidden="true" className="size-6" />
                   </button>
                   </SectionTitleBar>
                 </div>
+                {searching && <div className="relative px-4 pb-2 sm:px-6">
+                  <input type="search" autoFocus aria-label={community.search} value={communitySearch} maxLength={128}
+                    onChange={event => setCommunitySearch(event.target.value)} placeholder={community.searchPlaceholder}
+                    className="block h-11 w-full min-w-0 rounded-xl bg-surface-1 pe-11 ps-3.5 text-[15px] outline-none placeholder:text-ink-3 focus:ring-2 focus:ring-brand [&::-webkit-search-cancel-button]:hidden" />
+                  {communitySearch && <button type="button" aria-label={community.clearSearch} onClick={() => setCommunitySearch('')}
+                    className="absolute end-4 top-0 grid size-11 place-items-center text-ink-2 sm:end-6"><X aria-hidden="true" className="size-4" /></button>}
+                </div>}
                 {/* Feed tabs and the game filter share one row. Type and gaps tighten on narrow phones so every label shows in full.
                     Where the row still cannot fit (very large text), "All games" drops out whole, leaving the icons; a chosen
                     game's name is shortened instead, and the tabs scroll sideways last. */}
@@ -74,40 +89,18 @@ export function CommunityPage() {
                 </div>
               ) : filteredPosts.length > 0 ? (
                 <div ref={restoreCommunityFeedScroll} className="divide-y divide-line">
-                  {filteredPosts.map(post => {
-                    const mine = authUser?.id === post.userId;
-                    const openPost = () => navigateTo('POST_DETAIL', { post });
-                    return (
-                    <article
-                      key={post.id}
-                      onClick={event => {
-                        const target = event.target;
-                        if (target instanceof Element && target.closest('button, a')) return;
-                        if (window.getSelection()?.isCollapsed === false) return;
-                        openPost();
-                      }}
-                      className="cursor-pointer px-4 pb-1.5 pt-3.5 hover:bg-surface-1 sm:px-6"
-                    >
-                      <button type="button" aria-label={mine ? community.viewPost(post.userName) : 'Profile: ' + post.userName}
-                        onClick={() => mine ? openPost() : openCommunityProfile(post.userId)}
-                        className="flex min-h-11 max-w-full items-center gap-2.5 rounded-lg text-start">
-                        <ResilientImage src={post.userAvatar} kind="avatar" alt="" className="size-11 shrink-0 rounded-full object-cover" />
-                        <span className="min-w-0">
-                          <span className="block truncate font-semibold"><bdi>{post.userName}</bdi></span>
-                          <CommunityPostMeta timestamp={post.timestamp} editedAt={post.editedAt} gameName={post.gameName} />
-                        </span>
-                      </button>
-                      {post.content && <p dir="auto" className="mt-2.5 whitespace-pre-wrap break-words text-[15.5px] leading-normal text-ink">{post.content}</p>}
-                      {Boolean(post.images?.length) && <div className="mt-2.5"><PostImageGrid images={post.images || []} postId={post.id} /></div>}
-                      <div className="-ms-3 mt-1 flex items-center gap-2 text-sm font-semibold text-ink-2">
-                        <CommunityLike item={post} language={selectedLanguage} onChange={liked => likeCommunityPost(post, liked)} />
-                        <button type="button" aria-label={`${community.comments} ${post.comments}`} onClick={openPost} className="inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-3 tabular-nums hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-ink">
-                          <MessageSquare aria-hidden="true" className="size-[18px] shrink-0" />{post.comments}
-                        </button>
-                      </div>
-                    </article>
-                    );
-                  })}
+                  {filteredPosts.map(post => (
+                    <CommunityPostCard key={post.id} post={post} mine={authUser?.id === post.userId} language={selectedLanguage} copy={community}
+                      onOpen={() => navigateTo('POST_DETAIL', { post })} onProfile={() => openCommunityProfile(post.userId)}
+                      onLike={liked => likeCommunityPost(post, liked)} />
+                  ))}
+                  {communityCursor && <NextPageSentinel status={communityMore} copy={community} onLoad={() => void loadMoreCommunity()} />}
+                </div>
+              ) : communityQuery ? (
+                <div className="mx-auto max-w-lg px-7 py-14 text-center">
+                  <h2 className="text-base font-bold">{community.searchEmpty}</h2>
+                  <p className="mx-auto mt-1 max-w-xs text-sm leading-relaxed text-ink-2">{community.searchHint}</p>
+                  <button type="button" onClick={closeSearch} className="mt-4 min-h-11 rounded-xl bg-surface-2 px-5 text-sm font-semibold text-white hover:bg-surface-3">{community.clearSearch}</button>
                 </div>
               ) : (
                 <div className="mx-auto max-w-lg px-7 py-14 text-center">
