@@ -158,8 +158,7 @@ test('real backend: create with a cover, approval, edit under review, invite and
   await expect(button(sent, m['agency.invite.revoke'])).toHaveCount(0);
 
   // --- Another user finds the agency and applies; the owner approves ----------------------------
-  // (Joining by invitation is not walked here: the server currently answers 403 to the invited
-  // user's own list, GET /api/agencies/me/invitations. That page is covered in agency-center.spec.ts.)
+  // (Joining by invitation is walked in agency-invitations-real-backend.spec.ts.)
   await member.enter();
   await button(member.page, m['agency.join']).click();
   await member.page.getByRole('searchbox').fill('Riyadh Legends');
