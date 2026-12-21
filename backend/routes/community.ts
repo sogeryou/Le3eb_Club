@@ -9,6 +9,7 @@ import {
   findModerationTarget,
   isContentTakenDown,
   isContentVisibleToViewer,
+  reportAttachmentConflict,
   reportAttachmentsInputSchema,
   serializeModerationReport,
   serializeOwnReport,
@@ -434,11 +435,17 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
     const targetType = comment ? 'COMMUNITY_COMMENT' as const : 'COMMUNITY_POST' as const;
     const targetId = comment?.id ?? post.id;
     const reports = ctx.moderationReports;
-    const prior = reports.find(item => item.reporterUserId === reporterUserId && item.targetType === targetType && item.targetId === targetId);
-    if (prior) return res.json(serializeModerationReport(prior, 'user'));
+    const prior = () => reports.find(item => item.reporterUserId === reporterUserId && item.targetType === targetType && item.targetId === targetId);
+    const existing = prior();
+    if (existing) return res.set('Cache-Control', 'private, no-store').json(serializeModerationReport(existing, 'user'));
     const { reason, details, attachments: rawAttachments } = result.data;
     const verifiedAttachments = await verifyReportAttachmentInputs(reporterUserId, rawAttachments, reports, sendError, res);
     if (!verifiedAttachments) return;
+    const concurrent = prior();
+    if (concurrent) return res.set('Cache-Control', 'private, no-store').json(serializeModerationReport(concurrent, 'user'));
+    if (reportAttachmentConflict(reports, verifiedAttachments)) {
+      return sendError(res, 409, 'REPORT_ATTACHMENT_DUPLICATE', 'Each uploaded image can only be attached once');
+    }
     const row = {
       id: randomUUID(),
       reporterUserId,
