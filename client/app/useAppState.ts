@@ -16,7 +16,8 @@ import { Category, Game, EPal, Post, Wallet as WalletType, RechargePackage, Wall
 import { GAMES as BASE_GAMES } from '../constants';
 import { safeAvatar, toEPal } from './companionDiscovery';
 import { ApiResponseError } from '@shared/apiClient';
-import { communityApi } from '../services/communityApi';
+import { communityApi, type CommunityPageQuery } from '../services/communityApi';
+import { takeSharedPostId } from './sharedPostLink';
 import type { ModerationTargetType } from '@shared/moderation';
 import { moderationCopy } from '../original/moderationCopy';
 import { businessApi, type AuthSession, type AuthUser } from '../services/businessApi';
@@ -458,6 +459,17 @@ export function useAppState() {
   const [postStatus, setPostStatus] = useState<'loading' | 'ready' | 'error'>('ready');
   const [communityRefresh, setCommunityRefresh] = useState(0);
   const [postRefresh, setPostRefresh] = useState(0);
+  // The feed's search box; the server matches post text and author names once typing pauses.
+  const [communitySearch, setCommunitySearch] = useState('');
+  const [communityQuery, setCommunityQuery] = useState('');
+  useEffect(() => {
+    const timer = window.setTimeout(() => setCommunityQuery(communitySearch.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [communitySearch]);
+  // The feed is read a page at a time; this is where the next one starts (null: nothing more).
+  const [communityCursor, setCommunityCursor] = useState<string | null>(null);
+  const [communityMore, setCommunityMore] = useState<'idle' | 'loading' | 'error'>('idle');
+  const communityPage = useRef<{ key: string; cursor: string | null; loading: boolean }>({ key: '', cursor: null, loading: false });
   const communityFeedScroll = useRef<number | null>(null);
   const restoreCommunityFeedScroll = useCallback((feed: HTMLDivElement | null) => {
     if (!feed || communityFeedScroll.current === null) return;
@@ -473,18 +485,56 @@ export function useAppState() {
     setSelectedPost(null);
   }, [authToken]);
 
+  // The server filters and orders the feed: the tab, the game and the search words.
+  const communityFilter = useMemo(() => ({
+    feed: ({ TRENDING: 'hot', LATEST: 'latest', FOLLOWING: 'following' } as const)[communityTab],
+    ...(selectedGame ? { gameId: selectedGame.id } : {}),
+    ...(communityQuery ? { q: communityQuery } : {}),
+  }), [communityTab, selectedGame, communityQuery]);
+  const communityKey = JSON.stringify(communityFilter);
+
   useEffect(() => {
     if (currentView !== 'COMMUNITY' || !authToken) return;
     let active = true;
     const revision = communityRevision.current;
+    const filter = JSON.parse(communityKey) as typeof communityFilter;
+    communityPage.current = { key: communityKey, cursor: null, loading: false };
     setCommunityStatus('loading');
-    void communityApi.list(authToken, communityTab === 'FOLLOWING' ? {feed:'following'} : undefined).then(posts => {
+    setCommunityMore('idle');
+    void communityApi.page(authToken, filter).then(page => {
       if (!active || authTokenRef.current !== authToken) return;
-      if (revision === communityRevision.current) setPosts(posts);
+      if (revision === communityRevision.current) setPosts(page.items);
+      communityPage.current = { key: communityKey, cursor: page.nextCursor, loading: false };
+      setCommunityCursor(page.nextCursor);
       setCommunityStatus('ready');
     }).catch(() => { if (active) setCommunityStatus('error'); });
     return () => { active = false; };
-  }, [currentView, authToken, communityRefresh, communityTab, followingFeedKey]);
+  }, [currentView, authToken, communityRefresh, communityKey, followingFeedKey]);
+
+  /** The next page of the feed, when its end scrolls into view. */
+  const loadMoreCommunity = useCallback(async () => {
+    const token = authTokenRef.current;
+    const { key, cursor, loading } = communityPage.current;
+    if (!token || !cursor || loading || key !== communityKey) return;
+    communityPage.current = { key, cursor, loading: true };
+    setCommunityMore('loading');
+    try {
+      const page = await communityApi.page(token, { ...(JSON.parse(key) as CommunityPageQuery), cursor });
+      if (communityPage.current.key !== key || authTokenRef.current !== token) return;
+      setPosts(posts => [...posts, ...page.items.filter(post => !posts.some(row => row.id === post.id))]);
+      communityPage.current = { key, cursor: page.nextCursor, loading: false };
+      setCommunityCursor(page.nextCursor);
+      setCommunityMore('idle');
+    } catch (error) {
+      if (communityPage.current.key !== key) return;
+      communityPage.current = { key, cursor, loading: false };
+      // The page the cursor pointed into has expired on the server: read the feed again from the top.
+      if (error instanceof ApiResponseError && error.message === 'COMMUNITY_PAGE_INVALID') {
+        setCommunityMore('idle');
+        setCommunityRefresh(value => value + 1);
+      } else setCommunityMore('error');
+    }
+  }, [communityKey]);
 
   const selectedPostId = selectedPost?.id;
   useEffect(() => {
@@ -552,8 +602,66 @@ export function useAppState() {
     if (selectedPost?.id === id) handleBack();
   }
 
+  // A shared post link opens that post once the user is signed in; one they may not read shows as unavailable.
+  useEffect(() => {
+    if (!authToken) return;
+    const postId = takeSharedPostId();
+    if (!postId) return;
+    communityApi.detail(authToken, postId)
+      .then(post => { if (authTokenRef.current === authToken) navigateTo('POST_DETAIL', { post }); })
+      .catch(() => { if (authTokenRef.current === authToken) navigateTo('POST_DETAIL', { post: null }); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authToken]);
+
   async function likeCommunityPost(post: Post, liked: boolean) {
     await applyCommunityWrite(post.id, token => communityApi.like(token, post.id, liked));
+  }
+
+  /** Adds the post to (or takes it out of) the user's own favourites; only they see the mark. */
+  async function favoriteCommunityPost(post: Post, favorited: boolean) {
+    const token = authTokenRef.current;
+    if (!token) return;
+    try {
+      const result = await communityApi.favorite(token, post.id, favorited);
+      const mark = (row: Post) => row.id === result.id ? { ...row, isFavorited: result.isFavorited } : row;
+      setPosts(rows => rows.map(mark));
+      setProfilePosts(rows => rows.map(mark));
+      setSelectedPost(current => current ? mark(current) : current);
+      notify(result.isFavorited ? localizeStatic('Added to favourites.', 'تمت الإضافة إلى المفضلة.') : localizeStatic('Removed from favourites.', 'تمت الإزالة من المفضلة.'));
+    } catch {
+      notify(localizeStatic('Could not update favourites. Try again.', 'تعذّر تحديث المفضلة. حاول مجدداً.'));
+    }
+  }
+
+  /**
+   * Shares a link to the post: the phone's share sheet where there is one, otherwise the link is
+   * copied. The server gives the path; the address is this site's own.
+   */
+  async function shareCommunityPost(post: Post) {
+    const token = authTokenRef.current;
+    if (!token) return;
+    let url: string;
+    try {
+      url = new URL((await communityApi.share(token, post.id)).url, window.location.origin).href;
+    } catch {
+      notify(localizeStatic('Could not create a link. Try again.', 'تعذّر إنشاء الرابط. حاول مجدداً.'));
+      return;
+    }
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ url });
+        return;
+      } catch (error) {
+        // Closing the share sheet is not a failure.
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      notify(localizeStatic('Link copied.', 'تم نسخ الرابط.'));
+    } catch {
+      notify(localizeStatic('Could not copy the link.', 'تعذّر نسخ الرابط.'));
+    }
   }
 
   async function deleteCommunityComment(postId: string, commentId: string) {
@@ -711,23 +819,8 @@ export function useAppState() {
     return () => { active = false; };
   }, [authToken, currentView, profileUserId, profilePostsVersion]);
 
-  const filteredPosts = useMemo(() => {
-    let posts = [...POSTS];
-    if (selectedGame) {
-      posts = posts.filter(post => post.gameId === selectedGame.id);
-    }
-
-    switch (communityTab) {
-      case 'TRENDING':
-        return posts.sort((a, b) => (b.likes + b.comments) - (a.likes + a.comments));
-      case 'LATEST':
-        return posts.sort((a, b) => b.timestamp - a.timestamp);
-      case 'FOLLOWING':
-        return posts.filter(post => relationships.following.some(person => person.id === post.userId)).sort((a,b) => b.timestamp - a.timestamp);
-      default:
-        return posts;
-    }
-  }, [POSTS, communityTab, selectedGame, relationships]);
+  // The server has already filtered and ordered the feed.
+  const filteredPosts = POSTS;
 
   const toggleFollow = (id: string) => changeRelationship(id, followedEPals.has(relationProfile(id)) ? 'unfollow' : 'follow');
 
@@ -964,6 +1057,7 @@ export function useAppState() {
     copied, setCopied, followedEPals, followersOfMe, mutualFollowers, blockedUsers, profilesForContacts, blockedAccounts: relationships.blocked, relationshipStatus, retryRelationships,
     relationProfile, openCommunityProfile, changeRelationship, pendingRelations, profilePosts, profilePostsStatus, retryProfilePosts, profileReadState, retryProfileRead, communityCommentFocus,
     communityStatus, postStatus, setCommunityRefresh, setPostRefresh, restoreCommunityFeedScroll,
+    communitySearch, setCommunitySearch, communityQuery, communityCursor, communityMore, loadMoreCommunity, favoriteCommunityPost, shareCommunityPost,
     publishCommunityPost, deleteCommunityPost, deleteCommunityComment, likeCommunityPost, likeCommunityComment, commentOnCommunityPost, submitModerationAppeal,
     filteredPosts, toggleFollow, confirmUnfollow, copyToClipboard, observer, lastElementRef, legendEPals,
     navigateTo, handleBack, loadMore, toggleFavorite, handlePlayToggle, 

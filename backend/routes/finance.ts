@@ -6,6 +6,7 @@ import type { AppContext } from '../app/context.js';
 import { getPaymentVerifier, verifyPaymentIdempotent } from '../payments/verifier.js';
 import type { ModerationReport } from '../domain/types.js';
 import {
+  reportAttachmentConflict,
   reportAttachmentsInputSchema,
   serializeModerationReport,
   verifyReportAttachmentInputs,
@@ -248,17 +249,6 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
     if (!['USER', 'ORDER', 'COMPANION'].includes(targetType)) {
       return sendError(res, 400, 'REPORT_TARGET_TYPE_INVALID', 'Invalid targetType');
     }
-    if (targetType === 'USER') {
-      if (typeof targetId !== 'string' || targetId === reporterUserId || !ctx.social.visible(reporterUserId, targetId)) {
-        return sendError(res, 404, 'REPORT_TARGET_UNAVAILABLE', 'This account is unavailable');
-      }
-      if (typeof reason !== 'string' || !reason.trim() || reason.length > 1000) {
-        return sendError(res, 400, 'REPORT_REASON_INVALID', 'Provide a valid report reason');
-      }
-      const prior = moderationReports.find(report => report.reporterUserId === reporterUserId &&
-        report.targetType === 'USER' && report.targetId === targetId && report.status === 'PENDING');
-      if (prior) return res.json(serializeModerationReport(prior, 'user'));
-    }
     let parsedAttachments: ReadonlyArray<{ key?: string; name?: string }> | undefined;
     if (rawAttachments !== undefined) {
       const checked = reportAttachmentsInputSchema.safeParse(rawAttachments);
@@ -267,8 +257,25 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
       }
       parsedAttachments = checked.data;
     }
+    if (targetType === 'USER') {
+      if (typeof targetId !== 'string' || targetId === reporterUserId || !ctx.social.visible(reporterUserId, targetId)) {
+        return sendError(res, 404, 'REPORT_TARGET_UNAVAILABLE', 'This account is unavailable');
+      }
+      if (typeof reason !== 'string' || !reason.trim() || reason.length > 1000) {
+        return sendError(res, 400, 'REPORT_REASON_INVALID', 'Provide a valid report reason');
+      }
+    }
+    const prior = () => targetType === 'USER' && moderationReports.find(report => report.reporterUserId === reporterUserId &&
+      report.targetType === 'USER' && report.targetId === targetId && report.status === 'PENDING');
+    const existing = prior();
+    if (existing) return res.set('Cache-Control', 'private, no-store').json(serializeModerationReport(existing, 'user'));
     const verifiedAttachments = await verifyReportAttachmentInputs(reporterUserId, parsedAttachments, moderationReports, sendError, res);
     if (!verifiedAttachments) return;
+    const concurrent = prior();
+    if (concurrent) return res.set('Cache-Control', 'private, no-store').json(serializeModerationReport(concurrent, 'user'));
+    if (reportAttachmentConflict(moderationReports, verifiedAttachments)) {
+      return sendError(res, 409, 'REPORT_ATTACHMENT_DUPLICATE', 'Each uploaded image can only be attached once');
+    }
     const rep: ModerationReport = {
       id: `rep_${Math.random().toString(36).slice(2, 10)}`,
       reporterUserId,

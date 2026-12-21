@@ -46,7 +46,8 @@ interface ReportModalProps {
   onClose: () => void;
   targetName: string;
   context?: ReportContext;
-  onSubmit: (report: { type: ReportType; description: string; images: ReportAttachmentInput[] }) => Promise<boolean>;
+  /** true = sent, false = failed (already told the user), 'attachments-rejected' = the server refused the images. */
+  onSubmit: (report: { type: ReportType; description: string; images: ReportAttachmentInput[] }) => Promise<boolean | 'attachments-rejected'>;
 }
 
 export const ReportModal = ({ isOpen, onClose, targetName: _targetName, context = 'USER', onSubmit }: ReportModalProps) => {
@@ -100,7 +101,8 @@ export const ReportModal = ({ isOpen, onClose, targetName: _targetName, context 
         description,
         images: images.map(item => ({ key: item.key, ...(item.name ? { name: item.name } : {}) })),
       });
-      if (submitted) { reset(); onClose(); }
+      if (submitted === 'attachments-rejected') setUploadError(modCopy.evidenceRejected);
+      else if (submitted) { reset(); onClose(); }
     } finally { setIsSubmitting(false); }
   };
 
@@ -187,6 +189,7 @@ export const ReportModal = ({ isOpen, onClose, targetName: _targetName, context 
             type="file"
             accept="image/jpeg,image/png,image/webp"
             multiple
+            disabled={images.length >= REPORT_MAX_ATTACHMENTS}
             aria-label={modCopy.evidenceAdd}
             className="sr-only"
             onChange={event => { void handleFileChange(event); }}

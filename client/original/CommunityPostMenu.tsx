@@ -7,7 +7,7 @@ import type { Post } from '@shared/types';
 import { businessApi } from '../services/businessApi';
 import { socialApi } from '../services/socialApi';
 import { useApp } from '../app/AppContext';
-import { useModerationCopy } from './moderationCopy';
+import { reportAttachmentErrors, useModerationCopy } from './moderationCopy';
 
 const control = 'min-h-11 rounded-xl px-3 text-sm font-semibold';
 const field = 'w-full rounded-xl border border-line bg-surface-1 p-3 text-ink';
@@ -35,7 +35,7 @@ export function CommunityDialog({ title, children, onClose }: { title: string; c
 export function CommunityContentMenu({ post, commentId, commentUserId }: { post: Post; commentId?: string; commentUserId?: string }) {
   const localizeStatic = useSourceCopy();
   const modCopy = useModerationCopy();
-  const { authUser, authToken, deleteCommunityPost, deleteCommunityComment, notify } = useApp();
+  const { authUser, authToken, deleteCommunityPost, deleteCommunityComment, shareCommunityPost, notify } = useApp();
   const owner = Boolean(authUser && authUser.id === (commentId ? commentUserId : post.userId));
   const [mode, setMode] = useState<'delete' | 'report' | null>(null);
   const [open, setOpen] = useState(false);
@@ -135,8 +135,9 @@ export function CommunityContentMenu({ post, commentId, commentUserId }: { post:
         clearEvidence();
       }
       setMode(null);
-    } catch {
-      setError(true);
+    } catch (failure) {
+      if (mode === 'report' && reportAttachmentErrors.includes((failure as Error).message)) setUploadError(modCopy.evidenceRejected);
+      else setError(true);
     } finally {
       setBusy(false);
     }
@@ -147,6 +148,10 @@ export function CommunityContentMenu({ post, commentId, commentUserId }: { post:
       : <button type="button" aria-label={localizeStatic('Post options', 'خيارات المنشور')} aria-expanded={open} onClick={() => setOpen(value => !value)}
         className="grid size-11 place-items-center rounded-full hover:bg-surface-2"><MoreHorizontal aria-hidden="true" size={22} /></button>}
     {open && <div className="absolute end-0 top-full z-10 grid min-w-36 rounded-xl raised-2 p-1 shadow-lg">
+      {post.moderation?.status !== 'TAKEN_DOWN' && <button type="button" className={control + ' whitespace-nowrap text-start hover:bg-surface-2'} onClick={() => {
+        setOpen(false);
+        void shareCommunityPost(post);
+      }}>{localizeStatic('Share', 'مشاركة')}</button>}
       <button type="button" className={control + ' whitespace-nowrap text-start hover:bg-surface-2'} onClick={() => {
         setError(false);
         setUploadError(null);
@@ -175,6 +180,7 @@ export function CommunityContentMenu({ post, commentId, commentUserId }: { post:
               type="file"
               accept="image/jpeg,image/png,image/webp"
               multiple
+              disabled={evidence.length >= REPORT_MAX_ATTACHMENTS}
               aria-label={modCopy.evidenceAdd}
               className="sr-only"
               onChange={event => { void handleSelectImages(event); }}

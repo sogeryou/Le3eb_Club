@@ -5,7 +5,7 @@ Sources: backend/domain/types.ts, backend/routes/ops.ts, shared/regions.ts, shar
 | Collection | PG model | Primary key | Persisted fields |
 |---|---|---|---|
 | regionRequests | RegionChangeRequest | id | id, userId, from, target, reason, waiveDiamonds, acknowledgedAssetLoss, snapshot, status, createdAt, expiresAt, reviewedAt, reviewedBy, reviewReason |
-| communityPosts | CommunityPost | id | accountDeletedAt, moderation, id, clientId, userId, content, gameId, timestamp, editedAt, deletedAt, imageMimes, likedBy, comments |
+| communityPosts | CommunityPost | id | accountDeletedAt, moderation, id, clientId, userId, content, gameId, timestamp, editedAt, deletedAt, imageMimes, likedBy, favoritedBy, comments |
 | relationships | Relationship | id | actorId, userId, type, createdAt |
 | socialNotifications | SocialNotification | id | id, actorId, recipientId, kind, timestamp, readAt, postId, commentId |
 | systemNotifications | SystemNotification | id | id, recipientId, kind, ticketId, ticketSubject, preview, targetType, targetId, postId, reasonCode, timestamp, readAt |

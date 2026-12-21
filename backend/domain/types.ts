@@ -140,6 +140,7 @@ export type StoredCommunityPost = {
   deletedAt?: number;
   imageMimes: (typeof import('../../shared/community.js').communityImageTypes)[number][];
   likedBy: string[];
+  favoritedBy?: string[];
   comments: StoredCommunityComment[];
 };
 

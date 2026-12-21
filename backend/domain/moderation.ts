@@ -19,6 +19,7 @@ import type {
   StoredReportAttachment,
 } from './types.js';
 import {
+  isOwnedReportAttachmentKey,
   readStoredReportAttachment,
   sanitizeReportAttachmentName,
   verifyStoredReportAttachment,
@@ -255,6 +256,10 @@ export async function verifyReportAttachmentInputs(
       sendError(res, 400, 'REPORT_ATTACHMENTS_INVALID', 'Invalid report attachment key');
       return null;
     }
+    if (!isOwnedReportAttachmentKey(key, ownerId)) {
+      sendError(res, 403, 'REPORT_ATTACHMENT_FORBIDDEN', 'Attachment does not belong to this account');
+      return null;
+    }
     if (seenKeys.has(key) || usedKeys.has(key)) {
       sendError(res, 409, 'REPORT_ATTACHMENT_DUPLICATE', 'Each uploaded image can only be attached once');
       return null;
@@ -282,6 +287,13 @@ export async function verifyReportAttachmentInputs(
   return verified;
 }
 
+// Verification awaits storage I/O. Recheck immediately before the synchronous insert
+// so concurrent requests across community and general reports cannot reuse a key.
+export function reportAttachmentConflict(existing: ModerationReport[], attachments: StoredReportAttachment[]) {
+  return attachments.length > 0 && existing.some(report =>
+    report.attachments?.some(saved => attachments.some(item => item.key === saved.key)));
+}
+
 export async function serveReportAttachment(
   report: ModerationReport,
   attachmentId: string,
@@ -289,7 +301,7 @@ export async function serveReportAttachment(
   res: express.Response,
 ) {
   const att = report.attachments?.find(item => item.id === attachmentId);
-  if (!att) {
+  if (!att || !isOwnedReportAttachmentKey(att.key, report.reporterUserId)) {
     return sendError(res, 404, 'REPORT_ATTACHMENT_NOT_FOUND', 'Attachment not found');
   }
   const file = await readStoredReportAttachment(att.key, att.mime);
