@@ -212,6 +212,7 @@ export type PersistedState = {
     profileBio?: string;
     playlinks?: Playlink[];
     googleSubject?: string;
+    emailLoginVerifiedAt?: number;
     /** Stable Apple team-scoped subject; optional for existing storage files. */
     appleSubject?: string;
     emailVerifiedAt?: number;

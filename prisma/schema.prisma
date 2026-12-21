@@ -685,6 +685,7 @@ model User {
   profileBio           String?
   playlinks            Json?
   googleSubject        String?                @unique
+  emailLoginVerifiedAt Float?
   appleSubject         String?                @unique
   emailVerifiedAt      Float?
   lastLoginAt          Float?

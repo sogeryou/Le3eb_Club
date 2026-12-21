@@ -53,6 +53,11 @@ flowchart LR
 | 方法 | 路径 | 作用 | 鉴权 | 主要错误码 |
 | --- | --- | --- | --- | --- |
 | POST | /api/auth/email-code/send | 发 6 位码，`purpose`：login / register / reset_password（`shared/schemas.ts:EmailCodePurposeSchema`） | 无 | 403 DEVICE_BANNED；429 AUTH_EMAIL_CODE_COOLDOWN；503 AUTH_MAIL_UNAVAILABLE |
+| POST | /api/auth/email-code/send | 设置页专用用途 link_google、unlink_google、link_email，邮箱必须与本人一致 | 用户 Bearer | 403 AUTH_ACCOUNT_UNAVAILABLE，429 AUTH_EMAIL_CODE_COOLDOWN |
+| GET | /api/auth/login-methods | 本人登录方式，返回 email、googleLinked、emailLinked、canUnlinkGoogle，以下三个 POST 返回相同字段 | 用户 Bearer | 401 AUTH_UNAUTHORIZED |
+| POST | /api/auth/login-methods/google | email、code（link_google）、同邮箱 confirm-google 的 googleTicket。票据一次性，验证码失败需重新获取 Google 票据 | 用户 Bearer | 401 AUTH_PROOF_EXPIRED，409 AUTH_GOOGLE_ALREADY_LINKED |
+| POST | /api/auth/login-methods/email | Google 账号验证当前 email、code（link_email） | 用户 Bearer | 409 AUTH_EMAIL_ALREADY_LINKED |
+| POST | /api/auth/login-methods/google/unlink | email、code（unlink_google），成功后全部会话失效，重新登录 | 用户 Bearer | 409 AUTH_LAST_LOGIN_METHOD |
 | POST | /api/auth/welcome/email | 用码换会话或 ticket；可带 `googleTicket` 或 `appleTicket`（二选一）完成同邮箱关联 | 无 | 422 AUTH_FIELDS_INVALID；401 AUTH_EMAIL_CODE_INVALID / AUTH_PROOF_EXPIRED；403 AUTH_ACCOUNT_UNAVAILABLE；409 AUTH_ACCOUNT_CHANGED / AUTH_GOOGLE_ALREADY_LINKED / AUTH_APPLE_ALREADY_LINKED |
 | POST | /api/auth/welcome/google/start | 返回 `clientId` 与一次性 nonce（缓存 600 秒） | 无 | 503 AUTH_GOOGLE_UNAVAILABLE |
 | POST | /api/auth/welcome/google | 校验 Google ID token，返回会话或 ticket | 无 | 401 AUTH_PROOF_EXPIRED / AUTH_GOOGLE_INVALID；409 AUTH_GOOGLE_ALREADY_LINKED；403 AUTH_ACCOUNT_UNAVAILABLE |
