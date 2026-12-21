@@ -149,6 +149,10 @@ export type PersistedState = {
   communityPosts: StoredCommunityPost[];
   relationships: RelationshipEdge[];
   socialNotifications: StoredSocialNotification[];
+  pushDevices?: {
+    id: string; userId: string; provider: 'fcm' | 'apns'; installationHash: string; tokenHash: string;
+    epoch: number; authVersion: number; expiresAt: number;
+  }[];
   systemNotifications?: StoredSystemNotification[];
   conversations: {
     id: string;

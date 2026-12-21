@@ -8,7 +8,7 @@ import { AdminOperatorPatchSchema } from '../../shared/schemas.js';
 import { levelFromHourlyRate } from '../policy/leveling.js';
 import { assertRateInLevelBand } from '../policy/index.js';
 import { adminBodies, parseAdminBody } from './adminSchemas.js';
-import type { createOrderFunding } from '../domain/orderFunding.js';
+import { stageOrderNotifications, type createOrderFunding } from '../domain/orderFunding.js';
 import { z } from 'zod';
 import { RegionSchema } from '../../shared/regions.js';
 
@@ -182,7 +182,8 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
       }
     }
     appendAuditLog((req as any).authUserId, `ORDER_${action}`, 'order', order.id, { status: order.status });
-    persistState();
+    const undo = stageOrderNotifications(ctx, order);
+    try { persistState(); } catch (error) { undo?.(); throw error; }
     res.json(order);
   });
   app.get('/api/admin/reviews', authMiddleware, requireAdmin('REVIEW_MODERATE'), (req, res) => {
