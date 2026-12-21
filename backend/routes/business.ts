@@ -24,6 +24,7 @@ import {
   buildPlayerGameSummaries,
   canPlayerGoOnline,
   resolveGamePolicy,
+  resolveOwnedService,
   syncLegacyCompanionApply,
   validateServicePriceAgainstPolicy,
 } from '../domain/companionProfile.js';
@@ -412,17 +413,15 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
 
     if (ownSplitGames.length > 0) {
       if (body.serviceId) {
-        const candidate = companionServices.find(
-          s =>
-            s.companionId === companion.id &&
-            s.deletedAt === undefined &&
-            (s.id === body.serviceId || s.legacyServiceId === body.serviceId),
-        );
-        const parentGame = candidate ? approvedSplitGames.find(g => g.id === candidate.companionGameId) : undefined;
+        const candidate = resolveOwnedService(companionServices, companion, body.serviceId);
+        const parentGame = candidate ? approvedSplitGames.find(g => g.id === candidate.companionGameId &&
+          g.userId === companion.userId && g.gameId === candidate.gameId) : undefined;
         if (candidate && candidate.listed && parentGame) {
           resolvedSplitService = candidate;
           resolvedGame = resolveStoredGame(parentGame.gameId) ?? resolveStoredGame(parentGame.gameName);
-        } else if (body.serviceId === companion.id) {
+        } else if (body.serviceId === companion.id && !companionServices.some(s =>
+          s.companionId === companion.id && (s.id === body.serviceId || s.legacyServiceId === body.serviceId))) {
+          // Only a legacy placeholder may fall back. A paused or deleted selection is unavailable.
           const fallback = companionServices.find(
             s => s.companionId === companion.id && s.deletedAt === undefined && s.listed &&
               approvedSplitGames.some(g => g.id === s.companionGameId),

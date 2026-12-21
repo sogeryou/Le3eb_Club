@@ -423,6 +423,19 @@ describe('Agency Card 1: multi-game companion profile split, storage migration &
     );
 
     // Booking the Valorant service resolves gameName='Valorant', gameId='val', unitPrice=60
+    // An explicit paused service must never fall back to another game, even for
+    // migrated defaults whose serviceId happens to be the companion id.
+    const primary = '/api/player/services/local_cp_pubg';
+    const pause = await call('PATCH', primary, player, { listed: false }, { [PLAYER_IDEMPOTENCY_HEADER]: 'pause-pubg-only' });
+    expect(pause.body.workStatus).toBe('ONLINE');
+    const count = app.state().orders.length;
+    const blocked = await call('POST', '/api/orders', buyer, {
+      companionId: 'local_cp_pubg', serviceId: 'local_cp_pubg', quantity: 1,
+    });
+    expect(blocked).toMatchObject({ status: 409, body: { error: { code: 'ORDER_SERVICE_UNAVAILABLE' } } });
+    expect(app.state().orders).toHaveLength(count);
+    expect((await call('PATCH', primary, player, { listed: true }, { [PLAYER_IDEMPOTENCY_HEADER]: 'relist-pubg-only' })).status).toBe(200);
+
     const valOrder = await call('POST', '/api/orders', buyer, {
       companionId: 'local_cp_pubg',
       serviceId: 'svc_pubg_player_val_1',
@@ -455,5 +468,43 @@ describe('Agency Card 1: multi-game companion profile split, storage migration &
     });
     expect(removeLastGame.status).toBe(409);
     expect(removeLastGame.body.error.code).toBe(PLAYER_APPLICATION_ERROR_CODES.LAST_SERVICE_REQUIRED);
+  });
+
+  it('isolates owners and games, serializes slot races and never deletes the last retained service', async () => {
+    const other = await login('fc@local.le3eb.invalid');
+    const createPath = '/api/player/games/pubg/services';
+    const root = '/api/player/services/';
+    const key = (name: string) => ({ [PLAYER_IDEMPOTENCY_HEADER]: 'service-guard-' + name });
+    const policy = await call('PATCH', '/api/admin/game-policies/pubg', admin, {
+      maxServicesPerGame: 2, reason: 'Exercise competing service writes',
+    });
+    const input = { name: 'Duo session', description: 'Ranked duo session', unit: 'hour', unitPrice: 10,
+      policyVersion: policy.body.policyVersion };
+    const create = (name: string) => call('POST', createPath, player, input, key(name));
+    const first = 'local_cp_pubg';
+    const patch = (id: string, token: string, body: object, name: string) => call('PATCH', root + id, token, body, key(name));
+    const remove = (id: string, token: string, name: string) => call('DELETE', root + id, token, undefined, key(name));
+    expect((await call('POST', createPath, undefined, input, key('anonymous'))).status).toBe(401);
+    expect((await call('POST', createPath, other, input, key('foreign-game'))).status).toBe(404);
+    expect((await patch(first, other, { listed: false }, 'foreign-edit')).status).toBe(404);
+    expect((await remove(first, other, 'foreign-delete')).status).toBe(404);
+    expect((await patch(first, player, { gameId: 'val', listed: false }, 'move')).status).toBe(422);
+    expect((await call('POST', createPath, player, { ...input, userId: 'another' }, key('spoof'))).status).toBe(422);
+    const race = await Promise.all([create('create-a'), create('create-b')]);
+    expect(race.map(r => r.status).sort()).toEqual([201, 409]);
+    expect(race.find(r => r.status === 409)?.body.error.code).toBe(PLAYER_APPLICATION_ERROR_CODES.SERVICE_LIMIT_REACHED);
+    const second = race.find(r => r.status === 201)!.body.service.serviceId;
+    const retries = await Promise.all([1, 2].map(() => patch(second, player, { listed: false }, 'pause')));
+    expect(retries[0]).toEqual(retries[1]);
+    expect(retries[0].body.service.listed).toBe(false);
+    expect((await create('paused-still-counts')).status).toBe(409);
+    const deleted = await Promise.all([remove(first, player, 'del-a'), remove(second, player, 'del-b')]);
+    expect(deleted.map(r => r.status).sort()).toEqual([200, 409]);
+    expect(deleted.find(r => r.status === 409)?.body.error.code).toBe(PLAYER_APPLICATION_ERROR_CODES.LAST_SERVICE_REQUIRED);
+    const gone = deleted.find(r => r.status === 200)!.body.serviceId;
+    expect((await patch(gone, player, { listed: true }, 'revive')).status).toBe(404);
+    const current = await call('GET', '/api/player/games/pubg/policy', player);
+    expect(current.body).toMatchObject({ usedServiceCount: 1, remainingServiceSlots: 1 });
+    expect((await create('reuse-slot')).status).toBe(201);
   });
 });
