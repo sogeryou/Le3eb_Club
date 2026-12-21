@@ -250,6 +250,8 @@ export const TR_SOURCE_LABELS: Record<string, string> = {
   "Share": "Paylaş",
   "Could not copy the link.": "Bağlantı kopyalanamadı.",
   "My Favourites": "Favorilerim",
+  "Could not load more orders.": "Daha fazla sipariş yüklenemedi.",
+  "Loading more orders…": "Daha fazla sipariş yükleniyor…",
   "Available coins": "Kullanılabilir jeton",
   "Recharge Coins": "Jeton Yükle",
   "BONUS": "BONUS",

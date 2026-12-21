@@ -62,7 +62,7 @@ it('keeps published posts immutable, allows authors to delete, and deduplicates 
     expect((await request(post + '/report', player, 'POST', { reason: 'SPAM' })).ok).toBe(true);
     expect((await request(post + '/like', player, 'PUT', { liked: true })).ok).toBe(true);
   }
-  const reports = await (await request('/api/community/reports', player)).json();
+  const reports = await (await request('/api/moderation/reports', player)).json();
   expect(reports.filter((report: { targetId: string }) => report.targetId === id)).toHaveLength(1);
   const notices = await (await request('/api/community/notifications', buyer)).json();
   expect(notices.filter((notice: { postId: string }) => notice.postId === id)).toHaveLength(1);
