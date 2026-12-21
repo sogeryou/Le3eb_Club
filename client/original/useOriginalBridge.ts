@@ -11,6 +11,7 @@ export type PlayerServiceDraft = { id: string; serviceName: string; price: numbe
 import { walletDisplayState } from '../components/RegionChangePanel';
 import { useApp } from '../app/AppContext';
 import { useActiveSessionGuard } from './useActiveSessionGuard';
+import { reportAttachmentErrors } from './moderationCopy';
 import { safeAvatar } from '../app/companionDiscovery';
 import { businessApi, type BusinessDashboard, type CompanionRanking, type PublicCompanion } from '../services/businessApi';
 
@@ -96,7 +97,13 @@ export function useOriginalBridge() {
       if (!stillCurrent()) return false;
       app.notify(localizeStatic("Report submitted for review.", "تم إرسال البلاغ للمراجعة."));
       return true;
-    } catch (error) { if (stillCurrent()) app.notify((error as Error).message); return false; }
+    } catch (error) {
+      if (!stillCurrent()) return false;
+      // Refused images are shown inside the report sheet, next to the images themselves.
+      if (reportAttachmentErrors.includes((error as Error).message)) return 'attachments-rejected' as const;
+      app.notify((error as Error).message);
+      return false;
+    }
   };
   const setIsPlayerOnline = async (value: boolean) => {
     if (!app.authToken || !app.myCompanion) return unavailable();

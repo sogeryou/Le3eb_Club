@@ -55,7 +55,9 @@
 | 情况 | 用户看到什么 |
 | --- | --- |
 | 申诉提交失败（含重复提交、已审核过） | 「Could not submit appeal. Please try again.」 |
-| 证据图格式/大小/数量不对 | 「Choose JPEG, PNG or WebP images up to 5 MB each (max 4).」 |
+| 证据图格式/大小/数量不对 | 「Choose JPEG, PNG or WebP images up to 5 MB each (max 3).」选满 3 张后添加按钮和文件选择器都关闭 |
+| 提交时服务端拒收证据图（数量超限、已被别的举报用过、不是本人上传） | 举报弹层不关，图下方显示「These images could not be attached. Remove them and add up to 3 again.」 |
+| 旧举报带 4 张图（上限改为 3 之前提交） | 仍可在「My reports」和后台举报审核里看到，4 张图都能打开 |
 | 证据图上传失败 | 「Could not upload image. Please try again.」 |
 | 举报已被下架或已删除的内容 | 找不到内容，举报失败 |
 | 证据图存储未配置 | 上传失败（服务端返回「举报附件存储未配置」） |
