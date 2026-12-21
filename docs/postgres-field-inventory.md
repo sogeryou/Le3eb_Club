@@ -5,7 +5,7 @@ Sources: backend/domain/types.ts, backend/routes/ops.ts, shared/regions.ts, shar
 | Collection | PG model | Primary key | Persisted fields |
 |---|---|---|---|
 | regionRequests | RegionChangeRequest | id | id, userId, from, target, reason, waiveDiamonds, acknowledgedAssetLoss, snapshot, status, createdAt, expiresAt, reviewedAt, reviewedBy, reviewReason |
-| communityPosts | CommunityPost | id | accountDeletedAt, moderation, id, clientId, userId, content, gameId, timestamp, editedAt, deletedAt, imageMimes, likedBy, comments |
+| communityPosts | CommunityPost | id | accountDeletedAt, moderation, id, clientId, userId, content, gameId, timestamp, editedAt, deletedAt, imageMimes, likedBy, favoritedBy, comments |
 | relationships | Relationship | id | actorId, userId, type, createdAt |
 | socialNotifications | SocialNotification | id | id, actorId, recipientId, kind, timestamp, readAt, postId, commentId |
 | pushDevices | PushDevice | id | id, userId, provider, installationHash, tokenHash, epoch, authVersion, expiresAt |
@@ -21,7 +21,7 @@ Sources: backend/domain/types.ts, backend/routes/ops.ts, shared/regions.ts, shar
 | assetAllocationEdges | AssetAllocationEdge | id | id, seq, txGroupId, ledgerEntryId, edgeType, fromLotId, toLotId, targetType, targetId, amount, derivedAmount, policyId, createdAt |
 | debtObligations | DebtObligation | id | id, userId, originRefundEntryId, rechargeOrderId, originLotId, principalAmount, repaidAmount, remainingAmount, status, createdAt, settledAt |
 | dailyRechargeLimits | DailyRechargeLimit | userId (map key) | amount, lastReset |
-| users | User | id | id, username, authVersion, deletionReview, deletion, avatarUrl, email, passwordHash, password, passwordUpdatedAt, tokenEpoch, role, adminRoleTemplate, permissions, createdAt, gender, phone, country, nationality, region, regionDecision, regionStreak, regionReviewRequired, regionRevision, systemLanguage, birthDate, profileBio, playlinks, googleSubject, appleSubject, emailVerifiedAt, lastLoginAt, accountStatus, followCount, deviceId, deviceModel, banModules |
+| users | User | id | id, username, authVersion, deletionReview, deletion, avatarUrl, email, passwordHash, password, passwordUpdatedAt, tokenEpoch, role, adminRoleTemplate, permissions, createdAt, gender, phone, country, nationality, region, regionDecision, regionStreak, regionReviewRequired, regionRevision, systemLanguage, birthDate, profileBio, playlinks, googleSubject, emailLoginVerifiedAt, appleSubject, emailVerifiedAt, lastLoginAt, accountStatus, followCount, deviceId, deviceModel, banModules |
 | sessions | Session | token (map key) | token, userId, expiresAt, authVersion |
 | companions | Companion | id | id, userId, region, serviceLanguage, gameName, intro, hourlyRate, serviceUnit, status, rejectionReason, availability, createdAt, updatedAt, services |
 | orders | Order | id | id, userId, companionId, serviceName, gameName, serviceUnit, quantity, unitPrice, totalPrice, moneyPolicy, settlementDiamonds, status, createdAt, acceptedAt, startBy, buyerStartConfirmedAt, companionStartConfirmedAt, startTimedOutFor, startException, startedAt, serviceEndedAt, completedAt, cancelledAt, disputeReason, serviceDisputedAt, disputeAttachments, completionProof, settlementDone, fundingStatus, coinSplit, acceptBy, cancellationReason, createRequestId, createRequestSignature, updatedAt |

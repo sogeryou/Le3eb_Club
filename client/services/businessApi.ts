@@ -71,14 +71,14 @@ export interface CompanionRanking {
 }
 
 
-import { orderListQuery, type OrderListFilter, type OrderStatus } from '../lib/orderList';
-export type { OrderListFilter, OrderStatus } from '../lib/orderList';
+import { orderListQuery, type OrderListFilter, type OrderPageRequest, type OrderStatus } from '../lib/orderList';
+export type { OrderListFilter, OrderPageRequest, OrderStatus } from '../lib/orderList';
 
 /**
- * One order as GET /api/orders and GET /api/orders/:id return it. The responses of order
- * actions carry the stored order only, so the service fields are optional here.
+ * One order as the signed-in user sees it. The list, the order read, placing an order, every
+ * order action and the orders in a chat all return this same view.
  */
-export interface BusinessOrder extends Partial<OrderServiceFields> {
+export interface BusinessOrder extends OrderServiceFields {
   id: string;
   userId: string;
   companionId: string;
@@ -136,8 +136,12 @@ import { apiUrl, readJsonResponse } from '@shared/apiClient';
 
 type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT';
 
+export type LoginMethods = { email: string; googleLinked: boolean; emailLinked: boolean; canUnlinkGoogle: boolean };
+export type LoginMethodPurpose = 'link_google' | 'link_email' | 'unlink_google';
+
 async function request<T>(path: string, method: HttpMethod, body?: unknown, token?: string): Promise<T> {
-  if (path.startsWith("/api/auth/") && body && typeof body === "object") body = { ...body, regionSignals: { platform: "web", systemLanguage: navigator.language, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } };
+  // Sign-in requests carry region hints; login-method changes take exact fields only.
+  if (path.startsWith("/api/auth/") && !path.startsWith("/api/auth/login-methods") && body && typeof body === "object") body = { ...body, regionSignals: { platform: "web", systemLanguage: navigator.language, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } };
   const response = await fetch(apiUrl(path), {
     method,
     headers: {
@@ -167,6 +171,22 @@ export const businessApi = {
   cancelDeletion(token: string) { return request('/api/account/deletion/cancel', 'POST', {}, token); },
   confirmWelcomeEmail(email: string, code: string, deviceId?: string, googleTicket?: string) {
     return request<WelcomeResult>('/api/auth/welcome/email', 'POST', { email, code, deviceId, googleTicket });
+  },
+  /** Settings > Login methods: what this account can sign in with. */
+  loginMethods(token: string) { return request<LoginMethods>('/api/auth/login-methods', 'GET', undefined, token); },
+  /** Sends a 6-digit code to the signed-in account's own email for a login-method change. */
+  sendLoginMethodCode(token: string, email: string, purpose: LoginMethodPurpose, locale?: string) {
+    return request<{ cooldownSec: number; expiresInSec: number }>('/api/auth/email-code/send', 'POST', { email, purpose, locale }, token);
+  },
+  linkGoogle(token: string, email: string, code: string, googleTicket: string) {
+    return request<LoginMethods>('/api/auth/login-methods/google', 'POST', { email, code, googleTicket }, token);
+  },
+  linkEmailLogin(token: string, email: string, code: string) {
+    return request<LoginMethods>('/api/auth/login-methods/email', 'POST', { email, code }, token);
+  },
+  /** Signs out every device, this one included. */
+  unlinkGoogle(token: string, email: string, code: string) {
+    return request<LoginMethods>('/api/auth/login-methods/google/unlink', 'POST', { email, code }, token);
   },
   startGoogleAuth() {
     return request<{ clientId: string; nonce: string }>('/api/auth/welcome/google/start', 'POST', {});
@@ -383,6 +403,13 @@ export const businessApi = {
   /** The signed-in user's orders, oldest first, filtered by the server. */
   listOrders(token: string, filter?: OrderListFilter) {
     return request<BusinessOrder[]>(`/api/orders${orderListQuery(filter)}`, 'GET', undefined, token);
+  },
+  /**
+   * One page of the signed-in user's orders, newest first. A cursor the server no longer finds
+   * in this filtered list fails with ORDER_FILTER_INVALID: start again from the first page.
+   */
+  listOrderPage(token: string, page: OrderPageRequest) {
+    return request<{ items: BusinessOrder[]; nextCursor: string | null }>(`/api/orders${orderListQuery(page)}`, 'GET', undefined, token);
   },
   /** One order, for its buyer or its companion. Fails with ORDER_NOT_FOUND or ORDER_FORBIDDEN. */
   getOrder(token: string, orderId: string) {
