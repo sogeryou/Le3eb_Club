@@ -29,7 +29,7 @@ stateDiagram-v2
 | --- | --- |
 | `client/views/OrderConfirmView.tsx` | 视图 `ORDER_CONFIRM`：选服务、确认框、`requestId` 防重、错误提示。排版按原型 v4：`PageHeader`、扁平分区（不用 `GlassCard`）、底部固定实底栏放确认按钮，页面留 `pb-32` 让 Final Price 滚到栏上方 |
 | `client/views/ImDetailView.tsx` + `client/views/ChatOrderPanel.tsx` | 聊天页内订单卡片与操作 |
-| `client/original/OriginalOrders.tsx` | 同一个订单列表：`MY_ORDERS` / `PURCHASE_HISTORY`（默认 My orders）、`PLAYER_ORDERS`（默认 Customer orders）、消息页 Orders 标签（`embedded`）；`ORDER_DETAIL`；评价表单。列表按当前子标签和状态标签调 `listOrders(token, orderListFilter(owner, tab))`；详情调 `getOrder(token, id)`（每 4 秒重读；`ORDER_NOT_FOUND` / `ORDER_FORBIDDEN` 显示「订单不可用」）。操作接口返回的是存储里的订单（没有 `serviceStartedAt`、`viewerRole`、`peer`），所以每次操作后再读一次详情。买卖方判断用响应里的 `viewerRole`。搜索、日期范围和「争议被后台取消算已完成」仍在前端处理。前进进入列表时重置到入口对应的子标签，返回时保留 |
+| `client/original/OriginalOrders.tsx` | 同一个订单列表：`MY_ORDERS` / `PURCHASE_HISTORY`（默认 My orders）、`PLAYER_ORDERS`（默认 Customer orders）、消息页 Orders 标签（`embedded`）；`ORDER_DETAIL`；评价表单。列表按当前子标签和状态标签调 `listOrders(token, orderListFilter(owner, tab))`；详情调 `getOrder(token, id)`（每 4 秒重读；`ORDER_NOT_FOUND` / `ORDER_FORBIDDEN` 显示「订单不可用」）。下单、操作与详情返回同一查看者视图，前端仍会重读详情。买卖方判断用响应里的 `viewerRole`。搜索、日期范围和「争议被后台取消算已完成」仍在前端处理。前进进入列表时重置到入口对应的子标签，返回时保留 |
 | `client/lib/orderTime.ts` | 订单时间格式 `YYYY/MM/DD HH:mm`、日期范围判断（`startsAfterEnd`、`withinDayRange`）、本地日期（`localDay`、`isFutureDay`：日期滚轮的默认值和「不能选未来」都用它，不用 `toISOString()` 的 UTC 日期）、服务结束时间（`serviceEndTime`：响应里有 `serviceEndedAt` 就用它，没有这个字段时退回 `completedAt`） |
 | `client/components/DateRangeSheet.tsx` + `client/original/DatePickerModal.tsx` | 订单日期范围弹层和日期滚轮；滚轮先改草稿，点 Confirm 才生效，起始晚于结束时不能确认（钱包流水共用同一个滚轮，判断在 `presentationModel.dateRangeInvalid`） |
 | `client/views/OrderCompletionActions.tsx` | 提交截图、查看截图、确认完成、争议附件、停止服务 |
@@ -71,12 +71,18 @@ stateDiagram-v2
 
 路由文件：`backend/routes/business.ts`、`backend/routes/adminReview.ts`。
 
+### 本人订单查询
+
+- `from` 和 `to` 是下单时间的毫秒时间戳，均含边界，可只传一端。`q` 最多 128 字符，忽略大小写匹配服务名或订单 ID。
+- `tab=ALL` 排除普通取消，`tab=COMPLETED` 包含已完成及管理员取消的争议单。争议依据为 `serviceDisputedAt`、`startException` 或 `disputeReason`。原始状态和账务不变。`status` 和 `excludeStatus` 仍按原始状态取交集。
+- 未传 `limit` 和 `cursor` 时保留原数组和顺序。传任一项时按创建时间、ID 降序返回 `{items,nextCursor}`，末页为 null。每页 1–100 条，默认 20。下一页沿用原筛选，传回上页 nextCursor。游标不在本人筛选结果中时返回 400，刷新首屏。
+
 ## 数据结构
 
 - `PersistedState.orders`（`backend/domain/types.ts`，`OrderEntity`）：`status`、`totalPrice`、`moneyPolicy` 快照、`settlementDiamonds`、`fundingStatus`（`HELD`/`SPENT`/`RELEASED`）、`acceptBy`、`startBy`、`buyerStartConfirmedAt`/`companionStartConfirmedAt`、`startTimedOutFor`、`startException`、`completionProof`、`disputeReason`、`disputeAttachments`、`serviceDisputedAt`、`cancellationReason`、`settlementDone`、`createRequestId`/`createRequestSignature`。
 - `PersistedState.reviews`：`rating`、`content`、`status`（`PENDING`/`APPROVED`/`REJECTED`）、`moderationReason`、`accountDeletedAt`。
 - 计价单位（`shared/serviceUnits.ts`）：`ServiceUnit = 'hour' | 'match'`。存储上是三个字符串字段：`companions[].serviceUnit?`（`hourlyRate` 的单位，新增）、`companions[].services[].unit`、`orders[].serviceUnit?`（下单时的快照）。读取一律经 `normalizeServiceUnit`：`hour` / `小时` 等读作 `hour`，`match` / `game` / `局` 等读作 `match`，缺失或认不出的读作 `hour`；旧数据不改写。写入只接受这两种（后台服务 JSON 里的旧写法会被存成规范值，认不出的 400）。
-- 订单时间：`createdAt`（下单）、`startedAt`（服务开始）、`serviceEndedAt?`（服务结束，新增）。所有订单响应行（列表、详情）带 `serviceStartedAt`、`serviceEndedAt`（没有为 `null`）、`serviceUnit`、`viewerRole`（`buyer` / `companion`）。`serviceEndedAt` 由 `orderFunding.commit()` 在订单离开 `IN_SERVICE` 时写入一次；没有该字段的旧订单读取时按 `completionProof.submittedAt` → `completedAt` → `cancelledAt` 推出（`backend/domain/orderView.ts`）。
+- 订单时间：`createdAt`（下单）、`startedAt`（服务开始）、`serviceEndedAt?`（服务结束，新增）。所有用户订单响应行（列表、详情、下单、操作、聊天）带 `serviceStartedAt`、`serviceEndedAt`（没有为 `null`）、`serviceUnit`、`viewerRole`（`buyer` / `companion`）。`serviceEndedAt` 由 `orderFunding.commit()` 在订单离开 `IN_SERVICE` 时写入一次；没有该字段的旧订单读取时按 `completionProof.submittedAt` → `completedAt` → `cancelledAt` 推出（`backend/domain/orderView.ts`）。
 - 以上两个新字段都是可选字段，JSON 存储不升版本；Prisma 迁移 `20261215090000_service_unit_and_service_end` 只加 `Companion.serviceUnit`、`Order.serviceEndedAt` 两个可空列。
 - `shared/schemas.ts`：`CreateOrderSchema`（`quantity` 1–100、`requestId` 8–80 位）、`ReportStartIssueSchema`（reason ≤500）。
 - `shared/reviews.ts`：`reviewFeedbackLimit = 500`。`shared/disputeAttachments.ts`：最多 3 个，图片 5MB，视频 200MB。

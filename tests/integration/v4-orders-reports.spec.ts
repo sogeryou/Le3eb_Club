@@ -31,9 +31,17 @@ describe.sequential('v4: pricing unit, order times, order list filters and my re
   const order = async (companionId: string, quantity: number) => {
     const created = await call('POST', '/api/orders', buyer, { companionId, quantity });
     expect(created.status, JSON.stringify(created.body)).toBe(201);
+    expect(created.body).toEqual(await detail(created.body.id));
     return created.body as Order;
   };
-  const act = (id: string, action: string, token: string, data?: object) => call('POST', `/api/orders/${id}/${action}`, token, data);
+  const act = async (id: string, action: string, token: string, data?: object) => {
+    const result = await call('POST', `/api/orders/${id}/${action}`, token, data);
+    if (result.status === 200) {
+      const expected = await detail(id, token);
+      expect(result.body).toEqual('serverTime' in expected ? { ...expected, serverTime: expect.any(Number) } : expected);
+    }
+    return result;
+  };
   const detail = async (id: string, token = buyer) => (await call('GET', `/api/orders/${id}`, token)).body as Order;
   const list = async (token: string, query = '') => (await call('GET', '/api/orders' + query, token)).body as Order[];
   const startService = async (id: string, companion: string) => {
@@ -46,7 +54,9 @@ describe.sequential('v4: pricing unit, order times, order list filters and my re
       method: 'POST', headers: { Authorization: `Bearer ${companion}`, 'Content-Type': 'image/png' }, body: screenshot,
     });
     expect(response.status).toBe(200);
-    return await response.json() as Order;
+    const result = await response.json() as Order;
+    expect(result).toEqual(await detail(id, companion));
+    return result;
   };
 
   beforeAll(async () => {
@@ -240,6 +250,48 @@ describe.sequential('v4: pricing unit, order times, order list filters and my re
     expect(await detail(rejected.id)).toMatchObject({ status: 'CANCELLED', serviceStartedAt: null, serviceEndedAt: null });
   });
 
+  it('filters before paging, keeps raw status, and scopes chat and cursor access', async () => {
+    const issue = await order('local_cp_pubg', 1);
+    await act(issue.id, 'accept', pubg);
+    expect((await act(issue.id, 'report-start-issue', buyer, { reason: 'Cannot start' })).status).toBe(200);
+    const close = (id: string) => call('POST', '/api/admin/orders/' + id + '/action', admin, { action: 'FORCE_CANCEL' });
+    expect((await close(issue.id)).status).toBe(200);
+    const plain = await order('local_cp_pubg', 1);
+    expect((await close(plain.id)).status).toBe(200);
+    const pending = await order('local_cp_pubg', 1);
+    const completed = await list(buyer, '?tab=COMPLETED');
+    expect(completed.find(row => row.id === issue.id)).toMatchObject({ status: 'CANCELLED', cancellationReason: 'ADMIN_CANCELLED' });
+    expect(completed.some(row => row.status === 'COMPLETED')).toBe(true);
+    expect(completed.every(row => row.status === 'COMPLETED' || row.id === issue.id)).toBe(true);
+    const all = await list(buyer, '?tab=ALL');
+    expect(all.map(row => row.id)).toEqual(expect.arrayContaining([pending.id, issue.id]));
+    expect(all.filter(row => row.status === 'CANCELLED').map(row => row.id)).toEqual([issue.id]);
+    expect((await list(buyer, '?status=CANCELLED')).some(row => row.id === plain.id)).toBe(true);
+    const query = '?from=' + issue.createdAt + '&to=' + pending.createdAt + '&q=pubg&role=buyer&tab=ALL';
+    const page = (token: string, suffix: string) => call('GET', '/api/orders' + query + '&limit=1' + suffix, token);
+    const first = await page(buyer, '');
+    expect(first.body).toMatchObject({ items: [{ id: pending.id }], nextCursor: expect.any(String) });
+    const cursor = '&cursor=' + first.body.nextCursor;
+    expect((await page(buyer, cursor)).body).toMatchObject({ items: [{ id: issue.id }], nextCursor: null });
+    expect((await page(other, cursor)).status).toBe(400);
+    expect((await page(other, '')).body).toEqual({ items: [], nextCursor: null });
+    expect((await list(buyer, '?q=' + issue.id.toUpperCase() + '&from=' + issue.createdAt + '&to=' + issue.createdAt))).toEqual([await detail(issue.id)]);
+    for (const bad of ['limit=0', 'limit=101', 'limit=1.5', 'cursor=', 'from=2&to=1', 'to=abc', 'tab=NO', 'q=a&q=b']) {
+      expect((await call('GET', '/api/orders?' + bad, buyer)).status, bad).toBe(400);
+    }
+    const conversation = (await call('GET', '/api/conversations', buyer)).body.find((c: { peer: { id: string } }) => c.peer.id === 'local_player_pubg');
+    const path = '/api/conversations/' + conversation.id + '/messages';
+    expect((await call('GET', path, other)).status).toBe(403);
+    const done = completed.find(row => row.status === 'COMPLETED')!;
+    for (const [token, viewerRole] of [[buyer, 'buyer'], [pubg, 'companion']]) {
+      const chat = (await call('GET', path, token)).body;
+      expect(chat.orders.find((row: Order) => row.id === done.id)).toMatchObject({
+        viewerRole, serviceStartedAt: done.serviceStartedAt, serviceEndedAt: done.serviceEndedAt, serviceUnit: done.serviceUnit,
+      });
+    }
+    await act(pending.id, 'cancel', buyer);
+  });
+
   it('lists every report the signed-in user filed, without staff identity or internal notes', async () => {
     const mine = '/api/moderation/reports';
     expect((await call('GET', mine)).status).toBe(401);
@@ -272,8 +324,13 @@ describe.sequential('v4: pricing unit, order times, order list filters and my re
     // Reports are private to the reporter.
     expect((await call('GET', mine, other)).body).toEqual([]);
     expect((await call('GET', mine, pubg)).body).toEqual([]);
-    // The community-only list keeps its narrower scope.
-    expect(((await call('GET', '/api/community/reports', buyer)).body as { targetType: string }[]).map(row => row.targetType).sort()).toEqual(['COMMUNITY_POST', 'USER']);
+    const first = (await call('GET', mine + '?limit=2', buyer)).body;
+    expect(first.items).toEqual(rows.slice(0, 2));
+    const next = mine + '?limit=2&cursor=' + first.nextCursor;
+    expect((await call('GET', next, buyer)).body).toEqual({ items: rows.slice(2), nextCursor: null });
+    expect((await call('GET', next, other)).status).toBe(400);
+    expect((await call('GET', mine + '?limit=101', buyer)).status).toBe(400);
+    expect((await fetch(app.origin + '/api/community/reports', { headers: { Authorization: 'Bearer ' + buyer } })).status).toBe(404);
 
     const resolved = await call('POST', `/api/admin/operations/reports/${filed[1]}/resolve`, admin, { status: 'RESOLVED', note: 'internal staff note' });
     expect(resolved.status).toBe(200);
