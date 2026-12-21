@@ -22,6 +22,11 @@ export const communityCopy = {
     sortByLikes: 'Most liked', sortByTime: 'Newest', sortBy: (current: string) => `Sort comments: ${current}`,
     commentLikes: (author: string) => `Likes on comment by ${author}`,
     likes: 'Likes', viewPost: (author: string) => `View post by ${author}`,
+    search: 'Search posts', searchPlaceholder: 'Search posts or players…', searchEmpty: 'No posts match your search',
+    searchHint: 'Try other words, or clear the search.', clearSearch: 'Clear search',
+    loadingMore: 'Loading more posts…', loadMoreError: 'Could not load more posts.',
+    favorite: 'Add to favourites', unfavorite: 'Remove from favourites', share: 'Share',
+    favorites: 'My Favourites', favoritesEmpty: 'No favourites yet', favoritesHint: 'Tap the bookmark on a post to keep it here.',
   },
   Arabic: {
     newPost: 'منشور جديد', allGames: 'كل الألعاب', selectGame: 'اختر لعبة', searchGames: 'ابحث عن لعبة', noGames: 'لا توجد ألعاب مطابقة', close: 'إغلاق', back: 'رجوع',
@@ -44,6 +49,11 @@ export const communityCopy = {
     sortByLikes: 'الأكثر إعجابًا', sortByTime: 'الأحدث', sortBy: (current: string) => `ترتيب التعليقات: ${current}`,
     commentLikes: (author: string) => `الإعجابات على تعليق ${author}`,
     likes: 'الإعجابات', viewPost: (author: string) => `عرض منشور ${author}`,
+    search: 'البحث في المنشورات', searchPlaceholder: 'ابحث عن منشورات أو لاعبين…', searchEmpty: 'لا توجد منشورات مطابقة لبحثك',
+    searchHint: 'جرّب كلمات أخرى أو امسح البحث.', clearSearch: 'مسح البحث',
+    loadingMore: 'جارٍ تحميل المزيد من المنشورات…', loadMoreError: 'تعذّر تحميل المزيد من المنشورات.',
+    favorite: 'إضافة إلى المفضلة', unfavorite: 'إزالة من المفضلة', share: 'مشاركة',
+    favorites: 'مفضلتي', favoritesEmpty: 'لا توجد منشورات مفضلة بعد', favoritesHint: 'اضغط على علامة الحفظ في أي منشور لتجده هنا.',
   },
 };
 
@@ -62,6 +72,11 @@ const turkish: typeof communityCopy.English = {
   post: 'Gönderi', comments: 'Yorumlar', noComments: 'Henüz yorum yok', reply: 'Yanıtla', replyTo: author => `${author} kişisine yanıtla`, send: 'Gönder',
   replyError: 'Yanıt gönderilemedi. Tekrar deneyin.', sortByLikes: 'En çok beğenilen', sortByTime: 'En yeni', sortBy: current => `Yorum sıralaması: ${current}`,
   commentLikes: author => `${author} yorumunun beğenileri`, likes: 'Beğeniler', viewPost: author => `${author} gönderisini gör`,
+  search: 'Gönderilerde ara', searchPlaceholder: 'Gönderi veya oyuncu ara…', searchEmpty: 'Aramanızla eşleşen gönderi yok',
+  searchHint: 'Başka kelimeler deneyin veya aramayı temizleyin.', clearSearch: 'Aramayı temizle',
+  loadingMore: 'Daha fazla gönderi yükleniyor…', loadMoreError: 'Daha fazla gönderi yüklenemedi.',
+  favorite: 'Favorilere ekle', unfavorite: 'Favorilerden çıkar', share: 'Paylaş',
+  favorites: 'Favorilerim', favoritesEmpty: 'Henüz favori yok', favoritesHint: 'Burada tutmak için bir gönderideki yer imine dokunun.',
 };
 
 export function useCommunityCopy(language: CommunityLanguage) {
