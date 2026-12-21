@@ -114,6 +114,8 @@ export interface Playlink {
 }
 
 export interface PostComment {
+  threadId?: string;
+  replyToId?: string;
   accountDeleted?: boolean;
   moderation?: ContentModerationView;
   id: string;
@@ -130,6 +132,7 @@ export interface PostComment {
 }
 
 export interface Post {
+  isFavorited?: boolean;
   accountDeleted?: boolean;
   moderation?: ContentModerationView;
   id: string;
