@@ -40,6 +40,7 @@ stateDiagram-v2
 | `client/original/PlayerReviewPages.tsx` | 陪玩收入/评价页 |
 | `client/original/pages/ApplyPlayerPage.tsx` + `ApplyPlatformSheet.tsx` + `PlayerServiceFormPage.tsx` | 视图 `APPLY_PLAYER`（四步申请）和 `APPLY_PLAYER_SERVICE_FORM`（服务表单）；新增文案在 `client/original/applyCopy.ts`；可选单位用 `shared/serviceUnits.ts` 的 `serviceUnits`（hour、match）；打法风格的 20 字截断在 `client/original/playStyleInput.ts`（`clampPlayStyle`，按码点计数、不切开组合表情）；提交调 `applyCompanion(gameName, intro, hourlyRate, serviceUnit)` |
 | `client/services/businessApi.ts` | `listOrders(token, filter?)`、`getOrder`、`createOrder`、`updateOrder`、`confirmOrderCompletion`、争议/截图上传、`createReview` 等 |
+| `client/original/pages/NotificationsPage.tsx` + `client/original/presentationModel.tsx` | 通知页「Order」标签：`listSystemNotifications` 带 `?includeOrders=true`，同一份收件箱里 `kind: ORDER_CHANGED` 的行放 Order 标签、其余放 System 标签；文案 `ticketCopy.orderNotificationTitles[orderEvent]`（`client/original/ticketCopy.ts`，en/ar/tr）。点一行 `PUT /api/notifications/system/read {id}` 后 `setSelectedOrder({id: orderId})` 进 `ORDER_DETAIL`。Order 标签「全部已读」用 `markOrderNotificationsRead`：System 没有未读时发一次带 `includeOrders=true` 的 `{}`，否则逐条按 id 标，避免把 System 标签一起标掉 |
 | `admin/AdminWorkbench.tsx` | 后台「订单管理」：查看凭证、退款关闭/强制取消、判给陪玩 |
 
 ## 后端接口
@@ -113,7 +114,7 @@ stateDiagram-v2
 - 单元：`tests/unit/order-funding.spec.ts`、`tests/unit/public-companions.spec.ts`、`tests/unit/order-time.spec.ts`、`tests/unit/service-units.spec.ts`
 - 集成：`tests/integration/core-journey.spec.ts`、`tests/integration/admin-operations.spec.ts`、`tests/integration/v4-orders-reports.spec.ts`
 - 回归：`tests/regression/companion-pricing-band.spec.ts`
-- E2E：`tests/e2e/order-funding.spec.ts`、`tests/e2e/orders-redesign.spec.ts`（订单列表、详情、接单/拒单、日期范围，英语和阿语）、`tests/e2e/companion-review.spec.ts`、`tests/e2e/live-companions.spec.ts`、`tests/e2e/apply-service-form.spec.ts`（申请四步和服务表单，英语 + 阿语 RTL + 土语 360px）
+- E2E：`tests/e2e/order-funding.spec.ts`、`tests/e2e/orders-redesign.spec.ts`（订单列表、详情、接单/拒单、日期范围，英语和阿语）、`tests/e2e/companion-review.spec.ts`、`tests/e2e/live-companions.spec.ts`、`tests/e2e/apply-service-form.spec.ts`（申请四步和服务表单，英语 + 阿语 RTL + 土语 360px）、`tests/e2e/order-notifications.spec.ts`（Order 标签、红点、点开详情、全部已读不动 System，英语和阿语）
 - 算法金标：`tests/golden/m5`、`tests/golden/m6`
 
 ## 相关 PR 与设计文档

@@ -8,7 +8,7 @@ import {
   TICKET_IMAGE_MAX_BYTES,
   TICKET_IMAGE_MIMES,
   type SupportTicketView,
-  type SystemNotification,
+  type InboxNotification,
 } from '@shared/tickets';
 
 import type {
@@ -297,11 +297,13 @@ export const businessApi = {
     if (!upload.ok) throw new Error('TICKET_UPLOAD_FAILED');
     return { key: signed.key, name: file.name || undefined };
   },
+  /** System inbox including order rows (ORDER_CHANGED). */
   listSystemNotifications(token: string) {
-    return request<SystemNotification[]>('/api/notifications/system', 'GET', undefined, token);
+    return request<InboxNotification[]>('/api/notifications/system?includeOrders=true', 'GET', undefined, token);
   },
-  markSystemNotificationsRead(token: string, id?: string) {
-    return request<void>('/api/notifications/system/read', 'PUT', id ? { id } : {}, token);
+  /** Without an id only ticket and content rows are marked, unless includeOrders marks order rows too. */
+  markSystemNotificationsRead(token: string, id?: string, includeOrders = false) {
+    return request<void>(`/api/notifications/system/read${includeOrders ? '?includeOrders=true' : ''}`, 'PUT', id ? { id } : {}, token);
   },
   getSession(token: string) {
     return request<AuthSession['user']>('/api/auth/session', 'GET', undefined, token);
