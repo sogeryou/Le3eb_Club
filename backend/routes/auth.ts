@@ -39,11 +39,31 @@ import { zValidate } from '../middleware/validate.js';
 import { normalizeUserPassword } from '../state/jsonState.js';
 import type { AppContext } from '../app/context.js';
 import { isDeviceBanned } from './ops.js';
+import { installationId, registration, removal, type createDevicePush } from '../domain/devicePush.js';
 import { registerWelcomeAuth } from './welcomeAuth.js';
 
 type AuthReq = express.Request & { authUserId?: string; authJti?: string };
 
-export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
+export function registerAuthRoutes(app: express.Application, ctx: AppContext, push: ReturnType<typeof createDevicePush>) {
+  const devicePath = '/api/notifications/devices';
+  app.use(devicePath, (_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); }, ctx.authMiddleware);
+  app.put(devicePath, async (req, res) => {
+    const userId = (req as AuthReq).authUserId!;
+    if (ctx.getUserById(userId)?.role === 'ADMIN') return ctx.sendError(res, 403, 'DEVICE_FORBIDDEN', 'User account required');
+    const input = registration.safeParse(req.body);
+    if (!input.success) return ctx.sendError(res, 422, 'DEVICE_INVALID', 'Invalid registration');
+    try {
+      const result = await push.register(userId, input.data, ctx.persistState);
+      if (!result) return ctx.sendError(res, 409, 'DEVICE_CONFLICT', 'Registration superseded or device limit reached');
+      res.json(result);
+    } catch { ctx.sendError(res, 503, 'DEVICE_UNAVAILABLE', 'Cannot register device'); }
+  });
+  app.delete(devicePath, (req, res) => {
+    const input = removal.safeParse(req.body);
+    if (!input.success) return ctx.sendError(res, 422, 'DEVICE_INVALID', 'Invalid registration');
+    push.remove((req as AuthReq).authUserId!, ctx.persistState, { installationId: input.data.installationId, registrationId: input.data.registrationId });
+    res.json({ ok: true });
+  });
   app.use("/api/auth", (req, res, next) => {
     if (req.body?.regionSignals !== undefined && !RegionSignalsSchema.safeParse(req.body.regionSignals).success) return ctx.sendError(res, 422, "REGION_SIGNALS_INVALID", "Invalid signal contract");
     next();
@@ -492,6 +512,9 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
     }
     const refreshToken = String(req.body?.refreshToken || '');
     if (refreshToken) await revokeRefreshToken(refreshToken);
+    // Older clients cannot identify the installation. Fail closed for that account.
+    const installation = installationId.safeParse(req.body?.installationId);
+    push.remove((req as AuthReq).authUserId!, ctx.persistState, installation.success ? { installationId: installation.data } : undefined);
     res.json({ ok: true });
   });
 

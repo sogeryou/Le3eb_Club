@@ -21,7 +21,7 @@ describe.sequential('v4: pricing unit, order times, order list filters and my re
       method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       ...(data ? { body: JSON.stringify(data) } : {}),
     });
-    return { status: response.status, body: await response.json() };
+    return { status: response.status, body: response.status === 204 ? null : await response.json() };
   };
   const login = async (account: string) => {
     const result = await call('POST', '/api/auth/login', undefined, { email: account + '@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD });
@@ -286,5 +286,71 @@ describe.sequential('v4: pricing unit, order times, order list filters and my re
     }
     expect(JSON.stringify(after)).not.toContain('internal staff note');
     expect(JSON.stringify(after)).not.toContain('local_admin');
+  });
+  it('routes minimal order events only to the two parties and isolates legacy read-all', async () => {
+    const created = await order('local_cp_pubg', 1);
+    await startService(created.id, pubg);
+    await act(created.id, 'start', buyer);
+    const path = '/api/notifications/system';
+    const feed = async (token: string, query = '?includeOrders=true') =>
+      ((await call('GET', path + query, token)).body as { orderId: string; orderEvent: string; id: string; read: boolean }[])
+        .filter(row => row.orderId === created.id);
+    expect(await feed(buyer, '')).toEqual([]);
+    expect(await feed(other)).toEqual([]);
+    expect(await feed(admin)).toEqual([]);
+    for (const token of [buyer, pubg]) {
+      const rows = await feed(token);
+      expect(rows.map(r => r.orderEvent).sort()).toEqual(['ACCEPTED', 'COMPANION_READY', 'CREATED', 'IN_SERVICE']);
+      expect(Object.keys(rows[0]).sort()).toEqual(['id', 'kind', 'orderEvent', 'orderId', 'read', 'timestamp']);
+    }
+    const id = (await feed(buyer))[0].id;
+    expect((await call('PUT', path + '/read', other, { id })).status).toBe(404);
+    await call('PUT', path + '/read', buyer, {});
+    expect((await feed(buyer)).some(r => r.read)).toBe(false);
+    await call('PUT', path + '/read?includeOrders=true', buyer, {});
+    expect((await feed(buyer)).every(r => r.read)).toBe(true);
+    expect((await feed(pubg)).some(r => r.read)).toBe(false);
+    const cancel = () => call('POST', '/api/admin/orders/' + created.id + '/action', admin, { action: 'FORCE_CANCEL' });
+    expect((await cancel()).status).toBe(200);
+    expect((await cancel()).status).toBe(200);
+    expect((await feed(buyer)).filter(r => r.orderEvent === 'CANCELLED')).toHaveLength(1);
+  });
+
+  it('registers privately, rotates tokens, switches accounts and ignores stale or foreign device deletion', async () => {
+    const route = '/api/notifications/devices';
+    const input = { provider: 'fcm', installationId: randomUUID(), token: 'test-only'.repeat(9) };
+    const put = (token?: string, data: object = input) => call('PUT', route, token, data);
+    expect((await put()).status).toBe(401);
+    expect((await put(admin)).status).toBe(403);
+    expect((await put(buyer, { ...input, userId: 'local_buyer_2' })).status).toBe(422);
+    expect((await put(buyer, { ...input, provider: 'apns' })).status).toBe(422);
+    const saved = await put(buyer);
+    expect(saved.status).toBe(200);
+    expect(Object.keys(saved.body).sort()).toEqual(['expiresAt', 'registrationId']);
+    expect((await put(buyer)).body.registrationId).toBe(saved.body.registrationId);
+    const remove = (token: string, registrationId: string) => call('DELETE', route, token, { installationId: input.installationId, registrationId });
+    await remove(other, saved.body.registrationId);
+    expect(app.state().pushDevices).toHaveLength(1);
+    const rotated = { ...input, provider: 'apns', token: 'AB'.repeat(32) };
+    const second = await put(buyer, rotated);
+    expect(second.status).toBe(200);
+    await remove(buyer, saved.body.registrationId);
+    expect(app.state().pushDevices).toHaveLength(1);
+    const next = await put(other, rotated);
+    await remove(buyer, second.body.registrationId);
+    expect(app.state().pushDevices).toMatchObject([{ userId: 'local_buyer_2' }]);
+    expect(JSON.stringify(app.state())).not.toContain(rotated.token.toLowerCase());
+    expect(JSON.stringify(app.state())).not.toContain(input.installationId);
+    for (let i = 0; i < 2; i++) expect((await remove(other, next.body.registrationId)).status).toBe(200);
+    expect(app.state().pushDevices).toEqual([]);
+    const session = await login('buyer2');
+    await put(session);
+    const another = { ...input, installationId: randomUUID(), token: 'another'.repeat(10) };
+    await put(other, another);
+    expect((await call('POST', '/api/auth/logout', session, { installationId: input.installationId })).status).toBe(200);
+    expect(app.state().pushDevices).toHaveLength(1);
+    expect((await call('POST', '/api/auth/logout', other, {})).status).toBe(200);
+    expect(app.state().pushDevices).toEqual([]);
+    expect((await put(session)).status).toBe(401);
   });
 });
