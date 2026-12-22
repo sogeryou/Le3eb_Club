@@ -19,6 +19,7 @@ import {
   canPlayerGoOnline,
   listedServicesOnApprovedGames,
   resolveGamePolicy,
+  resolveOwnedService,
   syncCompanionLegacySummary,
   toPlayerServiceItem,
   validateServicePriceAgainstPolicy,
@@ -180,7 +181,7 @@ export function registerPlayerServiceRoutes(app: express.Application, ctx: AppCo
         return;
       }
       const companionGame = companionGames.find(
-        g => g.companionId === companion.id && g.gameId === catalogGame.id && g.status === 'APPROVED',
+        g => g.companionId === companion.id && g.userId === userId && g.gameId === catalogGame.id && g.status === 'APPROVED',
       );
       if (!companionGame) {
         sendError(res, 404, PLAYER_APPLICATION_ERROR_CODES.GAME_NOT_FOUND, 'Approved game qualification not found');
@@ -277,17 +278,13 @@ export function registerPlayerServiceRoutes(app: express.Application, ctx: AppCo
         );
         return;
       }
-      const service = companionServices.find(
-        s =>
-          s.companionId === companion.id &&
-          s.deletedAt === undefined &&
-          (s.id === req.params.serviceId || s.legacyServiceId === req.params.serviceId),
-      );
+      const service = resolveOwnedService(companionServices, companion, req.params.serviceId);
       if (!service) {
         sendError(res, 404, PLAYER_APPLICATION_ERROR_CODES.SERVICE_NOT_FOUND, 'Service not found');
         return;
       }
-      const gameRow = companionGames.find(g => g.id === service.companionGameId && g.status === 'APPROVED');
+      const gameRow = companionGames.find(g => g.id === service.companionGameId && g.status === 'APPROVED' &&
+        g.companionId === companion.id && g.userId === userId && g.gameId === service.gameId);
       if (!gameRow) {
         sendError(res, 404, PLAYER_APPLICATION_ERROR_CODES.GAME_NOT_FOUND, 'Approved game qualification not found');
         return;
@@ -364,28 +361,26 @@ export function registerPlayerServiceRoutes(app: express.Application, ctx: AppCo
         );
         return;
       }
-      const service = companionServices.find(
-        s =>
-          s.companionId === companion.id &&
-          s.deletedAt === undefined &&
-          (s.id === req.params.serviceId || s.legacyServiceId === req.params.serviceId),
-      );
+      const service = resolveOwnedService(companionServices, companion, req.params.serviceId);
       if (!service) {
         sendError(res, 404, PLAYER_APPLICATION_ERROR_CODES.SERVICE_NOT_FOUND, 'Service not found');
         return;
       }
-      const gameRow = companionGames.find(g => g.id === service.companionGameId);
-      if (gameRow?.status === 'APPROVED') {
-        const totalActive = activeServicesOnApprovedGames(companionGames, companionServices, companion.id).length;
-        if (totalActive <= 1) {
-          sendError(
-            res,
-            409,
-            PLAYER_APPLICATION_ERROR_CODES.LAST_SERVICE_REQUIRED,
-            'At least one service is required. You can edit or unlist this service instead.',
-          );
-          return;
-        }
+      const gameRow = companionGames.find(g => g.id === service.companionGameId && g.status === 'APPROVED' &&
+        g.companionId === companion.id && g.userId === userId && g.gameId === service.gameId);
+      if (!gameRow) {
+        sendError(res, 404, PLAYER_APPLICATION_ERROR_CODES.GAME_NOT_FOUND, 'Approved game qualification not found');
+        return;
+      }
+      const totalActive = activeServicesOnApprovedGames(companionGames, companionServices, companion.id).length;
+      if (totalActive <= 1) {
+        sendError(
+          res,
+          409,
+          PLAYER_APPLICATION_ERROR_CODES.LAST_SERVICE_REQUIRED,
+          'At least one service is required. You can edit or unlist this service instead.',
+        );
+        return;
       }
 
       const now = Date.now();
@@ -430,7 +425,7 @@ export function registerPlayerServiceRoutes(app: express.Application, ctx: AppCo
         return;
       }
       const gameRow = companionGames.find(
-        g => g.companionId === companion.id && g.gameId === targetGameId && g.status === 'APPROVED',
+        g => g.companionId === companion.id && g.userId === userId && g.gameId === targetGameId && g.status === 'APPROVED',
       );
       if (!gameRow) {
         sendError(res, 404, PLAYER_APPLICATION_ERROR_CODES.GAME_NOT_FOUND, 'Game not found');
@@ -460,7 +455,7 @@ export function registerPlayerServiceRoutes(app: express.Application, ctx: AppCo
       gameRow.removedAt = now;
       gameRow.updatedAt = now;
       for (const svc of companionServices) {
-        if (svc.companionGameId === gameRow.id && svc.deletedAt === undefined) {
+        if (svc.companionGameId === gameRow.id && svc.companionId === companion.id && svc.userId === userId && svc.gameId === gameRow.gameId && svc.deletedAt === undefined) {
           svc.deletedAt = now;
           svc.listed = false;
           svc.updatedAt = now;

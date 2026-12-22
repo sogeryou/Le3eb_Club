@@ -267,7 +267,7 @@ export type PlayerServiceItem = z.infer<typeof PlayerServiceItemSchema>;
 
 export const PlayerServiceCreateInputSchema = PlayerServiceItemInputSchema.extend({
   policyVersion: z.string().trim().min(1).max(64),
-});
+}).strict();
 export type PlayerServiceCreateInput = z.infer<typeof PlayerServiceCreateInputSchema>;
 
 export const PlayerServiceCreateResponseSchema = z.object({
@@ -285,7 +285,7 @@ export const PlayerServicePatchInputSchema = z.object({
   unitPrice: z.number().positive().optional(),
   listed: z.boolean().optional(),
   policyVersion: z.string().trim().min(1).max(64).optional(),
-}).refine(
+}).strict().refine(
   value =>
     value.name !== undefined ||
     value.description !== undefined ||

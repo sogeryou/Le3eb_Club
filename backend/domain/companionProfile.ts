@@ -421,6 +421,15 @@ export function approvedCompanionGames(games: CompanionGameEntity[], companionId
   return games.filter(g => g.companionId === companionId && g.status === 'APPROVED');
 }
 
+/** Resolve only within one player. A retired canonical id must never select another game by alias. */
+export function resolveOwnedService(services: CompanionServiceEntity[], companion: Pick<CompanionEntity, 'id' | 'userId'>, id: string) {
+  const own = services.filter(s => s.companionId === companion.id && s.userId === companion.userId);
+  const exact = own.find(s => s.id === id);
+  if (exact) return exact.deletedAt === undefined ? exact : undefined;
+  const aliases = own.filter(s => s.legacyServiceId === id && s.deletedAt === undefined);
+  return aliases.length === 1 ? aliases[0] : undefined;
+}
+
 export function activeServicesForGame(
   services: CompanionServiceEntity[],
   companionId: string,
@@ -434,8 +443,12 @@ export function activeServicesOnApprovedGames(
   services: CompanionServiceEntity[],
   companionId: string,
 ): CompanionServiceEntity[] {
-  const approvedIds = new Set(approvedCompanionGames(games, companionId).map(g => g.id));
-  return services.filter(s => s.companionId === companionId && s.deletedAt === undefined && approvedIds.has(s.companionGameId));
+  const approved = new Map(approvedCompanionGames(games, companionId).map(g => [g.id, g]));
+  return services.filter(s => {
+    const parent = approved.get(s.companionGameId);
+    return s.companionId === companionId && s.deletedAt === undefined && parent &&
+      parent.gameId === s.gameId && parent.userId === s.userId;
+  });
 }
 
 export function listedServicesOnApprovedGames(
