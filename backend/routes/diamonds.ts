@@ -176,6 +176,32 @@ export function registerDiamondRoutes(app: express.Application, ctx: AppContext,
     res.status(201).json(row);
   };
   app.post('/api/wallet/exchange', auth, submit(false));
+  app.get('/api/wallet/withdraw-requests', auth, (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const query = z.object({
+      limit: z.string().regex(/^[1-9]\d?$/).or(z.literal('100')).default('20').transform(Number),
+      cursor: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+    }).strict().safeParse(req.query);
+    const invalid = () => sendError(res, 400, 'WITHDRAWAL_PAGE_INVALID', 'Invalid limit or cursor');
+    if (!query.success) return invalid();
+    const { limit, cursor } = query.data;
+    const userId = actor(req);
+    const rows = withdrawalRequests.filter(w => w.userId === userId)
+      .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    const cursorFor = (w: WithdrawalRequest) => createHash('sha256')
+      .update(JSON.stringify([userId, w.createdAt, w.id])).digest('hex');
+    const start = cursor ? rows.findIndex(w => cursorFor(w) === cursor) + 1 : 0;
+    if (cursor && !start) return invalid();
+    const page = rows.slice(start, start + limit);
+    const items = page.map(w => ({
+      id: w.id, diamondAmount: w.diamondAmount, payoutUsd: w.payoutUsd, feeUsd: w.feeUsd,
+      status: w.status, createdAt: w.createdAt, reviewedAt: w.reviewedAt,
+      cancelledAt: w.cancelledAt, paidAt: w.paidAt,
+      // Legacy free-form notes predate the required user-facing rejection reason.
+      adminNote: w.status === 'REJECTED' && w.rules ? w.adminNote : undefined,
+    }));
+    res.json({ items, nextCursor: start + limit < rows.length ? cursorFor(page[page.length - 1]) : null });
+  });
   app.post('/api/wallet/withdraw-requests', auth, submit(true));
   app.post('/api/wallet/withdraw-requests/:id/cancel', auth, (req, res) => {
     const userId = actor(req);

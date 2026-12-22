@@ -239,4 +239,42 @@ describe.sequential('diamond finance', () => {
     expect(app.state().assetLedgerEntries).toEqual(before.assetLedgerEntries);
     expect(balance()).toEqual(before.diamondWallets.local_buyer_1);
   }, 30000);
+
+  it('lists only the signed-in owner’s requests with stable account-bound paging and public fields', async () => {
+    expect((await call(withdraw, '')).status).toBe(401);
+    const own = (await call(withdraw, buyer)).body;
+    expect(own.items).toContainEqual(expect.objectContaining({ status: 'REJECTED', adminNote: 'Incorrect details' }));
+    const base = { diamondAmount: 3000, payoutUsd: 20, feeUsd: 0, createdAt: 100 };
+    await app.restart({}, () => {
+      const state = app.state();
+      const legacy = { ...base, userId: 'local_buyer_2', channel: 'manual', adminNote: 'internal',
+        reviewedBy: 'operator', orderRef: 'private', paidBy: 'operator' };
+      state.withdrawalRequests.push(
+        { ...legacy, id: 'b', status: 'REJECTED', reviewedAt: 105 },
+        { ...legacy, id: 'a', status: 'PAID', paidAt: 107, reviewedAt: 104 },
+        { ...legacy, id: 'z', status: 'CANCELLED', createdAt: 102, cancelledAt: 103 },
+      );
+      writeFileSync(path.join(app.root, 'backend/data/storage.json'), JSON.stringify(state));
+    });
+    const response = await fetch(app.origin + withdraw + '?limit=2', { headers: { Authorization: 'Bearer ' + other } });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    const first = await response.json();
+    expect(first.items).toEqual([
+      { ...base, id: 'z', status: 'CANCELLED', createdAt: 102, cancelledAt: 103 },
+      { ...base, id: 'a', status: 'PAID', paidAt: 107, reviewedAt: 104 },
+    ]);
+    expect(first.nextCursor).toEqual(expect.any(String));
+    const next = withdraw + '?limit=2&cursor=' + first.nextCursor;
+    expect((await call(next, other)).body).toEqual({
+      items: [{ ...base, id: 'b', status: 'REJECTED', reviewedAt: 105 }], nextCursor: null,
+    });
+    for (const token of [buyer, admin]) {
+      expect(await call(next, token)).toMatchObject({ status: 400, body: { error: { code: 'WITHDRAWAL_PAGE_INVALID' } } });
+      expect((await call(withdraw, token)).body.items.some((w: { id: string }) => ['a','b','z'].includes(w.id))).toBe(false);
+    }
+    for (const query of ['limit=0', 'limit=101', 'limit=2.5', 'cursor=bad', 'userId=local_buyer_1']) {
+      expect((await call(withdraw + '?' + query, other)).status).toBe(400);
+    }
+  }, 30000);
 });
