@@ -370,8 +370,8 @@ enum WithdrawalRequestStatus {
   PENDING
   APPROVED
   REJECTED
-  PAID
   CANCELLED
+  PAID
 }
 
 enum ModerationReportTargetType {
@@ -550,6 +550,7 @@ model HomeBanner {
 }
 
 model RechargeOrder {
+  bonus             Float?
   storeRefundEvents Json?
   id                String                     @id
   userId            String

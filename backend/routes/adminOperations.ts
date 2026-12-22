@@ -223,10 +223,14 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     const decision = body.decision;
     const note = body.note?.trim() ?? '';
     if (w.userId === (req as express.Request & { authUserId: string }).authUserId) return sendError(res, 403, 'WITHDRAWAL_SELF_REVIEW', 'Self review forbidden');
+    if (decision === 'APPROVE' && ledger.readUserAccounts(w.userId).recoverableDebt > 0) {
+      return sendError(res, 409, 'WALLET_DEBT_BLOCKED', 'Repay refund debt before approval');
+    }
     if (decision === 'REJECT' && !note) return sendError(res, 422, 'WITHDRAWAL_REASON_REQUIRED', 'Rejection reason required');
     const history = ctx.ledgerState.assetLedgerEntries?.filter(entry => entry.userId === w.userId &&
       entry.referenceType === 'WITHDRAWAL' && entry.referenceId === w.id) ?? [];
-    if (history.some(entry => entry.category === 'WITHDRAW_SETTLE' || entry.category === 'WITHDRAW_RELEASE')) {
+    if (ctx.walletTransactions.some(t => t.type === 'WITHDRAW' && t.referenceId === w.id) ||
+        history.some(entry => entry.category === 'WITHDRAW_SETTLE' || entry.category === 'WITHDRAW_RELEASE')) {
       return sendError(res, 409, 'WITHDRAWAL_ALREADY_PROCESSED', 'Withdrawal already processed');
     }
     const fromFrozen = history.some(entry => entry.category === 'WITHDRAW_HOLD');

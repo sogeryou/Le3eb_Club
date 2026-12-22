@@ -64,6 +64,68 @@ export function registerDiamondRoutes(app: express.Application, ctx: AppContext,
     res.json(current());
   });
 
+  // No banking integration. Check eligibility immediately before an operator pays
+  // externally. A receipt records a completed transfer, never authorizes a new one.
+  const payout = (record: boolean): express.RequestHandler => (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const actorId = actor(req);
+    const row = withdrawalRequests.find(w => w.id === req.params.id);
+    if (!row) return sendError(res, 404, 'WITHDRAWAL_NOT_FOUND', 'Withdrawal not found');
+    if (row.userId === actorId) return sendError(res, 403, 'WITHDRAWAL_SELF_PAYMENT', 'Self payment forbidden');
+    const now = Date.now();
+    const receipt = record ? z.object({
+      orderRef: z.string().trim().regex(/^[A-Za-z0-9_.:-]{1,128}$/),
+      paidAt: z.number().int().safe().positive().max(now),
+    }).strict().safeParse(req.body) : undefined;
+    if (receipt && !receipt.success) return sendError(res, 422, 'WITHDRAWAL_RECEIPT_REQUIRED', 'Provide transfer reference and payment time');
+    const proof = receipt?.data;
+    if (row.status === 'PAID' && proof && row.orderRef === proof.orderRef && row.paidAt === proof.paidAt) return res.json(row);
+    if (row.status !== 'APPROVED' || !row.reviewedAt || !row.reviewedBy || row.reviewedBy === row.userId) {
+      return sendError(res, 409, 'WITHDRAWAL_NOT_APPROVED', 'An approved unpaid withdrawal is required');
+    }
+    if (proof && proof.paidAt < row.reviewedAt) return sendError(res, 422, 'WITHDRAWAL_RECEIPT_INVALID', 'Payment predates approval');
+    if (proof && withdrawalRequests.some(w => w.id !== row.id && w.orderRef === proof.orderRef)) {
+      return sendError(res, 409, 'WITHDRAWAL_REFERENCE_USED', 'Transfer reference already recorded');
+    }
+    const entries = ctx.ledgerState.assetLedgerEntries?.filter(e => e.referenceType === 'WITHDRAWAL' && e.referenceId === row.id) ?? [];
+    const holds = entries.filter(e => e.category === 'WITHDRAW_HOLD');
+    if (holds.length !== 1 || holds[0].userId !== row.userId || holds[0].deltas.DIAMOND_FROZEN !== row.diamondAmount ||
+        entries.some(e => e.category === 'WITHDRAW_SETTLE' || e.category === 'WITHDRAW_RELEASE') ||
+        ctx.walletTransactions.some(t => t.type === 'WITHDRAW' && t.referenceId === row.id)) {
+      return sendError(res, 409, 'WITHDRAWAL_RECONCILIATION_REQUIRED', 'Verify historical settlement before proceeding');
+    }
+    const debt = ledger.readUserAccounts(row.userId).recoverableDebt;
+    if (!proof) {
+      if (debt > 0) return sendError(res, 409, 'WALLET_DEBT_BLOCKED', 'Repay refund debt before payment');
+      if (ctx.getBanError(ctx.getUserById(row.userId), 'WITHDRAW')) {
+        return sendError(res, 403, 'DIAMOND_ACTION_BLOCKED', 'Payment unavailable');
+      }
+      const count = ctx.auditLogs.length;
+      try {
+        ctx.appendAuditLog(actorId, 'WITHDRAW_PAYOUT_CHECK', 'withdrawal', row.id, { payoutUsd: row.payoutUsd });
+        ctx.persistState();
+      } catch (error) {
+        ctx.auditLogs.splice(0, ctx.auditLogs.length - count);
+        throw error;
+      }
+      return res.json({ id: row.id, payoutUsd: row.payoutUsd, checkedAt: now, manualOnly: true });
+    }
+    const before = { ...row };
+    ledger.recordWithdrawalSettle({ userId: row.userId, withdrawalId: row.id, actorId, diamondAmount: row.diamondAmount,
+      fromFrozen: true, timestamp: now, description: 'Manual withdrawal paid' }, {
+      beforePersist() {
+        Object.assign(row, proof, { status: 'PAID', paidBy: actorId });
+        ctx.appendAuditLog(actorId, 'WITHDRAW_PAID', 'withdrawal', row.id,
+          { ...proof, payoutUsd: row.payoutUsd, diamondAmount: row.diamondAmount, recoverableDebt: debt });
+      },
+      rollbackExternal() { withdrawalRequests[withdrawalRequests.indexOf(row)] = before; },
+    });
+    res.json(row);
+  };
+  const operations = '/api/admin/operations/withdrawals/:id';
+  app.post(operations + '/payout-check', auth, ctx.requireAdmin(), superOnly, payout(false));
+  app.post(operations + '/mark-paid', auth, ctx.requireAdmin(), superOnly, payout(true));
+
   const submit = (withdraw: boolean): express.RequestHandler => (req, res) => {
     const userId = actor(req);
     const user = ctx.getUserById(userId);
@@ -96,6 +158,7 @@ export function registerDiamondRoutes(app: express.Application, ctx: AppContext,
       if (!Number.isSafeInteger(funds.availableCoins + coins)) return sendError(res, 422, 'EXCHANGE_AMOUNT_INVALID', 'Balance overflow');
       return res.status(201).json(ledger.recordExchange({ userId, exchangeId: id, diamonds: diamondAmount, coins, policyId: config.policyId }));
     }
+    if (funds.recoverableDebt > 0) return sendError(res, 409, 'WALLET_DEBT_BLOCKED', 'Repay refund debt before withdrawal');
     const quote = computeWithdraw(diamondAmount, config);
     if (quote.reason) return sendError(res, 422, quote.reason, 'Invalid withdrawal amount');
     const used = rollingWithdrawalCount(withdrawalRequests, userId, now);

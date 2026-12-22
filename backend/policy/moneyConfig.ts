@@ -18,7 +18,7 @@ const Config = z.object({
   sandboxChannelFeeUsd: z.number().finite().nonnegative().max(1_000_000).default(0),
   rechargePackageTolerance: z.number().finite().min(0).max(0.01).default(0.01),
   maxDailyRechargeUsd: z.number().int().positive().max(10_000_000).default(500),
-  maxWithdrawDiamonds: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).default(250_000),
+  maxWithdrawDiamonds: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).default(249_999),
 }).strict();
 
 export function makeMoneyConfig(input: unknown = {}) {

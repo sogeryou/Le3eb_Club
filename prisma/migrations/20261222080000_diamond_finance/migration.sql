@@ -21,8 +21,8 @@ ALTER TYPE "AssetAllocationEdgeTargetType" ADD VALUE 'EXCHANGE';
 -- the enum.
 
 
-ALTER TYPE "WithdrawalRequestStatus" ADD VALUE 'PAID';
 ALTER TYPE "WithdrawalRequestStatus" ADD VALUE 'CANCELLED';
+ALTER TYPE "WithdrawalRequestStatus" ADD VALUE 'PAID';
 
 -- AlterTable
 ALTER TABLE "WithdrawalRequest" ADD COLUMN     "cancelledAt" DOUBLE PRECISION,
@@ -41,3 +41,6 @@ CREATE TABLE "DiamondPolicy" (
 
     CONSTRAINT "DiamondPolicy_pkey" PRIMARY KEY ("id")
 );
+
+-- Preserve the existing sandbox quote field on snapshot import.
+ALTER TABLE "RechargeOrder" ADD COLUMN "bonus" DOUBLE PRECISION;

@@ -42,6 +42,9 @@ describe.sequential('diamond finance', () => {
     expect((await call(withdraw, buyer, { diamondAmount: 3000 }, '')).status).toBe(422);
     expect((await call(withdraw, buyer, { diamondAmount: 3000, channel: 'bank' })).status).toBe(422);
     expect((await call(withdraw, buyer, { diamondAmount: 2999 })).body.error.code).toBe('WITHDRAW_BELOW_MIN');
+    expect((await call('/api/money/policy', buyer)).body).toMatchObject({ withdrawalsEnabled: true, exchangeEnabled: true, maxWithdrawDiamonds: 249999 });
+    expect((await call(withdraw, buyer, { diamondAmount: 3001 })).body.error.code).toBe('WITHDRAW_STEP_INVALID');
+    expect((await call(withdraw, buyer, { diamondAmount: 250000 })).body.error.code).toBe('WITHDRAW_ABOVE_MAX');
     expect((await call(withdraw, buyer, { diamondAmount: 250001 })).body.error.code).toBe('WITHDRAW_ABOVE_MAX');
     const pair = await Promise.all([submit('same-key'), submit('same-key')]);
     expect(pair.map(r => r.status).sort()).toEqual([200, 201]);
@@ -155,5 +158,85 @@ describe.sequential('diamond finance', () => {
     expect((await review(row.body.id, 'REJECT', 'Self', content)).status).toBe(403);
     expect((await cancel(row.body.id, content)).status).toBe(200);
     expect(verifyLedgerInvariants(app.state()).balanced).toBe(true);
+  }, 30000);
+
+  const payoutCheck = (id: string, token = admin) => call(queue + '/' + id + '/payout-check', token, {});
+  const markPaid = (id: string, proof: object, token = admin) => call(queue + '/' + id + '/mark-paid', token, proof);
+  it('checks debt at each pre-payment stage but records a completed transfer once and repays via exchange', async () => {
+    const approved = app.state().withdrawalRequests.find((w: { status: string }) => w.status === 'APPROVED');
+    const pending = (await submit('retry-later')).body;
+    expect((await payoutCheck(approved.id)).body).toMatchObject({ manualOnly: true, payoutUsd: 20 });
+    const proof = { paidAt: Date.now(), orderRef: 'fixture-receipt-1' };
+    expect((await payoutCheck(approved.id, content)).status).toBe(403);
+    expect((await markPaid(approved.id, proof, content)).status).toBe(403);
+    expect((await markPaid(approved.id, proof, buyer)).status).toBe(403);
+    expect((await markPaid(approved.id, {})).status).toBe(422);
+    expect((await markPaid(approved.id, { ...proof, paidAt: approved.reviewedAt - 1 })).status).toBe(422);
+    expect((await markPaid(pending.id, proof)).status).toBe(409);
+
+    // A chargeback after the operator paid, before the receipt was recorded.
+    const policy = (await call('/api/money/policy', buyer)).body;
+    const purchase = await call('/api/recharge/create', buyer, { packageId: 'usd_1', paymentMethod: 'GOOGLE_PAY', policyId: policy.policyId });
+    const transactionId = 'diamond-chargeback';
+    expect((await call('/api/recharge/verify', buyer, { orderId: purchase.body.id, transactionId, receipt: 'sandbox-ok', status: 'SUCCESS' })).body.status).toBe('SUCCESS');
+    expect((await call('/api/admin/operations/users/local_buyer_1/wallet-adjust', admin, { coinDelta: -100, reason: 'Fixture spending' })).status).toBe(200);
+    expect((await call('/api/recharge/chargeback', admin, { transactionId })).body.recoverableDebt).toBe(100);
+    const before = app.state();
+    for (const result of [await submit(), await review(pending.id, 'APPROVE'), await payoutCheck(approved.id)]) {
+      expect(result).toMatchObject({ status: 409, body: { error: { code: 'WALLET_DEBT_BLOCKED' } } });
+    }
+    expect(app.state().withdrawalRequests).toEqual(before.withdrawalRequests);
+    expect(balance()).toEqual(before.diamondWallets.local_buyer_1);
+    const file = path.join(app.root, 'backend/data/storage.json');
+    renameSync(file, file + '.held');
+    mkdirSync(file);
+    try { expect((await markPaid(approved.id, proof)).status).toBe(500); }
+    finally { rmSync(file, { recursive: true }); renameSync(file + '.held', file); }
+    const results = await Promise.all([markPaid(approved.id, proof), markPaid(approved.id, proof)]);
+    for (const result of results) expect(result).toMatchObject({ status: 200, body: { ...proof, paidBy: 'local_admin', status: 'PAID' } });
+    expect((await markPaid(approved.id, { ...proof, orderRef: 'other' })).status).toBe(409);
+    expect((await cancel(approved.id)).status).toBe(409);
+    expect((await review(approved.id, 'REJECT', 'Late')).status).toBe(400);
+    expect(balance()).toMatchObject({ balance: 6000, frozenBalance: 3000 });
+    expect((await review(pending.id, 'REJECT', 'Debt')).status).toBe(200);
+    expect(balance().balance).toBe(9000);
+    expect(balance().frozenBalance ?? 0).toBe(0);
+    expect((await call(exchange, buyer, { diamondAmount: 101 })).body).toMatchObject({ coins: 101, repaidDebt: 100 });
+    expect(app.state().wallets.local_buyer_1.balance).toBe(1);
+    expect(app.state().wallets.local_buyer_1.recoverableDebt ?? 0).toBe(0);
+    const next = await submit();
+    expect(next.status).toBe(201);
+    expect((await review(next.body.id, 'APPROVE', '', content)).status).toBe(200);
+    expect((await markPaid(next.body.id, { ...proof, paidAt: Date.now() })).body.error.code).toBe('WITHDRAWAL_REFERENCE_USED');
+    await app.restart();
+    expect((await markPaid(approved.id, proof)).body.status).toBe('PAID');
+    const state = app.state();
+    expect(state.auditLogs.filter((a: { action: string }) => a.action === 'WITHDRAW_PAID')).toHaveLength(1);
+    expect(state.assetLedgerEntries.filter((e: { category: string }) => e.category === 'WITHDRAW_SETTLE')).toHaveLength(1);
+    expect(state.walletTransactions.filter((t: { type: string }) => t.type === 'WITHDRAW')).toHaveLength(1);
+    expect(verifyLedgerInvariants(state).balanced).toBe(true);
+    expect(() => validateSnapshot(state)).not.toThrow();
+  }, 30000);
+
+  it('guards the maximum, self-payment and previously settled legacy records without a second debit', async () => {
+    expect((await credit('local_admin', 249999)).status).toBe(200);
+    const max = await call(withdraw, admin, { diamondAmount: 249999 });
+    expect(max.status).toBe(201);
+    expect((await review(max.body.id, 'APPROVE', '', content)).status).toBe(200);
+    expect((await payoutCheck(max.body.id)).body.error.code).toBe('WITHDRAWAL_SELF_PAYMENT');
+    expect((await markPaid(max.body.id, { orderRef: 'self', paidAt: Date.now() })).status).toBe(403);
+    await app.restart({}, () => {
+      const state = app.state();
+      const legacy = state.withdrawalRequests.find((w: { status: string }) => w.status === 'PAID');
+      legacy.status = 'APPROVED';
+      for (const k of ['paidAt', 'paidBy', 'orderRef', 'rules', 'policyId']) delete legacy[k];
+      writeFileSync(path.join(app.root, 'backend/data/storage.json'), JSON.stringify(state));
+    });
+    const before = app.state();
+    const legacy = before.withdrawalRequests.find((w: { rules?: object }) => !w.rules);
+    expect((await payoutCheck(legacy.id)).status).toBe(409);
+    expect((await markPaid(legacy.id, { orderRef: 'legacy', paidAt: Date.now() })).body.error.code).toBe('WITHDRAWAL_RECONCILIATION_REQUIRED');
+    expect(app.state().assetLedgerEntries).toEqual(before.assetLedgerEntries);
+    expect(balance()).toEqual(before.diamondWallets.local_buyer_1);
   }, 30000);
 });

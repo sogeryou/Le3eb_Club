@@ -12,7 +12,7 @@ Sources: backend/domain/types.ts, backend/routes/ops.ts, shared/regions.ts, shar
 | systemNotifications | SystemNotification | id | id, recipientId, kind, orderId, orderEvent, ticketId, ticketSubject, preview, targetType, targetId, postId, reasonCode, timestamp, readAt |
 | conversations | Conversation | id | id, participants, messages, readThrough, createdAt |
 | homeBanners | HomeBanner | id | id, published, revision, title, order, target, startsAt, endsAt, region, imageKey, mime |
-| rechargeOrders | RechargeOrder | id | storeRefundEvents, id, userId, packageId, amount, coins, paymentMethod, status, transactionId, timestamp, riskFlag, riskReason, grossCoins, channelFeeUsd, moneyPolicy, sandboxOnly |
+| rechargeOrders | RechargeOrder | id | bonus, storeRefundEvents, id, userId, packageId, amount, coins, paymentMethod, status, transactionId, timestamp, riskFlag, riskReason, grossCoins, channelFeeUsd, moneyPolicy, sandboxOnly |
 | wallets | Wallet | userId (map key) | userId, balance, availableCoins, giftedBalance, purchasedAvailable, recoverableDebt, frozenPurchased, frozenGifted, purchasedBalance, purchasedDebt, spendingBlockedByDebt, frozenCoins, lastUpdated |
 | walletTransactions | WalletTransaction | id | gift, id, userId, type, balanceEffect, currency, amount, balanceSource, giftedAmount, giftedBalanceAfter, balanceAfter, repaidDebtAmount, remainingDebtAfter, referenceId, timestamp, description |
 | diamondWallets | DiamondWallet | userId (map key) | userId, balance, frozenBalance, lastUpdated |

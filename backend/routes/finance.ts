@@ -63,7 +63,7 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
     res.set('Cache-Control', 'private, no-store');
     const moneyConfig = pricing(req);
     res.json({ ...moneySnapshot(moneyConfig), rechargeMode: sandboxEnabled() ? 'sandbox' : 'unavailable',
-      withdrawalsEnabled: false, exchangeEnabled: true, maxWithdrawDiamonds: moneyConfig.maxWithdrawDiamonds,
+      withdrawalsEnabled: true, exchangeEnabled: true, maxWithdrawDiamonds: moneyConfig.maxWithdrawDiamonds,
       withdrawWeeklyLimit: moneyConfig.withdrawWeeklyLimit });
   });
 

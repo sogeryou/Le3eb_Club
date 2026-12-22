@@ -14,6 +14,10 @@ it('floors once at the configured ratio, including exact large integer products'
   expect(() => exchangeQuote(Number.MAX_SAFE_INTEGER, makeMoneyConfig({ exchangeDiamonds: 1 }))).toThrow();
   expect(computeWithdraw(3000)).toMatchObject({ withinLimits: true, feeUsd: 0, payoutUsd: 20 });
   expect(computeWithdraw(2999).reason).toBe('WITHDRAW_BELOW_MIN');
+  expect(computeWithdraw(3002).reason).toBe('WITHDRAW_STEP_INVALID');
+  expect(computeWithdraw(3003)).toMatchObject({ withinLimits: true, payoutUsd: 20.02 });
+  expect(computeWithdraw(249999)).toMatchObject({ withinLimits: true, payoutUsd: 1666.66 });
+  expect(computeWithdraw(250000).reason).toBe('WITHDRAW_ABOVE_MAX');
   expect(computeWithdraw(250001).reason).toBe('WITHDRAW_ABOVE_MAX');
   expect(computeWithdraw(3000, makeMoneyConfig({ withdrawPlatformFeeRate: 0.05 })).payoutUsd).toBe(19);
 });
