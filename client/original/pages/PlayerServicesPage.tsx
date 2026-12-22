@@ -47,7 +47,10 @@ export function PlayerServicesPage() {
     navigateTo('PLAYER_GAME_APPLY');
   };
   const editService = (game: PlayerGameSummary, service: PlayerServiceItem | null) => {
-    openService({ gameId: game.gameId, gameName: game.gameName, service });
+    // The server counts paused services too; with none left anywhere it refuses the delete instead.
+    const lastOfGame = Boolean(service) && game.services.length === 1 &&
+      games.some(other => other.gameId !== game.gameId && other.status === 'APPROVED' && other.services.length > 0);
+    openService({ gameId: game.gameId, gameName: game.gameName, service, lastOfGame });
     navigateTo('PLAYER_SERVICE_EDIT');
   };
 
