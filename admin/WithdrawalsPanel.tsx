@@ -1,0 +1,255 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useI18n } from '../client/i18n/I18nProvider';
+import { formatCurrency, formatNumber } from '../client/i18n/format';
+import { formatLedgerTime } from '../client/lib/ledgerTime';
+import { adminApi, type AdminWithdrawal } from './services/adminApi';
+import { fill, withdrawalCopy, withdrawalErrorText, type WithdrawalCopy } from './withdrawalCopy';
+
+const STATUSES = ['PENDING', 'APPROVED', 'PAID', 'REJECTED', 'CANCELLED'] as const;
+const PAGE_SIZE = 50;
+const ORDER_REF = /^[A-Za-z0-9_.:-]{1,128}$/;
+
+const field = 'block min-h-11 w-full rounded-xl bg-surface-1 px-3 text-[15px] text-ink outline-none placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-brand-ink';
+const primary = 'min-h-11 rounded-xl bg-brand px-4 text-sm font-bold text-white disabled:opacity-40';
+const quiet = 'min-h-11 rounded-xl bg-surface-2 px-4 text-sm font-bold text-ink disabled:opacity-40';
+const statusTone: Record<AdminWithdrawal['status'], string> = {
+  PENDING: 'text-warn', APPROVED: 'text-brand-ink', PAID: 'text-ok', REJECTED: 'text-bad', CANCELLED: 'text-ink-2',
+};
+
+/** `datetime-local` value for a moment, in the operator's own time zone. */
+function localInputValue(time: number) {
+  const date = new Date(time - new Date(time).getTimezoneOffset() * 60000);
+  return date.toISOString().slice(0, 16);
+}
+
+/**
+ * Admin withdrawals: a filtered list, review for FINANCE_RECON, and for SUPER_ADMIN the manual
+ * payout pre-check and the form that records a transfer already sent outside the system.
+ * No money moves from here.
+ */
+export function WithdrawalsPanel({ token, superAdmin, regionFilter }: { token: string; superAdmin: boolean; regionFilter?: string }) {
+  const { locale } = useI18n();
+  const copy = withdrawalCopy[locale];
+  const [status, setStatus] = useState<string>('PENDING');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [rows, setRows] = useState<AdminWithdrawal[]>([]);
+  const [total, setTotal] = useState(0);
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
+  const [open, setOpen] = useState<{ id: string; mode: 'reject' | 'payout' } | null>(null);
+  const [busy, setBusy] = useState('');
+
+  const load = useCallback(async () => {
+    setState('loading');
+    try {
+      const result = await adminApi.listWithdrawals(token, { status: status || undefined, page, pageSize: PAGE_SIZE });
+      setRows(result.items ?? []);
+      setTotal(result.total ?? 0);
+      setState('ready');
+    } catch {
+      setState('failed');
+    }
+    // regionFilter is sent by adminApi itself; it is listed so a change reloads the list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, status, page, regionFilter]);
+  useEffect(() => { void load(); }, [load]);
+
+  const act = async (id: string, done: string, run: () => Promise<unknown>) => {
+    if (busy) return;
+    setBusy(id);
+    setNotice(null);
+    try {
+      await run();
+      setOpen(null);
+      setNotice({ tone: 'ok', text: done });
+    } catch (error) {
+      setNotice({ tone: 'bad', text: withdrawalErrorText(copy, error) });
+    } finally {
+      setBusy('');
+      await load();
+    }
+  };
+
+  const needle = search.trim().toLowerCase();
+  const visible = needle ? rows.filter(row => [row.username, row.userId, row.id].some(value => value?.toLowerCase().includes(needle))) : rows;
+  const money = (value: number) => formatCurrency(value, 'USD', locale);
+  const time = (value: number) => formatLedgerTime(value, locale);
+
+  return (
+    <section aria-label={copy.title} className="max-w-3xl text-ink">
+      <h2 className="pb-3 text-lg font-bold">{copy.title}</h2>
+      <div className="flex flex-wrap items-center gap-2 pb-3">
+        <select aria-label={copy.statusFilter} value={status} onChange={event => { setStatus(event.target.value); setPage(1); }}
+          className={`${field} w-auto min-w-40`}>
+          <option value="">{copy.all}</option>
+          {STATUSES.map(key => <option key={key} value={key}>{copy.status[key]}</option>)}
+        </select>
+        <input type="search" aria-label={copy.search} placeholder={copy.search} value={search} onChange={event => setSearch(event.target.value)}
+          className={`${field} min-w-0 flex-1 basis-56`} />
+      </div>
+      <p className="pb-2 text-[13px] text-ink-2">{copy.searchHint}</p>
+
+      <p role="status" className={`min-h-5 pb-2 text-sm ${notice?.tone === 'bad' ? 'text-bad' : 'text-ok'}`}>{notice?.text}</p>
+
+      {state === 'failed' ? (
+        <div className="py-10 text-center">
+          <p role="alert" className="pb-3 text-ink-2">{copy.loadFailed}</p>
+          <button type="button" className={quiet} onClick={() => void load()}>{copy.retry}</button>
+        </div>
+      ) : state === 'loading' && !rows.length ? (
+        <p className="py-10 text-center text-ink-2">{copy.loading}</p>
+      ) : !visible.length ? (
+        <p className="py-10 text-center font-bold">{copy.empty}</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {visible.map(row => (
+            <li key={row.id} data-withdrawal={row.id} data-status={row.status} className="py-3">
+              <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+                <div className="min-w-0 flex-1 basis-60">
+                  <p className="flex flex-wrap items-baseline gap-x-2">
+                    <bdi className="font-semibold [overflow-wrap:anywhere]">{row.username || row.userId}</bdi>
+                    <span className={`text-[13px] font-semibold ${statusTone[row.status]}`}>{copy.status[row.status]}</span>
+                  </p>
+                  <p className="text-[15px]">
+                    {fill(copy.diamonds, { n: formatNumber(row.diamondAmount, locale) })}
+                    {' · '}<bdi>{fill(copy.payout, { usd: money(row.payoutUsd) })}</bdi>
+                    {row.feeUsd > 0 && <>{' · '}<bdi>{fill(copy.fee, { usd: money(row.feeUsd) })}</bdi></>}
+                  </p>
+                  <p className="text-[13px] text-ink-2">
+                    {fill(copy.requested, { time: time(row.createdAt) })}
+                    {row.reviewedAt !== undefined && <>{' · '}{fill(copy.reviewed, { time: time(row.reviewedAt) })}</>}
+                  </p>
+                  {row.status === 'PAID' && row.paidAt !== undefined && (
+                    <p className="text-[13px] text-ink-2 [overflow-wrap:anywhere]">{fill(copy.paidLine, { time: time(row.paidAt), ref: row.orderRef ?? '—' })}</p>
+                  )}
+                  {row.adminNote && <p dir="auto" className="text-[13px] text-ink-2 [overflow-wrap:anywhere]">{fill(copy.note, { note: row.adminNote })}</p>}
+                  <p className="text-xs text-ink-3 [overflow-wrap:anywhere]"><bdi dir="ltr">{row.id}</bdi></p>
+                </div>
+                <div className="flex shrink-0 flex-wrap gap-2">
+                  {row.status === 'PENDING' && <>
+                    <button type="button" className={primary} disabled={!!busy}
+                      onClick={() => void act(row.id, copy.approved, () => adminApi.reviewWithdrawal(token, row.id, { decision: 'APPROVE' }))}>
+                      {busy === row.id ? copy.working : copy.approve}
+                    </button>
+                    <button type="button" className={quiet} disabled={!!busy} aria-expanded={open?.id === row.id && open.mode === 'reject'}
+                      onClick={() => setOpen(open?.id === row.id ? null : { id: row.id, mode: 'reject' })}>{copy.reject}</button>
+                  </>}
+                  {row.status === 'APPROVED' && superAdmin && (
+                    <button type="button" className={primary} disabled={!!busy} aria-expanded={open?.id === row.id && open.mode === 'payout'}
+                      onClick={() => setOpen(open?.id === row.id ? null : { id: row.id, mode: 'payout' })}>{copy.payoutOpen}</button>
+                  )}
+                </div>
+              </div>
+              {open?.id === row.id && open.mode === 'reject' && row.status === 'PENDING' && (
+                <RejectForm copy={copy} busy={busy === row.id} onCancel={() => setOpen(null)}
+                  onSubmit={note => void act(row.id, copy.rejected, () => adminApi.reviewWithdrawal(token, row.id, { decision: 'REJECT', note }))} />
+              )}
+              {open?.id === row.id && open.mode === 'payout' && row.status === 'APPROVED' && superAdmin && (
+                <PayoutForm copy={copy} token={token} row={row} busy={busy === row.id} onCancel={() => setOpen(null)}
+                  onSubmit={receipt => void act(row.id, copy.markedPaid, () => adminApi.withdrawalMarkPaid(token, row.id, receipt))} />
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="flex items-center justify-between gap-3 pt-3">
+        <p className="text-[13px] text-ink-2">{fill(copy.pageOf, { page: formatNumber(page, locale), total: formatNumber(total, locale) })}</p>
+        <div className="flex gap-2">
+          <button type="button" className={quiet} disabled={page <= 1 || state === 'loading'} onClick={() => setPage(page - 1)}>{copy.previous}</button>
+          <button type="button" className={quiet} disabled={page * PAGE_SIZE >= total || state === 'loading'} onClick={() => setPage(page + 1)}>{copy.next}</button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function RejectForm({ copy, busy, onSubmit, onCancel }: { copy: WithdrawalCopy; busy: boolean; onSubmit: (note: string) => void; onCancel: () => void }) {
+  const [note, setNote] = useState('');
+  return (
+    <form className="mt-3 space-y-2" onSubmit={event => { event.preventDefault(); if (note.trim()) onSubmit(note.trim()); }}>
+      <label className="block">
+        <span className="block pb-1 text-[13px] font-semibold text-ink-2">{copy.rejectReason}</span>
+        <textarea required maxLength={1000} rows={2} dir="auto" value={note} onChange={event => setNote(event.target.value)} className={`${field} py-2.5`} />
+      </label>
+      <p className="text-[13px] text-ink-2">{copy.rejectReasonHint}</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className="min-h-11 rounded-xl bg-bad px-4 text-sm font-bold text-white disabled:opacity-40" disabled={busy || !note.trim()}>
+          {busy ? copy.working : copy.confirmReject}
+        </button>
+        <button type="button" className={quiet} onClick={onCancel}>{copy.cancel}</button>
+      </div>
+    </form>
+  );
+}
+
+function PayoutForm({ copy, token, row, busy, onSubmit, onCancel }: {
+  copy: WithdrawalCopy; token: string; row: AdminWithdrawal; busy: boolean;
+  onSubmit: (receipt: { orderRef: string; paidAt: number }) => void; onCancel: () => void;
+}) {
+  const { locale } = useI18n();
+  const [check, setCheck] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [orderRef, setOrderRef] = useState('');
+  const [paidAt, setPaidAt] = useState(() => localInputValue(Date.now()));
+  const [confirmed, setConfirmed] = useState(false);
+  const paidTime = new Date(paidAt).getTime();
+  const valid = ORDER_REF.test(orderRef.trim()) && Number.isFinite(paidTime) && confirmed;
+
+  const precheck = async () => {
+    setChecking(true);
+    setCheck(null);
+    try {
+      const result = await adminApi.withdrawalPayoutCheck(token, row.id);
+      setCheck({ tone: 'ok', text: fill(copy.precheckOk, { usd: formatCurrency(result.payoutUsd, 'USD', locale), time: formatLedgerTime(result.checkedAt, locale) }) });
+    } catch (error) {
+      setCheck({ tone: 'bad', text: withdrawalErrorText(copy, error) });
+    } finally {
+      setChecking(false);
+    }
+  };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!valid) return;
+    // The picker works in whole minutes. Inside the current minute, or the minute of the approval,
+    // the start of the minute would fall before the approval or after "now", so the exact moment is sent.
+    const now = Date.now();
+    let moment = paidTime;
+    if (now - moment < 60000) moment = now;
+    else if (row.reviewedAt !== undefined && moment < row.reviewedAt && row.reviewedAt - moment < 60000) moment = row.reviewedAt;
+    onSubmit({ orderRef: orderRef.trim(), paidAt: moment });
+  };
+
+  return (
+    <div className="mt-3 space-y-3" data-payout-form>
+      <h3 className="text-[15px] font-bold">{copy.payoutTitle}</h3>
+      <p role="note" className="border-s-2 border-warn ps-3 text-sm text-warn">{copy.payoutWarning}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={quiet} disabled={checking || busy} onClick={() => void precheck()}>{checking ? copy.working : copy.precheck}</button>
+        <p role="status" data-precheck={check?.tone} className={`min-w-0 flex-1 basis-56 text-sm ${check?.tone === 'bad' ? 'text-bad' : 'text-ok'}`}>{check?.text}</p>
+      </div>
+      <form className="space-y-2" onSubmit={submit}>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="block">
+            <span className="block pb-1 text-[13px] font-semibold text-ink-2">{copy.orderRef}</span>
+            <input required dir="ltr" maxLength={128} autoComplete="off" value={orderRef} onChange={event => setOrderRef(event.target.value)} className={field} />
+          </label>
+          <label className="block">
+            <span className="block pb-1 text-[13px] font-semibold text-ink-2">{copy.paidAt}</span>
+            <input required type="datetime-local" dir="ltr" value={paidAt} max={localInputValue(Date.now() + 60000)} onChange={event => setPaidAt(event.target.value)} className={field} />
+          </label>
+        </div>
+        <p className="text-[13px] text-ink-2">{copy.orderRefHint}</p>
+        <label className="flex min-h-11 items-center gap-2.5 text-sm">
+          <input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} className="size-5 shrink-0 accent-[var(--color-brand)]" />
+          <span>{copy.confirmPaid}</span>
+        </label>
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" className={primary} disabled={!valid || busy}>{busy ? copy.working : copy.markPaid}</button>
+          <button type="button" className={quiet} onClick={onCancel}>{copy.cancel}</button>
+        </div>
+      </form>
+    </div>
+  );
+}

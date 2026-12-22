@@ -248,6 +248,9 @@ export interface Wallet {
   purchasedDebt?: number;
   spendingBlockedByDebt?: boolean;
   frozenCoins?: number;
+  /** Diamonds the user can spend, and diamonds held by open withdrawal requests. */
+  diamondAvailable?: number;
+  diamondFrozen?: number;
   lastUpdated: number;
 }
 

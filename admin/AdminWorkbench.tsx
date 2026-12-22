@@ -20,6 +20,7 @@ import {
   ChevronRight,
   Users,
   Banknote,
+  Gem,
   Flag,
   BarChart3,
   Images
@@ -27,6 +28,8 @@ import {
 import { HomeBannerManager } from './HomeBannerManager';
 import { adminApi } from './services/adminApi';
 import { useI18n } from '../client/i18n/I18nProvider';
+import { WithdrawalsPanel } from './WithdrawalsPanel';
+import { DiamondPolicyPanel } from './DiamondPolicyPanel';
 import type { MessageKey } from '../client/i18n/messages';
 
 // M7 scope keeps admin localization as M8 prep only.
@@ -51,6 +54,7 @@ type NavId =
   | 'dashboard'
   | 'users'
   | 'withdrawals'
+  | 'diamondPolicy'
   | 'reports'
   | 'data'
   | 'companions'
@@ -114,6 +118,7 @@ const NAV_ITEMS: Array<{ id: NavId; labelKey: MessageKey; icon: typeof LayoutDas
   { id: 'dashboard', labelKey: 'admin.nav.dashboard', icon: LayoutDashboard },
   { id: 'users', labelKey: 'admin.nav.users', icon: Users },
   { id: 'withdrawals', labelKey: 'admin.nav.withdrawals', icon: Banknote },
+  { id: 'diamondPolicy', labelKey: 'admin.nav.diamondPolicy', icon: Gem },
   { id: 'reports', labelKey: 'admin.nav.reports', icon: Flag },
   { id: 'data', labelKey: 'admin.nav.data', icon: BarChart3 },
   { id: 'companions', labelKey: 'admin.nav.companions', icon: Gamepad2 },
@@ -129,6 +134,7 @@ const NAV_TITLE_KEY: Record<NavId, MessageKey> = {
   dashboard: 'admin.nav.dashboard',
   users: 'admin.nav.users',
   withdrawals: 'admin.nav.withdrawals',
+  diamondPolicy: 'admin.nav.diamondPolicy',
   reports: 'admin.nav.reports',
   data: 'admin.nav.data',
   companions: 'admin.nav.companions',
@@ -340,9 +346,6 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
   const [userListStatus, setUserListStatus] = useState('');
   const [userDetail, setUserDetail] = useState<any | null>(null);
 
-  const [withdrawalItems, setWithdrawalItems] = useState<any[]>([]);
-  const [wdStatusFilter, setWdStatusFilter] = useState('PENDING');
-
   const [reportItems, setReportItems] = useState<any[]>([]);
   const [repStatusFilter, setRepStatusFilter] = useState('PENDING');
 
@@ -444,14 +447,6 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
   }, [token, activeNav, userListQ, userListStatus, regionFilter]);
 
   useEffect(() => {
-    if (!token || activeNav !== 'withdrawals') return;
-    adminApi
-      .listWithdrawals(token, { status: wdStatusFilter || undefined, page: 1, pageSize: 40 })
-      .then(r => setWithdrawalItems(r.items || []))
-      .catch((e: Error) => setStatus(e.message || t('admin.status.operationFailed')));
-  }, [token, activeNav, wdStatusFilter, regionFilter]);
-
-  useEffect(() => {
     if (!token || activeNav !== 'reports') return;
     adminApi
       .listModerationReports(token, { status: repStatusFilter || undefined, page: 1, pageSize: 40 })
@@ -548,7 +543,11 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
 
   const activeModule = MODULES.find(m => m.key === activeNav);
   const canManageBanners = permissions.includes('BANNER_MANAGE');
-  const navItems = NAV_ITEMS.filter(item => (item.id !== 'banners' || canManageBanners) && (item.id !== 'finance' || permissions.includes('FINANCE_RECON')));
+  // Withdrawal review needs FINANCE_RECON; payout and the diamond policy are for the super admin only.
+  const canReviewWithdrawals = permissions.includes('FINANCE_RECON');
+  const isSuperAdmin = dashboard?.me?.adminRoleTemplate === 'SUPER_ADMIN';
+  const navItems = NAV_ITEMS.filter(item => (item.id !== 'banners' || canManageBanners) && (item.id !== 'finance' || permissions.includes('FINANCE_RECON')) &&
+    (item.id !== 'withdrawals' || canReviewWithdrawals) && (item.id !== 'diamondPolicy' || isSuperAdmin));
 
   const renderOrderActions = (record: any) => {
     const canRefund = !['CANCELLED', 'COMPLETED'].includes(record.status) && record.fundingStatus !== 'SPENT' && !record.settlementDone;
@@ -1036,82 +1035,10 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
             </section>
           )}
 
-          {activeNav === 'withdrawals' && (
-            <section className={cardClass}>
-              <h3 className="text-lg font-bold mb-3">提现审核</h3>
-              <select
-                className={`${selectClass} mb-3`}
-                style={selectDropdownArrowStyle}
-                value={wdStatusFilter}
-                onChange={e => setWdStatusFilter(e.target.value)}
-              >
-                <option className={optionClass} value="">
-                  全部
-                </option>
-                <option className={optionClass} value="PENDING">
-                  待审核
-                </option>
-                <option className={optionClass} value="APPROVED">
-                  已通过
-                </option>
-                <option className={optionClass} value="REJECTED">
-                  已拒绝
-                </option>
-              </select>
-              <div className="space-y-2 text-xs">
-                {withdrawalItems.map((w: any) => (
-                  <div key={w.id} className="rounded-2xl border border-white/10 bg-black/20 p-3 flex flex-wrap gap-2 justify-between items-start">
-                    <div>
-                      <p className="font-bold text-white">{w.username || w.userId}</p>
-                      <p className="text-gray-500">钻石 {w.diamondAmount} · 手续费 ${w.feeUsd} · 实发 ${w.payoutUsd}</p>
-                      <p className="text-gray-500">{w.channel} · {formatMaybeTimestamp(w.createdAt)}</p>
-                      {renderCellValue(w.status)}
-                    </div>
-                    {w.status === 'PENDING' && (
-                      <div className="flex gap-2">
-                        <button
-                          type="button"
-                          className={primaryBtnClass}
-                          onClick={async () => {
-                            if (!token) return;
-                            setStatus(t('admin.status.processingWithdrawal'));
-                            try {
-                              await adminApi.reviewWithdrawal(token, w.id, { decision: 'APPROVE', note: '' });
-                              const r = await adminApi.listWithdrawals(token, { status: wdStatusFilter || undefined, page: 1, pageSize: 40 });
-                              setWithdrawalItems(r.items || []);
-                              setStatus(t('admin.status.withdrawalApproved'));
-                            } catch (e: any) {
-                              setStatus(e?.message || t('admin.status.operationFailed'));
-                            }
-                          }}
-                        >
-                          通过
-                        </button>
-                        <button
-                          type="button"
-                          className={subtleBtnClass}
-                          onClick={async () => {
-                            if (!token) return;
-                            setStatus(t('admin.status.processingWithdrawal'));
-                            try {
-                              await adminApi.reviewWithdrawal(token, w.id, { decision: 'REJECT', note: '后台拒绝' });
-                              const r = await adminApi.listWithdrawals(token, { status: wdStatusFilter || undefined, page: 1, pageSize: 40 });
-                              setWithdrawalItems(r.items || []);
-                              setStatus(t('admin.status.withdrawalRejected'));
-                            } catch (e: any) {
-                              setStatus(e?.message || t('admin.status.operationFailed'));
-                            }
-                          }}
-                        >
-                          拒绝
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </section>
+          {activeNav === 'withdrawals' && canReviewWithdrawals && (
+            <WithdrawalsPanel token={token} superAdmin={isSuperAdmin} regionFilter={regionFilter} />
           )}
+          {activeNav === 'diamondPolicy' && isSuperAdmin && <DiamondPolicyPanel token={token} />}
 
           {activeNav === 'reports' && (
             <section className={cardClass}>
