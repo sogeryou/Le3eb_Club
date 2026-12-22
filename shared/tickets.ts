@@ -54,6 +54,7 @@ export type TicketNotificationKind = 'TICKET_REPLY' | 'TICKET_RESOLVED';
 /** Content moderation results sent to the author (owner rule, 2026-12-12). */
 export type ContentNotificationKind = 'CONTENT_REMOVED' | 'APPEAL_APPROVED' | 'APPEAL_REJECTED';
 export type SystemNotificationKind = TicketNotificationKind | ContentNotificationKind;
+export type OrderNotificationEvent = 'CREATED' | 'ACCEPTED' | 'BUYER_READY' | 'COMPANION_READY' | 'IN_SERVICE' | 'AWAITING_COMPLETION' | 'COMPLETED' | 'CANCELLED' | 'DISPUTED';
 
 export type SystemNotificationContent = {
   targetType: ModerationTargetType;
@@ -68,6 +69,7 @@ export type SystemNotificationContent = {
 export type SystemNotification = {
   id: string;
   kind: SystemNotificationKind;
+
   /** Set for ticket notifications. */
   ticketId?: string;
   ticketSubject?: string;
@@ -76,4 +78,9 @@ export type SystemNotification = {
   content?: SystemNotificationContent;
   timestamp: number;
   read: boolean;
+};
+
+/** Opt in with includeOrders=true. Legacy clients only understand ticket and content kinds. */
+export type InboxNotification = SystemNotification | {
+  id: string; kind: 'ORDER_CHANGED'; orderId: string; orderEvent: OrderNotificationEvent; timestamp: number; read: boolean;
 };

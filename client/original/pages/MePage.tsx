@@ -6,7 +6,7 @@ import { useSourceCopy } from '../../i18n/sourceCopy';
 import { SourceLabel } from '../SourceLabel';
 import { ResilientImage } from '../../components/ResilientImage';
 import React, { useState } from 'react';
-import { UserPlus, ChevronRight, Check, ChevronDown, Zap, HelpCircle, Gem, FileText, BarChart3, Ban, Flag, Wallet, Gamepad2, Moon, type LucideIcon } from 'lucide-react';
+import { UserPlus, ChevronRight, Check, ChevronDown, Zap, HelpCircle, Gem, FileText, BarChart3, Ban, Flag, Wallet, Gamepad2, Moon, Bookmark, type LucideIcon } from 'lucide-react';
 import { motion } from 'motion/react';
 import { BottomSheet, SheetAction } from '../../components/ui/BottomSheet';
 import { FlatRow } from '../../components/ui/FlatRows';
@@ -148,6 +148,9 @@ export function MePage() {
                     </span>
                   </MeRow>
                   <MeRow icon={FileText} label="Purchase History" onClick={() => navigateTo('PURCHASE_HISTORY')} />
+                  {/* Not in the v4 prototype, which has no place for saved posts; kept next to the user's other lists. */}
+                  <MeRow icon={Bookmark} label="My Favourites"
+                    onClick={() => isAuthenticated ? navigateTo('COMMUNITY_FAVORITES') : openAuthModal(t('auth.loginRequiredFeature'))} />
                   {userRole === 'PLAYER'
                     ? <MeRow icon={BarChart3} label="Player Center" onClick={() => navigateTo('PLAYER_CENTER')} />
                     : <MeRow icon={Zap} tone="text-brand-ink" label="Become a Player" detail="Earn Diamonds Now" onClick={() => navigateTo('APPLY_PLAYER')} />}

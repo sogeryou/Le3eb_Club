@@ -1,3 +1,5 @@
+import { communityPager, pageQuery } from '../domain/communityPaging.js';
+import { personalPage, personalPageQuery } from '../domain/personalPage.js';
 import { communityReportReasons } from '../../shared/social.js';
 import { APPEAL_REASON_MAX_LENGTH } from '../../shared/moderation.js';
 import { profileBio } from '../domain/personalProfile.js';
@@ -7,6 +9,7 @@ import {
   findModerationTarget,
   isContentTakenDown,
   isContentVisibleToViewer,
+  reportAttachmentConflict,
   reportAttachmentsInputSchema,
   serializeModerationReport,
   serializeOwnReport,
@@ -47,6 +50,13 @@ const appealBody = z.object({
   postId: z.string().min(1).max(128).optional(),
   reason: z.string().trim().min(1).max(APPEAL_REASON_MAX_LENGTH),
 }).strict();
+const feedQuery = pageQuery.extend({
+  feed: z.enum(['latest', 'hot', 'following']).optional(),
+  q: z.string().trim().max(128).optional(),
+  author: z.string().min(1).max(128).optional(),
+  gameId: z.string().min(1).max(128).optional(),
+});
+const favoriteBody = z.object({ favorited: z.boolean() }).strict();
 const likeBody = z.object({ liked: z.boolean() }).strict();
 
 function parseMetadata(raw: string | undefined) {
@@ -80,6 +90,8 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
   };
   const visibleComment = (post: StoredCommunityPost, id: string, viewer: string) =>
     post.comments.find(row => row.id === id && !row.accountDeletedAt && isContentVisibleToViewer(row, viewer) && visibleOwner(viewer, row.userId));
+  const listedComment = (c: StoredCommunityComment, actor: string) =>
+    !c.accountDeletedAt && !c.deletedAt && !isContentTakenDown(c) && visibleOwner(actor, c.userId);
   const author = (id: string, accountDeletedAt?: number) => {
     const user = getUserById(id);
     if (accountDeletedAt || user?.deletion?.anonymizedAt) return { userId: id, userName: '', userAvatar: '' };
@@ -105,11 +117,12 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
     const canSeeOriginal = !row.accountDeletedAt && (!postTakenDown || viewer === row.userId);
     const comments = postTakenDown
       ? []
+      : !detail ? row.comments.filter(comment => listedComment(comment, viewer))
       // Posts and comments of deleted accounts are not shown and not counted (owner rule, 2026-12-12).
       : row.comments.filter(comment => !comment.accountDeletedAt && isContentVisibleToViewer(comment, viewer) && visibleOwner(viewer, comment.userId));
-    const visibleIds = new Set(comments.map(comment => comment.id));
+    const visibleIds = new Set(detail ? comments.map(comment => comment.id) : []);
     const byThread = new Map<string, PostComment[]>();
-    for (const comment of comments) {
+    for (const comment of detail ? comments : []) {
       if (!comment.threadId) continue;
       const current = byThread.get(comment.threadId) ?? [];
       current.push(describeComment(comment, viewer, visibleIds));
@@ -126,6 +139,7 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
       gameId: row.gameId ?? undefined,
       gameName: GAME_CATALOG.find(game => game.id === row.gameId)?.name,
       images: canSeeOriginal ? row.imageMimes.map((_, index) => `${path}/${row.id}/images/${index}`) : [],
+      isFavorited: row.favoritedBy?.includes(viewer) ?? false,
       likes: row.likedBy.filter(id => ctx.social.visible(viewer, id)).length, isLiked: row.likedBy.includes(viewer), comments: comments.length,
       // A comment the viewer cannot see (deleted, taken down, blocked or deleted account) is left out entirely, with
       // no placeholder. Replies that outlive it are listed at the top level, so the list always matches `comments`.
@@ -149,14 +163,80 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
     }
   }
 
-  app.get(path, authMiddleware, (req, res) => {
+  const page = communityPager();
+  const invalidPage = (res: express.Response) => sendError(res, 400, 'COMMUNITY_PAGE_INVALID', 'Invalid filters or expired cursor');
+  const newest = (a: StoredCommunityPost, b: StoredCommunityPost) => b.timestamp - a.timestamp || b.id.localeCompare(a.id);
+  function feed(req: express.Request, res: express.Response, favorites: boolean) {
     const actor = userId(req);
-    res.set('Cache-Control', 'private, no-store').json(posts
-      .filter(post => !post.accountDeletedAt && !isContentTakenDown(post) && isContentVisibleToViewer(post, actor) && visibleOwner(actor, post.userId) && inViewerRegion(req, post.userId) &&
-        (req.query.feed !== 'following' || ctx.social.follows(actor, post.userId)) &&
-        (typeof req.query.author !== 'string' || req.query.author === post.userId))
-      .sort((a, b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id))
-      .map(post => describe(post, userId(req))));
+    const parsed = feedQuery.safeParse(req.query);
+    if (!parsed.success) return invalidPage(res);
+    const { feed = 'latest', q, author, gameId, cursor, limit } = parsed.data;
+    const search = q?.toLowerCase();
+    const rows = posts.filter(post =>
+      !post.accountDeletedAt && !isContentTakenDown(post) && isContentVisibleToViewer(post, actor) &&
+      visibleOwner(actor, post.userId) && inViewerRegion(req, post.userId) &&
+      (!favorites || post.favoritedBy?.includes(actor)) &&
+      (feed !== 'following' || ctx.social.follows(actor, post.userId)) &&
+      (!author || author === post.userId) && (!gameId || gameId === post.gameId) &&
+      (!search || post.content.toLowerCase().includes(search) || getUserById(post.userId)?.username.toLowerCase().includes(search)));
+    res.set('Cache-Control', 'private, no-store');
+    if (!favorites && !cursor && !limit && q === undefined && !gameId && (!parsed.data.feed || feed === 'following')) {
+      return res.json(rows.sort(newest).map(post => describe(post, actor)));
+    }
+    const scope = JSON.stringify(['posts', actor, getUserById(actor)?.region, favorites, feed, search, author, gameId]);
+    const scores = new Map<string, number>();
+    if (feed === 'hot' && !cursor) {
+      for (const post of rows) {
+        const likes = post.likedBy.filter(id => ctx.social.visible(actor, id)).length;
+        const comments = post.comments.filter(c => listedComment(c, actor)).length;
+        scores.set(post.id, likes + comments);
+      }
+    }
+    const result = page(scope, rows, parsed.data, (a, b) => (scores.get(b.id) ?? 0) - (scores.get(a.id) ?? 0) || newest(a, b));
+    if (!result) return invalidPage(res);
+    res.json({ ...result, items: result.items.map(post => describe(post, actor)) });
+  }
+  app.get(path, authMiddleware, (req, res) => feed(req, res, false));
+  app.get('/api/community/favorites', authMiddleware, (req, res) => feed(req, res, true));
+
+  const availablePost = (req: express.Request) => {
+    const post = visiblePost(req.params.id, userId(req), req);
+    return post && !isContentTakenDown(post) ? post : undefined;
+  };
+  app.put(path + '/:id/favorite', authMiddleware, writeAccess, (req, res) => {
+    const post = availablePost(req);
+    if (!post) return sendError(res, 404, 'COMMUNITY_NOT_FOUND', 'Post not found');
+    const body = favoriteBody.safeParse(req.body);
+    if (!body.success) return sendError(res, 400, 'COMMUNITY_FAVORITE_INVALID', 'Specify favorite state');
+    const actor = userId(req);
+    const ids = post.favoritedBy ?? [];
+    const { favorited } = body.data;
+    if (ids.includes(actor) !== favorited) {
+      save({ ...post, favoritedBy: favorited ? [...ids, actor] : ids.filter(id => id !== actor) }, post);
+    }
+    res.set('Cache-Control', 'private, no-store').json({ id: post.id, isFavorited: favorited });
+  });
+  app.get(path + '/:id/share', authMiddleware, (req, res) => {
+    const post = availablePost(req);
+    if (!post) return sendError(res, 404, 'COMMUNITY_NOT_FOUND', 'Post not found');
+    res.set('Cache-Control', 'private, no-store').json({ url: '/?postId=' + encodeURIComponent(post.id) });
+  });
+  app.get(path + '/:id/comments', authMiddleware, (req, res) => {
+    const post = availablePost(req);
+    if (!post) return sendError(res, 404, 'COMMUNITY_NOT_FOUND', 'Post not found');
+    const query = pageQuery.safeParse(req.query);
+    if (!query.success) return invalidPage(res);
+    const actor = userId(req);
+    const comments = post.comments.filter(c => listedComment(c, actor));
+    const ids = new Set(comments.map(c => c.id));
+    const scope = JSON.stringify(['comments', actor, getUserById(actor)?.region, post.id]);
+    const result = page(scope, comments, query.data, (a, b) => a.timestamp - b.timestamp || a.id.localeCompare(b.id));
+    if (!result) return invalidPage(res);
+    res.set('Cache-Control', 'private, no-store').json({ ...result, items: result.items.map(c => ({
+      ...describeComment(c, actor, ids),
+      ...(c.threadId && ids.has(c.threadId) ? { threadId: c.threadId } : {}),
+      ...(c.replyToId && ids.has(c.replyToId) ? { replyToId: c.replyToId } : {}),
+    })) });
   });
 
   app.get(path + '/:id', authMiddleware, (req, res) => {
@@ -355,11 +435,17 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
     const targetType = comment ? 'COMMUNITY_COMMENT' as const : 'COMMUNITY_POST' as const;
     const targetId = comment?.id ?? post.id;
     const reports = ctx.moderationReports;
-    const prior = reports.find(item => item.reporterUserId === reporterUserId && item.targetType === targetType && item.targetId === targetId);
-    if (prior) return res.json(serializeModerationReport(prior, 'user'));
+    const prior = () => reports.find(item => item.reporterUserId === reporterUserId && item.targetType === targetType && item.targetId === targetId);
+    const existing = prior();
+    if (existing) return res.set('Cache-Control', 'private, no-store').json(serializeModerationReport(existing, 'user'));
     const { reason, details, attachments: rawAttachments } = result.data;
     const verifiedAttachments = await verifyReportAttachmentInputs(reporterUserId, rawAttachments, reports, sendError, res);
     if (!verifiedAttachments) return;
+    const concurrent = prior();
+    if (concurrent) return res.set('Cache-Control', 'private, no-store').json(serializeModerationReport(concurrent, 'user'));
+    if (reportAttachmentConflict(reports, verifiedAttachments)) {
+      return sendError(res, 409, 'REPORT_ATTACHMENT_DUPLICATE', 'Each uploaded image can only be attached once');
+    }
     const row = {
       id: randomUUID(),
       reporterUserId,
@@ -378,20 +464,18 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
   }
   app.post(path + '/:id/report', authMiddleware, report);
   app.post(path + '/:id/comments/:commentId/report', authMiddleware, report);
-  app.get('/api/community/reports', authMiddleware, (req, res) => {
-    res.set('Cache-Control', 'private, no-store').json(ctx.moderationReports
-      .filter(item => item.reporterUserId === userId(req) &&
-        ['COMMUNITY_POST', 'COMMUNITY_COMMENT', 'USER'].includes(item.targetType))
-      .sort((a, b) => b.createdAt - a.createdAt)
-      .map(item => serializeModerationReport(item, 'user')));
-  });
-
-  // Me → My reports: every report the signed-in user filed, whatever it targets. Read-only.
   app.get('/api/moderation/reports', authMiddleware, (req, res) => {
-    res.set('Cache-Control', 'private, no-store').json(ctx.moderationReports
-      .filter(item => item.reporterUserId === userId(req))
-      .sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id))
-      .map(serializeOwnReport));
+    const query = personalPageQuery.safeParse(req.query);
+    const invalid = () => sendError(res, 400, 'REPORT_PAGE_INVALID', 'Invalid pagination');
+    if (!query.success) return invalid();
+    const rows = ctx.moderationReports.filter(item => item.reporterUserId === userId(req));
+    res.set('Cache-Control', 'private, no-store');
+    if (query.data.limit === undefined && query.data.cursor === undefined) {
+      return res.json(rows.sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id)).map(serializeOwnReport));
+    }
+    const page = personalPage(rows, query.data);
+    if (!page) return invalid();
+    res.json({ ...page, items: page.items.map(serializeOwnReport) });
   });
 
   app.get('/api/moderation/reports/:reportId/attachments/:attachmentId', authMiddleware, async (req, res) => {

@@ -40,12 +40,30 @@ enum SocialNotificationKind {
   COMMENT_LIKE
 }
 
+enum PushDeviceProvider {
+  fcm
+  apns
+}
+
 enum SystemNotificationKind {
   TICKET_REPLY
   TICKET_RESOLVED
   CONTENT_REMOVED
   APPEAL_APPROVED
   APPEAL_REJECTED
+  ORDER_CHANGED
+}
+
+enum SystemNotificationOrderEvent {
+  CREATED
+  ACCEPTED
+  BUYER_READY
+  COMPANION_READY
+  IN_SERVICE
+  AWAITING_COMPLETION
+  COMPLETED
+  CANCELLED
+  DISPUTED
 }
 
 enum SystemNotificationTargetType {
@@ -458,6 +476,7 @@ model CommunityPost {
   deletedAt        Float?
   imageMimes       Json
   likedBy          Json
+  favoritedBy      Json?
   comments         Json
 }
 
@@ -480,10 +499,23 @@ model SocialNotification {
   commentId   String?
 }
 
+model PushDevice {
+  id               String             @id
+  userId           String
+  provider         PushDeviceProvider
+  installationHash String
+  tokenHash        String
+  epoch            Float
+  authVersion      Float
+  expiresAt        Float
+}
+
 model SystemNotification {
   id            String                        @id
   recipientId   String
   kind          SystemNotificationKind
+  orderId       String?
+  orderEvent    SystemNotificationOrderEvent?
   ticketId      String?
   ticketSubject String?
   preview       String?
@@ -691,6 +723,7 @@ model User {
   profileBio           String?
   playlinks            Json?
   googleSubject        String?                @unique
+  emailLoginVerifiedAt Float?
   appleSubject         String?                @unique
   emailVerifiedAt      Float?
   lastLoginAt          Float?

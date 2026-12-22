@@ -2,7 +2,7 @@ import type { Locale } from '../i18n/locale';
 import { useI18n } from '../i18n/I18nProvider';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { createContext, useCallback, useContext } from 'react';
-import type { SystemNotification } from '@shared/tickets';
+import type { InboxNotification } from '@shared/tickets';
 import { businessApi } from '../services/businessApi';
 import { useBackLabel } from './backLabel';
 
@@ -151,7 +151,7 @@ const [showPlaylinkSelection, setShowPlaylinkSelection] = useState(false);
  // so the page header button and the shared confirmation can reach it.
  const [socialUnread, setSocialUnread] = useState(false);
  const socialMarkAllRead = useRef<(() => Promise<void>) | null>(null);
- const [systemNotifications, setSystemNotifications] = useState<SystemNotification[]>([]);
+ const [systemNotifications, setSystemNotifications] = useState<InboxNotification[]>([]);
  const [systemNotificationsLoading, setSystemNotificationsLoading] = useState(false);
  const [systemNotificationsFailed, setSystemNotificationsFailed] = useState(false);
  const [systemNotificationsRevision, setSystemNotificationsRevision] = useState(0);
@@ -180,11 +180,29 @@ const [showPlaylinkSelection, setShowPlaylinkSelection] = useState(false);
      });
    return () => { active = false; };
  }, [authToken, currentView, systemNotificationsRevision]);
+ // Without an id this marks the System tab only; order rows have their own tab.
  const markSystemNotificationsRead = useCallback(async (id?: string) => {
    if (!authToken) return;
    await businessApi.markSystemNotificationsRead(authToken, id);
-   setSystemNotifications(rows => rows.map(row => (!id || row.id === id) ? { ...row, read: true } : row));
+   setSystemNotifications(rows => rows.map(row => (id ? row.id === id : row.kind !== 'ORDER_CHANGED') ? { ...row, read: true } : row));
  }, [authToken]);
+ // "Mark all" on the Order tab. The server can only mark every kind at once, so when System rows
+ // are still unread the order rows are marked one by one to leave the System tab as it is.
+ const markOrderNotificationsRead = useCallback(async () => {
+   if (!authToken) return;
+   const unreadOrders = systemNotifications.filter(row => row.kind === 'ORDER_CHANGED' && !row.read).map(row => row.id);
+   if (unreadOrders.length === 0) return;
+   const systemUnread = systemNotifications.some(row => row.kind !== 'ORDER_CHANGED' && !row.read);
+   if (!systemUnread) {
+     await businessApi.markSystemNotificationsRead(authToken, undefined, true);
+     setSystemNotifications(rows => rows.map(row => row.kind === 'ORDER_CHANGED' ? { ...row, read: true } : row));
+     return;
+   }
+   const results = await Promise.allSettled(unreadOrders.map(id => businessApi.markSystemNotificationsRead(authToken, id)));
+   const done = new Set(unreadOrders.filter((_, index) => results[index].status === 'fulfilled'));
+   setSystemNotifications(rows => rows.map(row => done.has(row.id) ? { ...row, read: true } : row));
+   if (done.size < unreadOrders.length) throw new Error('NOTIFICATION_READ_FAILED');
+ }, [authToken, systemNotifications]);
 const [feedbackTime, setFeedbackTime] = useState('');
 const [datePickerTarget, setDatePickerTarget] = useState<{
     id: string;
@@ -575,6 +593,7 @@ const handleDateChange = (newDate: string) => {
     systemNotificationsFailed,
     reloadSystemNotifications,
     markSystemNotificationsRead,
+    markOrderNotificationsRead,
     feedbackRouteTarget,
     feedbackTime,
     setFeedbackTime,

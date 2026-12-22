@@ -68,9 +68,11 @@ describe('order coin holds', () => {
 
   it('rolls back the order, balance and entries if saving fails', () => {
     const { ctx, funding } = fixture();
+    ctx.users.push({ id: 'buyer', email: 'buyer@example.invalid', username: 'Buyer', role: 'USER', passwordHash: '', createdAt: 1 });
     vi.mocked(ctx.persistState).mockImplementationOnce(() => { throw new Error('write failed'); });
     expect(() => funding.reserve(order)).toThrow('write failed');
     expect(ctx.orders).toHaveLength(0);
+    expect(ctx.systemNotifications).toHaveLength(0);
     expect(ctx.wallets.buyer.balance).toBe(100);
     expect(ctx.walletTransactions).toHaveLength(0);
 
@@ -81,6 +83,7 @@ describe('order coin holds', () => {
     expect(ctx.orders[0]).toMatchObject({ status: 'IN_SERVICE', fundingStatus: 'HELD' });
     expect(ctx.wallets.buyer.balance).toBe(79);
     expect(ctx.diamondWallets.seller).toBeUndefined();
+    expect(ctx.systemNotifications?.map(n => n.orderEvent)).toEqual(['CREATED']);
     expect(ctx.walletTransactions.map(entry => entry.type)).toEqual(['ORDER_HOLD']);
   });
 });

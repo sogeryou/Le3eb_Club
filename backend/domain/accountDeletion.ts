@@ -186,7 +186,9 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
         }
         deletion.communityMediaIds = [];
         for (const post of state.communityPosts) {
+          if (post.favoritedBy) post.favoritedBy = post.favoritedBy.filter(id => id !== user.id);
           if (post.userId === user.id) {
+            delete post.favoritedBy;
             if (post.imageMimes.length) deletion.communityMediaIds.push(post.id);
             post.content = ''; post.clientId = ''; post.imageMimes = []; post.accountDeletedAt = now;
           }

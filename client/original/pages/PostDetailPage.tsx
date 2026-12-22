@@ -4,7 +4,8 @@ import { RelativeEventTime } from '../../components/RelativeEventTime';
 import { useSourceCopy } from '../../i18n/sourceCopy';
 import { CommunityLike } from '../CommunityLike';
 import { CommunityComments } from '../CommunityComments';
-import { MessageSquare, ArrowLeft } from 'lucide-react';
+import { MessageSquare, ArrowLeft, Bookmark } from 'lucide-react';
+import { useApp } from '../../app/AppContext';
 import { PostImageGrid } from '../PostImageGrid';
 import { ModerationBanner } from '../ModerationNotice';
 import { usePresentation } from '../presentationModel';
@@ -26,6 +27,7 @@ export function PostDetailPage() {
     communityCommentFocus,
     community,
   } = usePresentation();
+  const { favoriteCommunityPost } = useApp();
   if (!(selectedPost)) return null;
   const isPostTakenDown = selectedPost.moderation?.status === 'TAKEN_DOWN';
   const mine = authUser?.id === selectedPost.userId;
@@ -83,6 +85,13 @@ export function PostDetailPage() {
                       <a href="#community-comments" aria-label={`${community.comments} ${selectedPost.comments}`} className="inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-3 tabular-nums hover:text-ink focus-visible:outline-2 focus-visible:outline-brand-ink">
                         <MessageSquare aria-hidden="true" className="size-[18px] shrink-0" />{selectedPost.comments}
                       </a>
+                      {/* Only the reader sees their own favourites; the list is under Me. */}
+                      <button type="button" aria-pressed={Boolean(selectedPost.isFavorited)}
+                        aria-label={selectedPost.isFavorited ? community.unfavorite : community.favorite}
+                        onClick={() => void favoriteCommunityPost(selectedPost, !selectedPost.isFavorited)}
+                        className={`ms-auto grid size-11 place-items-center rounded-lg focus-visible:outline-2 focus-visible:outline-brand-ink ${selectedPost.isFavorited ? 'text-brand-ink' : 'hover:text-ink'}`}>
+                        <Bookmark aria-hidden="true" className={`size-[18px] ${selectedPost.isFavorited ? 'fill-current' : ''}`} />
+                      </button>
                     </div>
                   </>
                 )}
