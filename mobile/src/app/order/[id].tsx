@@ -1,0 +1,135 @@
+import React, { useCallback, useRef, useState } from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Image } from 'expo-image';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
+import { Action, Avatar, Copy, Input, Line, PageHeader, Row, SignInPrompt, Status, styles, colors } from '../../components/ui';
+import { useApp } from '../../providers/app-provider';
+import { api } from '../../lib/runtime';
+import { formatDateTime, formatNumber, formatTime } from '../../lib/locale';
+import { orderActions, orderDeadline, orderErrorKey, orderHint, orderIsLive, orderSteps, reachedStep, unitKey, type MobileOrder, type OrderAction } from '../../lib/orders';
+import type { MobileMessageKey } from '../../../../shared/mobileMessages';
+import type { ConversationSummary } from '../../../../shared/directMessages';
+import { reviewFeedbackLimit } from '../../../../shared/reviews';
+
+type Review = { id: string; orderId: string; userId: string; rating: number; content: string };
+const actionLabel: Record<OrderAction, MobileMessageKey> = { accept: 'mobile.accept', reject: 'mobile.decline', start: 'mobile.startService',
+  'submit-completion': 'mobile.markComplete', complete: 'mobile.confirmComplete', cancel: 'mobile.cancelOrder' };
+
+export default function OrderDetail() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { t, locale, user } = useApp();
+  const signedIn = Boolean(user);
+  const path = '/api/orders/' + encodeURIComponent(id);
+  const [order, setOrder] = useState<MobileOrder>();
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<MobileMessageKey>();
+  const [confirming, setConfirming] = useState<OrderAction>();
+  const [review, setReview] = useState<Review | null>();
+  const [rating, setRating] = useState(5);
+  const [feedback, setFeedback] = useState('');
+  const latest = useRef<MobileOrder | undefined>(undefined);
+  const load = useCallback(async () => {
+    try {
+      const next = await api.request<MobileOrder>(path);
+      latest.current = next; setOrder(next); setFailed(false);
+      if (next.status === 'COMPLETED' && next.viewerRole === 'buyer') {
+        const mine = await api.request<Review[]>('/api/reviews');
+        setReview(mine.find(item => item.orderId === next.id && item.userId === next.userId) ?? null);
+      }
+    } catch { setFailed(true); }
+  }, [path]);
+  // The other side moves the order too, so a live order is refreshed while this screen is open.
+  useFocusEffect(useCallback(() => {
+    if (!signedIn) return;
+    void load();
+    const timer = setInterval(() => { if (!latest.current || orderIsLive(latest.current.status)) void load(); }, 5000);
+    return () => clearInterval(timer);
+  }, [load, signedIn]));
+
+  const run = async (work: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true); setError(undefined); setConfirming(undefined);
+    try { await work(); } catch (failure) { setError(orderErrorKey(failure)); await load(); } finally { setBusy(false); }
+  };
+  const accept = (next: MobileOrder) => { latest.current = next; setOrder(next); };
+  const act = (action: OrderAction) => run(async () => {
+    if (!order) return;
+    if (action === 'submit-completion') {
+      const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7 });
+      const asset = picked.canceled ? undefined : picked.assets[0];
+      if (!asset) return;
+      const type = asset.mimeType ?? 'image/jpeg';
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(type)) throw new Error('API_UPLOAD_INVALID');
+      const data = await (await fetch(asset.uri)).blob();
+      accept(await api.request<MobileOrder>(path + '/submit-completion', { method: 'POST', upload: { data, type } }));
+      return;
+    }
+    accept(await api.request<MobileOrder>(path + '/' + action, { method: 'POST', body: action === 'complete' ? { proofId: order.completionProof?.id } : {} }));
+    if (action === 'complete') setReview(null);
+  });
+  const openChat = () => run(async () => {
+    const conversation = await api.request<ConversationSummary>('/api/conversations', { method: 'POST', body: { orderId: id } });
+    router.push({ pathname: '/chat/[id]', params: { id: conversation.id } });
+  });
+  const submitReview = () => run(async () => {
+    setReview(await api.request<Review>('/api/reviews', { method: 'POST', body: { orderId: id, rating, content: feedback.trim() } }));
+  });
+
+  const step = order ? reachedStep(order) : 0;
+  const stopped = order?.status === 'CANCELLED' || order?.status === 'DISPUTED';
+  const deadline = order ? orderDeadline(order) : undefined;
+  const actions = order ? orderActions(order) : [];
+  const coins = (value: number) => formatNumber(locale, value) + ' ' + t('mobile.coins');
+  const stars = (value: number, onPress?: (value: number) => void) => <Row accessibilityLabel={formatNumber(locale, value) + ' ' + t('mobile.stars')} style={{ gap: 4 }}>{[1, 2, 3, 4, 5].map(star =>
+    <Pressable key={star} accessibilityRole="button" accessibilityLabel={formatNumber(locale, star) + ' ' + t('mobile.stars')} testID={'star-' + star} disabled={!onPress} onPress={() => onPress?.(star)} style={{ minWidth: 40, minHeight: 44, justifyContent: 'center' }}>
+      <Copy style={{ fontSize: 28, color: star <= value ? colors.accent : colors.border }}>★</Copy></Pressable>)}</Row>;
+
+  return <SafeAreaView edges={['top', 'bottom']} style={styles.page}><PageHeader title={t('mobile.order')} />
+    {!signedIn ? <SignInPrompt /> : <><ScrollView testID="order-screen" contentContainerStyle={[styles.content, { paddingTop: 8 }]} keyboardShouldPersistTaps="handled">
+      <Status loading={!order && !failed} error={failed && !order} retry={() => { void load(); }} />
+      {order && <>
+        <View style={{ gap: 6 }}>
+          <Copy testID="order-status" style={[styles.title, { color: stopped ? colors.muted : colors.text }]}>{t(`mobile.status.${order.status}`)}</Copy>
+          <Copy style={styles.muted}>{t(orderHint(order))}</Copy>
+          {deadline && <Copy style={styles.muted}>{t(deadline.label)} {formatTime(locale, deadline.at)}</Copy>}
+        </View>
+        <View accessibilityLabel={t(`mobile.status.${order.status}`)} style={{ gap: 8 }}>
+          <Row style={{ gap: 6 }}>{orderSteps.map((name, index) => <View key={name} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: index <= step ? stopped ? colors.muted : colors.accent : colors.border }} />)}</Row>
+          <Row style={{ gap: 6 }}>{orderSteps.map((name, index) => <Copy key={name} numberOfLines={1} style={{ flex: 1, fontSize: 11, color: index <= step ? colors.text : colors.muted }}>{t(`mobile.status.${name}`)}</Copy>)}</Row>
+        </View>
+        <Row style={{ gap: 14 }}><Avatar uri={order.peer.avatarUrl} size={48} />
+          <View style={{ flex: 1, gap: 3 }}><Copy style={styles.muted}>{t(order.viewerRole === 'buyer' ? 'mobile.companion' : 'mobile.buyer')}</Copy><Copy style={styles.name}>{order.peer.username ?? t('mobile.deletedUser')}</Copy></View>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('mobile.chat')} testID="order-chat" disabled={busy} onPress={() => { void openChat(); }} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 }}><Copy style={{ color: colors.accent, fontWeight: '700' }}>{t('mobile.chat')}</Copy></Pressable></Row>
+        <View style={styles.divider} />
+        <View style={{ gap: 12 }}>
+          <Line label={t('mobile.service')} value={order.serviceName} />
+          <Line label={t('order.quantity')} value={formatNumber(locale, order.quantity) + ' × ' + t(unitKey(order.serviceUnit))} />
+          <Line label={t('mobile.unitPrice')} value={coins(order.unitPrice)} />
+          <Line label={t('mobile.total')} value={coins(order.totalPrice)} strong />
+          <Line label={t('mobile.placedAt')} value={formatDateTime(locale, order.createdAt)} />
+          <Line label={t('mobile.orderId')} value={order.id.slice(-12)} />
+        </View>
+        {order.completionProof && order.status !== 'CANCELLED' && <View style={{ gap: 10 }}><Copy style={styles.muted}>{t('mobile.proof')}</Copy>
+          <Image testID="order-proof" accessibilityLabel={t('mobile.proof')} source={{ uri: api.origin + path + '/completion-proof?v=' + order.completionProof.id, headers: api.authHeaders() }} contentFit="contain" style={{ width: '100%', height: 220, borderRadius: 14, backgroundColor: colors.card }} /></View>}
+        {order.status === 'IN_SERVICE' && order.viewerRole === 'companion' && <Copy style={styles.muted}>{t('mobile.proofHint')}</Copy>}
+        {order.status === 'COMPLETED' && order.viewerRole === 'buyer' && review !== undefined && <><View style={styles.divider} />
+          {review ? <View testID="order-review" style={{ gap: 8 }}><Copy style={styles.muted}>{t('mobile.rated')}</Copy>{stars(review.rating)}<Copy>{review.content}</Copy></View>
+            : <View style={{ gap: 12 }}><Copy style={styles.section}>{t('mobile.rate')}</Copy>{stars(rating, setRating)}
+              <Input testID="review-feedback" accessibilityLabel={t('mobile.feedback')} placeholder={t('mobile.feedback')} value={feedback} onChangeText={setFeedback} maxLength={reviewFeedbackLimit} multiline style={{ minHeight: 96, textAlignVertical: 'top' }} />
+              <Action testID="review-submit" label={t('mobile.submitRating')} disabled={busy || !feedback.trim()} onPress={() => { void submitReview(); }} /></View>}</>}
+      </>}
+    </ScrollView>
+    {order && (actions.length > 0 || error) && <View style={{ paddingHorizontal: 22, paddingVertical: 12, gap: 10 }}>
+      {error && <Copy accessibilityRole="alert" testID="order-error" style={{ color: colors.danger }}>{t(error)}</Copy>}
+      {confirming ? <><Copy accessibilityRole="alert">{t('mobile.cancelConfirm')}</Copy>
+        <Row style={{ gap: 10 }}><View style={{ flex: 1 }}><Action testID="order-keep" label={t('mobile.keep')} secondary onPress={() => setConfirming(undefined)} /></View>
+          <View style={{ flex: 1 }}><Action testID="order-confirm-stop" label={t(actionLabel[confirming])} secondary danger disabled={busy} onPress={() => { void act(confirming); }} /></View></Row></>
+        : actions.map(action => { const stop = action === 'cancel' || action === 'reject'; return <Action key={action} testID={'order-' + action}
+          label={t(action === 'start' && order.viewerRole === 'buyer' ? 'mobile.ready' : actionLabel[action])} secondary={stop} danger={stop} disabled={busy}
+          onPress={() => { if (stop) setConfirming(action); else void act(action); }} />; })}
+    </View>}</>}
+  </SafeAreaView>;
+}

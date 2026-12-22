@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type TextProps, type ViewProps } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type TextProps, type TextStyle, type ViewProps } from 'react-native';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useApp } from '../providers/app-provider';
@@ -7,12 +7,30 @@ import { assetUrl } from '../lib/runtime';
 import { formatNumber } from '../lib/locale';
 import type { PublicCompanion } from '../../../shared/contracts';
 import type { MobileMessageKey } from '../../../shared/mobileMessages';
+import type { MobileLocale } from '../lib/locale';
 
-export const colors = { bg: '#101019', card: '#1D1D2B', border: '#333342', text: '#FAF9FF', muted: '#AEABBF', accent: '#D4FF62', purple: '#BBA2FF' };
-export function Copy({ style, ...props }: TextProps) { const { rtl } = useApp(); return <Text {...props} style={[styles.text, { textAlign: rtl ? 'right' : 'left', writingDirection: rtl ? 'rtl' : 'ltr' }, style]} />; }
+export const colors = { bg: '#101019', card: '#1D1D2B', border: '#333342', text: '#FAF9FF', muted: '#AEABBF', accent: '#D4FF62', purple: '#BBA2FF', danger: '#FFB4B4' };
+const figtree: Record<string, string> = { '500': 'Figtree_500Medium', '600': 'Figtree_600SemiBold', '700': 'Figtree_700Bold', bold: 'Figtree_700Bold', '800': 'Figtree_800ExtraBold', '900': 'Figtree_800ExtraBold' };
+/**
+ * Figtree for English and Turkish, as on the web (v4). Arabic keeps the system typeface. Each weight
+ * is its own font file, so the weight selects the family and the synthetic weight is switched off.
+ */
+export function fontFor(locale: MobileLocale, weight?: TextStyle['fontWeight']): TextStyle {
+  return locale === 'ar' ? {} : { fontFamily: figtree[String(weight)] ?? 'Figtree_400Regular', fontWeight: 'normal' };
+}
+export function Copy({ style, ...props }: TextProps) {
+  const { rtl, locale } = useApp();
+  // 'left' means the start edge: React Native flips it when the layout direction is right to left.
+  const flat = StyleSheet.flatten([styles.text, { textAlign: 'left', writingDirection: rtl ? 'rtl' : 'ltr' }, style]) as TextStyle;
+  return <Text {...props} style={[flat, fontFor(locale, flat.fontWeight)]} />;
+}
+export function Input({ style, ...props }: TextInputProps) {
+  const { rtl, locale } = useApp();
+  return <TextInput placeholderTextColor={colors.muted} {...props} style={[styles.input, { textAlign: rtl ? 'right' : 'left', writingDirection: rtl ? 'rtl' : 'ltr' }, fontFor(locale), style]} />;
+}
 export function Row({ style, ...props }: ViewProps) { return <View {...props} style={[styles.row, style]} />; }
-export function Action({ label, onPress, disabled, secondary, testID }: { label: string; onPress: () => void; disabled?: boolean; secondary?: boolean; testID?: string }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} testID={testID} onPress={onPress} disabled={disabled} style={({ pressed }) => [styles.button, secondary && styles.secondary, { opacity: disabled ? 0.4 : pressed ? 0.7 : 1 }]}><Copy style={[styles.buttonText, secondary && { color: colors.text }]}>{label}</Copy></Pressable>;
+export function Action({ label, onPress, disabled, secondary, danger, testID }: { label: string; onPress: () => void; disabled?: boolean; secondary?: boolean; danger?: boolean; testID?: string }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} testID={testID} onPress={onPress} disabled={disabled} style={({ pressed }) => [styles.button, secondary && styles.secondary, { opacity: disabled ? 0.4 : pressed ? 0.7 : 1 }]}><Copy style={[styles.buttonText, secondary && { color: danger ? colors.danger : colors.text }]}>{label}</Copy></Pressable>;
 }
 export function Languages() {
   const { locale, setLocale, t } = useApp();
@@ -21,7 +39,35 @@ export function Languages() {
 }
 export function Header({ back = false }: { back?: boolean }) {
   const { rtl, t } = useApp();
-  return <Row style={styles.header}>{back ? <Pressable accessibilityRole="button" accessibilityLabel={t('mobile.back')} onPress={() => router.canGoBack() ? router.back() : router.replace('/')} style={{ padding: 8 }}><Copy style={{ fontSize: 28 }}>{rtl ? '→' : '←'}</Copy></Pressable> : <Copy style={styles.logo}>le3eb<Copy style={{ color: colors.accent }}>●</Copy></Copy>}<Languages /></Row>;
+  return <Row style={styles.header}>{back ? <Pressable accessibilityRole="button" accessibilityLabel={t('mobile.back')} testID="header-back" onPress={goBack} style={{ padding: 8 }}><Copy style={{ fontSize: 28 }}>{rtl ? '→' : '←'}</Copy></Pressable> : <Copy style={styles.logo}>le3eb<Copy style={{ color: colors.accent }}>●</Copy></Copy>}<Languages /></Row>;
+}
+const goBack = () => router.canGoBack() ? router.back() : router.replace('/');
+/** Inner-page top, as on the web: a back arrow at the start edge followed by the title. */
+export function PageHeader({ title, end }: { title: string; end?: React.ReactNode }) {
+  const { rtl, t } = useApp();
+  return <Row style={{ height: 52, paddingHorizontal: 4, gap: 6 }}>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('mobile.back')} testID="header-back" onPress={goBack} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><Copy style={{ fontSize: 24 }}>{rtl ? '→' : '←'}</Copy></Pressable>
+    <Copy accessibilityRole="header" numberOfLines={1} style={{ flex: 1, fontSize: 18, fontWeight: '700' }}>{title}</Copy>{end}
+  </Row>;
+}
+export function Avatar({ uri, size = 44 }: { uri?: string | null; size?: number }) {
+  return <Image source={assetUrl(uri)} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.border }} contentFit="cover" accessibilityIgnoresInvertColors />;
+}
+/** Two or three plain text tabs with an underline; no pills or badges. */
+export function Segments<T extends string>({ value, options, onChange }: { value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void }) {
+  return <Row accessibilityRole="tablist" style={{ gap: 22, borderBottomWidth: 1, borderBottomColor: colors.border }}>{options.map(([key, label]) =>
+    <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: value === key }} accessibilityLabel={label} testID={'segment-' + key} onPress={() => onChange(key)}
+      style={{ paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: value === key ? colors.accent : 'transparent', marginBottom: -1 }}>
+      <Copy style={{ fontWeight: '700', color: value === key ? colors.text : colors.muted }}>{label}</Copy></Pressable>)}</Row>;
+}
+/** A label and its value on one line. */
+export function Line({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return <Row style={{ justifyContent: 'space-between', gap: 16 }}><Copy style={styles.muted}>{label}</Copy><Copy selectable style={[{ flexShrink: 1 }, strong && { fontWeight: '700', color: colors.accent }]}>{value}</Copy></Row>;
+}
+/** Shown in place of personal screens while signed out. */
+export function SignInPrompt() {
+  const { t } = useApp();
+  return <View style={styles.status}><Copy>{t('mobile.signInRequired')}</Copy><Action testID="sign-in-prompt" label={t('mobile.login')} onPress={() => router.push('/login')} /></View>;
 }
 export function Status({ loading, error, retry, empty, emptyKey = 'mobile.empty' }: { loading?: boolean; error?: boolean; retry?: () => void; empty?: boolean; emptyKey?: MobileMessageKey }) {
   const { t } = useApp();
@@ -41,11 +87,11 @@ export const styles = StyleSheet.create({
   text: { color: colors.text, fontSize: 15 }, row: { flexDirection: 'row', alignItems: 'center' },
   page: { flex: 1, backgroundColor: colors.bg }, content: { paddingHorizontal: 22, paddingBottom: 32, gap: 22 },
   header: { paddingHorizontal: 16, paddingVertical: 10, justifyContent: 'space-between', minHeight: 60 },
-  logo: { fontSize: 31, fontWeight: '900', letterSpacing: -1 }, language: { paddingVertical: 10, paddingHorizontal: 8, borderRadius: 10 },
+  logo: { fontSize: 31, fontWeight: '900', letterSpacing: -1, writingDirection: 'ltr' }, language: { paddingVertical: 10, paddingHorizontal: 8, borderRadius: 10 },
   title: { fontSize: 29, fontWeight: '800', lineHeight: 37 }, section: { fontSize: 20, fontWeight: '700' }, muted: { color: colors.muted, fontSize: 13, lineHeight: 20 },
   card: { backgroundColor: colors.card, borderRadius: 20, borderWidth: 1, borderColor: colors.border, padding: 17 },
   avatar: { width: 62, height: 72, borderRadius: 15, backgroundColor: colors.border }, name: { fontSize: 18, fontWeight: '700' },
   button: { minHeight: 50, paddingHorizontal: 18, paddingVertical: 14, borderRadius: 14, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' },
   secondary: { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }, buttonText: { color: '#101019', fontWeight: '700', textAlign: 'center' },
-  status: { padding: 20, gap: 16 }, input: { borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 16, color: colors.text, backgroundColor: colors.card, minHeight: 52, fontSize: 15 },
+  status: { padding: 20, gap: 16 }, divider: { height: 1, backgroundColor: colors.border }, input: { borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 16, color: colors.text, backgroundColor: colors.card, minHeight: 52, fontSize: 15 },
 });

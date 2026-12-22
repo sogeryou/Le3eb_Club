@@ -11,7 +11,9 @@ import type { AuthUser } from '../../../shared/contracts';
 
 const localeKey = 'le3eb.mobile.locale.v1';
 const storage = { get: () => SecureStore.getItemAsync(localeKey), set: (next: MobileLocale) => SecureStore.setItemAsync(localeKey, next) };
-const native = { isRTL: () => I18nManager.isRTL, allowRTL: I18nManager.allowRTL, forceRTL: I18nManager.forceRTL, reload: () => reloadAppAsync() };
+const attemptKey = 'le3eb.mobile.direction-attempt.v1';
+const attempt = { get: () => SecureStore.getItemAsync(attemptKey), set: (value: string | null) => value === null ? SecureStore.deleteItemAsync(attemptKey) : SecureStore.setItemAsync(attemptKey, value) };
+const native = { isRTL: () => I18nManager.isRTL, allowRTL: I18nManager.allowRTL, forceRTL: I18nManager.forceRTL, reload: () => reloadAppAsync(), attempt };
 type State = { locale: MobileLocale; rtl: boolean; t: (key: MobileMessageKey) => string; setLocale: (value: MobileLocale) => Promise<void>;
   user: AuthUser | null; ready: boolean; startupError: boolean; resumeError: boolean; retrySession: () => Promise<void> };
 const Context = createContext<State | null>(null);
@@ -40,7 +42,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       await storage.set(value);
       updateLocale(value);
       if (I18nManager.isRTL !== (value === 'ar')) setReady(false);
-    } }, native).catch(error => { setStartupError(true); setReady(true); throw error; });
+    } }, native).then(reloading => { if (!reloading) setReady(true); }).catch(error => { setStartupError(true); setReady(true); throw error; });
   };
   return <Context.Provider value={{ locale, rtl: locale === 'ar', t: key => translate(locale, key), setLocale, user, ready, startupError, resumeError, retrySession }}>{children}</Context.Provider>;
 }

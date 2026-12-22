@@ -11,7 +11,9 @@ const config: ExpoConfig = {
   ios: { supportsTablet: true, bundleIdentifier: 'club.le3eb.mobile', usesAppleSignIn: true,
     infoPlist: { CFBundleLocalizations: ['en', 'ar', 'tr'], ...(release ? {} : { NSAppTransportSecurity: { NSAllowsLocalNetworking: true, NSAllowsArbitraryLoads: true } }) } },
   android: { package: 'club.le3eb.mobile' },
-  plugins: ['expo-router', 'expo-secure-store', 'expo-apple-authentication',
+  plugins: ['expo-router', 'expo-secure-store', 'expo-apple-authentication', 'expo-font',
+    // The companion picks one screenshot as completion proof; no camera or microphone is used.
+    ['expo-image-picker', { cameraPermission: false, microphonePermission: false, photosPermission: 'Le3eb uses the screenshot you choose as proof that an order was completed.' }],
     ['expo-localization', { supportedLocales: { ios: ['en', 'ar', 'tr'], android: ['en', 'ar', 'tr'] } }],
     ['expo-build-properties', { android: { usesCleartextTraffic: !release } }]],
   extra: { supportsRTL: true },

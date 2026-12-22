@@ -1,3 +1,5 @@
+// Must stay first: shared/registration needs Intl.Segmenter while it loads.
+import '../lib/intl-segmenter';
 import React, { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -96,7 +98,7 @@ export default function Login() {
         <Copy style={[styles.muted, { textAlign: 'center', marginVertical: 6 }]}>{t('mobile.or')}</Copy></>}
       {pending && <Copy>{t('mobile.link')}</Copy>}
       <View style={{ gap: 7 }}><Copy style={styles.muted}>{t('auth.emailPlaceholder')}</Copy><TextInput testID="login-email" accessibilityLabel={t('auth.emailPlaceholder')} value={email} editable={!pending && !busy} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={colors.muted} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="emailAddress" style={[styles.input, { textAlign: rtl ? 'right' : 'left', writingDirection: 'ltr' }]} /></View>
-      <Action label={t('auth.sendCode') + (cooldown ? ' (' + cooldown + ')' : '')} secondary disabled={busy || cooldown > 0 || !email.trim()} onPress={() => { void run(async () => {
+      <Action testID="login-send" label={t('auth.sendCode') + (cooldown ? ' (' + cooldown + ')' : '')} secondary disabled={busy || cooldown > 0 || !email.trim()} onPress={() => { void run(async () => {
         await api.request('/api/auth/email-code/send', { method: 'POST', public: true, body: { email: email.trim(), purpose: 'login' } }); setSent(true); setCooldown(60);
       }); }} />
       {sent && <Copy style={{ color: colors.accent }}>{t('auth.codeSent')}</Copy>}

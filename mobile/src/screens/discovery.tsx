@@ -11,10 +11,12 @@ import { formatNumber, localeLower } from '../lib/locale';
 import type { DirectoryGame, PublicCompanion } from '../../../shared/contracts';
 
 export default function Discovery({ explore = false, gameId }: { explore?: boolean; gameId?: string }) {
-  const { t, locale, rtl } = useApp();
-  const games = useResource<DirectoryGame[]>('/api/games');
-  const companions = useResource<PublicCompanion[]>('/api/companions');
-  const rankings = useResource<{ companionId: string }[]>('/api/companions/rankings?limit=6');
+  const { t, locale, rtl, user } = useApp();
+  // Signed in, the server lists the user's own region; these are the companions they can order from.
+  const auth = Boolean(user);
+  const games = useResource<DirectoryGame[]>('/api/games', { auth });
+  const companions = useResource<PublicCompanion[]>('/api/companions', { auth });
+  const rankings = useResource<{ companionId: string }[]>('/api/companions/rankings?limit=6', { auth });
   const [filter, setFilter] = useState<string>();
   const [search, setSearch] = useState('');
   const selectedGame = games.data?.find(game => game.id === gameId);
