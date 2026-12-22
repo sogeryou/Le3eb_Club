@@ -52,10 +52,11 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     return page;
   };
   const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-  const shot = async (page: Page, name: string) => {
+  const shot = async (page: Page, name: string, fullPage = false) => {
     await fits(page);
-    await page.screenshot({ path: path.join(shots, name + '.png'), animations: 'disabled' });
+    await page.screenshot({ path: path.join(shots, name + '.png'), animations: 'disabled', fullPage });
   };
+  const records = (page: Page, status?: string) => page.locator(status ? `[data-withdrawal-record][data-status=${status}]` : '[data-withdrawal-record]');
   const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).first();
   /** Profile > Wallet > Diamonds for a companion account. */
   const openDiamonds = async (browser: Browser, token: string, locale: Locale) => {
@@ -116,6 +117,9 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     await expect(page.locator('[data-diamonds-held]')).toHaveText(fill(copy.frozen, { n: n(3000) }));
     expect(app.state().withdrawalRequests).toMatchObject([{ userId: PLAYER, diamondAmount: 3000, payoutUsd: 20, status: 'PENDING' }]);
     expect(app.state().diamondWallets[PLAYER]).toMatchObject({ balance: 12100, frozenBalance: 3000 });
+    await expect(records(page)).toHaveCount(1);
+    await expect(records(page, 'PENDING')).toContainText(fill(copy.recordAmount, { d: n(3000), usd: usd(20) }));
+    await expect(records(page, 'PENDING')).toContainText(copy.recordStatus.PENDING);
     await shot(page, 'wallet-diamonds-held-en');
 
     // The policy changes while the sheet is open: the stale quote is refused, the sheet reads the new one.
@@ -140,7 +144,35 @@ test.describe.serial('diamond withdrawal and exchange', () => {
       else await expect(sheet).toHaveCount(0);
     }
     expect(app.state().withdrawalRequests.map(row => row.status)).toEqual(['PENDING', 'PENDING', 'PENDING']);
+    expect(app.state().withdrawalRequests.every(row => /^wd_[a-f0-9]{64}$/.test(row.id))).toBe(true);
     await sheet.getByRole('button', { name: copy.close, exact: true }).click();
+    await expect(page.getByText(n(6100), { exact: true })).toBeVisible();
+
+    // Records: newest first; a pending request can be cancelled, which returns its diamonds and frees a slot.
+    await expect(records(page, 'PENDING')).toHaveCount(3);
+    const newest = app.state().withdrawalRequests[0].id;
+    await expect(records(page).first()).toHaveAttribute('data-withdrawal-record', newest);
+    await records(page).first().getByRole('button', { name: copy.cancelRequest, exact: true }).click();
+    const ask = page.getByRole('dialog', { name: copy.cancelTitle });
+    await expect(ask).toContainText(fill(copy.cancelText, { d: n(3000) }));
+    await ask.getByRole('button', { name: copy.keepRequest, exact: true }).click();
+    await expect(ask).toHaveCount(0);
+    expect(app.state().withdrawalRequests[0].status).toBe('PENDING');
+    await records(page).first().getByRole('button', { name: copy.cancelRequest, exact: true }).click();
+    await ask.getByRole('button', { name: copy.cancelRequest, exact: true }).click();
+    await expect(page.getByText(fill(copy.cancelDone, { d: n(3000) }))).toBeVisible();
+    await expect(records(page, 'CANCELLED')).toHaveCount(1);
+    await expect(records(page, 'CANCELLED')).toContainText(copy.recordStatus.CANCELLED);
+    await expect(records(page, 'CANCELLED').getByRole('button')).toHaveCount(0);
+    await expect(page.getByText(n(9100), { exact: true })).toBeVisible();
+    expect(app.state().withdrawalRequests[0]).toMatchObject({ id: newest, status: 'CANCELLED' });
+    expect(app.state().diamondWallets[PLAYER]).toMatchObject({ balance: 9100, frozenBalance: 6000 });
+    await withdraw.click();
+    await amount.fill('3000');
+    await send.click();
+    await expect(sheet).toHaveCount(0);
+    await expect(records(page)).toHaveCount(4);
+    await expect(records(page, 'PENDING')).toHaveCount(3);
     await expect(page.getByText(n(6100), { exact: true })).toBeVisible();
 
     // Exchange: the coins are shown before sending, then land in the one coin balance.
@@ -280,11 +312,15 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     await expect(rows(page, 'APPROVED')).toContainText(copy.status.APPROVED);
     await expect(page.getByRole('button', { name: copy.payoutOpen, exact: true })).toHaveCount(0);
     await page.getByRole('combobox', { name: copy.statusFilter }).selectOption('');
-    await expect(rows(page)).toHaveCount(3);
+    await expect(rows(page)).toHaveCount(4);
+    await page.getByRole('combobox', { name: copy.statusFilter }).selectOption('CANCELLED');
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page, 'CANCELLED').getByRole('button')).toHaveCount(0);
+    await page.getByRole('combobox', { name: copy.statusFilter }).selectOption('');
     await page.getByRole('searchbox', { name: copy.search }).fill('no-such-user');
     await expect(page.getByText(copy.empty, { exact: true })).toBeVisible();
     await page.getByRole('searchbox', { name: copy.search }).fill('free fire');
-    await expect(rows(page)).toHaveCount(3);
+    await expect(rows(page)).toHaveCount(4);
     await page.close();
     // The server agrees: payout routes refuse the finance admin.
     const refused = await request.post(`${app.origin}/api/admin/operations/withdrawals/${approveId}/payout-check`, { headers: { Authorization: 'Bearer ' + other }, data: {} });
@@ -341,7 +377,7 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     page = await open(browser, admin, 'ar', '/admin', desktop);
     await nav(page, 'ar', 'admin.nav.withdrawals').click();
     await page.getByRole('combobox', { name: arabic.statusFilter }).selectOption('');
-    await expect(rows(page)).toHaveCount(3);
+    await expect(rows(page)).toHaveCount(4);
     await rows(page).filter({ has: page.locator(`text=${laterId}`) }).getByRole('button', { name: arabic.approve, exact: true }).click();
     await expect(page.getByRole('status').filter({ hasText: arabic.approved })).toBeVisible();
     await shot(page, 'admin-withdrawals-all-ar');
@@ -353,5 +389,49 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     await shot(page, 'admin-diamond-policy-ar');
     await page.close();
     expect(find(laterId).status).toBe('APPROVED');
+
+    // Back in the wallet the user sees each outcome, with the reason for the rejection.
+    for (const locale of ['en', 'ar'] as const) {
+      const text = diamondCopy[locale];
+      const wallet = await openDiamonds(browser, player, locale);
+      await expect(records(wallet)).toHaveCount(4);
+      for (const status of ['REJECTED', 'PAID', 'APPROVED', 'CANCELLED'] as const) {
+        await expect(records(wallet, status)).toHaveCount(1);
+        await expect(records(wallet, status)).toContainText(text.recordStatus[status]);
+      }
+      await expect(records(wallet, 'REJECTED')).toContainText(fill(text.recordReason, { note: 'Name does not match' }));
+      await expect(wallet.getByRole('button', { name: text.cancelRequest, exact: true })).toHaveCount(0);
+      await shot(wallet, 'wallet-withdrawal-records-' + locale, true);
+      await wallet.close();
+    }
+  });
+
+  test('wallet: a long list of requests loads the next page on scroll', async ({ browser }) => {
+    test.setTimeout(180_000);
+    await api(admin, '/api/admin/operations/users/local_player_fc/wallet-adjust', { diamondDelta: 3000 * 23, reason: 'E2E fixture' });
+    await patchPolicy({ withdrawWeeklyLimit: 30 });
+    const owner = await login('fc');
+    const { policyId } = await api(owner, '/api/money/policy');
+    for (let index = 0; index < 23; index++) {
+      const response = await request.post(app.origin + '/api/wallet/withdraw-requests', {
+        headers: { Authorization: 'Bearer ' + owner, 'Idempotency-Key': 'e2e-scroll-' + index }, data: { diamondAmount: 3000, policyId },
+      });
+      expect(response.status()).toBe(201);
+    }
+    const page = await openDiamonds(browser, owner, 'en');
+    // One page of twenty first; the rest arrives when the end of the list is reached.
+    await expect(records(page)).toHaveCount(20);
+    await page.waitForTimeout(500);
+    await expect(records(page)).toHaveCount(20);
+    const pages = page.waitForResponse(response => response.url().includes('/api/wallet/withdraw-requests?') && response.url().includes('cursor='));
+    await records(page).last().scrollIntoViewIfNeeded();
+    expect((await pages).ok()).toBeTruthy();
+    await expect(records(page)).toHaveCount(23);
+    await expect(page.getByRole('button', { name: diamondCopy.en.showMore, exact: true })).toHaveCount(0);
+    expect(new Set(await records(page).evaluateAll(nodes => nodes.map(node => node.getAttribute('data-withdrawal-record')))).size).toBe(23);
+    // Only this user's requests are listed.
+    expect(app.state().withdrawalRequests.filter(row => row.userId === 'local_player_fc')).toHaveLength(23);
+    await fits(page);
+    await page.close();
   });
 });

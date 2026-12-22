@@ -16,6 +16,8 @@ type SheetProps = {
   available: number;
   /** Outstanding refund debt in coins. */
   debt: number;
+  /** Called after the request went through. */
+  onDone?: () => void;
 };
 
 /**
@@ -67,7 +69,7 @@ function Line({ label, value, strong = false }: { label: ReactNode; value: React
   );
 }
 
-export function WithdrawSheet({ open, onClose, policy, refreshPolicy, available, debt }: SheetProps) {
+export function WithdrawSheet({ open, onClose, policy, refreshPolicy, available, debt, onDone }: SheetProps) {
   const { locale, authToken, fetchWallet, fetchTransactions, notify } = useApp();
   const copy = diamondCopy[locale];
   const request = useDiamondRequest(open, 'wd');
@@ -91,6 +93,7 @@ export function WithdrawSheet({ open, onClose, policy, refreshPolicy, available,
       const row = await businessApi.requestWithdrawal(authToken, diamonds, policy.policyId, request.key.current);
       notify(fill(copy.withdrawDone, { d: n(row.diamondAmount), usd: usd(row.payoutUsd) }));
       void fetchWallet(); void fetchTransactions();
+      onDone?.();
       onClose();
     } catch (error) {
       // A changed quote means the amounts on screen are stale: read the policy again before the next try.

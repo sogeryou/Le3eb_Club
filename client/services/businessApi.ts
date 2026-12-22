@@ -128,6 +128,11 @@ export interface WithdrawalRecord {
   payoutUsd: number;
   status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'PAID';
   createdAt: number;
+  reviewedAt?: number;
+  cancelledAt?: number;
+  paidAt?: number;
+  /** The reason given to the user; sent only for a rejected request. */
+  adminNote?: string;
 }
 
 export interface BusinessDashboard {
@@ -478,6 +483,15 @@ export const businessApi = {
   /** Holds the diamonds and opens a manual payout request. Retrying with the same key returns the same request. */
   requestWithdrawal(token: string, diamondAmount: number, policyId: string, idempotencyKey: string) {
     return request<WithdrawalRecord>('/api/wallet/withdraw-requests', 'POST', { diamondAmount, policyId, channel: 'manual' }, token, { 'Idempotency-Key': idempotencyKey });
+  },
+  /** The signed-in user's own requests, newest first. Pass `nextCursor` back for the next page. */
+  listWithdrawals(token: string, cursor?: string) {
+    return request<{ items: WithdrawalRecord[]; nextCursor: string | null }>(
+      `/api/wallet/withdraw-requests?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, 'GET', undefined, token);
+  },
+  /** Only a pending request can be cancelled; its diamonds go back to the balance. */
+  cancelWithdrawal(token: string, id: string) {
+    return request<WithdrawalRecord>(`/api/wallet/withdraw-requests/${encodeURIComponent(id)}/cancel`, 'POST', {}, token);
   },
   /** Turns diamonds into coins; `repaidDebt` is the part of those coins that went to refund debt. */
   exchangeDiamonds(token: string, diamondAmount: number, policyId: string, idempotencyKey: string) {

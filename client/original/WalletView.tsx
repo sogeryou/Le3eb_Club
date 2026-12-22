@@ -8,6 +8,7 @@ import { SourceLabel } from './SourceLabel';
 import { useMoneyPolicyState } from '../hooks/useMoneyPolicy';
 import { diamondCopy, fill } from '../components/diamondCopy';
 import { ExchangeSheet, WithdrawSheet } from './DiamondSheets';
+import { WithdrawalRecords } from './WithdrawalRecords';
 import { useApp } from '../app/AppContext';
 import { useState } from 'react';
 import { Filter, Zap, History, Calendar, Gem, ArrowUpRight, ArrowDownLeft } from 'lucide-react';
@@ -57,6 +58,7 @@ export const WalletView = ({
   const { locale, fetchTransactions, isRecharging } = useApp();
   const { policy, refresh: refreshPolicy } = useMoneyPolicyState();
   const [diamondSheet, setDiamondSheet] = useState<'withdraw' | 'exchange' | null>(null);
+  const [withdrawalsRevision, setWithdrawalsRevision] = useState(0);
   // The balance read carries the live diamond accounts; the profile summary is the fallback until it arrives.
   const diamonds = wallet?.diamondAvailable ?? userDiamonds;
   const diamondsHeld = wallet?.diamondFrozen ?? 0;
@@ -221,10 +223,12 @@ export const WalletView = ({
               )}
               {policy && <>
                 <WithdrawSheet open={diamondSheet === 'withdraw' && canWithdraw} onClose={() => setDiamondSheet(null)} policy={policy}
-                  refreshPolicy={refreshPolicy} available={diamonds} debt={displayWallet.debt} />
+                  refreshPolicy={refreshPolicy} available={diamonds} debt={displayWallet.debt} onDone={() => setWithdrawalsRevision(value => value + 1)} />
                 <ExchangeSheet open={diamondSheet === 'exchange' && canExchange} onClose={() => setDiamondSheet(null)} policy={policy}
                   refreshPolicy={refreshPolicy} available={diamonds} debt={displayWallet.debt} />
               </>}
+              {/* Past requests stay listed even when new withdrawals are switched off. */}
+              <WithdrawalRecords revision={withdrawalsRevision} />
 
               {/* Earning Info */}
               <p className={sectionLabel}>{label('Earning Tips')}</p>
