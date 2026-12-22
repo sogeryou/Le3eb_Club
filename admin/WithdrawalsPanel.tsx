@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
 import { useI18n } from '../client/i18n/I18nProvider';
 import { formatCurrency, formatNumber } from '../client/i18n/format';
 import { formatLedgerTime } from '../client/lib/ledgerTime';
@@ -194,8 +194,11 @@ function PayoutForm({ copy, token, row, busy, onSubmit, onCancel }: {
   const [orderRef, setOrderRef] = useState('');
   const [paidAt, setPaidAt] = useState(() => localInputValue(Date.now()));
   const [confirmed, setConfirmed] = useState(false);
+  const lockId = useId();
   const paidTime = new Date(paidAt).getTime();
-  const valid = ORDER_REF.test(orderRef.trim()) && Number.isFinite(paidTime) && confirmed;
+  // UI lock: the payment can be recorded only after a pre-check passed for this request while this form is open.
+  const checked = check?.tone === 'ok';
+  const valid = checked && ORDER_REF.test(orderRef.trim()) && Number.isFinite(paidTime) && confirmed;
 
   const precheck = async () => {
     setChecking(true);
@@ -241,12 +244,13 @@ function PayoutForm({ copy, token, row, busy, onSubmit, onCancel }: {
           </label>
         </div>
         <p className="text-[13px] text-ink-2">{copy.orderRefHint}</p>
+        {!checked && <p id={lockId} data-payout-lock className="text-[13px] text-ink-2">{copy.precheckFirst}</p>}
         <label className="flex min-h-11 items-center gap-2.5 text-sm">
           <input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} className="size-5 shrink-0 accent-[var(--color-brand)]" />
           <span>{copy.confirmPaid}</span>
         </label>
         <div className="flex flex-wrap gap-2">
-          <button type="submit" className={primary} disabled={!valid || busy}>{busy ? copy.working : copy.markPaid}</button>
+          <button type="submit" className={primary} disabled={!valid || busy} aria-describedby={checked ? undefined : lockId}>{busy ? copy.working : copy.markPaid}</button>
           <button type="button" className={quiet} onClick={onCancel}>{copy.cancel}</button>
         </div>
       </form>

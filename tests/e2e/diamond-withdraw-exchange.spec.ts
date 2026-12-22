@@ -88,16 +88,16 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     const copy = diamondCopy.en;
     const n = (value: number) => formatNumber(value, 'en');
     const usd = (value: number) => formatCurrency(value, 'USD', 'en');
-    const page = await openDiamonds(browser, player, 'en');
+    let page = await openDiamonds(browser, player, 'en');
     await expect(page.getByText(n(15100), { exact: true })).toBeVisible();
-    const withdraw = button(page, sourceCopy('en', 'Withdraw')), exchange = button(page, sourceCopy('en', 'Exchange'));
+    let withdraw = button(page, sourceCopy('en', 'Withdraw')), exchange = button(page, sourceCopy('en', 'Exchange'));
     await expect(exchange).toBeVisible();
 
     // The sheet says what is wrong before anything is sent.
     await withdraw.click();
-    const sheet = page.getByRole('dialog', { name: copy.withdrawTitle });
-    const amount = sheet.getByRole('textbox', { name: copy.amount });
-    const send = sheet.getByRole('button', { name: copy.submitWithdraw, exact: true });
+    let sheet = page.getByRole('dialog', { name: copy.withdrawTitle });
+    let amount = sheet.getByRole('textbox', { name: copy.amount });
+    let send = sheet.getByRole('button', { name: copy.submitWithdraw, exact: true });
     const vars = { min: n(3000), step: n(3), max: n(249999), limit: n(3) };
     await expect(send).toBeDisabled();
     for (const [value, code] of [['2999', 'WITHDRAW_BELOW_MIN'], ['3001', 'WITHDRAW_STEP_INVALID'], ['250002', 'WITHDRAW_ABOVE_MAX'], ['15102', 'WALLET_INSUFFICIENT_DIAMONDS']] as const) {
@@ -125,15 +125,25 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     // The policy changes while the sheet is open: the stale quote is refused, the sheet reads the new one.
     await withdraw.click();
     await amount.fill('3000');
-    await patchPolicy({ withdrawPlatformFeeRate: 0.1 });
+    await patchPolicy({ withdrawMinUsd: 10 });
     await send.click();
     await expect(sheet.getByRole('alert')).toHaveText(copy.errors.DIAMOND_POLICY_CONFLICT);
-    await expect(sheet.locator('[data-withdraw-payout]')).toHaveText(usd(18));
-    await expect(sheet.getByText(copy.fee, { exact: true })).toBeVisible();
+    await expect(sheet.getByText(fill(copy.rules, { ...vars, min: n(1500) }), { exact: true })).toBeVisible();
+    // The default policy charges no fee: the payout is the full amount and no fee line is drawn.
+    await expect(sheet.locator('[data-withdraw-payout]')).toHaveText(usd(20));
+    await expect(sheet.getByText(copy.fee, { exact: true })).toHaveCount(0);
     expect(app.state().withdrawalRequests).toHaveLength(1);
     await send.click();
-    await expect(page.getByText(fill(copy.withdrawDone, { d: n(3000), usd: usd(18) }))).toBeVisible();
+    await expect(page.getByText(fill(copy.withdrawDone, { d: n(3000), usd: usd(20) }))).toBeVisible();
     await expect(sheet).toHaveCount(0);
+    // Back to the default rules for the rest of the run; the page reads them on its next load.
+    await patchPolicy({ withdrawMinUsd: 20 });
+    await page.close();
+    page = await openDiamonds(browser, player, 'en');
+    withdraw = button(page, sourceCopy('en', 'Withdraw')); exchange = button(page, sourceCopy('en', 'Exchange'));
+    sheet = page.getByRole('dialog', { name: copy.withdrawTitle });
+    amount = sheet.getByRole('textbox', { name: copy.amount });
+    send = sheet.getByRole('button', { name: copy.submitWithdraw, exact: true });
 
     // Third request fills the rolling limit; the fourth gets the plain weekly-limit sentence.
     for (const expected of ['', fill(copy.errors.WITHDRAWAL_WEEKLY_LIMIT, vars)]) {
@@ -205,7 +215,7 @@ test.describe.serial('diamond withdrawal and exchange', () => {
       await sheet.getByRole('textbox', { name: copy.amount }).fill('2999');
       await expect(sheet.getByRole('alert')).toHaveText(fill(copy.errors.WITHDRAW_BELOW_MIN, { min: n(3000) }));
       await sheet.getByRole('textbox', { name: copy.amount }).fill('3000');
-      await expect(sheet.locator('[data-withdraw-payout]')).toHaveText(formatCurrency(18, 'USD', locale));
+      await expect(sheet.locator('[data-withdraw-payout]')).toHaveText(formatCurrency(20, 'USD', locale));
       if (locale === 'ar') await shot(page, 'wallet-withdraw-sheet-ar');
       await sheet.getByRole('button', { name: copy.close, exact: true }).click();
       await button(page, sourceCopy(locale, 'Exchange')).click();
@@ -335,9 +345,16 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     await expect(approved.getByRole('note')).toHaveText(copy.payoutWarning);
     const record = approved.getByRole('button', { name: copy.markPaid, exact: true });
     await expect(record).toBeDisabled();
-    await approved.getByRole('button', { name: copy.precheck, exact: true }).click();
-    await expect(approved.locator('[data-precheck=ok]')).toContainText(formatCurrency(18, 'USD', 'en'));
+    // Record payment stays locked until a pre-check has passed for this request, even with the form filled in.
     await approved.getByRole('textbox', { name: copy.orderRef }).fill('BANK-2026-0001');
+    await approved.getByRole('checkbox', { name: copy.confirmPaid }).check();
+    await expect(record).toBeDisabled();
+    await expect(approved.locator('[data-payout-lock]')).toHaveText(copy.precheckFirst);
+    await approved.getByRole('button', { name: copy.precheck, exact: true }).click();
+    await expect(approved.locator('[data-precheck=ok]')).toContainText(formatCurrency(20, 'USD', 'en'));
+    await expect(approved.locator('[data-payout-lock]')).toHaveCount(0);
+    await expect(record).toBeEnabled();
+    await approved.getByRole('checkbox', { name: copy.confirmPaid }).uncheck();
     await expect(record).toBeDisabled();
     await approved.getByRole('checkbox', { name: copy.confirmPaid }).check();
     await shot(page, 'admin-payout-form-en');
@@ -352,27 +369,30 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     // Policy page: save against the loaded version; a stale version is refused and the latest is loaded.
     await nav(page, 'en', 'admin.nav.diamondPolicy').click();
     const version = page.locator('[data-policy-version]');
-    await expect(version).toHaveAttribute('data-policy-version', '1');
+    await expect(version).toHaveAttribute('data-policy-version', '2');
     const save = page.getByRole('button', { name: copy.save, exact: true });
     await expect(save).toBeDisabled();
+    // The default policy: no platform fee.
+    await expect(page.getByRole('textbox', { name: copy.fields.withdrawPlatformFeeRate })).toHaveValue('0');
+    await shot(page, 'admin-diamond-policy-en');
     await page.getByRole('textbox', { name: copy.fields.exchangeCoins }).fill('50');
     await page.getByRole('textbox', { name: copy.reason }).fill('Lower exchange rate');
-    await shot(page, 'admin-diamond-policy-en');
     await save.click();
-    await expect(page.getByRole('status').filter({ hasText: adminFill(copy.saved, { n: 2 }) })).toBeVisible();
-    expect(await api(admin, POLICY)).toMatchObject({ version: 2, rules: { exchangeCoins: 50, withdrawPlatformFeeRate: 0.1 } });
+    await expect(page.getByRole('status').filter({ hasText: adminFill(copy.saved, { n: 3 }) })).toBeVisible();
+    expect(await api(admin, POLICY)).toMatchObject({ version: 3, rules: { exchangeCoins: 50, withdrawPlatformFeeRate: 0 } });
     await patchPolicy({ withdrawWeeklyLimit: 5 });
     await page.getByRole('textbox', { name: copy.fields.exchangeCoins }).fill('60');
     await page.getByRole('textbox', { name: copy.reason }).fill('Stale edit');
     await save.click();
     await expect(page.getByRole('status').filter({ hasText: copy.errors.DIAMOND_POLICY_CONFLICT })).toBeVisible();
-    await expect(version).toHaveAttribute('data-policy-version', '3');
+    await expect(version).toHaveAttribute('data-policy-version', '4');
     await expect(page.getByRole('textbox', { name: copy.fields.withdrawWeeklyLimit })).toHaveValue('5');
     await expect(page.getByRole('textbox', { name: copy.fields.exchangeCoins })).toHaveValue('50');
     expect((await api(admin, POLICY)).rules.exchangeCoins).toBe(50);
     await page.close();
 
-    // Arabic: the same pages right-to-left, at desktop and at phone width.
+    // Arabic: the same pages right-to-left, on the default rules again.
+    await patchPolicy({ exchangeCoins: 100, withdrawWeeklyLimit: 3 });
     const arabic = withdrawalCopy.ar;
     page = await open(browser, admin, 'ar', '/admin', desktop);
     await nav(page, 'ar', 'admin.nav.withdrawals').click();
@@ -383,12 +403,18 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     await shot(page, 'admin-withdrawals-all-ar');
     await rows(page, 'APPROVED').getByRole('button', { name: arabic.payoutOpen, exact: true }).click();
     await expect(rows(page, 'APPROVED').getByRole('note')).toHaveText(arabic.payoutWarning);
+    await expect(rows(page, 'APPROVED').getByRole('button', { name: arabic.markPaid, exact: true })).toBeDisabled();
+    // Arabic money reads symbol first, left to right, inside the right-to-left line.
+    await expect(rows(page, 'APPROVED')).toContainText('\u2066US$20.00\u2069');
+    await rows(page, 'APPROVED').getByRole('button', { name: arabic.markPaid, exact: true }).scrollIntoViewIfNeeded();
     await shot(page, 'admin-payout-form-ar');
     await nav(page, 'ar', 'admin.nav.diamondPolicy').click();
     await expect(page.getByRole('textbox', { name: arabic.fields.diamondsPerUsd })).toHaveValue('150');
+    await expect(page.getByRole('textbox', { name: arabic.fields.withdrawPlatformFeeRate })).toHaveValue('0');
     await shot(page, 'admin-diamond-policy-ar');
     await page.close();
     expect(find(laterId).status).toBe('APPROVED');
+    expect(app.state().withdrawalRequests.map(row => [row.feeUsd, row.payoutUsd])).toEqual([[0, 20], [0, 20], [0, 20], [0, 20]]);
 
     // Back in the wallet the user sees each outcome, with the reason for the rejection.
     for (const locale of ['en', 'ar'] as const) {
@@ -433,5 +459,15 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     expect(app.state().withdrawalRequests.filter(row => row.userId === 'local_player_fc')).toHaveLength(23);
     await fits(page);
     await page.close();
+
+    // A non-default fee is the only case that draws the fee line (after every screenshot was taken).
+    await patchPolicy({ withdrawPlatformFeeRate: 0.1 });
+    const paid = await openDiamonds(browser, player, 'en');
+    await button(paid, 'Withdraw').click();
+    const sheet = paid.getByRole('dialog', { name: diamondCopy.en.withdrawTitle });
+    await sheet.getByRole('textbox', { name: diamondCopy.en.amount }).fill('3000');
+    await expect(sheet.locator('[data-withdraw-payout]')).toHaveText(formatCurrency(18, 'USD', 'en'));
+    await expect(sheet.getByText(diamondCopy.en.fee, { exact: true })).toBeVisible();
+    await paid.close();
   });
 });
