@@ -209,6 +209,7 @@ test.describe.serial('diamond withdrawal and exchange', () => {
       const n = (value: number) => formatNumber(value, locale);
       const page = await openDiamonds(browser, player, locale);
       await fits(page);
+      await expect(records(page)).toHaveCount(4);
       if (locale === 'ar') await shot(page, 'wallet-diamonds-ar');
       await button(page, sourceCopy(locale, 'Withdraw')).click();
       const sheet = page.getByRole('dialog', { name: copy.withdrawTitle });
