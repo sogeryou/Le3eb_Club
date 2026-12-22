@@ -3,7 +3,7 @@ import { useApp } from '../app/AppContext';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { diamondCopy, diamondErrorText, fill } from '../components/diamondCopy';
 import { formatCurrency, formatNumber } from '../i18n/format';
-import { formatLedgerTime } from '../lib/ledgerTime';
+import { formatOrderTime } from '../lib/orderTime';
 import { businessApi, type WithdrawalRecord } from '../services/businessApi';
 
 const tone: Record<WithdrawalRecord['status'], string> = {
@@ -94,7 +94,7 @@ export function WithdrawalRecords({ revision }: { revision: number }) {
               </p>
               <p className={`text-[13.5px] font-semibold ${tone[row.status]}`}>{copy.recordStatus[row.status]}</p>
               {row.adminNote && <p dir="auto" className="text-[13.5px] text-ink-2 [overflow-wrap:anywhere]">{fill(copy.recordReason, { note: row.adminNote })}</p>}
-              <p className="text-[13.5px] text-ink-2"><time dateTime={new Date(row.createdAt).toISOString()}>{formatLedgerTime(row.createdAt, locale)}</time></p>
+              <p className="text-[13.5px] text-ink-2"><time dir="ltr" dateTime={new Date(row.createdAt).toISOString()}>{formatOrderTime(row.createdAt)}</time></p>
             </div>
             {row.status === 'PENDING' && (
               <button type="button" onClick={() => setTarget(row)} className="min-h-11 shrink-0 rounded-full px-2 text-sm font-semibold text-brand-ink">{copy.cancelRequest}</button>

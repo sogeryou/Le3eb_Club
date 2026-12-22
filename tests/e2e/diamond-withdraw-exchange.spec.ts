@@ -461,6 +461,84 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     await fits(page);
     await page.close();
 
+    // Times read 2026/12/13 21:04 in every language, in the wallet and in the admin rows.
+    const stamp = /^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}$/;
+    for (const locale of ['en', 'ar', 'tr'] as const) {
+      const wallet = await openDiamonds(browser, player, locale);
+      await expect(records(wallet)).toHaveCount(4);
+      for (const text of await records(wallet).locator('time').allTextContents()) expect(text).toMatch(stamp);
+      await wallet.close();
+    }
+
+    // Debt after an offline payment: the pre-check fails with WALLET_DEBT_BLOCKED, and only then a marked
+    // "already sent" path with its own confirmation unlocks Record payment. Other failures keep it locked.
+    const mine = app.state().withdrawalRequests.filter(row => row.userId === 'local_player_fc').map(row => row.id);
+    const [debtId, debtIdAr] = mine;
+    for (const id of [debtId, debtIdAr]) await api(admin, `/api/admin/operations/withdrawals/${id}/review`, { decision: 'APPROVE' });
+    const order = await api(owner, '/api/recharge/create', { packageId: 'usd_1', paymentMethod: 'GOOGLE_PAY', policyId });
+    await api(owner, '/api/recharge/verify', { orderId: order.id, transactionId: 'e2e-debt-2', receipt: 'sandbox-ok', status: 'SUCCESS' });
+    await api(admin, '/api/admin/operations/users/local_player_fc/wallet-adjust', { coinDelta: -100, reason: 'E2E fixture' });
+    await api(admin, '/api/recharge/chargeback', { transactionId: 'e2e-debt-2' });
+    expect(app.state().wallets.local_player_fc.recoverableDebt).toBe(100);
+    // The super admin's own approved request: the pre-check refuses it for another reason.
+    await api(admin, '/api/admin/operations/users/local_admin/wallet-adjust', { diamondDelta: 3000, reason: 'E2E fixture' });
+    const own = await request.post(app.origin + '/api/wallet/withdraw-requests', {
+      headers: { Authorization: 'Bearer ' + admin, 'Idempotency-Key': 'e2e-own-request' }, data: { diamondAmount: 3000 },
+    });
+    expect(own.status()).toBe(201);
+    const ownId = (await own.json()).id as string;
+    await api(await login('content-admin'), `/api/admin/operations/withdrawals/${ownId}/review`, { decision: 'APPROVE' });
+
+    for (const locale of ['en', 'ar'] as const) {
+      const text = withdrawalCopy[locale];
+      const ops = await open(browser, admin, locale, '/admin', { width: 1280, height: 900 });
+      await ops.getByRole('navigation').getByRole('button', { name: messages[locale]['admin.nav.withdrawals'], exact: true }).click();
+      await ops.getByRole('combobox', { name: text.statusFilter }).selectOption('APPROVED');
+      const row = (id: string) => ops.locator(`[data-withdrawal="${id}"]`);
+      const target = row(locale === 'en' ? debtId : debtIdAr);
+      await expect(target).toContainText(/\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}/);
+      await expect(target).not.toContainText(/Dec|ديسمبر|Ara/);
+      if (locale === 'en') {
+        // Another failure: no "already sent" path, and the form stays locked.
+        await row(ownId).getByRole('button', { name: text.payoutOpen, exact: true }).click();
+        await row(ownId).getByRole('textbox', { name: text.orderRef }).fill('BANK-OWN-1');
+        await row(ownId).getByRole('checkbox', { name: text.confirmPaid }).check();
+        await row(ownId).getByRole('button', { name: text.precheck, exact: true }).click();
+        await expect(row(ownId).locator('[data-precheck=bad]')).toHaveText(text.errors.WITHDRAWAL_SELF_PAYMENT);
+        await expect(row(ownId).locator('[data-already-sent]')).toHaveCount(0);
+        await expect(row(ownId).locator('[data-payout-lock]')).toBeVisible();
+        await expect(row(ownId).getByRole('button', { name: text.markPaid, exact: true })).toBeDisabled();
+        await row(ownId).getByRole('button', { name: text.cancel, exact: true }).click();
+      }
+      await target.getByRole('button', { name: text.payoutOpen, exact: true }).click();
+      const record = target.getByRole('button', { name: text.markPaid, exact: true });
+      await target.getByRole('textbox', { name: text.orderRef }).fill('BANK-DEBT-' + locale);
+      await target.getByRole('checkbox', { name: text.confirmPaid }).check();
+      await expect(target.locator('[data-already-sent]')).toHaveCount(0);
+      await target.getByRole('button', { name: text.precheck, exact: true }).click();
+      await expect(target.locator('[data-precheck=bad]')).toHaveText(text.errors.WALLET_DEBT_BLOCKED);
+      const sent = target.getByRole('group', { name: text.alreadySentTitle });
+      await expect(sent).toContainText(text.alreadySentText);
+      // The first confirmation alone is not enough.
+      await expect(record).toBeDisabled();
+      await sent.getByRole('checkbox', { name: text.alreadySentConfirm }).check();
+      await expect(record).toBeEnabled();
+      await record.scrollIntoViewIfNeeded();
+      await shot(ops, 'admin-payout-already-sent-' + locale);
+      // Running the pre-check again clears the second confirmation.
+      await target.getByRole('button', { name: text.precheck, exact: true }).click();
+      await expect(target.locator('[data-precheck=bad]')).toHaveText(text.errors.WALLET_DEBT_BLOCKED);
+      await expect(record).toBeDisabled();
+      if (locale === 'en') {
+        await sent.getByRole('checkbox', { name: text.alreadySentConfirm }).check();
+        await record.click();
+        await expect(ops.getByRole('status').filter({ hasText: text.markedPaid })).toBeVisible();
+        expect(app.state().withdrawalRequests.find(item => item.id === debtId)).toMatchObject({ status: 'PAID', orderRef: 'BANK-DEBT-en' });
+      }
+      await ops.close();
+    }
+    expect(app.state().withdrawalRequests.find(item => item.id === debtIdAr)!.status).toBe('APPROVED');
+
     // A non-default fee is the only case that draws the fee line (after every screenshot was taken).
     await patchPolicy({ withdrawPlatformFeeRate: 0.1 });
     const paid = await openDiamonds(browser, player, 'en');

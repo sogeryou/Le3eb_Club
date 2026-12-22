@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
 import { useI18n } from '../client/i18n/I18nProvider';
 import { formatCurrency, formatNumber } from '../client/i18n/format';
-import { formatLedgerTime } from '../client/lib/ledgerTime';
+import { formatOrderTime } from '../client/lib/orderTime';
 import { adminApi, type AdminWithdrawal } from './services/adminApi';
 import { fill, withdrawalCopy, withdrawalErrorText, type WithdrawalCopy } from './withdrawalCopy';
 
@@ -15,6 +15,9 @@ const quiet = 'min-h-11 rounded-xl bg-surface-2 px-4 text-sm font-bold text-ink 
 const statusTone: Record<AdminWithdrawal['status'], string> = {
   PENDING: 'text-warn', APPROVED: 'text-brand-ink', PAID: 'text-ok', REJECTED: 'text-bad', CANCELLED: 'text-ink-2',
 };
+
+/** App time, 2026/12/13 21:04 in every language, kept left to right inside a right-to-left sentence. */
+const appTime = (value: number) => '\u2066' + formatOrderTime(value) + '\u2069';
 
 /** `datetime-local` value for a moment, in the operator's own time zone. */
 function localInputValue(time: number) {
@@ -74,7 +77,7 @@ export function WithdrawalsPanel({ token, superAdmin, regionFilter }: { token: s
   const needle = search.trim().toLowerCase();
   const visible = needle ? rows.filter(row => [row.username, row.userId, row.id].some(value => value?.toLowerCase().includes(needle))) : rows;
   const money = (value: number) => formatCurrency(value, 'USD', locale);
-  const time = (value: number) => formatLedgerTime(value, locale);
+  const time = appTime;
 
   return (
     <section aria-label={copy.title} className="max-w-3xl text-ink">
@@ -198,16 +201,25 @@ function PayoutForm({ copy, token, row, busy, onSubmit, onCancel }: {
   const paidTime = new Date(paidAt).getTime();
   // UI lock: the payment can be recorded only after a pre-check passed for this request while this form is open.
   const checked = check?.tone === 'ok';
-  const valid = checked && ORDER_REF.test(orderRef.trim()) && Number.isFinite(paidTime) && confirmed;
+  const [debtBlocked, setDebtBlocked] = useState(false);
+  const [alreadySent, setAlreadySent] = useState(false);
+  const unlocked = checked || (debtBlocked && alreadySent);
+  const valid = unlocked && ORDER_REF.test(orderRef.trim()) && Number.isFinite(paidTime) && confirmed;
 
   const precheck = async () => {
     setChecking(true);
     setCheck(null);
+    setDebtBlocked(false);
+    setAlreadySent(false);
     try {
       const result = await adminApi.withdrawalPayoutCheck(token, row.id);
-      setCheck({ tone: 'ok', text: fill(copy.precheckOk, { usd: formatCurrency(result.payoutUsd, 'USD', locale), time: formatLedgerTime(result.checkedAt, locale) }) });
+      setCheck({ tone: 'ok', text: fill(copy.precheckOk, { usd: formatCurrency(result.payoutUsd, 'USD', locale), time: appTime(result.checkedAt) }) });
+      setDebtBlocked(false);
     } catch (error) {
       setCheck({ tone: 'bad', text: withdrawalErrorText(copy, error) });
+      // Refund debt is the one failure the backend still accepts a receipt under: the transfer may
+      // have been sent before the debt appeared. Every other failure keeps the form locked.
+      setDebtBlocked(error instanceof Error && error.message === 'WALLET_DEBT_BLOCKED');
     } finally {
       setChecking(false);
     }
@@ -244,13 +256,23 @@ function PayoutForm({ copy, token, row, busy, onSubmit, onCancel }: {
           </label>
         </div>
         <p className="text-[13px] text-ink-2">{copy.orderRefHint}</p>
-        {!checked && <p id={lockId} data-payout-lock className="text-[13px] text-ink-2">{copy.precheckFirst}</p>}
+        {debtBlocked && (
+          <div role="group" aria-label={copy.alreadySentTitle} data-already-sent className="space-y-1 border-s-2 border-warn ps-3">
+            <h4 className="text-sm font-bold text-warn">{copy.alreadySentTitle}</h4>
+            <p className="text-[13px] text-ink-2">{copy.alreadySentText}</p>
+            <label className="flex min-h-11 items-center gap-2.5 text-sm">
+              <input type="checkbox" checked={alreadySent} onChange={event => setAlreadySent(event.target.checked)} className="size-5 shrink-0 accent-[var(--color-brand)]" />
+              <span>{copy.alreadySentConfirm}</span>
+            </label>
+          </div>
+        )}
+        {!unlocked && !debtBlocked && <p id={lockId} data-payout-lock className="text-[13px] text-ink-2">{copy.precheckFirst}</p>}
         <label className="flex min-h-11 items-center gap-2.5 text-sm">
           <input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} className="size-5 shrink-0 accent-[var(--color-brand)]" />
           <span>{copy.confirmPaid}</span>
         </label>
         <div className="flex flex-wrap gap-2">
-          <button type="submit" className={primary} disabled={!valid || busy} aria-describedby={checked ? undefined : lockId}>{busy ? copy.working : copy.markPaid}</button>
+          <button type="submit" className={primary} disabled={!valid || busy} aria-describedby={unlocked || debtBlocked ? undefined : lockId}>{busy ? copy.working : copy.markPaid}</button>
           <button type="button" className={quiet} onClick={onCancel}>{copy.cancel}</button>
         </div>
       </form>
