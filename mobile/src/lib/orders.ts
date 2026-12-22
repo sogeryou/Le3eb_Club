@@ -9,7 +9,7 @@ type CancellationReason = typeof cancellationReasons[number];
 /** One row of GET /api/orders and the body of GET /api/orders/:id, as the backend sends it. */
 export type MobileOrder = OrderServiceFields & {
   id: string; userId: string; companionId: string; serviceName: string; gameName?: string;
-  quantity: number; unitPrice: number; totalPrice: number; status: OrderStatus; createdAt: number; updatedAt?: number;
+  quantity: number; unitPrice: number; totalPrice: number; status: OrderStatus; createdAt: number; updatedAt?: number; startedAt?: number | null;
   acceptBy?: number; startBy?: number; serverTime?: number;
   buyerStartConfirmedAt?: number; companionStartConfirmedAt?: number;
   completionProof?: { id: string; mime: string; submittedAt: number };

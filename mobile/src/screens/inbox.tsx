@@ -5,7 +5,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { Avatar, Copy, Header, Row, Segments, SignInPrompt, Status, styles, colors } from '../components/ui';
 import { useApp } from '../providers/app-provider';
 import { api } from '../lib/runtime';
-import { formatDateTime, formatNumber } from '../lib/locale';
+import { formatDateTime, formatNumber, formatOrderTime } from '../lib/locale';
 import type { ConversationSummary } from '../../../shared/directMessages';
 import type { InboxNotification } from '../../../shared/tickets';
 
@@ -54,9 +54,9 @@ export default function Inbox() {
         ListHeaderComponent={unread.length ? <Pressable accessibilityRole="button" testID="notifications-read-all" onPress={() => markRead(unread)} style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'flex-end' }}><Copy style={{ color: colors.accent, fontSize: 13, fontWeight: '700' }}>{t('mobile.markAllRead')}</Copy></Pressable> : undefined}
         renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={t(`mobile.notify.${item.orderEvent}`)} testID={'notification-' + item.id}
           onPress={() => { if (!item.read) markRead([item.id]); router.push({ pathname: '/order/[id]', params: { id: item.orderId } }); }} style={({ pressed }) => ({ paddingVertical: 16, opacity: pressed ? 0.7 : 1 })}>
-          <Row style={{ gap: 12 }}><View accessibilityLabel={item.read ? undefined : t('mobile.unread')} style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: item.read ? 'transparent' : colors.accent }} />
+          <Row style={{ gap: 12 }}><View accessibilityLabel={item.read ? undefined : t('mobile.unread')} style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: item.read ? 'transparent' : colors.brand }} />
             <View style={{ flex: 1, gap: 4 }}><Copy style={{ fontWeight: item.read ? '500' : '700' }}>{t(`mobile.notify.${item.orderEvent}`)}</Copy>
-              <Copy style={{ fontSize: 12, color: colors.muted }}>{formatDateTime(locale, item.timestamp)}</Copy></View></Row>
+              <Copy style={{ fontSize: 12, color: colors.muted, writingDirection: 'ltr' }}>{formatOrderTime(item.timestamp)}</Copy></View></Row>
         </Pressable>} />}
   </SafeAreaView>;
 }

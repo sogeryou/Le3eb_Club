@@ -7,7 +7,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Action, Avatar, Copy, Input, Line, PageHeader, Row, SignInPrompt, Status, styles, colors } from '../../components/ui';
 import { useApp } from '../../providers/app-provider';
 import { api } from '../../lib/runtime';
-import { formatDateTime, formatNumber, formatTime } from '../../lib/locale';
+import { formatNumber, formatOrderTime, formatTime } from '../../lib/locale';
 import { orderActions, orderDeadline, orderErrorKey, orderHint, orderIsLive, orderSteps, reachedStep, unitKey, type MobileOrder, type OrderAction } from '../../lib/orders';
 import type { MobileMessageKey } from '../../../../shared/mobileMessages';
 import type { ConversationSummary } from '../../../../shared/directMessages';
@@ -79,13 +79,14 @@ export default function OrderDetail() {
   });
 
   const step = order ? reachedStep(order) : 0;
+  const serviceStart = order?.serviceStartedAt ?? order?.startedAt;
   const stopped = order?.status === 'CANCELLED' || order?.status === 'DISPUTED';
   const deadline = order ? orderDeadline(order) : undefined;
   const actions = order ? orderActions(order) : [];
   const coins = (value: number) => formatNumber(locale, value) + ' ' + t('mobile.coins');
   const stars = (value: number, onPress?: (value: number) => void) => <Row accessibilityLabel={formatNumber(locale, value) + ' ' + t('mobile.stars')} style={{ gap: 4 }}>{[1, 2, 3, 4, 5].map(star =>
     <Pressable key={star} accessibilityRole="button" accessibilityLabel={formatNumber(locale, star) + ' ' + t('mobile.stars')} testID={'star-' + star} disabled={!onPress} onPress={() => onPress?.(star)} style={{ minWidth: 40, minHeight: 44, justifyContent: 'center' }}>
-      <Copy style={{ fontSize: 28, color: star <= value ? colors.accent : colors.border }}>★</Copy></Pressable>)}</Row>;
+      <Copy style={{ fontSize: 28, color: star <= value ? colors.gold : colors.border }}>★</Copy></Pressable>)}</Row>;
 
   return <SafeAreaView edges={['top', 'bottom']} style={styles.page}><PageHeader title={t('mobile.order')} />
     {!signedIn ? <SignInPrompt /> : <><ScrollView testID="order-screen" contentContainerStyle={[styles.content, { paddingTop: 8 }]} keyboardShouldPersistTaps="handled">
@@ -97,7 +98,7 @@ export default function OrderDetail() {
           {deadline && <Copy style={styles.muted}>{t(deadline.label)} {formatTime(locale, deadline.at)}</Copy>}
         </View>
         <View accessibilityLabel={t(`mobile.status.${order.status}`)} style={{ gap: 8 }}>
-          <Row style={{ gap: 6 }}>{orderSteps.map((name, index) => <View key={name} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: index <= step ? stopped ? colors.muted : colors.accent : colors.border }} />)}</Row>
+          <Row style={{ gap: 6 }}>{orderSteps.map((name, index) => <View key={name} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: index <= step ? stopped ? colors.muted : colors.brand : colors.border }} />)}</Row>
           <Row style={{ gap: 6 }}>{orderSteps.map((name, index) => <Copy key={name} numberOfLines={1} style={{ flex: 1, fontSize: 11, color: index <= step ? colors.text : colors.muted }}>{t(`mobile.status.${name}`)}</Copy>)}</Row>
         </View>
         <Row style={{ gap: 14 }}><Avatar uri={order.peer.avatarUrl} size={48} />
@@ -109,7 +110,9 @@ export default function OrderDetail() {
           <Line label={t('order.quantity')} value={formatNumber(locale, order.quantity) + ' × ' + t(unitKey(order.serviceUnit))} />
           <Line label={t('mobile.unitPrice')} value={coins(order.unitPrice)} />
           <Line label={t('mobile.total')} value={coins(order.totalPrice)} strong />
-          <Line label={t('mobile.placedAt')} value={formatDateTime(locale, order.createdAt)} />
+          <Line label={t('mobile.placedAt')} value={formatOrderTime(order.createdAt)} ltr />
+          {serviceStart ? <Line label={t('mobile.serviceStart')} value={formatOrderTime(serviceStart)} ltr /> : null}
+          {order.serviceEndedAt ? <Line label={t('mobile.serviceEnd')} value={formatOrderTime(order.serviceEndedAt)} ltr /> : null}
           <Line label={t('mobile.orderId')} value={order.id.slice(-12)} />
         </View>
         {order.completionProof && order.status !== 'CANCELLED' && <View style={{ gap: 10 }}><Copy style={styles.muted}>{t('mobile.proof')}</Copy>

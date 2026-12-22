@@ -78,12 +78,12 @@ export default function Chat() {
         <FlatList testID="chat-screen" inverted data={timeline} keyExtractor={item => item.key} contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 12, gap: 10 }} keyboardShouldPersistTaps="handled"
           ListFooterComponent={hasOlder ? <Pressable accessibilityRole="button" testID="chat-older" onPress={() => { void loadOlder(); }} style={{ minHeight: 44, justifyContent: 'center' }}><Copy style={[styles.muted, { textAlign: 'center' }]}>{t('mobile.loadOlder')}</Copy></Pressable> : undefined}
           renderItem={({ item }) => {
-            if (item.type === 'event') return <Pressable accessibilityRole="button" testID={'chat-event-' + item.event.kind} onPress={() => router.push({ pathname: '/order/[id]', params: { id: item.event.orderId } })} style={{ minHeight: 32, justifyContent: 'center' }}>
-              <Copy style={[styles.muted, { textAlign: 'center', fontSize: 12 }]}>{t(`mobile.event.${item.event.kind}`)} · {item.event.serviceName} · {formatTime(locale, item.at)}</Copy></Pressable>;
+            if (item.type === 'event') return <Pressable accessibilityRole="button" testID={'chat-event-' + item.event.kind} onPress={() => router.push({ pathname: '/order/[id]', params: { id: item.event.orderId } })} hitSlop={6} style={{ alignSelf: 'center', maxWidth: '85%' }}>
+              <Copy style={[styles.muted, { textAlign: 'center', fontSize: 12, lineHeight: 16 }]}>{t(`mobile.event.${item.event.kind}`)} · {item.event.serviceName}</Copy></Pressable>;
             const mine = item.message.senderId === user.id;
             return <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '82%', gap: 3 }}>
-              <View style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18, backgroundColor: mine ? colors.accent : colors.card }}>
-                <Copy selectable={!item.message.deletedAt} style={{ writingDirection: 'auto', color: mine ? colors.bg : colors.text, lineHeight: 21, fontStyle: item.message.deletedAt ? 'italic' : 'normal' }}>{item.message.deletedAt ? t('mobile.deletedMessage') : item.message.content || (item.message.gift ? '🎁' : '')}</Copy></View>
+              <View style={{ paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18, backgroundColor: mine ? colors.brand : colors.card }}>
+                <Copy selectable={!item.message.deletedAt} style={{ writingDirection: 'auto', color: mine ? colors.onBrand : colors.text, lineHeight: 21, fontStyle: item.message.deletedAt ? 'italic' : 'normal' }}>{item.message.deletedAt ? t('mobile.deletedMessage') : item.message.content || (item.message.gift ? '🎁' : '')}</Copy></View>
               <Copy style={{ fontSize: 11, color: colors.muted, textAlign: mine ? 'right' : 'left', alignSelf: mine ? 'flex-end' : 'flex-start' }}>{formatTime(locale, item.at)}</Copy></View>;
           }} />
         {sendFailed && <Copy accessibilityRole="alert" style={{ color: colors.danger, paddingHorizontal: 16, paddingBottom: 6 }}>{t('mobile.sendFailed')}</Copy>}

@@ -45,7 +45,7 @@ export default function OrderConfirm() {
         <View style={styles.divider} />
         <View style={{ gap: 12 }}><Copy style={styles.muted}>{t('mobile.service')}</Copy>
           {services.map(item => <Pressable key={item.id} accessibilityRole="radio" accessibilityState={{ selected: item.id === service.id }} accessibilityLabel={item.name} testID={'service-' + item.id} onPress={() => setServiceId(item.id)}>
-            <Row style={{ justifyContent: 'space-between', gap: 12 }}><Row style={{ gap: 10, flexShrink: 1 }}><View style={{ width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: item.id === service.id ? colors.accent : colors.border, alignItems: 'center', justifyContent: 'center' }}>{item.id === service.id && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent }} />}</View><Copy style={{ flexShrink: 1, fontWeight: '600' }}>{item.name}</Copy></Row>
+            <Row style={{ justifyContent: 'space-between', gap: 12 }}><Row style={{ gap: 10, flexShrink: 1 }}><View style={{ width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: item.id === service.id ? colors.brand : colors.border, alignItems: 'center', justifyContent: 'center' }}>{item.id === service.id && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand }} />}</View><Copy style={{ flexShrink: 1, fontWeight: '600' }}>{item.name}</Copy></Row>
               <Copy style={styles.muted}>{formatNumber(locale, item.unitPrice)} / {t(unitKey(item.unit))}</Copy></Row></Pressable>)}
         </View>
         <Row style={{ justifyContent: 'space-between' }}><Copy style={styles.muted}>{t('order.quantity')} ({t(unitKey(service.unit))})</Copy>

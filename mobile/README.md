@@ -10,6 +10,8 @@ Expo SDK 58, React Native and TypeScript. Four tabs: Home, Explore, Messages and
 - **Notifications.** Messages has two tabs: conversations, and order notifications from `GET /api/notifications/system?includeOrders=true`. Push is not registered.
 - **Not included** because the web handles them differently or they need accounts that do not exist yet: disputes and start-issue reports, coupons, wallet top-up (no in-app purchase), push, and unread counts on the tab bar. With too few coins the confirm screen says so and stops.
 - Figtree is loaded with `expo-font` for English and Turkish; Arabic uses the system typeface, as on the web.
+- Colours are the web v4 tokens from `client/index.css` (canvas, surfaces, ink, the purple brand fill and brand-ink text, gold stars, green online mark) and apply to the whole app, phase 1 screens included.
+- Order times are written `2026/12/13 21:04` in every language, as on the web, in the order list, the order screen and order notifications. The order screen shows order time, service start and service end as separate rows once they exist. Order events in chat are one short line each (`event · service`), as on the web, which does not group or limit them.
 - Order and chat rules live in `src/lib/orders.ts` and `src/lib/chat.ts` and are covered by `tests/unit/mobile-orders.spec.ts` and `tests/unit/mobile-chat.spec.ts`.
 
 To try ordering on the disposable backend, give a seed buyer sandbox coins first (seed accounts start at zero), then sign in with that account's email; the code is in the fixture's `logs/dev.log`. Seed companions are in the `ar` region, so a signed-in seed buyer sees them on Home.
