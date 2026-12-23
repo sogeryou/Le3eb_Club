@@ -21,6 +21,8 @@ export type RechargeQuote = {
 
 export type PublicMoneyPolicy = MoneyPolicySnapshot & {
   rechargeMode: 'sandbox' | 'unavailable';
-  withdrawalsEnabled: false;
-  exchangeEnabled: false;
+  withdrawalsEnabled: boolean;
+  exchangeEnabled: boolean;
+  maxWithdrawDiamonds: number;
+  withdrawWeeklyLimit: number;
 };

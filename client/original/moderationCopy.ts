@@ -1,4 +1,4 @@
-import type { ModerationTakedownReasonCode } from '@shared/moderation';
+import { REPORT_MAX_ATTACHMENTS, type ModerationTakedownReasonCode } from '@shared/moderation';
 import type { Locale } from '../i18n/locale';
 import { useI18n } from '../i18n/I18nProvider';
 
@@ -40,6 +40,8 @@ export interface ModerationCopy {
   evidenceUploading: string;
   evidenceInvalidType: string;
   evidenceUploadError: string;
+  /** The server refused the attached images (wrong, already used, or not this account's). */
+  evidenceRejected: string;
   evidenceRemove: (index: number) => string;
   evidenceCount: (current: number, max: number) => string;
   reportSubmit: string;
@@ -51,6 +53,10 @@ export interface ModerationCopy {
     OTHER: string;
   };
 }
+
+// The image limit in each language's own digits: 3 / ٣ / 3.
+const maxImages = String(REPORT_MAX_ATTACHMENTS);
+const maxImagesAr = new Intl.NumberFormat('ar-EG').format(REPORT_MAX_ATTACHMENTS);
 
 const copies: Record<Locale, ModerationCopy> = {
   en: {
@@ -94,10 +100,11 @@ const copies: Record<Locale, ModerationCopy> = {
     appealCancel: 'Cancel',
     evidenceTitle: 'Evidence images (optional)',
     evidenceAdd: 'Add image',
-    evidenceHint: 'Up to 4 JPEG, PNG or WebP images, 5 MB each.',
+    evidenceHint: `Up to ${maxImages} JPEG, PNG or WebP images, 5 MB each.`,
     evidenceUploading: 'Uploading image…',
-    evidenceInvalidType: 'Choose JPEG, PNG or WebP images up to 5 MB each (max 4).',
+    evidenceInvalidType: `Choose JPEG, PNG or WebP images up to 5 MB each (max ${maxImages}).`,
     evidenceUploadError: 'Could not upload image. Please try again.',
+    evidenceRejected: `These images could not be attached. Remove them and add up to ${maxImages} again.`,
     evidenceRemove: index => `Remove image ${index}`,
     evidenceCount: (current, max) => `${current}/${max} images`,
     reportSubmit: 'Submit report',
@@ -150,10 +157,11 @@ const copies: Record<Locale, ModerationCopy> = {
     appealCancel: 'إلغاء',
     evidenceTitle: 'صور الإثبات (اختياري)',
     evidenceAdd: 'إضافة صورة',
-    evidenceHint: 'حتى ٤ صور بصيغة JPEG أو PNG أو WebP، وبحد أقصى ٥ ميغابايت لكل صورة.',
+    evidenceHint: `حتى ${maxImagesAr} صور بصيغة JPEG أو PNG أو WebP، وبحد أقصى ٥ ميغابايت لكل صورة.`,
     evidenceUploading: 'جارٍ رفع الصورة…',
-    evidenceInvalidType: 'اختر صور JPEG أو PNG أو WebP بحد أقصى ٥ ميغابايت لكل صورة (٤ صور كحد أقصى).',
+    evidenceInvalidType: `اختر صور JPEG أو PNG أو WebP بحد أقصى ٥ ميغابايت لكل صورة (${maxImagesAr} صور كحد أقصى).`,
     evidenceUploadError: 'تعذّر رفع الصورة. حاول مجددًا.',
+    evidenceRejected: `تعذّر إرفاق هذه الصور. احذفها وأضف ${maxImagesAr} صور كحد أقصى من جديد.`,
     evidenceRemove: index => `إزالة الصورة ${index}`,
     evidenceCount: (current, max) => `${current}/${max} صور`,
     reportSubmit: 'إرسال البلاغ',
@@ -206,10 +214,11 @@ const copies: Record<Locale, ModerationCopy> = {
     appealCancel: 'İptal',
     evidenceTitle: 'Kanıt görselleri (isteğe bağlı)',
     evidenceAdd: 'Görsel ekle',
-    evidenceHint: 'En fazla 4 adet JPEG, PNG veya WebP görsel, her biri en fazla 5 MB.',
+    evidenceHint: `En fazla ${maxImages} adet JPEG, PNG veya WebP görsel, her biri en fazla 5 MB.`,
     evidenceUploading: 'Görsel yükleniyor…',
-    evidenceInvalidType: 'En fazla 4 adet ve her biri en fazla 5 MB olan JPEG, PNG veya WebP görseller seçin.',
+    evidenceInvalidType: `En fazla ${maxImages} adet ve her biri en fazla 5 MB olan JPEG, PNG veya WebP görseller seçin.`,
     evidenceUploadError: 'Görsel yüklenemedi. Lütfen tekrar deneyin.',
+    evidenceRejected: `Bu görseller eklenemedi. Kaldırıp en fazla ${maxImages} görseli yeniden ekleyin.`,
     evidenceRemove: index => `${index}. görseli kaldır`,
     evidenceCount: (current, max) => `${current}/${max} görsel`,
     reportSubmit: 'Şikâyeti gönder',
@@ -222,6 +231,9 @@ const copies: Record<Locale, ModerationCopy> = {
     },
   },
 };
+
+/** Server answers that mean the attached images were refused, not the report itself. */
+export const reportAttachmentErrors: readonly string[] = ['REPORT_ATTACHMENTS_INVALID', 'REPORT_ATTACHMENT_DUPLICATE', 'REPORT_ATTACHMENT_FORBIDDEN'];
 
 export function moderationCopy(locale: Locale): ModerationCopy {
   return copies[locale] ?? copies.en;

@@ -15,10 +15,10 @@ import { CountrySchema, RegistrationCountrySchema, RegionSignalsSchema } from '.
 import { ipSignal, observeAtLogin, parseClientSignals, placeAtRegistration, placementSignals, registrationOriginCountry } from '../domain/regions.js';
 
 type User = AppContext['users'][number];
-type Proof = { id: string; email: string; subject?: string; appleSubject?: string; userId?: string; kind?: 'profile' | 'confirm-google' | 'confirm-apple' };
+export type Proof = { authVersion?: number; mailboxVerified?: boolean; id: string; email: string; subject?: string; appleSubject?: string; userId?: string; kind?: 'profile' | 'confirm-google' | 'confirm-apple' };
 const TTL = 20 * 60;
 const token = () => randomBytes(32).toString('base64url');
-const proofKey = (ticket: string) => 'welcome:proof:' + ticket;
+export const proofKey = (ticket: string) => 'welcome:proof:' + ticket;
 const bodyEmail = z.string().trim().email().max(254);
 const device = z.string().max(128).optional();
 const profile = z.object({
@@ -98,6 +98,10 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
     if (googleTicket) {
       if (!google || (google.userId && user?.id !== google.userId)) return bad(res, 409, 'AUTH_ACCOUNT_CHANGED');
       if (!(await cache().del(proofKey(googleTicket)))) return bad(res, 401, 'AUTH_PROOF_EXPIRED');
+      if (findEmail(email) !== user || google.userId !== user?.id || (google.authVersion ?? 0) !== (user?.authVersion ?? 0)
+        || user?.deletion || user?.accountStatus === 'FROZEN' || user?.accountStatus === 'RISK_HOLD' || blocked(user, deviceId)) {
+        return bad(res, 409, 'AUTH_ACCOUNT_CHANGED');
+      }
       if (user && google.subject) {
         const other = findGoogle(google.subject);
         if ((other && other.id !== user.id) || (user.googleSubject && user.googleSubject !== google.subject)) {
@@ -108,9 +112,10 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
     }
     if (user) {
       user.emailVerifiedAt ||= Date.now();
+      if (user.googleSubject) user.emailLoginVerifiedAt = Date.now();
       return login(res, user, deviceId, req);
     }
-    return saveTicket(res, { id: 'user_' + randomUUID(), email, subject: google?.subject, appleSubject: apple?.appleSubject }, 'profile');
+    return saveTicket(res, { id: 'user_' + randomUUID(), email, mailboxVerified: true, subject: google?.subject, appleSubject: apple?.appleSubject }, 'profile');
   }));
   app.post('/api/auth/welcome/google/start', route(async (_req, res) => {
     const clientId = process.env.GOOGLE_AUTH_CLIENT_ID;
@@ -144,7 +149,7 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
     const match = findEmail(email);
     if (blocked(match, deviceId)) return bad(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE');
     return saveTicket(res, { id: 'user_' + randomUUID(), email,
-      ...(provider === 'apple' ? { appleSubject: identity.subject } : { subject: identity.subject }), userId: match?.id,
+      ...(provider === 'apple' ? { appleSubject: identity.subject } : { subject: identity.subject, authVersion: match?.authVersion }), userId: match?.id,
     }, match || (provider === 'google' && !identity.authoritativeEmail) ? `confirm-${provider}` : 'profile');
   };
   app.post('/api/auth/welcome/apple/start', route(async (_req, res) => {
@@ -191,8 +196,8 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
     if (!avatarUrl) return bad(res, 422, 'AUTH_AVATAR_REQUIRED');
     const { username, birthDate, gender, deviceId } = parsed.data;
     if (!username) return bad(res, 422, 'AUTH_PROFILE_INVALID');
-    if (findEmail(proof.email) || (proof.subject && findGoogle(proof.subject)) || (proof.appleSubject && findApple(proof.appleSubject))) return bad(res, 409, 'AUTH_ACCOUNT_CHANGED');
     if (!(await cache().del(proofKey(ticket)))) return bad(res, 401, 'AUTH_PROOF_EXPIRED');
+    if (findEmail(proof.email) || (proof.subject && findGoogle(proof.subject)) || (proof.appleSubject && findApple(proof.appleSubject))) return bad(res, 409, 'AUTH_ACCOUNT_CHANGED');
     const now = Date.now();
     const originCountry = registrationOriginCountry(parsed.data);
     const client = parseClientSignals(parsed.data.regionSignals);
@@ -201,6 +206,7 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
       ...(parsed.data.nationality ? { nationality: parsed.data.nationality } : {}),
       country: parsed.data.country ?? parsed.data.nationality,
       birthDate, gender, deviceId, username, id: proof.id, email: proof.email, avatarUrl, role: 'USER', passwordHash: '', tokenEpoch: 0,
+      ...(proof.subject && proof.mailboxVerified ? { emailLoginVerifiedAt: now } : {}),
       googleSubject: proof.subject, appleSubject: proof.appleSubject, createdAt: now, emailVerifiedAt: now, lastLoginAt: now,
       accountStatus: 'ACTIVE', followCount: 0,
     } as User, placementSignals({ nationality: originCountry, client, ip: ipSignal(h => req.get(h), req.socket.remoteAddress) }), client?.platform, now);

@@ -9,7 +9,7 @@ import {
   TICKET_IMAGE_MIMES,
   type SupportTicketView,
   type SystemNotification,
-  type SystemFeedItem,
+  type InboxNotification,
 } from '@shared/tickets';
 
 import type {
@@ -72,14 +72,14 @@ export interface CompanionRanking {
 }
 
 
-import { orderListQuery, type OrderListFilter, type OrderStatus } from '../lib/orderList';
-export type { OrderListFilter, OrderStatus } from '../lib/orderList';
+import { orderListQuery, type OrderListFilter, type OrderPageRequest, type OrderStatus } from '../lib/orderList';
+export type { OrderListFilter, OrderPageRequest, OrderStatus } from '../lib/orderList';
 
 /**
- * One order as GET /api/orders and GET /api/orders/:id return it. The responses of order
- * actions carry the stored order only, so the service fields are optional here.
+ * One order as the signed-in user sees it. The list, the order read, placing an order, every
+ * order action and the orders in a chat all return this same view.
  */
-export interface BusinessOrder extends Partial<OrderServiceFields> {
+export interface BusinessOrder extends OrderServiceFields {
   id: string;
   userId: string;
   companionId: string;
@@ -121,6 +121,21 @@ export interface BusinessReview {
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
 }
 
+/** A withdrawal request as the wallet routes return it. */
+export interface WithdrawalRecord {
+  id: string;
+  diamondAmount: number;
+  feeUsd: number;
+  payoutUsd: number;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'PAID';
+  createdAt: number;
+  reviewedAt?: number;
+  cancelledAt?: number;
+  paidAt?: number;
+  /** The reason given to the user; sent only for a rejected request. */
+  adminNote?: string;
+}
+
 export interface BusinessDashboard {
   giftIncomeUsd: number;
   userId: string;
@@ -137,13 +152,18 @@ import { apiUrl, readJsonResponse } from '@shared/apiClient';
 
 type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT';
 
-async function request<T>(path: string, method: HttpMethod, body?: unknown, token?: string): Promise<T> {
-  if (path.startsWith("/api/auth/") && body && typeof body === "object") body = { ...body, regionSignals: { platform: "web", systemLanguage: navigator.language, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } };
+export type LoginMethods = { email: string; googleLinked: boolean; emailLinked: boolean; canUnlinkGoogle: boolean };
+export type LoginMethodPurpose = 'link_google' | 'link_email' | 'unlink_google';
+
+async function request<T>(path: string, method: HttpMethod, body?: unknown, token?: string, headers?: Record<string, string>): Promise<T> {
+  // Sign-in requests carry region hints; login-method changes take exact fields only.
+  if (path.startsWith("/api/auth/") && !path.startsWith("/api/auth/login-methods") && body && typeof body === "object") body = { ...body, regionSignals: { platform: "web", systemLanguage: navigator.language, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } };
   const response = await fetch(apiUrl(path), {
     method,
     headers: {
       'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {})
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...headers,
     },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {})
   });
@@ -168,6 +188,22 @@ export const businessApi = {
   cancelDeletion(token: string) { return request('/api/account/deletion/cancel', 'POST', {}, token); },
   confirmWelcomeEmail(email: string, code: string, deviceId?: string, googleTicket?: string) {
     return request<WelcomeResult>('/api/auth/welcome/email', 'POST', { email, code, deviceId, googleTicket });
+  },
+  /** Settings > Login methods: what this account can sign in with. */
+  loginMethods(token: string) { return request<LoginMethods>('/api/auth/login-methods', 'GET', undefined, token); },
+  /** Sends a 6-digit code to the signed-in account's own email for a login-method change. */
+  sendLoginMethodCode(token: string, email: string, purpose: LoginMethodPurpose, locale?: string) {
+    return request<{ cooldownSec: number; expiresInSec: number }>('/api/auth/email-code/send', 'POST', { email, purpose, locale }, token);
+  },
+  linkGoogle(token: string, email: string, code: string, googleTicket: string) {
+    return request<LoginMethods>('/api/auth/login-methods/google', 'POST', { email, code, googleTicket }, token);
+  },
+  linkEmailLogin(token: string, email: string, code: string) {
+    return request<LoginMethods>('/api/auth/login-methods/email', 'POST', { email, code }, token);
+  },
+  /** Signs out every device, this one included. */
+  unlinkGoogle(token: string, email: string, code: string) {
+    return request<LoginMethods>('/api/auth/login-methods/google/unlink', 'POST', { email, code }, token);
   },
   startGoogleAuth() {
     return request<{ clientId: string; nonce: string }>('/api/auth/welcome/google/start', 'POST', {});
@@ -298,11 +334,13 @@ export const businessApi = {
     if (!upload.ok) throw new Error('TICKET_UPLOAD_FAILED');
     return { key: signed.key, name: file.name || undefined };
   },
+  /** System inbox including order rows (ORDER_CHANGED). */
   listSystemNotifications(token: string) {
-    return request<SystemFeedItem[]>('/api/notifications/system', 'GET', undefined, token);
+    return request<InboxNotification[]>('/api/notifications/system?includeOrders=true', 'GET', undefined, token);
   },
-  markSystemNotificationsRead(token: string, id?: string) {
-    return request<void>('/api/notifications/system/read', 'PUT', id ? { id } : {}, token);
+  /** Without an id only ticket and content rows are marked, unless includeOrders marks order rows too. */
+  markSystemNotificationsRead(token: string, id?: string, includeOrders = false) {
+    return request<void>(`/api/notifications/system/read${includeOrders ? '?includeOrders=true' : ''}`, 'PUT', id ? { id } : {}, token);
   },
   getSession(token: string) {
     return request<AuthSession['user']>('/api/auth/session', 'GET', undefined, token);
@@ -380,6 +418,13 @@ export const businessApi = {
   listOrders(token: string, filter?: OrderListFilter) {
     return request<BusinessOrder[]>(`/api/orders${orderListQuery(filter)}`, 'GET', undefined, token);
   },
+  /**
+   * One page of the signed-in user's orders, newest first. A cursor the server no longer finds
+   * in this filtered list fails with ORDER_FILTER_INVALID: start again from the first page.
+   */
+  listOrderPage(token: string, page: OrderPageRequest) {
+    return request<{ items: BusinessOrder[]; nextCursor: string | null }>(`/api/orders${orderListQuery(page)}`, 'GET', undefined, token);
+  },
   /** One order, for its buyer or its companion. Fails with ORDER_NOT_FOUND or ORDER_FORBIDDEN. */
   getOrder(token: string, orderId: string) {
     return request<BusinessOrder>(`/api/orders/${encodeURIComponent(orderId)}`, 'GET', undefined, token);
@@ -432,6 +477,23 @@ export const businessApi = {
   },
   listWalletTransactions(token: string) {
     return request<WalletTransaction[]>('/api/wallet/transactions', 'GET', undefined, token);
+  },
+  /** Holds the diamonds and opens a manual payout request. Retrying with the same key returns the same request. */
+  requestWithdrawal(token: string, diamondAmount: number, policyId: string, idempotencyKey: string) {
+    return request<WithdrawalRecord>('/api/wallet/withdraw-requests', 'POST', { diamondAmount, policyId, channel: 'manual' }, token, { 'Idempotency-Key': idempotencyKey });
+  },
+  /** The signed-in user's own requests, newest first. Pass `nextCursor` back for the next page. */
+  listWithdrawals(token: string, cursor?: string) {
+    return request<{ items: WithdrawalRecord[]; nextCursor: string | null }>(
+      `/api/wallet/withdraw-requests?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, 'GET', undefined, token);
+  },
+  /** Only a pending request can be cancelled; its diamonds go back to the balance. */
+  cancelWithdrawal(token: string, id: string) {
+    return request<WithdrawalRecord>(`/api/wallet/withdraw-requests/${encodeURIComponent(id)}/cancel`, 'POST', {}, token);
+  },
+  /** Turns diamonds into coins; `repaidDebt` is the part of those coins that went to refund debt. */
+  exchangeDiamonds(token: string, diamondAmount: number, policyId: string, idempotencyKey: string) {
+    return request<{ exchangeId: string; diamonds: number; coins: number; repaidDebt: number }>('/api/wallet/exchange', 'POST', { diamondAmount, policyId }, token, { 'Idempotency-Key': idempotencyKey });
   },
   createWithdrawRequest(token: string, diamondAmount: number, channel: string) {
     return request<unknown>('/api/wallet/withdraw-requests', 'POST', { diamondAmount, channel }, token);

@@ -84,6 +84,7 @@ export type MessageKey =
   | 'admin.nav.dashboard'
   | 'admin.nav.users'
   | 'admin.nav.withdrawals'
+  | 'admin.nav.diamondPolicy'
   | 'admin.nav.reports'
   | 'admin.nav.data'
   | 'admin.nav.companions'
@@ -373,6 +374,7 @@ const en: MessageDict = {
   'admin.nav.dashboard': 'Dashboard',
   'admin.nav.users': 'User Management',
   'admin.nav.withdrawals': 'Withdrawal Review',
+  'admin.nav.diamondPolicy': 'Diamond Policy',
   'admin.nav.reports': 'Report Review',
   'admin.nav.data': 'Data Reports',
   'admin.nav.companions': 'Companion Review',
@@ -678,6 +680,7 @@ const ar: MessageDict = {
   'admin.nav.dashboard': 'لوحة التحكم',
   'admin.nav.users': 'إدارة المستخدمين',
   'admin.nav.withdrawals': 'مراجعة السحب',
+  'admin.nav.diamondPolicy': 'سياسة الماس',
   'admin.nav.reports': 'مراجعة البلاغات',
   'admin.nav.data': 'تقارير البيانات',
   'admin.nav.companions': 'مراجعة المرافقين',
@@ -856,6 +859,7 @@ const tr: MessageDict = {
   "admin.nav.dashboard": "Kontrol Paneli",
   "admin.nav.users": "Kullanıcı Yönetimi",
   "admin.nav.withdrawals": "Para Çekme İncelemesi",
+  "admin.nav.diamondPolicy": "Elmas Politikası",
   "admin.nav.reports": "Şikâyet İncelemesi",
   "admin.nav.data": "Veri Raporları",
   "admin.nav.companions": "Oyun Arkadaşı İncelemesi",

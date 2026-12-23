@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { AppContext } from '../app/context.js';
 import type { CouponGrant } from '../routes/ops.js';
 import type { OrderEntity } from './types.js';
@@ -6,7 +7,7 @@ export const ACCEPT_ORDER_WINDOW_MS = 15 * 60_000;
 const START_CONFIRMATION_WINDOW_MS = 15 * 60_000;
 type OrderParty = 'buyer' | 'companion';
 
-type FundingContext = Pick<AppContext, 'ledger' | 'orders' | 'wallets' | 'diamondWallets' | 'walletTransactions' |
+type FundingContext = Partial<Pick<AppContext, 'systemNotifications' | 'companions' | 'users'>> & Pick<AppContext, 'ledger' | 'orders' | 'wallets' | 'diamondWallets' | 'walletTransactions' |
   'couponGrants' | 'auditLogs' | 'appendAuditLog' | 'riskEvents' | 'createRiskEvent' | 'persistState'>;
 
 export function startConfirmationDeadline(order: OrderEntity): number {
@@ -16,6 +17,24 @@ export function startConfirmationDeadline(order: OrderEntity): number {
 export function frozenCoinsFor(orders: OrderEntity[], userId: string): number {
   return orders.reduce((total, order) =>
     total + (order.userId === userId && order.fundingStatus === 'HELD' ? order.totalPrice : 0), 0);
+}
+
+export function stageOrderNotifications(ctx: FundingContext, order: OrderEntity, previous?: OrderEntity) {
+  const list = ctx.systemNotifications;
+  if (!list) return;
+  const event = previous?.status !== order.status ? order.status
+    : order.buyerStartConfirmedAt !== previous.buyerStartConfirmedAt ? 'BUYER_READY'
+    : order.companionStartConfirmedAt !== previous.companionStartConfirmedAt ? 'COMPANION_READY' : undefined;
+  if (!event) return;
+  const companion = ctx.companions?.find(c => c.id === order.companionId)?.userId;
+  const before = list.length;
+  for (const recipientId of new Set([order.userId, companion])) {
+    if (!recipientId || !ctx.users?.some(u => u.id === recipientId && !u.deletion)) continue;
+    if (list.some(n => n.recipientId === recipientId && n.orderId === order.id && n.orderEvent === event)) continue;
+    list.unshift({ id: randomUUID(), recipientId, kind: 'ORDER_CHANGED', orderId: order.id,
+      orderEvent: event, timestamp: order.updatedAt ?? order.createdAt });
+  }
+  return () => list.splice(0, list.length - before);
 }
 
 export function createOrderFunding(ctx: FundingContext) {
@@ -46,7 +65,9 @@ export function createOrderFunding(ctx: FundingContext) {
       ctx.couponGrants[couponIndex] = { ...coupon, status: 'USED', usedAt: now, orderId: order.id };
     }
 
+    let undo: ReturnType<typeof stageOrderNotifications>;
     try {
+      undo = stageOrderNotifications(ctx, order, previousOrder);
       if (adminId) {
         if (previousRisk) ctx.riskEvents[riskIndex] = { ...previousRisk, status: 'RESOLVED', resolvedAt: now, resolvedBy: adminId };
         ctx.appendAuditLog(adminId, order.status === 'COMPLETED' ? 'ORDER_SETTLE_DISPUTE' : 'ORDER_FORCE_CANCEL',
@@ -63,6 +84,7 @@ export function createOrderFunding(ctx: FundingContext) {
         ctx.ledger.recordOrderRelease({ ...details, actorId: adminId });
       } else ctx.persistState();
     } catch (error) {
+      undo?.();
       if (previousOrder) ctx.orders[orderIndex] = previousOrder;
       else ctx.orders.pop();
       if (coupon && couponIndex !== -1) ctx.couponGrants[couponIndex] = coupon;

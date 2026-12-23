@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CheckCheck } from 'lucide-react';
 import { motion } from 'motion/react';
-import type { SystemFeedItem } from '@shared/tickets';
+import type { InboxNotification, SystemFeedItem } from '@shared/tickets';
 import { isAgencyNotificationKind } from '@shared/agency';
 import { useI18n } from '../../i18n/I18nProvider';
 import { useSourceCopy } from '../../i18n/sourceCopy';
@@ -50,8 +50,6 @@ export function NotificationsPage() {
     authToken,
     handleBack,
     navigateTo,
-    notifications,
-    unavailable,
     notificationLabels,
     notificationTab,
     setNotificationTab,
@@ -62,10 +60,30 @@ export function NotificationsPage() {
     reloadSystemNotifications,
     markSystemNotificationsRead,
     socialUnread,
+    setSelectedOrder,
   } = usePresentation();
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const hasUnreadSystem = systemNotifications.some(item => !item.read);
+  // One inbox feeds two tabs: order events on Order, ticket and moderation results on System.
+  type OrderNotification = Extract<InboxNotification, { kind: 'ORDER_CHANGED' }>;
+  const orderRows = systemNotifications.filter((item): item is OrderNotification => item.kind === 'ORDER_CHANGED');
+  const systemRows = systemNotifications.filter((item): item is SystemFeedItem => item.kind !== 'ORDER_CHANGED');
+  const hasUnreadSystem = systemRows.some(item => !item.read);
+
+  const handleOpenOrderNotification = async (item: OrderNotification) => {
+    if (busyId) return;
+    setBusyId(item.id);
+    try {
+      if (!item.read) await markSystemNotificationsRead(item.id);
+    } catch {
+      // Opening the order matters more than the dot; it clears on the next visit.
+    } finally {
+      setBusyId(null);
+    }
+    // The order page loads the order by id and says so if it is no longer visible to this account.
+    setSelectedOrder({ id: item.orderId, epalId: '', serviceName: '', status: 'PENDING', price: 0, timestamp: item.timestamp });
+    navigateTo('ORDER_DETAIL');
+  };
 
   const handleOpenSystemNotification = async (item: SystemFeedItem) => {
     if (busyId) return;
@@ -126,12 +144,28 @@ export function NotificationsPage() {
   };
 
   const tabUnread = {
-    ORDER: notifications.some(n => n.type === 'ORDER' && n.unread),
-    SOCIAL: socialUnread || notifications.some(n => n.type === 'SOCIAL' && n.unread),
+    ORDER: orderRows.some(item => !item.read),
+    SOCIAL: socialUnread,
     SYSTEM: hasUnreadSystem,
   };
-  const orderNotifications = notifications.filter(n => n.type === 'ORDER');
   const emptyLine = 'px-7 py-14 text-center text-sm text-ink-2';
+  // Failed and first-load states are shared by the Order and System tabs, which read the same inbox.
+  const inboxState = systemNotificationsFailed ? (
+    <div role="alert" className="space-y-2 px-4 py-6 text-center text-sm text-ink-2">
+      <p>{ticketCopy.genericError}</p>
+      <button
+        type="button"
+        onClick={reloadSystemNotifications}
+        className="min-h-11 rounded-xl bg-surface-2 px-4 font-semibold text-brand-ink hover:bg-surface-3"
+      >
+        {ticketCopy.retry}
+      </button>
+    </div>
+  ) : systemNotificationsLoading && systemNotifications.length === 0 ? (
+    <p role="status" className="px-4 py-8 text-center text-sm text-ink-2">
+      {ticketCopy.systemNotificationsLoading}
+    </p>
+  ) : null;
 
   return (
     <motion.div
@@ -159,26 +193,11 @@ export function NotificationsPage() {
         <CommunityNotifications key={authToken ?? 'guest'} />
       ) : notificationTab === 'SYSTEM' ? (
         <section aria-label={ticketCopy.systemNotificationsLabel}>
-          {systemNotificationsFailed ? (
-            <div role="alert" className="space-y-2 px-4 py-6 text-center text-sm text-ink-2">
-              <p>{ticketCopy.genericError}</p>
-              <button
-                type="button"
-                onClick={reloadSystemNotifications}
-                className="min-h-11 rounded-xl bg-surface-2 px-4 font-semibold text-brand-ink hover:bg-surface-3"
-              >
-                {ticketCopy.retry}
-              </button>
-            </div>
-          ) : systemNotificationsLoading && systemNotifications.length === 0 ? (
-            <p role="status" className="px-4 py-8 text-center text-sm text-ink-2">
-              {ticketCopy.systemNotificationsLoading}
-            </p>
-          ) : systemNotifications.length === 0 ? (
+          {inboxState ?? (systemRows.length === 0 ? (
             <p className={emptyLine}>{ticketCopy.systemNotificationsEmpty}</p>
           ) : (
             <ul className="divide-y divide-line">
-              {systemNotifications.map(item => {
+              {systemRows.map(item => {
                 const detail = systemDetail(item);
                 return (
                   <li key={item.id}>
@@ -209,27 +228,37 @@ export function NotificationsPage() {
                 );
               })}
             </ul>
-          )}
-        </section>
-      ) : orderNotifications.length === 0 ? (
-        <p className={emptyLine}>{localizeStatic("No notifications yet", "لا توجد إشعارات بعد")}</p>
-      ) : (
-        <ul className="divide-y divide-line">
-          {orderNotifications.map(notif => (
-            <li key={`notif-item-${notif.id}`}>
-              <button type="button" onClick={() => unavailable()} className="flex min-h-16 w-full items-start gap-3 px-4 py-3 text-start hover:bg-surface-1 active:bg-surface-2 sm:px-6">
-                <span className="min-w-0 flex-1 space-y-0.5">
-                  <span className="flex items-baseline justify-between gap-2">
-                    <span className="text-[15px] font-semibold text-ink">{notif.title}</span>
-                    <span className="shrink-0 text-xs text-ink-2">{notif.time}</span>
-                  </span>
-                  <span className="block text-[13.5px] text-ink-2">{notif.content}</span>
-                </span>
-                {notif.unread && <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-red-500" />}
-              </button>
-            </li>
           ))}
-        </ul>
+        </section>
+      ) : (
+        <section aria-label={ticketCopy.orderNotificationsLabel}>
+          {inboxState ?? (orderRows.length === 0 ? (
+            <p className={emptyLine}>{ticketCopy.orderNotificationsEmpty}</p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {orderRows.map(item => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    disabled={busyId === item.id}
+                    onClick={() => void handleOpenOrderNotification(item)}
+                    className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-start transition-colors hover:bg-surface-1 active:bg-surface-2 sm:px-6"
+                  >
+                    <span className="flex min-w-0 flex-1 items-baseline justify-between gap-2">
+                      <span className="min-w-0 truncate text-[15px] font-semibold leading-snug text-ink">
+                        {ticketCopy.orderNotificationTitles[item.orderEvent]}
+                      </span>
+                      <RelativeEventTime timestamp={item.timestamp} className="shrink-0 text-xs text-ink-2" />
+                    </span>
+                    {!item.read && (
+                      <span aria-label={ticketCopy.unreadLabel} className="size-2 shrink-0 rounded-full bg-red-500" />
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ))}
+        </section>
       )}
     </motion.div>
   );

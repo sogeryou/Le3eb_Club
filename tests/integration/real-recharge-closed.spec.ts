@@ -20,7 +20,7 @@ describe('real recharge remains closed', () => {
     registerFinanceRoutes(app, {
       authMiddleware: (req, _res, next) => { (req as any).authUserId = 'u1'; next(); },
       requireAdmin: () => (_req, _res, next) => next(),
-      rechargeOrders: orders, rechargePackages: [], persistState: save, addCoins: credit,
+      diamondPolicies: [], rechargeOrders: orders, rechargePackages: [], persistState: save, addCoins: credit,
       sendError: (res, status, code) => res.status(status).json({ error: { code } }),
     } as unknown as AppContext);
     const response = await request(app).post('/api/recharge/verify').send({ orderId: 'old', transactionId: 'tx-old', status: 'SUCCESS' });
@@ -43,7 +43,7 @@ describe('real recharge remains closed', () => {
       registerFinanceRoutes(app, {
         authMiddleware: (req, _res, next) => { (req as any).authUserId = 'u1'; next(); },
         requireAdmin: () => (_req, _res, next) => next(),
-        rechargeOrders: orders, rechargePackages: [], persistState: save, addCoins: credit,
+        diamondPolicies: [], rechargeOrders: orders, rechargePackages: [], persistState: save, addCoins: credit,
         sendError: (res, status, code) => res.status(status).json({ error: { code } }),
       } as unknown as AppContext);
       expect((await request(app).post('/api/recharge/create').send({})).status).toBe(503);
