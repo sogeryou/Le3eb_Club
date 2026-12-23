@@ -40,6 +40,14 @@ export const ROLE_TEMPLATES: Record<AdminRoleTemplate, AdminPermission[]> = {
   CONTENT_ADMIN: ['BANNER_MANAGE', 'COMPANION_REVIEW', 'REVIEW_MODERATE']
 };
 
+export type DiamondPolicy = {
+  id: string;
+  version: number;
+  rules: import('../policy/moneyConfig.js').DiamondRules;
+  actorId: string;
+  createdAt: number;
+};
+
 export type WithdrawalRequest = {
   id: string;
   userId: string;
@@ -47,7 +55,12 @@ export type WithdrawalRequest = {
   feeUsd: number;
   payoutUsd: number;
   channel: string;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'PAID';
+  rules?: DiamondPolicy['rules'];
+  policyId?: string;
+  paidAt?: number;
+  paidBy?: string;
+  cancelledAt?: number;
   createdAt: number;
   reviewedAt?: number;
   reviewedBy?: string;
@@ -333,6 +346,7 @@ export type PersistedState = {
     prevHash: string;
     hash: string;
   }>;
+  diamondPolicies?: DiamondPolicy[];
   withdrawalRequests: WithdrawalRequest[];
   moderationReports: ModerationReport[];
   moderationAppeals?: ModerationAppeal[];

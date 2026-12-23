@@ -411,6 +411,7 @@ async function startServer() {
   };
 
   const appContext: AppContext = {
+    diamondPolicies: state.diamondPolicies ??= [],
     regionRequests: state.regionRequests!,
     social: createSocialState(state, persistState),
     conversations: state.conversations,

@@ -11,7 +11,7 @@ import type {
   DebtObligation,
   LedgerAccount,
   LedgerBalanceSnapshot,
-  LedgerCategory,
+  LedgerEntryCategory,
   LedgerDeltas,
   LedgerInvariantReport,
   LedgerInvariantViolation,
@@ -49,6 +49,7 @@ type Accounts = {
 };
 
 const TERMINAL_OUTFLOW_EDGE_TYPES = new Set<AssetAllocationEdgeType>([
+  'EXCHANGE',
   'SPEND_ORDER',
   'SPEND_GIFT',
   'WITHDRAW_SETTLE',
@@ -957,7 +958,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
 
   function findIdempotentEntry(
     idempotencyKey: string,
-    expected: { userId: string; category: LedgerCategory; referenceId: string; deltas?: LedgerDeltas },
+    expected: { userId: string; category: LedgerEntryCategory; referenceId: string; deltas?: LedgerDeltas },
   ): AssetLedgerEntry | null {
     const existing = ensureLedgerCollections(state).entries.find(e => e.idempotencyKey === idempotencyKey);
     if (!existing) return null;
@@ -979,7 +980,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
     txGroupId: string;
     idempotencyKey: string;
     userId: string;
-    category: LedgerCategory;
+    category: LedgerEntryCategory;
     balanceEffect: 'POSTED' | 'NONE';
     currency: 'COIN' | 'DIAMOND';
     deltas: LedgerDeltas;
@@ -2229,6 +2230,63 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
     }, hooks);
   }
 
+  function readExchange(userId: string, exchangeId: string) {
+    const expected = { userId, category: 'EXCHANGE' as const, referenceId: exchangeId };
+    const prefix = 'exchange:' + exchangeId;
+    const debit = findIdempotentEntry(prefix + ':diamond', expected);
+    const credit = findIdempotentEntry(prefix + ':coin', expected);
+    if (!debit && !credit) return null;
+    const diamonds = -(debit?.deltas.DIAMOND_AVAILABLE ?? 0);
+    const coins = credit?.deltas.COIN_AVAILABLE ?? 0;
+    if (!debit || !credit || debit.txGroupId !== credit.txGroupId || diamonds <= 0 || coins <= 0) {
+      throw Error('LEDGER_IDEMPOTENCY_CONFLICT');
+    }
+    const repay = state.assetLedgerEntries!.find(e => e.txGroupId === credit.txGroupId && e.category === 'DEBT_REPAY');
+    return { exchangeId, diamonds, coins, repaidDebt: -(repay?.deltas.RECOVERABLE_DEBT ?? 0) };
+  }
+
+  function recordExchange(params: {
+    userId: string; exchangeId: string; diamonds: number; coins: number; policyId: string; timestamp?: number;
+  }) {
+    const { userId, exchangeId, policyId } = params;
+    const diamonds = assertPositiveSafeInt(params.diamonds);
+    const coins = assertPositiveSafeInt(params.coins);
+    const timestamp = params.timestamp ?? Date.now();
+    const prefix = 'exchange:' + exchangeId;
+    const expected = { userId, category: 'EXCHANGE' as const, referenceId: exchangeId };
+    const prior = readExchange(userId, exchangeId);
+    if (prior) {
+      if (prior.diamonds !== diamonds || prior.coins !== coins) throw Error('LEDGER_IDEMPOTENCY_CONFLICT');
+      return prior;
+    }
+    return runAtomic([userId], txGroupId => {
+      const before = readUserAccounts(state, userId);
+      if (before.diamondAvailable < diamonds) throw Error('WALLET_INSUFFICIENT_DIAMONDS');
+      if (!Number.isSafeInteger(before.availableCoins + coins)) throw Error('LEDGER_AMOUNT_INVALID');
+      const common = { ...expected, txGroupId, timestamp, actorId: userId, description: 'Diamond exchange',
+        referenceType: 'EXCHANGE' as const, balanceEffect: 'POSTED' as const };
+      const allocs = allocateFromBucketFifo(userId, 'DIAMOND', diamonds, 'CONSUME');
+      const spent = postEntry({ ...common, idempotencyKey: prefix + ':diamond', currency: 'DIAMOND',
+        deltas: { DIAMOND_AVAILABLE: -diamonds } });
+      const issued = postEntry({ ...common, idempotencyKey: prefix + ':coin', currency: 'COIN',
+        deltas: { COIN_AVAILABLE: coins } });
+      const lot = createLot({ userId, assetType: 'COIN', bucket: 'COIN', sourceType: 'EXCHANGE',
+        sourceRefId: exchangeId, originLedgerEntryId: issued.entry.id, initialAmount: coins, createdAt: timestamp });
+      for (const alloc of allocs) appendEdge({ txGroupId, ledgerEntryId: spent.entry.id, edgeType: 'EXCHANGE',
+        fromLotId: alloc.lot.id, targetType: 'EXCHANGE', targetId: exchangeId, amount: alloc.amount, createdAt: timestamp });
+      for (const entry of [spent.entry, issued.entry]) state.walletTransactions.unshift({
+        id: randomUUID(), userId, timestamp, referenceId: exchangeId, type: 'EXCHANGE', currency: entry.currency,
+        amount: entry.currency === 'COIN' ? coins : -diamonds, description: common.description,
+        balanceAfter: entry.currency === 'COIN' ? entry.snapshotsAfter.totalCoins : entry.snapshotsAfter.diamondAvailable,
+      });
+      const { repaidTotal: repaidDebt } = autoRepayDebtInternal({ userId, txGroupId, sourceRefId: exchangeId,
+        sourceLabel: 'diamond exchange', idempotencyKeyPrefix: prefix, timestamp, preferLotId: lot.id });
+      appendLifecycleAudit(state, userId, 'DIAMOND_EXCHANGE', 'finance', exchangeId,
+        { diamonds, coins, repaidDebt, policyId, txGroupId }, timestamp);
+      return { exchangeId, diamonds, coins, repaidDebt };
+    });
+  }
+
   function recordWithdrawalHold(params: {
     userId: string;
     withdrawalId: string;
@@ -2243,6 +2301,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
       userId: params.userId,
       category: 'WITHDRAW_HOLD',
       referenceId: params.withdrawalId,
+      deltas: { DIAMOND_AVAILABLE: -diamondAmount, DIAMOND_FROZEN: diamondAmount },
     });
     if (existing) return { idempotentReplay: true, entry: existing };
 
@@ -2892,6 +2951,8 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
     recordRewardClawback,
     recordRefundClawback,
     recordStoreRefundNotice,
+    readExchange,
+    recordExchange,
     recordWithdrawalHold,
     recordWithdrawalRelease,
     recordWithdrawalSettle,
