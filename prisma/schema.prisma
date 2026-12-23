@@ -684,8 +684,6 @@ model Wallet {
   purchasedDebt         Decimal? @db.Decimal(30, 12)
   spendingBlockedByDebt Boolean?
   frozenCoins           Decimal? @db.Decimal(30, 12)
-  diamondAvailable      Float?
-  diamondFrozen         Float?
   lastUpdated           Float
   user                  User     @relation("WalletuserId", fields: [userId], references: [id], onDelete: Restrict)
 }
