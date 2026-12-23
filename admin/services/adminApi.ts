@@ -1,5 +1,6 @@
 import type { AdminBanner, BannerSettings } from '@shared/homeBanners';
 import { apiUrl, readJsonResponse } from '@shared/apiClient';
+import type { RefundTraceResult } from '../../backend/domain/assetLedger';
 
 let adminRegionFilter = "";
 export function setAdminRegionFilter(region: string) { adminRegionFilter = region; }
@@ -13,6 +14,24 @@ type AuthUser = {
 };
 
 type Method = 'GET' | 'POST' | 'PATCH';
+
+export type RefundChannel = 'APPLE_PAY' | 'GOOGLE_PAY';
+/**
+ * Answer of the store refund and chargeback endpoints. Coins moved only when balanceEffect is POSTED;
+ * the amounts are present only then. currentBalance and recoverableDebt come with a chargeback.
+ */
+export type RefundRecoveryResult = {
+  status: 'REFUNDED';
+  balanceEffect: 'NONE' | 'POSTED';
+  ledgerId?: string;
+  alreadyRecorded: boolean;
+  reviewRequired: boolean;
+  recoveryCoins?: number;
+  reclaimed?: number;
+  debtCreated?: number;
+  currentBalance?: number;
+  recoverableDebt?: number;
+};
 type ListQuery = {
   page?: number;
   pageSize?: number;
@@ -160,13 +179,17 @@ export const adminApi = {
       { observedRevision },
     );
   },
-  recordStoreRefund(token: string, body: { transactionId: string; channel: 'GOOGLE_PAY' | 'APPLE_PAY'; eventId: string; executed: true; fullRefund: true }) {
-    return request<{ status: 'REFUNDED'; balanceEffect: 'NONE' | 'POSTED'; ledgerId: string; alreadyRecorded: boolean; reviewRequired: boolean; recoveryCoins?: number; reclaimed?: number; debtCreated?: number }>(
-      '/api/admin/finance/store-refunds',
-      'POST',
-      token,
-      body,
-    );
+  /** FINANCE_RECON. Records a full refund the store already executed. It recovers coins and may create debt. */
+  recordStoreRefund(token: string, body: { transactionId: string; channel: RefundChannel; eventId: string; executed: true; fullRefund: true }) {
+    return request<RefundRecoveryResult>('/api/admin/finance/store-refunds', 'POST', token, body);
+  },
+  /** RECHARGE_MANUAL. Records a full chargeback. The body is the transaction ID alone; any other field is refused. */
+  recordChargeback(token: string, transactionId: string) {
+    return request<RefundRecoveryResult>('/api/recharge/chargeback', 'POST', token, { transactionId });
+  },
+  /** FINANCE_RECON. Read-only: what a refund or chargeback did, by recharge order, transaction, ledger entry or event ID. */
+  refundTrace(token: string, lookupId: string) {
+    return request<RefundTraceResult>(`/api/admin/finance/refunds/${encodeURIComponent(lookupId)}/trace`, 'GET', token);
   },
   reconcile(token: string, start: number, end: number) {
     return request(`/api/admin/finance/reconciliation?start=${start}&end=${end}`, 'GET', token);

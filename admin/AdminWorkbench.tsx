@@ -22,10 +22,12 @@ import {
   Banknote,
   Flag,
   BarChart3,
-  Images
+  Images,
+  ReceiptText
 } from 'lucide-react';
 import { HomeBannerManager } from './HomeBannerManager';
 import { adminApi } from './services/adminApi';
+import { RefundsPanel } from './RefundsPanel';
 import { useI18n } from '../client/i18n/I18nProvider';
 import type { MessageKey } from '../client/i18n/messages';
 
@@ -58,6 +60,7 @@ type NavId =
   | 'banners'
   | 'reviews'
   | 'risks'
+  | 'refunds'
   | 'finance'
   | 'audit';
 
@@ -122,6 +125,7 @@ const NAV_ITEMS: Array<{ id: NavId; labelKey: MessageKey; icon: typeof LayoutDas
   { id: 'reviews', labelKey: 'admin.nav.reviews', icon: Star },
   { id: 'risks', labelKey: 'admin.nav.risks', icon: ShieldAlert },
   { id: 'finance', labelKey: 'admin.nav.finance', icon: Wallet },
+  { id: 'refunds', labelKey: 'admin.nav.refunds', icon: ReceiptText },
   { id: 'audit', labelKey: 'admin.nav.audit', icon: ScrollText }
 ];
 
@@ -137,6 +141,7 @@ const NAV_TITLE_KEY: Record<NavId, MessageKey> = {
   reviews: 'admin.nav.reviews',
   risks: 'admin.nav.risks',
   finance: 'admin.nav.finance',
+  refunds: 'admin.nav.refunds',
   audit: 'admin.nav.audit'
 };
 
@@ -548,7 +553,12 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
 
   const activeModule = MODULES.find(m => m.key === activeNav);
   const canManageBanners = permissions.includes('BANNER_MANAGE');
-  const navItems = NAV_ITEMS.filter(item => (item.id !== 'banners' || canManageBanners) && (item.id !== 'finance' || permissions.includes('FINANCE_RECON')));
+  // A store refund and the trace need FINANCE_RECON; a chargeback needs RECHARGE_MANUAL. The page is hidden without either.
+  const canRecordStoreRefund = permissions.includes('FINANCE_RECON');
+  const canRecordChargeback = permissions.includes('RECHARGE_MANUAL');
+  const canOpenRefunds = canRecordStoreRefund || canRecordChargeback;
+  const navItems = NAV_ITEMS.filter(item => (item.id !== 'banners' || canManageBanners) && (item.id !== 'finance' || permissions.includes('FINANCE_RECON')) &&
+    (item.id !== 'refunds' || canOpenRefunds));
 
   const renderOrderActions = (record: any) => {
     const canRefund = !['CANCELLED', 'COMPLETED'].includes(record.status) && record.fundingStatus !== 'SPENT' && !record.settlementDone;
@@ -1568,6 +1578,10 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                 ))}
               </div>
             </section>
+          )}
+
+          {activeNav === 'refunds' && canOpenRefunds && (
+            <RefundsPanel token={token} canStoreRefund={canRecordStoreRefund} canChargeback={canRecordChargeback} />
           )}
 
           {activeNav === 'audit' && (
