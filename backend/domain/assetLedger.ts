@@ -1,3 +1,4 @@
+import { refundConversion } from './refundConversion.js';
 import { coinSplit, purchasedDebt } from './coinBuckets.js';
 import { appendLifecycleAudit } from './lifecycleAudit.js';
 import { randomUUID, createHash } from 'node:crypto';
@@ -2033,12 +2034,13 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
     userId: string;
     rechargeOrderId: string;
     amount: number;
+    recovery?: 'STORE' | 'CHARGEBACK';
     description: string;
     idempotencyKey?: string;
     actorId?: string;
     timestamp?: number;
   }, hooks?: AtomicHooks) {
-    const amount = assertPositiveSafeInt(params.amount);
+    const amount = params.recovery ? assertNonNegativeSafeInt(params.amount) : assertPositiveSafeInt(params.amount);
     const now = params.timestamp ?? Date.now();
     const idempotencyKey = params.idempotencyKey ?? `refund:clawback:${params.rechargeOrderId}`;
     const existing = findIdempotentEntry(idempotencyKey, {
@@ -2077,8 +2079,14 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
       );
 
       const purchase = state.rechargeOrders.find(r => r.id === params.rechargeOrderId);
-      if ((purchase && (purchase.userId !== params.userId || purchase.coins !== amount || purchase.storeRefundEvents?.length)) ||
-          (originLot && amount !== originLot.initialAmount)) throw Error('LEDGER_REFUND_MISMATCH');
+      // Even internal callers cannot supply a raw source-region amount after a transfer.
+      const needsQuote = params.recovery || state.auditLogs.some(a => a.action === 'REGION_TRANSFER' && a.targetId === params.userId);
+      const conversion = needsQuote && purchase ? refundConversion(state, purchase, now) : undefined;
+      const expected = needsQuote ? conversion?.amount : purchase?.coins ?? originLot?.initialAmount ?? amount;
+      if (expected !== amount || (purchase && (purchase.userId !== params.userId || purchase.status !== 'SUCCESS' ||
+          purchase.storeRefundEvents?.length)) || (originLot && originLot.initialAmount !== (purchase?.coins ?? amount))) {
+        throw Error('LEDGER_REFUND_MISMATCH');
+      }
       const reclaimed = Math.min(before.availableCoins, amount);
       const newDebt = amount - reclaimed;
 
@@ -2157,7 +2165,8 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
       }
 
       const snap = toBalanceSnapshot(accountsAfter);
-      appendLifecycleAudit(state, params.actorId ?? 'system', 'RECHARGE_CHARGEBACK', 'recharge', params.rechargeOrderId, {
+      appendLifecycleAudit(state, params.actorId ?? 'system', params.recovery === 'STORE' ? 'STORE_REFUND_RECOVERED' : 'RECHARGE_CHARGEBACK', 'recharge', params.rechargeOrderId, {
+        ...(conversion ? { conversion } : {}),
         ...(purchase?.transactionId ? { transactionId: purchase.transactionId } : {}), balanceAfter: snap.totalCoins,
         recoverableDebt: snap.recoverableDebt, ledgerEntryId: entry.id, ...(debtObligation ? { debtId: debtObligation.id } : {}),
       }, now);
@@ -2984,7 +2993,7 @@ export type RefundTraceResult = {
     timestamp: number;
   };
   refundSummary: {
-    mode: 'CLAWBACK' | 'STORE_REFUND_ONLY' | 'NOT_REFUNDED';
+    mode: 'CLAWBACK' | 'MANUAL_REVIEW' | 'STORE_REFUND_ONLY' | 'NOT_REFUNDED';
     refundLedgerEntryId: string | null;
     storeRefundEvents: NonNullable<RechargeOrder['storeRefundEvents']>;
     reclaimedFromOriginLot: number;
@@ -3123,6 +3132,7 @@ export function buildRefundTrace(state: LedgerStateSlice, lookupInput: string): 
 
   const mode: RefundTraceResult['refundSummary']['mode'] = refundEntry
     ? 'CLAWBACK'
+    : state.auditLogs.some(a => a.action === 'REFUND_REVIEW_REQUIRED' && a.targetId === order.id) ? 'MANUAL_REVIEW'
     : storeRefundEvents.length > 0
       ? 'STORE_REFUND_ONLY'
       : 'NOT_REFUNDED';

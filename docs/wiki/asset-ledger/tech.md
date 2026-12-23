@@ -34,7 +34,7 @@ flowchart LR
 | 方法 | 路径 | 作用 | 鉴权 | 主要错误码 |
 | --- | --- | --- | --- | --- |
 | POST | `/api/recharge/chargeback` | 拒付先收回原充值批次，再按 FIFO 扣其他金币批次，缺口转待追偿欠额，写 `REFUND` 流水 + `NEGATIVE_BALANCE` 风控 | `RECHARGE_MANUAL` | 404 `RECHARGE_SUCCESS_ORDER_NOT_FOUND`、409 `DELETION_FUNDS_FROZEN` |
-| POST | `/api/admin/finance/store-refunds` | 登记已执行商店退款，幂等，不动余额 | `FINANCE_RECON` | 422 `STORE_REFUND_INVALID`、404 `STORE_REFUND_ORDER_NOT_FOUND`、409 `STORE_REFUND_CHANNEL_MISMATCH` / `STORE_REFUND_EVENT_CONFLICT` / `STORE_REFUND_ORDER_NOT_PAID` / `STORE_REFUND_LEGACY_RECONCILIATION_REQUIRED` |
+| POST | `/api/admin/finance/store-refunds` | [商店全额退款追偿](../../refund-recovery.md)（须 fullRefund=true） | `FINANCE_RECON` | 422 `STORE_REFUND_INVALID`、404 `STORE_REFUND_ORDER_NOT_FOUND`、409 `STORE_REFUND_CHANNEL_MISMATCH` / `STORE_REFUND_EVENT_CONFLICT` / `STORE_REFUND_ORDER_NOT_PAID` / `STORE_REFUND_LEGACY_RECONCILIATION_REQUIRED` |
 | GET | `/api/wallet/balance` | 返回 `balance`、`recoverableDebt`、`spendingBlockedByDebt` | 登录 | — |
 | POST | `/api/orders` | 欠款拦截 | 登录 | 409 `WALLET_DEBT_BLOCKED` |
 | POST | 运营转区（见 [用户分区](../regions/tech.md)） | 欠款拦截 | `REGION_REVIEW` | 409 `REGION_BALANCE_INVALID` |

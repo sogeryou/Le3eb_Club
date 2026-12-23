@@ -160,8 +160,8 @@ export const adminApi = {
       { observedRevision },
     );
   },
-  recordStoreRefund(token: string, body: { transactionId: string; channel: 'GOOGLE_PAY' | 'APPLE_PAY'; eventId: string; executed: true }) {
-    return request<{ status: 'REFUNDED'; balanceEffect: 'NONE'; ledgerId: string; alreadyRecorded: boolean }>(
+  recordStoreRefund(token: string, body: { transactionId: string; channel: 'GOOGLE_PAY' | 'APPLE_PAY'; eventId: string; executed: true; fullRefund: true }) {
+    return request<{ status: 'REFUNDED'; balanceEffect: 'NONE' | 'POSTED'; ledgerId: string; alreadyRecorded: boolean; reviewRequired: boolean; recoveryCoins?: number; reclaimed?: number; debtCreated?: number }>(
       '/api/admin/finance/store-refunds',
       'POST',
       token,

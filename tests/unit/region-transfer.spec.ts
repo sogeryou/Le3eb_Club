@@ -107,6 +107,10 @@ it('retains transfer quotes even without a coin delta and separates order creati
     expect.objectContaining({ ...down, executedAt: 31 }),
     expect.objectContaining({ ...prior, executedAt: 11 }),
   ]);
+  expect(recoverPurchase(state, () => {}, 'admin', order, 60)).toMatchObject({ recoveryCoins: 99 });
+  expect(state.auditLogs[0].metadata?.conversion).toMatchObject({ steps: [
+    { transferId: down.transferId }, { transferId: up.transferId }, { transferId: flat.transferId },
+  ] });
   const coinChanges = state.assetLedgerEntries!.filter(e => e.category === 'REGION_CLEAR' && e.currency === 'COIN');
   expect(coinChanges.map(e => e.referenceId)).toEqual([down.transferId, up.transferId]);
   expect(coinChanges.map(e => e.deltas.COIN_AVAILABLE)).toEqual([down.targetCoins - down.coins, up.targetCoins - up.coins]);
@@ -132,4 +136,98 @@ it('keeps a same-price chargeback exact when the remaining coins were spent befo
   ctx.ledger.recordRecharge({ ...input, rechargeOrderId: 'later', amount: 110, timestamp: 8 });
   expect(ctx.ledger.readUserAccounts('u')).toMatchObject({ recoverableDebt: 0, availableCoins: 10 });
   expect(ctx.ledger.verifyInvariants().violations).toEqual([]);
+});
+
+import { recordStoreRefund, recoverPurchase } from '../../backend/domain/storeRefund.js';
+import { buildRefundTrace } from '../../backend/domain/assetLedger.js';
+
+const receipt = { transactionId: 'purchase', channel: 'APPLE_PAY', eventId: 'evt', executed: true, fullRefund: true } as const;
+function refundable(start: 'ar' | 'tr' = 'ar', coins = 100, spent = 0) {
+  const { ctx, state } = fixture();
+  state.users[0].region = start;
+  const order = { id: 'r', userId: 'u', transactionId: receipt.transactionId, amount: 1, coins, packageId: 'p',
+    paymentMethod: 'APPLE_PAY' as const, status: 'SUCCESS' as const, timestamp: 2 };
+  state.rechargeOrders.push(order);
+  ctx.ledger.recordRecharge({ userId: 'u', rechargeOrderId: 'r', amount: coins, timestamp: 3, description: 'Credited' });
+  ctx.ledger.recordAdminAdjust({ userId: 'u', coinDelta: -100 - spent, timestamp: 4, reason: 'Spent' });
+  const move = (target: 'en' | 'tr' | 'ar', now = 10) => {
+    const quote = previewTransfer(ctx, 'admin', 'u', { target, reason: 'Verified' }, now, book);
+    return confirmTransfer(ctx, 'admin', 'u', quote, now + 1, book);
+  };
+  const refund = () => recordStoreRefund(state, () => {}, 'finance', receipt, 100);
+  return { ctx, state, order, move, refund };
+}
+
+it.each([
+  ['ar', 'tr', 63], ['tr', 'ar', 157], ['ar', 'en', 100],
+] as const)('recovers full store refunds in locked %s → %s units', (from, to, expected) => {
+  const { move, refund, state, ctx } = refundable(from);
+  move(to);
+  expect(refund()).toMatchObject({ recoveryCoins: expected, reclaimed: expected, debtCreated: 0 });
+  expect(refund()).toMatchObject({ balanceEffect: 'NONE', alreadyRecorded: true });
+  expect(ctx.ledger.readUserAccounts('u').availableCoins).toBe(0);
+  expect(buildRefundTrace(state, 'evt')?.refundSummary.mode).toBe('CLAWBACK');
+  expect(ctx.ledger.verifyInvariants().violations).toEqual([]);
+});
+
+it('floors each leg on round trips, rolls back every write and repays only the converted shortfall', () => {
+  const { ctx, state, move, refund } = refundable('ar', 100, 71);
+  move('tr'); move('ar', 20); move('en', 30);
+  expect(() => ctx.ledger.recordRefundClawback({ userId: 'u', rechargeOrderId: 'r', amount: 100,
+    description: 'Unconverted' })).toThrow('LEDGER_REFUND_MISMATCH');
+  const before = structuredClone(state);
+  expect(() => recordStoreRefund(state, () => { throw Error('disk'); }, 'admin', receipt, 99)).toThrow('disk');
+  expect(state).toEqual(before);
+  expect(refund()).toMatchObject({ recoveryCoins: 99, reclaimed: 28, debtCreated: 71 });
+  expect(state.auditLogs.find(a => a.action === 'STORE_REFUND_RECOVERED')?.metadata?.conversion).toMatchObject({
+    originalCoins: 100, steps: [{ after: 63 }, { after: 99 }, { after: 99 }],
+  });
+  expect(state.debtObligations).toHaveLength(1);
+  ctx.ledger.recordRecharge({ userId: 'u', rechargeOrderId: 'new', amount: 80, timestamp: 110, description: 'New' });
+  expect(ctx.ledger.readUserAccounts('u')).toMatchObject({ availableCoins: 9, recoverableDebt: 0 });
+  expect(ctx.ledger.verifyInvariants().violations).toEqual([]);
+});
+
+it('uses zero-delta transfer audits when fully spent and links a subsequent store event to the chargeback', () => {
+  const { state, move, ctx, order, refund } = refundable('ar', 100, 100);
+  move('tr');
+  expect(recoverPurchase(state, () => {}, 'admin', order, 50)).toMatchObject({ reclaimed: 0, debtCreated: 63 });
+  expect(refund()).toMatchObject({ alreadyRecorded: true, balanceEffect: 'NONE' });
+  expect(state.walletTransactions.filter(t => t.type === 'REFUND')).toHaveLength(1);
+  expect(ctx.ledger.verifyInvariants().violations).toEqual([]);
+});
+
+it('never substitutes the source amount when a small credit rounds to zero', () => {
+  const { move, refund, ctx } = refundable('ar', 1);
+  move('tr');
+  expect(refund()).toMatchObject({ recoveryCoins: 0, debtCreated: 0, reclaimed: 0 });
+  expect(ctx.ledger.verifyInvariants().violations).toEqual([]);
+});
+
+it.each(['missing', 'tie', 'rate', 'order', 'broken', 'duplicate'])('routes %s transfer evidence to review without touching funds', fault => {
+  const { state, move, refund } = refundable('ar', 100, 100);
+  move('tr'); move('ar', 20);
+  const logs = state.auditLogs.filter(a => a.action === 'REGION_TRANSFER');
+  if (fault === 'missing') state.auditLogs.splice(state.auditLogs.indexOf(logs[0]), 1);
+  if (fault === 'tie') logs[1].metadata!.executedAt = 3;
+  if (fault === 'rate') logs[1].metadata!.rate = '1/1';
+  if (fault === 'order') logs[0].metadata!.executedAt = 11;
+  if (fault === 'broken') logs[0].metadata!.from = 'en';
+  if (fault === 'duplicate') logs[0].metadata!.transferId = logs[1].metadata!.transferId;
+  const before = structuredClone(state.wallets);
+  expect(refund()).toMatchObject({ reviewRequired: true, balanceEffect: 'NONE' });
+  expect(refund()).toMatchObject({ alreadyRecorded: true });
+  expect(state.wallets).toEqual(before);
+  expect(state.debtObligations).toHaveLength(0);
+  expect(buildRefundTrace(state, 'evt')?.refundSummary.mode).toBe('MANUAL_REVIEW');
+});
+
+it('never collects an old notice when a new event arrives', () => {
+  const { state, refund } = refundable();
+  Object.assign(state.rechargeOrders[0], { status: 'REFUNDED', storeRefundEvents: [
+    { channel: 'APPLE_PAY', eventId: 'old', ledgerId: 'notice', recordedAt: 5 },
+  ] });
+  const before = structuredClone(state.wallets);
+  expect(refund()).toMatchObject({ alreadyRecorded: true, ledgerId: 'notice', balanceEffect: 'NONE' });
+  expect(state.wallets).toEqual(before);
 });
