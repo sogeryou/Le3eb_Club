@@ -306,9 +306,8 @@ export const refundCopy = { en, ar, tr } satisfies Record<Locale, typeof en>;
 export type RefundCopy = typeof en;
 export type RefundOutcome = keyof RefundCopy['outcome'];
 
-export function fill(text: string, vars: Record<string, string | number>): string {
-  return text.replace(/\{(\w+)\}/g, (match, key: string) => String(vars[key] ?? match));
-}
+/** The same placeholder filler as the withdrawal pages. */
+export { fill } from './withdrawalCopy';
 
 export function refundErrorText(copy: RefundCopy, error: unknown): string {
   const code = error instanceof Error ? error.message : '';
