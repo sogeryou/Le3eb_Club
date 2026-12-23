@@ -5,13 +5,14 @@ Sources: backend/domain/types.ts, backend/routes/ops.ts, shared/regions.ts, shar
 | Collection | PG model | Primary key | Persisted fields |
 |---|---|---|---|
 | regionRequests | RegionChangeRequest | id | id, userId, from, target, reason, waiveDiamonds, acknowledgedAssetLoss, snapshot, status, createdAt, expiresAt, reviewedAt, reviewedBy, reviewReason |
-| communityPosts | CommunityPost | id | accountDeletedAt, moderation, id, clientId, userId, content, gameId, timestamp, editedAt, deletedAt, imageMimes, likedBy, comments |
+| communityPosts | CommunityPost | id | accountDeletedAt, moderation, id, clientId, userId, content, gameId, timestamp, editedAt, deletedAt, imageMimes, likedBy, favoritedBy, comments |
 | relationships | Relationship | id | actorId, userId, type, createdAt |
 | socialNotifications | SocialNotification | id | id, actorId, recipientId, kind, timestamp, readAt, postId, commentId |
-| systemNotifications | SystemNotification | id | id, recipientId, kind, agency, playerApplication, ticketId, ticketSubject, preview, targetType, targetId, postId, reasonCode, timestamp, readAt |
+| pushDevices | PushDevice | id | id, userId, provider, installationHash, tokenHash, epoch, authVersion, expiresAt |
+| systemNotifications | SystemNotification | id | id, recipientId, kind, agency, playerApplication, orderId, orderEvent, ticketId, ticketSubject, preview, targetType, targetId, postId, reasonCode, timestamp, readAt |
 | conversations | Conversation | id | id, participants, messages, readThrough, createdAt |
 | homeBanners | HomeBanner | id | id, published, revision, title, order, target, startsAt, endsAt, region, imageKey, mime |
-| rechargeOrders | RechargeOrder | id | storeRefundEvents, id, userId, packageId, amount, coins, paymentMethod, status, transactionId, timestamp, riskFlag, riskReason, grossCoins, channelFeeUsd, moneyPolicy, sandboxOnly |
+| rechargeOrders | RechargeOrder | id | bonus, storeRefundEvents, id, userId, packageId, amount, coins, paymentMethod, status, transactionId, timestamp, riskFlag, riskReason, grossCoins, channelFeeUsd, moneyPolicy, sandboxOnly |
 | wallets | Wallet | userId (map key) | userId, balance, availableCoins, giftedBalance, purchasedAvailable, recoverableDebt, frozenPurchased, frozenGifted, purchasedBalance, purchasedDebt, spendingBlockedByDebt, frozenCoins, lastUpdated |
 | walletTransactions | WalletTransaction | id | gift, id, userId, type, balanceEffect, currency, amount, balanceSource, giftedAmount, giftedBalanceAfter, balanceAfter, repaidDebtAmount, remainingDebtAfter, referenceId, timestamp, description |
 | diamondWallets | DiamondWallet | userId (map key) | userId, balance, frozenBalance, lastUpdated |
@@ -20,7 +21,7 @@ Sources: backend/domain/types.ts, backend/routes/ops.ts, shared/regions.ts, shar
 | assetAllocationEdges | AssetAllocationEdge | id | id, seq, txGroupId, ledgerEntryId, edgeType, fromLotId, toLotId, targetType, targetId, amount, derivedAmount, policyId, createdAt |
 | debtObligations | DebtObligation | id | id, userId, originRefundEntryId, rechargeOrderId, originLotId, principalAmount, repaidAmount, remainingAmount, status, createdAt, settledAt |
 | dailyRechargeLimits | DailyRechargeLimit | userId (map key) | amount, lastReset |
-| users | User | id | id, username, authVersion, deletionReview, deletion, avatarUrl, email, passwordHash, password, passwordUpdatedAt, tokenEpoch, role, adminRoleTemplate, permissions, createdAt, gender, phone, country, nationality, region, regionDecision, regionStreak, regionReviewRequired, regionRevision, systemLanguage, birthDate, profileBio, playlinks, googleSubject, appleSubject, emailVerifiedAt, lastLoginAt, accountStatus, followCount, deviceId, deviceModel, banModules |
+| users | User | id | id, username, authVersion, deletionReview, deletion, avatarUrl, email, passwordHash, password, passwordUpdatedAt, tokenEpoch, role, adminRoleTemplate, permissions, createdAt, gender, phone, country, nationality, region, regionDecision, regionStreak, regionReviewRequired, regionRevision, systemLanguage, birthDate, profileBio, playlinks, googleSubject, emailLoginVerifiedAt, appleSubject, emailVerifiedAt, lastLoginAt, accountStatus, followCount, deviceId, deviceModel, banModules |
 | sessions | Session | token (map key) | token, userId, expiresAt, authVersion |
 | companions | Companion | id | id, userId, region, serviceLanguage, gameName, intro, hourlyRate, serviceUnit, status, rejectionReason, availability, firstApprovedAt, suspended, suspendedReason, createdAt, updatedAt, services |
 | companionGames | CompanionGame | id | id, companionId, userId, gameId, gameName, status, approvedProfileVersion, gameAccountId, rank, role, server, platform, style, introduction, coverImageKey, coverUrl, coverIntro, voiceGreeting, pendingApplicationId, pendingApplicationVersion, latestRejectionReason, createdAt, updatedAt, removedAt |
@@ -39,7 +40,8 @@ Sources: backend/domain/types.ts, backend/routes/ops.ts, shared/regions.ts, shar
 | reviews | Review | id | accountDeletedAt, id, orderId, userId, companionId, rating, content, status, moderationReason, createdAt, updatedAt |
 | riskEvents | RiskEvent | id | id, type, relatedEntityId, severity, status, description, createdAt, resolvedAt, resolvedBy |
 | auditLogs | AuditLog | id | id, actorUserId, action, targetType, targetId, metadata, timestamp, prevHash, hash |
-| withdrawalRequests | WithdrawalRequest | id | id, userId, diamondAmount, feeUsd, payoutUsd, channel, status, createdAt, reviewedAt, reviewedBy, adminNote, orderRef |
+| diamondPolicies | DiamondPolicy | id | id, version, rules, actorId, createdAt |
+| withdrawalRequests | WithdrawalRequest | id | id, userId, diamondAmount, feeUsd, payoutUsd, channel, status, rules, policyId, paidAt, paidBy, cancelledAt, createdAt, reviewedAt, reviewedBy, adminNote, orderRef |
 | moderationReports | ModerationReport | id | id, reporterUserId, targetType, targetId, targetPostId, reason, status, createdAt, resolutionNote, actionTaken, resolvedBy, resolvedAt, attachments |
 | moderationAppeals | ModerationAppeal | id | id, targetType, targetId, postId, authorUserId, reason, status, createdAt, reviewedAt, reviewedBy, reviewNote, takedownAt |
 | couponTemplates | CouponTemplate | id | id, name, type, value, minSpend, validityDays, maxIssue, scope, createdAt |

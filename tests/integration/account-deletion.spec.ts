@@ -137,7 +137,7 @@ it.each(['FROZEN', 'RISK_HOLD'])('preserves %s through deletion-only verificatio
   })).status).toBe(200);
 }, 45000);
 
-it('records store refunds as a standalone ledger entry without moving available balances and blocks chargeback during deletion', async () => {
+it('recovers a full store refund once and blocks partial requests and duplicate chargebacks', async () => {
   const admin = await loginAs(adminEmail);
   const buyer2 = await loginAs(buyer2Email);
   const policy = await (await call('/api/money/policy')).json();
@@ -153,38 +153,43 @@ it('records store refunds as a standalone ledger entry without moving available 
 
   // Regular user cannot record store refunds.
   expect((await call('/api/admin/finance/store-refunds', buyer2.token, {
-    transactionId: 'apple_tx_1', channel: 'APPLE_PAY', eventId: 'evt-apple-1', executed: true,
+    transactionId: 'apple_tx_1', channel: 'APPLE_PAY', eventId: 'evt-apple-1', executed: true, fullRefund: true,
   })).status).toBe(403);
 
-  // Record already-executed store refund: single ledger entry, balanceEffect NONE, zero balance change.
+  const event = { transactionId: 'apple_tx_1', channel: 'APPLE_PAY', eventId: 'evt-apple-1', executed: true };
+  for (const body of [event, { ...event, fullRefund: false }, { ...event, fullRefund: true, amount: 1 }]) {
+    expect((await call('/api/admin/finance/store-refunds', admin.token, body)).status).toBe(422);
+  }
+  expect((await call('/api/recharge/chargeback', admin.token, { transactionId: 'apple_tx_1', partial: true })).status).toBe(422);
+  expect(app.state().wallets[buyer2.user.id]).toEqual(walletBefore);
   const first = await call('/api/admin/finance/store-refunds', admin.token, {
-    transactionId: 'apple_tx_1', channel: 'APPLE_PAY', eventId: 'evt-apple-1', executed: true,
+    transactionId: 'apple_tx_1', channel: 'APPLE_PAY', eventId: 'evt-apple-1', executed: true, fullRefund: true,
   });
   expect(first.status).toBe(201);
   const firstBody = await first.json();
-  expect(firstBody).toMatchObject({ status: 'REFUNDED', balanceEffect: 'NONE', alreadyRecorded: false });
-  expect(app.state().wallets[buyer2.user.id]).toEqual(walletBefore);
-  expect(app.state().diamondWallets[buyer2.user.id] ?? null).toEqual(diamondsBefore);
+  expect(firstBody).toMatchObject({ status: 'REFUNDED', balanceEffect: 'POSTED', alreadyRecorded: false, recoveryCoins: created.coins });
+  expect(app.state().wallets[buyer2.user.id].balance).toBe(walletBefore.balance - created.coins);
+  expect(app.state().diamondWallets[buyer2.user.id]?.balance).toBe(diamondsBefore?.balance);
 
   // Once marked REFUNDED by store refund, chargeback cannot double-refund the order or mutate balances.
   expect((await call('/api/recharge/chargeback', admin.token, { transactionId: 'apple_tx_1' })).status).toBe(404);
-  expect(app.state().wallets[buyer2.user.id]).toEqual(walletBefore);
+  expect(app.state().wallets[buyer2.user.id].balance).toBe(walletBefore.balance - created.coins);
 
   // Duplicate and second event for the same order link to the same single ledger entry.
   const dup = await call('/api/admin/finance/store-refunds', admin.token, {
-    transactionId: 'apple_tx_1', channel: 'APPLE_PAY', eventId: 'evt-apple-1', executed: true,
+    transactionId: 'apple_tx_1', channel: 'APPLE_PAY', eventId: 'evt-apple-1', executed: true, fullRefund: true,
   });
   expect(dup.status).toBe(200);
   expect((await dup.json()).ledgerId).toBe(firstBody.ledgerId);
   const secondEvt = await call('/api/admin/finance/store-refunds', admin.token, {
-    transactionId: 'apple_tx_1', channel: 'APPLE_PAY', eventId: 'evt-apple-2', executed: true,
+    transactionId: 'apple_tx_1', channel: 'APPLE_PAY', eventId: 'evt-apple-2', executed: true, fullRefund: true,
   });
   expect(secondEvt.status).toBe(200);
   expect((await secondEvt.json()).ledgerId).toBe(firstBody.ledgerId);
   const refundRows = app.state().walletTransactions.filter((t: { type: string; referenceId: string }) =>
-    t.type === 'STORE_REFUND' && t.referenceId === created.id);
+    t.type === 'REFUND' && t.referenceId === created.id);
   expect(refundRows).toHaveLength(1);
-  expect(refundRows[0]).toMatchObject({ amount: -created.coins, balanceEffect: 'NONE', balanceAfter: walletBefore.balance });
+  expect(refundRows[0]).toMatchObject({ amount: -created.coins, balanceAfter: walletBefore.balance - created.coins });
 }, 30000);
 
 it('enforces mutual exclusion between region changes and account deletion and filters deleted shells from region review queue', async () => {

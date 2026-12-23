@@ -54,6 +54,7 @@ export const defaultState = (): PersistedState => ({
   communityPosts: [],
   relationships: [],
   socialNotifications: [],
+  pushDevices: [],
   systemNotifications: [],
   rechargeOrders: [],
   wallets: {},
@@ -84,6 +85,7 @@ export const defaultState = (): PersistedState => ({
   reviews: [],
   riskEvents: [],
   auditLogs: [],
+  diamondPolicies: [],
   withdrawalRequests: [],
   moderationReports: [],
   moderationAppeals: [],
@@ -99,6 +101,7 @@ export const sanitizePersistedState = (s: PersistedState) => {
   if (!Array.isArray(s.communityPosts)) s.communityPosts = [];
   if (!Array.isArray(s.relationships)) s.relationships = [];
   if (!Array.isArray(s.socialNotifications)) s.socialNotifications = [];
+  if (!Array.isArray(s.pushDevices)) s.pushDevices = [];
   if (!Array.isArray(s.systemNotifications)) s.systemNotifications = [];
   if (!Array.isArray(s.homeBanners)) s.homeBanners = [];
   if (!Array.isArray(s.rechargeOrders)) (s as any).rechargeOrders = [];

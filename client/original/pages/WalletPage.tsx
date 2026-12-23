@@ -39,7 +39,6 @@ export function WalletPage() {
     handleRecharge,
     userDiamonds,
     userRole,
-    navigateTo,
     handleBack,
     walletStartDate,
     setWalletStartDate,
@@ -59,8 +58,6 @@ export function WalletPage() {
                 onBack={handleBack}
                 userRole={userRole}
                 userDiamonds={userDiamonds}
-                onWithdraw={() => navigateTo('WITHDRAW')}
-                onExchange={() => navigateTo('EXCHANGE_DIAMONDS')}
                 startDate={walletStartDate}
                 endDate={walletEndDate}
                 onDatesChange={range => {

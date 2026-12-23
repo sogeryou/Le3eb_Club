@@ -62,6 +62,7 @@ export type SystemFeedKind = SystemNotificationKind |
 export type PlayerApplicationNotificationPayload = {
   applicationId: string; version: number; agencyId?: string; dedupeKey: string;
 };
+export type OrderNotificationEvent = 'CREATED' | 'ACCEPTED' | 'BUYER_READY' | 'COMPANION_READY' | 'IN_SERVICE' | 'AWAITING_COMPLETION' | 'COMPLETED' | 'CANCELLED' | 'DISPUTED';
 
 export type SystemNotificationContent = {
   targetType: ModerationTargetType;
@@ -90,3 +91,8 @@ export type SystemNotification<K extends SystemFeedKind = SystemNotificationKind
 
 /** Full GET /api/notifications/system item, including agency and player events. */
 export type SystemFeedItem = SystemNotification<SystemFeedKind>;
+
+/** Order rows are opt-in with includeOrders=true. Legacy clients only understand the other kinds. */
+export type InboxNotification = SystemFeedItem | {
+  id: string; kind: 'ORDER_CHANGED'; orderId: string; orderEvent: OrderNotificationEvent; timestamp: number; read: boolean;
+};

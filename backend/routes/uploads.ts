@@ -66,6 +66,7 @@ export function registerUploadRoutes(app: express.Application, ctx: AppContext) 
       }
     }
     if (req.body?.purpose === 'report_attachment') {
+      res.set('Cache-Control', 'private, no-store');
       const userId = (req as express.Request & { authUserId: string }).authUserId;
       const mime = req.body?.mime;
       if (!isAvatarMime(mime)) return ctx.sendError(res, 400, 'UPLOAD_MIME_INVALID', 'Use JPEG, PNG or WebP');

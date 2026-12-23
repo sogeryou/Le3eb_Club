@@ -61,14 +61,17 @@ describe('account deletion lifecycle', () => {
   it('removes only own post/comment/review bodies at execution and retains peer discussion', () => {
     const { state, service } = fixture();
     state.communityPosts.push({ id: 'p', clientId: 'retry', userId: 'u', content: 'own post', gameId: null,
-      timestamp: 1, imageMimes: [], likedBy: [], comments: [
+      timestamp: 1, imageMimes: [], likedBy: [], favoritedBy: ['peer'], comments: [
         { id: 'c', clientId: 'retry-c', userId: 'u', content: 'own comment', timestamp: 1 },
         { id: 'peer-c', clientId: 'peer-retry', userId: 'peer', content: 'peer comment', timestamp: 1 },
       ] });
+    state.communityPosts.push({ ...state.communityPosts[0], id: 'peer-post', userId: 'peer', comments: [], favoritedBy: ['u', 'other'] });
     state.reviews.push({ id: 'r', userId: 'u', companionId: 'c', orderId: 'o', rating: 5, content: 'own review', status: 'APPROVED', createdAt: 1 });
     service.request('u', true, 100);
     service.executeDue(100 + COOLING_MS);
     expect(state.communityPosts[0]).toMatchObject({ content: '', accountDeletedAt: 100 + COOLING_MS });
+    expect(state.communityPosts[0].favoritedBy).toBeUndefined();
+    expect(state.communityPosts[1].favoritedBy).toEqual(['other']);
     expect(state.communityPosts[0].comments[0]).toMatchObject({ content: '', accountDeletedAt: 100 + COOLING_MS });
     expect(state.communityPosts[0].comments[1].content).toBe('peer comment');
     expect(state.reviews[0]).toMatchObject({ content: '', accountDeletedAt: 100 + COOLING_MS, rating: 5 });

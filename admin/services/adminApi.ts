@@ -1,5 +1,6 @@
 import type { AdminBanner, BannerSettings } from '@shared/homeBanners';
 import { apiUrl, readJsonResponse } from '@shared/apiClient';
+import type { RefundTraceResult } from '../../backend/domain/assetLedger';
 
 let adminRegionFilter = "";
 export function setAdminRegionFilter(region: string) { adminRegionFilter = region; }
@@ -13,6 +14,51 @@ type AuthUser = {
 };
 
 type Method = 'GET' | 'POST' | 'PATCH';
+
+export type RefundChannel = 'APPLE_PAY' | 'GOOGLE_PAY';
+/**
+ * Answer of the store refund and chargeback endpoints. Coins moved only when balanceEffect is POSTED;
+ * the amounts are present only then. currentBalance and recoverableDebt come with a chargeback.
+ */
+export type RefundRecoveryResult = {
+  status: 'REFUNDED';
+  balanceEffect: 'NONE' | 'POSTED';
+  ledgerId?: string;
+  alreadyRecorded: boolean;
+  reviewRequired: boolean;
+  recoveryCoins?: number;
+  reclaimed?: number;
+  debtCreated?: number;
+  currentBalance?: number;
+  recoverableDebt?: number;
+};
+export type AdminWithdrawal = {
+  id: string;
+  userId: string;
+  username?: string;
+  diamondAmount: number;
+  feeUsd: number;
+  payoutUsd: number;
+  channel: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'PAID';
+  createdAt: number;
+  reviewedAt?: number;
+  adminNote?: string;
+  cancelledAt?: number;
+  paidAt?: number;
+  orderRef?: string;
+};
+export type DiamondPolicyRules = {
+  diamondsPerUsd: number;
+  withdrawMinUsd: number;
+  withdrawStepUsd: number;
+  withdrawPlatformFeeRate: number;
+  maxWithdrawDiamonds: number;
+  withdrawWeeklyLimit: number;
+  exchangeDiamonds: number;
+  exchangeCoins: number;
+};
+export type DiamondPolicyState = { version: number; rules: DiamondPolicyRules };
 type ListQuery = {
   page?: number;
   pageSize?: number;
@@ -160,13 +206,17 @@ export const adminApi = {
       { observedRevision },
     );
   },
-  recordStoreRefund(token: string, body: { transactionId: string; channel: 'GOOGLE_PAY' | 'APPLE_PAY'; eventId: string; executed: true }) {
-    return request<{ status: 'REFUNDED'; balanceEffect: 'NONE'; ledgerId: string; alreadyRecorded: boolean }>(
-      '/api/admin/finance/store-refunds',
-      'POST',
-      token,
-      body,
-    );
+  /** FINANCE_RECON. Records a full refund the store already executed. It recovers coins and may create debt. */
+  recordStoreRefund(token: string, body: { transactionId: string; channel: RefundChannel; eventId: string; executed: true; fullRefund: true }) {
+    return request<RefundRecoveryResult>('/api/admin/finance/store-refunds', 'POST', token, body);
+  },
+  /** RECHARGE_MANUAL. Records a full chargeback. The body is the transaction ID alone; any other field is refused. */
+  recordChargeback(token: string, transactionId: string) {
+    return request<RefundRecoveryResult>('/api/recharge/chargeback', 'POST', token, { transactionId });
+  },
+  /** FINANCE_RECON. Read-only: what a refund or chargeback did, by recharge order, transaction, ledger entry or event ID. */
+  refundTrace(token: string, lookupId: string) {
+    return request<RefundTraceResult>(`/api/admin/finance/refunds/${encodeURIComponent(lookupId)}/trace`, 'GET', token);
   },
   reconcile(token: string, start: number, end: number) {
     return request(`/api/admin/finance/reconciliation?start=${start}&end=${end}`, 'GET', token);
@@ -211,10 +261,26 @@ export const adminApi = {
     return request(`/api/admin/operations/users/${userId}/profile`, 'POST', token, body);
   },
   listWithdrawals(token: string, params?: ListQuery) {
-    return request<PagedResult<any>>(`/api/admin/operations/withdrawals${toQuery(params)}`, 'GET', token);
+    return request<PagedResult<AdminWithdrawal>>(`/api/admin/operations/withdrawals${toQuery(params)}`, 'GET', token);
   },
   reviewWithdrawal(token: string, id: string, body: { decision: 'APPROVE' | 'REJECT'; note?: string }) {
     return request(`/api/admin/operations/withdrawals/${id}/review`, 'POST', token, body);
+  },
+  /** SUPER_ADMIN only. Checks that an approved request may be paid right now; it moves no money. */
+  withdrawalPayoutCheck(token: string, id: string) {
+    return request<{ id: string; payoutUsd: number; checkedAt: number; manualOnly: true }>(
+      `/api/admin/operations/withdrawals/${encodeURIComponent(id)}/payout-check`, 'POST', token, {});
+  },
+  /** SUPER_ADMIN only. Records a transfer that was already sent outside the system. */
+  withdrawalMarkPaid(token: string, id: string, body: { orderRef: string; paidAt: number }) {
+    return request<AdminWithdrawal>(`/api/admin/operations/withdrawals/${encodeURIComponent(id)}/mark-paid`, 'POST', token, body);
+  },
+  /** SUPER_ADMIN only. */
+  diamondPolicy(token: string) {
+    return request<DiamondPolicyState>('/api/admin/finance/diamond-policy', 'GET', token);
+  },
+  updateDiamondPolicy(token: string, body: { expectedVersion: number; rules: Partial<DiamondPolicyRules>; reason: string }) {
+    return request<DiamondPolicyState>('/api/admin/finance/diamond-policy', 'PATCH', token, body);
   },
   listModerationReports(token: string, params?: ListQuery) {
     return request<PagedResult<any>>(`/api/admin/operations/reports${toQuery(params)}`, 'GET', token);
