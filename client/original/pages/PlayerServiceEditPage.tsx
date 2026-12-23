@@ -156,7 +156,11 @@ export function PlayerServiceEditPage() {
       </form>;
     })()}
 
-    <ConfirmDialog open={deleting} busy={busy === 'delete'} danger title={t('player.service.delete')} description={t('player.service.deleteConfirm')}
+    <ConfirmDialog open={deleting} busy={busy === 'delete'} danger
+      title={target.lastOfGame ? t('player.service.deleteLastTitle') : t('player.service.delete')}
+      description={target.lastOfGame
+        ? t('player.service.deleteLastConfirm', { game: '\u2068' + target.gameName + '\u2069' })
+        : t('player.service.deleteConfirm')}
       confirmLabel={t('player.service.delete')} cancelLabel={t('player.service.cancel')}
       onDismiss={() => { if (!busy) setDeleting(false); }} onConfirm={() => void remove()} />
   </section>;

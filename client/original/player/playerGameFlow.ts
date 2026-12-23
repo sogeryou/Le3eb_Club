@@ -16,7 +16,11 @@ export const usePlayerGameFlow = create<{ target: PlayerGameTarget | null; open:
 }));
 
 /** The service the service form is opened for: a new one on `gameId`, or an existing one to edit. */
-export type PlayerServiceTarget = { gameId: string; gameName: string; service: import('@shared/playerApplications').PlayerServiceItem | null };
+export type PlayerServiceTarget = {
+  gameId: string; gameName: string; service: import('@shared/playerApplications').PlayerServiceItem | null;
+  /** Deleting `service` would leave this game with none while another approved game still has one. */
+  lastOfGame?: boolean;
+};
 
 export const usePlayerServiceFlow = create<{ target: PlayerServiceTarget | null; open: (target: PlayerServiceTarget) => void }>(set => ({
   target: null,
