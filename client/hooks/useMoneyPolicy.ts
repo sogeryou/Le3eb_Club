@@ -1,13 +1,28 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PublicMoneyPolicy } from '@shared/money';
 import { businessApi } from '../services/businessApi';
 
-export function useMoneyPolicy() {
+/** The money policy plus a way to read it again, for when the server says the quote changed. */
+export function useMoneyPolicyState() {
   const [policy, setPolicy] = useState<PublicMoneyPolicy | null>(null);
-  useEffect(() => {
-    let active = true;
-    businessApi.getMoneyPolicy().then(value => { if (active) setPolicy(value); }).catch(() => {});
-    return () => { active = false; };
+  const active = useRef(true);
+  const refresh = useCallback(async () => {
+    try {
+      const value = await businessApi.getMoneyPolicy();
+      if (active.current) setPolicy(value);
+      return value;
+    } catch {
+      return null;
+    }
   }, []);
-  return policy;
+  useEffect(() => {
+    active.current = true;
+    void refresh();
+    return () => { active.current = false; };
+  }, [refresh]);
+  return { policy, refresh };
+}
+
+export function useMoneyPolicy() {
+  return useMoneyPolicyState().policy;
 }

@@ -13,6 +13,34 @@ type AuthUser = {
 };
 
 type Method = 'GET' | 'POST' | 'PATCH';
+
+export type AdminWithdrawal = {
+  id: string;
+  userId: string;
+  username?: string;
+  diamondAmount: number;
+  feeUsd: number;
+  payoutUsd: number;
+  channel: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'PAID';
+  createdAt: number;
+  reviewedAt?: number;
+  adminNote?: string;
+  cancelledAt?: number;
+  paidAt?: number;
+  orderRef?: string;
+};
+export type DiamondPolicyRules = {
+  diamondsPerUsd: number;
+  withdrawMinUsd: number;
+  withdrawStepUsd: number;
+  withdrawPlatformFeeRate: number;
+  maxWithdrawDiamonds: number;
+  withdrawWeeklyLimit: number;
+  exchangeDiamonds: number;
+  exchangeCoins: number;
+};
+export type DiamondPolicyState = { version: number; rules: DiamondPolicyRules };
 type ListQuery = {
   page?: number;
   pageSize?: number;
@@ -211,10 +239,26 @@ export const adminApi = {
     return request(`/api/admin/operations/users/${userId}/profile`, 'POST', token, body);
   },
   listWithdrawals(token: string, params?: ListQuery) {
-    return request<PagedResult<any>>(`/api/admin/operations/withdrawals${toQuery(params)}`, 'GET', token);
+    return request<PagedResult<AdminWithdrawal>>(`/api/admin/operations/withdrawals${toQuery(params)}`, 'GET', token);
   },
   reviewWithdrawal(token: string, id: string, body: { decision: 'APPROVE' | 'REJECT'; note?: string }) {
     return request(`/api/admin/operations/withdrawals/${id}/review`, 'POST', token, body);
+  },
+  /** SUPER_ADMIN only. Checks that an approved request may be paid right now; it moves no money. */
+  withdrawalPayoutCheck(token: string, id: string) {
+    return request<{ id: string; payoutUsd: number; checkedAt: number; manualOnly: true }>(
+      `/api/admin/operations/withdrawals/${encodeURIComponent(id)}/payout-check`, 'POST', token, {});
+  },
+  /** SUPER_ADMIN only. Records a transfer that was already sent outside the system. */
+  withdrawalMarkPaid(token: string, id: string, body: { orderRef: string; paidAt: number }) {
+    return request<AdminWithdrawal>(`/api/admin/operations/withdrawals/${encodeURIComponent(id)}/mark-paid`, 'POST', token, body);
+  },
+  /** SUPER_ADMIN only. */
+  diamondPolicy(token: string) {
+    return request<DiamondPolicyState>('/api/admin/finance/diamond-policy', 'GET', token);
+  },
+  updateDiamondPolicy(token: string, body: { expectedVersion: number; rules: Partial<DiamondPolicyRules>; reason: string }) {
+    return request<DiamondPolicyState>('/api/admin/finance/diamond-policy', 'PATCH', token, body);
   },
   listModerationReports(token: string, params?: ListQuery) {
     return request<PagedResult<any>>(`/api/admin/operations/reports${toQuery(params)}`, 'GET', token);
