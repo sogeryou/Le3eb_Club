@@ -15,13 +15,13 @@ import {
 import { loadEnv } from '../config/env.js';
 import { prices } from "../policy/regionPrices.js";
 import { buildRechargePackages, withDiamondRules, moneyConfig as globalConfig, moneySnapshot, quoteRecharge } from '../policy/moneyConfig.js';
-import { recordStoreRefund, type ExecutedStoreRefund } from '../domain/storeRefund.js';
+import { recoverPurchase, recordStoreRefund, type ExecutedStoreRefund } from '../domain/storeRefund.js';
 
 const StoreRefundSchema = z.object({
   transactionId: z.string().trim().min(1).max(128),
   channel: z.enum(['GOOGLE_PAY', 'APPLE_PAY']),
   eventId: z.string().trim().min(1).max(128),
-  executed: z.literal(true),
+  executed: z.literal(true), fullRefund: z.literal(true),
 }).strict();
 
 export function registerFinanceRoutes(app: express.Application, ctx: AppContext) {
@@ -323,11 +323,11 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
   app.post('/api/admin/finance/store-refunds', authMiddleware, requireAdmin('FINANCE_RECON'), (req, res) => {
     const parsed = StoreRefundSchema.safeParse(req.body);
     if (!parsed.success) {
-      return sendError(res, 422, 'STORE_REFUND_INVALID', 'Provide transactionId, channel (GOOGLE_PAY|APPLE_PAY), eventId, and executed: true');
+      return sendError(res, 422, 'STORE_REFUND_INVALID', 'Full refunds only: provide transactionId, channel, eventId, executed: true and fullRefund: true. This recovers coins.');
     }
     try {
       const result = recordStoreRefund(ctx.ledgerState, persistState, (req as any).authUserId, parsed.data as ExecutedStoreRefund);
-      return res.status(result.alreadyRecorded ? 200 : 201).json({ status: 'REFUNDED', balanceEffect: 'NONE', ...result });
+      return res.status(result.reviewRequired ? 202 : result.alreadyRecorded ? 200 : 201).json({ status: 'REFUNDED', ...result });
     } catch (error) {
       const code = error instanceof Error && error.message.startsWith('STORE_REFUND_') ? error.message : 'STORE_REFUND_SAVE_FAILED';
       const status = code === 'STORE_REFUND_ORDER_NOT_FOUND' ? 404
@@ -338,24 +338,27 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
   });
 
   app.post('/api/recharge/chargeback', authMiddleware, requireAdmin('RECHARGE_MANUAL'), (req, res) => {
-    const { transactionId } = req.body;
-    const order = typeof transactionId === 'string' && transactionId.trim()
-      ? rechargeOrders.find(o => o.transactionId === transactionId && o.status === 'SUCCESS') : undefined;
-
+    const parsed = z.object({ transactionId: z.string().min(1).max(128) }).strict().safeParse(req.body);
+    if (!parsed.success) return sendError(res, 422, 'CHARGEBACK_INVALID', 'Full chargebacks only. Provide only transactionId.');
+    const matches = rechargeOrders.filter(o => o.transactionId === parsed.data.transactionId && ['SUCCESS', 'REFUNDED'].includes(o.status));
+    if (matches.length > 1) return sendError(res, 409, 'REFUND_RECONCILIATION_REQUIRED', 'Ambiguous transaction. Review manually.');
+    const order = matches[0];
     if (!order || order.status !== 'SUCCESS') {
       return sendError(res, 404, 'RECHARGE_SUCCESS_ORDER_NOT_FOUND', 'Successful order with this transaction ID not found');
     }
     if (getUserById(order.userId)?.deletion?.anonymizedAt) {
       return sendError(res, 409, 'DELETION_FUNDS_FROZEN', 'Account deletion freezes funds');
     }
-    const actorId = (req as any).authUserId;
-    ledger.recordRefundClawback({ userId: order.userId, rechargeOrderId: order.id, amount: order.coins,
-      actorId, description: `Chargeback for Transaction ${transactionId}` }, {
-      beforePersist() { order.status = 'REFUNDED'; },
-      rollbackExternal() { order.status = 'SUCCESS'; },
-    });
-    const wallet = ctx.wallets[order.userId];
-    res.json({ status: 'REFUNDED', currentBalance: wallet.balance, recoverableDebt: wallet.recoverableDebt,
-    });
+    try {
+      const result = recoverPurchase(ctx.ledgerState, persistState, (req as express.Request & { authUserId: string }).authUserId, order, Date.now());
+      const wallet = ctx.wallets[order.userId];
+      res.status(result.reviewRequired ? 202 : 200).json({ status: 'REFUNDED', ...result,
+        currentBalance: wallet?.balance, recoverableDebt: wallet?.recoverableDebt });
+    } catch (error) {
+      if (error instanceof Error && error.message === 'STORE_REFUND_LEGACY_RECONCILIATION_REQUIRED') {
+        return sendError(res, 409, 'REFUND_RECONCILIATION_REQUIRED', 'Check historical refund manually');
+      }
+      return sendError(res, 503, 'REFUND_SAVE_FAILED', 'Unable to save recovery');
+    }
   });
 }

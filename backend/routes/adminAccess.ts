@@ -72,7 +72,9 @@ export function registerAdminAccessRoutes(app: express.Application, ctx: AppCont
     const totalRechargeUsd = successfulRecharges.reduce((sum, order) => sum + order.amount, 0);
     const totalOrderCoins = completedOrders.reduce((sum, order) => sum + order.totalPrice, 0);
     const totalRefundCoins = txRecords.filter(tx => tx.type === 'REFUND' || tx.type === 'STORE_REFUND').reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
-    const totalStoreRefundCoins = txRecords.filter(tx => tx.type === 'STORE_REFUND').reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
+    const storeOrders = new Set(auditLogs.filter(a => a.action === 'STORE_REFUND_RECOVERED').map(a => a.targetId));
+    const totalStoreRefundCoins = txRecords.filter(tx => tx.type === 'STORE_REFUND' ||
+      (tx.type === 'REFUND' && tx.referenceId && storeOrders.has(tx.referenceId))).reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
     const totalIncomeCoins = txRecords.filter(tx => tx.type === 'INCOME').reduce((sum, tx) => sum + tx.amount, 0);
     const debtSplits = Object.values(ctx.wallets).map(w => w.recoverableDebt ?? 0).filter(debt => debt > 0);
     const debtUsers = debtSplits.length;
