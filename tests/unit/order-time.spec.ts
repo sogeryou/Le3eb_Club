@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { formatOrderDate, formatOrderTime, isFutureDay, localDay, serviceEndTime, startsAfterEnd, withinDayRange } from '../../client/lib/orderTime';
+import { formatOrderDate, formatOrderTime, isFutureDay, localDay, dayRangeBounds, startsAfterEnd } from '../../client/lib/orderTime';
 
 describe('order times', () => {
   it('formats every order time as YYYY/MM/DD HH:mm in local time', () => {
@@ -9,13 +9,6 @@ describe('order times', () => {
 
   it('shows a dash for a time that has not happened', () => {
     for (const missing of [undefined, null, 0, Number.NaN]) expect(formatOrderTime(missing)).toBe('—');
-  });
-
-  it('takes the recorded service end, and falls back to the completion time on older servers', () => {
-    expect(serviceEndTime({ serviceEndedAt: 5, completedAt: 9 })).toBe(5);
-    expect(serviceEndTime({ serviceEndedAt: null, completedAt: 9 })).toBeNull();
-    expect(serviceEndTime({ completedAt: 9 })).toBe(9);
-    expect(serviceEndTime({})).toBeNull();
   });
 
   it('formats a picked day the same way', () => {
@@ -32,16 +25,14 @@ describe('order date range', () => {
     expect(startsAfterEnd('', '2026-12-13')).toBe(false);
   });
 
-  it('includes both end days and leaves an unset side open', () => {
-    const at = (day: number, hour: number) => new Date(2026, 11, day, hour).getTime();
-    expect(withinDayRange(at(13, 0), '2026-12-13', '2026-12-13')).toBe(true);
-    expect(withinDayRange(at(13, 23), '2026-12-13', '2026-12-13')).toBe(true);
-    expect(withinDayRange(at(14, 0), '2026-12-13', '2026-12-13')).toBe(false);
-    expect(withinDayRange(at(12, 23), '2026-12-13', '')).toBe(false);
-    expect(withinDayRange(at(20, 0), '2026-12-13', '')).toBe(true);
-    expect(withinDayRange(at(1, 0), '', '2026-12-13')).toBe(true);
-    expect(withinDayRange(undefined, '2026-12-13', '')).toBe(false);
-    expect(withinDayRange(undefined, '', '')).toBe(true);
+  it('sends the server the first and last millisecond of the picked days, and leaves an unset side open', () => {
+    expect(dayRangeBounds('2026-12-13', '2026-12-14')).toEqual({
+      from: new Date(2026, 11, 13, 0, 0, 0, 0).getTime(),
+      to: new Date(2026, 11, 14, 23, 59, 59, 999).getTime(),
+    });
+    expect(dayRangeBounds('2026-12-13', '')).toEqual({ from: new Date(2026, 11, 13).getTime() });
+    expect(dayRangeBounds('', '2026-12-13')).toEqual({ to: new Date(2026, 11, 13, 23, 59, 59, 999).getTime() });
+    expect(dayRangeBounds('', '')).toEqual({});
   });
 });
 
@@ -67,17 +58,23 @@ describe.each([
     expect(isFutureDay('2026-12-16', now)).toBe(true);
   });
 
+  // The same moments the server compares `createdAt` with (both ends inclusive).
+  const inside = (time: number, start: string, end: string) => {
+    const { from = -Infinity, to = Infinity } = dayRangeBounds(start, end);
+    return time >= from && time <= to;
+  };
+
   it('keeps an order placed just now inside a range that ends today', () => {
-    expect(withinDayRange(now.getTime(), '2026-12-15', '2026-12-15')).toBe(true);
-    expect(withinDayRange(now.getTime(), '', localDay(now))).toBe(true);
-    expect(withinDayRange(now.getTime(), '2026-12-14', '2026-12-14')).toBe(false);
+    expect(inside(now.getTime(), '2026-12-15', '2026-12-15')).toBe(true);
+    expect(inside(now.getTime(), '', localDay(now))).toBe(true);
+    expect(inside(now.getTime(), '2026-12-14', '2026-12-14')).toBe(false);
   });
 
   it('bounds a day range by local midnight on both ends', () => {
     const at = (time: string) => new Date(`${time}${offset}`).getTime();
-    expect(withinDayRange(at('2026-12-15T00:00:00'), '2026-12-15', '2026-12-15')).toBe(true);
-    expect(withinDayRange(at('2026-12-15T23:59:59'), '2026-12-15', '2026-12-15')).toBe(true);
-    expect(withinDayRange(at('2026-12-14T23:59:59'), '2026-12-15', '2026-12-15')).toBe(false);
-    expect(withinDayRange(at('2026-12-16T00:00:00'), '2026-12-15', '2026-12-15')).toBe(false);
+    expect(dayRangeBounds('2026-12-15', '2026-12-15')).toEqual({ from: at('2026-12-15T00:00:00'), to: at('2026-12-15T23:59:59.999') });
+    expect(inside(at('2026-12-15T23:59:59'), '2026-12-15', '2026-12-15')).toBe(true);
+    expect(inside(at('2026-12-14T23:59:59'), '2026-12-15', '2026-12-15')).toBe(false);
+    expect(inside(at('2026-12-16T00:00:00'), '2026-12-15', '2026-12-15')).toBe(false);
   });
 });

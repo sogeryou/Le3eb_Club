@@ -39,9 +39,10 @@ flowchart LR
 | `client/components/auth/AuthModal.tsx` | 仅后台 `/admin` 使用的密码登录弹窗（`client/app/AdminRoute.tsx`） |
 | `client/original/pages/ChangePasswordPage.tsx` | 视图 `SETTINGS_CHANGE_PASSWORD`；按 `authUser.hasPassword` 切换设置 / 修改；没有说明框，错误和成功提示是一行字 |
 | `client/original/pages/SettingsPage.tsx` | 设置页入口、退出登录 |
-| `client/original/pages/LinkedAccountsPage.tsx` | 视图 `SETTINGS_LINKED_ACCOUNTS`，第三方绑定行为演示，未接后端 |
+| `client/original/pages/LoginMethodsPage.tsx`、`loginMethodsCopy.ts` | 视图 `SETTINGS_LOGIN_METHODS`（取代未接后端的 `SETTINGS_LINKED_ACCOUNTS`）。读 `GET /api/auth/login-methods`；关联 Google 时用 `GoogleEntry` 取 `confirm-google` 票据，只接受与本账号同邮箱的票据，`session` / `profile` 结果丢弃不切换账号；每次尝试后重挂 `GoogleEntry` 换新 nonce；验证码 purpose `link_google` / `link_email` / `unlink_google`；409 类错误码刷新状态；取消关联成功后 `setWelcomeNotice('googleUnlinked')` 再 `handleLogout()` |
+| `client/app/welcomeNotice.ts` | 退出前留给欢迎页的一次性提示（sessionStorage `le3eb_welcome_notice`），有提示时 `WelcomeAuth` 直接打开「登录」屏 |
 | `client/app/useAppState.ts` | `restoreSession`、`finishAuthSession`、`enterFromWelcome`、`applySessionUpdate`、`handleLogout` |
-| `client/services/businessApi.ts` | 所有 auth 调用；`/api/auth/*` 请求自动附加 `regionSignals`（platform / systemLanguage / timezone）；`AuthUser`、`AuthSession`、`WelcomeResult`、`LoginResult` 等类型 a8062f7 起改为从 `shared/contracts.ts` 重新导出 |
+| `client/services/businessApi.ts` | 所有 auth 调用；`/api/auth/*` 请求自动附加 `regionSignals`（platform / systemLanguage / timezone），`/api/auth/login-methods*` 除外（后端 strict 校验）；`AuthUser`、`AuthSession`、`WelcomeResult`、`LoginResult` 等类型 a8062f7 起改为从 `shared/contracts.ts` 重新导出 |
 | `mobile/src/app/login.tsx`、`mobile/src/lib/auth.ts:providerLogin` | App 登录页：邮箱验证码、Google（系统浏览器）、Apple（iOS 原生 `expo-apple-authentication`，安卓走浏览器）；详见 [App 技术文档](../mobile-app/tech.md) |
 
 令牌存储：`localStorage[BUSINESS_TOKEN_KEY]` 存 access token，`sessionStorage[BUSINESS_UI_AUTH_KEY]` 标记 UI 已登录（常量在 `client/router/routes.ts`）。网页端**不保存也不调用** refresh token。
@@ -53,6 +54,11 @@ flowchart LR
 | 方法 | 路径 | 作用 | 鉴权 | 主要错误码 |
 | --- | --- | --- | --- | --- |
 | POST | /api/auth/email-code/send | 发 6 位码，`purpose`：login / register / reset_password（`shared/schemas.ts:EmailCodePurposeSchema`） | 无 | 403 DEVICE_BANNED；429 AUTH_EMAIL_CODE_COOLDOWN；503 AUTH_MAIL_UNAVAILABLE |
+| POST | /api/auth/email-code/send | 设置页专用用途 link_google、unlink_google、link_email，邮箱必须与本人一致 | 用户 Bearer | 403 AUTH_ACCOUNT_UNAVAILABLE，429 AUTH_EMAIL_CODE_COOLDOWN |
+| GET | /api/auth/login-methods | 本人登录方式，返回 email、googleLinked、emailLinked、canUnlinkGoogle，以下三个 POST 返回相同字段 | 用户 Bearer | 401 AUTH_UNAUTHORIZED |
+| POST | /api/auth/login-methods/google | email、code（link_google）、同邮箱 confirm-google 的 googleTicket。票据一次性，验证码失败需重新获取 Google 票据 | 用户 Bearer | 401 AUTH_PROOF_EXPIRED，409 AUTH_GOOGLE_ALREADY_LINKED |
+| POST | /api/auth/login-methods/email | Google 账号验证当前 email、code（link_email） | 用户 Bearer | 409 AUTH_EMAIL_ALREADY_LINKED |
+| POST | /api/auth/login-methods/google/unlink | email、code（unlink_google），成功后全部会话失效，重新登录 | 用户 Bearer | 409 AUTH_LAST_LOGIN_METHOD |
 | POST | /api/auth/welcome/email | 用码换会话或 ticket；可带 `googleTicket` 或 `appleTicket`（二选一）完成同邮箱关联 | 无 | 422 AUTH_FIELDS_INVALID；401 AUTH_EMAIL_CODE_INVALID / AUTH_PROOF_EXPIRED；403 AUTH_ACCOUNT_UNAVAILABLE；409 AUTH_ACCOUNT_CHANGED / AUTH_GOOGLE_ALREADY_LINKED / AUTH_APPLE_ALREADY_LINKED |
 | POST | /api/auth/welcome/google/start | 返回 `clientId` 与一次性 nonce（缓存 600 秒） | 无 | 503 AUTH_GOOGLE_UNAVAILABLE |
 | POST | /api/auth/welcome/google | 校验 Google ID token，返回会话或 ticket | 无 | 401 AUTH_PROOF_EXPIRED / AUTH_GOOGLE_INVALID；409 AUTH_GOOGLE_ALREADY_LINKED；403 AUTH_ACCOUNT_UNAVAILABLE |
@@ -128,7 +134,7 @@ flowchart LR
 
 - 单元：`tests/unit/password-auth.spec.ts`、`tests/unit/google-identity.spec.ts`、`tests/unit/welcome-google-regions.spec.ts`、`tests/unit/account-deletion-tokens.spec.ts`、`tests/unit/apple-identity.spec.ts`、`tests/unit/apple-account.spec.ts`、`tests/unit/google-account.spec.ts`、`tests/unit/browser-identity.spec.ts`
 - 集成：`tests/integration/password-auth.spec.ts`、`tests/integration/welcome-auth.spec.ts`、`tests/integration/confirm-google.spec.ts`、`tests/integration/admin-authorization.spec.ts`、`tests/integration/apple-auth.spec.ts`、`tests/integration/google-browser-auth.spec.ts`
-- e2e：`tests/e2e/welcome-auth.spec.ts`、`tests/e2e/password-auth.spec.ts`
+- e2e：`tests/e2e/welcome-auth.spec.ts`、`tests/e2e/password-auth.spec.ts`、`tests/e2e/login-methods.spec.ts`（本地密钥签 Google ID token，`LOGIN_METHODS_SCREENSHOTS=dir` 存 en / ar 截图）
 - 截图证据：`docs/testing/password/screenshots/`（登录 / 重置 / 设置 / 修改密码三语）
 - 密码长度兼容：`tests/integration/password-auth.spec.ts`「keeps existing passwords longer than 20 characters working…」（旧长密码能登录；改成 21 位返回 422 `AUTH_PASSWORD_WEAK`，20 位通过）
 - 界面简化截图：`docs/testing/ui-simplify/`（第 01–03 条，三语改前/改后）

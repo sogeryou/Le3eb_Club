@@ -40,12 +40,30 @@ enum SocialNotificationKind {
   COMMENT_LIKE
 }
 
+enum PushDeviceProvider {
+  fcm
+  apns
+}
+
 enum SystemNotificationKind {
   TICKET_REPLY
   TICKET_RESOLVED
   CONTENT_REMOVED
   APPEAL_APPROVED
   APPEAL_REJECTED
+  ORDER_CHANGED
+}
+
+enum SystemNotificationOrderEvent {
+  CREATED
+  ACCEPTED
+  BUYER_READY
+  COMPANION_READY
+  IN_SERVICE
+  AWAITING_COMPLETION
+  COMPLETED
+  CANCELLED
+  DISPUTED
 }
 
 enum SystemNotificationTargetType {
@@ -120,6 +138,7 @@ enum AssetLedgerEntryCategory {
   ORDER_PAY
   REWARD_GRANT
   ADMIN_ADJUST
+  EXCHANGE
   REGION_CLEAR
   ACCOUNT_FORFEIT
   ORDER_INCOME
@@ -147,6 +166,7 @@ enum AssetLedgerEntryCurrency {
 enum AssetLedgerEntryReferenceType {
   RECHARGE
   REFUND
+  EXCHANGE
   ORDER
   GIFT
   REWARD
@@ -173,6 +193,7 @@ enum AssetLotBucket {
 enum AssetLotSourceType {
   RECHARGE
   REWARD_GRANT
+  EXCHANGE
   ORDER_INCOME
   GIFT_INCOME
   OPENING_MIGRATION
@@ -186,6 +207,7 @@ enum AssetLotSourceType {
 
 enum AssetAllocationEdgeEdgeType {
   DEBT_REPAY
+  EXCHANGE
   REGION_CLEAR
   ACCOUNT_FORFEIT
   REWARD_CLAWBACK
@@ -206,6 +228,7 @@ enum AssetAllocationEdgeEdgeType {
 enum AssetAllocationEdgeTargetType {
   REFUND
   ADMIN_ADJUST
+  EXCHANGE
   ORDER
   GIFT
   REWARD
@@ -347,6 +370,8 @@ enum WithdrawalRequestStatus {
   PENDING
   APPROVED
   REJECTED
+  CANCELLED
+  PAID
 }
 
 enum ModerationReportTargetType {
@@ -451,6 +476,7 @@ model CommunityPost {
   deletedAt        Float?
   imageMimes       Json
   likedBy          Json
+  favoritedBy      Json?
   comments         Json
 }
 
@@ -473,10 +499,23 @@ model SocialNotification {
   commentId   String?
 }
 
+model PushDevice {
+  id               String             @id
+  userId           String
+  provider         PushDeviceProvider
+  installationHash String
+  tokenHash        String
+  epoch            Float
+  authVersion      Float
+  expiresAt        Float
+}
+
 model SystemNotification {
   id            String                        @id
   recipientId   String
   kind          SystemNotificationKind
+  orderId       String?
+  orderEvent    SystemNotificationOrderEvent?
   ticketId      String?
   ticketSubject String?
   preview       String?
@@ -511,6 +550,7 @@ model HomeBanner {
 }
 
 model RechargeOrder {
+  bonus             Float?
   storeRefundEvents Json?
   id                String                     @id
   userId            String
@@ -684,6 +724,7 @@ model User {
   profileBio           String?
   playlinks            Json?
   googleSubject        String?                @unique
+  emailLoginVerifiedAt Float?
   appleSubject         String?                @unique
   emailVerifiedAt      Float?
   lastLoginAt          Float?
@@ -829,6 +870,14 @@ model AuditLog {
   hash        String
 }
 
+model DiamondPolicy {
+  id        String @id
+  version   Float
+  rules     Json
+  actorId   String
+  createdAt Float
+}
+
 model WithdrawalRequest {
   id            String                  @id
   userId        String
@@ -837,6 +886,11 @@ model WithdrawalRequest {
   payoutUsd     Decimal                 @db.Decimal(30, 12)
   channel       String
   status        WithdrawalRequestStatus
+  rules         Json?
+  policyId      String?
+  paidAt        Float?
+  paidBy        String?
+  cancelledAt   Float?
   createdAt     Float
   reviewedAt    Float?
   reviewedBy    String?

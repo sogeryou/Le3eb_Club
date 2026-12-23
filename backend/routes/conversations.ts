@@ -7,7 +7,7 @@ import type { ConversationOrderEvent, ConversationOrderStatus, DirectMessage } f
 import { startConfirmationDeadline } from '../domain/orderFunding.js';
 import { giftRecipient } from '../domain/gifts.js';
 import { differentRegions } from '../domain/regionScope.js';
-import { normalizeServiceUnit } from '../../shared/serviceUnits.js';
+import { orderServiceFields } from '../domain/orderView.js';
 
 const Create = z.union([
   z.object({ companionId: z.string().min(1).max(128) }).strict(),
@@ -166,7 +166,7 @@ export function registerConversationRoutes(app: Application, ctx: AppContext, ex
     const orders = relatedOrders.map(order => ({
         id: order.id, userId: order.userId, companionId: order.companionId, serviceName: order.serviceName,
         quantity: order.quantity, unitPrice: order.unitPrice, totalPrice: order.totalPrice,
-        serviceUnit: normalizeServiceUnit(order.serviceUnit),
+        ...orderServiceFields(order), viewerRole: order.userId === userId ? 'buyer' : 'companion',
         status: order.status, createdAt: order.createdAt, fundingStatus: order.fundingStatus, acceptBy: order.acceptBy,
         startBy: order.status === 'ACCEPTED' ? startConfirmationDeadline(order) : order.startBy,
         buyerStartConfirmedAt: order.buyerStartConfirmedAt, companionStartConfirmedAt: order.companionStartConfirmedAt,

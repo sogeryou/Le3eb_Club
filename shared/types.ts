@@ -114,6 +114,8 @@ export interface Playlink {
 }
 
 export interface PostComment {
+  threadId?: string;
+  replyToId?: string;
   accountDeleted?: boolean;
   moderation?: ContentModerationView;
   id: string;
@@ -130,6 +132,7 @@ export interface PostComment {
 }
 
 export interface Post {
+  isFavorited?: boolean;
   accountDeleted?: boolean;
   moderation?: ContentModerationView;
   id: string;
@@ -192,6 +195,7 @@ export interface RechargePackage {
 export type RechargeStatus = 'PENDING' | 'PAID' | 'SUCCESS' | 'FAILED' | 'REFUNDED';
 
 export interface RechargeOrder {
+  bonus?: number; // Existing sandbox quotes persist this field alongside coins.
   storeRefundEvents?: { channel: 'GOOGLE_PAY' | 'APPLE_PAY'; eventId: string; ledgerId: string; recordedAt: number }[];
   id: string;
   userId: string;

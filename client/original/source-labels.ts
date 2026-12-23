@@ -39,7 +39,7 @@ export const AR_SOURCE_LABELS: Record<string, string> = {
   'Player Center': 'مركز اللاعب',
   'Recharge Packages': 'باقات الشحن', 'Recharge Coins': 'شحن العملات', 'Select a Package': 'اختر باقة',
   'Sandbox Preview': 'بيئة اختبار', 'No real Apple or Google payment is made': 'لا يتم إجراء أي دفع حقيقي عبر Apple أو Google',
-  'Purchase History': 'سجل المشتريات', 'Become a Player': 'انضم كلاعب', 'Earn Diamonds Now': 'اكسب الماس الآن',
+  'Purchase History': 'سجل المشتريات', 'My Favourites': 'مفضلتي', 'Become a Player': 'انضم كلاعب', 'Earn Diamonds Now': 'اكسب الماس الآن',
   'Settings': 'الإعدادات', 'New Users': 'مستخدمون جدد', 'Blacklist': 'القائمة المحظورة', 'My reports': 'بلاغاتي', 'Feedback': 'الملاحظات',
   'Account': 'الحساب', 'General': 'عام', 'Support': 'الدعم', 'Security': 'الأمان',
   'Edit Profile': 'تعديل الملف الشخصي', 'Change Password': 'تغيير كلمة المرور', 'Set Password': 'تعيين كلمة المرور', 'Linked Accounts': 'الحسابات المرتبطة',
@@ -64,4 +64,12 @@ export const AR_SOURCE_LABELS: Record<string, string> = {
   'Service & Pricing': 'الخدمة والتسعير',
   'Set the hourly price for your selected game. Extra services and promotions are not supported yet.': 'حدد سعر الساعة للعبة المختارة. لا تتوفر الخدمات الإضافية والعروض الترويجية بعد.',
   'Cancel': 'إلغاء', 'Confirm': 'تأكيد', 'Save': 'حفظ', 'Delete': 'حذف', 'Update Service': 'تحديث الخدمة', 'Logout Account': 'تسجيل الخروج',
+  // Report sheet (profile and post reports).
+  'Report User': 'الإبلاغ عن المستخدم', 'Report Post': 'الإبلاغ عن المنشور',
+  'Please select report type (Required)': 'اختر نوع البلاغ (مطلوب)', 'Change Type': 'تغيير النوع',
+  'Description (Optional)': 'الوصف (اختياري)', 'Please provide details about the violation...': 'اكتب تفاصيل المخالفة...',
+  'Evidence Screenshots (Optional)': 'صور الإثبات (اختياري)',
+  'Pornography/Inappropriate': 'محتوى إباحي/غير لائق', 'Harassment/Abuse': 'تحرش/إساءة',
+  'Induced Offline Transaction': 'استدراج للتعامل خارج المنصة', 'Fraudulent Behavior': 'سلوك احتيالي', 'Other': 'أخرى',
+  'Malicious Provocation': 'استفزاز متعمد', 'Advertising/Traffic Diversion': 'إعلانات/تحويل الزيارات', 'Spam Content': 'محتوى مزعج',
 };

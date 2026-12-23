@@ -16,7 +16,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DateRangeSheet } from '../components/DateRangeSheet';
 import { PageHeader } from '../components/PageHeader';
 import { BottomSheet, SheetAction } from '../components/ui/BottomSheet';
-import { formatOrderTime, serviceEndTime, withinDayRange } from '../lib/orderTime';
+import { dayRangeBounds, formatOrderTime } from '../lib/orderTime';
 import { reviewFeedbackLimit } from '@shared/reviews';
 import { OrderCompletionActions, orderActionBar, orderActionButton, orderActionButtons } from '../views/OrderCompletionActions';
 
@@ -28,7 +28,11 @@ const orderUnavailable = 'ORDER_UNAVAILABLE';
 // A small grey caption above a block of the order page.
 const sectionLabel = 'pb-1.5 pt-[18px] text-[13px] font-semibold text-ink-2';
 const progressSteps = ['CREATED', 'ACCEPTED', 'IN_SERVICE', 'AWAITING_COMPLETION', 'COMPLETED'] as const;
+// Orders per page of the list; the server allows at most 100 in one read.
+const pageSize = 20;
+const maxPage = 100;
 
+/** A dispute that support closed by cancelling the order reads as completed; the stored status stays CANCELLED. */
 function displayStatus(order: BusinessOrder): BusinessOrder['status'] {
  const resolvedDispute = order.status === 'CANCELLED' && order.cancellationReason === 'ADMIN_CANCELLED' &&
   (order.serviceDisputedAt !== undefined || order.startException || order.disputeReason);
@@ -45,7 +49,8 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
  const app=useApp(); const ar=app.locale==='ar';
  const [orders,setOrders]=useState<BusinessOrder[]>([]), [reviews,setReviews]=useState<BusinessReview[]>([]);
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[revision,setRevision]=useState(0),[busy,setBusy]=useState(false);
- const [search,setSearch]=useState(''),[expanded,setExpanded]=useState(false),[showDates,setShowDates]=useState(false),[dates,setDates]=useState({ start: '', end: '' });
+ const [nextCursor,setNextCursor]=useState<string|null>(null),[loadingMore,setLoadingMore]=useState(false),[moreFailed,setMoreFailed]=useState(false);
+ const [search,setSearch]=useState(''),[query,setQuery]=useState(''),[expanded,setExpanded]=useState(false),[showDates,setShowDates]=useState(false),[dates,setDates]=useState({ start: '', end: '' });
  const [reviewOrder,setReviewOrder]=useState<BusinessOrder|null>(null),[rating,setRating]=useState(5),[content,setContent]=useState('');
  const [reviewError, setReviewError] = useState('');
  const [cancelId, setCancelId] = useState<string>();
@@ -62,9 +67,22 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
  const selection = orderListSelection?.userId === authUser?.id ? orderListSelection : undefined;
  const ownerView = isCompanion ? selection?.owner ?? (player ? 'customer' : 'buyer') : 'buyer';
  const orderFilter = selection?.status ?? 'ALL';
- // The list is filtered by the server; this key changes whenever a different list is wanted.
- const listFilter = orderListFilter(ownerView, orderFilter);
+ // The list is filtered by the server (side, tab, dates and search) and read a page at a time;
+ // this key changes whenever a different list is wanted. Messages > Orders has no search or dates.
+ const listFilter: OrderListFilter = {
+  ...orderListFilter(ownerView, orderFilter),
+  ...(embedded ? {} : { ...dayRangeBounds(dates.start, dates.end), ...(query ? { q: query } : {}) }),
+ };
  const listKey = JSON.stringify(listFilter);
+ // What has been read so far, for the background refresh and the next page.
+ const listed = useRef<{ rows: BusinessOrder[]; nextCursor: string | null }>({ rows: [], nextCursor: null });
+ const sentinel = useRef<HTMLDivElement>(null);
+ const loadMoreRef = useRef<() => void>(() => {});
+ // Search as the user types, once they pause.
+ useEffect(() => {
+  const timer = window.setTimeout(() => setQuery(search.trim()), 300);
+  return () => window.clearTimeout(timer);
+ }, [search]);
  function updateSelection(changes: Omit<OrderListSelection, 'userId'>) {
   if (authUser) setOrderListSelection({ ...selection, ...changes, userId: authUser.id });
  }
@@ -79,16 +97,15 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
  }, []);
 
  useEffect(()=>{
-  let active=true;setOrders([]);setReviews([]);setLoading(true);setError('');
+  let active=true;setOrders([]);setReviews([]);setLoading(true);setError('');setNextCursor(null);setMoreFailed(false);
+  listed.current = { rows: [], nextCursor: null };
   if(!authToken){setLoading(false);return;}
   if(detail&&!selectedId){setLoading(false);return;}
+  const filter = JSON.parse(listKey) as OrderListFilter;
   let snapshot: BusinessOrder[] = [];
   let polling = false;
-  // The order page reads its one order; a list reads the rows the server filtered for its tab.
-  const load = (): Promise<BusinessOrder[]> => detail
-   ? businessApi.getOrder(authToken, selectedId!).then(order => [order])
-   : businessApi.listOrders(authToken, JSON.parse(listKey) as OrderListFilter);
-  function applyOrders(rows: BusinessOrder[]) {
+  let paging = false;
+  function show(rows: BusinessOrder[], cursor: string | null) {
    // Held coins came back (or were spent) when one of my held orders is no longer held, or has left this list.
    if (snapshot.some(previous => previous.userId === authUser?.id && previous.fundingStatus === 'HELD' &&
      rows.find(order => order.id === previous.id)?.fundingStatus !== 'HELD')) {
@@ -96,39 +113,94 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
     void fetchTransactions();
    }
    snapshot = rows;
-   setOrders([...rows].reverse());
+   listed.current = { rows, nextCursor: cursor };
+   setOrders(rows);
+   setNextCursor(cursor);
   }
-  Promise.all([load(),detail ? businessApi.listReviews(authToken) : Promise.resolve([])])
-   .then(([rows,feedback])=>{if(active){applyOrders(rows);setReviews(feedback);}})
+  // The order page reads its one order; a list reads its first page, newest first.
+  const first = (): Promise<{ items: BusinessOrder[]; nextCursor: string | null }> => detail
+   ? businessApi.getOrder(authToken, selectedId!).then(order => ({ items: [order], nextCursor: null }))
+   : businessApi.listOrderPage(authToken, { ...filter, limit: pageSize });
+  Promise.all([first(),detail ? businessApi.listReviews(authToken) : Promise.resolve([])])
+   .then(([page,feedback])=>{if(active){show(page.items, page.nextCursor);setReviews(feedback);}})
    .catch((error: Error)=>{if(active)setError(detail && ['ORDER_NOT_FOUND', 'ORDER_FORBIDDEN'].includes(error.message) ? orderUnavailable : loadFailed);})
    .finally(()=>{if(active)setLoading(false);});
+  // Keeps what is on screen current: the order, or every row read so far (up to the server's page limit).
   async function refreshOrders() {
-   if (!authToken || polling || lock.current || document.visibilityState === 'hidden') return;
+   if (!authToken || polling || paging || lock.current || document.visibilityState === 'hidden') return;
    const version = orderRevision.current;
+   const { rows: before, nextCursor: cursor } = listed.current;
    polling = true;
    try {
-    const rows = await load();
-    if (active && !lock.current && version === orderRevision.current) applyOrders(rows);
+    if (detail) {
+     const order = await businessApi.getOrder(authToken, selectedId!);
+     if (active && !lock.current && version === orderRevision.current) show([order], null);
+     return;
+    }
+    const limit = Math.min(maxPage, Math.max(pageSize, before.length));
+    const page = await businessApi.listOrderPage(authToken, { ...filter, limit });
+    if (!active || lock.current || version !== orderRevision.current || paging) return;
+    // Rows past what one read can hold stay as they were, after the fresh ones.
+    const fresh = new Set(page.items.map(order => order.id));
+    const rest = before.length > limit ? before.slice(limit).filter(order => !fresh.has(order.id)) : [];
+    show([...page.items, ...rest], rest.length ? cursor : page.nextCursor);
    } catch {
     // Keep the last known state while the next refresh retries.
    } finally { polling = false; }
   }
+  // The next page, when the end of the list comes into view.
+  async function loadMore() {
+   const { rows, nextCursor: cursor } = listed.current;
+   if (!authToken || detail || !cursor || paging) return;
+   paging = true;
+   setLoadingMore(true);
+   setMoreFailed(false);
+   try {
+    const page = await businessApi.listOrderPage(authToken, { ...filter, limit: pageSize, cursor });
+    if (!active) return;
+    const seen = new Set(rows.map(order => order.id));
+    show([...listed.current.rows, ...page.items.filter(order => !seen.has(order.id))], page.nextCursor);
+   } catch (error) {
+    if (!active) return;
+    // The order the page was anchored on has left this list: read it again from the top.
+    if ((error as Error).message === 'ORDER_FILTER_INVALID') setRevision(value => value + 1);
+    else setMoreFailed(true);
+   } finally {
+    paging = false;
+    if (active) setLoadingMore(false);
+   }
+  }
   refresh.current = () => { void refreshOrders(); };
+  loadMoreRef.current = () => { void loadMore(); };
   const timer = window.setInterval(refreshOrders, 4_000);
   document.addEventListener('visibilitychange', refreshOrders);
   window.addEventListener('focus', refreshOrders);
   return()=>{
    active=false;
    refresh.current = () => {};
+   loadMoreRef.current = () => {};
    window.clearInterval(timer);
    document.removeEventListener('visibilitychange', refreshOrders);
    window.removeEventListener('focus', refreshOrders);
   };
  },[authToken,authUser?.id,fetchWallet,fetchTransactions,revision,detail,selectedId,listKey]);
 
- /** Keeps the answer to an order action. It is the stored order, so the fields a list or order read adds stay as they were until the next read. */
+ // Read the next page as the end of the list scrolls into view.
+ useEffect(() => {
+  const node = sentinel.current;
+  if (!node || !nextCursor || loadingMore || moreFailed) return;
+  const observer = new IntersectionObserver(entries => {
+   if (entries.some(entry => entry.isIntersecting)) loadMoreRef.current();
+  }, { rootMargin: '240px 0px' });
+  observer.observe(node);
+  return () => observer.disconnect();
+ }, [nextCursor, loadingMore, moreFailed, orders.length]);
+
+ /** Keeps the answer to an order action: the same view of the order that a read returns. */
  function applyUpdate(updated: BusinessOrder) {
-  setOrders(rows => rows.map(row => row.id === updated.id ? { ...row, ...updated, serviceUnit: row.serviceUnit ?? updated.serviceUnit } : row));
+  const rows = listed.current.rows.map(row => row.id === updated.id ? updated : row);
+  listed.current = { ...listed.current, rows };
+  setOrders(rows);
  }
 
  async function changeOrder(order: BusinessOrder, action: 'accept' | 'start' | 'reject' | 'cancel' = 'cancel') {
@@ -147,7 +219,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
    setError((error as Error).message === 'ORDER_INVALID_TRANSITION'
     ? localizeStatic("The order status changed. Check the latest update.", "تغيّرت حالة الطلب، تحقق من آخر تحديث.")
     : localizeStatic("Could not update the order. Try again.", "تعذّر تحديث الطلب. حاول مجدداً."));
-  } finally { lock.current = false; setBusy(false); refresh.current(); }
+  } finally { lock.current = false; setBusy(false); }
  }
  const label=(status:string)=>({CREATED:localizeStatic("Pending", "قيد الانتظار"),ACCEPTED:localizeStatic("Awaiting start", "بانتظار البدء"),IN_SERVICE:localizeStatic("Ongoing", "جارٍ التنفيذ"),AWAITING_COMPLETION:localizeStatic("Awaiting confirmation", "بانتظار تأكيد المشتري"),COMPLETED:localizeStatic("Completed", "مكتمل"),CANCELLED:localizeStatic("Cancelled", "ملغي"),DISPUTED:localizeStatic("Disputing", "قيد النزاع")}[status]??status);
  const open=(order:BusinessOrder)=>{app.setSelectedOrder({id:order.id,epalId:order.companionId,serviceName:order.serviceName,status:'PENDING',price:order.totalPrice,timestamp:order.createdAt??0});app.navigateTo('ORDER_DETAIL');};
@@ -155,18 +227,10 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
  const reviewed=(order:BusinessOrder)=>reviews.find(review=>review.orderId===order.id);
  const selectedReview = selected && reviewed(selected);
  const reviewAuthor = selectedReview?.userId === authUser?.id ? authUser : selected?.peer;
- // Which side of the order the reader is on; servers that do not say are read from the buyer id.
- const isBuyer = (order: BusinessOrder) => order.viewerRole ? order.viewerRole === 'buyer' : order.userId === authUser?.id;
+ // Which side of the order the reader is on.
+ const isBuyer = (order: BusinessOrder) => order.viewerRole === 'buyer';
  const buyerView = !!selected && isBuyer(selected);
  const displayUnit = localizeServiceUnit(selected?.serviceUnit, displayLocale);
- // The server has already picked the owner and the statuses. What is left is what it has no
- // filter for: plainly cancelled orders are never listed, and the search box and date range.
- const filtered=orders.filter(order=>{
-  if (displayStatus(order) === 'CANCELLED') return false;
-  if(search&&!`${order.serviceName} ${order.id}`.toLocaleLowerCase(intlLocale(displayLocale)).includes(search.toLocaleLowerCase(intlLocale(displayLocale))))return false;
-  // The Orders tab under Messages has no date control, so a range never applies there.
-  return embedded || withinDayRange(order.createdAt, dates.start, dates.end);
- });
  const closedLabels = {
    REJECTED: localizeStatic("Declined", "مرفوض"), ACCEPT_TIMEOUT: undefined,
    START_TIMEOUT: undefined, COMPANION_STOPPED: localizeStatic("Stopped", "متوقف"),
@@ -181,8 +245,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
    ? closedLabels[order.cancellationReason] || label('CANCELLED') : label(orderStatus);
  };
  const statusTone = (order: BusinessOrder) => ({ COMPLETED: 'text-ink-2', DISPUTED: 'text-amber-300', CANCELLED: 'text-rose-300' } as Record<string, string>)[displayStatus(order)] ?? 'text-brand-ink';
- const mine = (order: BusinessOrder) => order.viewerRole ? order.viewerRole === 'companion'
-  : order.companionId === app.myCompanion?.id && order.userId !== authUser?.id;
+ const mine = (order: BusinessOrder) => order.viewerRole === 'companion';
  const primary = `${orderActionButton} bg-brand text-white`;
  const secondary = `${orderActionButton} bg-surface-2`;
  const declining = orders.find(order => order.id === declineId && order.status === 'CREATED');
@@ -258,7 +321,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
    [selected.fundingStatus === 'RELEASED' ? (localizeStatic("Refunded", "المبلغ المُعاد")) : (localizeStatic("Total", "الإجمالي")), <span key="total" className="font-bold text-ink">{amount(selected.totalPrice)}</span>],
    [localizeStatic("Order time", "وقت الطلب"), <bdi key="created" dir="ltr">{formatOrderTime(selected.createdAt)}</bdi>],
    [localizeStatic("Service start", "بدء الخدمة"), <bdi key="started" dir="ltr">{formatOrderTime(selected.serviceStartedAt ?? selected.startedAt)}</bdi>],
-   [localizeStatic("Service end", "انتهاء الخدمة"), <bdi key="ended" dir="ltr">{formatOrderTime(serviceEndTime(selected))}</bdi>],
+   [localizeStatic("Service end", "انتهاء الخدمة"), <bdi key="ended" dir="ltr">{formatOrderTime(selected.serviceEndedAt)}</bdi>],
   ] : [];
   const waiting = selected?.status === 'ACCEPTED' && (buyerView ? selected.buyerStartConfirmedAt : selected.companionStartConfirmedAt);
   return <section key="order_detail" className="min-h-screen bg-canvas">
@@ -322,7 +385,6 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
       companion={mine(selected)} token={authToken} ar={ar} onChange={updated => {
        orderRevision.current += 1;
        applyUpdate(updated);
-       refresh.current();
        void fetchWallet(); void fetchTransactions();
        if (buyerView && updated.status === 'COMPLETED' && !selectedReview) {
         setRating(5); setContent(''); setReviewError('');
@@ -380,7 +442,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
     </button>)}
    </div>
    {notices}
-   <div>{filtered.map(order => {
+   <div>{orders.map(order => {
     const pending = order.status === 'CREATED' && mine(order);
     return <article key={order.id} className="border-b border-line">
      <button type="button" onClick={() => open(order)}
@@ -405,7 +467,12 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
      </div>}
     </article>;
    })}</div>
-   {!loading&&!error&&!filtered.length&&<p className="py-14 text-center font-bold text-ink">{localizeStatic("No orders found", "لا توجد طلبات")}</p>}
+   {!loading&&!error&&!orders.length&&<p className="py-14 text-center font-bold text-ink">{localizeStatic("No orders found", "لا توجد طلبات")}</p>}
+   {nextCursor && !loading && !error && <div ref={sentinel} data-orders-more className="py-4 text-center text-sm text-ink-2">
+    {moreFailed
+     ? <p role="alert">{localizeStatic("Could not load more orders.", "تعذّر تحميل المزيد من الطلبات.")} <button type="button" onClick={() => loadMoreRef.current()} className="min-h-11 font-semibold text-ink underline">{localizeStatic("Retry", "إعادة المحاولة")}</button></p>
+     : <p role="status">{localizeStatic("Loading more orders…", "جارٍ تحميل المزيد من الطلبات…")}</p>}
+   </div>}
   </div>
   {declineDialog}
   {reviewSheet}

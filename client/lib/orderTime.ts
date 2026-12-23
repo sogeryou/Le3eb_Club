@@ -9,14 +9,6 @@ export function formatOrderTime(timestamp?: number | null): string {
 }
 
 /**
- * When the service ended. Servers that record the moment send `serviceEndedAt` (null while the
- * service is still running); older ones only know when the order was completed.
- */
-export function serviceEndTime(order: { serviceEndedAt?: number | null; completedAt?: number | null }): number | null {
-  return order.serviceEndedAt !== undefined ? order.serviceEndedAt : order.completedAt ?? null;
-}
-
-/**
  * The calendar day (YYYY-MM-DD) on the user's own clock. `toISOString()` gives the UTC day, which
  * east of UTC is still yesterday for the first hours after local midnight.
  */
@@ -39,11 +31,14 @@ export function startsAfterEnd(start: string, end: string): boolean {
   return !!start && !!end && start > end;
 }
 
-/** Whether a timestamp falls inside an inclusive day range; an empty end leaves that side open. */
-export function withinDayRange(timestamp: number | undefined, start: string, end: string): boolean {
-  if (!start && !end) return true;
-  if (!timestamp) return false;
-  if (start && timestamp < new Date(`${start}T00:00:00`).getTime()) return false;
-  if (end && timestamp > new Date(`${end}T23:59:59.999`).getTime()) return false;
-  return true;
+/**
+ * An inclusive day range (YYYY-MM-DD, either end may be empty) as the order-time bounds the
+ * server filters on: from the first millisecond of the start day to the last of the end day,
+ * on the user's own clock.
+ */
+export function dayRangeBounds(start: string, end: string): { from?: number; to?: number } {
+  return {
+    ...(start ? { from: new Date(`${start}T00:00:00`).getTime() } : {}),
+    ...(end ? { to: new Date(`${end}T23:59:59.999`).getTime() } : {}),
+  };
 }

@@ -40,6 +40,14 @@ export const ROLE_TEMPLATES: Record<AdminRoleTemplate, AdminPermission[]> = {
   CONTENT_ADMIN: ['BANNER_MANAGE', 'COMPANION_REVIEW', 'REVIEW_MODERATE']
 };
 
+export type DiamondPolicy = {
+  id: string;
+  version: number;
+  rules: import('../policy/moneyConfig.js').DiamondRules;
+  actorId: string;
+  createdAt: number;
+};
+
 export type WithdrawalRequest = {
   id: string;
   userId: string;
@@ -47,7 +55,12 @@ export type WithdrawalRequest = {
   feeUsd: number;
   payoutUsd: number;
   channel: string;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'PAID';
+  rules?: DiamondPolicy['rules'];
+  policyId?: string;
+  paidAt?: number;
+  paidBy?: string;
+  cancelledAt?: number;
   createdAt: number;
   reviewedAt?: number;
   reviewedBy?: string;
@@ -140,6 +153,7 @@ export type StoredCommunityPost = {
   deletedAt?: number;
   imageMimes: (typeof import('../../shared/community.js').communityImageTypes)[number][];
   likedBy: string[];
+  favoritedBy?: string[];
   comments: StoredCommunityComment[];
 };
 
@@ -148,6 +162,10 @@ export type PersistedState = {
   communityPosts: StoredCommunityPost[];
   relationships: RelationshipEdge[];
   socialNotifications: StoredSocialNotification[];
+  pushDevices?: {
+    id: string; userId: string; provider: 'fcm' | 'apns'; installationHash: string; tokenHash: string;
+    epoch: number; authVersion: number; expiresAt: number;
+  }[];
   systemNotifications?: StoredSystemNotification[];
   conversations: {
     id: string;
@@ -211,6 +229,7 @@ export type PersistedState = {
     profileBio?: string;
     playlinks?: Playlink[];
     googleSubject?: string;
+    emailLoginVerifiedAt?: number;
     /** Stable Apple team-scoped subject; optional for existing storage files. */
     appleSubject?: string;
     emailVerifiedAt?: number;
@@ -327,6 +346,7 @@ export type PersistedState = {
     prevHash: string;
     hash: string;
   }>;
+  diamondPolicies?: DiamondPolicy[];
   withdrawalRequests: WithdrawalRequest[];
   moderationReports: ModerationReport[];
   moderationAppeals?: ModerationAppeal[];

@@ -58,7 +58,7 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
     const revision = createHash('sha256').update(JSON.stringify({ wallet: legacyWallet, diamonds: state.diamondWallets[id],
       orders: state.orders.filter(o => o.userId === id || state.companions.some(c => c.id === o.companionId && c.userId === id))
         .map(o => [o.id, o.status, o.settlementDone, o.fundingStatus]),
-      pendingWithdrawals: state.withdrawalRequests.filter(w => w.userId === id && w.status === 'PENDING').map(w => w.id),
+      pendingWithdrawals: state.withdrawalRequests.filter(w => w.userId === id && (w.status === 'PENDING' || (w.status === 'APPROVED' && (state.diamondWallets[id]?.frozenBalance ?? 0) > 0))).map(w => w.id),
       pendingRecharges: state.rechargeOrders.filter(r => r.userId === id && ['PENDING', 'PAID'].includes(r.status)).map(r => r.id),
       ...(pendingRegionRequests.length ? { pendingRegionRequests } : {}),
     })).digest('hex');
@@ -75,7 +75,7 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
     if (state.orders.some(o => (o.userId === id || companionIds.has(o.companionId)) &&
       (!['COMPLETED', 'CANCELLED'].includes(o.status) || o.fundingStatus === 'HELD' ||
         (o.status === 'COMPLETED' && !o.settlementDone)))) throw Error('DELETION_PENDING_ORDER');
-    if (state.withdrawalRequests.some(w => w.userId === id && w.status === 'PENDING')) throw Error('DELETION_PENDING_WITHDRAWAL');
+    if (state.withdrawalRequests.some(w => w.userId === id && (w.status === 'PENDING' || (w.status === 'APPROVED' && (state.diamondWallets[id]?.frozenBalance ?? 0) > 0)))) throw Error('DELETION_PENDING_WITHDRAWAL');
     if (state.rechargeOrders.some(r => r.userId === id && ['PENDING', 'PAID'].includes(r.status))) throw Error('DELETION_PENDING_PAYMENT');
     if ((state.regionRequests ?? []).some(r => r.userId === id && r.status === 'PENDING' && r.expiresAt > now)) {
       throw Error('DELETION_PENDING_REGION_CHANGE');
@@ -186,7 +186,9 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
         }
         deletion.communityMediaIds = [];
         for (const post of state.communityPosts) {
+          if (post.favoritedBy) post.favoritedBy = post.favoritedBy.filter(id => id !== user.id);
           if (post.userId === user.id) {
+            delete post.favoritedBy;
             if (post.imageMimes.length) deletion.communityMediaIds.push(post.id);
             post.content = ''; post.clientId = ''; post.imageMimes = []; post.accountDeletedAt = now;
           }

@@ -38,11 +38,10 @@ stateDiagram-v2
 | 方法 | 路径 | 作用 | 鉴权 | 主要错误码 |
 | --- | --- | --- | --- | --- |
 | POST | `/api/uploads/signed` | `{purpose:'report_attachment', mime}` 取证据图上传地址 | 登录 | `UPLOAD_MIME_INVALID`、`REPORT_STORAGE_UNAVAILABLE` 503 |
-| POST | `/api/community/posts/:id/report` | 举报帖子 `{reason: SPAM/HARASSMENT/INAPPROPRIATE/OTHER, details? ≤500, attachments? ≤4}` | 登录 | `COMMUNITY_NOT_FOUND`、`COMMUNITY_REPORT_INVALID`（含举报自己）、附件错误码 |
+| POST | `/api/community/posts/:id/report` | 举报帖子 `{reason: SPAM/HARASSMENT/INAPPROPRIATE/OTHER, details? ≤500, attachments? ≤3}` | 登录 | `COMMUNITY_NOT_FOUND`、`COMMUNITY_REPORT_INVALID`（含举报自己）、附件错误码 |
 | POST | `/api/community/posts/:id/comments/:commentId/report` | 举报评论 | 登录 | `COMMUNITY_COMMENT_NOT_FOUND` 等 |
 | POST | `/api/moderation/reports` | 举报 `USER` / `ORDER` / `COMPANION`（`backend/routes/finance.ts`） | 登录 | `REPORT_FIELDS_REQUIRED`、`REPORT_TARGET_TYPE_INVALID`、`REPORT_TARGET_UNAVAILABLE` 404、`REPORT_REASON_INVALID`、`REPORT_ATTACHMENTS_INVALID` |
-| GET | `/api/community/reports` | 我的举报（仅帖子/评论/USER）；前端已不再调用 | 登录 | — |
-| GET | `/api/moderation/reports` | Me 页「My reports」：本人全部举报（五种对象），新的在前；只读。每行 `id`、`targetType`、`targetId`、`targetPostId?`、`reason`、`status`、`createdAt`、`resolvedAt`（未处理为 `null`）、`attachments?`；不含处理人和内部备注（`serializeOwnReport`，类型 `shared/moderation.ts` 的 `MyReportView`） | 登录 | — |
+| GET | `/api/moderation/reports` | Me 页「My reports」：本人全部举报（五种对象），新的在前。默认返回数组，传 `limit`（1–100，默认 20）或 `cursor` 返回 `{items,nextCursor}`，末页为 null，无效分页返回 400 `REPORT_PAGE_INVALID`。只读。每行 `id`、`targetType`、`targetId`、`targetPostId?`、`reason`、`status`、`createdAt`、`resolvedAt`（未处理为 `null`）、`attachments?`；不含处理人和内部备注（`serializeOwnReport`，类型 `shared/moderation.ts` 的 `MyReportView`） | 登录 | — |
 | GET | `/api/moderation/reports/:reportId/attachments/:attachmentId` | 举报人看自己的证据图 | 登录 + 举报人本人 | `REPORT_NOT_FOUND`、`REPORT_ATTACHMENT_FORBIDDEN` 403、`REPORT_ATTACHMENT_NOT_FOUND` |
 | POST | `/api/community/appeals` | 作者申诉 `{targetType, targetId, postId?, reason 1–1000}` | 登录 + 作者本人 | `APPEAL_REASON_INVALID` 400、`MODERATION_TARGET_NOT_FOUND` 404、`MODERATION_APPEAL_FORBIDDEN` 403、`CONTENT_NOT_TAKEN_DOWN` 409、`APPEAL_ALREADY_PENDING` 409、`APPEAL_ALREADY_DECIDED` 409 |
 | GET | `/api/community/appeals` | 我的申诉 | 登录 | — |
@@ -62,7 +61,7 @@ stateDiagram-v2
 
 - `backend/domain/types.ts`：`StoredContentModeration`（`status, reasonCode?, supportNote?, reason?（旧字段）, takenDownAt?, takenDownBy?, restoredAt?, restoredBy?, reportId?, latestAppealId?`）、`ModerationAppeal`（`id apl_*, targetType, targetId, postId, authorUserId, reason, status, createdAt, reviewedAt?, reviewedBy?, reviewNote?, takedownAt`）、`ModerationReport`（`targetType: USER/ORDER/COMPANION/COMMUNITY_POST/COMMUNITY_COMMENT, targetPostId?, reason, status: PENDING/RESOLVED/DISMISSED, resolutionNote?, actionTaken?, resolvedBy?, resolvedAt?, attachments?`）、`StoredReportAttachment`。
 - JSON state：`PersistedState.moderationReports`、`PersistedState.moderationAppeals`；`moderation` 嵌在 `communityPosts[]` 及其 `comments[]` 上。
-- shared：`shared/moderation.ts`（`REPORT_MAX_ATTACHMENTS = 4`、`REPORT_ATTACHMENT_MAX_BYTES = 5 MB`、`APPEAL_REASON_MAX_LENGTH = 1000`、`MODERATION_REASON_MAX_LENGTH = 500`、`moderationTakedownReasonCodes`、`ContentModerationView`、`ModerationAppealView`）；`shared/social.ts`（`communityReportReasons`、`CommunityReport`）。
+- shared：`shared/moderation.ts`（`REPORT_MAX_ATTACHMENTS = 3`、`REPORT_ATTACHMENT_MAX_BYTES = 5 MB`、`APPEAL_REASON_MAX_LENGTH = 1000`、`MODERATION_REASON_MAX_LENGTH = 500`、`moderationTakedownReasonCodes`、`ContentModerationView`、`ModerationAppealView`）；`shared/social.ts`（`communityReportReasons`、`CommunityReport`）。
 - 前端看到的 `reason` 存法：社区举报为 `REASON` 或 `REASON: 补充说明`；账号举报为 `TYPE` 或 `TYPE: 说明`。
 - Prisma：`ModerationReport`（新增 `actionTaken`、`attachments`、`resolvedAt`、`resolvedBy`、`targetPostId`）、`ModerationAppeal`、`CommunityPost.moderation`；审计目标类型新增 `community_post`、`community_comment`、`appeal`。迁移 `20261212113000_moderation_appeals_and_report_attachments`。
 - 证据图 key：`uploads/<userId>/reports/<32位hex>.(jpg|png|webp)`（`backend/storage/reportAttachment.ts` 的 `reportAttachmentKey`）；本地目录 `<DATA_DIR>/report-attachments/`。
