@@ -91,6 +91,7 @@ export type MessageKey =
   | 'admin.nav.reviews'
   | 'admin.nav.risks'
   | 'admin.nav.finance'
+  | 'admin.nav.refunds'
   | 'admin.nav.audit'
   | 'settings.general'
   | 'settings.language'
@@ -379,6 +380,7 @@ const en: MessageDict = {
   'admin.nav.reviews': 'Review Moderation',
   'admin.nav.risks': 'Risk Events',
   'admin.nav.finance': 'Finance Reconciliation',
+  'admin.nav.refunds': 'Refunds and Chargebacks',
   'admin.nav.audit': 'Audit Logs',
   'settings.general': 'General',
   'settings.language': 'Language',
@@ -683,6 +685,7 @@ const ar: MessageDict = {
   'admin.nav.reviews': 'مراجعة التقييمات',
   'admin.nav.risks': 'أحداث المخاطر',
   'admin.nav.finance': 'التسوية المالية',
+  'admin.nav.refunds': 'الاستردادات وردّ المبالغ المدفوعة',
   'admin.nav.audit': 'سجلات التدقيق',
   'settings.general': 'عام',
   'settings.language': 'اللغة',
@@ -860,6 +863,7 @@ const tr: MessageDict = {
   "admin.nav.reviews": "Yorum Moderasyonu",
   "admin.nav.risks": "Risk Olayları",
   "admin.nav.finance": "Finans Mutabakatı",
+  "admin.nav.refunds": "İadeler ve Ters İbrazlar",
   "admin.nav.audit": "Denetim Kayıtları",
   "settings.general": "Genel",
   "settings.language": "Dil",
