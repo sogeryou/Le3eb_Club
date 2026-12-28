@@ -118,12 +118,15 @@ export function registerAdminReportRoutes(
         const revs = reviews.filter(r => r.companionId === c.id && r.status === 'APPROVED');
         const avg = revs.length ? revs.reduce((s, r) => s + r.rating, 0) / revs.length : 0;
         const u = users.find(x => x.id === c.userId);
+        const activeServices = (context.companionServices ?? []).filter(s => s.companionId === c.id && s.deletedAt === undefined);
+        const approvedGames = (context.companionGames ?? []).filter(g => g.companionId === c.id && g.status === 'APPROVED');
         return {
           companionId: c.id,
           userId: c.userId,
           username: u?.username,
           gameName: c.gameName,
-          serviceCount: (c.services && c.services.length) || 1,
+          gameCount: approvedGames.length || 1,
+          serviceCount: activeServices.length || (c.services && c.services.length) || 1,
           completedOrders: completed.length,
           disputedOrders: disputed.length,
           ratingAvg: Math.round(avg * 100) / 100,

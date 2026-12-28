@@ -83,9 +83,7 @@ export function GameSelectorModal() {
                       onClick={() => {
                         setSelectedGame(game);
                         setShowGameSelectorModal(false);
-                        if (currentView === 'APPLY_PLAYER') {
-                          navigateTo('APPLY_PLAYER_CATEGORY');
-                        } else if (currentView !== 'COMMUNITY') {
+                        if (currentView !== 'COMMUNITY' && currentView !== 'APPLY_PLAYER') {
                           navigateTo('COMMUNITY');
                         }
                       }}

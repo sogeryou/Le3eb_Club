@@ -1,3 +1,4 @@
+import { notificationVisible, notifyTimeouts } from './domain/agencyNotifications.js';
 import { registerGiftRoutes } from './routes/gifts.js';
 import { registerLedgerRoutes } from './routes/assetLedger.js';
 import { createAssetLedgerService, migrateStateToV16 } from './domain/assetLedger.js';
@@ -61,6 +62,12 @@ import { createAccountDeletion } from './domain/accountDeletion.js';
 import { registerAccountDeletion } from './routes/accountDeletion.js';
 import { purgeAccountAvatars } from './storage/accountAvatars.js';
 import { registerBusinessRoutes } from './routes/business.js';
+import { playerMembership, type AgencyState } from './domain/agencies.js';
+import { sweepLeaves } from './domain/agencyLeave.js';
+import { registerAgencyRoutes } from './routes/agencies.js';
+import { PLAYER_APPLICATION_API_ROUTES } from '../shared/playerApplications.js';
+import { registerPlayerApplicationRoutes } from './routes/playerApplications.js';
+import { registerPlayerServiceRoutes } from './routes/playerServices.js';
 import { registerCommunityRoutes } from './routes/community.js';
 import { registerPersonalProfileRoutes } from './routes/personalProfile.js';
 import { registerHomeBannerRoutes } from './routes/homeBanners.js';
@@ -364,6 +371,8 @@ async function startServer() {
   const ordinarySessionBlocked = (user: (typeof users)[number]) =>
     Boolean(user.deletion) || user.accountStatus === 'FROZEN' || user.accountStatus === 'RISK_HOLD';
   const authMiddleware: express.RequestHandler = async (req, res, next) => {
+    const unauthorized = () => req.route?.path === PLAYER_APPLICATION_API_ROUTES.getEvidence.path
+      ? res.sendStatus(404) : sendError(res, 401, 'AUTH_UNAUTHORIZED', 'Unauthorized');
     const authReq = req as AuthRequest;
     const raw = req.headers.authorization || '';
     const token = raw.startsWith('Bearer ') ? raw.slice(7) : '';
@@ -377,7 +386,7 @@ async function startServer() {
           || (user.authVersion ?? 0) !== (payload.authVersion ?? 0)
           || (user.tokenEpoch ?? 0) !== (payload.epoch ?? 0)
         ) {
-          return sendError(res, 401, 'AUTH_UNAUTHORIZED', 'Unauthorized');
+          return unauthorized();
         }
         authReq.authUserId = payload.sub;
         authReq.authUser = user;
@@ -387,11 +396,11 @@ async function startServer() {
     }
     const session = sessions[token];
     if (!session || session.expiresAt < Date.now()) {
-      return sendError(res, 401, 'AUTH_UNAUTHORIZED', 'Unauthorized');
+      return unauthorized();
     }
     const user = getUserById(session.userId);
     if (!user || ordinarySessionBlocked(user) || (user.authVersion ?? 0) !== (session.authVersion ?? 0)) {
-      return sendError(res, 401, 'AUTH_UNAUTHORIZED', 'Unauthorized');
+      return unauthorized();
     }
     authReq.authUserId = session.userId;
     authReq.authUser = user;
@@ -410,7 +419,10 @@ async function startServer() {
     };
   };
 
+  const agencies = state as typeof state & AgencyState;
   const appContext: AppContext = {
+    agencyState: agencies,
+    playerMembership: id => playerMembership(agencies, getUserById, id),
     diamondPolicies: state.diamondPolicies ??= [],
     regionRequests: state.regionRequests!,
     social: createSocialState(state, persistState),
@@ -425,6 +437,12 @@ async function startServer() {
     users,
     sessions,
     companions,
+    companionGames: state.companionGames!,
+    companionServices: state.companionServices!,
+    gamePolicies: state.gamePolicies!,
+    playerApplications: state.playerApplications!,
+    playerDrafts: state.playerDrafts!,
+    playerIdempotencyRecords: state.playerIdempotencyRecords!,
     orders,
     reviews,
     riskEvents,
@@ -465,6 +483,9 @@ async function startServer() {
   registerAccountDeletion(app, appContext, accountDeletion);
   const orderFunding = createOrderFunding(appContext);
   registerBusinessRoutes(app, appContext, orderFunding);
+  registerAgencyRoutes(app, appContext, agencies);
+  registerPlayerApplicationRoutes(app, appContext);
+  registerPlayerServiceRoutes(app, appContext);
   registerHomeBannerRoutes(app, appContext, state.homeBanners);
   registerCommunityRoutes(app, appContext, state.communityPosts);
   registerPersonalProfileRoutes(app, appContext);
@@ -493,6 +514,7 @@ async function startServer() {
     deviceBans,
     exposureLogs,
     tickets,
+    notificationVisible: item => notificationVisible(appContext, agencies, item),
     systemNotifications,
     communityPosts: state.communityPosts,
     auditLogs,
@@ -512,7 +534,8 @@ async function startServer() {
     // API only: integration tests never load pages, so they skip Vite entirely.
   } else if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      // Never let Vite's file server bypass application or evidence authorization.
+      server: { middlewareMode: true, fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', DATA_DIR + '/**'] } },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -557,6 +580,17 @@ async function startServer() {
   const orderExpiryTimer = setInterval(expireWaitingOrders, 10_000);
   orderExpiryTimer.unref();
 
+  const escalateLeaves = () => {
+    try {
+      const expired = sweepLeaves(agencies, persistState);
+      if (expired.length) notifyTimeouts(appContext, expired);
+    }
+    catch { logger.error('agency_leave_escalation_failed'); }
+  };
+  escalateLeaves();
+  const leaveTimer = setInterval(escalateLeaves, 60_000);
+  leaveTimer.unref();
+
   const executeAccountDeletions = () => {
     try { accountDeletion.executeDue(); }
     catch { logger.error('account_deletion_execution_failed'); }
@@ -583,6 +617,7 @@ async function startServer() {
   const gracefulShutdown = (signal: string) => {
     clearInterval(orderExpiryTimer);
     clearInterval(snapshotTimer);
+    clearInterval(leaveTimer);
     clearInterval(deletionTimer);
     logger.info({ signal }, 'shutdown_started');
     shuttingDown = true;

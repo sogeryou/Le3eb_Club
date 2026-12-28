@@ -1,3 +1,5 @@
+import type { AgencyNotificationKind, AgencyNotificationPayload } from './agency.js';
+import type { PlayerApplicationNotificationKind } from './playerApplications.js';
 import type { ModerationTakedownReasonCode, ModerationTargetType } from './moderation.js';
 export const TICKET_ATTACHMENT_LIMIT = 3;
 export const TICKET_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
@@ -54,6 +56,12 @@ export type TicketNotificationKind = 'TICKET_REPLY' | 'TICKET_RESOLVED';
 /** Content moderation results sent to the author (owner rule, 2026-12-12). */
 export type ContentNotificationKind = 'CONTENT_REMOVED' | 'APPEAL_APPROVED' | 'APPEAL_REJECTED';
 export type SystemNotificationKind = TicketNotificationKind | ContentNotificationKind;
+export type SystemFeedKind = SystemNotificationKind |
+  AgencyNotificationKind | PlayerApplicationNotificationKind;
+
+export type PlayerApplicationNotificationPayload = {
+  applicationId: string; version: number; agencyId?: string; dedupeKey: string;
+};
 export type OrderNotificationEvent = 'CREATED' | 'ACCEPTED' | 'BUYER_READY' | 'COMPANION_READY' | 'IN_SERVICE' | 'AWAITING_COMPLETION' | 'COMPLETED' | 'CANCELLED' | 'DISPUTED';
 
 export type SystemNotificationContent = {
@@ -66,10 +74,11 @@ export type SystemNotificationContent = {
 };
 
 /** One notification center (System tab) for support tickets and moderation results. */
-export type SystemNotification = {
+export type SystemNotification<K extends SystemFeedKind = SystemNotificationKind> = {
   id: string;
-  kind: SystemNotificationKind;
-
+  kind: K;
+  agency?: AgencyNotificationPayload;
+  playerApplication?: PlayerApplicationNotificationPayload;
   /** Set for ticket notifications. */
   ticketId?: string;
   ticketSubject?: string;
@@ -80,7 +89,10 @@ export type SystemNotification = {
   read: boolean;
 };
 
-/** Opt in with includeOrders=true. Legacy clients only understand ticket and content kinds. */
-export type InboxNotification = SystemNotification | {
+/** Full GET /api/notifications/system item, including agency and player events. */
+export type SystemFeedItem = SystemNotification<SystemFeedKind>;
+
+/** Order rows are opt-in with includeOrders=true. Legacy clients only understand the other kinds. */
+export type InboxNotification = SystemFeedItem | {
   id: string; kind: 'ORDER_CHANGED'; orderId: string; orderEvent: OrderNotificationEvent; timestamp: number; read: boolean;
 };

@@ -3,6 +3,7 @@ import { CompanionRegionControl } from "./CompanionRegionControl";
 import { setAdminRegionFilter } from "./services/adminApi";
 import { useRegionCopy } from "../client/components/RegionChangePanel";
 import { RegionManager } from "./RegionManager";
+import { AgencyManagement } from "./AgencyManagement";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ResilientImage } from '../client/components/ResilientImage';
 import { GAME_CATALOG } from '../shared/games';
@@ -24,9 +25,13 @@ import {
   Flag,
   BarChart3,
   Images,
+  Building2,
+  ClipboardCheck,
   ReceiptText
 } from 'lucide-react';
 import { HomeBannerManager } from './HomeBannerManager';
+import { PlayerApplicationReview } from './PlayerApplicationReview';
+import { PLAYER_APPLICATION_ERROR_CODES } from '../shared/playerApplications';
 import { adminApi } from './services/adminApi';
 import { RefundsPanel } from './RefundsPanel';
 import { useI18n } from '../client/i18n/I18nProvider';
@@ -60,12 +65,14 @@ type NavId =
   | 'reports'
   | 'data'
   | 'companions'
+  | 'playerApplications'
   | 'orders'
   | 'banners'
   | 'reviews'
   | 'risks'
   | 'refunds'
   | 'finance'
+  | 'agencies'
   | 'audit';
 
 const MODULES: SchemaModule[] = [
@@ -125,11 +132,13 @@ const NAV_ITEMS: Array<{ id: NavId; labelKey: MessageKey; icon: typeof LayoutDas
   { id: 'reports', labelKey: 'admin.nav.reports', icon: Flag },
   { id: 'data', labelKey: 'admin.nav.data', icon: BarChart3 },
   { id: 'companions', labelKey: 'admin.nav.companions', icon: Gamepad2 },
+  { id: 'playerApplications', labelKey: 'admin.nav.playerApplications', icon: ClipboardCheck },
   { id: 'orders', labelKey: 'admin.nav.orders', icon: ShoppingBag },
   { id: 'banners', labelKey: 'admin.nav.banners', icon: Images },
   { id: 'reviews', labelKey: 'admin.nav.reviews', icon: Star },
   { id: 'risks', labelKey: 'admin.nav.risks', icon: ShieldAlert },
   { id: 'finance', labelKey: 'admin.nav.finance', icon: Wallet },
+  { id: 'agencies', labelKey: 'agency.admin.title', icon: Building2 },
   { id: 'refunds', labelKey: 'admin.nav.refunds', icon: ReceiptText },
   { id: 'audit', labelKey: 'admin.nav.audit', icon: ScrollText }
 ];
@@ -142,11 +151,13 @@ const NAV_TITLE_KEY: Record<NavId, MessageKey> = {
   reports: 'admin.nav.reports',
   data: 'admin.nav.data',
   companions: 'admin.nav.companions',
+  playerApplications: 'admin.nav.playerApplications',
   orders: 'admin.nav.orders',
   banners: 'admin.nav.banners',
   reviews: 'admin.nav.reviews',
   risks: 'admin.nav.risks',
   finance: 'admin.nav.finance',
+  agencies: 'agency.admin.title',
   refunds: 'admin.nav.refunds',
   audit: 'admin.nav.audit'
 };
@@ -497,7 +508,9 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
       await loadAll(token);
       setStatus(t('admin.status.runCompleted', { label }));
     } catch (error) {
-      setStatus((error as Error).message || t('admin.status.operationFailed'));
+      const message = (error as Error).message;
+      // Approved players' games are changed through Player Applications, not the legacy record.
+      setStatus(message === PLAYER_APPLICATION_ERROR_CODES.APPLICATION_REQUIRED ? t('admin.playerApps.legacyEdit') : message || t('admin.status.operationFailed'));
     }
   };
   const reviewCompanion = (record: { id: string; updatedAt: number }, action: 'APPROVE' | 'REJECT') => {
@@ -556,6 +569,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
   const canReviewWithdrawals = permissions.includes('FINANCE_RECON');
   const isSuperAdmin = dashboard?.me?.adminRoleTemplate === 'SUPER_ADMIN';
   const navItems = NAV_ITEMS.filter(item => (item.id !== 'banners' || canManageBanners) && (item.id !== 'finance' || permissions.includes('FINANCE_RECON')) &&
+    (item.id !== 'playerApplications' || permissions.includes('COMPANION_REVIEW')) &&
     (item.id !== 'withdrawals' || canReviewWithdrawals) && (item.id !== 'diamondPolicy' || isSuperAdmin) && (item.id !== 'refunds' || canOpenRefunds));
 
   const renderOrderActions = (record: any) => {
@@ -900,8 +914,11 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
         </header>
 
         <main className="flex-1 overflow-y-auto p-4 md:p-6 space-y-5">
+          {/* The community region filter and region review do not apply to the player application queue or to guilds, which are listed across regions. */}
+          {activeNav !== 'playerApplications' && activeNav !== 'agencies' && <>
           <label className="block">{regionLabels.title}<select aria-label={regionLabels.all} className={selectClass} value={regionFilter} onChange={e => { setAdminRegionFilter(e.target.value); setRegionFilter(e.target.value); }}><option value="">{regionLabels.all}</option>{(['ar', 'tr', 'en'] as const).map(r => <option key={r} value={r}>{regionLabels.names[r]}</option>)}<option value="unplaced">{regionLabels.unplaced}</option></select></label>
           {permissions.includes("REGION_REVIEW") && <RegionManager token={token} />}
+          </>}
           {activeNav === 'dashboard' && (
             <section className={cardClass}>
               <h3 className="text-lg font-bold mb-3">核心指标</h3>
@@ -1449,6 +1466,8 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
               </section>
             );
           })()}
+          {activeNav === 'agencies' && token && <AgencyManagement token={token} />}
+          {activeNav === 'playerApplications' && token && permissions.includes('COMPANION_REVIEW') && <PlayerApplicationReview token={token} />}
           {activeNav === 'banners' && canManageBanners && <HomeBannerManager key={regionFilter} token={token} />}
 
           {activeNav === 'companions' && (
