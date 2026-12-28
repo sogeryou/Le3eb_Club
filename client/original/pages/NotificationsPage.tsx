@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { CheckCheck } from 'lucide-react';
 import { motion } from 'motion/react';
-import type { InboxNotification, SystemNotification } from '@shared/tickets';
+import type { InboxNotification, SystemFeedItem } from '@shared/tickets';
+import { isAgencyNotificationKind } from '@shared/agency';
+import { useI18n } from '../../i18n/I18nProvider';
 import { useSourceCopy } from '../../i18n/sourceCopy';
 import { RelativeEventTime } from '../../components/RelativeEventTime';
 import { PageHeader } from '../../components/PageHeader';
@@ -12,13 +14,38 @@ import { useTicketCopy } from '../ticketCopy';
 import { useModerationCopy } from '../moderationCopy';
 import { communityApi } from '../../services/communityApi';
 import { usePresentation } from '../presentationModel';
+import { agencyApi, agencyErrorStatus } from '../../services/agencyApi';
+import { useReviewTabRequest } from '../agency/agencyState';
+import type { AgencyMessageKey } from '../../i18n/agencyMessages';
+import {
+  agencyNoticeTarget, isPlayerNoticeKind, playerResultTarget, playerSubmittedTarget, type NoticeTarget,
+} from '../notifications/systemNotice';
 import { useApp } from '../../app/AppContext';
+
+/** 401/403/404 on the fresh read mean the notice no longer applies to this reader. */
+const lostAccess = (error: unknown) => [401, 403, 404].includes(agencyErrorStatus(error));
+
+async function noticeTarget(token: string, item: SystemFeedItem): Promise<NoticeTarget> {
+  try {
+    if (item.kind === 'PLAYER_APPLICATION_APPROVED' || item.kind === 'PLAYER_APPLICATION_REJECTED') {
+      const applicationId = item.playerApplication?.applicationId;
+      if (!applicationId) return { kind: 'noAccess' };
+      return playerResultTarget(await agencyApi.playerApplicationDetail(token, applicationId));
+    }
+    const entry = await agencyApi.entry(token);
+    return item.kind === 'PLAYER_APPLICATION_SUBMITTED' ? playerSubmittedTarget(item, entry) : agencyNoticeTarget(item, entry);
+  } catch (error) {
+    if (lostAccess(error)) return { kind: 'noAccess' };
+    throw error;
+  }
+}
 
 export function NotificationsPage() {
   const localizeStatic = useSourceCopy();
   const ticketCopy = useTicketCopy();
   const moderation = useModerationCopy();
   const { notify } = useApp();
+  const { t } = useI18n();
   const {
     authToken,
     handleBack,
@@ -40,7 +67,7 @@ export function NotificationsPage() {
   // One inbox feeds two tabs: order events on Order, ticket and moderation results on System.
   type OrderNotification = Extract<InboxNotification, { kind: 'ORDER_CHANGED' }>;
   const orderRows = systemNotifications.filter((item): item is OrderNotification => item.kind === 'ORDER_CHANGED');
-  const systemRows = systemNotifications.filter((item): item is SystemNotification => item.kind !== 'ORDER_CHANGED');
+  const systemRows = systemNotifications.filter((item): item is SystemFeedItem => item.kind !== 'ORDER_CHANGED');
   const hasUnreadSystem = systemRows.some(item => !item.read);
 
   const handleOpenOrderNotification = async (item: OrderNotification) => {
@@ -58,10 +85,25 @@ export function NotificationsPage() {
     navigateTo('ORDER_DETAIL');
   };
 
-  const handleOpenSystemNotification = async (item: SystemNotification) => {
+  const handleOpenSystemNotification = async (item: SystemFeedItem) => {
     if (busyId) return;
     setBusyId(item.id);
     try {
+      if (authToken && (isAgencyNotificationKind(item.kind) || isPlayerNoticeKind(item.kind))) {
+        // The notice may be old: read the current state now and follow it only if it still applies.
+        // The server stops listing a notice once it no longer applies, so marking it read may then
+        // fail; that must not hide the answer.
+        const target = await noticeTarget(authToken, item);
+        if (!item.read) await markSystemNotificationsRead(item.id).catch(() => undefined);
+        if (target.kind === 'noAccess') {
+          notify(t('agency.notice.noAccess'));
+          reloadSystemNotifications();
+        } else {
+          useReviewTabRequest.getState().request(target.reviewTab ?? null);
+          navigateTo(target.view);
+        }
+        return;
+      }
       if (!item.read) {
         await markSystemNotificationsRead(item.id);
       }
@@ -83,14 +125,22 @@ export function NotificationsPage() {
   };
 
   // One line under the title: the reason or the content for moderation results, the reply for tickets.
-  const systemDetail = (item: SystemNotification) => {
+  const systemDetail = (item: SystemFeedItem) => {
     if (item.content) {
       const reason = item.kind === 'CONTENT_REMOVED' && item.content.reasonCode
         ? `${moderation.reasonLabel}: ${moderation.takedownReasons[item.content.reasonCode]}`
         : '';
       return [reason, item.content.excerpt].filter(Boolean).join(' · ');
     }
+    if (item.agency?.agencyName) return item.agency.agencyName;
     return item.preview ?? '';
+  };
+
+  const systemTitle = (item: SystemFeedItem) => {
+    if (isAgencyNotificationKind(item.kind) || isPlayerNoticeKind(item.kind)) {
+      return t(`agency.notice.${item.kind}` as AgencyMessageKey);
+    }
+    return ticketCopy.systemNotificationTitles[item.kind] ?? '';
   };
 
   const tabUnread = {
@@ -160,7 +210,7 @@ export function NotificationsPage() {
                       <div className="min-w-0 flex-1 space-y-0.5">
                         <div className="flex items-baseline justify-between gap-2">
                           <h3 className="text-[15px] font-semibold leading-snug text-ink">
-                            {ticketCopy.systemNotificationTitles[item.kind]}
+                            {systemTitle(item)}
                           </h3>
                           <RelativeEventTime timestamp={item.timestamp} className="shrink-0 text-xs text-ink-2" />
                         </div>

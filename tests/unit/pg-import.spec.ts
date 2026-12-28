@@ -202,7 +202,7 @@ describe('v11-v14 strict PG import boundary', () => {
     const state = defaultState();
     for (const value of [
       { ...state, schemaVersion: 10 },
-      { ...state, schemaVersion: 17 },
+      { ...state, schemaVersion: 18 },
       { ...state, reviews: undefined },
       { ...state, unknownCollection: [] },
       // Unknown field on a user or wallet must be rejected rather than silently stripped.

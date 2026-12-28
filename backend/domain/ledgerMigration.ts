@@ -30,7 +30,7 @@ export function planLedgerV16Migration(rawJson: string, now = Date.now()): {
   const sourceSchemaVersion = typeof parsed.schemaVersion === 'number' ? parsed.schemaVersion : 1;
   const sourceHash = sha256(rawJson);
 
-  if (![14, 15, 16].includes(sourceSchemaVersion)) throw Error('MIGRATION_VERSION');
+  if (![14, 15, 16, 17].includes(sourceSchemaVersion)) throw Error('MIGRATION_VERSION');
   validateStoredCollections(parsed);
   // The loader mutates nested collections. Keep an independent baseline for counts and per-user checks.
   const migratedState = migrateState(structuredClone(parsed), true);
@@ -47,7 +47,7 @@ export function planLedgerV16Migration(rawJson: string, now = Date.now()): {
     throw new Error(`LEDGER_MIGRATION_INVARIANT_FAILED:${JSON.stringify(check.violations)}`);
   }
 
-  const migratedJson = sourceSchemaVersion === 16 ? rawJson : JSON.stringify(migratedState, null, 2);
+  const migratedJson = sourceSchemaVersion >= 16 ? rawJson : JSON.stringify(migratedState, null, 2);
   const targetHash = sha256(migratedJson);
 
   const manifest: LedgerMigrationManifest = {
@@ -55,7 +55,7 @@ export function planLedgerV16Migration(rawJson: string, now = Date.now()): {
     sourceSchemaVersion,
     sourceHash,
     targetHash,
-    migratedUsers: sourceSchemaVersion === 16 ? 0 : Object.keys(migratedState.wallets).length,
+    migratedUsers: sourceSchemaVersion >= 16 ? 0 : Object.keys(migratedState.wallets).length,
     createdEntries: (migratedState.assetLedgerEntries?.length ?? 0) - (baseline.assetLedgerEntries?.length ?? 0),
     createdLots: (migratedState.assetLots?.length ?? 0) - (baseline.assetLots?.length ?? 0),
     createdEdges: (migratedState.assetAllocationEdges?.length ?? 0) - (baseline.assetAllocationEdges?.length ?? 0),

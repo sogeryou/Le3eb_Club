@@ -75,6 +75,15 @@ describe.sequential('admin operations routes', () => {
       expect(find('companions', 'fx_cp_pending').status).toBe('PENDING_REVIEW');
     });
 
+    it('resolves a pending application to a catalog game before review', async () => {
+      const url = '/api/admin/companions/fx_cp_pending/game';
+      expect((await call('PATCH', url, tokens.content, { gameId: 'not-a-game' })).status).toBe(400);
+      const moved = await call('PATCH', url, tokens.content, { gameId: 'fc' });
+      expect(moved.status).toBe(200);
+      expect(find('companions', 'fx_cp_pending')).toMatchObject({ status: 'PENDING_REVIEW' });
+      expect(audit('COMPANION_GAME_RESOLVE', 'fx_cp_pending')).toBeTruthy();
+    });
+
     it('approves a pending application, promotes the applicant and audits it', async () => {
       const result = await call('POST', '/api/admin/companions/fx_cp_pending/review', tokens.content, { action: 'APPROVE' });
       expect(result.status).toBe(200);
@@ -88,13 +97,11 @@ describe.sequential('admin operations routes', () => {
       expect(again.status).toBe(409);
     });
 
-    it('moves a companion to another catalog game and back into review', async () => {
-      const url = '/api/admin/companions/fx_cp_pending/game';
-      expect((await call('PATCH', url, tokens.content, { gameId: 'not-a-game' })).status).toBe(400);
-      const moved = await call('PATCH', url, tokens.content, { gameId: 'fc' });
-      expect(moved.status).toBe(200);
-      expect(find('companions', 'fx_cp_pending')).toMatchObject({ status: 'PENDING_REVIEW' });
-      expect(audit('COMPANION_GAME_RESOLVE', 'fx_cp_pending')).toBeTruthy();
+    it('protects an approved game from legacy reassignment', async () => {
+      const before = find('companions', 'fx_cp_pending');
+      const moved = await call('PATCH', '/api/admin/companions/fx_cp_pending/game', tokens.content, { gameId: 'pubg' });
+      expect(moved.status).toBe(409);
+      expect(find('companions', 'fx_cp_pending')).toEqual(before);
     });
 
     it('keeps operator prices inside the level band', async () => {

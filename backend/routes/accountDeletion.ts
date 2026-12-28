@@ -43,6 +43,7 @@ export function registerAccountDeletion(app: Application, ctx: AppContext, servi
   app.post('/api/account/deletion/code', deletionRequestAuth, async (req, res) => {
     const user = ctx.getUserById(actor(req))!;
     if (user.role === 'ADMIN') return fail(res, Error('DELETION_ACCOUNT_RESTRICTED'));
+    if (service.isAgencyOwner(user.id)) return fail(res, Error('DELETION_AGENCY_OWNER'));
     if (service.hasDebt(user.id)) return fail(res, Error('DELETION_BLOCKED_BY_DEBT'));
     if (user.deletionReview) return fail(res, Error('DELETION_MANUAL_REVIEW_REQUIRED'));
     const email = user.email;
@@ -61,6 +62,7 @@ export function registerAccountDeletion(app: Application, ctx: AppContext, servi
     return res.json({ ok: true, cooldownSec: EMAIL_CODE_COOLDOWN_SEC });
   });
   app.post('/api/account/deletion', deletionRequestAuth, (req, res) => {
+    if (service.isAgencyOwner(actor(req))) return fail(res, Error('DELETION_AGENCY_OWNER'));
     if (service.hasDebt(actor(req))) return fail(res, Error('DELETION_BLOCKED_BY_DEBT'));
     const body = z.object({
       code: z.string().regex(/^\d{6}$/),

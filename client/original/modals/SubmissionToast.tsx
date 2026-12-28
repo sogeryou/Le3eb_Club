@@ -1,42 +1,10 @@
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 import React from 'react';
-import { CheckCircle2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
-
-
-
-
-
-
 import { usePresentation } from '../presentationModel';
+import { toastSurface } from '../../components/ui/Toast';
 
 export function SubmissionToast() {
   const {
@@ -49,16 +17,9 @@ export function SubmissionToast() {
             initial={{ opacity: 0, scale: 0.9, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.9, y: 20 }}
-            className="fixed bottom-24 left-6 right-6 z-[2000]"
+            className="fixed inset-x-4 bottom-24 z-[2000]"
           >
-            <div className="max-w-xs mx-auto raised border border-line p-3 rounded-2xl shadow-2xl flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-brand-soft flex items-center justify-center text-brand-ink shrink-0">
-                <CheckCircle2 className="w-5 h-5" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <h4 className="text-sm font-bold text-ink truncate">{showSubmissionToast.message}</h4>
-              </div>
-            </div>
+            <div role="status" className={toastSurface}>{showSubmissionToast.message}</div>
           </motion.div>
         )}
       </AnimatePresence>

@@ -31,6 +31,14 @@ export type AppContext = {
   users: PersistedState['users'];
   sessions: PersistedState['sessions'];
   companions: PersistedState['companions'];
+  companionGames: NonNullable<PersistedState['companionGames']>;
+  companionServices: NonNullable<PersistedState['companionServices']>;
+  gamePolicies: NonNullable<PersistedState['gamePolicies']>;
+  playerApplications: NonNullable<PersistedState['playerApplications']>;
+  playerDrafts: NonNullable<PersistedState['playerDrafts']>;
+  agencyState: Pick<PersistedState, 'agencyMemberships' | 'agencies'>;
+  playerMembership?: (userId: string) => { membershipId: string; agencyId: string; ownerId: string } | undefined;
+  playerIdempotencyRecords: NonNullable<PersistedState['playerIdempotencyRecords']>;
   orders: PersistedState['orders'];
   conversations: PersistedState['conversations'];
   reviews: PersistedState['reviews'];
