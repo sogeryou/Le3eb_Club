@@ -39,11 +39,32 @@ import { zValidate } from '../middleware/validate.js';
 import { normalizeUserPassword } from '../state/jsonState.js';
 import type { AppContext } from '../app/context.js';
 import { isDeviceBanned } from './ops.js';
+import { installationId, registration, removal, type createDevicePush } from '../domain/devicePush.js';
+import { registerLoginMethods } from './loginMethods.js';
 import { registerWelcomeAuth } from './welcomeAuth.js';
 
 type AuthReq = express.Request & { authUserId?: string; authJti?: string };
 
-export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
+export function registerAuthRoutes(app: express.Application, ctx: AppContext, push: ReturnType<typeof createDevicePush>) {
+  const devicePath = '/api/notifications/devices';
+  app.use(devicePath, (_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); }, ctx.authMiddleware);
+  app.put(devicePath, async (req, res) => {
+    const userId = (req as AuthReq).authUserId!;
+    if (ctx.getUserById(userId)?.role === 'ADMIN') return ctx.sendError(res, 403, 'DEVICE_FORBIDDEN', 'User account required');
+    const input = registration.safeParse(req.body);
+    if (!input.success) return ctx.sendError(res, 422, 'DEVICE_INVALID', 'Invalid registration');
+    try {
+      const result = await push.register(userId, input.data, ctx.persistState);
+      if (!result) return ctx.sendError(res, 409, 'DEVICE_CONFLICT', 'Registration superseded or device limit reached');
+      res.json(result);
+    } catch { ctx.sendError(res, 503, 'DEVICE_UNAVAILABLE', 'Cannot register device'); }
+  });
+  app.delete(devicePath, (req, res) => {
+    const input = removal.safeParse(req.body);
+    if (!input.success) return ctx.sendError(res, 422, 'DEVICE_INVALID', 'Invalid registration');
+    push.remove((req as AuthReq).authUserId!, ctx.persistState, { installationId: input.data.installationId, registrationId: input.data.registrationId });
+    res.json({ ok: true });
+  });
   app.use("/api/auth", (req, res, next) => {
     if (req.body?.regionSignals !== undefined && !RegionSignalsSchema.safeParse(req.body.regionSignals).success) return ctx.sendError(res, 422, "REGION_SIGNALS_INVALID", "Invalid signal contract");
     next();
@@ -107,6 +128,7 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
   };
 
   registerWelcomeAuth(app, ctx, issueSessionForUser);
+  registerLoginMethods(app, ctx);
 
   app.post('/api/auth/register', zValidate(RegisterBodySchema), async (req, res) => {
     if (process.env.NODE_ENV === 'production') {
@@ -207,7 +229,18 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
     res.json(await issueSessionForUser(user));
   });
 
-  app.post('/api/auth/email-code/send', zValidate(EmailCodeSendBodySchema), async (req, res) => {
+  app.post('/api/auth/email-code/send', zValidate(EmailCodeSendBodySchema), (req, res, next) => {
+    const { purpose, email } = (req as express.Request & { validatedBody: { purpose: EmailCodePurpose; email: string } }).validatedBody;
+    if (!['link_google', 'unlink_google', 'link_email'].includes(purpose)) return next();
+    res.set('Cache-Control', 'no-store');
+    return ctx.authMiddleware(req, res, () => {
+      const user = ctx.getUserById((req as AuthReq).authUserId ?? '');
+      if (!user || user.role === 'ADMIN' || user.deletion || user.deletionReview || normalizeAuthEmail(user.email) !== normalizeAuthEmail(email)) {
+        return ctx.sendError(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE', 'Account unavailable');
+      }
+      next();
+    });
+  }, async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const body = (req as express.Request & { validatedBody: { email: string; purpose: EmailCodePurpose; deviceId?: string; locale?: string } }).validatedBody;
     const email = normalizeAuthEmail(body.email);
@@ -320,6 +353,7 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
       if (body.deviceId) user.deviceId = body.deviceId;
       user.lastLoginAt = now;
       user.emailVerifiedAt = user.emailVerifiedAt || now;
+      if (user.googleSubject) user.emailLoginVerifiedAt = now;
       observeAtLogin(user, placementSignals({ phone: user.phone, client, ip }), now);
     }
     ctx.persistState();
@@ -492,6 +526,9 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext) {
     }
     const refreshToken = String(req.body?.refreshToken || '');
     if (refreshToken) await revokeRefreshToken(refreshToken);
+    // Older clients cannot identify the installation. Fail closed for that account.
+    const installation = installationId.safeParse(req.body?.installationId);
+    push.remove((req as AuthReq).authUserId!, ctx.persistState, installation.success ? { installationId: installation.data } : undefined);
     res.json({ ok: true });
   });
 

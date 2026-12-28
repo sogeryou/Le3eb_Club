@@ -8,14 +8,14 @@ it('records executed store refunds once per purchase and deduplicates channel ev
   state.rechargeOrders.push({ id: 'r', userId: 'u', transactionId: 'purchase', packageId: 'p', amount: 10, coins: 100,
     paymentMethod: 'APPLE_PAY', status: 'SUCCESS', timestamp: 1 });
   state.wallets.u = { userId: 'u', balance: 0, giftedBalance: 0, lastUpdated: 1 };
-  const input = { transactionId: 'purchase', channel: 'APPLE_PAY' as const, eventId: 'event-1', executed: true as const };
+  const input = { transactionId: 'purchase', channel: 'APPLE_PAY' as const, eventId: 'event-1', executed: true as const, fullRefund: true as const };
   const before = structuredClone(state.wallets);
   recordStoreRefund(state, () => {}, 'admin', input, 2);
   recordStoreRefund(state, () => {}, 'admin', input, 3);
   recordStoreRefund(state, () => {}, 'admin', { ...input, eventId: 'event-2' }, 4);
   expect(state.wallets).toEqual(before);
-  expect(state.walletTransactions).toHaveLength(1);
-  expect(state.walletTransactions[0]).toMatchObject({ type: 'STORE_REFUND', amount: -100, balanceEffect: 'NONE', balanceAfter: 0 });
+  expect(state.walletTransactions).toHaveLength(0);
+  expect(state.auditLogs.filter(a => a.action === 'REFUND_REVIEW_REQUIRED')).toHaveLength(1);
   expect(state.rechargeOrders[0].storeRefundEvents).toHaveLength(2);
   expect(() => recordStoreRefund(state, () => {}, 'admin', { ...input, channel: 'GOOGLE_PAY' }, 5)).toThrow('STORE_REFUND_CHANNEL_MISMATCH');
 });
@@ -26,7 +26,7 @@ it('rolls back event receipt, order, ledger and audit if the record-only refund 
     paymentMethod: 'GOOGLE_PAY', status: 'SUCCESS', timestamp: 1 });
   const before = structuredClone(state);
   expect(() => recordStoreRefund(state, () => { throw Error('disk failure'); }, 'admin',
-    { transactionId: 'purchase', channel: 'GOOGLE_PAY', eventId: 'event', executed: true })).toThrow('disk failure');
+    { transactionId: 'purchase', channel: 'GOOGLE_PAY', eventId: 'event', executed: true, fullRefund: true })).toThrow('disk failure');
   expect(state).toEqual(before);
 });
 
@@ -43,13 +43,13 @@ it('rejects cross-order event reuse, ambiguous legacy refunds, and matches paid 
   );
   const walletsBefore = structuredClone(state.wallets);
   const diamondsBefore = structuredClone(state.diamondWallets);
-  recordStoreRefund(state, () => {}, 'admin', { transactionId: 'tx-shared', channel: 'GOOGLE_PAY', eventId: 'evt-unique', executed: true }, 10);
+  recordStoreRefund(state, () => {}, 'admin', { transactionId: 'tx-shared', channel: 'GOOGLE_PAY', eventId: 'evt-unique', executed: true, fullRefund: true }, 10);
   expect(state.rechargeOrders.find(r => r.id === 'paid-1')?.status).toBe('REFUNDED');
   expect(state.rechargeOrders.find(r => r.id === 'failed-1')?.status).toBe('FAILED');
   expect(state.wallets).toEqual(walletsBefore);
   expect(state.diamondWallets).toEqual(diamondsBefore);
-  expect(() => recordStoreRefund(state, () => {}, 'admin', { transactionId: 'tx-2', channel: 'GOOGLE_PAY', eventId: 'evt-unique', executed: true }, 11))
+  expect(() => recordStoreRefund(state, () => {}, 'admin', { transactionId: 'tx-2', channel: 'GOOGLE_PAY', eventId: 'evt-unique', executed: true, fullRefund: true }, 11))
     .toThrow('STORE_REFUND_EVENT_CONFLICT');
-  expect(() => recordStoreRefund(state, () => {}, 'admin', { transactionId: 'tx-legacy', channel: 'APPLE_PAY', eventId: 'evt-legacy', executed: true }, 12))
+  expect(() => recordStoreRefund(state, () => {}, 'admin', { transactionId: 'tx-legacy', channel: 'APPLE_PAY', eventId: 'evt-legacy', executed: true, fullRefund: true }, 12))
     .toThrow('STORE_REFUND_LEGACY_RECONCILIATION_REQUIRED');
 });

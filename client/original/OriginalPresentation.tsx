@@ -13,6 +13,7 @@ import { ClearCacheModal } from './modals/ClearCacheModal';
 import { LanguageConfirmModal } from './modals/LanguageConfirmModal';
 import { DeletePlaylinkModal } from './modals/DeletePlaylinkModal';
 import { SubmissionToast } from './modals/SubmissionToast';
+import { AppToast } from '../components/ui/Toast';
 import { LegendListPage } from './pages/LegendListPage';
 import { LanguageSettingsPage } from './pages/LanguageSettingsPage';
 import { PrivacyPage } from './pages/PrivacyPage';
@@ -38,9 +39,10 @@ import { CommunityPage } from './pages/CommunityPage';
 import { PlaylinkModal } from './pages/PlaylinkModal';
 import { HomeFeedPage } from './pages/HomeFeedPage';
 import { NotificationsPage } from './pages/NotificationsPage';
-import { LinkedAccountsPage } from './pages/LinkedAccountsPage';
+import { LoginMethodsPage } from './pages/LoginMethodsPage';
 import { ContactsPage } from './pages/ContactsPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
+import { CommunityFavoritesPage } from './pages/CommunityFavoritesPage';
 import { PostDetailPage } from './pages/PostDetailPage';
 import { AgencyCenterPage } from './agency/AgencyCenterPage';
 import { AgencyCreatePage } from './agency/AgencyCreatePage';
@@ -71,8 +73,8 @@ import { CommunityGamePicker } from './CommunityGamePicker';
 import { ImView } from '../views/ImView';
 import { ImDetailView } from '../views/ImDetailView';
 import { CompanionLevelDashboard, TaskCenter, LevelBenefits, DecayExplainerModal, IncomeReview, CustomerReview, IcebreakerPoolView } from './SupportingPages';
-import React, { useEffect, useRef } from 'react';
-import { Search, ArrowLeft, Users, Bell, CheckCheck, X } from 'lucide-react';
+import React from 'react';
+import { Search, ArrowLeft, Users, Bell } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 import { ReportModal } from './ReportModal';
@@ -87,7 +89,7 @@ import { NavButton, ProfileLoadState, SettingsSubPage } from './presentationPrim
 
 // --- Components ---
 
-type View = 'HOME' | 'COMMUNITY' | 'POST_DETAIL' | 'GAME_DETAIL' | 'PROFILE' | 'ORDER_CONFIRM' | 'LEGEND_LIST' | 'ALL_REVIEWS' | 'CATEGORY_SERVICES' | 'IM' | 'IM_DETAIL' | 'NOTIFICATIONS' | 'CONTACTS' | 'ME' | 'WALLET' | 'WITHDRAW' | 'EXCHANGE_DIAMONDS' | 'APPLY_PLAYER' | 'SETTINGS' | 'PURCHASE_HISTORY' | 'PLAYER_ORDERS' | 'ORDER_DETAIL' | 'SETTINGS_EDIT_PROFILE' | 'SETTINGS_CHANGE_PASSWORD' | 'SETTINGS_LINKED_ACCOUNTS' | 'SETTINGS_LANGUAGE' | 'SETTINGS_PRIVACY' | 'SETTINGS_TERMS' | 'PLAYER_CENTER' | 'RANKING_CENTER' | 'PLAYER_SERVICES' | 'PLAYER_GAME_APPLY' | 'PLAYER_SERVICE_EDIT' | 'COMPANION_LEVEL_DASHBOARD' | 'TASK_CENTER' | 'LEVEL_BENEFITS' | 'INCOME_REVIEW' | 'CUSTOMER_REVIEW' | 'SETTINGS_NOTIFICATIONS' | 'SETTINGS_BLACKLIST' | 'FEEDBACK' | 'MANAGE_PLAYLINKS' | 'ADD_PLAYLINK' | 'NEW_USERS' | 'NEW_EPALS_LIST';
+type View = 'HOME' | 'COMMUNITY' | 'POST_DETAIL' | 'GAME_DETAIL' | 'PROFILE' | 'ORDER_CONFIRM' | 'LEGEND_LIST' | 'ALL_REVIEWS' | 'CATEGORY_SERVICES' | 'IM' | 'IM_DETAIL' | 'NOTIFICATIONS' | 'CONTACTS' | 'ME' | 'WALLET' | 'WITHDRAW' | 'EXCHANGE_DIAMONDS' | 'APPLY_PLAYER' | 'SETTINGS' | 'PURCHASE_HISTORY' | 'PLAYER_ORDERS' | 'ORDER_DETAIL' | 'SETTINGS_EDIT_PROFILE' | 'SETTINGS_CHANGE_PASSWORD' | 'SETTINGS_LOGIN_METHODS' | 'SETTINGS_LANGUAGE' | 'SETTINGS_PRIVACY' | 'SETTINGS_TERMS' | 'PLAYER_CENTER' | 'RANKING_CENTER' | 'PLAYER_SERVICES' | 'PLAYER_GAME_APPLY' | 'PLAYER_SERVICE_EDIT' | 'COMPANION_LEVEL_DASHBOARD' | 'TASK_CENTER' | 'LEVEL_BENEFITS' | 'INCOME_REVIEW' | 'CUSTOMER_REVIEW' | 'SETTINGS_NOTIFICATIONS' | 'SETTINGS_BLACKLIST' | 'FEEDBACK' | 'MANAGE_PLAYLINKS' | 'ADD_PLAYLINK' | 'NEW_USERS' | 'NEW_EPALS_LIST' | 'COMMUNITY_FAVORITES';
 
 export default function OriginalPresentation() {
   const localizeStatic = useSourceCopy();
@@ -169,7 +171,7 @@ return (
       className="min-h-screen bg-canvas font-app text-start text-ink selection:bg-brand-soft ltr:text-[15px] ltr:leading-[1.4]"
     >
       <AuthModal />
-      {toastMessage && <TopToast message={toastMessage} />}
+      {toastMessage && <AppToast message={toastMessage} />}
       {/* Header */}
       {['HOME', 'IM', 'ME'].includes(currentView) && (
         <header className={`sticky top-0 z-50 flex items-center justify-between backdrop-blur-md ${currentView === 'IM' ? 'bg-canvas/95 ps-4 pe-1.5 sm:px-6' : currentView === 'HOME' ? 'h-[60px] bg-canvas/80 px-4' : 'h-[52px] bg-canvas/80 px-4'}`}>
@@ -259,6 +261,7 @@ return (
           {currentView === 'ME' && <MePage />}
 
           {(currentView === 'PURCHASE_HISTORY' || currentView === 'MY_ORDERS') && <OriginalOrders key="purchase_history" />}
+          {currentView === 'COMMUNITY_FAVORITES' && <CommunityFavoritesPage />}
 
           {currentView === 'PLAYER_ORDERS' && <OriginalOrders key="player_orders" mode="player" />}
 
@@ -336,7 +339,7 @@ return (
 
           {currentView === 'SETTINGS_CHANGE_PASSWORD' && <ChangePasswordPage />}
 
-          {currentView === 'SETTINGS_LINKED_ACCOUNTS' && <LinkedAccountsPage />}
+          {currentView === 'SETTINGS_LOGIN_METHODS' && <LoginMethodsPage />}
 
           {currentView === 'SETTINGS_LANGUAGE' && <LanguageSettingsPage />}
 
@@ -506,48 +509,3 @@ return (
   );
 }
 
-/**
- * The app toast. It is a manual popover, so it joins the top layer and stays readable above an
- * open sheet or dialog instead of being dimmed behind its scrim.
- */
-function TopToast({ message }: { message: string }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const node = ref.current;
-    if (!node || typeof node.showPopover !== 'function') return;
-    node.showPopover();
-    return () => { if (node.matches(':popover-open')) node.hidePopover(); };
-  }, [message]);
-  return <div ref={ref} popover="manual" role="status"
-    className="raised fixed inset-x-4 bottom-24 top-auto z-[300] m-0 w-auto rounded-[22px] border border-line px-5 py-3 text-center text-sm font-semibold text-ink shadow-[0_8px_24px_rgb(0_0_0/0.45)]">{message}</div>;
-}
-
-const Toast = ({ message, type, onClose }: { message: string, type: 'SUCCESS' | 'ERROR' | 'INFO', onClose: () => void }) => {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 50 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: 50 }}
-      className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[200] w-[90%] max-w-sm"
-    >
-      <div className={`px-6 py-4 rounded-3xl backdrop-blur-xl border border-line shadow-2xl flex items-center justify-between gap-4 ${
-        type === 'SUCCESS' ? 'bg-brand-soft' :
-        type === 'ERROR' ? 'bg-red-500/20' : 'bg-brand-soft'
-      }`}>
-        <div className="flex items-center gap-3">
-          <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
-            type === 'SUCCESS' ? 'bg-brand-soft text-brand-ink' :
-            type === 'ERROR' ? 'bg-red-500/20 text-red-400' : 'bg-brand-soft text-brand-ink'
-          }`}>
-            {type === 'SUCCESS' ? <CheckCheck className="w-4 h-4" /> :
-             type === 'ERROR' ? <X className="w-4 h-4" /> : <Bell className="w-4 h-4" />}
-          </div>
-          <p className="text-ink text-sm font-bold">{message}</p>
-        </div>
-        <button onClick={onClose} className="text-ink-3 hover:text-white transition-colors">
-          <X className="w-4 h-4" />
-        </button>
-      </div>
-    </motion.div>
-  );
-};

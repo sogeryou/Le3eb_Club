@@ -1,3 +1,4 @@
+import { personalPage, personalPageQuery } from '../domain/personalPage.js';
 import { randomUUID } from 'node:crypto';
 import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -45,11 +46,16 @@ const waitingForCompletion = ['IN_SERVICE', 'AWAITING_COMPLETION'] as OrderEntit
 // Comma-separated order statuses. 待接单 (pending) is CREATED.
 const statusList = z.string().transform(value => value.split(',').map(item => item.trim()).filter(Boolean))
   .pipe(z.array(z.enum(orderStatuses)).min(1));
-const OrderListQuery = z.object({
+const instant = z.string().regex(/^\d+$/).transform(Number).pipe(z.number().safe().max(8640000000000000));
+const OrderListQuery = personalPageQuery.extend({
+  from: instant.optional(),
+  to: instant.optional(),
+  q: z.string().trim().max(128).optional(),
+  tab: z.enum(['ALL', 'COMPLETED']).optional(),
   role: z.enum(['buyer', 'companion']).optional(),
   status: statusList.optional(),
   excludeStatus: statusList.optional(),
-});
+}).refine(({ from, to }) => from === undefined || to === undefined || from <= to);
 
 export function registerBusinessRoutes(app: express.Application, ctx: AppContext, funding: ReturnType<typeof createOrderFunding>) {
   const {
@@ -389,7 +395,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
         if (existing.createRequestSignature !== signature) {
           return sendError(res, 409, 'ORDER_REQUEST_MISMATCH', 'This order request was already used with different details');
         }
-        return res.json(existing);
+        return sendOrder(req, res, existing);
       }
     }
     const companion = companions.find(c => c.id === body.companionId);
@@ -540,7 +546,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       if (created) ctx.conversations.pop();
       throw error;
     }
-    res.status(201).json(reserved);
+    sendOrder(req, res, reserved, 201);
   });
 
   /** One order as its buyer or its companion sees it; undefined for anyone else. */
@@ -558,22 +564,42 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     };
   }
 
+  function sendOrder(req: express.Request, res: express.Response, order: OrderEntity, status = 200) {
+    const view = orderView(order, companions.find(item => item.id === order.companionId), viewer(req), Date.now());
+    if (!view) return sendError(res, 403, 'ORDER_FORBIDDEN', 'Forbidden');
+    res.set('Cache-Control', 'private, no-store').status(status).json(view);
+  }
+
   app.get('/api/orders', authMiddleware, (req, res) => {
     const userId = (req as any).authUserId as string;
     const query = OrderListQuery.safeParse(req.query);
     if (!query.success) {
-      return sendError(res, 400, 'ORDER_FILTER_INVALID', 'Use role=buyer|companion and comma-separated order statuses');
+      return sendError(res, 400, 'ORDER_FILTER_INVALID', 'Invalid order filters or pagination');
     }
-    const { role, status, excludeStatus } = query.data;
+    const { role, status, excludeStatus, from, to, tab, q, limit, cursor } = query.data;
+    const search = q?.toLowerCase();
     const serverTime = Date.now();
     funding.expireDue(serverTime);
     const companionById = new Map(companions.map(companion => [companion.id, companion]));
-    res.set('Cache-Control', 'private, no-store').json(orders.flatMap(order => {
+    const filtered = orders.flatMap(order => {
+      if ((from !== undefined && order.createdAt < from) || (to !== undefined && order.createdAt > to)) return [];
+      if (search && !`${order.serviceName} ${order.id}`.toLowerCase().includes(search)) return [];
       const view = orderView(order, companionById.get(order.companionId), userId, serverTime);
       if (!view || (role && view.viewerRole !== role)) return [];
       if ((status && !status.includes(order.status)) || excludeStatus?.includes(order.status)) return [];
+      if (tab) {
+        const resolved = order.status === 'CANCELLED' && order.cancellationReason === 'ADMIN_CANCELLED' &&
+          (order.serviceDisputedAt !== undefined || order.startException || order.disputeReason);
+        if (order.status === 'CANCELLED' && !resolved) return [];
+        if (tab === 'COMPLETED' && order.status !== 'COMPLETED' && !resolved) return [];
+      }
       return [view];
-    }));
+    });
+    res.set('Cache-Control', 'private, no-store');
+    if (limit === undefined && cursor === undefined) return res.json(filtered);
+    const page = personalPage(filtered, query.data);
+    if (!page) return sendError(res, 400, 'ORDER_FILTER_INVALID', 'Invalid cursor');
+    res.json(page);
   });
 
   app.get('/api/orders/:id', authMiddleware, (req, res) => {
@@ -619,7 +645,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     if (!order) return;
     const ban = getBanError(getUserById((req as any).authUserId), 'ACCEPT_ORDER');
     if (ban) return sendError(res, 403, 'ORDER_ACTION_BLOCKED', ban);
-    res.json(funding.accept(order, now));
+    sendOrder(req, res, funding.accept(order, now));
   });
 
   app.post('/api/orders/:id/start', authMiddleware, (req, res) => {
@@ -627,18 +653,18 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     const order = actionOrder(req, res, ['ACCEPTED', 'IN_SERVICE'], 'either', now);
     if (!order) return;
     const party = order.userId === (req as any).authUserId ? 'buyer' : 'companion';
-    res.json(funding.confirmStart(order, party, now));
+    sendOrder(req, res, funding.confirmStart(order, party, now));
   });
 
   app.post('/api/orders/:id/report-start-issue', authMiddleware, zValidate(ReportStartIssueSchema), (req, res) => {
     const now = Date.now();
     const order = actionOrder(req, res, ['ACCEPTED', 'DISPUTED'], 'either', now);
     if (!order) return;
-    if (order.startException) return res.json(order);
+    if (order.startException) return sendOrder(req, res, order);
     if (order.status !== 'ACCEPTED') return sendError(res, 409, 'ORDER_INVALID_TRANSITION', 'This order is already under review');
     const party = order.userId === (req as any).authUserId ? 'buyer' : 'companion';
     const { reason } = (req as express.Request & { validatedBody: { reason: string } }).validatedBody;
-    res.json(funding.reportStartIssue(order, party, reason, now));
+    sendOrder(req, res, funding.reportStartIssue(order, party, reason, now));
   });
 
   app.post('/api/orders/:id/submit-completion', authMiddleware,
@@ -656,7 +682,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     let submitted: OrderEntity;
     try { submitted = funding.submitCompletion(order, proof); }
     catch (error) { rmSync(file, { force: true }); throw error; }
-    res.json(submitted);
+    sendOrder(req, res, submitted);
   });
 
   function sendOrderProof(proof: { id: string; mime: DisputeAttachmentMime } | undefined, res: express.Response) {
@@ -709,7 +735,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
         return sendError(res, 409, 'WALLET_INSUFFICIENT_BALANCE', 'Insufficient balance for a legacy order');
       }
     }
-    res.json(funding.complete(order, recipient));
+    sendOrder(req, res, funding.complete(order, recipient));
   });
 
   app.post('/api/orders/:id/cancel', authMiddleware, (req, res) => {
@@ -718,17 +744,17 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     if (order.status === 'CREATED' && order.userId !== (req as express.Request & { authUserId: string }).authUserId) {
       return sendError(res, 403, 'ORDER_FORBIDDEN', 'Forbidden');
     }
-    res.json(funding.cancel(order, 'CANCELLED'));
+    sendOrder(req, res, funding.cancel(order, 'CANCELLED'));
   });
 
   app.post('/api/orders/:id/reject', authMiddleware, (req, res) => {
     const order = actionOrder(req, res, ['CREATED'], 'companion');
-    if (order) res.json(funding.cancel(order, 'REJECTED'));
+    if (order) sendOrder(req, res, funding.cancel(order, 'REJECTED'));
   });
 
   app.post('/api/orders/:id/abort', authMiddleware, (req, res) => {
     const order = actionOrder(req, res, ['IN_SERVICE'], 'companion');
-    if (order) res.json(funding.cancel(order, 'COMPANION_STOPPED'));
+    if (order) sendOrder(req, res, funding.cancel(order, 'COMPANION_STOPPED'));
   });
 
   app.post('/api/orders/:id/dispute', authMiddleware, (req, res, next) => {
@@ -802,7 +828,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     } finally {
       if (uploadDirectory) rmSync(uploadDirectory, { recursive: true, force: true });
     }
-    res.json(disputed);
+    sendOrder(req, res, disputed);
   });
 
   app.post('/api/reviews', authMiddleware, (req, res) => {

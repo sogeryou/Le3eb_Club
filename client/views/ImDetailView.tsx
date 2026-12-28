@@ -190,7 +190,7 @@ export function ImDetailView() {
     {loadError && <p role="alert">{localizeStatic("Could not open or refresh the conversation.", "تعذر فتح المحادثة أو تحديثها.")} <button className="underline" onClick={() => setRevision(n => n + 1)}>{localizeStatic("Retry", "إعادة المحاولة")}</button></p>}
     {!conversation && !loadError && <p role="status">{localizeStatic("Loading conversation…", "جارٍ التحميل…")}</p>}
     {conversation && <>
-      {authUser && <ChatOrderPanel orders={orders} userId={authUser.id} serverOffset={serverOffset}
+      {authUser && <ChatOrderPanel orders={orders} serverOffset={serverOffset}
         ar={ar} busy={orderBusy} error={orderError}
         onAction={updateChatOrder} onDetails={order => {
           setSelectedOrder({ id: order.id, epalId: order.companionId, serviceName: order.serviceName, status: 'PENDING', price: order.totalPrice, timestamp: order.createdAt ?? 0 });

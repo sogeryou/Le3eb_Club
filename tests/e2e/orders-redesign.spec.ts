@@ -131,7 +131,12 @@ test('orders and messages follow the v4 layout in English, Arabic and Turkish', 
       await expect(tabs.getByRole('button', { name: text.orders, exact: true })).toHaveAttribute('aria-pressed', 'true');
       await underline(buyerPage, text.tabs);
       // Arabic lays the tabs out right to left, so Orders and its underline sit on the left half.
-      const side = await tabs.locator('[data-tab-underline]').evaluate(line => line.getBoundingClientRect().x < innerWidth / 2 ? 'left' : 'right');
+      // Judged by its centre: the Orders tab starts right at the middle of the screen, so its left
+      // edge can read a fraction of a pixel short of it while the slide settles.
+      const side = await tabs.locator('[data-tab-underline]').evaluate(line => {
+        const box = line.getBoundingClientRect();
+        return box.x + box.width / 2 < innerWidth / 2 ? 'left' : 'right';
+      });
       expect(side).toBe(locale === 'ar' ? 'left' : 'right');
       await expect(buyerPage.locator('article')).toHaveCount(3);
       await expect(buyerPage.getByRole('group', { name: text.owners, exact: true })).toHaveCount(0);

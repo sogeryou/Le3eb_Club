@@ -552,4 +552,92 @@ describe.sequential('content moderation takedown, appeals, and private report at
     expect(rejectRes.status).toBe(200);
     expect((await rejectRes.json()).accountDeleted).toBe(true);
   }, 30_000); // Includes a full disposable server restart.
+
+  it('caps all report types at three, validates owner and purpose, and preserves text-only submissions', async () => {
+    const post = await createPost(authorToken, 'Attachment boundary');
+    const path = '/api/community/posts/' + post.id;
+    const comment = await (await api(path + '/comments', authorToken, 'POST', {
+      clientId: randomUUID(), content: 'Boundary comment',
+    })).json();
+    const commentPath = path + '/comments/' + comment.commentsList[0].id + '/report';
+    const general = '/api/moderation/reports';
+    const attachments = await Promise.all(Array.from({ length: 4 }, async () => ({ key: await uploadReportImage(reporterToken) })));
+    for (const targetType of ['USER', 'ORDER', 'COMPANION']) {
+      const response = await api(general, reporterToken, 'POST', {
+        targetType, targetId: 'local_buyer_1', reason: 'Spam', attachments,
+      });
+      expect(response.status).toBe(400);
+      expect((await response.json()).error.code).toBe('REPORT_ATTACHMENTS_INVALID');
+    }
+    for (const endpoint of [path + '/report', commentPath]) {
+      expect((await api(endpoint, reporterToken, 'POST', { reason: 'SPAM', attachments })).status).toBe(400);
+    }
+    const submit = (images: { key: string }[]) => api(commentPath, reporterToken, 'POST', { reason: 'SPAM', attachments: images });
+    expect((await submit([attachments[0], attachments[0]])).status).toBe(409);
+    const ticket = await (await api('/api/uploads/signed', reporterToken, 'POST', {
+      purpose: 'ticket_attachment', mime: 'image/png',
+    })).json();
+    expect((await submit([{ key: ticket.key }])).status).toBe(403);
+    const created = await submit(attachments.slice(0, 3));
+    expect(created.status).toBe(201);
+    const report = await created.json();
+    expect(report.attachments).toHaveLength(3);
+    expect(JSON.stringify(report)).not.toContain('uploads/');
+    for (const item of report.attachments) {
+      expect((await api(item.url, reporterToken)).status).toBe(200);
+      expect((await api(item.url, authorToken)).status).toBe(403);
+    }
+    expect((await api(path + '/report', reporterToken, 'POST', { reason: 'SPAM' })).status).toBe(201);
+  });
+
+  it('checks bytes, upload ownership, immutable writes and size at the private upload boundary', async () => {
+    const sign = { purpose: 'report_attachment', mime: 'image/png' };
+    expect((await api('/api/uploads/signed', undefined, 'POST', sign)).status).toBe(401);
+    const response = await api('/api/uploads/signed', reporterToken, 'POST', sign);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    const signed = await response.json();
+    expect(signed.maxBytes).toBe(5 * 1024 * 1024);
+    const put = (token: string, bytes: Buffer, mime = 'image/png') => fetch(fx.app.origin + signed.url, {
+      method: 'PUT', headers: { Authorization: 'Bearer ' + token, 'Content-Type': mime }, body: new Uint8Array(bytes),
+    });
+    expect((await put(authorToken, pngBytes)).status).toBe(403);
+    expect((await put(reporterToken, Buffer.from('plain text'))).status).toBe(415);
+    expect((await put(reporterToken, pngBytes, 'image/jpeg')).status).toBe(415);
+    const oversized = Buffer.alloc(signed.maxBytes + 1);
+    pngBytes.copy(oversized);
+    expect((await put(reporterToken, oversized)).status).toBe(413);
+    expect((await put(reporterToken, oversized.subarray(0, signed.maxBytes))).status).toBe(204);
+    expect((await put(reporterToken, pngBytes)).status).toBe(409);
+  });
+
+  it('binds a key only once across concurrent reports and revalidates ownership on historical reads', async () => {
+    const post = await createPost(authorToken, 'Concurrent report');
+    const key = await uploadReportImage(reporterToken);
+    const payload = { reason: 'SPAM', attachments: [{ key }] };
+    const results = await Promise.all([
+      api('/api/community/posts/' + post.id + '/report', reporterToken, 'POST', payload),
+      api('/api/moderation/reports', reporterToken, 'POST', { ...payload, targetType: 'COMPANION', targetId: 'local_cp_pubg' }),
+    ]);
+    expect(results.map(r => r.status).sort()).toEqual([201, 409]);
+    const report = await results.find(r => r.status === 201)!.json();
+    const staff = '/api/admin/operations/reports/' + report.id + '/attachments/';
+    const att = report.attachments[0];
+    expect((await api(staff + att.id, contentAdminToken)).headers.get('cache-control')).toBe('private, no-store');
+    expect((await api(staff + att.id, reporterToken)).status).toBe(403);
+    expect((await api(staff + att.id, financeAdminToken)).status).toBe(403);
+    expect((await api(staff + att.id + '?region=tr', contentAdminToken)).status).toBe(404);
+    const oldKeys = await Promise.all(Array.from({ length: 3 }, () => uploadReportImage(reporterToken)));
+    const foreignKey = await uploadReportImage(authorToken);
+    await fx.app.restart({}, () => {
+      const state = fx.app.state();
+      const stored = state.moderationReports.find((row: { id: string }) => row.id === report.id);
+      stored.attachments[0].key = foreignKey;
+      oldKeys.forEach((key, i) => stored.attachments.push({ key, id: 'legacy_' + i, mime: 'image/png' }));
+      writeFileSync(path.join(fx.app.root, 'backend/data/storage.json'), JSON.stringify(state));
+    });
+    expect((await api(att.url, reporterToken)).status).toBe(404);
+    expect((await api(staff + att.id, superAdminToken)).status).toBe(404);
+    expect((await api(staff + 'legacy_2', contentAdminToken)).status).toBe(200);
+    expect((await api('/api/moderation/reports/' + report.id + '/attachments/legacy_2', reporterToken)).status).toBe(200);
+  }, 30000);
 });

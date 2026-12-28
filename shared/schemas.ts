@@ -20,7 +20,7 @@ export const LoginBodySchema = z.object({
   regionSignals: RegionSignalsSchema.optional(),
 });
 
-export const EmailCodePurposeSchema = z.enum(['login', 'register', 'reset_password']);
+export const EmailCodePurposeSchema = z.enum(['login', 'register', 'reset_password', 'link_google', 'unlink_google', 'link_email']);
 
 export const EmailCodeSendBodySchema = z.object({
   email: z.string().trim().email(),

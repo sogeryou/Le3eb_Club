@@ -97,13 +97,13 @@ describe.sequential('card 7: isolated core journey', () => {
     expect(first.body).toMatchObject({ status: 'ACCEPTED', companionStartConfirmedAt: expect.any(Number) });
     expect(first.body.buyerStartConfirmedAt).toBeUndefined();
     expect(first.body.startedAt).toBeUndefined();
-    expect((await orderAction('start', player)).body).toEqual(first.body);
+    expect((await orderAction('start', player)).body).toEqual({ ...first.body, serverTime: expect.any(Number) });
     expect((await orderAction('complete', buyer)).status).toBe(409);
     const started = await orderAction('start', buyer);
     expect(started.body).toMatchObject({ status: 'IN_SERVICE', buyerStartConfirmedAt: expect.any(Number), companionStartConfirmedAt: first.body.companionStartConfirmedAt });
     expect(started.body.startedAt).toBe(started.body.buyerStartConfirmedAt);
     expect((await orderAction('cancel', buyer)).status).toBe(409);
-    expect((await orderAction('start', buyer)).body).toEqual(started.body);
+    expect((await orderAction('start', buyer)).body).toEqual({ ...started.body, serverTime: expect.any(Number) });
     expect((await orderAction('complete', player)).status).toBe(403);
     expect((await orderAction('complete', buyer)).body.status).toBe('COMPLETED');
     expect(await orderHistory(orderId)).toEqual([expect.objectContaining({ type: 'ORDER_PAY', amount: -21 })]);

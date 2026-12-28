@@ -264,3 +264,35 @@ it('restores original held lots, then automatically repays from released coins',
   expect(ledger.readUserAccounts(userId)).toMatchObject({ recoverableDebt: 0, availableCoins: 30 });
   expect(ledger.verifyInvariants().violations).toEqual([]);
 });
+
+it('serializes full store events and chargebacks after transfer, independent of current regional prices', async () => {
+  const app = await ledgerFixture();
+  try {
+    await app.restart({ REGION_PRICES_JSON: JSON.stringify({ tr: { coinsPerUsd: 25 } }) });
+    const call = ledgerClient(app.origin);
+    const admin = (await call('auth/login', undefined, {
+      email: 'admin@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD,
+    })).body.token;
+    const transfer = 'admin/regions/users/local_buyer_1/transfer/';
+    const input = { target: 'tr', reason: 'Test transfer' };
+    const { token, expiresAt } = (await call(transfer + 'preview', admin, input)).body;
+    const confirmed = await call(transfer + 'confirm', admin, { ...input, token, expiresAt, confirmed: true });
+    expect(confirmed.body).toMatchObject({ coins: 20, targetCoins: 10 });
+    await app.restart({ REGION_PRICES_JSON: JSON.stringify({ tr: { coinsPerUsd: 999 } }) });
+    const after = ledgerClient(app.origin);
+    const event = (eventId: string) => after('admin/finance/store-refunds', admin, {
+      transactionId: 'receipt-0', channel: 'APPLE_PAY', eventId, executed: true, fullRefund: true,
+    });
+    const cb = () => after('recharge/chargeback', admin, { transactionId: 'receipt-0' });
+    const results = await Promise.all([cb(), event('first'), event('first'), cb(), event('second')]);
+    expect(results.filter(r => r.body.balanceEffect === 'POSTED')).toHaveLength(1);
+    expect((await event('second')).body).toMatchObject({ alreadyRecorded: true, balanceEffect: 'NONE' });
+    const state = app.state();
+    expect(state.wallets.local_buyer_1).toMatchObject({ balance: -40, recoverableDebt: 40 });
+    expect(state.rechargeOrders.find((o: { id: string }) => o.id === 'purchase-0').storeRefundEvents).toHaveLength(2);
+    expect(state.walletTransactions.filter((t: { referenceId: string; type: string }) =>
+      t.referenceId === 'purchase-0' && t.type === 'REFUND')).toMatchObject([{ amount: -50 }]);
+    expect(buildRefundTrace(state, 'second')?.refundSummary).toMatchObject({ mode: 'CLAWBACK', debtCreated: 40 });
+    expect(verifyLedgerInvariants(state).violations).toEqual([]);
+  } finally { await app.stop(); }
+}, 60000);

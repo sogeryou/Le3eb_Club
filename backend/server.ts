@@ -56,6 +56,7 @@ import {
 import type { AppContext } from './app/context.js';
 import { DATA_DIR, DATA_FILE, legacyHashPassword as hashPassword, loadState, normalizeUserPassword, saveState } from './state/jsonState.js';
 import { snapshotStorage } from './state/snapshots.js';
+import { configuredSender, createDevicePush } from './domain/devicePush.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { createAccountDeletion } from './domain/accountDeletion.js';
 import { registerAccountDeletion } from './routes/accountDeletion.js';
@@ -168,7 +169,8 @@ async function startServer() {
   const auditLogs = state.auditLogs || [];
   const withdrawalRequests: WithdrawalRequest[] = state.withdrawalRequests || [];
   const moderationReports: ModerationReport[] = state.moderationReports || [];
-  const persistState = () => saveState(state);
+  const push = createDevicePush(state, getCache, configuredSender(env));
+  const persistState = () => push.save(() => saveState(state));
   const pruneProductionSeedAccounts = () => {
     if (!IS_PRODUCTION || process.env.ALLOW_DEMO_SEED === 'true') return;
     const before = users.length;
@@ -421,6 +423,7 @@ async function startServer() {
   const appContext: AppContext = {
     agencyState: agencies,
     playerMembership: id => playerMembership(agencies, getUserById, id),
+    diamondPolicies: state.diamondPolicies ??= [],
     regionRequests: state.regionRequests!,
     social: createSocialState(state, persistState),
     conversations: state.conversations,
@@ -475,7 +478,7 @@ async function startServer() {
   registerLedgerRoutes(app, appContext);
   registerGiftRoutes(app, appContext);
   registerRegionRoutes(app, appContext);
-  registerAuthRoutes(app, appContext);
+  registerAuthRoutes(app, appContext, push);
   const accountDeletion = createAccountDeletion(state, persistState);
   registerAccountDeletion(app, appContext, accountDeletion);
   const orderFunding = createOrderFunding(appContext);

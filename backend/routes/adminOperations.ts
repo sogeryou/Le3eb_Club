@@ -221,9 +221,20 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     const body = parseAdminBody(adminBodies.withdrawalReview, req, res, sendError, 'WITHDRAWAL_DECISION_REQUIRED', 'decision APPROVE|REJECT required; note at most 1000 characters');
     if (!body) return;
     const decision = body.decision;
-    const note = body.note ?? '';
-    const fromFrozen = ctx.ledgerState.assetLedgerEntries?.some(entry => entry.userId === w.userId &&
-      entry.referenceId === w.id && entry.category === 'WITHDRAW_HOLD') ?? false;
+    const note = body.note?.trim() ?? '';
+    if (w.userId === (req as express.Request & { authUserId: string }).authUserId) return sendError(res, 403, 'WITHDRAWAL_SELF_REVIEW', 'Self review forbidden');
+    if (decision === 'APPROVE' && ledger.readUserAccounts(w.userId).recoverableDebt > 0) {
+      return sendError(res, 409, 'WALLET_DEBT_BLOCKED', 'Repay refund debt before approval');
+    }
+    if (decision === 'REJECT' && !note) return sendError(res, 422, 'WITHDRAWAL_REASON_REQUIRED', 'Rejection reason required');
+    const history = ctx.ledgerState.assetLedgerEntries?.filter(entry => entry.userId === w.userId &&
+      entry.referenceType === 'WITHDRAWAL' && entry.referenceId === w.id) ?? [];
+    if (ctx.walletTransactions.some(t => t.type === 'WITHDRAW' && t.referenceId === w.id) ||
+        history.some(entry => entry.category === 'WITHDRAW_SETTLE' || entry.category === 'WITHDRAW_RELEASE')) {
+      return sendError(res, 409, 'WITHDRAWAL_ALREADY_PROCESSED', 'Withdrawal already processed');
+    }
+    const fromFrozen = history.some(entry => entry.category === 'WITHDRAW_HOLD');
+    if (w.rules && !fromFrozen) return sendError(res, 409, 'WITHDRAWAL_HOLD_MISSING', 'Missing withdrawal hold');
     if (decision === 'APPROVE' && !fromFrozen) {
       const bal = diamondWallets[w.userId]?.balance ?? 0;
       if (bal < w.diamondAmount) return sendError(res, 400, 'WALLET_INSUFFICIENT_DIAMONDS', 'Insufficient diamond balance');
@@ -239,9 +250,10 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     };
     const rollbackExternal = () => { withdrawalRequests[withdrawalRequests.indexOf(w)] = before; };
     const details = { userId: w.userId, withdrawalId: w.id, actorId };
-    if (decision === 'APPROVE') {
-      ledger.recordWithdrawalSettle({ ...details, diamondAmount: w.diamondAmount, fromFrozen }, { beforePersist, rollbackExternal });
-    } else if (fromFrozen) {
+    if (decision === 'APPROVE' && !fromFrozen) {
+      // Legacy pending requests have no submission hold. Keep the original quote and freeze once.
+      ledger.recordWithdrawalHold({ ...details, diamondAmount: w.diamondAmount }, { beforePersist, rollbackExternal });
+    } else if (decision === 'REJECT' && fromFrozen) {
       ledger.recordWithdrawalRelease(details, { beforePersist, rollbackExternal });
     } else {
       const auditCount = ctx.auditLogs.length;

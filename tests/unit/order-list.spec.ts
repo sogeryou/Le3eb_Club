@@ -11,19 +11,25 @@ describe('order list filters sent to the server', () => {
   });
 
   it('asks for the buyer side without orders still waiting to be accepted', () => {
-    expect(orderListQuery(orderListFilter('buyer', 'ALL'))).toBe('?role=buyer&excludeStatus=CREATED');
+    expect(orderListQuery(orderListFilter('buyer', 'ALL'))).toBe('?role=buyer&excludeStatus=CREATED&tab=ALL');
   });
 
   it('asks for every customer order, including the ones waiting to be accepted', () => {
-    expect(orderListQuery(orderListFilter('customer', 'ALL'))).toBe('?role=companion');
+    expect(orderListQuery(orderListFilter('customer', 'ALL'))).toBe('?role=companion&tab=ALL');
   });
 
   it('asks for the statuses behind each tab', () => {
     for (const [owner, role] of [['buyer', 'buyer'], ['customer', 'companion']] as const) {
-      expect(orderListQuery(orderListFilter(owner, 'IN_SERVICE'))).toBe(`?role=${role}&status=ACCEPTED,IN_SERVICE,AWAITING_COMPLETION,DISPUTED`);
-      expect(orderListQuery(orderListFilter(owner, 'DISPUTED'))).toBe(`?role=${role}&status=DISPUTED`);
-      // A dispute closed by cancelling the order is shown as completed, so cancelled orders come along.
-      expect(orderListQuery(orderListFilter(owner, 'COMPLETED'))).toBe(`?role=${role}&status=COMPLETED,CANCELLED`);
+      expect(orderListQuery(orderListFilter(owner, 'IN_SERVICE'))).toBe(`?role=${role}&status=ACCEPTED,IN_SERVICE,AWAITING_COMPLETION,DISPUTED&tab=ALL`);
+      expect(orderListQuery(orderListFilter(owner, 'DISPUTED'))).toBe(`?role=${role}&status=DISPUTED&tab=ALL`);
+      // The server's Completed tab also holds disputes that support closed by cancelling the order.
+      expect(orderListQuery(orderListFilter(owner, 'COMPLETED'))).toBe(`?role=${role}&tab=COMPLETED`);
     }
+  });
+
+  it('adds the date range, the search and the page to the query', () => {
+    expect(orderListQuery({ ...orderListFilter('buyer', 'COMPLETED'), from: 10, to: 20, q: '  Duo #7 ', limit: 20, cursor: 'ord 1' }))
+      .toBe('?role=buyer&tab=COMPLETED&from=10&to=20&q=Duo%20%237&limit=20&cursor=ord%201');
+    expect(orderListQuery({ q: '   ' })).toBe('');
   });
 });

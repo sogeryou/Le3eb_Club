@@ -94,7 +94,7 @@ export function registerAdminReportRoutes(
     res.json(cursorPaginate(sorted, req.query.page, req.query.pageSize, req.query.cursor));
   });
 
-  app.get('/api/admin/reports/withdrawals', authMiddleware, requireAdmin(), (req, res) => {
+  app.get('/api/admin/reports/withdrawals', authMiddleware, requireAdmin('FINANCE_RECON'), (req, res) => {
     const start = Number(req.query.start || 0);
     const end = Number(req.query.end || Date.now());
     const filtered = withdrawalRequests.filter(w => adminRegionMatches(req, context.getUserById(w.userId)?.region) && w.createdAt >= start && w.createdAt <= end);

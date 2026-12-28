@@ -10,7 +10,6 @@ export type ChatOrderAction = 'accept' | 'start' | 'reject' | 'cancel';
 
 type Props = {
   orders: BusinessOrder[];
-  userId: string;
   serverOffset: number;
   ar: boolean;
   busy: boolean;
@@ -23,7 +22,7 @@ function formatTime(seconds: number) {
   return [Math.floor(seconds / 60), seconds % 60].map(value => String(value).padStart(2, '0')).join(':');
 }
 
-export function ChatOrderPanel({ orders, userId, serverOffset, ar, busy, error, onAction, onDetails }: Props) {
+export function ChatOrderPanel({ orders, serverOffset, ar, busy, error, onAction, onDetails }: Props) {
   const localizeStatic = useSourceCopy();
   const [clock, setClock] = useState(Date.now);
   const [cancelId, setCancelId] = useState<string>();
@@ -58,7 +57,7 @@ export function ChatOrderPanel({ orders, userId, serverOffset, ar, busy, error, 
     <div className="mx-auto max-h-[42dvh] max-w-xl space-y-3 divide-y divide-line overflow-y-auto px-4 pb-3 [&>div+div]:pt-3">
       {error && <p role="alert" className="text-sm text-rose-200">{error}</p>}
       {shown.map(order => {
-        const buyer = userId === order.userId;
+        const buyer = order.viewerRole === 'buyer';
         const awaiting = order.status === 'ACCEPTED';
         const mine = (buyer ? order.buyerStartConfirmedAt : order.companionStartConfirmedAt) !== undefined;
         const deadline = awaiting ? order.startBy : order.status === 'CREATED' ? order.acceptBy : undefined;

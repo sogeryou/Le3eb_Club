@@ -128,13 +128,13 @@ const runGoogleBrowserCallback = async (origin: string, claims: Record<string, u
   };
 };
 
-const readEmailCode = async (email: string) => {
-  expect((await postJson(app.origin, '/api/auth/email-code/send', { email, purpose: 'login' })).status).toBe(200);
+const readEmailCode = async (email: string, purpose = 'login', token?: string) => {
+  expect((await postJson(app.origin, '/api/auth/email-code/send', { email, purpose }, token)).status).toBe(200);
   let code: string | undefined;
   await expect.poll(() => {
     try {
       const entry = readFileSync(path.join(app.root, 'logs/dev.log'), 'utf8').split('\n')
-        .findLast(line => line.includes('auth_email_code') && line.includes(email));
+        .findLast(line => line.includes('auth_email_code') && line.includes(email) && JSON.parse(line).purpose === purpose);
       code = entry && JSON.parse(entry).code;
     } catch { /* logger is asynchronous */ }
     return code;
@@ -316,3 +316,85 @@ it('places Google browser registrations via #47 signals, blocks banned devices f
   const recovered = await postJson(app.origin, '/api/auth/welcome/browser/result', recoveredFlow.proof);
   expect(recovered).toMatchObject({ status: 200, body: { kind: 'session', session: { user: { id: created.body.user.id } } } });
 }, 30000);
+
+const settings = '/api/auth/login-methods';
+const getMethods = async (token?: string) => {
+  const response = await fetch(app.origin + settings, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+  expect(response.headers.get('cache-control')).toContain('no-store');
+  return { status: response.status, body: await response.json() };
+};
+const googleProof = async (sub: string, email: string) => {
+  const flow = await runGoogleBrowserCallback(app.origin, { sub, email });
+  return (await postJson(app.origin, '/api/auth/welcome/browser/result', flow.proof)).body;
+};
+
+it('binds only the signed-in mailbox with Google and OTP, serializes competing links and invalidates old proofs on unlink', async () => {
+  const email = 'buyer2@local.le3eb.invalid';
+  const login = async (address: string) => (await postJson(app.origin, '/api/auth/login', { email: address, password: LOCAL_SEED_PASSWORD })).body;
+  const { token, legacyToken, refreshToken } = await login(email);
+  const admin = await login('admin@local.le3eb.invalid');
+  const other = await login('buyer1@local.le3eb.invalid');
+  expect((await getMethods()).status).toBe(401);
+  expect((await getMethods(admin.token)).status).toBe(403);
+  expect(await getMethods(token)).toEqual({ status: 200, body: { email, googleLinked: false, emailLinked: true, canUnlinkGoogle: false } });
+  const send = '/api/auth/email-code/send';
+  expect((await postJson(app.origin, send, { email, purpose: 'link_google' })).status).toBe(401);
+  expect((await postJson(app.origin, send, { email, purpose: 'link_google' }, other.token)).status).toBe(403);
+  const link = settings + '/google';
+  const getTicket = async (suffix: string) => (await googleProof('settings-' + suffix, email.toUpperCase())).ticket;
+  const [first, second, stale, wrong] = await Promise.all(['first', 'second', 'stale', 'wrong'].map(getTicket));
+  const code = await readEmailCode(email, 'link_google', token);
+  const args = { email, code, googleTicket: first };
+  expect((await postJson(app.origin, link, args)).status).toBe(401);
+  expect((await postJson(app.origin, link, args, admin.token)).status).toBe(403);
+  expect((await postJson(app.origin, link, args, other.token)).status).toBe(409);
+  expect((await postJson(app.origin, link, { ...args, email: other.user.email }, other.token)).status).toBe(401);
+  expect((await postJson(app.origin, link, { ...args, userId: other.user.id }, token)).status).toBe(422);
+  expect((await postJson(app.origin, link, { ...args, googleTicket: wrong, code: code === '000000' ? '111111' : '000000' }, token)).status).toBe(401);
+  const results = await Promise.all([first, second].map(googleTicket => postJson(app.origin, link, { ...args, googleTicket }, token)));
+  expect(results.map(r => r.status).sort()).toEqual([200, 409]);
+  expect((await getMethods(token)).body).toEqual({ email, googleLinked: true, emailLinked: true, canUnlinkGoogle: true });
+  expect((await postJson(app.origin, link, args, token)).status).toBe(401);
+  const subject = results[0].status === 200 ? 'settings-first' : 'settings-second';
+  expect(await googleProof(subject, email)).toMatchObject({ kind: 'session', session: { user: { id: 'local_buyer_2' } } });
+  const unlink = link + '/unlink';
+  expect((await postJson(app.origin, unlink, { email, code }, token)).status).toBe(401);
+  const unlinkCode = await readEmailCode(email, 'unlink_google', token);
+  const removed = await postJson(app.origin, unlink, { email, code: unlinkCode }, token);
+  expect(removed).toMatchObject({ status: 200, body: { googleLinked: false, emailLinked: true } });
+  expect((await getMethods(token)).status).toBe(401);
+  expect((await getMethods(legacyToken)).status).toBe(401);
+  expect((await postJson(app.origin, '/api/auth/refresh', { refreshToken })).status).toBe(401);
+  const fresh = await login(email);
+  expect(fresh.user.id).toBe('local_buyer_2');
+  expect((await postJson(app.origin, link, { ...args, googleTicket: stale }, fresh.token)).status).toBe(401);
+  expect(await postJson(app.origin, '/api/auth/welcome/email', { email, code: await readEmailCode(email), googleTicket: stale }))
+    .toMatchObject({ status: 409, body: { error: { code: 'AUTH_ACCOUNT_CHANGED' } } });
+  expect(await googleProof(subject, email)).toMatchObject({ kind: 'confirm-google' });
+  const state = app.state();
+  expect(state.users.find((u: { email: string }) => u.email === email).googleSubject).toBeUndefined();
+  expect(state.auditLogs.filter((a: { action: string }) => a.action === 'AUTH_LINK_GOOGLE')).toHaveLength(1);
+}, 30000);
+
+it('requires independent mailbox proof before removing the only Google login', async () => {
+  const email = 'methods-only@gmail.com';
+  const profile = await googleProof('methods-only', email);
+  const created = await postJson(app.origin, '/api/auth/welcome/complete', {
+    username: 'Mailbox Player', gender: 'M', country: 'SA', birthDate: '1999-05-05', genderConfirmed: true, useDefaultAvatar: true,
+  }, profile.ticket);
+  const { token, user } = created.body;
+  expect((await getMethods(token)).body).toEqual({ email, googleLinked: true, emailLinked: false, canUnlinkGoogle: false });
+  const unlink = settings + '/google/unlink';
+  const code = await readEmailCode(email, 'unlink_google', token);
+  expect(await postJson(app.origin, unlink, { email, code }, token)).toMatchObject({ status: 409, body: { error: { code: 'AUTH_LAST_LOGIN_METHOD' } } });
+  const add = settings + '/email';
+  expect((await postJson(app.origin, add, { email, code }, token)).status).toBe(401);
+  const emailCode = await readEmailCode(email, 'link_email', token);
+  expect((await postJson(app.origin, add, { email: 'other@gmail.com', code: emailCode }, token)).status).toBe(409);
+  const attempts = await Promise.all([1, 2].map(() => postJson(app.origin, add, { email: email.toUpperCase(), code: emailCode }, token)));
+  expect(attempts.map(r => r.status).sort()).toEqual([200, 409]);
+  expect((await getMethods(token)).body.canUnlinkGoogle).toBe(true);
+  expect((await postJson(app.origin, unlink, { email, code }, token)).status).toBe(200);
+  const login = await postJson(app.origin, '/api/auth/welcome/email', { email, code: await readEmailCode(email) });
+  expect(login.body.session.user.id).toBe(user.id);
+}, 20000);

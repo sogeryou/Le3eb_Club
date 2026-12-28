@@ -12,6 +12,7 @@ import { useApp } from '../../app/AppContext';
 import { BirthDatePicker } from './BirthDatePicker';
 import { AvatarCropDialog } from './AvatarCropDialog';
 import { GoogleEntry } from './GoogleEntry';
+import { clearWelcomeNotice, readWelcomeNotice, type WelcomeNotice } from '../../app/welcomeNotice';
 import { welcomeCopy } from './welcomeCopy';
 import './welcomeAuth.css';
 import { AccountDeletion, DeletionCancellation } from '../AccountDeletion';
@@ -46,7 +47,9 @@ export function WelcomeAuth() {
   const { locale, setLocale, t, deviceId, enterFromWelcome } = useApp();
   const language = locale === 'ar' ? 'ar' : locale === 'tr' ? 'tr' : 'en';
   const copy = welcomeCopy[language];
-  const [screen, setScreen] = useState<Screen>('welcome');
+  // A notice left by the app before it signed out (e.g. after unlinking Google) opens Log in directly.
+  const [arrival] = useState(readWelcomeNotice);
+  const [screen, setScreen] = useState<Screen>(arrival ? 'email' : 'welcome');
   const [deletion, setDeletion] = useState<DeletionLogin | null>(null);
   const [deletionRequest, setDeletionRequest] = useState<DeletionRequestLogin | null>(null);
   const [register, setRegister] = useState(false);
@@ -76,7 +79,8 @@ export function WelcomeAuth() {
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const [errorState, setErrorState] = useState<{ label: ErrorLabel; retryAfterSec?: number } | null>(null);
-  const [notice, setNotice] = useState<'passwordResetDone' | null>(null);
+  const [notice, setNotice] = useState<'passwordResetDone' | WelcomeNotice | null>(arrival);
+  useEffect(() => { if (arrival) clearWelcomeNotice(); }, [arrival]);
 
   useEffect(() => {
     const update = () => setSeconds(Math.max(0, Math.ceil((cooldown.until - Date.now()) / 1000)));

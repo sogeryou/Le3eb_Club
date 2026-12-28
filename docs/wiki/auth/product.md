@@ -32,7 +32,11 @@
    - 全新邮箱：直接进入「完善资料」。
    - Apple 没给出邮箱：无法登录；App 只显示通用的「请检查填写内容后重试」，没有专门的「需要邮箱」提示。
 8. **设置密码 / 修改密码**：「我的 → 设置 → 设置密码 / 修改密码」。没有密码的账号（验证码或 Google 注册的）显示「设置密码」，有密码的显示「修改密码」，需要先输入当前密码。页面只有输入框和规则提示一行字，没有说明框；顶部是返回箭头加标题。
-9. **退出登录**：「我的 → 设置」底部「退出账号」。
+9. **登录方式**：「我的 → 设置 → 登录方式」（原「关联账号」占位页已换成这一页，管理员不显示）。一页两行：邮箱登录（已开 / 未开）和 Google（已关联 / 未关联）。
+   - 关联 Google：点「关联」→ 选 Google 账号（只能选和本账号同邮箱的）→ 邮箱收 6 位码 → 确认。选了别的邮箱或已被别的账号用的 Google，只提示，不会切换账号。验证码输错要重新选一次 Google（Google 凭证只能用一次）。
+   - 开启邮箱登录：只有 Google 注册、没有单独验证过邮箱的账号显示「开启」；收 6 位码确认后即可用邮箱验证码登录。
+   - 取消关联 Google：先弹确认框，写明所有设备（含本机）都会退出登录；再收 6 位码确认。成功后本机清除登录，直接打开「登录」页并提示用邮箱重新登录。Google 是唯一登录方式时不显示「取消关联」，改为提示先开启邮箱登录。
+10. **退出登录**：「我的 → 设置」底部「退出账号」。
 
 ## 业务规则
 
@@ -73,6 +77,11 @@
 | 头像上传失败 | Could not upload your photo. Try again or use the default photo. |
 | Google 暂不可用 | Google sign-in is unavailable right now. |
 | Google 身份已绑别的账号（网页） | This account cannot use this sign-in method. |
+| 设置里关联的 Google 邮箱和本账号不同 | This Google account uses a different email. Choose the one that uses … |
+| 设置里关联的 Google 已属于别的账号 | This Google account belongs to another account. Choose the Google account that uses … |
+| 设置里关联 Google 时验证码错 | That code is wrong or has expired. Choose your Google account again, then enter the code. |
+| 设置里登录方式已在别处被改 | Your login methods changed. This is the latest.（自动刷新状态） |
+| 取消关联 Google 成功 | 登录页顶部：Google unlinked. You were signed out on every device. Log in again with your email. |
 | Apple 暂不可用 / Apple 身份已绑别的账号 / 没给邮箱（仅 App） | 见 [App](../mobile-app/product.md) 的异常表 |
 | 管理员走欢迎页 / 设备被封 | This account cannot use this sign-in method. |
 | 账号在注销冷静期 | 进入「撤销注销」页面 |
@@ -81,7 +90,7 @@
 ## 还没做 / 已知限制
 
 - **Apple 登录只在 App 里有**：后端接口和 App 端按钮已合入 main（a8062f7），网页欢迎页没有 Apple 按钮（网页是否要加待确认）。真实 Apple 登录还没在真机上验证，iPhone 原生登录要等 Apple 开发者账号。
-- 旧版「设置 → 关联账号」页里有 Apple / Discord / Facebook 的展示行，但没接后端。
+- 设置里只管 Google 和邮箱登录。换绑到别的邮箱、改邮箱地址、合并账号、Apple 管理都没做（后端也没有）。
 - 网页端只保存短期登录凭证，没有用「刷新令牌」自动续期，长时间不操作可能需要重新登录（待确认线上有效期设置）。
 - 验证码保存在服务器内存里，服务器重启后未使用的验证码会失效，需重新发送；只支持单实例部署。
 - 注册后无法在前台修改邮箱；暂无手机号登录。

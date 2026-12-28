@@ -129,7 +129,7 @@ test('a service priced per match shows its unit from the card to the order page,
       await button(tab, text.history).click();
       const rows = tab.locator('article');
       await expect(rows).toHaveCount(2);
-      expect(listReads).toContain('/api/orders?role=buyer&excludeStatus=CREATED');
+      expect(listReads).toContain('/api/orders?role=buyer&excludeStatus=CREATED&tab=ALL&limit=20');
       expect(listReads.filter(read => read === '/api/orders')).toEqual([]);
       // Each row says what was ordered in the unit it was ordered in.
       await expect(rows.filter({ hasText: 'PUBG Mobile' })).toContainText(text.three);
@@ -143,12 +143,12 @@ test('a service priced per match shows its unit from the card to the order page,
       await tabs.getByRole('button', { name: text.completed, exact: true }).click();
       await expect(rows).toHaveCount(1);
       await expect(rows).toContainText('EA Sports FC');
-      expect(listReads).toContain('/api/orders?role=buyer&status=COMPLETED,CANCELLED');
+      expect(listReads).toContain('/api/orders?role=buyer&tab=COMPLETED&limit=20');
       listReads.length = 0;
       await tabs.getByRole('button', { name: text.ongoing, exact: true }).click();
       await expect(rows).toHaveCount(1);
       await expect(rows).toContainText('PUBG Mobile');
-      expect(listReads).toContain('/api/orders?role=buyer&status=ACCEPTED,IN_SERVICE,AWAITING_COMPLETION,DISPUTED');
+      expect(listReads).toContain('/api/orders?role=buyer&status=ACCEPTED,IN_SERVICE,AWAITING_COMPLETION,DISPUTED&tab=ALL&limit=20');
 
       // The order page reads its one order.
       listReads.length = 0;
@@ -205,7 +205,7 @@ test('a service priced per match shows its unit from the card to the order page,
     await playerPage.getByRole('button', { name: 'Player Center' }).click();
     await button(playerPage, 'Customer Orders').click();
     await expect(playerPage.locator('article')).toHaveCount(1);
-    expect(playerReads).toContain('/api/orders?role=companion');
+    expect(playerReads).toContain('/api/orders?role=companion&tab=ALL&limit=20');
     await expect(playerPage.locator('article')).toContainText('[LOCAL] Buyer 1');
     await expect(playerPage.locator('article')).toContainText('3 matches');
     // Their own service page shows the unit they charge by.

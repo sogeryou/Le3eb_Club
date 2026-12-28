@@ -7,7 +7,7 @@ describe('configured monetary policy', () => {
     expect(config).toMatchObject({
       coinsPerUsd: 100, diamondsPerUsd: 150, orderDiamondsPerCoin: 1,
       withdrawMinUsd: 20, withdrawStepUsd: 0.02, withdrawPlatformFeeRate: 0,
-      exchangeDiamonds: 100, exchangeCoins: 80,
+      exchangeDiamonds: 100, exchangeCoins: 100,
     });
     expect(buildRechargePackages(config).map(p => [p.amount, p.coins, p.bonus])).toEqual([
       [1, 100, 0], [5, 500, 0], [10, 1000, 0], [20, 2000, 0], [50, 5000, 0], [100, 10000, 0],

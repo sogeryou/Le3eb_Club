@@ -1,3 +1,4 @@
+import { registerDiamondRoutes } from './diamonds.js';
 import { frozenCoinsFor } from '../domain/orderFunding.js';
 import type express from 'express';
 import { z } from 'zod';
@@ -6,20 +7,21 @@ import type { AppContext } from '../app/context.js';
 import { getPaymentVerifier, verifyPaymentIdempotent } from '../payments/verifier.js';
 import type { ModerationReport } from '../domain/types.js';
 import {
+  reportAttachmentConflict,
   reportAttachmentsInputSchema,
   serializeModerationReport,
   verifyReportAttachmentInputs,
 } from '../domain/moderation.js';
 import { loadEnv } from '../config/env.js';
 import { prices } from "../policy/regionPrices.js";
-import { buildRechargePackages, moneyConfig as globalConfig, moneySnapshot, quoteRecharge } from '../policy/moneyConfig.js';
-import { recordStoreRefund, type ExecutedStoreRefund } from '../domain/storeRefund.js';
+import { buildRechargePackages, withDiamondRules, moneyConfig as globalConfig, moneySnapshot, quoteRecharge } from '../policy/moneyConfig.js';
+import { recoverPurchase, recordStoreRefund, type ExecutedStoreRefund } from '../domain/storeRefund.js';
 
 const StoreRefundSchema = z.object({
   transactionId: z.string().trim().min(1).max(128),
   channel: z.enum(['GOOGLE_PAY', 'APPLE_PAY']),
   eventId: z.string().trim().min(1).max(128),
-  executed: z.literal(true),
+  executed: z.literal(true), fullRefund: z.literal(true),
 }).strict();
 
 export function registerFinanceRoutes(app: express.Application, ctx: AppContext) {
@@ -33,8 +35,6 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
     dailyRechargeLimits,
     maxDailyRecharge,
     walletTransactions,
-    diamondWallets,
-    withdrawalRequests,
     moderationReports,
     persistState,
     sendError,
@@ -50,7 +50,7 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
   const pricing = (req: express.Request) => {
     const id = (req as express.Request & { authUserId?: string }).authUserId;
     const region = id ? getUserById(id)?.region : undefined;
-    return region ? prices[region] : globalConfig;
+    return withDiamondRules(region ? prices[region] : globalConfig, ctx.diamondPolicies[0]?.rules);
   };
   app.get('/api/recharge/packages', optionalAuth, (req, res) => {
     res.set('Cache-Control', 'private, no-store');
@@ -63,7 +63,8 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
     res.set('Cache-Control', 'private, no-store');
     const moneyConfig = pricing(req);
     res.json({ ...moneySnapshot(moneyConfig), rechargeMode: sandboxEnabled() ? 'sandbox' : 'unavailable',
-      withdrawalsEnabled: false, exchangeEnabled: false });
+      withdrawalsEnabled: true, exchangeEnabled: true, maxWithdrawDiamonds: moneyConfig.maxWithdrawDiamonds,
+      withdrawWeeklyLimit: moneyConfig.withdrawWeeklyLimit });
   });
 
   app.post('/api/recharge/create', authMiddleware, (req, res) => {
@@ -235,9 +236,7 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
     res.json(rows.slice(cursor, pageSize ? cursor + pageSize : undefined));
   });
 
-  app.post('/api/wallet/withdraw-requests', authMiddleware, (req, res) => {
-    return sendError(res, 503, 'WITHDRAWAL_WORKFLOW_UNAVAILABLE', 'Withdrawals are not enabled until the reviewed payout workflow is implemented');
-  });
+  registerDiamondRoutes(app, ctx, pricing);
 
   app.post('/api/moderation/reports', authMiddleware, async (req, res) => {
     const reporterUserId = (req as any).authUserId as string;
@@ -248,17 +247,6 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
     if (!['USER', 'ORDER', 'COMPANION'].includes(targetType)) {
       return sendError(res, 400, 'REPORT_TARGET_TYPE_INVALID', 'Invalid targetType');
     }
-    if (targetType === 'USER') {
-      if (typeof targetId !== 'string' || targetId === reporterUserId || !ctx.social.visible(reporterUserId, targetId)) {
-        return sendError(res, 404, 'REPORT_TARGET_UNAVAILABLE', 'This account is unavailable');
-      }
-      if (typeof reason !== 'string' || !reason.trim() || reason.length > 1000) {
-        return sendError(res, 400, 'REPORT_REASON_INVALID', 'Provide a valid report reason');
-      }
-      const prior = moderationReports.find(report => report.reporterUserId === reporterUserId &&
-        report.targetType === 'USER' && report.targetId === targetId && report.status === 'PENDING');
-      if (prior) return res.json(serializeModerationReport(prior, 'user'));
-    }
     let parsedAttachments: ReadonlyArray<{ key?: string; name?: string }> | undefined;
     if (rawAttachments !== undefined) {
       const checked = reportAttachmentsInputSchema.safeParse(rawAttachments);
@@ -267,8 +255,25 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
       }
       parsedAttachments = checked.data;
     }
+    if (targetType === 'USER') {
+      if (typeof targetId !== 'string' || targetId === reporterUserId || !ctx.social.visible(reporterUserId, targetId)) {
+        return sendError(res, 404, 'REPORT_TARGET_UNAVAILABLE', 'This account is unavailable');
+      }
+      if (typeof reason !== 'string' || !reason.trim() || reason.length > 1000) {
+        return sendError(res, 400, 'REPORT_REASON_INVALID', 'Provide a valid report reason');
+      }
+    }
+    const prior = () => targetType === 'USER' && moderationReports.find(report => report.reporterUserId === reporterUserId &&
+      report.targetType === 'USER' && report.targetId === targetId && report.status === 'PENDING');
+    const existing = prior();
+    if (existing) return res.set('Cache-Control', 'private, no-store').json(serializeModerationReport(existing, 'user'));
     const verifiedAttachments = await verifyReportAttachmentInputs(reporterUserId, parsedAttachments, moderationReports, sendError, res);
     if (!verifiedAttachments) return;
+    const concurrent = prior();
+    if (concurrent) return res.set('Cache-Control', 'private, no-store').json(serializeModerationReport(concurrent, 'user'));
+    if (reportAttachmentConflict(moderationReports, verifiedAttachments)) {
+      return sendError(res, 409, 'REPORT_ATTACHMENT_DUPLICATE', 'Each uploaded image can only be attached once');
+    }
     const rep: ModerationReport = {
       id: `rep_${Math.random().toString(36).slice(2, 10)}`,
       reporterUserId,
@@ -318,11 +323,11 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
   app.post('/api/admin/finance/store-refunds', authMiddleware, requireAdmin('FINANCE_RECON'), (req, res) => {
     const parsed = StoreRefundSchema.safeParse(req.body);
     if (!parsed.success) {
-      return sendError(res, 422, 'STORE_REFUND_INVALID', 'Provide transactionId, channel (GOOGLE_PAY|APPLE_PAY), eventId, and executed: true');
+      return sendError(res, 422, 'STORE_REFUND_INVALID', 'Full refunds only: provide transactionId, channel, eventId, executed: true and fullRefund: true. This recovers coins.');
     }
     try {
       const result = recordStoreRefund(ctx.ledgerState, persistState, (req as any).authUserId, parsed.data as ExecutedStoreRefund);
-      return res.status(result.alreadyRecorded ? 200 : 201).json({ status: 'REFUNDED', balanceEffect: 'NONE', ...result });
+      return res.status(result.reviewRequired ? 202 : result.alreadyRecorded ? 200 : 201).json({ status: 'REFUNDED', ...result });
     } catch (error) {
       const code = error instanceof Error && error.message.startsWith('STORE_REFUND_') ? error.message : 'STORE_REFUND_SAVE_FAILED';
       const status = code === 'STORE_REFUND_ORDER_NOT_FOUND' ? 404
@@ -333,24 +338,27 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
   });
 
   app.post('/api/recharge/chargeback', authMiddleware, requireAdmin('RECHARGE_MANUAL'), (req, res) => {
-    const { transactionId } = req.body;
-    const order = typeof transactionId === 'string' && transactionId.trim()
-      ? rechargeOrders.find(o => o.transactionId === transactionId && o.status === 'SUCCESS') : undefined;
-
+    const parsed = z.object({ transactionId: z.string().min(1).max(128) }).strict().safeParse(req.body);
+    if (!parsed.success) return sendError(res, 422, 'CHARGEBACK_INVALID', 'Full chargebacks only. Provide only transactionId.');
+    const matches = rechargeOrders.filter(o => o.transactionId === parsed.data.transactionId && ['SUCCESS', 'REFUNDED'].includes(o.status));
+    if (matches.length > 1) return sendError(res, 409, 'REFUND_RECONCILIATION_REQUIRED', 'Ambiguous transaction. Review manually.');
+    const order = matches[0];
     if (!order || order.status !== 'SUCCESS') {
       return sendError(res, 404, 'RECHARGE_SUCCESS_ORDER_NOT_FOUND', 'Successful order with this transaction ID not found');
     }
     if (getUserById(order.userId)?.deletion?.anonymizedAt) {
       return sendError(res, 409, 'DELETION_FUNDS_FROZEN', 'Account deletion freezes funds');
     }
-    const actorId = (req as any).authUserId;
-    ledger.recordRefundClawback({ userId: order.userId, rechargeOrderId: order.id, amount: order.coins,
-      actorId, description: `Chargeback for Transaction ${transactionId}` }, {
-      beforePersist() { order.status = 'REFUNDED'; },
-      rollbackExternal() { order.status = 'SUCCESS'; },
-    });
-    const wallet = ctx.wallets[order.userId];
-    res.json({ status: 'REFUNDED', currentBalance: wallet.balance, recoverableDebt: wallet.recoverableDebt,
-    });
+    try {
+      const result = recoverPurchase(ctx.ledgerState, persistState, (req as express.Request & { authUserId: string }).authUserId, order, Date.now());
+      const wallet = ctx.wallets[order.userId];
+      res.status(result.reviewRequired ? 202 : 200).json({ status: 'REFUNDED', ...result,
+        currentBalance: wallet?.balance, recoverableDebt: wallet?.recoverableDebt });
+    } catch (error) {
+      if (error instanceof Error && error.message === 'STORE_REFUND_LEGACY_RECONCILIATION_REQUIRED') {
+        return sendError(res, 409, 'REFUND_RECONCILIATION_REQUIRED', 'Check historical refund manually');
+      }
+      return sendError(res, 503, 'REFUND_SAVE_FAILED', 'Unable to save recovery');
+    }
   });
 }

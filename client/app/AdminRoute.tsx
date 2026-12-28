@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import AdminWorkbench from '../../admin/AdminWorkbench';
 import { AuthModal } from '../components/auth/AuthModal';
 import { useApp } from './AppContext';
+import { AppToast } from '../components/ui/Toast';
 
 export function AdminRoute() {
   const {
@@ -95,18 +95,7 @@ export function AdminRoute() {
           titleKey="admin.login.title"
           hintKey="admin.login.viaUserAppHint"
         />
-        <AnimatePresence>
-          {toastMessage && (
-            <motion.div
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 16 }}
-              className="fixed left-4 right-4 bottom-6 z-[500] rounded-2xl border border-white/10 bg-[#1a0b2e] px-4 py-3 text-sm font-bold text-white"
-            >
-              {toastMessage}
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {toastMessage && <AppToast message={toastMessage} placement="bottom-6" />}
       </div>
     );
   }
@@ -119,18 +108,7 @@ export function AdminRoute() {
         permissions={authUser!.permissions ?? []}
         onLogout={handleLogout}
       />
-      <AnimatePresence>
-        {toastMessage && (
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 16 }}
-            className="fixed left-4 right-4 bottom-6 z-[500] rounded-2xl border border-white/10 bg-[#1a0b2e] px-4 py-3 text-sm font-bold text-white"
-          >
-            {toastMessage}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {toastMessage && <AppToast message={toastMessage} placement="bottom-6" />}
     </>
   );
 }

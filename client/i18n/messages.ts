@@ -84,6 +84,7 @@ export type MessageKey =
   | 'admin.nav.dashboard'
   | 'admin.nav.users'
   | 'admin.nav.withdrawals'
+  | 'admin.nav.diamondPolicy'
   | 'admin.nav.reports'
   | 'admin.nav.data'
   | 'admin.nav.companions'
@@ -92,6 +93,7 @@ export type MessageKey =
   | 'admin.nav.reviews'
   | 'admin.nav.risks'
   | 'admin.nav.finance'
+  | 'admin.nav.refunds'
   | 'admin.nav.audit'
   | 'settings.general'
   | 'settings.language'
@@ -373,6 +375,7 @@ const en: MessageDict = {
   'admin.nav.dashboard': 'Dashboard',
   'admin.nav.users': 'User Management',
   'admin.nav.withdrawals': 'Withdrawal Review',
+  'admin.nav.diamondPolicy': 'Diamond Policy',
   'admin.nav.reports': 'Report Review',
   'admin.nav.data': 'Data Reports',
   'admin.nav.companions': 'Companion Review',
@@ -381,6 +384,7 @@ const en: MessageDict = {
   'admin.nav.reviews': 'Review Moderation',
   'admin.nav.risks': 'Risk Events',
   'admin.nav.finance': 'Finance Reconciliation',
+  'admin.nav.refunds': 'Refunds and Chargebacks',
   'admin.nav.audit': 'Audit Logs',
   'settings.general': 'General',
   'settings.language': 'Language',
@@ -678,6 +682,7 @@ const ar: MessageDict = {
   'admin.nav.dashboard': 'لوحة التحكم',
   'admin.nav.users': 'إدارة المستخدمين',
   'admin.nav.withdrawals': 'مراجعة السحب',
+  'admin.nav.diamondPolicy': 'سياسة الماس',
   'admin.nav.reports': 'مراجعة البلاغات',
   'admin.nav.data': 'تقارير البيانات',
   'admin.nav.companions': 'مراجعة المرافقين',
@@ -686,6 +691,7 @@ const ar: MessageDict = {
   'admin.nav.reviews': 'مراجعة التقييمات',
   'admin.nav.risks': 'أحداث المخاطر',
   'admin.nav.finance': 'التسوية المالية',
+  'admin.nav.refunds': 'الاستردادات وردّ المبالغ المدفوعة',
   'admin.nav.audit': 'سجلات التدقيق',
   'settings.general': 'عام',
   'settings.language': 'اللغة',
@@ -856,6 +862,7 @@ const tr: MessageDict = {
   "admin.nav.dashboard": "Kontrol Paneli",
   "admin.nav.users": "Kullanıcı Yönetimi",
   "admin.nav.withdrawals": "Para Çekme İncelemesi",
+  "admin.nav.diamondPolicy": "Elmas Politikası",
   "admin.nav.reports": "Şikâyet İncelemesi",
   "admin.nav.data": "Veri Raporları",
   "admin.nav.companions": "Oyun Arkadaşı İncelemesi",
@@ -864,6 +871,7 @@ const tr: MessageDict = {
   "admin.nav.reviews": "Yorum Moderasyonu",
   "admin.nav.risks": "Risk Olayları",
   "admin.nav.finance": "Finans Mutabakatı",
+  "admin.nav.refunds": "İadeler ve Ters İbrazlar",
   "admin.nav.audit": "Denetim Kayıtları",
   "settings.general": "Genel",
   "settings.language": "Dil",

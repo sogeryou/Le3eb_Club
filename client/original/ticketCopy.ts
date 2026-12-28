@@ -1,5 +1,5 @@
 import type { Locale } from '../i18n/locale';
-import type { SystemNotificationKind, TicketCategory, TicketStatus } from '@shared/tickets';
+import type { OrderNotificationEvent, SystemNotificationKind, TicketCategory, TicketStatus } from '@shared/tickets';
 import { useI18n } from '../i18n/I18nProvider';
 
 export type TicketCopy = {
@@ -52,6 +52,10 @@ export type TicketCopy = {
   systemNotificationsLoading: string;
   systemNotificationsEmpty: string;
   systemNotificationTitles: Record<SystemNotificationKind, string>;
+  orderNotificationsLabel: string;
+  orderNotificationsEmpty: string;
+  /** One line per order event. Buyer and companion both receive every event, so the copy names neither as "you". */
+  orderNotificationTitles: Record<OrderNotificationEvent, string>;
   markAllRead: string;
   unreadLabel: string;
 };
@@ -125,6 +129,19 @@ export const ticketCopy: Record<Locale, TicketCopy> = {
       APPEAL_APPROVED: 'Your appeal was approved',
       APPEAL_REJECTED: 'Your appeal was rejected',
     },
+    orderNotificationsLabel: 'Order notifications',
+    orderNotificationsEmpty: 'No order notifications yet.',
+    orderNotificationTitles: {
+      CREATED: 'New order placed',
+      ACCEPTED: 'Order accepted',
+      BUYER_READY: 'Buyer is ready to start',
+      COMPANION_READY: 'Companion is ready to start',
+      IN_SERVICE: 'Order started',
+      AWAITING_COMPLETION: 'Service done, waiting for confirmation',
+      COMPLETED: 'Order completed',
+      DISPUTED: 'Order is in dispute',
+      CANCELLED: 'Order cancelled',
+    },
     markAllRead: 'Mark all as read',
     unreadLabel: 'Unread',
   },
@@ -196,6 +213,19 @@ export const ticketCopy: Record<Locale, TicketCopy> = {
       APPEAL_APPROVED: 'تم قبول استئنافك',
       APPEAL_REJECTED: 'تم رفض استئنافك',
     },
+    orderNotificationsLabel: 'إشعارات الطلبات',
+    orderNotificationsEmpty: 'لا توجد إشعارات طلبات بعد.',
+    orderNotificationTitles: {
+      CREATED: 'تم إنشاء طلب جديد',
+      ACCEPTED: 'تم قبول الطلب',
+      BUYER_READY: 'المشتري جاهز للبدء',
+      COMPANION_READY: 'الرفيق جاهز للبدء',
+      IN_SERVICE: 'بدأ تنفيذ الطلب',
+      AWAITING_COMPLETION: 'انتهت الخدمة، بانتظار التأكيد',
+      COMPLETED: 'اكتمل الطلب',
+      DISPUTED: 'الطلب قيد النزاع',
+      CANCELLED: 'تم إلغاء الطلب',
+    },
     markAllRead: 'تحديد الكل كمقروء',
     unreadLabel: 'غير مقروء',
   },
@@ -266,6 +296,19 @@ export const ticketCopy: Record<Locale, TicketCopy> = {
       CONTENT_REMOVED: 'İçeriğiniz kaldırıldı',
       APPEAL_APPROVED: 'İtirazınız kabul edildi',
       APPEAL_REJECTED: 'İtirazınız reddedildi',
+    },
+    orderNotificationsLabel: 'Sipariş bildirimleri',
+    orderNotificationsEmpty: 'Henüz sipariş bildirimi yok.',
+    orderNotificationTitles: {
+      CREATED: 'Yeni sipariş oluşturuldu',
+      ACCEPTED: 'Sipariş kabul edildi',
+      BUYER_READY: 'Alıcı başlamaya hazır',
+      COMPANION_READY: 'Oyun arkadaşı başlamaya hazır',
+      IN_SERVICE: 'Sipariş başladı',
+      AWAITING_COMPLETION: 'Hizmet bitti, onay bekleniyor',
+      COMPLETED: 'Sipariş tamamlandı',
+      DISPUTED: 'Siparişte anlaşmazlık var',
+      CANCELLED: 'Sipariş iptal edildi',
     },
     markAllRead: 'Tümünü okundu işaretle',
     unreadLabel: 'Okunmadı',

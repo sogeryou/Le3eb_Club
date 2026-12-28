@@ -134,7 +134,7 @@ test('capture batch 5 screenshots', async ({ browser }) => {
         await shot(page, '04-my-reports', locale);
         await page.getByRole('dialog').getByRole('button', { name: s('Close', 'إغلاق'), exact: true }).click();
         // A long list: it scrolls inside the dialog and Close stays on screen.
-        await page.route('**/api/community/reports', route => route.fulfill({ json: Array.from({ length: 30 }, (_, i) => ({
+        await page.route('**/api/moderation/reports', route => route.fulfill({ json: Array.from({ length: 30 }, (_, i) => ({
           id: 'report-' + i, targetType: (['COMMUNITY_POST', 'COMMUNITY_COMMENT', 'USER'] as const)[i % 3], targetId: 'target-' + i,
           reason: 'SPAM', status: (['PENDING', 'RESOLVED', 'DISMISSED'] as const)[i % 3], createdAt: Date.now() - (i + 1) * 3_600_000,
         })) }));

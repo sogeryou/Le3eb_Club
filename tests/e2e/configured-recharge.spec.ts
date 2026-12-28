@@ -81,7 +81,7 @@ test('configured sandbox credit and immutable historical quotes', async ({ app, 
   expect(pending.coins).toBe(100);
   expect((await verify(pending.id, created.transactionId)).status()).toBe(409);
   expect(await wallet()).toBe(100);
-  expect((await request.post('/api/wallet/withdraw-requests', { headers: auth(buyer.token), data: { diamondAmount: 3000 } })).status()).toBe(503);
+  expect((await request.post('/api/wallet/withdraw-requests', { headers: auth(buyer.token), data: { diamondAmount: 3000 } })).status()).toBe(422);
   await page.screenshot({ path: info.outputPath('sandbox-credit.png'), animations: 'disabled' });
 
   const sellerEmail = `money-seller-${tag}@local.invalid`;

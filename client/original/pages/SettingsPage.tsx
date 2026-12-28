@@ -6,6 +6,7 @@ import { accountDeletionCopy } from '../../components/accountDeletionCopy';
 import { PageHeader } from '../../components/PageHeader';
 import { useApp } from '../../app/AppContext';
 import { SourceLabel } from '../SourceLabel';
+import { loginMethodsCopy } from '../loginMethodsCopy';
 import { usePresentation } from '../presentationModel';
 import { FlatRows, flatRowClass } from '../presentationPrimitives';
 
@@ -45,7 +46,8 @@ export function SettingsPage() {
               <FlatRows>
                 {row(<SourceLabel text={"Edit Profile"} />, () => navigateTo('SETTINGS_EDIT_PROFILE'))}
                 {row(<SourceLabel text={authUser?.hasPassword ? 'Change Password' : 'Set Password'} />, () => navigateTo('SETTINGS_CHANGE_PASSWORD'))}
-                {row(<SourceLabel text={"Linked Accounts"} />, () => navigateTo('SETTINGS_LINKED_ACCOUNTS'))}
+                {/* Administrators manage their sign-in elsewhere; the endpoints refuse them. */}
+                {authUser?.role !== 'ADMIN' && row(loginMethodsCopy(locale).title, () => navigateTo('SETTINGS_LOGIN_METHODS'))}
               </FlatRows>
               {sectionLabel('General')}
               <FlatRows>

@@ -5,7 +5,10 @@ import { intlLocale } from '../i18n/format';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { LocalizedNumber, LtrAmount } from '../i18n/LocalizedNumber';
 import { SourceLabel } from './SourceLabel';
-import { useMoneyPolicy } from '../hooks/useMoneyPolicy';
+import { useMoneyPolicyState } from '../hooks/useMoneyPolicy';
+import { diamondCopy, fill } from '../components/diamondCopy';
+import { ExchangeSheet, WithdrawSheet } from './DiamondSheets';
+import { WithdrawalRecords } from './WithdrawalRecords';
 import { useApp } from '../app/AppContext';
 import { useState } from 'react';
 import { Filter, Zap, History, Calendar, Gem, ArrowUpRight, ArrowDownLeft } from 'lucide-react';
@@ -33,8 +36,6 @@ export const WalletView = ({
   onBack,
   userRole,
   userDiamonds,
-  onWithdraw,
-  onExchange,
   startDate,
   endDate,
   onDatesChange
@@ -46,8 +47,6 @@ export const WalletView = ({
   onBack: () => void,
   userRole: 'USER' | 'PLAYER',
   userDiamonds: number,
-  onWithdraw: () => void,
-  onExchange: () => void,
   startDate: string,
   endDate: string,
   onDatesChange: (range: { start: string; end: string }) => void
@@ -57,7 +56,14 @@ export const WalletView = ({
   const localizeStatic = useSourceCopy();
   const [showHistory, setShowHistory] = useState(false);
   const { locale, fetchTransactions, isRecharging } = useApp();
-  const policy = useMoneyPolicy();
+  const { policy, refresh: refreshPolicy } = useMoneyPolicyState();
+  const [diamondSheet, setDiamondSheet] = useState<'withdraw' | 'exchange' | null>(null);
+  const [withdrawalsRevision, setWithdrawalsRevision] = useState(0);
+  // The balance read carries the live diamond accounts; the profile summary is the fallback until it arrives.
+  const diamonds = wallet?.diamondAvailable ?? userDiamonds;
+  const diamondsHeld = wallet?.diamondFrozen ?? 0;
+  const canWithdraw = Boolean(policy?.withdrawalsEnabled);
+  const canExchange = Boolean(policy?.exchangeEnabled);
   // Production always answers 'unavailable'; the packs stay on the page, greyed out.
   const rechargeClosed = Boolean(policy && policy.rechargeMode !== 'sandbox');
   const label = localizeStatic;
@@ -187,24 +193,42 @@ export const WalletView = ({
               {/* Diamond balance: a plain number, then the two actions. */}
               <div className="pb-[18px] pt-7 text-center">
                 <p className="text-[13px] font-semibold text-ink-2">{label('Diamond Balance')}</p>
-                <p className="text-5xl font-extrabold tracking-tight text-sky-400"><LocalizedNumber value={userDiamonds} /></p>
-                <p className="text-[13px] text-ink-2">≈ {policy ? <LocalizedNumber value={userDiamonds / policy.diamondsPerUsd} options={{ style: 'currency', currency: 'USD' }} /> : '—'}</p>
+                <p className="text-5xl font-extrabold tracking-tight text-sky-400"><LocalizedNumber value={diamonds} /></p>
+                <p className="text-[13px] text-ink-2">≈ {policy ? <LocalizedNumber value={diamonds / policy.diamondsPerUsd} options={{ style: 'currency', currency: 'USD' }} /> : '—'}</p>
               </div>
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  onClick={onExchange}
-                  className="flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-[14px] bg-brand px-2 text-[15px] font-bold leading-tight text-white"
-                >
-                  <Zap className="size-[18px] shrink-0" aria-hidden="true" />
-                  {label('Exchange')}
-                </button>
-                <button
-                  onClick={onWithdraw}
-                  className="min-h-12 min-w-0 rounded-[14px] bg-surface-2 px-2 text-[15px] font-bold leading-tight text-ink"
-                >
-                  {label('Withdraw')}
-                </button>
-              </div>
+              {diamondsHeld > 0 && (
+                <p data-diamonds-held className="-mt-2.5 pb-[18px] text-center text-[13px] text-ink-2">{fill(diamondCopy[locale].frozen, { n: formatCount(diamondsHeld) })}</p>
+              )}
+              {/* An action is shown only while the policy enables it. */}
+              {(canExchange || canWithdraw) && (
+                <div className={`grid gap-2.5 ${canExchange && canWithdraw ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                  {canExchange && (
+                    <button
+                      onClick={() => setDiamondSheet('exchange')}
+                      className="flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-[14px] bg-brand px-2 text-[15px] font-bold leading-tight text-white"
+                    >
+                      <Zap className="size-[18px] shrink-0" aria-hidden="true" />
+                      {label('Exchange')}
+                    </button>
+                  )}
+                  {canWithdraw && (
+                    <button
+                      onClick={() => setDiamondSheet('withdraw')}
+                      className="min-h-12 min-w-0 rounded-[14px] bg-surface-2 px-2 text-[15px] font-bold leading-tight text-ink"
+                    >
+                      {label('Withdraw')}
+                    </button>
+                  )}
+                </div>
+              )}
+              {policy && <>
+                <WithdrawSheet open={diamondSheet === 'withdraw' && canWithdraw} onClose={() => setDiamondSheet(null)} policy={policy}
+                  refreshPolicy={refreshPolicy} available={diamonds} debt={displayWallet.debt} onDone={() => setWithdrawalsRevision(value => value + 1)} />
+                <ExchangeSheet open={diamondSheet === 'exchange' && canExchange} onClose={() => setDiamondSheet(null)} policy={policy}
+                  refreshPolicy={refreshPolicy} available={diamonds} debt={displayWallet.debt} />
+              </>}
+              {/* Past requests stay listed even when new withdrawals are switched off. */}
+              <WithdrawalRecords revision={withdrawalsRevision} />
 
               {/* Earning Info */}
               <p className={sectionLabel}>{label('Earning Tips')}</p>
