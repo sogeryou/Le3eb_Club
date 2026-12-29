@@ -1,7 +1,7 @@
 /** Mobile's supported subset. Existing web keys stay stable; web translations are owned separately. */
 export const mobileMessages = {
   en: {
-    'mobile.deletion': 'Your account is in the deletion cooling-off period. Sign in on the website to cancel deletion; profile registration is unavailable.',
+    'mobile.deletion': 'Your account is in the deletion cooling-off period. Cancel the deletion to use it again; profile registration is unavailable.',
     'mobile.deletionDeadline': 'Scheduled deletion date',
     'mobile.openWeb': 'Open website to cancel deletion', 'mobile.privacy': 'Privacy policy', 'mobile.terms': 'Terms of service',
     'mobile.webUnavailable': 'The website is not configured yet. Please contact support.',
@@ -60,6 +60,7 @@ export const mobileMessages = {
     'mobile.stopService': 'Stop Service', 'mobile.stopNote': 'You won’t earn anything for this service. All {coins} coins will be refunded to the buyer.', 'mobile.confirm': 'Confirm',
     'mobile.startIssue': 'Report a start problem', 'mobile.startIssueNote': 'Tell support what is keeping this order from starting. The order is put on hold while support reviews it.', 'mobile.startIssueReason': 'What happened?',
     'mobile.startIssueReported': 'Start problem reported', 'mobile.disputeReasonShown': 'Dispute reason',
+    'mobile.settings': 'Settings', 'mobile.editProfile': 'Edit Profile', 'mobile.changePassword': 'Change Password', 'mobile.setPassword': 'Set Password', 'mobile.bio': 'Bio', 'mobile.changeAvatar': 'Change photo', 'mobile.save': 'Save', 'mobile.saved': 'Saved.', 'mobile.profileEditInvalid': 'Check the nickname, country code and bio.', 'mobile.birthInvalid': 'Enter a valid date of birth (YYYY-MM-DD). You must be at least 18.', 'mobile.currentPassword': 'Current password', 'mobile.newPassword': 'New password', 'mobile.confirmPassword': 'Confirm new password', 'mobile.passwordRule': 'Use 8–20 characters with at least one letter and one number.', 'mobile.passwordMismatch': 'The passwords do not match.', 'mobile.passwordWrong': 'The current password is incorrect.', 'mobile.passwordLocked': 'Too many attempts. Try again later.', 'mobile.passwordSaved': 'Password saved.', 'mobile.googleLinkWeb': 'Linking Google is available on the website.', 'mobile.deletionPending': 'Your account is in the 7-day deletion period. You can cancel the deletion until the date below.',
     'mobile.feedback': 'Share your feedback (required)', 'mobile.submitRating': 'Submit rating', 'mobile.rated': 'Your rating',
     'mobile.stars': 'stars', 'mobile.emptyChats': 'No conversations yet.', 'im.typeMessagePlaceholder': 'Type a message…',
     'mobile.send': 'Send', 'mobile.readOnly': 'This conversation is read-only.', 'mobile.loadOlder': 'Earlier messages',
@@ -83,7 +84,7 @@ export const mobileMessages = {
     'mobile.playerCenter': 'Player Center', 'mobile.workStatus': 'Work status', 'mobile.becomePlayer': 'Become a Player',
   },
   ar: {
-    'mobile.deletion': 'حسابك في فترة التراجع عن الحذف. سجّل الدخول إلى الموقع لإلغاء الحذف؛ لا يمكن إكمال ملف جديد.',
+    'mobile.deletion': 'حسابك في فترة التراجع عن الحذف. ألغِ الحذف لاستخدامه مجددًا؛ لا يمكن إكمال ملف جديد.',
     'mobile.deletionDeadline': 'تاريخ الحذف المجدول',
     'mobile.openWeb': 'فتح الموقع لإلغاء الحذف', 'mobile.privacy': 'سياسة الخصوصية', 'mobile.terms': 'شروط الخدمة',
     'mobile.webUnavailable': 'لم يتم إعداد الموقع بعد. يرجى التواصل مع الدعم.',
@@ -142,6 +143,7 @@ export const mobileMessages = {
     'mobile.stopService': 'إيقاف الخدمة', 'mobile.stopNote': 'لن تحصل على أي أرباح. سيسترد المشتري كامل المبلغ ({coins} عملة).', 'mobile.confirm': 'تأكيد',
     'mobile.startIssue': 'الإبلاغ عن مشكلة في البدء', 'mobile.startIssueNote': 'أخبر الدعم بما يمنع بدء هذا الطلب. يُعلَّق الطلب بينما يراجعه الدعم.', 'mobile.startIssueReason': 'ماذا حدث؟',
     'mobile.startIssueReported': 'تم الإبلاغ عن مشكلة في البدء', 'mobile.disputeReasonShown': 'سبب النزاع',
+    'mobile.settings': 'الإعدادات', 'mobile.editProfile': 'تعديل الملف الشخصي', 'mobile.changePassword': 'تغيير كلمة المرور', 'mobile.setPassword': 'تعيين كلمة مرور', 'mobile.bio': 'نبذة', 'mobile.changeAvatar': 'تغيير الصورة', 'mobile.save': 'حفظ', 'mobile.saved': 'تم الحفظ.', 'mobile.profileEditInvalid': 'تحقّق من اللقب ورمز الدولة والنبذة.', 'mobile.birthInvalid': 'أدخل تاريخ ميلاد صالحًا (YYYY-MM-DD). يجب ألا يقل عمرك عن 18 عامًا.', 'mobile.currentPassword': 'كلمة المرور الحالية', 'mobile.newPassword': 'كلمة المرور الجديدة', 'mobile.confirmPassword': 'تأكيد كلمة المرور الجديدة', 'mobile.passwordRule': 'استخدم من 8 إلى 20 حرفًا تتضمن حرفًا واحدًا ورقمًا واحدًا على الأقل.', 'mobile.passwordMismatch': 'كلمتا المرور غير متطابقتين.', 'mobile.passwordWrong': 'كلمة المرور الحالية غير صحيحة.', 'mobile.passwordLocked': 'محاولات كثيرة. حاول لاحقًا.', 'mobile.passwordSaved': 'تم حفظ كلمة المرور.', 'mobile.googleLinkWeb': 'ربط Google متاح على الموقع.', 'mobile.deletionPending': 'حسابك في فترة الحذف التي تستمر 7 أيام. يمكنك إلغاء الحذف حتى التاريخ أدناه.',
     'mobile.feedback': 'شارك رأيك (مطلوب)', 'mobile.submitRating': 'إرسال التقييم', 'mobile.rated': 'تقييمك',
     'mobile.stars': 'نجوم', 'mobile.emptyChats': 'لا توجد محادثات بعد.', 'im.typeMessagePlaceholder': 'اكتب رسالة…',
     'mobile.send': 'إرسال', 'mobile.readOnly': 'هذه المحادثة للقراءة فقط.', 'mobile.loadOlder': 'رسائل أقدم',
@@ -165,7 +167,7 @@ export const mobileMessages = {
     'mobile.playerCenter': 'مركز اللاعب', 'mobile.workStatus': 'حالة العمل', 'mobile.becomePlayer': 'كن لاعبًا',
   },
   tr: {
-    'mobile.deletion': 'Hesabın silme bekleme süresinde. Silmeyi iptal etmek için web sitesinde giriş yap; yeni profil oluşturulamaz.',
+    'mobile.deletion': 'Hesabın silme bekleme süresinde. Tekrar kullanmak için silmeyi iptal et; yeni profil oluşturulamaz.',
     'mobile.deletionDeadline': 'Planlanan silme tarihi',
     'mobile.openWeb': 'Silmeyi iptal etmek için web sitesini aç', 'mobile.privacy': 'Gizlilik politikası', 'mobile.terms': 'Hizmet şartları',
     'mobile.webUnavailable': 'Web sitesi henüz yapılandırılmadı. Destek ile iletişime geç.',
@@ -224,6 +226,7 @@ export const mobileMessages = {
     'mobile.stopService': 'Hizmeti Durdur', 'mobile.stopNote': 'Bu hizmetten gelir elde etmeyeceksiniz. {coins} jetonun tamamı alıcıya iade edilir.', 'mobile.confirm': 'Onayla',
     'mobile.startIssue': 'Başlangıç sorunu bildir', 'mobile.startIssueNote': 'Bu siparişin başlamasını neyin engellediğini desteğe anlatın. Destek incelerken sipariş bekletilir.', 'mobile.startIssueReason': 'Ne oldu?',
     'mobile.startIssueReported': 'Başlangıç sorunu bildirildi', 'mobile.disputeReasonShown': 'İtiraz nedeni',
+    'mobile.settings': 'Ayarlar', 'mobile.editProfile': 'Profili Düzenle', 'mobile.changePassword': 'Şifreyi Değiştir', 'mobile.setPassword': 'Şifre Belirle', 'mobile.bio': 'Hakkında', 'mobile.changeAvatar': 'Fotoğrafı değiştir', 'mobile.save': 'Kaydet', 'mobile.saved': 'Kaydedildi.', 'mobile.profileEditInvalid': 'Takma adı, ülke kodunu ve hakkında yazısını kontrol et.', 'mobile.birthInvalid': 'Geçerli bir doğum tarihi gir (YYYY-MM-DD). En az 18 yaşında olmalısın.', 'mobile.currentPassword': 'Mevcut şifre', 'mobile.newPassword': 'Yeni şifre', 'mobile.confirmPassword': 'Yeni şifreyi doğrula', 'mobile.passwordRule': 'En az bir harf ve bir rakam içeren 8–20 karakter kullan.', 'mobile.passwordMismatch': 'Şifreler eşleşmiyor.', 'mobile.passwordWrong': 'Mevcut şifre yanlış.', 'mobile.passwordLocked': 'Çok fazla deneme yapıldı. Daha sonra tekrar dene.', 'mobile.passwordSaved': 'Şifre kaydedildi.', 'mobile.googleLinkWeb': 'Google bağlama web sitesinde yapılabilir.', 'mobile.deletionPending': 'Hesabın 7 günlük silme süresinde. Aşağıdaki tarihe kadar silmeyi iptal edebilirsin.',
     'mobile.feedback': 'Görüşünü paylaş (zorunlu)', 'mobile.submitRating': 'Değerlendirmeyi gönder', 'mobile.rated': 'Değerlendirmen',
     'mobile.stars': 'yıldız', 'mobile.emptyChats': 'Henüz konuşma yok.', 'im.typeMessagePlaceholder': 'Mesaj yaz…',
     'mobile.send': 'Gönder', 'mobile.readOnly': 'Bu konuşma salt okunur.', 'mobile.loadOlder': 'Önceki mesajlar',

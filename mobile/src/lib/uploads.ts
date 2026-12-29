@@ -1,7 +1,7 @@
 import { MobileApiError, type MobileClient } from './client';
 
 export const imageTypes = ['image/jpeg', 'image/png', 'image/webp'] as const;
-export type UploadPurpose = 'player_cover' | 'player_game_screenshot' | 'report_attachment' | 'ticket_attachment';
+export type UploadPurpose = 'player_cover' | 'player_game_screenshot' | 'report_attachment' | 'ticket_attachment' | 'avatar';
 export type PickedImage = { uri: string; type: string; data: Blob; size: number };
 type Signed = { url: string; key: string; maxBytes: number; headers?: { 'If-None-Match'?: string } };
 type Client = Pick<MobileClient, 'request' | 'origin' | 'authHeaders'>;

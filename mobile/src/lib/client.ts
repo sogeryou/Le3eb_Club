@@ -9,6 +9,8 @@ type RequestOptions = { method?: string; body?: unknown; signal?: AbortSignal; u
 export class MobileApiError extends Error {
   constructor(readonly code: string, readonly status = 0) { super(code); }
 }
+/** 401 answers about what the user typed (a wrong password or email code), not about the session: no refresh, no sign-out. */
+const answersTheForm = new Set(['AUTH_CURRENT_PASSWORD_INVALID', 'AUTH_EMAIL_CODE_INVALID', 'AUTH_PROOF_EXPIRED']);
 function pair(value: unknown): Pair | null {
   if (!value || typeof value !== 'object') return null;
   const v = value as Partial<Pair>;
@@ -59,6 +61,12 @@ export class MobileClient {
     }
     if (version !== this.version) return;
     this.user = session.user;
+    this.emit();
+  }
+  /** Shows a saved profile change (nickname, photo) without a new sign-in. */
+  patchUser(changes: Partial<Pick<AuthUser, 'username' | 'avatarUrl' | 'hasPassword'>>) {
+    if (!this.user) return;
+    this.user = { ...this.user, ...changes };
     this.emit();
   }
   private async clear() {
@@ -119,7 +127,7 @@ export class MobileClient {
     const version = this.version;
     try { return await this.raw<T>(path, options, token); }
     catch (error) {
-      if (options.public || !(error instanceof MobileApiError) || error.status !== 401 || !token || version !== this.version) throw error;
+      if (options.public || !(error instanceof MobileApiError) || error.status !== 401 || answersTheForm.has(error.code) || !token || version !== this.version) throw error;
       if (token === this.credentials?.token) await this.refresh();
       if (version !== this.version || !this.credentials) throw new MobileApiError('AUTH_SESSION_EXPIRED', 401);
       try { return await this.raw<T>(path, options, this.credentials.token); }

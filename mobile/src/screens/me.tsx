@@ -35,6 +35,7 @@ export default function Me() {
       {user && <>{link(agencyText(locale, 'agency.center'), 'me-agency', () => router.push('/agency'))}<View style={styles.divider} /></>}
       {user && user.role !== 'ADMIN' && <>{link(t(user.role === 'PLAYER' ? 'mobile.playerCenter' : 'mobile.becomePlayer'), 'me-player', () => router.push('/player'))}<View style={styles.divider} /></>}
       {user?.role === 'PLAYER' && <>{link(t('mobile.roleReceived') + ' · ' + t('mobile.tabOrders'), 'me-received-orders', () => router.push(orders('companion')))}<View style={styles.divider} /></>}
+      {user && <>{link(t('mobile.settings'), 'me-settings', () => router.push('/account'))}<View style={styles.divider} /></>}
       {user && <>{link(supportCopy(locale).pageTitle, 'me-support', () => router.push('/support'))}<View style={styles.divider} /></>}
       {link(t('mobile.privacy'), 'me-privacy', () => openLegal('/privacy'))}<View style={styles.divider} />
       {link(t('mobile.terms'), 'me-terms', () => openLegal('/terms'))}
