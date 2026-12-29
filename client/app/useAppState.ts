@@ -745,6 +745,7 @@ export function useAppState() {
       navigateTo('PROFILE', {
         ...detail, userId: person.id, name: person.name, avatarUrl: safeAvatar(person.avatarUrl),
         bio: person.bio ?? detail.bio, playlinks: person.playlinks,
+        canChat: person.canChat, chatCompanionId: person.companionId ?? null,
         followersCount: String(person.followers), followingCount: String(person.following),
       }, {companionDetailLoaded: true});
     } catch {
@@ -764,6 +765,7 @@ export function useAppState() {
       setSelectedEPal(current => current?.userId === person.id ? {
         ...current, name: person.name, avatarUrl: safeAvatar(person.avatarUrl),
         bio: person.bio ?? current.bio, playlinks: person.playlinks,
+        canChat: person.canChat, chatCompanionId: person.companionId ?? null,
         followersCount: String(person.followers), followingCount: String(person.following),
       } : current);
       setProfileReadState('ready');
