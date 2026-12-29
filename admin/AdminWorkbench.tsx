@@ -3,6 +3,8 @@ import { CompanionRegionControl } from "./CompanionRegionControl";
 import { setAdminRegionFilter } from "./services/adminApi";
 import { useRegionCopy } from "../client/components/RegionChangePanel";
 import { RegionManager } from "./RegionManager";
+import { ModerationPanel } from "./ModerationPanel";
+import { TicketsPanel } from "./TicketsPanel";
 import { dashboardCopy, dashboardMetricLabel, dashboardMetricValue } from "./dashboardCopy";
 import { AgencyManagement } from "./AgencyManagement";
 import { AgencyReviews } from "./AgencyReviews";
@@ -25,6 +27,7 @@ import {
   Banknote,
   Gem,
   Flag,
+  LifeBuoy,
   BarChart3,
   Images,
   Building2,
@@ -65,6 +68,7 @@ type NavId =
   | 'withdrawals'
   | 'diamondPolicy'
   | 'reports'
+  | 'tickets'
   | 'data'
   | 'companions'
   | 'playerApplications'
@@ -132,6 +136,7 @@ const NAV_ITEMS: Array<{ id: NavId; labelKey: MessageKey; icon: typeof LayoutDas
   { id: 'withdrawals', labelKey: 'admin.nav.withdrawals', icon: Banknote },
   { id: 'diamondPolicy', labelKey: 'admin.nav.diamondPolicy', icon: Gem },
   { id: 'reports', labelKey: 'admin.nav.reports', icon: Flag },
+  { id: 'tickets', labelKey: 'admin.nav.tickets', icon: LifeBuoy },
   { id: 'data', labelKey: 'admin.nav.data', icon: BarChart3 },
   { id: 'companions', labelKey: 'admin.nav.companions', icon: Gamepad2 },
   { id: 'playerApplications', labelKey: 'admin.nav.playerApplications', icon: ClipboardCheck },
@@ -151,6 +156,7 @@ const NAV_TITLE_KEY: Record<NavId, MessageKey> = {
   withdrawals: 'admin.nav.withdrawals',
   diamondPolicy: 'admin.nav.diamondPolicy',
   reports: 'admin.nav.reports',
+  tickets: 'admin.nav.tickets',
   data: 'admin.nav.data',
   companions: 'admin.nav.companions',
   playerApplications: 'admin.nav.playerApplications',
@@ -353,8 +359,6 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
   const [userListStatus, setUserListStatus] = useState('');
   const [userDetail, setUserDetail] = useState<any | null>(null);
 
-  const [reportItems, setReportItems] = useState<any[]>([]);
-  const [repStatusFilter, setRepStatusFilter] = useState('PENDING');
 
   const [dataTab, setDataTab] = useState<'overview' | 'recharges' | 'orders' | 'withdrawals' | 'companions' | 'recharge_risk'>('overview');
   const [dataRange, setDataRange] = useState(() => {
@@ -459,14 +463,6 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
   }, [token, activeNav, userListQ, userListStatus, regionFilter]);
 
   useEffect(() => {
-    if (!token || activeNav !== 'reports') return;
-    adminApi
-      .listModerationReports(token, { status: repStatusFilter || undefined, page: 1, pageSize: 40 })
-      .then(r => setReportItems(r.items || []))
-      .catch((e: Error) => setStatus(e.message || t('admin.status.operationFailed')));
-  }, [token, activeNav, repStatusFilter, regionFilter]);
-
-  useEffect(() => {
     if (!token || activeNav !== 'data') return;
     const { start, end } = dataRange;
     const load = async () => {
@@ -566,6 +562,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
   const isSuperAdmin = dashboard?.me?.adminRoleTemplate === 'SUPER_ADMIN';
   const navItems = NAV_ITEMS.filter(item => (item.id !== 'banners' || canManageBanners) && (item.id !== 'finance' || permissions.includes('FINANCE_RECON')) &&
     (item.id !== 'playerApplications' || permissions.includes('COMPANION_REVIEW')) &&
+    (item.id !== 'reports' || permissions.includes('REVIEW_MODERATE')) &&
     (item.id !== 'withdrawals' || canReviewWithdrawals) && (item.id !== 'diamondPolicy' || isSuperAdmin) && (item.id !== 'refunds' || canOpenRefunds));
 
   const renderOrderActions = (record: any) => {
@@ -1060,83 +1057,10 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
           )}
           {activeNav === 'diamondPolicy' && isSuperAdmin && <DiamondPolicyPanel token={token} />}
 
-          {activeNav === 'reports' && (
-            <section className={cardClass}>
-              <h3 className="text-lg font-bold mb-3">举报审核</h3>
-              <select
-                className={`${selectClass} mb-3`}
-                style={selectDropdownArrowStyle}
-                value={repStatusFilter}
-                onChange={e => setRepStatusFilter(e.target.value)}
-              >
-                <option className={optionClass} value="">
-                  全部
-                </option>
-                <option className={optionClass} value="PENDING">
-                  待处理
-                </option>
-                <option className={optionClass} value="RESOLVED">
-                  已处理
-                </option>
-                <option className={optionClass} value="DISMISSED">
-                  已驳回
-                </option>
-              </select>
-              <div className="space-y-2 text-xs">
-                {reportItems.map((r: any) => (
-                  <div key={r.id} className="rounded-2xl border border-white/10 bg-black/20 p-3 space-y-2">
-                    <div className="flex flex-wrap gap-2 justify-between">
-                      <span>{renderCellValue(r.targetType)}</span>
-                      <span>{renderCellValue(r.status)}</span>
-                    </div>
-                    <p className="text-gray-300">对象 {r.targetId}</p>
-                    <p className="text-gray-400">举报人 {r.reporterUsername || r.reporterUserId}</p>
-                    <p className="text-white">{r.reason}</p>
-                    {r.status === 'PENDING' && (
-                      <div className="flex gap-2 pt-1">
-                        <button
-                          type="button"
-                          className={primaryBtnClass}
-                          onClick={async () => {
-                            if (!token) return;
-                            setStatus(t('admin.status.processingReport'));
-                            try {
-                              await adminApi.resolveModerationReport(token, r.id, { status: 'RESOLVED', note: '已核实' });
-                              const x = await adminApi.listModerationReports(token, { status: repStatusFilter || undefined, page: 1, pageSize: 40 });
-                              setReportItems(x.items || []);
-                              setStatus(t('admin.status.reportResolved'));
-                            } catch (e: any) {
-                              setStatus(e?.message || t('admin.status.operationFailed'));
-                            }
-                          }}
-                        >
-                          结案
-                        </button>
-                        <button
-                          type="button"
-                          className={subtleBtnClass}
-                          onClick={async () => {
-                            if (!token) return;
-                            setStatus(t('admin.status.processingReport'));
-                            try {
-                              await adminApi.resolveModerationReport(token, r.id, { status: 'DISMISSED', note: '不成立' });
-                              const x = await adminApi.listModerationReports(token, { status: repStatusFilter || undefined, page: 1, pageSize: 40 });
-                              setReportItems(x.items || []);
-                              setStatus(t('admin.status.reportDismissed'));
-                            } catch (e: any) {
-                              setStatus(e?.message || t('admin.status.operationFailed'));
-                            }
-                          }}
-                        >
-                          驳回
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </section>
+          {activeNav === 'reports' && token && permissions.includes('REVIEW_MODERATE') && (
+            <ModerationPanel token={token} regionFilter={regionFilter} />
           )}
+          {activeNav === 'tickets' && token && <TicketsPanel token={token} adminId={dashboard?.me?.id} regionFilter={regionFilter} />}
 
           {activeNav === 'data' && (
             <section className={cardClass}>
