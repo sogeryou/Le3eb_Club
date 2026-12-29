@@ -263,8 +263,12 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
         return sendError(res, 400, 'REPORT_REASON_INVALID', 'Provide a valid report reason');
       }
     }
-    const prior = () => targetType === 'USER' && moderationReports.find(report => report.reporterUserId === reporterUserId &&
-      report.targetType === 'USER' && report.targetId === targetId && report.status === 'PENDING');
+    if ((targetType === 'ORDER' && !ctx.orders.some(order => order.id === targetId)) ||
+        (targetType === 'COMPANION' && !ctx.companions.some(companion => companion.id === targetId))) {
+      return sendError(res, 404, 'REPORT_TARGET_UNAVAILABLE', 'This report target is unavailable.');
+    }
+    const prior = () => moderationReports.find(report => report.reporterUserId === reporterUserId &&
+      report.targetType === targetType && report.targetId === targetId && report.status === 'PENDING');
     const existing = prior();
     if (existing) return res.set('Cache-Control', 'private, no-store').json(serializeModerationReport(existing, 'user'));
     const verifiedAttachments = await verifyReportAttachmentInputs(reporterUserId, parsedAttachments, moderationReports, sendError, res);

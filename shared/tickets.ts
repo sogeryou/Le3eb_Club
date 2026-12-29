@@ -62,7 +62,10 @@ export type SystemFeedKind = SystemNotificationKind |
 export type PlayerApplicationNotificationPayload = {
   applicationId: string; version: number; agencyId?: string; dedupeKey: string;
 };
-export type OrderNotificationEvent = 'CREATED' | 'ACCEPTED' | 'BUYER_READY' | 'COMPANION_READY' | 'IN_SERVICE' | 'AWAITING_COMPLETION' | 'COMPLETED' | 'CANCELLED' | 'DISPUTED';
+export const ORDER_NOTIFICATION_EVENTS = [
+  'CREATED', 'ACCEPTED', 'BUYER_READY', 'COMPANION_READY', 'IN_SERVICE', 'AWAITING_COMPLETION', 'COMPLETED', 'CANCELLED', 'DISPUTED',
+] as const;
+export type OrderNotificationEvent = typeof ORDER_NOTIFICATION_EVENTS[number];
 
 export type SystemNotificationContent = {
   targetType: ModerationTargetType;

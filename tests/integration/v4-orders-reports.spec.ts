@@ -377,6 +377,39 @@ describe.sequential('v4: pricing unit, order times, order list filters and my re
     expect((await feed(buyer)).filter(r => r.orderEvent === 'CANCELLED')).toHaveLength(1);
   });
 
+  it('keeps incomplete historical order notices stored but out of the feed and read updates', async () => {
+    const base = { recipientId: 'local_buyer_1', timestamp: Date.now(), kind: 'ORDER_CHANGED' };
+    const invalid = [
+      { ...base, id: 'missing-id', orderEvent: 'CREATED' },
+      { ...base, id: 'blank-id', orderId: '  ', orderEvent: 'CREATED' },
+      { ...base, id: 'missing-event', orderId: 'example' },
+      { ...base, id: 'unknown-event', orderId: 'example', orderEvent: 'UNKNOWN' },
+    ];
+    const valid = { ...base, id: 'valid-order', orderId: 'example', orderEvent: 'ACCEPTED' };
+    const ticket = { ...base, id: 'valid-ticket', kind: 'TICKET_REPLY', ticketId: 'example' };
+    await app.restart({}, () => {
+      const file = path.join(app.root, 'backend/data/storage.json');
+      const state = app.state();
+      state.systemNotifications.push(...invalid, valid, ticket);
+      writeFileSync(file, JSON.stringify(state));
+    });
+    const route = '/api/notifications/system';
+    const feed = await call('GET', route + '?includeOrders=true', buyer);
+    expect(feed.status).toBe(200);
+    expect(feed.body).toContainEqual(expect.objectContaining({ id: valid.id, orderId: 'example', orderEvent: 'ACCEPTED' }));
+    expect(feed.body).toContainEqual(expect.objectContaining({ id: ticket.id, ticketId: 'example' }));
+    for (const { id } of invalid) {
+      expect(feed.body).not.toContainEqual(expect.objectContaining({ id }));
+      expect((await call('PUT', route + '/read', buyer, { id })).status).toBe(404);
+    }
+    await call('PUT', route + '/read', buyer, { id: valid.id });
+    const stored = (id: string) => app.state().systemNotifications.find((row: { id: string }) => row.id === id);
+    expect(stored(valid.id).readAt).toEqual(expect.any(Number));
+    await call('PUT', route + '/read?includeOrders=true', buyer, {});
+    expect(stored(ticket.id).readAt).toEqual(expect.any(Number));
+    for (const row of invalid) expect(stored(row.id)).toEqual(row);
+  }, 60_000);
+
   it('registers privately, rotates tokens, switches accounts and ignores stale or foreign device deletion', async () => {
     const route = '/api/notifications/devices';
     const input = { provider: 'fcm', installationId: randomUUID(), token: 'test-only'.repeat(9) };
