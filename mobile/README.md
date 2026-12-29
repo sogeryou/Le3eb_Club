@@ -1,6 +1,20 @@
-# Le3eb mobile, phase 1
+# Le3eb mobile
 
-Expo SDK 58, React Native and TypeScript. Four tabs: Home, Explore, Messages and Me. Messages and Me are placeholders; Me exposes sign-in/sign-out and language switching. Discovery, game-scoped listings, companion services/reviews and email/profile authentication use the existing backend. No ordering, wallet, purchases or chat implementation is included.
+Expo SDK 58, React Native and TypeScript. Four tabs: Home, Explore, Messages and Me. Phase 1 covers discovery, game-scoped listings, companion services/reviews and email/profile authentication. Phase 2 adds ordering, one-to-one chat, a minimal companion side and order notifications, all on the existing backend endpoints. No wallet top-up, store purchase or push registration is included.
+
+## Phase 2: orders, chat and order notifications
+
+- **Ordering.** A companion's service opens the confirm screen (`/order/confirm`): service, quantity (1 to 100), unit price, total and wallet balance, then `POST /api/orders` with a request ID so a retry cannot place the order twice. The order screen (`/order/[id]`) shows the status (placed, accepted, in service, awaiting confirmation, completed, cancelled, disputed), the accept/start deadline, the other person and the order lines, and refreshes every 5 seconds while the order is live. My orders (`/orders`) pages through `GET /api/orders?limit=20&cursor=`. After completion the buyer rates the order with 1 to 5 stars and required feedback (`POST /api/reviews`).
+- **Chat.** `/chat/[id]` reads and sends through `/api/conversations`. It asks for new messages every 4 seconds while open, loads earlier ones on request, marks them read and shows order events inline. A failed send keeps its client ID, so sending again cannot duplicate the message.
+- **Companion side.** A companion account sees a Received tab in My orders, and can accept or decline a new order, confirm the start, and mark the service complete by choosing a screenshot from the photo library (`POST /api/orders/:id/submit-completion`). The buyer then reviews the screenshot and confirms.
+- **Notifications.** Messages has two tabs: conversations, and order notifications from `GET /api/notifications/system?includeOrders=true`. Push is not registered.
+- **Not included** because the web handles them differently or they need accounts that do not exist yet: disputes and start-issue reports, coupons, wallet top-up (no in-app purchase), push, and unread counts on the tab bar. With too few coins the confirm screen says so and stops.
+- Figtree is loaded with `expo-font` for English and Turkish; Arabic uses the system typeface, as on the web.
+- Colours are the web v4 tokens from `client/index.css` (canvas, surfaces, ink, the purple brand fill and brand-ink text, gold stars, green online mark) and apply to the whole app, phase 1 screens included.
+- Order times are written `2026/12/13 21:04` in every language, as on the web, in the order list, the order screen and order notifications. The order screen shows order time, service start and service end as separate rows once they exist. Order events in chat are one short line each (`event · service`), as on the web, which does not group or limit them.
+- Order and chat rules live in `src/lib/orders.ts` and `src/lib/chat.ts` and are covered by `tests/unit/mobile-orders.spec.ts` and `tests/unit/mobile-chat.spec.ts`.
+
+To try ordering on the disposable backend, give a seed buyer sandbox coins first (seed accounts start at zero), then sign in with that account's email; the code is in the fixture's `logs/dev.log`. Seed companions are in the `ar` region, so a signed-in seed buyer sees them on Home.
 
 ## Local development
 
@@ -59,7 +73,7 @@ Main's PostgreSQL snapshot mirror also includes a nullable unique `User.appleSub
 
 ## Languages and direction
 
-English, Arabic and Turkish are the only mobile options. Stable web key names are reused in `shared/mobileMessages.ts`; web translation files are untouched. The selected language persists in SecureStore. Arabic sets native `I18nManager.forceRTL(true)` and reloads before rendering navigation; English/Turkish switch back to LTR. Text alignment, writing direction and back arrows follow the selected language; email content remains LTR. Search casing and displayed numbers/dates use `en-US`, `ar-SA` and `tr-TR`, including Turkish dotted/dotless I and ç ğ ı İ ö ş ü. Server content such as game names, nicknames and user reviews is displayed as provided.
+English, Arabic and Turkish are the only mobile options. Stable web key names are reused in `shared/mobileMessages.ts`; web translation files are untouched. The selected language persists in SecureStore. Arabic sets native `I18nManager.forceRTL(true)` and reloads before rendering navigation; English/Turkish switch back to LTR. The root view also sets the layout direction itself, and a direction reload is attempted only once: Expo Go ignores `forceRTL`, which used to reload the app forever after choosing Arabic. Dates use the Gregorian calendar in all three languages. Text alignment, writing direction and back arrows follow the selected language; email content remains LTR. Search casing and displayed numbers/dates use `en-US`, `ar-SA` and `tr-TR`, including Turkish dotted/dotless I and ç ğ ı İ ö ş ü. Server content such as game names, nicknames and user reviews is displayed as provided.
 
 ## Checks
 
