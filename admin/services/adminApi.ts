@@ -1,5 +1,8 @@
 import type { AdminBanner, BannerSettings } from '@shared/homeBanners';
 import { apiUrl, readJsonResponse } from '@shared/apiClient';
+import type { ModerationAppealView, ModerationTakedownReasonCode, ReportAttachmentView } from '@shared/moderation';
+import type { SupportTicketView, TicketStatus } from '@shared/tickets';
+import type { Post } from '@shared/types';
 import type { RefundTraceResult } from '../../backend/domain/assetLedger';
 
 let adminRegionFilter = "";
@@ -76,6 +79,24 @@ type ListQuery = {
 };
 
 type PagedResult<T> = { items: T[]; total: number; page: number; pageSize: number; nextCursor?: string | null; mode?: 'page' | 'cursor' };
+
+export type ModerationTargetRef = { targetType: 'COMMUNITY_POST' | 'COMMUNITY_COMMENT'; targetId: string; postId: string };
+function moderationTargetPath(target: ModerationTargetRef) {
+  const post = `/api/admin/moderation/posts/${encodeURIComponent(target.postId)}`;
+  return target.targetType === 'COMMUNITY_POST' ? post : `${post}/comments/${encodeURIComponent(target.targetId)}`;
+}
+export type ModerationContentStatus = 'ACTIVE' | 'TAKEN_DOWN' | 'DELETED' | 'MISSING';
+export type AdminModerationReport = {
+  id: string; reporterUserId: string; reporterUsername?: string;
+  targetType: 'USER' | 'ORDER' | 'COMPANION' | 'COMMUNITY_POST' | 'COMMUNITY_COMMENT'; targetId: string; targetPostId?: string;
+  reason: string; status: 'PENDING' | 'RESOLVED' | 'DISMISSED'; createdAt: number; resolvedAt?: number;
+  resolutionNote?: string; actionTaken?: 'NONE' | 'TAKEDOWN' | 'RESTORE';
+  attachments?: ReportAttachmentView[]; targetModerationStatus?: ModerationContentStatus; targetAccountDeleted?: boolean;
+};
+export type AdminModerationAppeal = ModerationAppealView & {
+  authorUsername?: string; takedownReasonCode: ModerationTakedownReasonCode; takedownSupportNote?: string;
+  targetModerationStatus: ModerationContentStatus; targetAccountDeleted: boolean;
+};
 
 function toQuery(params: ListQuery = {}) {
   const query = new URLSearchParams();
@@ -285,8 +306,44 @@ export const adminApi = {
   listModerationReports(token: string, params?: ListQuery) {
     return request<PagedResult<any>>(`/api/admin/operations/reports${toQuery(params)}`, 'GET', token);
   },
-  resolveModerationReport(token: string, id: string, body: { status: 'RESOLVED' | 'DISMISSED'; note?: string }) {
-    return request(`/api/admin/operations/reports/${id}/resolve`, 'POST', token, body);
+  resolveModerationReport(token: string, id: string, body: {
+    status: 'RESOLVED' | 'DISMISSED'; note?: string; action?: 'NONE' | 'TAKEDOWN' | 'RESTORE';
+    reasonCode?: ModerationTakedownReasonCode; supportNote?: string;
+  }) {
+    return request(`/api/admin/operations/reports/${encodeURIComponent(id)}/resolve`, 'POST', token, body);
+  },
+  /** Take a community post or comment down outside a pending report. */
+  takedownContent(token: string, target: ModerationTargetRef, body: { reasonCode: ModerationTakedownReasonCode; supportNote?: string; reportId?: string }) {
+    return request(moderationTargetPath(target) + '/takedown', 'POST', token, body);
+  },
+  restoreContent(token: string, target: ModerationTargetRef, body: { note?: string }) {
+    return request(moderationTargetPath(target) + '/restore', 'POST', token, body);
+  },
+  listModerationAppeals(token: string, params?: ListQuery & { targetType?: string }) {
+    return request<PagedResult<AdminModerationAppeal>>(`/api/admin/moderation/appeals${toQuery(params)}`, 'GET', token);
+  },
+  decideModerationAppeal(token: string, id: string, body: { decision: 'APPROVE_RESTORE' | 'REJECT'; note?: string }) {
+    return request(`/api/admin/moderation/appeals/${encodeURIComponent(id)}/decision`, 'POST', token, body);
+  },
+  /** The post as this admin account may read it in the app; the server has no separate admin read of reported content. */
+  communityPost(token: string, postId: string) {
+    return request<Post>(`/api/community/posts/${encodeURIComponent(postId)}`, 'GET', token);
+  },
+  listTickets(token: string, status?: TicketStatus) {
+    return request<SupportTicketView[]>(`/api/admin/tickets${toQuery({ status })}`, 'GET', token);
+  },
+  getTicket(token: string, id: string) {
+    return request<SupportTicketView>(`/api/admin/tickets/${encodeURIComponent(id)}`, 'GET', token);
+  },
+  /** Without an assignee the server assigns the ticket to the caller. */
+  assignTicket(token: string, id: string) {
+    return request<SupportTicketView>(`/api/admin/tickets/${encodeURIComponent(id)}/assign`, 'POST', token, {});
+  },
+  replyTicket(token: string, id: string, body: string) {
+    return request<SupportTicketView>(`/api/admin/tickets/${encodeURIComponent(id)}/reply`, 'POST', token, { body });
+  },
+  resolveTicket(token: string, id: string, note?: string) {
+    return request<SupportTicketView>(`/api/admin/tickets/${encodeURIComponent(id)}/resolve`, 'POST', token, note ? { note } : {});
   },
   reportsOverview(token: string, start: number, end: number) {
     return request<unknown>(`/api/admin/reports/overview?start=${start}&end=${end}`, 'GET', token);
