@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { relation, relationError, reportStatusKey, reportTargetKey, rowAction } from '../../mobile/src/lib/social';
+import { chatAllowed, relation, relationError, reportStatusKey, reportTargetKey, rowAction } from '../../mobile/src/lib/social';
 import { mobileMessages } from '../../shared/mobileMessages';
 import type { RelationshipSnapshot } from '../../shared/social';
 
@@ -32,5 +32,11 @@ describe('my reports', () => {
       for (const status of ['PENDING', 'RESOLVED', 'DISMISSED'] as const) expect(mobileMessages[locale][reportStatusKey(status)]).toBeTruthy();
       for (const type of ['USER', 'ORDER', 'COMPANION', 'COMMUNITY_POST', 'COMMUNITY_COMMENT'] as const) expect(mobileMessages[locale][reportTargetKey(type)]).toBeTruthy();
     }
+  });
+  it('hides chat only when the profile says it is closed', () => {
+    expect(chatAllowed({ canChat: false })).toBe(false);
+    expect(chatAllowed({ canChat: true })).toBe(true);
+    expect(chatAllowed(undefined)).toBe(true);
+    expect(chatAllowed({})).toBe(true);
   });
 });

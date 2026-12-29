@@ -23,3 +23,6 @@ export const reportStatusKey = (status: MyReportView['status']): MobileMessageKe
 export const reportTargetKey = (type: MyReportView['targetType']): MobileMessageKey => `mobile.reportTarget.${type}`;
 export const relationError = (failure: unknown): MobileMessageKey =>
   failure instanceof Error && /^RELATIONSHIP_/.test(failure.message) ? 'mobile.accountBlocked' : 'mobile.error';
+
+/** The profile says whether a chat may be opened; a server that does not send the field leaves the decision to the request. */
+export const chatAllowed = (profile: { canChat?: boolean } | null | undefined) => profile?.canChat !== false;

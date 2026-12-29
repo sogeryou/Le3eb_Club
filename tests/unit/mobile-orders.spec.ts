@@ -67,6 +67,9 @@ it('maps server error codes to a message the user can act on', () => {
   expect(orderErrorKey(new Error('ORDER_INVALID_TRANSITION'))).toBe('mobile.orderChanged');
   expect(orderErrorKey(new Error('ORDER_PROOF_INVALID'))).toBe('mobile.proofInvalid');
   expect(orderErrorKey(new Error('ORDER_ACTION_BLOCKED'))).toBe('mobile.actionBlocked');
+  expect(orderErrorKey(new Error('ORDER_ALREADY_IN_PROGRESS'))).toBe('mobile.ongoingOrder');
+  expect(orderErrorKey(new Error('CHAT_REGION_UNAVAILABLE'))).toBe('mobile.chatUnavailable');
+  expect(orderErrorKey(new Error('CHAT_ACTION_BLOCKED'))).toBe('mobile.chatUnavailable');
   expect(orderErrorKey(new Error('API_NETWORK'))).toBe('mobile.error');
 });
 it('does not list an order twice when it moves between pages', () => {
