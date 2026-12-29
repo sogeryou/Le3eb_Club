@@ -45,7 +45,17 @@ flowchart LR
 | `client/services/businessApi.ts` | 所有 auth 调用；`/api/auth/*` 请求自动附加 `regionSignals`（platform / systemLanguage / timezone），`/api/auth/login-methods*` 除外（后端 strict 校验）；`AuthUser`、`AuthSession`、`WelcomeResult`、`LoginResult` 等类型 a8062f7 起改为从 `shared/contracts.ts` 重新导出 |
 | `mobile/src/app/login.tsx`、`mobile/src/lib/auth.ts:providerLogin` | App 登录页：邮箱验证码、Google（系统浏览器）、Apple（iOS 原生 `expo-apple-authentication`，安卓走浏览器）；详见 [App 技术文档](../mobile-app/tech.md) |
 
-令牌存储：`localStorage[BUSINESS_TOKEN_KEY]` 存 access token，`sessionStorage[BUSINESS_UI_AUTH_KEY]` 标记 UI 已登录（常量在 `client/router/routes.ts`）。网页端**不保存也不调用** refresh token。
+令牌存储：`localStorage[BUSINESS_TOKEN_KEY]` 存 access token，`sessionStorage[BUSINESS_UI_AUTH_KEY]` 标记 UI 已登录（常量在 `client/router/routes.ts`）。refresh token 在网页端只存在于 httpOnly Cookie `le3eb_rt`（`SameSite=Strict`，路径 `/api/auth`，生产环境 `Secure`，有效期同 `JWT_REFRESH_TTL_SEC`），页面脚本读不到，响应 JSON 里也不再返回。
+
+**网页会话续期**（`client/services/sessionRefresh.ts`，入口 `client/main.tsx:installSessionFetch`、`client/app/useAppState.ts`）：
+
+- 到期前刷新：access token 到期前 1 分钟（有效期很短时为剩余时间的四分之三处）调用 `POST /api/auth/refresh`；标签页重新可见时补查一次。
+- 收到 401 刷新：`fetch` 包装层对「带当前会话 access token 的本站 `/api/*` 请求」遇到 401 且错误码为 `AUTH_UNAUTHORIZED`（access token 被拒）时刷新一次并重试一次；当前密码错误、验证码错误等其他 401 原样返回。注册票据、注销令牌等其他 Bearer 值和外站请求不受影响。
+- 只刷新一次：同一标签页共用一个进行中的刷新；多标签页用 Web Locks（`le3eb-session-refresh`）串行，没有 Web Locks 的浏览器退回 localStorage 租约（`le3eb_session_refresh_lease`，最长 10 秒）。拿到锁后先看别的标签页是否已把新 access token 写进 localStorage，有就直接用；刷新得到 401 时再等最多 2 秒看别的标签页是否已换到新令牌，仍没有才算失效。
+- 何时登出：只有刷新接口明确返回 401 才登出。网络错误和 5xx 不登出，定时器每 5 秒重试；此时页面刷新若拿不到用户资料会回到欢迎页，但本地 access token 保留，服务恢复后重新打开即可继续。
+- 后台 `/admin` 与用户端共用同一套登录状态，行为相同。
+
+**区分网页和 App**（`backend/auth/refreshCookie.ts`）：请求带 `Origin` 或 `Sec-Fetch-Site` 头即视为浏览器。这两个头由浏览器自己写，页面脚本不能增删改；所有签发会话的接口都是 POST，浏览器对 POST 一律带 `Origin`。浏览器请求下，`/api/auth/*` 的任何响应只要含 `refreshToken`（顶层或 `session` 内）都会被移入 Cookie 并从 JSON 删除，同时撤销该浏览器原先 Cookie 里的旧 refresh token。App（原生请求不带这两个头）仍在响应体里拿到 `refreshToken`，刷新时放请求体，行为不变。
 
 ## 后端接口
 
@@ -73,8 +83,8 @@ flowchart LR
 | POST | /api/auth/password/reset | 码 + 新密码重置 | 无 | 422 AUTH_PASSWORD_WEAK / AUTH_PASSWORD_MISMATCH；401 AUTH_EMAIL_CODE_INVALID |
 | POST | /api/auth/password/set | 无密码账号首次设置，返回新会话 | access token | 409 AUTH_PASSWORD_ALREADY_SET；422 WEAK / MISMATCH；403 AUTH_ACCOUNT_UNAVAILABLE |
 | POST | /api/auth/password/change | 校验当前密码后修改，返回新会话 | access token | 409 AUTH_PASSWORD_NOT_SET；401 AUTH_CURRENT_PASSWORD_INVALID；429 AUTH_LOGIN_RATE_LIMITED；422 AUTH_PASSWORD_UNCHANGED |
-| POST | /api/auth/refresh | 轮换 refresh token，签新 access | 无（body 带 refreshToken） | 401 AUTH_REFRESH_INVALID / AUTH_USER_NOT_FOUND |
-| POST | /api/auth/logout | 撤销当前 access jti、legacy session、refresh | access token | 401 AUTH_UNAUTHORIZED |
+| POST | /api/auth/refresh | 轮换 refresh token，签新 access。请求体有 `refreshToken` 用请求体（App）；否则读 Cookie `le3eb_rt`（网页），此时 `Origin` 必须是本站或 `CORS_ALLOWLIST` 里的来源，缺失或不符返回 403 且不消耗令牌。浏览器请求得到 401 时同时清除 Cookie | 无 | 401 AUTH_REFRESH_INVALID / AUTH_USER_NOT_FOUND；403 AUTH_REFRESH_ORIGIN_REJECTED |
+| POST | /api/auth/logout | 撤销当前 access jti、legacy session、refresh（请求体里的，以及 Cookie `le3eb_rt` 里的）。Cookie 的撤销和清除在 access token 校验之前执行，access token 已过期时也生效 | access token | 401 AUTH_UNAUTHORIZED |
 | GET | /api/auth/session | 返回 `toPublicUser`（含 `hasPassword`） | access token | 404 AUTH_USER_NOT_FOUND |
 | POST | /api/auth/register | 旧版密码注册；**生产返回 410 AUTH_USE_WELCOME** | 无 | 409 AUTH_EMAIL_EXISTS |
 | POST | /api/auth/email-code/login | 旧版验证码登录；生产中邮箱不存在时 410 AUTH_USE_WELCOME | 无 | 401 AUTH_EMAIL_CODE_INVALID；403 AUTH_ACCOUNT_UNAVAILABLE |
@@ -154,7 +164,11 @@ flowchart LR
 ## 已知限制 / 待确认
 
 - Apple 登录：后端路由（`/welcome/apple*`、`/welcome/browser/*`）与 App 端入口已在 main；网页欢迎页无 Apple 按钮，网页是否要接待确认。真实 Apple / Google 登录未在真机验证；iOS 原生需 Apple 开发者账号。
-- 网页端不调用 `/api/auth/refresh`，access token 过期后 `restoreSession` 失败即退出；线上 `JWT_ACCESS_TTL_SEC` 实际取值待确认。
+- 线上 `JWT_ACCESS_TTL_SEC` 实际取值待确认。
+- refresh token 一次性轮换，后端没有重放检测，也没有并发宽限：两个标签页若同时用同一个 Cookie 刷新，后到的会得到 401，靠前端的锁和「等别的标签页的新令牌」兜底。
+- 页面脚本虽然读不到 refresh token，但只要页面开着，脚本仍能调用 `/api/auth/refresh` 换新的 access token；httpOnly Cookie 防的是令牌被带走后长期使用，不防页面内的脚本注入。
+- 改用 Cookie 之前签发给网页、从未被保存的 refresh token 仍留在缓存里直到 30 天过期或账号 `tokenEpoch` 变化；它们没有被任何客户端持有。
+- 网页端登出只撤销本浏览器的 refresh token，不影响同账号在其他设备的会话；改密码、冻结、申请注销会让该账号所有 refresh token 失效。
 - 验证码存在进程内存：重启丢失、多实例不共享；`checkLoginAttempt` 为空实现（验证码登录不限流，只靠单码 5 次上限）。
 - 发码接口接受 `register` 用途，但兑换时只认 `login` / `reset_password`，`register` 码实际无法使用，待确认是否清理。
 - Google 校验依赖 `googleIdentity.ts` 的 RS256 公钥缓存；同邮箱关联线上未逐项复现（见计划文档验收记录）。

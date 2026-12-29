@@ -25,6 +25,7 @@ import { welcomeCopy } from '../components/auth/welcomeCopy';
 import { useI18n } from '../i18n/I18nProvider';
 import { useDeviceId } from '../hooks/useDeviceId';
 import { type View, BUSINESS_TOKEN_KEY, BUSINESS_UI_AUTH_KEY } from '../router/routes';
+import { onSessionToken, refreshDueAt, refreshSessionNow, sessionEnded, sessionStarted, tokenExpiry } from '../services/sessionRefresh';
 import { viewRequiresAuth } from '../router/guards';
 import { useUiStore } from '../stores/uiStore';
 import { createToast } from './toastTimer';
@@ -133,8 +134,14 @@ export function useAppState() {
           setAuthUser(user);
         } catch {
           if (cancelled) return;
-          localStorage.removeItem(BUSINESS_TOKEN_KEY);
-          sessionStorage.removeItem(BUSINESS_UI_AUTH_KEY);
+          // An expired access token was already given one refresh by the fetch wrapper. Forget the
+          // stored session only when the server refused it; if the refresh could not be reached,
+          // keep it so reloading signs the user back in.
+          const expired = (tokenExpiry(token) ?? Infinity) <= Date.now();
+          if (!expired || sessionEnded()) {
+            localStorage.removeItem(BUSINESS_TOKEN_KEY);
+            sessionStorage.removeItem(BUSINESS_UI_AUTH_KEY);
+          }
           setIsAuthenticated(false);
           isAuthenticatedRef.current = false;
           setAuthToken(null);
@@ -262,6 +269,7 @@ export function useAppState() {
       return;
     }
 
+    sessionStarted();
     localStorage.setItem(BUSINESS_TOKEN_KEY, session.token);
     sessionStorage.setItem(BUSINESS_UI_AUTH_KEY, '1');
     setIsAuthenticated(true);
@@ -295,6 +303,7 @@ export function useAppState() {
   };
 
   const applySessionUpdate = useCallback((session: AuthSession) => {
+    sessionStarted();
     localStorage.setItem(BUSINESS_TOKEN_KEY, session.token);
     sessionStorage.setItem(BUSINESS_UI_AUTH_KEY, '1');
     setIsAuthenticated(true);
@@ -304,22 +313,44 @@ export function useAppState() {
     setAuthUser(session.user);
   }, []);
 
+  // Another tab, or a request that met a 401, obtained a new access token: carry on with it.
+  useEffect(() => onSessionToken(token => {
+    if (!isAuthenticatedRef.current || authTokenRef.current === token) return;
+    authTokenRef.current = token;
+    setAuthToken(token);
+  }), []);
+
+  // Refresh shortly before the access token expires. Only a refused refresh signs the user out;
+  // when the server cannot be reached the same token is tried again.
   useEffect(() => {
     if (!authToken) return;
-    let expiresAt: number;
-    try {
-      const payload = authToken.split('.')[1]?.replace(/-/g, '+').replace(/_/g, '/');
-      expiresAt = JSON.parse(atob(payload)).exp * 1000;
-      if (!Number.isFinite(expiresAt)) return;
-    } catch { return; }
-    const expire = () => {
-      if (Date.now() >= expiresAt && authTokenRef.current === authToken) void handleLogout();
+    let stopped = false;
+    let timer = 0;
+    const attempt = async () => {
+      if (stopped || authTokenRef.current !== authToken) return;
+      const result = await refreshSessionNow(authToken);
+      if (stopped || authTokenRef.current !== authToken) return;
+      if (result.status === 'invalid') void handleLogout();
+      else if (result.status === 'unavailable') timer = window.setTimeout(attempt, 5_000);
     };
-    const timeout = window.setTimeout(expire, Math.max(0, expiresAt - Date.now()));
-    window.addEventListener('focus', expire);
+    const schedule = () => {
+      const dueAt = refreshDueAt(authToken);
+      if (dueAt === null) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(attempt, Math.max(0, dueAt - Date.now()));
+    };
+    // Timers are throttled in background tabs, so check again when the tab is looked at.
+    const wake = () => {
+      if (document.visibilityState === 'visible' && (refreshDueAt(authToken) ?? Infinity) <= Date.now()) void attempt();
+    };
+    schedule();
+    window.addEventListener('focus', wake);
+    document.addEventListener('visibilitychange', wake);
     return () => {
-      window.clearTimeout(timeout);
-      window.removeEventListener('focus', expire);
+      stopped = true;
+      window.clearTimeout(timer);
+      window.removeEventListener('focus', wake);
+      document.removeEventListener('visibilitychange', wake);
     };
   }, [authToken]);
 

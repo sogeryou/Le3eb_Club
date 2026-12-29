@@ -1,0 +1,154 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local.js';
+import { isolatedApp, type IsolatedApp } from '../helpers/isolatedApp.js';
+
+// Web sessions: the refresh token travels as an httpOnly cookie, the native app keeps the body form.
+describe.sequential('web session refresh cookie', () => {
+  let app: IsolatedApp;
+  const NEW_PASSWORD = 'Changed-Le3eb-2026!x';
+  type Options = { token?: string; origin?: string | null; cookie?: string; body?: unknown; headers?: Record<string, string> };
+  /** `origin: null` is the native app (no Origin header); the default is the page's own origin. */
+  const call = async (url: string, { token, origin, cookie, body = {}, headers }: Options = {}) => {
+    const res = await fetch(app.origin + url, { method: 'POST', headers: {
+      'Content-Type': 'application/json',
+      ...(origin === null ? {} : { Origin: origin ?? app.origin }),
+      ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      ...(cookie ? { Cookie: cookie } : {}),
+      ...headers,
+    }, body: JSON.stringify(body) });
+    const setCookie = res.headers.getSetCookie().find(value => value.startsWith('le3eb_rt=')) ?? '';
+    return { status: res.status, body: await res.json().catch(() => null), setCookie, cookie: setCookie.split(';')[0] };
+  };
+  const signIn = (name: string, options: Options = {}, password = LOCAL_SEED_PASSWORD) =>
+    call('/api/auth/login', { ...options, body: { email: name + '@local.le3eb.invalid', password, ...(options.body as object) } });
+  const refresh = (cookie: string, options: Options = {}) => call('/api/auth/refresh', { cookie, ...options });
+  const session = (token: string) => fetch(app.origin + '/api/auth/session', { headers: { Authorization: 'Bearer ' + token } }).then(r => r.status);
+
+  beforeAll(async () => { app = await isolatedApp({ seeded: true }); }, 60000);
+  afterAll(async () => { await app?.stop(); });
+
+  it('gives a browser the refresh token only as an httpOnly, same-site cookie scoped to the auth routes', async () => {
+    const web = await signIn('buyer1');
+    expect(web.status).toBe(200);
+    expect(web.body.token).toEqual(expect.any(String));
+    expect(JSON.stringify(web.body)).not.toContain('refreshToken');
+    expect(web.setCookie).toMatch(/^le3eb_rt=[A-Za-z0-9_-]{40,}; Max-Age=\d+; Path=\/api\/auth; Expires=[^;]+; HttpOnly; SameSite=Strict$/);
+    // Nothing a page script can send changes that: extra fields, query strings and custom headers.
+    for (const attempt of [
+      await signIn('buyer1', { body: { client: 'app', platform: 'ios', refreshInBody: true } }),
+      await signIn('buyer1', { headers: { 'X-Client': 'mobile', 'User-Agent': 'Le3eb/1 CFNetwork' } }),
+      await call('/api/auth/login?client=app&refreshToken=1', { body: { email: 'buyer1@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD } }),
+      // A request that carries only the browser's fetch metadata is still a browser.
+      await signIn('buyer1', { origin: null, headers: { 'Sec-Fetch-Site': 'same-origin' } }),
+    ]) {
+      expect(attempt.status).toBe(200);
+      expect(JSON.stringify(attempt.body)).not.toContain('refreshToken');
+      expect(attempt.setCookie).toContain('HttpOnly');
+    }
+  });
+
+  it('keeps the body form for the native app, which sends no Origin', async () => {
+    const native = await signIn('buyer2', { origin: null });
+    expect(native.body.refreshToken).toEqual(expect.any(String));
+    expect(native.setCookie).toBe('');
+    const rotated = await call('/api/auth/refresh', { origin: null, body: { refreshToken: native.body.refreshToken } });
+    expect(rotated.status).toBe(200);
+    expect(rotated.body).toEqual({ token: expect.any(String), refreshToken: expect.any(String) });
+    expect(rotated.setCookie).toBe('');
+    expect((await call('/api/auth/refresh', { origin: null, body: { refreshToken: native.body.refreshToken } })).status).toBe(401);
+    expect((await call('/api/auth/logout', { origin: null, token: rotated.body.token, body: { refreshToken: rotated.body.refreshToken } })).status).toBe(200);
+    expect((await call('/api/auth/refresh', { origin: null, body: { refreshToken: rotated.body.refreshToken } })).status).toBe(401);
+  });
+
+  it('rotates the cookie once per use and refuses the cookie without an allowed Origin', async () => {
+    const web = await signIn('buyer1');
+    for (const origin of [null, 'https://evil.example', 'null', app.origin.replace('127.0.0.1', 'localhost') + '.evil.example']) {
+      const refused = await refresh(web.cookie, { origin });
+      expect(refused.status).toBe(403);
+      expect(refused.body.error.code).toBe('AUTH_REFRESH_ORIGIN_REJECTED');
+      expect(refused.setCookie).toBe('');
+    }
+    // A refused attempt does not consume the token.
+    const first = await refresh(web.cookie);
+    expect(first.status).toBe(200);
+    expect(first.body).toEqual({ token: expect.any(String) });
+    expect(first.cookie).not.toBe(web.cookie);
+    expect(first.setCookie).toContain('HttpOnly');
+    expect(await session(first.body.token)).toBe(200);
+    const replay = await refresh(web.cookie);
+    expect(replay.status).toBe(401);
+    expect(replay.setCookie).toMatch(/^le3eb_rt=;/);
+    expect((await refresh(first.cookie, { origin: 'http://localhost:5173' })).status).toBe(200);
+    expect((await refresh('', {})).status).toBe(401);
+  });
+
+  it('revokes the previous cookie when the same browser signs in again', async () => {
+    const first = await signIn('buyer1');
+    const second = await signIn('buyer1', { cookie: first.cookie });
+    await expect.poll(async () => (await refresh(first.cookie)).status).toBe(401);
+    expect((await refresh(second.cookie)).status).toBe(200);
+  });
+
+  it('ends the cookie on sign-out, also when the access token has already expired', async () => {
+    const web = await signIn('buyer1');
+    const out = await call('/api/auth/logout', { token: web.body.token, cookie: web.cookie });
+    expect(out.status).toBe(200);
+    expect(out.setCookie).toMatch(/^le3eb_rt=;/);
+    expect((await refresh(web.cookie)).status).toBe(401);
+    expect(await session(web.body.token)).toBe(401);
+    const again = await signIn('buyer1');
+    const expired = await call('/api/auth/logout', { token: 'not-a-valid-access-token', cookie: again.cookie });
+    expect(expired.status).toBe(401);
+    expect(expired.setCookie).toMatch(/^le3eb_rt=;/);
+    expect((await refresh(again.cookie)).status).toBe(401);
+  });
+
+  it('ends every earlier cookie on a password change and issues a new one to the browser that changed it', async () => {
+    const other = await signIn('buyer1');
+    const web = await signIn('buyer1');
+    const changed = await call('/api/auth/password/change', { token: web.body.token, cookie: web.cookie,
+      body: { currentPassword: LOCAL_SEED_PASSWORD, newPassword: NEW_PASSWORD, confirmPassword: NEW_PASSWORD } });
+    expect(changed.status).toBe(200);
+    expect(JSON.stringify(changed.body)).not.toContain('refreshToken');
+    expect(changed.body.session.token).toEqual(expect.any(String));
+    for (const stale of [web.cookie, other.cookie]) expect((await refresh(stale)).status).toBe(401);
+    expect(await session(web.body.token)).toBe(401);
+    expect((await refresh(changed.cookie)).status).toBe(200);
+  });
+
+  it('refuses the cookie once the account is frozen, and after it is restored', async () => {
+    const admin = await signIn('admin', { origin: null });
+    const web = await signIn('buyer1', {}, NEW_PASSWORD);
+    const status = (accountStatus: string) => call('/api/admin/operations/users/local_buyer_1/account-status',
+      { origin: null, token: admin.body.token, body: { accountStatus, reason: 'Session refresh test' } });
+    expect((await status('FROZEN')).status).toBe(200);
+    const frozen = await refresh(web.cookie);
+    expect(frozen.status).toBe(401);
+    expect(frozen.setCookie).toMatch(/^le3eb_rt=;/);
+    expect(await session(web.body.token)).toBe(401);
+    expect((await status('ACTIVE')).status).toBe(200);
+    expect((await refresh(web.cookie)).status).toBe(401);
+  });
+
+  it('refuses the cookie once account deletion has been requested', async () => {
+    const web = await signIn('buyer2');
+    const get = (url: string) => fetch(app.origin + url, { headers: { Authorization: 'Bearer ' + web.body.token } }).then(r => r.json());
+    expect((await call('/api/account/deletion/code', { token: web.body.token })).status).toBe(200);
+    let code = '';
+    await expect.poll(() => {
+      try {
+        const row = readFileSync(path.join(app.root, 'logs/dev.log'), 'utf8').split('\n').reverse()
+          .find(line => line.includes('auth_email_code') && line.includes('buyer2@') && JSON.parse(line).purpose === 'delete:local_buyer_2');
+        code = row ? JSON.parse(row).code : '';
+      } catch { /* log flush */ }
+      return code;
+    }).toMatch(/^\d{6}$/);
+    const preview = await get('/api/account/deletion');
+    const requested = await call('/api/account/deletion', { token: web.body.token, body: {
+      code, confirmCoins: true, abandonDiamonds: true, diamondBalance: preview.diamonds, assetRevision: preview.revision } });
+    expect([200, 202]).toContain(requested.status);
+    expect((await refresh(web.cookie)).status).toBe(401);
+  });
+});
