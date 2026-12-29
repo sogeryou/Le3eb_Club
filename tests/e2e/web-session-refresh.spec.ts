@@ -3,6 +3,9 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { isolatedApp } from '../helpers/isolatedApp';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
 import { BUSINESS_TOKEN_KEY } from '../../client/router/routes';
+import { agencyEn } from '../../client/i18n/agencyMessages';
+import { messages } from '../../client/i18n/messages';
+import { supportCopy } from '../../admin/supportCopy';
 
 // The web session outlives the access token. Runs with a 6-second access token so several
 // lifetimes pass inside one test; the refresh is due at three quarters of that.
@@ -162,6 +165,41 @@ test('the admin console stays signed in the same way, and signing out ends the c
   const replay = await fetch(app.origin + '/api/auth/refresh', { method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: app.origin, Cookie: 'le3eb_rt=' + live }, body: '{}' });
   expect(replay.status).toBe(401);
+});
+
+test('the admin guild review, ticket and report pages recover from an expired token without signing out', async ({ page, context }) => {
+  const refreshes = watchRefresh(context);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(app.origin + '/admin');
+  await page.locator('input[type=email]').fill('admin@local.le3eb.invalid');
+  await page.locator('input[type=password]').fill(LOCAL_SEED_PASSWORD);
+  await page.getByRole('button', { name: 'Login', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible({ timeout: 30_000 });
+  const rejected: string[] = [];
+  page.on('response', response => { if (response.status() === 401) rejected.push(new URL(response.url()).pathname); });
+  const nav = (name: string) => page.getByRole('navigation').getByRole('button', { name, exact: true });
+  const pages = [
+    { open: () => page.getByRole('button', { name: agencyEn['agency.admin.title'] }).first().click(), heading: agencyEn['agency.adminReview.title'], api: '/api/admin/' },
+    { open: () => nav(messages.en['admin.nav.tickets']).click(), heading: supportCopy.en.tickets.title, api: '/api/admin/tickets' },
+    { open: () => nav(messages.en['admin.nav.reports']).click(), heading: supportCopy.en.moderation.title, api: '/api/admin/operations/reports' },
+  ];
+  for (const item of pages) {
+    // Hold the timer's refresh back so the access token really expires before the page is opened.
+    let hold = true;
+    await context.route('**/api/auth/refresh', route => hold ? route.abort() : route.continue());
+    await page.waitForTimeout((TTL_SEC + 1) * 1000);
+    hold = false;
+    const before = rejected.length;
+    await item.open();
+    await expect(page.getByRole('heading', { name: item.heading, exact: true })).toBeVisible();
+    // The page's own requests met 401 and were answered after the refresh.
+    await expect.poll(() => rejected.slice(before).some(path => path.startsWith(item.api)), { timeout: 15_000 }).toBe(true);
+    await expect(page.getByRole('button', { name: 'Logout', exact: true })).toBeVisible();
+    await context.unroute('**/api/auth/refresh');
+  }
+  expect(rejected).not.toContain('/api/auth/refresh');
+  expect(refreshes.filter(status => status === 401)).toEqual([]);
+  expect(await storedToken(page)).not.toBeNull();
 });
 
 test('signing out in one tab signs the other tab out; a different account makes the other tab reload as that account', async ({ page, context }) => {
