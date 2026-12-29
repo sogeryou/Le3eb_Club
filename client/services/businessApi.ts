@@ -495,7 +495,4 @@ export const businessApi = {
   exchangeDiamonds(token: string, diamondAmount: number, policyId: string, idempotencyKey: string) {
     return request<{ exchangeId: string; diamonds: number; coins: number; repaidDebt: number }>('/api/wallet/exchange', 'POST', { diamondAmount, policyId }, token, { 'Idempotency-Key': idempotencyKey });
   },
-  createWithdrawRequest(token: string, diamondAmount: number, channel: string) {
-    return request<unknown>('/api/wallet/withdraw-requests', 'POST', { diamondAmount, channel }, token);
-  }
 };
