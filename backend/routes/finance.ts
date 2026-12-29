@@ -256,7 +256,7 @@ export function registerFinanceRoutes(app: express.Application, ctx: AppContext)
       parsedAttachments = checked.data;
     }
     if (targetType === 'USER') {
-      if (typeof targetId !== 'string' || targetId === reporterUserId || !ctx.social.visible(reporterUserId, targetId)) {
+      if (typeof targetId !== 'string' || targetId === reporterUserId || !ctx.social.reportable(reporterUserId, targetId)) {
         return sendError(res, 404, 'REPORT_TARGET_UNAVAILABLE', 'This account is unavailable');
       }
       if (typeof reason !== 'string' || !reason.trim() || reason.length > 1000) {

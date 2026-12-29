@@ -76,7 +76,9 @@ test('manual companion review gates discovery and orders', async ({ request, pag
     headers, data: { availability: 'ONLINE' },
   })).ok()).toBeTruthy();
   expect(await listed()).toBe(true);
-  expect((await order()).status()).toBe(201);
+  const first = await order();
+  expect(first.status()).toBe(201);
+  const firstId = (await first.json()).id;
   const unchanged = await request.post('/api/companions/apply', { headers, data: { ...profile, intro: 'Revised introduction' } });
   expect(await unchanged.json()).toMatchObject({ id, status: 'APPROVED' });
   // Home hides the viewer's own companion card, so check discovery as the buyer.
@@ -115,7 +117,16 @@ test('manual companion review gates discovery and orders', async ({ request, pag
   expect(await response.json()).toMatchObject({ error: { code: 'PLAYER_APPLICATION_REQUIRED' } });
   expect(await mine()).toMatchObject({ id, status: 'APPROVED', intro: 'Revised introduction', hourlyRate: 7 });
   expect(await listed()).toBe(true);
-  expect((await order()).status()).toBe(201);
+  // The profile is still bookable, but this buyer already has an open order.
+  const duplicate = await order();
+  expect(duplicate.status()).toBe(409);
+  expect(await duplicate.json()).toMatchObject({ error: { code: 'ORDER_ALREADY_IN_PROGRESS' } });
+  const cancel = await request.post(`/api/orders/${firstId}/cancel`, { headers: buyer });
+  expect(cancel.status()).toBe(200);
+  expect(await cancel.json()).toMatchObject({ id: firstId, status: 'CANCELLED', fundingStatus: 'RELEASED' });
+  const next = await order();
+  expect(next.status()).toBe(201);
+  expect((await next.json()).id).not.toBe(firstId);
   const audits = await request.get('/api/admin/audit-logs', { headers: admin });
   expect((await audits.json()).items).toEqual(expect.arrayContaining([
     expect.objectContaining({ action: 'COMPANION_REJECT', targetId: id, metadata: { status: 'REJECTED', reason: 'Introduction needs more detail' } }),
