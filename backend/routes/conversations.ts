@@ -1,9 +1,10 @@
+import { chatRestriction } from '../domain/chatAccess.js';
 import { randomUUID } from 'node:crypto';
 import type { Application, Request } from 'express';
 import { z } from 'zod';
 import type { AppContext } from '../app/context.js';
 import type { PersistedState } from '../domain/types.js';
-import type { ConversationOrderEvent, ConversationOrderStatus, DirectMessage } from '../../shared/directMessages.js';
+import { activeStatus, type ConversationOrderEvent, type DirectMessage } from '../../shared/directMessages.js';
 import { startConfirmationDeadline } from '../domain/orderFunding.js';
 import { giftRecipient } from '../domain/gifts.js';
 import { differentRegions } from '../domain/regionScope.js';
@@ -45,8 +46,6 @@ export function registerConversationRoutes(app: Application, ctx: AppContext, ex
     const sellerId = ctx.companions.find(companion => companion.id === order.companionId)?.userId;
     return sellerId === (order.userId === userId ? peerId : userId);
   });
-  const activeStatus = (status: string): status is ConversationOrderStatus =>
-    status === 'CREATED' || status === 'ACCEPTED' || status === 'IN_SERVICE' || status === 'AWAITING_COMPLETION';
 
   const summary = (c: Conversation, userId: string, includeOrders = false) => {
     const peerId = c.participants.find(id => id !== userId)!;
@@ -101,21 +100,16 @@ export function registerConversationRoutes(app: Application, ctx: AppContext, ex
       peerId = companion.userId;
     } else if ('userId' in body.data) {
       peerId = body.data.userId;
-      if (!ctx.social.follows(userId, peerId) || !ctx.social.follows(peerId, userId)) {
-        return sendError(res, 404, 'CHAT_PEER_NOT_FOUND', 'Participant not found');
-      }
+    } else return sendError(res, 400, 'CHAT_TARGET_REQUIRED', 'Provide one participant');
+    const target = 'orderId' in body.data ? 'order' : companion ? 'companion' : 'user';
+    const restriction = chatRestriction(ctx, userId, peerId, target);
+    if (restriction) return sendError(res, ...restriction);
+    if (companion && companion.status !== 'APPROVED') {
+      const original = target === 'order' && conversations.find(c =>
+        c.participants.includes(userId) && c.participants.includes(peerId));
+      if (original) return res.json(summary(original, userId));
+      return sendError(res, 409, 'CHAT_COMPANION_NOT_APPROVED', 'Companion is not approved');
     }
-    else return sendError(res, 400, 'CHAT_TARGET_REQUIRED', 'Provide one participant');
-    if (peerId === userId) return sendError(res, 400, 'CHAT_SELF_NOT_ALLOWED', 'Cannot message yourself');
-    if (!getUserById(peerId)) return sendError(res, 404, 'CHAT_PEER_NOT_FOUND', 'Participant not found');
-    if (getUserById(peerId)?.deletion) return sendError(res, 404, 'CHAT_PEER_NOT_FOUND', 'Participant not found');
-    if (!('orderId' in body.data) && ctx.social.blocked(userId, peerId)) return sendError(res, 403, 'CHAT_ACTION_BLOCKED', 'Chat is unavailable');
-    // Existing threads may be opened read-only; no new cross-region threads.
-    if (differentRegions(getUserById(userId), getUserById(peerId)) &&
-      !conversations.some(c => c.participants.includes(userId) && c.participants.includes(peerId))) {
-      return sendError(res, 403, 'CHAT_REGION_UNAVAILABLE', 'Chat is only available within your region');
-    }
-    if (companion && companion.status !== 'APPROVED') return sendError(res, 409, 'CHAT_COMPANION_NOT_APPROVED', 'Companion is not approved');
     const { conversation, created } = ensureDirectConversation(conversations, userId, peerId);
     if (!created) return res.json(summary(conversation, userId));
     try { persistState(); } catch {

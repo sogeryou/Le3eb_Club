@@ -147,7 +147,7 @@ describe.sequential('card 7: isolated core journey', () => {
     const replay = await call('POST', '/api/orders', buyer, order);
     expect(replay.body.id).toBe(first.body.id);
     expect((await call('GET', '/api/wallet/balance', buyer)).body).toMatchObject({ balance: 9, frozenCoins: 70 });
-    const tooMuch = await call('POST', '/api/orders', buyer, { ...order, quantity: 2, requestId: 'another-order' });
+    const tooMuch = await call('POST', '/api/orders', buyer, { ...order, companionId: 'local_cp_fc', quantity: 2, requestId: 'another-order' });
     expect(tooMuch.status).toBe(409);
     expect(tooMuch.body.error.details.shortfallCoins).toBe(5);
     const cancel = await call('POST', `/api/orders/${first.body.id}/cancel`, buyer);
@@ -171,6 +171,11 @@ describe.sequential('card 7: isolated core journey', () => {
     expect((await call('POST', '/api/reviews', third, review)).status).toBe(403);
     expect((await call('POST', '/api/reviews', buyer, { ...review, content: 'x'.repeat(501) })).status).toBe(400);
     expect((await call('POST', '/api/reviews', buyer, { ...review, content: ' '.repeat(4) })).status).toBe(400);
+    for (const rating of [undefined, null, false, true, '5', 0, -1, 1.5, 6, [3], {}]) {
+      expect(await call('POST', '/api/reviews', buyer, { ...review, rating })).toMatchObject({
+        status: 400, body: { error: { code: 'REVIEW_RATING_INVALID' } },
+      });
+    }
     expect((await call('POST', '/api/reviews', buyer, review)).status).toBe(201);
     expect((await call('POST', '/api/reviews', buyer, review)).status).toBe(409);
     const detail = (await call('GET', '/api/companions/local_cp_pubg')).body;
@@ -365,5 +370,59 @@ describe.sequential('card 7: isolated core journey', () => {
     expect(await listOrder(player, bought.body.id)).toMatchObject({ peer: { id: 'local_buyer_1', username: '[LOCAL] Buyer 1' } });
     expect(await listOrder(buyer, orderId)).toMatchObject({ serviceUnit: 'hour', unitPrice: 7 });
     expect(await listOrder(third, bought.body.id)).toBeUndefined();
+  });
+
+  it('accepts a one-star review without replacing the rating', async () => {
+    const completed = app.state().orders.find((row: { id: string; status: string }) =>
+      row.status === 'COMPLETED' && row.id !== orderId);
+    const result = await call('POST', '/api/reviews', buyer, { orderId: completed.id, rating: 1, content: 'One star' });
+    expect(result.status).toBe(201);
+    expect(result.body.rating).toBe(1);
+  });
+
+  it.each(['ORDER', 'COMPANION'])('rejects missing %s targets before recording a report', async targetType => {
+    const count = app.state().moderationReports.length;
+    const result = await call('POST', '/api/moderation/reports', buyer, {
+      targetType, targetId: targetType === 'ORDER' ? 'local_cp_pubg' : orderId, reason: 'Wrong target',
+    });
+    expect(result).toMatchObject({ status: 404, body: { error: { code: 'REPORT_TARGET_UNAVAILABLE' } } });
+    expect(app.state().moderationReports).toHaveLength(count);
+  });
+
+  it.each(['ORDER', 'COMPANION'])('deduplicates pending %s reports per reporter until resolved', async targetType => {
+    const targetId = targetType === 'ORDER' ? orderId : 'local_cp_pubg';
+    const file = (token: string, reason = 'Test report') =>
+      call('POST', '/api/moderation/reports', token, { targetType, targetId, reason });
+    const count = app.state().moderationReports.length;
+    const results = await Promise.all([file(buyer), file(buyer)]);
+    expect(results.map(r => r.status).sort()).toEqual([200, 201]);
+    const original = results[0].body;
+    expect(results[1].body).toEqual(original);
+    expect(await file(buyer, 'Retry')).toEqual({ status: 200, body: original });
+    const second = await file(targetType === 'ORDER' ? player : third);
+    expect(second.status).toBe(201);
+    expect(second.body.id).not.toBe(original.id);
+    expect(app.state().moderationReports).toHaveLength(count + 2);
+    const status = targetType === 'ORDER' ? 'RESOLVED' : 'DISMISSED';
+    expect((await call('POST', '/api/admin/operations/reports/' + original.id + '/resolve', admin, { status })).status).toBe(200);
+    const again = await file(buyer);
+    expect(again.status).toBe(201);
+    expect(again.body.id).not.toBe(original.id);
+    expect(app.state().moderationReports).toHaveLength(count + 3);
+  });
+
+  it('keeps frozen sessions unauthorized and returns an English capability restriction', async () => {
+    const update = async (accountStatus: string) => {
+      const response = await call('POST', '/api/admin/operations/users/local_buyer_2/account-status', admin,
+        { accountStatus, banModules: { ORDER: true } });
+      expect(response.status).toBe(200);
+    };
+    const place = (token: string) => call('POST', '/api/orders', token, { companionId: 'local_cp_pubg', quantity: 1 });
+    await update('FROZEN');
+    expect(await place(third)).toMatchObject({ status: 401, body: { error: { code: 'AUTH_UNAUTHORIZED' } } });
+    await update('ACTIVE');
+    const token = await login('buyer2@local.le3eb.invalid');
+    const message = 'This action is restricted for your account.';
+    expect(await place(token)).toEqual({ status: 403, body: { error: { code: 'ORDER_ACTION_BLOCKED', message }, legacyError: message } });
   });
 });

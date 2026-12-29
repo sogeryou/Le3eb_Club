@@ -87,12 +87,12 @@ test('order events show in the Order tab, open the order and mark read apart fro
       const text = copy[locale];
       const titles = ticketCopy[locale].orderNotificationTitles;
       // One order runs to service; another is cancelled before it is accepted.
+      const { id: cancelled } = await post('/api/orders', buyer, { companionId: 'local_cp_pubg', quantity: 1 });
+      await post(`/api/orders/${cancelled}/cancel`, buyer, {});
       const { id: running } = await post('/api/orders', buyer, { companionId: 'local_cp_pubg', quantity: 1 });
       await post(`/api/orders/${running}/accept`, player);
       await post(`/api/orders/${running}/start`, player);
       await post(`/api/orders/${running}/start`, buyer);
-      const { id: cancelled } = await post('/api/orders', buyer, { companionId: 'local_cp_pubg', quantity: 1 });
-      await post(`/api/orders/${cancelled}/cancel`, buyer, {});
       const rows = (await inbox(true)).filter(row => row.orderId === running || row.orderId === cancelled);
       expect(rows.map(row => `${row.orderId === running ? 'run' : 'cancel'}:${row.orderEvent}`).sort()).toEqual(
         ['cancel:CANCELLED', 'cancel:CREATED', 'run:ACCEPTED', 'run:COMPANION_READY', 'run:CREATED', 'run:IN_SERVICE']);
@@ -133,6 +133,7 @@ test('order events show in the Order tab, open the order and mark read apart fro
         .getByLabel(ticketCopy[locale].unreadLabel)).toHaveCount(1);
       await shot(tab, `${locale}-04-system-tab-untouched`);
       await context.close();
+      await post(`/api/orders/${running}/abort`, player);
     }
   } finally {
     await app.stop();

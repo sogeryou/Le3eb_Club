@@ -18,6 +18,7 @@ import { PageHeader } from '../components/PageHeader';
 import { BottomSheet, SheetAction } from '../components/ui/BottomSheet';
 import { dayRangeBounds, formatOrderTime } from '../lib/orderTime';
 import { reviewFeedbackLimit } from '@shared/reviews';
+import { restrictionMessage } from '../i18n/restrictionCopy';
 import { OrderCompletionActions, orderActionBar, orderActionButton, orderActionButtons } from '../views/OrderCompletionActions';
 
 const orderTabs = Object.keys(orderTabStatuses) as OrderTab[] satisfies NonNullable<OrderListSelection['status']>[];
@@ -216,9 +217,9 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
    await fetchTransactions();
   } catch (error) {
    // Never show a raw error code or the browser's own network message.
-   setError((error as Error).message === 'ORDER_INVALID_TRANSITION'
+   setError(restrictionMessage(displayLocale, error) ?? ((error as Error).message === 'ORDER_INVALID_TRANSITION'
     ? localizeStatic("The order status changed. Check the latest update.", "تغيّرت حالة الطلب، تحقق من آخر تحديث.")
-    : localizeStatic("Could not update the order. Try again.", "تعذّر تحديث الطلب. حاول مجدداً."));
+    : localizeStatic("Could not update the order. Try again.", "تعذّر تحديث الطلب. حاول مجدداً.")));
   } finally { lock.current = false; setBusy(false); }
  }
  const label=(status:string)=>({CREATED:localizeStatic("Pending", "قيد الانتظار"),ACCEPTED:localizeStatic("Awaiting start", "بانتظار البدء"),IN_SERVICE:localizeStatic("Ongoing", "جارٍ التنفيذ"),AWAITING_COMPLETION:localizeStatic("Awaiting confirmation", "بانتظار تأكيد المشتري"),COMPLETED:localizeStatic("Completed", "مكتمل"),CANCELLED:localizeStatic("Cancelled", "ملغي"),DISPUTED:localizeStatic("Disputing", "قيد النزاع")}[status]??status);
@@ -267,8 +268,8 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
      const review = await businessApi.createReview(authToken, reviewOrder.id, rating, content.trim());
      setReviews(rows => [...rows, review]);
      setReviewOrder(null);
-    } catch {
-     setReviewError(localizeStatic("Could not submit your review. Try again.", "تعذر إرسال التقييم. حاول مجدداً."));
+    } catch (failure) {
+     setReviewError(restrictionMessage(displayLocale, failure) ?? localizeStatic("Could not submit your review. Try again.", "تعذر إرسال التقييم. حاول مجدداً."));
     } finally { lock.current = false; setBusy(false); }
    }}>
     <div className="flex items-center gap-3">

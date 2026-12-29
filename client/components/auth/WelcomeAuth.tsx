@@ -241,8 +241,10 @@ export function WelcomeAuth() {
     if (screen === 'reset-verify') { move('reset'); return; }
     move('email');
   };
-  const countries = profileCountries;
   const countryNames = new Intl.DisplayNames([intlLocale(language)], { type: 'region' });
+  // Listed by the name the person reads, not by country code.
+  const countries = [...profileCountries].sort((a, b) =>
+    (countryNames.of(a) ?? a).localeCompare(countryNames.of(b) ?? b, intlLocale(language)));
   const resendSeconds = cooldown.email === email && cooldown.purpose === 'login' ? seconds : 0;
   const resetResendSeconds = cooldown.email === email && cooldown.purpose === 'reset_password' ? seconds : 0;
   const displayDate = birthDate && new Intl.DateTimeFormat(intlLocale(language), {

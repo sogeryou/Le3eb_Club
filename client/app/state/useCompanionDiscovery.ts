@@ -52,6 +52,7 @@ export function useCompanionDiscovery({ authToken, authTokenRef, setActiveServic
       if (request !== detailRequest.current) return;
       setSelectedEPal(current => current?.id === detail.id ? {
         ...detail, followersCount: current.followersCount, followingCount: current.followingCount,
+        canChat: current.canChat, chatCompanionId: current.chatCompanionId,
         ...(current.playlinks ? { name: current.name, avatarUrl: current.avatarUrl, bio: current.bio, playlinks: current.playlinks } : {}),
       } : detail);
       setActiveServiceId(detail.services?.[0]?.id ?? null);

@@ -86,6 +86,7 @@ export type MessageKey =
   | 'admin.nav.withdrawals'
   | 'admin.nav.diamondPolicy'
   | 'admin.nav.reports'
+  | 'admin.nav.tickets'
   | 'admin.nav.data'
   | 'admin.nav.companions'
   | 'admin.nav.orders'
@@ -296,8 +297,8 @@ type MessageDict = Record<MessageKey, string>;
 const en: MessageDict = {
   'home.search': 'Search',
   'home.trendingRealms': 'Trending Realms',
-  'home.legendEPals': 'Legend ePals',
-  'home.moreEPals': 'More ePals',
+  'home.legendEPals': 'Legend Companions',
+  'home.moreEPals': 'More Companions',
   'home.viewAll': 'View All',
   'home.loadingMore': 'Loading more...',
   'common.loading': 'Loading…',
@@ -377,6 +378,7 @@ const en: MessageDict = {
   'admin.nav.withdrawals': 'Withdrawal Review',
   'admin.nav.diamondPolicy': 'Diamond Policy',
   'admin.nav.reports': 'Report Review',
+  'admin.nav.tickets': 'Support Tickets',
   'admin.nav.data': 'Data Reports',
   'admin.nav.companions': 'Companion Review',
   'admin.nav.orders': 'Order Management',
@@ -544,7 +546,7 @@ const en: MessageDict = {
   'order.close': 'Close',
   'order.noCouponOption': "Don't use coupon",
   'search.placeholderByIdOrName': 'Search by ID or Name',
-  'search.forEpalsTitle': 'Search for EPals',
+  'search.forEpalsTitle': 'Search for Companions',
   'search.forEpalsSubtitle': 'Enter an ID or nickname to find someone',
   'search.noResultsForQuery': 'No results found for "{query}"',
   'search.resultsHeading': 'Search Results',
@@ -684,6 +686,7 @@ const ar: MessageDict = {
   'admin.nav.withdrawals': 'مراجعة السحب',
   'admin.nav.diamondPolicy': 'سياسة الماس',
   'admin.nav.reports': 'مراجعة البلاغات',
+  'admin.nav.tickets': 'تذاكر الدعم',
   'admin.nav.data': 'تقارير البيانات',
   'admin.nav.companions': 'مراجعة المرافقين',
   'admin.nav.orders': 'إدارة الطلبات',
@@ -864,6 +867,7 @@ const tr: MessageDict = {
   "admin.nav.withdrawals": "Para Çekme İncelemesi",
   "admin.nav.diamondPolicy": "Elmas Politikası",
   "admin.nav.reports": "Şikâyet İncelemesi",
+  "admin.nav.tickets": "Destek Talepleri",
   "admin.nav.data": "Veri Raporları",
   "admin.nav.companions": "Oyun Arkadaşı İncelemesi",
   "admin.nav.orders": "Sipariş Yönetimi",

@@ -1,1 +1,1 @@
-export { default } from '../../screens/placeholder';
+export { default } from '../../screens/inbox';

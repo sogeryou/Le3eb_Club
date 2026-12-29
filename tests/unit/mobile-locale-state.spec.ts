@@ -28,3 +28,15 @@ it('does not change native direction when persistence fails', async () => {
   await expect(selectLocale('ar', { get: async () => null, set: async () => { throw new Error('storage unavailable'); } }, native)).rejects.toThrow();
   expect(native.forceRTL).not.toHaveBeenCalled();
 });
+it('reloads once, then keeps running when the host never applies the direction', async () => {
+  let attempted: string | null = null;
+  const native = { isRTL: () => false, allowRTL: vi.fn(), forceRTL: vi.fn(), reload: vi.fn(async () => undefined),
+    attempt: { get: async () => attempted, set: async (value: string | null) => { attempted = value; } } };
+  expect(await configureDirection('ar', native)).toBe(true);
+  expect(await configureDirection('ar', native)).toBe(false);
+  expect(native.reload).toHaveBeenCalledTimes(1);
+  expect(await configureDirection('en', native)).toBe(false);
+  expect(attempted).toBeNull();
+  expect(await configureDirection('ar', native)).toBe(true);
+  expect(native.reload).toHaveBeenCalledTimes(2);
+});

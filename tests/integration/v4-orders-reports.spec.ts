@@ -44,6 +44,10 @@ describe.sequential('v4: pricing unit, order times, order list filters and my re
   };
   const detail = async (id: string, token = buyer) => (await call('GET', `/api/orders/${id}`, token)).body as Order;
   const list = async (token: string, query = '') => (await call('GET', '/api/orders' + query, token)).body as Order[];
+  const expectOngoingConflict = async () => {
+    expect(await call('POST', '/api/orders', buyer, { companionId: 'local_cp_pubg', quantity: 1 }))
+      .toMatchObject({ status: 409, body: { error: { code: 'ORDER_ALREADY_IN_PROGRESS' } } });
+  };
   const startService = async (id: string, companion: string) => {
     expect((await act(id, 'accept', companion)).status).toBe(200);
     expect((await act(id, 'start', companion)).status).toBe(200);
@@ -170,7 +174,7 @@ describe.sequential('v4: pricing unit, order times, order list filters and my re
 
   it('filters the order list by role and status, and lets the companion accept or reject pending orders', async () => {
     const first = await order('local_cp_pubg', 1);
-    const second = await order('local_cp_pubg', 2);
+    const second = await order('local_cp_fc', 2);
     const ids = (rows: Order[]) => rows.map(row => row.id);
 
     // Buyer view without pending orders: neither new order shows up; the unfiltered list is unchanged.
@@ -183,11 +187,13 @@ describe.sequential('v4: pricing unit, order times, order list filters and my re
 
     // Companion view ("orders customers placed") includes the pending ones.
     const incoming = await list(pubg, '?role=companion');
-    expect(ids(incoming)).toEqual(expect.arrayContaining([first.id, second.id]));
+    expect(ids(incoming)).toContain(first.id);
+    expect(ids(incoming)).not.toContain(second.id);
+    expect(ids(await list(fc, '?role=companion&status=CREATED'))).toEqual([second.id]);
     expect(incoming.every(row => row.viewerRole === 'companion')).toBe(true);
-    expect(ids(await list(pubg, '?role=companion&status=CREATED')).sort()).toEqual([first.id, second.id].sort());
+    expect(ids(await list(pubg, '?role=companion&status=CREATED')).sort()).toEqual([first.id]);
     expect(await list(pubg, '?role=buyer')).toEqual([]);
-    expect(ids(await list(pubg, '?status=CREATED,ACCEPTED'))).toEqual(expect.arrayContaining([first.id, second.id]));
+    expect(ids(await list(buyer, '?status=CREATED,ACCEPTED'))).toEqual(expect.arrayContaining([first.id, second.id]));
     // Another companion or buyer never sees them.
     expect(ids(await list(fc, '?role=companion'))).not.toContain(first.id);
     expect(await list(other)).toEqual([]);
@@ -200,8 +206,9 @@ describe.sequential('v4: pricing unit, order times, order list filters and my re
     expect((await act(first.id, 'accept', buyer)).status).toBe(403);
     expect((await act(first.id, 'reject', other)).status).toBe(403);
     expect((await act(first.id, 'accept', pubg)).body.status).toBe('ACCEPTED');
-    expect((await act(second.id, 'reject', pubg)).body).toMatchObject({ status: 'CANCELLED', cancellationReason: 'REJECTED', fundingStatus: 'RELEASED' });
-    expect((await act(second.id, 'accept', pubg)).status).toBe(409);
+    await expectOngoingConflict();
+    expect((await act(second.id, 'reject', fc)).body).toMatchObject({ status: 'CANCELLED', cancellationReason: 'REJECTED', fundingStatus: 'RELEASED' });
+    expect((await act(second.id, 'accept', fc)).status).toBe(409);
     const afterDecision = await list(buyer, '?role=buyer&excludeStatus=CREATED');
     expect(ids(afterDecision)).toEqual(expect.arrayContaining([first.id, second.id]));
     expect(ids(await list(pubg, '?role=companion&status=CREATED'))).toEqual([]);
@@ -219,12 +226,14 @@ describe.sequential('v4: pricing unit, order times, order list filters and my re
 
     await startService(proofed.id, pubg);
     const running = await detail(proofed.id);
+    await expectOngoingConflict();
     expect(running).toMatchObject({ status: 'IN_SERVICE', serviceStartedAt: running.startedAt, serviceEndedAt: null });
     expect(running.serviceStartedAt).toBeGreaterThanOrEqual(running.createdAt);
 
     // The companion handing in proof ends the service; the buyer confirming later does not move that time.
     const submitted = await submitProof(proofed.id, pubg);
     const awaiting = await detail(proofed.id);
+    await expectOngoingConflict();
     expect(awaiting).toMatchObject({ status: 'AWAITING_COMPLETION', serviceStartedAt: running.serviceStartedAt, serviceEndedAt: submitted.completionProof!.submittedAt });
     expect((await act(proofed.id, 'complete', buyer, { proofId: submitted.completionProof!.id })).body.status).toBe('COMPLETED');
     const completed = await detail(proofed.id);
@@ -376,6 +385,39 @@ describe.sequential('v4: pricing unit, order times, order list filters and my re
     expect((await cancel()).status).toBe(200);
     expect((await feed(buyer)).filter(r => r.orderEvent === 'CANCELLED')).toHaveLength(1);
   });
+
+  it('keeps incomplete historical order notices stored but out of the feed and read updates', async () => {
+    const base = { recipientId: 'local_buyer_1', timestamp: Date.now(), kind: 'ORDER_CHANGED' };
+    const invalid = [
+      { ...base, id: 'missing-id', orderEvent: 'CREATED' },
+      { ...base, id: 'blank-id', orderId: '  ', orderEvent: 'CREATED' },
+      { ...base, id: 'missing-event', orderId: 'example' },
+      { ...base, id: 'unknown-event', orderId: 'example', orderEvent: 'UNKNOWN' },
+    ];
+    const valid = { ...base, id: 'valid-order', orderId: 'example', orderEvent: 'ACCEPTED' };
+    const ticket = { ...base, id: 'valid-ticket', kind: 'TICKET_REPLY', ticketId: 'example' };
+    await app.restart({}, () => {
+      const file = path.join(app.root, 'backend/data/storage.json');
+      const state = app.state();
+      state.systemNotifications.push(...invalid, valid, ticket);
+      writeFileSync(file, JSON.stringify(state));
+    });
+    const route = '/api/notifications/system';
+    const feed = await call('GET', route + '?includeOrders=true', buyer);
+    expect(feed.status).toBe(200);
+    expect(feed.body).toContainEqual(expect.objectContaining({ id: valid.id, orderId: 'example', orderEvent: 'ACCEPTED' }));
+    expect(feed.body).toContainEqual(expect.objectContaining({ id: ticket.id, ticketId: 'example' }));
+    for (const { id } of invalid) {
+      expect(feed.body).not.toContainEqual(expect.objectContaining({ id }));
+      expect((await call('PUT', route + '/read', buyer, { id })).status).toBe(404);
+    }
+    await call('PUT', route + '/read', buyer, { id: valid.id });
+    const stored = (id: string) => app.state().systemNotifications.find((row: { id: string }) => row.id === id);
+    expect(stored(valid.id).readAt).toEqual(expect.any(Number));
+    await call('PUT', route + '/read?includeOrders=true', buyer, {});
+    expect(stored(ticket.id).readAt).toEqual(expect.any(Number));
+    for (const row of invalid) expect(stored(row.id)).toEqual(row);
+  }, 60_000);
 
   it('registers privately, rotates tokens, switches accounts and ignores stale or foreign device deletion', async () => {
     const route = '/api/notifications/devices';

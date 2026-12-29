@@ -69,7 +69,9 @@ test('operator transfer card: readable rate, a reason for each failure, and four
       const page = await context.newPage(); page.setDefaultTimeout(15000);
       await page.goto(app.origin + '/admin');
       const c = regionCardCopy[language];
-      const form = page.locator('details').filter({ has: page.getByText(c.admin, { exact: true }) }).locator('fieldset');
+      const card = page.locator('details').filter({ has: page.getByText(c.admin, { exact: true }) });
+      await card.locator('summary').click(); // folded by default outside user management
+      const form = card.locator('fieldset');
       await expect(form.locator('legend')).toHaveText(c.transfer);
       await expect(page.locator('html')).toHaveAttribute('dir', language === 'ar' ? 'rtl' : 'ltr');
       return { context, page, form, c };

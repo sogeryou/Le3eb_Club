@@ -13,9 +13,9 @@ export function OngoingOrderWarningModal() {
   return (
     <ConfirmDialog open={showOngoingOrderWarning} single
       icon={<Info aria-hidden="true" className="h-6 w-6 text-gold" />}
-      title={copy('Ongoing Order')}
-      description={copy('You already have an ongoing order with this EPal. Please complete or cancel it before placing a new one.')}
-      confirmLabel={copy('Got it')}
+      title={copy('Ongoing Order', 'طلب جارٍ')}
+      description={copy('You already have an ongoing order with this companion. Complete or cancel it before placing a new one.', 'لديك طلب جارٍ مع هذا الرفيق. أكمله أو ألغِه قبل إنشاء طلب جديد.')}
+      confirmLabel={copy('Got it', 'حسناً')}
       onDismiss={close} onConfirm={close} />
   );
 }

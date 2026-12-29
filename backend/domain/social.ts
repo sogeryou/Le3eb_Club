@@ -31,7 +31,10 @@ export function createSocialState(state: PersistedState, persist: () => void) {
     return { id, name: user.username, avatarUrl: user.avatarUrl ?? null, ...(companionId ? { companionId } : {}) };
   };
 
-  const visible = (viewer: string, id: string) => !blocked(viewer, id) && isVisibleUser(findUser(id)) && (viewer === id || sameRegion(findUser(viewer), findUser(id)));
+  const available = (viewer: string, id: string) => isVisibleUser(findUser(id)) && (viewer === id || sameRegion(findUser(viewer), findUser(id)));
+  const visible = (viewer: string, id: string) => !blocked(viewer, id) && available(viewer, id);
+  const reportable = (viewer: string, id: string) => available(viewer, id) && (!blocked(viewer, id) ||
+    state.relationships.some(edge => edge.type === 'BLOCK' && edge.actorId === viewer && edge.userId === id));
   const follows = (actor: string, other: string) => state.relationships.some(edge =>
     edge.type === 'FOLLOW' && edge.actorId === actor && edge.userId === other);
 
@@ -90,7 +93,7 @@ export function createSocialState(state: PersistedState, persist: () => void) {
   }
 
   return {
-    blocked, visible, follows, person, snapshot, change, addEvent, markRead,
+    blocked, visible, reportable, follows, person, snapshot, change, addEvent, markRead,
     listEvents: (id: string) => state.socialNotifications.filter(event => event.recipientId === id),
   };
 }

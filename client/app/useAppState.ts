@@ -238,8 +238,6 @@ export function useAppState() {
     setShowOrderDetailModal(false);
     setShowReviewModal(false);
     setShowOngoingOrderWarning(false);
-    setWithdrawAmount('');
-    setWithdrawAddress('');
     setApplicationDetails({ rank: '', platform: '', style: '', price: '', discount: '' });
     setPlayerApplicationData(createEmptyApplicationDraft());
     setPlayerApplicationStep(1);
@@ -691,37 +689,8 @@ export function useAppState() {
   }
 
   const walletState = useWalletAndApplication({ authToken, authUser, currentView, selectedPost });
-  const { setFocusCommentInput, setPlayerApplicationData, setPlayerApplicationStep, setWithdrawAddress, setWithdrawAmount, setWithdrawSubmitting, withdrawAddress, withdrawAmount } = walletState;
+  const { setFocusCommentInput, setPlayerApplicationData, setPlayerApplicationStep } = walletState;
 
-  const handleWithdrawSubmit = async () => {
-    if (!requireAuthAction(t('auth.loginRequired'))) return;
-    const token = authTokenRef.current;
-    const diamondAmount = Number(withdrawAmount);
-    if (!token) {
-      openAuthModal(t('auth.loginRequired'));
-      return;
-    }
-    if (!Number.isFinite(diamondAmount) || diamondAmount <= 0) {
-      notify(localizeStatic('Enter a valid withdrawal amount.'));
-      return;
-    }
-    if (!withdrawAddress.trim()) {
-      notify(localizeStatic('Enter your payout wallet address.'));
-      return;
-    }
-    setWithdrawSubmitting(true);
-    try {
-      await businessApi.createWithdrawRequest(token, diamondAmount, `USDT_TRC20:${withdrawAddress.trim()}`);
-      setWithdrawAmount('');
-      setWithdrawAddress('');
-      notify(localizeStatic('Withdrawal request submitted. Please wait for admin approval.'));
-      handleBack();
-    } catch (error) {
-      notify((error as Error).message || 'Withdrawal request failed.');
-    } finally {
-      setWithdrawSubmitting(false);
-    }
-  };
   const screenState = useScreenState();
   const { activeServiceId, epalToUnfollow, favorites, imOrders, loadingMore, playingEPalId, setActiveServiceId, setChatSessions, setChatTarget, setCurrentMessages, setEpalToUnfollow, setFavorites, setFeedbackRouteTarget, setImOrders, setImSearchQuery, setImTab, setIsImSearchExpanded, setMessageInput, setOrderQuantity, setPlayingEPalId, setProfileTab, setReviewSortOrder, setSelectedCoupon, setSelectedOrder, setSelectedRatingFilter, setSelectedReviewTag, setSelectedVariant, setShowImServiceCards, setShowOngoingOrderWarning, setShowOrderDetailModal, setShowPlaylinkModal, setShowReviewFilterModal, setShowReviewModal, setShowUnfollowModal, setViewHistory, viewHistory } = screenState;
   const discoveryState = useCompanionDiscovery({ authToken, authTokenRef, setActiveServiceId, setGames, setSelectedEPal });
@@ -776,6 +745,7 @@ export function useAppState() {
       navigateTo('PROFILE', {
         ...detail, userId: person.id, name: person.name, avatarUrl: safeAvatar(person.avatarUrl),
         bio: person.bio ?? detail.bio, playlinks: person.playlinks,
+        canChat: person.canChat, chatCompanionId: person.companionId ?? null,
         followersCount: String(person.followers), followingCount: String(person.following),
       }, {companionDetailLoaded: true});
     } catch {
@@ -795,6 +765,7 @@ export function useAppState() {
       setSelectedEPal(current => current?.userId === person.id ? {
         ...current, name: person.name, avatarUrl: safeAvatar(person.avatarUrl),
         bio: person.bio ?? current.bio, playlinks: person.playlinks,
+        canChat: person.canChat, chatCompanionId: person.companionId ?? null,
         followersCount: String(person.followers), followingCount: String(person.following),
       } : current);
       setProfileReadState('ready');
@@ -925,7 +896,7 @@ export function useAppState() {
         activeServiceId,
       });
       if (!orderContext) {
-        notify(localizeStatic('This companion has no bookable services yet.'));
+        notify(localizeStatic('This companion has no bookable services yet.', 'لا توجد لدى هذا الرفيق خدمات قابلة للحجز بعد.'));
         return;
       }
 
@@ -1052,7 +1023,6 @@ export function useAppState() {
     selectedCategory, setSelectedCategory, searchQuery, setSearchQuery, selectedGame, setSelectedGame,
     selectedServiceCategory, setSelectedServiceCategory, applicationDetails, setApplicationDetails,
     selectedEPal, setSelectedEPal, selectedPost, setSelectedPost, 
-    handleWithdrawSubmit, 
     communityTab, setCommunityTab, 
     copied, setCopied, followedEPals, followersOfMe, mutualFollowers, blockedUsers, profilesForContacts, blockedAccounts: relationships.blocked, relationshipStatus, retryRelationships,
     relationProfile, openCommunityProfile, changeRelationship, pendingRelations, profilePosts, profilePostsStatus, retryProfilePosts, profileReadState, retryProfileRead, communityCommentFocus,
