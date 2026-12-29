@@ -717,5 +717,7 @@ export const TR_SOURCE_LABELS: Record<string, string> = {
   "Play style can be up to {limit} characters.": "Oyun tarzı en fazla {limit} karakter olabilir.",
   "Could not submit the report. Try again.": "Şikâyet gönderilemedi. Tekrar deneyin.",
   "Diamond exchange": "Elmas takası",
-  "{0} stars": "{0} yıldız"
+  "{0} stars": "{0} yıldız",
+  "You can chat with this user once you follow each other.": "Birbirinizi takip ettiğinizde bu kullanıcıyla sohbet edebilirsiniz.",
+  "Chat is not available with this user.": "Bu kullanıcıyla sohbet kullanılamıyor.",
 };

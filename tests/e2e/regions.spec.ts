@@ -90,6 +90,7 @@ test('real country registration, operator transfer and refund debt screens in ar
         await context.addInitScript(({ key, token, language }) => { localStorage.setItem(key, token); sessionStorage.setItem('business_ui_authenticated', '1'); localStorage.setItem('le3eb_locale', language); }, { key: BUSINESS_TOKEN_KEY, token: admin, language: locale });
         const page = await context.newPage(); await page.goto(app.origin + '/admin');
         const panel = page.locator('details').filter({ has: page.getByText(c.admin, { exact: true }) });
+        await panel.locator('summary').click(); // folded by default outside user management
         const form = panel.locator('fieldset'); page.setDefaultTimeout(12000);
         await form.getByLabel(c.search).fill('local_buyer_1');
         await form.getByLabel(c.user, { exact: true }).selectOption('local_buyer_1');

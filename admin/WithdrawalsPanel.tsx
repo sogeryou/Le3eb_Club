@@ -40,7 +40,7 @@ export function WithdrawalsPanel({ token, superAdmin, regionFilter }: { token: s
   const [total, setTotal] = useState(0);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [notice, setNotice] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
-  const [open, setOpen] = useState<{ id: string; mode: 'reject' | 'payout' } | null>(null);
+  const [open, setOpen] = useState<{ id: string; mode: 'approve' | 'reject' | 'payout' } | null>(null);
   const [busy, setBusy] = useState('');
 
   const load = useCallback(async () => {
@@ -78,6 +78,11 @@ export function WithdrawalsPanel({ token, superAdmin, regionFilter }: { token: s
   const visible = needle ? rows.filter(row => [row.username, row.userId, row.id].some(value => value?.toLowerCase().includes(needle))) : rows;
   const money = (value: number) => formatCurrency(value, 'USD', locale);
   const time = appTime;
+  // Bidi isolates keep a Latin name or a dollar amount in place inside an Arabic sentence.
+  const isolate = (value: string) => '\u2068' + value + '\u2069';
+  const summaryOf = (row: AdminWithdrawal) => ({
+    user: isolate(row.username || row.userId), n: formatNumber(row.diamondAmount, locale), usd: isolate(money(row.payoutUsd)),
+  });
 
   return (
     <section aria-label={copy.title} className="max-w-3xl text-ink">
@@ -131,12 +136,12 @@ export function WithdrawalsPanel({ token, superAdmin, regionFilter }: { token: s
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-2">
                   {row.status === 'PENDING' && <>
-                    <button type="button" className={primary} disabled={!!busy}
-                      onClick={() => void act(row.id, copy.approved, () => adminApi.reviewWithdrawal(token, row.id, { decision: 'APPROVE' }))}>
-                      {busy === row.id ? copy.working : copy.approve}
+                    <button type="button" className={primary} disabled={!!busy} aria-expanded={open?.id === row.id && open.mode === 'approve'}
+                      onClick={() => setOpen(open?.id === row.id && open.mode === 'approve' ? null : { id: row.id, mode: 'approve' })}>
+                      {copy.approve}
                     </button>
                     <button type="button" className={quiet} disabled={!!busy} aria-expanded={open?.id === row.id && open.mode === 'reject'}
-                      onClick={() => setOpen(open?.id === row.id ? null : { id: row.id, mode: 'reject' })}>{copy.reject}</button>
+                      onClick={() => setOpen(open?.id === row.id && open.mode === 'reject' ? null : { id: row.id, mode: 'reject' })}>{copy.reject}</button>
                   </>}
                   {row.status === 'APPROVED' && superAdmin && (
                     <button type="button" className={primary} disabled={!!busy} aria-expanded={open?.id === row.id && open.mode === 'payout'}
@@ -144,12 +149,25 @@ export function WithdrawalsPanel({ token, superAdmin, regionFilter }: { token: s
                   )}
                 </div>
               </div>
+              {open?.id === row.id && open.mode === 'approve' && row.status === 'PENDING' && (
+                // An approval cannot be taken back, so the reviewer confirms who and how much first.
+                <div role="group" aria-label={copy.confirmApprove} data-approve-confirm className="mt-3 space-y-2 border-s-2 border-warn ps-3">
+                  <p className="text-sm">{fill(copy.approveConfirm, summaryOf(row))}</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" className={primary} disabled={!!busy}
+                      onClick={() => void act(row.id, copy.approved, () => adminApi.reviewWithdrawal(token, row.id, { decision: 'APPROVE' }))}>
+                      {busy === row.id ? copy.working : copy.confirmApprove}
+                    </button>
+                    <button type="button" className={quiet} onClick={() => setOpen(null)}>{copy.cancel}</button>
+                  </div>
+                </div>
+              )}
               {open?.id === row.id && open.mode === 'reject' && row.status === 'PENDING' && (
                 <RejectForm copy={copy} busy={busy === row.id} onCancel={() => setOpen(null)}
                   onSubmit={note => void act(row.id, copy.rejected, () => adminApi.reviewWithdrawal(token, row.id, { decision: 'REJECT', note }))} />
               )}
               {open?.id === row.id && open.mode === 'payout' && row.status === 'APPROVED' && superAdmin && (
-                <PayoutForm copy={copy} token={token} row={row} busy={busy === row.id} onCancel={() => setOpen(null)}
+                <PayoutForm copy={copy} token={token} row={row} summary={fill(copy.payConfirm, summaryOf(row))} busy={busy === row.id} onCancel={() => setOpen(null)}
                   onSubmit={receipt => void act(row.id, copy.markedPaid, () => adminApi.withdrawalMarkPaid(token, row.id, receipt))} />
               )}
             </li>
@@ -187,8 +205,8 @@ function RejectForm({ copy, busy, onSubmit, onCancel }: { copy: WithdrawalCopy; 
   );
 }
 
-function PayoutForm({ copy, token, row, busy, onSubmit, onCancel }: {
-  copy: WithdrawalCopy; token: string; row: AdminWithdrawal; busy: boolean;
+function PayoutForm({ copy, token, row, summary, busy, onSubmit, onCancel }: {
+  copy: WithdrawalCopy; token: string; row: AdminWithdrawal; summary: string; busy: boolean;
   onSubmit: (receipt: { orderRef: string; paidAt: number }) => void; onCancel: () => void;
 }) {
   const { locale } = useI18n();
@@ -205,6 +223,8 @@ function PayoutForm({ copy, token, row, busy, onSubmit, onCancel }: {
   const [alreadySent, setAlreadySent] = useState(false);
   const unlocked = checked || (debtBlocked && alreadySent);
   const valid = unlocked && ORDER_REF.test(orderRef.trim()) && Number.isFinite(paidTime) && confirmed;
+  const [armed, setArmed] = useState(false);
+  useEffect(() => { setArmed(false); }, [orderRef, paidAt, confirmed, unlocked]);
 
   const precheck = async () => {
     setChecking(true);
@@ -227,6 +247,8 @@ function PayoutForm({ copy, token, row, busy, onSubmit, onCancel }: {
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!valid) return;
+    // First press shows who is paid and how much; the second press records it.
+    if (!armed) { setArmed(true); return; }
     // The picker works in whole minutes. Inside the current minute, or the minute of the approval,
     // the start of the minute would fall before the approval or after "now", so the exact moment is sent.
     const now = Date.now();
@@ -271,8 +293,9 @@ function PayoutForm({ copy, token, row, busy, onSubmit, onCancel }: {
           <input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} className="size-5 shrink-0 accent-[var(--color-brand)]" />
           <span>{copy.confirmPaid}</span>
         </label>
+        {armed && valid && <p role="alert" data-pay-confirm className="border-s-2 border-warn ps-3 text-sm">{summary}</p>}
         <div className="flex flex-wrap gap-2">
-          <button type="submit" className={primary} disabled={!valid || busy} aria-describedby={unlocked || debtBlocked ? undefined : lockId}>{busy ? copy.working : copy.markPaid}</button>
+          <button type="submit" className={primary} disabled={!valid || busy} aria-describedby={unlocked || debtBlocked ? undefined : lockId}>{busy ? copy.working : armed && valid ? copy.confirmMarkPaid : copy.markPaid}</button>
           <button type="button" className={quiet} onClick={onCancel}>{copy.cancel}</button>
         </div>
       </form>
