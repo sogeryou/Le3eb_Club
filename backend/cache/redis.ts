@@ -71,6 +71,9 @@ class RedisCache implements ICache {
   }
 }
 
+/** The Redis cache on a connection of the caller's own. */
+export const createRedisCache = (client: Redis): ICache => new RedisCache(client);
+
 let cached: ICache | null = null;
 
 export function getCache(): ICache {

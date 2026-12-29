@@ -176,10 +176,15 @@ test('the admin guild review, ticket and report pages recover from an expired to
   await page.getByRole('button', { name: 'Login', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible({ timeout: 30_000 });
   const rejected: string[] = [];
-  page.on('response', response => { if (response.status() === 401) rejected.push(new URL(response.url()).pathname); });
+  const answers: { path: string; status: number }[] = [];
+  page.on('response', response => {
+    const path = new URL(response.url()).pathname;
+    answers.push({ path, status: response.status() });
+    if (response.status() === 401) rejected.push(path);
+  });
   const nav = (name: string) => page.getByRole('navigation').getByRole('button', { name, exact: true });
   const pages = [
-    { open: () => page.getByRole('button', { name: agencyEn['agency.admin.title'] }).first().click(), heading: agencyEn['agency.adminReview.title'], api: '/api/admin/' },
+    { open: () => page.getByRole('button', { name: agencyEn['agency.admin.title'] }).first().click(), heading: agencyEn['agency.adminReview.title'], api: '/api/admin/agencies/create-applications' },
     { open: () => nav(messages.en['admin.nav.tickets']).click(), heading: supportCopy.en.tickets.title, api: '/api/admin/tickets' },
     { open: () => nav(messages.en['admin.nav.reports']).click(), heading: supportCopy.en.moderation.title, api: '/api/admin/operations/reports' },
   ];
@@ -189,17 +194,89 @@ test('the admin guild review, ticket and report pages recover from an expired to
     await context.route('**/api/auth/refresh', route => hold ? route.abort() : route.continue());
     await page.waitForTimeout((TTL_SEC + 1) * 1000);
     hold = false;
-    const before = rejected.length;
+    const before = answers.length;
     await item.open();
     await expect(page.getByRole('heading', { name: item.heading, exact: true })).toBeVisible();
-    // The page's own requests met 401 and were answered after the refresh.
-    await expect.poll(() => rejected.slice(before).some(path => path.startsWith(item.api)), { timeout: 15_000 }).toBe(true);
+    // The page's own list request met 401 and, sent again after the refresh, was answered with 2xx.
+    const own = () => answers.slice(before).filter(answer => answer.path === item.api).map(answer => answer.status);
+    await expect.poll(() => { const seen = own(); const at = seen.indexOf(401); return at >= 0 && seen.slice(at + 1).some(status => status >= 200 && status < 300); }, { timeout: 15_000 }).toBe(true);
+    expect(own().filter(status => status !== 401 && (status < 200 || status >= 300))).toEqual([]);
     await expect(page.getByRole('button', { name: 'Logout', exact: true })).toBeVisible();
     await context.unroute('**/api/auth/refresh');
   }
   expect(rejected).not.toContain('/api/auth/refresh');
   expect(refreshes.filter(status => status === 401)).toEqual([]);
   expect(await storedToken(page)).not.toBeNull();
+});
+
+test('signing out while the token is being renewed elsewhere still ends the session everywhere, and keeps a later sign-in', async ({ page, context }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(app.origin + '/admin');
+  await page.locator('input[type=email]').fill('admin@local.le3eb.invalid');
+  await page.locator('input[type=password]').fill(LOCAL_SEED_PASSWORD);
+  await page.getByRole('button', { name: 'Login', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible({ timeout: 30_000 });
+  const second = await context.newPage();
+  await second.goto(app.origin);
+  await expect(second.getByRole('heading', { name: 'Trending Realms' })).toBeVisible({ timeout: 30_000 });
+  // The sign-out request stays unanswered for longer than an access token lives, so a renewal
+  // falls due in both tabs while it is under way.
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await context.route('**/api/auth/logout', async route => { await gate; await route.continue(); });
+  await page.getByRole('button', { name: 'Logout', exact: true }).click();
+  await expect(second.getByRole('button', { name: 'Log in', exact: true })).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout((TTL_SEC + 1) * 1000);
+  expect(await storedToken(second)).toBeNull();
+  // Someone signs in again in the other tab before the sign-out request is answered.
+  await signIn(second, 'buyer1');
+  const later = await storedToken(second);
+  release();
+  await expect(page.getByRole('button', { name: 'Log in', exact: true })).toBeVisible({ timeout: 15_000 });
+  await page.waitForTimeout(1500);
+  expect(await storedToken(second)).not.toBeNull();
+  const now = await storedToken(second);
+  expect(JSON.parse(atob(now!.split('.')[1])).sub).toBe(JSON.parse(atob(later!.split('.')[1])).sub);
+  expect(await refreshCookie(context)).toBeDefined();
+  await second.getByRole('button', { name: 'Me', exact: true }).click();
+  await expect(second.getByRole('heading', { name: '[LOCAL] Buyer 1' })).toBeVisible();
+});
+
+test('a profile answer that arrives after sign-out does not bring the session back', async ({ page, context }) => {
+  await signIn(page);
+  const second = await context.newPage();
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let held = 0;
+  await second.route('**/api/auth/session', async route => { held += 1; const response = await route.fetch(); await gate; await route.fulfill({ response }); });
+  await second.goto(app.origin);
+  await expect.poll(() => held, { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
+  await page.evaluate(async key => {
+    await fetch('/api/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(key) }, body: '{}' });
+    localStorage.removeItem(key);
+  }, BUSINESS_TOKEN_KEY);
+  await second.waitForTimeout(500);
+  release();
+  // Checked several times right after the answer lands: the signed-in page must not show up even briefly.
+  for (let check = 0; check < 6; check++) {
+    await second.waitForTimeout(500);
+    expect(await second.getByRole('heading', { name: 'Trending Realms' }).count()).toBe(0);
+  }
+  await expect(second.getByRole('button', { name: 'Log in', exact: true })).toBeVisible();
+  expect(await storedToken(second)).toBeNull();
+});
+
+test('a stored value that is not a token signs the tab out once instead of reloading again and again', async ({ page }) => {
+  await signIn(page);
+  await page.evaluate(key => localStorage.setItem(key, 'undefined'), BUSINESS_TOKEN_KEY);
+  let loads = 0;
+  page.on('framenavigated', frame => { if (frame === page.mainFrame()) loads += 1; });
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Log in', exact: true })).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(4000);
+  expect(loads).toBe(1);
+  await expect(page.getByRole('button', { name: 'Log in', exact: true })).toBeVisible();
+  expect(await storedToken(page)).toBeNull();
 });
 
 test('signing out in one tab signs the other tab out; a different account makes the other tab reload as that account', async ({ page, context }) => {

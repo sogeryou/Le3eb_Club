@@ -91,7 +91,8 @@ function adoptable(stale: string | null): string | null {
 function standing(stale: string | null): 'same' | 'ended' | 'replaced' {
   if (!stale) return 'same';
   const stored = storedToken();
-  if (stored === null) return 'ended';
+  // A value that names no account is a broken state, not another account: there is no session.
+  if (stored === null || !tokenSubject(stored) || !tokenSubject(stale)) return 'ended';
   return sameAccount(stored, stale) ? 'same' : 'replaced';
 }
 
@@ -122,7 +123,7 @@ function onStorage(event: StorageEvent) {
     generation += 1;
     replaced.clear();
     emit({ type: 'ended' });
-  } else if (event.oldValue && !sameAccount(next, event.oldValue)) {
+  } else if (tokenSubject(event.oldValue) && !sameAccount(next, event.oldValue)) {
     generation += 1;
     replaced.clear();
     emit({ type: 'replaced' });
@@ -145,7 +146,7 @@ export function onSessionEvent(listener: Listener) {
   };
 }
 
-async function requestRefresh(stale: string | null, locked: boolean): Promise<RefreshResult> {
+async function requestRefresh(stale: string | null, locked: boolean, current: () => boolean): Promise<RefreshResult> {
   const adopted = adoptable(stale);
   if (adopted) return { status: 'refreshed', token: adopted };
   // Signed out or signed in as someone else while this refresh was waiting: the cookie is no
@@ -176,10 +177,15 @@ async function requestRefresh(stale: string | null, locked: boolean): Promise<Re
   if (!response.ok) return { status: 'unavailable' };
   const token = (await response.json().catch(() => null) as { token?: unknown } | null)?.token;
   if (typeof token !== 'string' || !token) return { status: 'unavailable' };
-  // The cookie decides whose session this browser holds. If it answered for another account, or the
-  // tab's session ended meanwhile, the new token is kept for the browser but not used by this tab.
-  const after = standing(stale);
-  if (after === 'ended') return { status: 'invalid' };
+  // The answer is for the session as it was when the request left. It is stored only if this tab
+  // still shows that session and the browser still holds the account the request was made for, or
+  // already the one the cookie answered for. If a third state appeared meanwhile, it is dropped.
+  if (!current()) return { status: 'unavailable' };
+  if (stale) {
+    const now = standing(stale);
+    if (now === 'ended') return { status: 'invalid' };
+    if (now === 'replaced' && !sameAccount(storedToken(), token)) return { status: 'replaced' };
+  }
   try { localStorage.setItem(BUSINESS_TOKEN_KEY, token); } catch { /* The token still works for this tab. */ }
   if (stale && !sameAccount(token, stale)) return { status: 'replaced' };
   return { status: 'refreshed', token };
@@ -224,10 +230,11 @@ let lastOutcome: RefreshResult['status'] | null = null;
 export function refreshSession(stale: string | null = storedToken()): Promise<RefreshResult> {
   if (inFlight) return inFlight;
   const startedIn = generation;
+  const current = () => generation === startedIn;
   const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
   inFlight = (locks?.request
-    ? locks.request(LOCK_NAME, () => requestRefresh(stale, true)) as Promise<RefreshResult>
-    : withLease(stale, () => requestRefresh(stale, false)))
+    ? locks.request(LOCK_NAME, () => requestRefresh(stale, true, current)) as Promise<RefreshResult>
+    : withLease(stale, () => requestRefresh(stale, false, current)))
     .catch((): RefreshResult => ({ status: 'unavailable' }))
     .then((result): RefreshResult => {
       // The tab signed in or out while the refresh was under way: its result is for a session
@@ -318,6 +325,16 @@ export function installSessionFetch() {
     const resend = result.status === 'refreshed' && generation === startedIn && sameAccount(result.token, original401);
     return resend ? send((result as { token: string }).token) : response;
   };
+}
+
+/**
+ * For results fetched on behalf of the session that holds `used` (a profile, a token): the returned
+ * check says whether the tab still shows that session and the browser still holds that account.
+ * A result that fails the check is out of date and must not be shown or stored.
+ */
+export function sessionGuard(used: string | null) {
+  const startedIn = generation;
+  return () => generation === startedIn && sameAccount(storedToken(), used);
 }
 
 /** Starts a refresh from outside the fetch wrapper (the expiry timer). */

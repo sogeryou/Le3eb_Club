@@ -128,6 +128,72 @@ describe('web session refresh', () => {
     expect(events).toEqual(['replaced', 'replaced']);
   });
 
+  it('does not let a late refresh answer overwrite another account that signed in meanwhile', async () => {
+    const stale = jwt(-1, 'user_a');
+    const other = jwt(900, 'user_b');
+    localStorage.setItem(BUSINESS_TOKEN_KEY, stale);
+    network.mockImplementation(async () => {
+      // While the answer is on its way, another tab signs in as someone else.
+      localStorage.setItem(BUSINESS_TOKEN_KEY, other);
+      return json(200, { token: jwt(900, 'user_a') });
+    });
+    expect((await mod.refreshSession(stale)).status).toBe('replaced');
+    expect(localStorage.getItem(BUSINESS_TOKEN_KEY)).toBe(other);
+  });
+
+  it('drops a refresh answer that arrives after this tab signed out and in again', async () => {
+    const stale = jwt(-1, 'user_a');
+    const again = jwt(900, 'user_a');
+    localStorage.setItem(BUSINESS_TOKEN_KEY, stale);
+    let release!: () => void;
+    network.mockImplementation(async () => { await new Promise<void>(r => { release = r; }); return json(200, { token: jwt(900, 'user_a') }); });
+    const events: unknown[] = [];
+    mod.onSessionEvent(event => events.push(event));
+    const pending = mod.refreshSession(stale);
+    await vi.waitFor(() => expect(refreshCalls()).toBe(1));
+    mod.sessionClosed();
+    localStorage.removeItem(BUSINESS_TOKEN_KEY);
+    mod.sessionStarted();
+    localStorage.setItem(BUSINESS_TOKEN_KEY, again);
+    release();
+    expect((await pending).status).toBe('unavailable');
+    expect(localStorage.getItem(BUSINESS_TOKEN_KEY)).toBe(again);
+    expect(events).toEqual([]);
+  });
+
+  it('says whether a result fetched for a session may still be shown', async () => {
+    const mine = jwt(900, 'user_a');
+    localStorage.setItem(BUSINESS_TOKEN_KEY, mine);
+    const refreshedOk = mod.sessionGuard(mine);
+    localStorage.setItem(BUSINESS_TOKEN_KEY, jwt(900, 'user_a'));
+    expect(refreshedOk()).toBe(true);
+    const signedOut = mod.sessionGuard(mine);
+    localStorage.removeItem(BUSINESS_TOKEN_KEY);
+    expect(signedOut()).toBe(false);
+    localStorage.setItem(BUSINESS_TOKEN_KEY, mine);
+    const switched = mod.sessionGuard(mine);
+    localStorage.setItem(BUSINESS_TOKEN_KEY, jwt(900, 'user_b'));
+    expect(switched()).toBe(false);
+    localStorage.setItem(BUSINESS_TOKEN_KEY, mine);
+    const closed = mod.sessionGuard(mine);
+    mod.sessionClosed();
+    expect(closed()).toBe(false);
+  });
+
+  it('treats a stored value that is not a token as no session, not as another account', async () => {
+    localStorage.setItem(BUSINESS_TOKEN_KEY, 'undefined');
+    const events: unknown[] = [];
+    mod.onSessionEvent(event => events.push(event));
+    expect((await mod.refreshSession('undefined')).status).toBe('invalid');
+    expect(mod.sessionReplaced()).toBe(false);
+    // A valid token of this tab's account against a broken stored value: ended, not replaced.
+    await load(true);
+    mod.onSessionEvent(event => events.push(event));
+    expect((await mod.refreshSession(jwt(-1, 'user_a'))).status).toBe('invalid');
+    expect(events).toEqual([{ type: 'ended' }, { type: 'ended' }]);
+    expect(refreshCalls()).toBe(0);
+  });
+
   it('tells the tab when another tab signs out, switches account or refreshes', async () => {
     const events: unknown[] = [];
     const stop = mod.onSessionEvent(event => events.push(event));

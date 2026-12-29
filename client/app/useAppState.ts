@@ -25,7 +25,7 @@ import { welcomeCopy } from '../components/auth/welcomeCopy';
 import { useI18n } from '../i18n/I18nProvider';
 import { useDeviceId } from '../hooks/useDeviceId';
 import { type View, BUSINESS_TOKEN_KEY, BUSINESS_UI_AUTH_KEY } from '../router/routes';
-import { onSessionEvent, refreshDueAt, refreshSessionNow, sessionClosed, sessionEnded, sessionReplaced, sessionStarted, tokenSubject } from '../services/sessionRefresh';
+import { onSessionEvent, refreshDueAt, refreshSessionNow, sessionClosed, sessionEnded, sessionGuard, sessionReplaced, sessionStarted, tokenSubject } from '../services/sessionRefresh';
 import { viewRequiresAuth } from '../router/guards';
 import { useUiStore } from '../stores/uiStore';
 import { createToast } from './toastTimer';
@@ -142,12 +142,19 @@ export function useAppState() {
           authTokenRef.current = null;
           setAuthUser(null);
         };
-        const load = async (): Promise<'ok' | 'over' | 'retry'> => {
+        const load = async (): Promise<'ok' | 'over' | 'retry' | 'gone'> => {
           try {
             // The fetch wrapper has already refreshed an expired token once by the time this fails.
-            const user = await businessApi.getSession(localStorage.getItem(BUSINESS_TOKEN_KEY) ?? token);
+            const used = localStorage.getItem(BUSINESS_TOKEN_KEY);
+            // Signed out (here or in another tab) while this was waiting: nothing to restore.
+            if (used === null) return 'gone';
+            const stillCurrent = sessionGuard(used);
+            const user = await businessApi.getSession(used);
             if (cancelled) return 'ok';
-            const current = localStorage.getItem(BUSINESS_TOKEN_KEY) ?? token;
+            // The answer describes the session as it was when the request left. If the tab signed
+            // out or in since, or the browser now holds another account, it is not shown.
+            if (!stillCurrent()) return isAuthenticatedRef.current && authTokenRef.current !== token ? 'ok' : 'gone';
+            const current = localStorage.getItem(BUSINESS_TOKEN_KEY) ?? used;
             setIsAuthenticated(true);
             isAuthenticatedRef.current = true;
             setAuthToken(current);
@@ -168,6 +175,7 @@ export function useAppState() {
         }
         if (cancelled) return;
         if (outcome === 'over') signedOut(true);
+        if (outcome === 'gone') signedOut(false);
         if (outcome === 'retry') {
           // Still unreachable: show the signed-out screen without forgetting the session, and keep
           // trying in the background and when the connection returns.
@@ -178,6 +186,7 @@ export function useAppState() {
             if (next === 'retry') return;
             stop();
             if (next === 'over' && !cancelled) signedOut(true);
+            if (next === 'gone' && !cancelled && !isAuthenticatedRef.current) signedOut(false);
           };
           const timer = window.setInterval(() => void retry(), 10_000);
           const online = () => void retry();
@@ -255,7 +264,15 @@ export function useAppState() {
   };
 
   const handleLogout = async () => {
-    const token = authToken;
+    const token = authTokenRef.current ?? authToken;
+    // The session ends now, before the server answers: no refresh for it is started or stored from
+    // here on, and other tabs follow through the storage event. Whatever the browser holds after
+    // this point is a later sign-in and is left alone.
+    sessionClosed();
+    const stored = localStorage.getItem(BUSINESS_TOKEN_KEY);
+    if (stored !== null && (stored === token || tokenSubject(stored) === null || tokenSubject(stored) === tokenSubject(token))) {
+      localStorage.removeItem(BUSINESS_TOKEN_KEY);
+    }
     if (token) {
       try {
         await businessApi.logout(token);
@@ -263,8 +280,8 @@ export function useAppState() {
         // Keep local logout regardless of network/session errors.
       }
     }
-    // Other tabs follow through the storage event; a different account signed in meanwhile is left alone.
-    if (localStorage.getItem(BUSINESS_TOKEN_KEY) === token) localStorage.removeItem(BUSINESS_TOKEN_KEY);
+    // A sign-in made in this tab while the request was under way is kept.
+    if (isAuthenticatedRef.current && authTokenRef.current !== token) return;
     clearLocalSession();
   };
 
