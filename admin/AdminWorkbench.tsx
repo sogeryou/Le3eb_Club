@@ -3,7 +3,9 @@ import { CompanionRegionControl } from "./CompanionRegionControl";
 import { setAdminRegionFilter } from "./services/adminApi";
 import { useRegionCopy } from "../client/components/RegionChangePanel";
 import { RegionManager } from "./RegionManager";
+import { dashboardCopy, dashboardMetricLabel, dashboardMetricValue } from "./dashboardCopy";
 import { AgencyManagement } from "./AgencyManagement";
+import { AgencyReviews } from "./AgencyReviews";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ResilientImage } from '../client/components/ResilientImage';
 import { GAME_CATALOG } from '../shared/games';
@@ -189,18 +191,6 @@ const selectDropdownArrowStyle: CSSProperties = {
 };
 const optionClass = 'bg-[#130d1c] text-gray-100';
 
-/** 展示用中文；提交给接口的 value 仍为 SUPER_ADMIN 等 */
-const ADMIN_ROLE_TEMPLATE_LABEL_ZH: Record<string, string> = {
-  SUPER_ADMIN: '超级管理员',
-  FINANCE_ADMIN: '财务管理员',
-  RISK_ADMIN: '风控管理员',
-  CONTENT_ADMIN: '内容管理员'
-};
-
-function adminRoleTemplateLabelZh(key: string) {
-  return ADMIN_ROLE_TEMPLATE_LABEL_ZH[key] ?? key;
-}
-
 const METRIC_LABELS: Record<string, string> = {
   companionsPending: '待审核陪玩',
   ordersDisputed: '争议订单',
@@ -321,7 +311,8 @@ function renderRecordTitle(module: SchemaModule, record: any): string {
 
 export default function AdminWorkbench({ token, adminEmail, permissions, onLogout }: AdminWorkbenchProps) {
   void ADMIN_I18N_PREP_NOTE;
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const dash = dashboardCopy[locale];
   const regionLabels = useRegionCopy();
   const [regionFilter, setRegionFilter] = useState("");
   const [status, setStatus] = useState(t('admin.status.ready'));
@@ -415,13 +406,18 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
     setModuleFilters(prev => ({ ...prev, [key]: { ...prev[key], ...patch } }));
   };
 
-  const loadAll = async (authToken: string) => {
+  // Cursors for the page after the one on screen. They are kept apart from the filters:
+  // a plain refresh must reload the first page, not walk forward one page each time.
+  const nextCursors = useRef<Record<string, string>>({});
+
+  const loadAll = async (authToken: string, nextPageOf?: string) => {
     const now = Date.now();
     const start = now - 30 * 24 * 60 * 60 * 1000;
-    const companionFilter = moduleFilters.companions;
-    const orderFilter = moduleFilters.orders;
-    const reviewFilter = moduleFilters.reviews;
-    const riskFilter = moduleFilters.risks;
+    const cursorFor = (key: string) => (nextPageOf === key ? nextCursors.current[key] || '' : '');
+    const companionFilter = { ...moduleFilters.companions, cursor: cursorFor('companions') };
+    const orderFilter = { ...moduleFilters.orders, cursor: cursorFor('orders') };
+    const reviewFilter = { ...moduleFilters.reviews, cursor: cursorFor('reviews') };
+    const riskFilter = { ...moduleFilters.risks, cursor: cursorFor('risks') };
     const emptyPage = { items: [], nextCursor: null };
     const [d, c, o, r, rk, dc, a, f, ar] = await Promise.all([
       adminApi.dashboard(authToken),
@@ -430,7 +426,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
       permissions.includes('REVIEW_MODERATE') ? adminApi.listReviews(authToken, reviewFilter) : emptyPage,
       permissions.includes('RISK_REVIEW') ? adminApi.listRiskEvents(authToken, riskFilter) : emptyPage,
       permissions.includes('RISK_REVIEW') ? adminApi.listDeletionConflicts(authToken) : { items: [] },
-      adminApi.auditLogs(authToken, auditFilter),
+      adminApi.auditLogs(authToken, { ...auditFilter, cursor: cursorFor('audit') }),
       permissions.includes('FINANCE_RECON') ? adminApi.reconcile(authToken, start, now) : null,
       adminApi.auditLogReport(authToken, start, now)
     ]);
@@ -445,13 +441,13 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
     setFinance(f);
     setAuditReport(ar);
     setRoleTemplates(templates);
-    setModuleFilters(prev => ({
-      companions: { ...prev.companions, cursor: c.nextCursor || '' },
-      orders: { ...prev.orders, cursor: o.nextCursor || '' },
-      reviews: { ...prev.reviews, cursor: r.nextCursor || '' },
-      risks: { ...prev.risks, cursor: rk.nextCursor || '' }
-    }));
-    setAuditFilter(prev => ({ ...prev, cursor: a.nextCursor || '' }));
+    nextCursors.current = {
+      companions: c.nextCursor || '',
+      orders: o.nextCursor || '',
+      reviews: r.nextCursor || '',
+      risks: rk.nextCursor || '',
+      audit: a.nextCursor || ''
+    };
   };
 
   useEffect(() => {
@@ -660,9 +656,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
         <button
           className={subtleBtnClass}
           onClick={() =>
-            run(`加载下一页「${module.title}」`, async () => {
-              setModuleFilter(module.key, { page: 1, cursor: moduleFilters[module.key].cursor || '' });
-            })
+            run(`加载下一页「${module.title}」`, () => loadAll(token!, module.key))
           }
         >
           下一页
@@ -917,21 +911,21 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
           {/* The community region filter and region review do not apply to the player application queue or to guilds, which are listed across regions. */}
           {activeNav !== 'playerApplications' && activeNav !== 'agencies' && <>
           <label className="block">{regionLabels.title}<select aria-label={regionLabels.all} className={selectClass} value={regionFilter} onChange={e => { setAdminRegionFilter(e.target.value); setRegionFilter(e.target.value); }}><option value="">{regionLabels.all}</option>{(['ar', 'tr', 'en'] as const).map(r => <option key={r} value={r}>{regionLabels.names[r]}</option>)}<option value="unplaced">{regionLabels.unplaced}</option></select></label>
-          {permissions.includes("REGION_REVIEW") && <RegionManager token={token} />}
+          {permissions.includes("REGION_REVIEW") && <RegionManager key={activeNav === 'users' ? 'open' : 'closed'} token={token} defaultOpen={activeNav === 'users'} />}
           </>}
           {activeNav === 'dashboard' && (
             <section className={cardClass}>
-              <h3 className="text-lg font-bold mb-3">核心指标</h3>
+              <h3 className="text-lg font-bold mb-3">{dash.title}</h3>
               <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
                 {Object.entries(dashboard?.metrics || {}).map(([key, value]) => (
                   <div key={key} className="bg-black/20 border border-white/10 rounded-2xl p-3">
-                    <p className="text-[10px] text-gray-500 font-bold leading-tight">{toDisplayLabel(key)}</p>
-                    <p className="text-xl font-black text-white mt-1">{formatMetricValue(key, value)}</p>
+                    <p className="text-[10px] text-gray-500 font-bold leading-tight">{dashboardMetricLabel(dash, key)}</p>
+                    <p className="text-xl font-black text-white mt-1">{dashboardMetricValue(dash, key, value)}</p>
                   </div>
                 ))}
               </div>
               <div className="flex flex-wrap gap-2 items-center">
-                <span className="text-sm text-gray-300">管理员角色模板</span>
+                <span className="text-sm text-gray-300">{dash.roleTemplate}</span>
                 <select
                   className={selectClass}
                   style={selectDropdownArrowStyle}
@@ -944,7 +938,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                 >
                   {Object.keys(roleTemplates).map(key => (
                     <option className={optionClass} key={key} value={key}>
-                      {adminRoleTemplateLabelZh(key)}
+                      {dash.roles[key] ?? key}
                     </option>
                   ))}
                 </select>
@@ -1154,7 +1148,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                     type="datetime-local"
                     className={`${inputClass} block mt-1`}
                     value={new Date(dataRange.start).toISOString().slice(0, 16)}
-                    onChange={e => setDataRange(d => ({ ...d, start: new Date(e.target.value).getTime() }))}
+                    onChange={e => { const time = new Date(e.target.value).getTime(); if (Number.isFinite(time)) setDataRange(d => ({ ...d, start: time })); }}
                   />
                 </label>
                 <label className="text-[10px] text-gray-500">
@@ -1163,7 +1157,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                     type="datetime-local"
                     className={`${inputClass} block mt-1`}
                     value={new Date(dataRange.end).toISOString().slice(0, 16)}
-                    onChange={e => setDataRange(d => ({ ...d, end: new Date(e.target.value).getTime() }))}
+                    onChange={e => { const time = new Date(e.target.value).getTime(); if (Number.isFinite(time)) setDataRange(d => ({ ...d, end: time })); }}
                   />
                 </label>
               </div>
@@ -1466,7 +1460,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
               </section>
             );
           })()}
-          {activeNav === 'agencies' && token && <AgencyManagement token={token} />}
+          {activeNav === 'agencies' && token && <><AgencyReviews token={token} /><AgencyManagement token={token} /></>}
           {activeNav === 'playerApplications' && token && permissions.includes('COMPANION_REVIEW') && <PlayerApplicationReview token={token} />}
           {activeNav === 'banners' && canManageBanners && <HomeBannerManager key={regionFilter} token={token} />}
 
@@ -1564,7 +1558,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                 <button
                   className={subtleBtnClass}
                   onClick={() =>
-                    run(t('admin.ops.loadMoreAudit'), async () => setAuditFilter(prev => ({ ...prev, page: 1, cursor: prev.cursor || '' })))
+                    run(t('admin.ops.loadMoreAudit'), () => loadAll(token, 'audit'))
                   }
                 >
                   下一批

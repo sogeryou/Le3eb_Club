@@ -255,6 +255,7 @@ describe.sequential('regions: isolated server contract and asset transactions', 
     expect((await call('POST', '/api/recharge/verify', debtToken, { orderId: repayOrder.body.id, transactionId: 'repay_' + randomUUID(), status: 'SUCCESS', receipt: 'sandbox-ok' })).status).toBe(200);
     expect((await call('GET', '/api/wallet/balance', debtToken)).body).toMatchObject({ recoverableDebt: 0, spendingBlockedByDebt: false });
     expect(app.state().walletTransactions.some((t: { userId: string; type: string; amount: number }) => t.userId === debtUser.id && t.type === 'REFUND' && t.amount === -rechargedCoins)).toBe(true);
+    expect((await call('POST', '/api/orders/' + preOrder.body.id + '/cancel', debtToken)).status).toBe(200);
     const unlockedOrder = await call('POST', '/api/orders', debtToken, { companionId: 'local_cp_fc', quantity: 1, requestId: 'debt-unlocked-order' });
     expect(unlockedOrder.status).toBe(201);
     expect(unlockedOrder.body).not.toHaveProperty("coinSplit");

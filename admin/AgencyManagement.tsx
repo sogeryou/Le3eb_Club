@@ -9,18 +9,20 @@ import {
 } from '../shared/agency';
 import { useRegionCopy } from '../client/components/RegionChangePanel';
 import { useI18n } from '../client/i18n/I18nProvider';
+import { formatOrderTime } from '../client/lib/orderTime';
 import type { AgencyMessageKey } from '../client/i18n/agencyMessages';
 import { AgencyApiError, agencyAdminApi } from '../client/services/agencyApi';
 
-type Load<T> = { status: 'loading' | 'error' | 'forbidden' | 'ready'; items: T[]; nextCursor: string | null };
+export type Load<T> = { status: 'loading' | 'error' | 'forbidden' | 'ready'; items: T[]; nextCursor: string | null };
 type Pending = { kind: 'transfer'; member: AgencyMember } | { kind: 'dissolve' };
 
-const panel = 'rounded-2xl border border-white/10 bg-white/5 p-4';
-const button = 'rounded-xl px-3 py-2 text-xs font-bold transition-colors disabled:opacity-40';
-const field = 'rounded-xl bg-[#07382a] p-2 text-xs';
-const day = (value?: number | null) => value ? new Date(value).toLocaleDateString() : '—';
+export const panel = 'rounded-2xl border border-white/10 bg-white/5 p-4';
+export const button = 'rounded-xl px-3 py-2 text-xs font-bold transition-colors disabled:opacity-40';
+export const field = 'rounded-xl bg-surface-1 p-2 text-xs text-ink outline-none placeholder:text-ink-3 focus-visible:outline-2 focus-visible:outline-brand-ink';
+// Isolated as left-to-right so Arabic text does not reorder the date and time.
+export const day = (value?: number | null) => `\u2066${formatOrderTime(value)}\u2069`;
 const empty = <T,>(): Load<T> => ({ status: 'loading', items: [], nextCursor: null });
-const failed = (error: unknown) => error instanceof AgencyApiError && (error.status === 401 || error.status === 403) ? 'forbidden' as const : 'error' as const;
+export const failed = (error: unknown) => error instanceof AgencyApiError && (error.status === 401 || error.status === 403) ? 'forbidden' as const : 'error' as const;
 
 /** Server answers to a transfer or dissolve, by what the admin should be told. */
 const WRITE_ERRORS: Record<string, AgencyMessageKey> = {
@@ -33,7 +35,7 @@ const WRITE_ERRORS: Record<string, AgencyMessageKey> = {
 };
 
 /** A list read page by page; a new `key` starts it over. */
-function usePaged<T>(key: string | null, read: (cursor?: string) => Promise<AgencyPage<T>>) {
+export function usePaged<T>(key: string | null, read: (cursor?: string) => Promise<AgencyPage<T>>) {
   const [state, setState] = useState<Load<T>>(empty);
   const load = useCallback(async (cursor?: string) => {
     if (key === null) return;

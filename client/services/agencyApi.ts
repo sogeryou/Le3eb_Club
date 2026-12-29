@@ -7,7 +7,12 @@ import {
   AGENCY_ERROR_CODES,
   AGENCY_IDEMPOTENCY_HEADER,
   PLAYER_APPLICATION_API_ROUTES,
+  type AdminAgencyCreateApplication,
+  type AdminAgencyJoinRequest,
+  type AdminAgencyLeaveRequest,
+  type AdminAgencyProfileChange,
   type AdminAgencySummary,
+  type AgencyAdminConfig,
   type AgencyAdminDissolveInput,
   type AgencyAdminTransferOwnerInput,
   type AgencyCreateApplication,
@@ -29,6 +34,7 @@ import {
   type AgencyMyApplication,
   type AgencyPage,
   type AgencyPerson,
+  type AgencyPlatformLeaveDecisionInput,
   type AgencyPlayerApplication,
   type AgencyProfileChange,
   type AgencyProfileInput,
@@ -242,6 +248,10 @@ export const agencyApi = {
 };
 
 type AdminRouteName = keyof typeof ADMIN_AGENCY_API_ROUTES;
+type QueueOptions = { status?: string; cursor?: string };
+function adminItemPath(name: AdminRouteName, parameter: string, id: string) {
+  return ADMIN_AGENCY_API_ROUTES[name].path.replace(parameter, () => encodeURIComponent(id));
+}
 function adminPath(name: AdminRouteName, agencyId?: string, search: Record<string, string | undefined> = {}) {
   const path = ADMIN_AGENCY_API_ROUTES[name].path.replace(':agencyId', () => {
     if (!agencyId) throw new AgencyApiError(0, 'ROUTE_PARAMETER_MISSING');
@@ -269,4 +279,25 @@ export const agencyAdminApi = {
     call<AdminAgencySummary>(token, 'POST', adminPath('transferOwner', agencyId), input),
   dissolve: (token: string, agencyId: string, input: AgencyAdminDissolveInput) =>
     call<AdminAgencySummary>(token, 'POST', adminPath('dissolveAgency', agencyId), input),
+  // Platform review queues. Each list takes an optional status and a cursor.
+  createApplications: (token: string, options: QueueOptions = {}) =>
+    call<AgencyPage<AdminAgencyCreateApplication>>(token, 'GET', adminPath('listCreateApplications', undefined, options)),
+  decideCreateApplication: (token: string, applicationId: string, input: AgencyDecisionInput) =>
+    call<AdminAgencyCreateApplication>(token, 'POST', adminItemPath('decideCreateApplication', ':applicationId', applicationId), input),
+  profileChanges: (token: string, options: QueueOptions = {}) =>
+    call<AgencyPage<AdminAgencyProfileChange>>(token, 'GET', adminPath('listProfileChanges', undefined, options)),
+  decideProfileChange: (token: string, changeId: string, input: AgencyDecisionInput) =>
+    call<AgencyProfileChange>(token, 'POST', adminItemPath('decideProfileChange', ':changeId', changeId), input),
+  joinRequests: (token: string, options: QueueOptions = {}) =>
+    call<AgencyPage<AdminAgencyJoinRequest>>(token, 'GET', adminPath('listJoinRequests', undefined, options)),
+  decideJoinRequest: (token: string, applicationId: string, input: AgencyDecisionInput) =>
+    call<AgencyJoinRequest>(token, 'POST', adminItemPath('decideJoinRequest', ':applicationId', applicationId), input),
+  leaveRequests: (token: string, options: QueueOptions = {}) =>
+    call<AgencyPage<AdminAgencyLeaveRequest>>(token, 'GET', adminPath('listLeaveRequests', undefined, options)),
+  decideLeaveRequest: (token: string, requestId: string, input: AgencyPlatformLeaveDecisionInput) =>
+    call<AgencyLeaveRequest>(token, 'POST', adminItemPath('decideLeaveRequest', ':requestId', requestId), input),
+  config: (token: string) => call<AgencyAdminConfig>(token, 'GET', adminPath('getConfig')),
+  /** Only the leave cooldown can be changed here; the server refuses commission fields on this route. */
+  updateCooldown: (token: string, input: { leaveCooldownDays: number; reason: string }) =>
+    call<AgencyAdminConfig>(token, 'PATCH', adminPath('updateConfig'), input),
 };

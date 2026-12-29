@@ -1,3 +1,4 @@
+import { activeStatus } from '../../shared/directMessages.js';
 import { personalPage, personalPageQuery } from '../domain/personalPage.js';
 import { randomUUID } from 'node:crypto';
 import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -511,6 +512,10 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
         recoverableDebt: debt, availableCoins: 0,
       });
     }
+    // Synchronous through reserve. Replays have already returned above.
+    if (orders.some(order => order.userId === userId && order.companionId === companion.id && activeStatus(order.status))) {
+      return sendError(res, 409, 'ORDER_ALREADY_IN_PROGRESS', 'You already have an ongoing order with this companion.');
+    }
     const availableCoins = ctx.wallets[userId]?.balance ?? 0;
     if (availableCoins < totalPrice) {
       return sendError(res, 409, 'WALLET_INSUFFICIENT_BALANCE', 'Insufficient wallet balance', {
@@ -839,6 +844,9 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     if (order.userId !== userId) return sendError(res, 403, 'REVIEW_BUYER_ONLY', 'Only buyer can review');
     if (order.status !== 'COMPLETED') return sendError(res, 409, 'REVIEW_ORDER_NOT_COMPLETED', 'Order not completed');
     if (reviews.some(r => r.orderId === orderId)) return sendError(res, 409, 'REVIEW_ALREADY_EXISTS', 'Review already exists');
+    if (typeof rating !== 'number' || !Number.isInteger(rating) || rating < 1 || rating > 5) {
+      return sendError(res, 400, 'REVIEW_RATING_INVALID', 'Rating must be an integer from 1 to 5.');
+    }
     if (typeof content !== 'string' || !content.trim() || content.length > reviewFeedbackLimit) {
       return sendError(res, 400, 'REVIEW_FEEDBACK_INVALID', `Enter feedback of up to ${reviewFeedbackLimit} characters`);
     }
@@ -850,7 +858,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       orderId,
       userId,
       companionId: order.companionId,
-      rating: Number(rating || 5),
+      rating,
       content: feedback,
       status: blocked ? ('REJECTED' as const) : ('APPROVED' as const),
       moderationReason: blocked ? `Blocked keyword: ${blocked}` : undefined,

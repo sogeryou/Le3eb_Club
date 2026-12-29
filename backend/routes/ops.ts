@@ -5,6 +5,7 @@ import type express from 'express';
 import crypto from 'crypto';
 import { z } from 'zod';
 import {
+  ORDER_NOTIFICATION_EVENTS,
   TICKET_ATTACHMENT_LIMIT,
   TICKET_BODY_MAX,
   TICKET_SUBJECT_MAX,
@@ -231,9 +232,22 @@ function serializeTicket(ticket: SupportTicket, scope: 'user' | 'admin'): Suppor
   };
 }
 
-function serializeSystemNotification(item: StoredSystemNotification, excerptFor: (item: StoredSystemNotification) => string | undefined): InboxNotification {
+type ReadableNotification = StoredSystemNotification & (
+  | { kind: SystemNotificationKind }
+  | { kind: 'ORDER_CHANGED'; orderId: string; orderEvent: OrderNotificationEvent }
+);
+
+// Keep incomplete historical records intact. Only readable rows can be listed or marked read.
+function isReadableNotification(item: StoredSystemNotification): item is ReadableNotification {
+  return item.kind !== 'ORDER_CHANGED' || (
+    typeof item.orderId === 'string' && item.orderId.trim().length > 0 &&
+    ORDER_NOTIFICATION_EVENTS.some(event => event === item.orderEvent)
+  );
+}
+
+function serializeSystemNotification(item: ReadableNotification, excerptFor: (item: StoredSystemNotification) => string | undefined): InboxNotification {
   if (item.kind === 'ORDER_CHANGED') {
-    return { id: item.id, kind: item.kind, orderId: item.orderId!, orderEvent: item.orderEvent!,
+    return { id: item.id, kind: item.kind, orderId: item.orderId, orderEvent: item.orderEvent,
       timestamp: item.timestamp, read: Boolean(item.readAt) };
   }
   const excerpt = item.targetType ? excerptFor(item) : undefined;
@@ -532,6 +546,7 @@ export function registerOpsRoutes(app: express.Application, ctx: OpsCtx) {
     const list = ctx.systemNotifications
       .filter(item => item.recipientId === userId && (ctx.notificationVisible?.(item) ?? true)
         && (item.kind !== 'ORDER_CHANGED' || req.query.includeOrders === 'true'))
+      .filter(isReadableNotification)
       .sort((a, b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id))
       .map(item => serializeSystemNotification(item, contentExcerpt));
     res.set('Cache-Control', 'private, no-store').json(list);
@@ -544,6 +559,7 @@ export function registerOpsRoutes(app: express.Application, ctx: OpsCtx) {
       return ctx.sendError(res, 400, 'NOTIFICATION_INVALID', 'Invalid notification');
     }
     const matching = ctx.systemNotifications.filter(item => item.recipientId === userId && (ctx.notificationVisible?.(item) ?? true)
+      && isReadableNotification(item)
       && (id ? item.id === id : item.kind !== 'ORDER_CHANGED' || req.query.includeOrders === 'true'));
     if (id && matching.length === 0) {
       return ctx.sendError(res, 404, 'NOTIFICATION_NOT_FOUND', 'Notification not found');

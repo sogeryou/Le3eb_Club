@@ -7,6 +7,7 @@ import type { Post } from '@shared/types';
 import { businessApi } from '../services/businessApi';
 import { socialApi } from '../services/socialApi';
 import { useApp } from '../app/AppContext';
+import { restrictionMessage } from '../i18n/restrictionCopy';
 import { reportAttachmentErrors, useModerationCopy } from './moderationCopy';
 
 const control = 'min-h-11 rounded-xl px-3 text-sm font-semibold';
@@ -35,7 +36,7 @@ export function CommunityDialog({ title, children, onClose }: { title: string; c
 export function CommunityContentMenu({ post, commentId, commentUserId }: { post: Post; commentId?: string; commentUserId?: string }) {
   const localizeStatic = useSourceCopy();
   const modCopy = useModerationCopy();
-  const { authUser, authToken, deleteCommunityPost, deleteCommunityComment, shareCommunityPost, notify } = useApp();
+  const { authUser, authToken, deleteCommunityPost, deleteCommunityComment, shareCommunityPost, notify, locale } = useApp();
   const owner = Boolean(authUser && authUser.id === (commentId ? commentUserId : post.userId));
   const [mode, setMode] = useState<'delete' | 'report' | null>(null);
   const [open, setOpen] = useState(false);
@@ -45,7 +46,7 @@ export function CommunityContentMenu({ post, commentId, commentUserId }: { post:
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | false>(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const labels = {
     delete: commentId ? localizeStatic('Delete comment', 'حذف التعليق') : localizeStatic('Delete post', 'حذف المنشور'),
@@ -137,7 +138,7 @@ export function CommunityContentMenu({ post, commentId, commentUserId }: { post:
       setMode(null);
     } catch (failure) {
       if (mode === 'report' && reportAttachmentErrors.includes((failure as Error).message)) setUploadError(modCopy.evidenceRejected);
-      else setError(true);
+      else setError(restrictionMessage(locale, failure) ?? localizeStatic('Could not complete the action. Try again.', 'تعذر إكمال الإجراء. حاول مجددًا.'));
     } finally {
       setBusy(false);
     }
@@ -215,7 +216,7 @@ export function CommunityContentMenu({ post, commentId, commentUserId }: { post:
             {uploadError && <p role="alert" className="text-xs text-red-300">{uploadError}</p>}
           </div>
         </>}
-        {error && <p role="alert" className="text-sm text-red-300">{localizeStatic('Could not complete the action. Try again.', 'تعذر إكمال الإجراء. حاول مجددًا.')}</p>}
+        {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
         <div className="grid grid-cols-2 gap-2">
           <button type="button" className={control + ' border border-line'} disabled={busy || uploading} onClick={closeModal}>{localizeStatic('Cancel', 'إلغاء')}</button>
           <button className={control + (mode === 'delete' ? ' bg-red-700 text-white' : ' bg-brand text-white') + ' disabled:opacity-50'} disabled={busy || uploading}>

@@ -31,6 +31,10 @@ const orderEventLabels: Record<ConversationOrderEvent['kind'], [string, string]>
   STOPPED: ['Service stopped', 'تم إيقاف الخدمة'],
 };
 
+/** Refusals that stay the same however often the chat is reopened. */
+const CHAT_REFUSED = new Set(['CHAT_PEER_NOT_FOUND', 'COMPANION_NOT_FOUND', 'CHAT_ACTION_BLOCKED', 'CHAT_REGION_UNAVAILABLE',
+  'CHAT_SELF_NOT_ALLOWED', 'CHAT_COMPANION_NOT_APPROVED', 'CHAT_TARGET_REQUIRED']);
+
 export function ImDetailView() {
   const localizeStatic = useSourceCopy();
   const { authToken, authUser, chatTarget, handleBack, locale, navigateTo, setSelectedOrder, fetchWallet, fetchTransactions, changeRelationship, blockedUsers, relationProfile } = useApp();
@@ -49,6 +53,7 @@ export function ImDetailView() {
   const [olderBusy, setOlderBusy] = useState(false);
   const [hasOlder, setHasOlder] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [refused, setRefused] = useState<false | 'follow' | 'closed'>(false);
   const [sendError, setSendError] = useState(false);
   const [historyError, setHistoryError] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -82,6 +87,9 @@ export function ImDetailView() {
     setSendError(false);
     setHasOlder(false);
     setLoadError(false);
+    setRefused(false);
+    let refusedNow = false;
+    const stopped = () => refusedNow;
     const poll = async () => {
       try {
         if (!id) {
@@ -105,10 +113,15 @@ export function ImDetailView() {
         after = page.messages.at(-1)?.sequence ?? after ?? 0;
         if (after && document.visibilityState === 'visible') await businessApi.markConversationRead(token, id, after);
         if (active) setLoadError(false);
-      } catch {
+      } catch (error) {
         if (active) setLoadError(true);
+        // The server refused to open this chat. Asking again every few seconds cannot change that.
+        if (!id && error instanceof Error && CHAT_REFUSED.has(error.message)) {
+          refusedNow = true;
+          if (active) setRefused(error.message === 'CHAT_PEER_NOT_FOUND' && 'userId' in target ? 'follow' : 'closed');
+        }
       } finally {
-        if (active) timer = setTimeout(poll, 4000);
+        if (active && !stopped()) timer = setTimeout(poll, 4000);
       }
     };
     void poll();
@@ -187,7 +200,10 @@ export function ImDetailView() {
           onConfirm={() => { setConfirmBlock(false); void changeRelationship(peerId, blockedByMe ? 'unblock' : 'block'); }} />
       </>}
     </header>
-    {loadError && <p role="alert">{localizeStatic("Could not open or refresh the conversation.", "تعذر فتح المحادثة أو تحديثها.")} <button className="underline" onClick={() => setRevision(n => n + 1)}>{localizeStatic("Retry", "إعادة المحاولة")}</button></p>}
+    {refused && <p role="alert">{refused === 'follow'
+      ? localizeStatic("You can chat with this user once you follow each other.", "يمكنك مراسلة هذا المستخدم بعد أن يتابع كلٌّ منكما الآخر.")
+      : localizeStatic("Chat is not available with this user.", "المحادثة غير متاحة مع هذا المستخدم.")}</p>}
+    {loadError && !refused && <p role="alert">{localizeStatic("Could not open or refresh the conversation.", "تعذر فتح المحادثة أو تحديثها.")} <button className="underline" onClick={() => setRevision(n => n + 1)}>{localizeStatic("Retry", "إعادة المحاولة")}</button></p>}
     {!conversation && !loadError && <p role="status">{localizeStatic("Loading conversation…", "جارٍ التحميل…")}</p>}
     {conversation && <>
       {authUser && <ChatOrderPanel orders={orders} serverOffset={serverOffset}

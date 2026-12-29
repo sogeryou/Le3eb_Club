@@ -6,7 +6,7 @@ import { LEGACY_ADMIN, expect, test } from '../helpers/legacyE2e';
 const copy = {
   // "none": the game has no companions at all; "empty": filters are on and nothing matches them.
   ar: { trending: 'العوالم الشائعة', online: 'متصل', none: 'لا يوجد رفقاء لهذه اللعبة بعد', empty: 'لم يتم العثور على أصحاب بهذه الفلاتر' },
-  en: { trending: 'Trending Realms', online: 'Online', none: 'No companions for this game yet', empty: 'No EPals found with these filters' },
+  en: { trending: 'Trending Realms', online: 'Online', none: 'No companions for this game yet', empty: 'No companions found with these filters' },
 } as const;
 type Locale = keyof typeof copy;
 

@@ -49,9 +49,6 @@ export function useWalletAndApplication({ authToken, authUser, currentView, sele
 }) {
   const [userCoins, setUserCoins] = useState(0);
   const [userDiamonds, setUserDiamonds] = useState(0);
-  const [withdrawAmount, setWithdrawAmount] = useState('');
-  const [withdrawAddress, setWithdrawAddress] = useState('');
-  const [withdrawSubmitting, setWithdrawSubmitting] = useState(false);
   const [userRole, setUserRole] = useState<'USER' | 'PLAYER'>('USER');
   const [isPlayerOnline, setIsPlayerOnline] = useState(true);
   const [playerApplicationStatus, setPlayerApplicationStatus] = useState<'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED'>('NONE');
@@ -116,15 +113,9 @@ export function useWalletAndApplication({ authToken, authUser, currentView, sele
     setUserCoins,
     setUserDiamonds,
     setUserRole,
-    setWithdrawAddress,
-    setWithdrawAmount,
-    setWithdrawSubmitting,
     showGameSelectorModal,
     userCoins,
     userDiamonds,
     userRole,
-    withdrawAddress,
-    withdrawAmount,
-    withdrawSubmitting,
   };
 }
