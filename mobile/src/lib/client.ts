@@ -3,7 +3,8 @@ import type { AuthSession, AuthUser } from '../../../shared/contracts';
 export interface CredentialStore { get(): Promise<string | null>; set(value: string): Promise<void>; remove(): Promise<void> }
 type Pair = { token: string; refreshToken: string };
 /** `upload` sends raw bytes (an order's completion screenshot) instead of a JSON body. */
-type RequestOptions = { method?: string; body?: unknown; signal?: AbortSignal; upload?: { data: Blob | ArrayBuffer; type: string } };
+/** `headers` adds request headers such as the Idempotency-Key of a diamond request. */
+type RequestOptions = { method?: string; body?: unknown; signal?: AbortSignal; upload?: { data: Blob | ArrayBuffer; type: string }; headers?: Record<string, string> };
 export class MobileApiError extends Error {
   constructor(readonly code: string, readonly status = 0) { super(code); }
 }
@@ -79,7 +80,7 @@ export class MobileClient {
     let response: Response;
     try {
       response = await this.fetcher(this.origin + path, { method: options.method ?? 'GET',
-        headers: { Accept: 'application/json', ...(options.upload ? { 'Content-Type': options.upload.type } : options.body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+        headers: { ...options.headers, Accept: 'application/json', ...(options.upload ? { 'Content-Type': options.upload.type } : options.body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
         body: options.upload ? options.upload.data : options.body === undefined ? undefined : JSON.stringify(options.body),
         signal: options.signal ?? AbortSignal.timeout(options.upload ? 60000 : 15000) });
     } catch { throw new MobileApiError('API_NETWORK'); }

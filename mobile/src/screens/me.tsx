@@ -28,6 +28,7 @@ export default function Me() {
       : <View style={{ gap: 14 }}><Copy style={styles.muted}>{t('mobile.meBody')}</Copy><Action testID="me-login" label={t('mobile.login')} onPress={() => router.push('/login')} /></View>}
     {(resumeError || error) && <View style={{ gap: 12 }}><Copy accessibilityRole="alert">{t('mobile.resume')}</Copy><Action label={t('mobile.retry')} onPress={() => { void retrySession(); }} secondary /></View>}
     <View>
+      {user && <>{link(t(user.role === 'PLAYER' ? 'mobile.assets' : 'mobile.wallet'), 'me-wallet', () => router.push('/wallet'))}<View style={styles.divider} /></>}
       {user && <>{link(t('mobile.myOrders'), 'me-orders', () => router.push(orders('buyer')))}<View style={styles.divider} /></>}
       {user?.role === 'PLAYER' && <>{link(t('mobile.roleReceived') + ' · ' + t('mobile.tabOrders'), 'me-received-orders', () => router.push(orders('companion')))}<View style={styles.divider} /></>}
       {link(t('mobile.privacy'), 'me-privacy', () => openLegal('/privacy'))}<View style={styles.divider} />

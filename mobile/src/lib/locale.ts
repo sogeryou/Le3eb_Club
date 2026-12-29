@@ -21,3 +21,5 @@ export function formatOrderTime(value?: number | null) {
   return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 export const formatTime = (locale: MobileLocale, value: number) => new Intl.DateTimeFormat(languageTags[locale], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(value);
+
+export const formatUsd = (locale: MobileLocale, value: number) => new Intl.NumberFormat(languageTags[locale], { style: 'currency', currency: 'USD' }).format(value);
