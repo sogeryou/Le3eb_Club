@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-router';
-import { Action, Avatar, Copy, Input, Line, PageHeader, Row, Segments, SignInPrompt, Status, styles, colors } from '../components/ui';
+import { Action, Ask, Avatar, Copy, Input, Line, PageHeader, Row, Segments, SignInPrompt, Status, TextLink, styles, colors } from '../components/ui';
 import { useApp } from '../providers/app-provider';
 import { useResource } from '../lib/use-resource';
 import { formatDuration, formatNumber, formatOrderTime } from '../lib/locale';
@@ -70,16 +70,9 @@ function More<T>({ list }: { list: ReturnType<typeof usePages<T>> }) {
   return list.cursor ? <Pressable accessibilityRole="button" accessibilityLabel={a('agency.loadMore')} testID="agency-more" disabled={list.loading} onPress={list.more}
     style={{ minHeight: 44, justifyContent: 'center', opacity: list.loading ? 0.4 : 1 }}><Copy style={{ color: colors.accent, fontWeight: '600', textAlign: 'center' }}>{a('agency.loadMore')}</Copy></Pressable> : null;
 }
-/** A question with its two answers, shown in place instead of a dialog. */
-function Confirm({ text, note, yes, onYes, onNo, busy, danger }: { text: string; note?: string; yes: string; onYes: () => void; onNo: () => void; busy: boolean; danger?: boolean }) {
+function Confirm(props: Omit<React.ComponentProps<typeof Ask>, 'no' | 'id'>) {
   const a = useAgencyCopy();
-  return <View style={{ gap: 10, paddingVertical: 8 }}><Copy accessibilityRole="alert">{text}</Copy>{note ? <Copy style={styles.muted}>{note}</Copy> : null}
-    <Row style={{ gap: 10 }}><View style={{ flex: 1 }}><Action testID="agency-confirm-no" label={a('agency.cancel')} secondary disabled={busy} onPress={onNo} /></View>
-      <View style={{ flex: 1 }}><Action testID="agency-confirm-yes" label={yes} secondary={danger} danger={danger} disabled={busy} onPress={onYes} /></View></Row></View>;
-}
-function TextLink({ label, onPress, testID, danger }: { label: string; onPress: () => void; testID: string; danger?: boolean }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} testID={testID} onPress={onPress} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 }}>
-    <Copy style={{ color: danger ? colors.danger : colors.accent, fontWeight: '600', fontSize: 14 }}>{label}</Copy></Pressable>;
+  return <Ask id="agency-confirm" no={a('agency.cancel')} {...props} />;
 }
 function NavRow({ label, value, href, testID }: { label: string; value?: string; href: Href; testID: string }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label + (value ? ', ' + value : '')} testID={testID} onPress={() => router.push(href)} style={({ pressed }) => ({ minHeight: 54, justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>

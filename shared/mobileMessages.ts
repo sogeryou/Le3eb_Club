@@ -72,6 +72,7 @@ export const mobileMessages = {
     'mobile.tx.REFUND': 'Recharge refund', 'mobile.tx.REWARD_GRANT': 'Reward', 'mobile.tx.ADMIN_ADJUST': 'Wallet adjustment', 'mobile.tx.EXCHANGE': 'Diamond exchange',
     'mobile.tx.WITHDRAW': 'Withdrawal', 'mobile.tx.INCOME': 'Earnings', 'mobile.tx.ORDER_INCOME': 'Order income', 'mobile.tx.GIFT_PAY': 'Gift sent', 'mobile.tx.GIFT_INCOME': 'Gift income',
     'mobile.tx.REGION_CLEAR': 'Region transfer', 'mobile.tx.REGION_CLEAR_DIAMOND': 'Diamonds cleared', 'mobile.tx.ACCOUNT_FORFEIT': 'Account closure', 'mobile.tx.STORE_REFUND': 'Store refund · Balance unchanged',
+    'mobile.playerCenter': 'Player Center', 'mobile.workStatus': 'Work status', 'mobile.becomePlayer': 'Become a Player',
   },
   ar: {
     'mobile.deletion': 'حسابك في فترة التراجع عن الحذف. سجّل الدخول إلى الموقع لإلغاء الحذف؛ لا يمكن إكمال ملف جديد.',
@@ -145,6 +146,7 @@ export const mobileMessages = {
     'mobile.tx.REFUND': 'استرداد قيمة الشحن', 'mobile.tx.REWARD_GRANT': 'مكافأة', 'mobile.tx.ADMIN_ADJUST': 'تعديل الرصيد', 'mobile.tx.EXCHANGE': 'تحويل الألماس',
     'mobile.tx.WITHDRAW': 'سحب', 'mobile.tx.INCOME': 'أرباح', 'mobile.tx.ORDER_INCOME': 'دخل الطلب', 'mobile.tx.GIFT_PAY': 'تم إرسال الهدية', 'mobile.tx.GIFT_INCOME': 'دخل الهدايا',
     'mobile.tx.REGION_CLEAR': 'نقل المنطقة', 'mobile.tx.REGION_CLEAR_DIAMOND': 'تصفير الماس', 'mobile.tx.ACCOUNT_FORFEIT': 'إغلاق الحساب', 'mobile.tx.STORE_REFUND': 'استرداد من المتجر دون تغيير الرصيد',
+    'mobile.playerCenter': 'مركز اللاعب', 'mobile.workStatus': 'حالة العمل', 'mobile.becomePlayer': 'كن لاعبًا',
   },
   tr: {
     'mobile.deletion': 'Hesabın silme bekleme süresinde. Silmeyi iptal etmek için web sitesinde giriş yap; yeni profil oluşturulamaz.',
@@ -218,6 +220,7 @@ export const mobileMessages = {
     'mobile.tx.REFUND': 'Yükleme iadesi', 'mobile.tx.REWARD_GRANT': 'Ödül', 'mobile.tx.ADMIN_ADJUST': 'Cüzdan düzenlemesi', 'mobile.tx.EXCHANGE': 'Elmas dönüşümü',
     'mobile.tx.WITHDRAW': 'Çekim', 'mobile.tx.INCOME': 'Kazanç', 'mobile.tx.ORDER_INCOME': 'Sipariş geliri', 'mobile.tx.GIFT_PAY': 'Hediye gönderildi', 'mobile.tx.GIFT_INCOME': 'Hediye geliri',
     'mobile.tx.REGION_CLEAR': 'Bölge değişikliği', 'mobile.tx.REGION_CLEAR_DIAMOND': 'Elmaslar sıfırlandı', 'mobile.tx.ACCOUNT_FORFEIT': 'Hesap kapatma', 'mobile.tx.STORE_REFUND': 'Mağaza iadesi · Bakiye değişmedi',
+    'mobile.playerCenter': 'Oyuncu Merkezi', 'mobile.workStatus': 'Çalışma durumu', 'mobile.becomePlayer': 'Oyuncu Ol',
   },
 } as const;
 export type MobileMessageKey = keyof typeof mobileMessages.en;
