@@ -78,7 +78,7 @@ type ListQuery = {
   userId?: string;
 };
 
-type PagedResult<T> = { items: T[]; total: number; page: number; pageSize: number; nextCursor?: string | null; mode?: 'page' | 'cursor' };
+export type PagedResult<T> = { items: T[]; total: number; page: number; pageSize: number; nextCursor?: string | null; mode?: 'page' | 'cursor' };
 
 export type ModerationTargetRef = { targetType: 'COMMUNITY_POST' | 'COMMUNITY_COMMENT'; targetId: string; postId: string };
 function moderationTargetPath(target: ModerationTargetRef) {

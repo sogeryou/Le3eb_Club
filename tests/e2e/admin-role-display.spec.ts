@@ -11,7 +11,8 @@ import { isolatedApp } from '../helpers/isolatedApp';
 /**
  * What each of the four admin roles is shown: the sidebar lists only pages the role can use, a page
  * opened by its address without the permission says so and loads nothing, the user detail panel
- * draws only the forms the role can submit, and the dashboard shows the role as text.
+ * draws only the forms the role can submit, Data Reports offers only the tabs the role can load,
+ * and the dashboard shows the role as text.
  * Runs against a real, disposable backend.
  *
  * Set ADMIN_ROLE_SCREENSHOTS=<dir> to also write English and Arabic screenshots of this run.
@@ -28,12 +29,12 @@ const label = {
 type Page = keyof typeof label;
 const everyone: Page[] = ['dashboard', 'users', 'tickets', 'data', 'audit'];
 // Written out by hand: what each role is expected to see, in sidebar order.
-const roles: Array<{ role: 'SUPER_ADMIN' | 'FINANCE_ADMIN' | 'RISK_ADMIN' | 'CONTENT_ADMIN'; pages: Page[]; forms: string[] }> = [
-  { role: 'SUPER_ADMIN', forms: ['walletAdjust', 'voucher', 'accountStatus', 'profile'],
+const roles: Array<{ role: 'SUPER_ADMIN' | 'FINANCE_ADMIN' | 'RISK_ADMIN' | 'CONTENT_ADMIN'; pages: Page[]; forms: string[]; reportTabs: string[] }> = [
+  { role: 'SUPER_ADMIN', forms: ['walletAdjust', 'voucher', 'accountStatus', 'profile'], reportTabs: ['overview', 'recharges', 'orders', 'withdrawals', 'companions', 'recharge_risk'],
     pages: ['dashboard', 'users', 'withdrawals', 'diamondPolicy', 'reports', 'tickets', 'data', 'companions', 'playerApplications', 'orders', 'banners', 'reviews', 'risks', 'finance', 'agencies', 'refunds', 'audit'] },
-  { role: 'FINANCE_ADMIN', forms: ['walletAdjust', 'voucher'], pages: ['dashboard', 'users', 'withdrawals', 'tickets', 'data', 'finance', 'refunds', 'audit'] },
-  { role: 'RISK_ADMIN', forms: ['accountStatus', 'profile'], pages: ['dashboard', 'users', 'tickets', 'data', 'orders', 'risks', 'audit'] },
-  { role: 'CONTENT_ADMIN', forms: [], pages: ['dashboard', 'users', 'reports', 'tickets', 'data', 'companions', 'playerApplications', 'banners', 'reviews', 'audit'] },
+  { role: 'FINANCE_ADMIN', forms: ['walletAdjust', 'voucher'], reportTabs: ['overview', 'recharges', 'orders', 'withdrawals', 'companions'], pages: ['dashboard', 'users', 'withdrawals', 'tickets', 'data', 'finance', 'refunds', 'audit'] },
+  { role: 'RISK_ADMIN', forms: ['accountStatus', 'profile'], reportTabs: ['overview', 'recharges', 'orders', 'companions', 'recharge_risk'], pages: ['dashboard', 'users', 'tickets', 'data', 'orders', 'risks', 'audit'] },
+  { role: 'CONTENT_ADMIN', forms: [], reportTabs: ['overview', 'recharges', 'orders', 'companions'], pages: ['dashboard', 'users', 'reports', 'tickets', 'data', 'companions', 'playerApplications', 'banners', 'reviews', 'audit'] },
 ];
 let app: Awaited<ReturnType<typeof isolatedApp>>;
 
@@ -80,7 +81,7 @@ const shoot = async (page: Awaited<ReturnType<typeof openAdmin>>['page'], name: 
 test('each admin role is shown only the pages and forms it can use', async ({ browser, request }) => {
   test.setTimeout(300_000);
   const superAdmin = await signIn(request, 'admin');
-  for (const { role, pages, forms } of roles) {
+  for (const { role, pages, forms, reportTabs } of roles) {
     let token = superAdmin;
     if (role !== 'SUPER_ADMIN') {
       const changed = await request.post(app.origin + '/api/admin/users/local_content_admin/role-template', { headers: { Authorization: 'Bearer ' + superAdmin }, data: { roleTemplate: role } });
@@ -103,6 +104,15 @@ test('each admin role is shown only the pages and forms it can use', async ({ br
       await nav.getByRole('button', { name: label[id], exact: true }).click();
       await expect(page.locator('[data-admin-no-access]'), `${role} ${id}`).toHaveCount(0);
       await page.waitForLoadState('networkidle');
+      if (id !== 'data') continue;
+      // Data Reports: only the tabs this role can load, and each of them loads.
+      const tabs = page.locator('[data-report-tab]');
+      expect(await tabs.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-report-tab'))), `${role} report tabs`).toEqual(reportTabs);
+      for (const tab of reportTabs) {
+        await page.locator(`[data-report-tab="${tab}"]`).click();
+        await page.waitForLoadState('networkidle');
+      }
+      await shoot(page, `en-${slug}-04-data-reports`);
     }
     expect(calls.filter(call => call.status === 403), `${role}: refused requests while browsing its own pages`).toEqual([]);
 
