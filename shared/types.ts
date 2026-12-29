@@ -174,6 +174,10 @@ export interface EPal {
   reviews?: EPalReview[];
   reviewTags?: { name: string; count: number }[];
   playlinks?: Playlink[];
+  /** Whether the viewer may open a chat from this profile; absent until the profile has been read. */
+  canChat?: boolean;
+  /** The companion behind this profile, when chats with it go to a companion and not to a user. */
+  chatCompanionId?: string | null;
   bio?: string;
   album?: string[];
   birthday?: string;
