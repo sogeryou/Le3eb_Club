@@ -5,7 +5,7 @@ import { router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-ro
 import { Action, Ask, Avatar, Copy, Input, Line, PageHeader, Row, Segments, SignInPrompt, Status, TextLink, styles, colors } from '../components/ui';
 import { useApp } from '../providers/app-provider';
 import { useResource } from '../lib/use-resource';
-import { formatDuration, formatNumber, formatOrderTime } from '../lib/locale';
+import { formatDuration, formatNumber, inlineTime } from '../lib/locale';
 import { agencyPage, agencyWrite } from '../lib/agency-api';
 import { agencyErrorKey, agencyText, applicationStatusKey, formatRemaining, invitationStatusKey, leaveLine, leaveReasonKey, leaveStatusKey, nonMemberState,
   type AgencyMessageKey } from '../lib/agency';
@@ -132,7 +132,7 @@ function Outside({ entry, reload }: { entry: AgencyEntry; reload: () => void }) 
   const pending = (invitations.items ?? []).filter(item => item.status === 'PENDING');
   return <>
     {state.blockedBy === 'COOLDOWN' && entry.cooldownUntil !== null && <Copy testID="agency-cooldown" style={{ color: colors.gold }}>{a('agency.cooldown.line',
-      { date: formatOrderTime(entry.cooldownUntil), remaining: formatRemaining(entry.cooldownUntil, Date.now(), locale) ?? '' })}</Copy>}
+      { date: inlineTime(entry.cooldownUntil), remaining: formatRemaining(entry.cooldownUntil, Date.now(), locale) ?? '' })}</Copy>}
     {state.blockedBy === 'CREATION_PENDING' && <Copy style={styles.muted}>{a('agency.blocked.creationPending')}</Copy>}
     {state.blockedBy === 'REGION_UNPLACED' && <Copy style={styles.muted}>{a('agency.blocked.regionUnplaced')}</Copy>}
     <Notice value={write.notice} />
@@ -144,7 +144,7 @@ function Outside({ entry, reload }: { entry: AgencyEntry; reload: () => void }) 
       {pending.map((item, index) => <View key={item.invitationId} testID={'invitation-' + item.invitationId}>{index > 0 && <View style={styles.divider} />}
         <Person person={{ userId: item.agency.id, nickname: item.agency.name, avatarUrl: item.agency.coverUrl }}
           detail={a('agency.id') + ' ' + item.agency.publicId + ' · ' + a('agency.owner') + ' ' + item.agency.owner.nickname} />
-        <Copy style={[styles.muted, { writingDirection: 'ltr' }]}>{a('agency.expiresAt')} {formatOrderTime(item.expiresAt)}</Copy>
+        <Copy style={[styles.muted, { writingDirection: 'ltr' }]}>{a('agency.expiresAt')} {inlineTime(item.expiresAt)}</Copy>
         {asking === item.invitationId ? <Confirm text={a('agency.invitation.confirm')} yes={a('agency.invitation.accept')} busy={write.busy} onNo={() => setAsking(undefined)} onYes={() => respond(item, 'ACCEPT')} />
           : state.canAcceptInvitation && item.allowedActions.includes('ACCEPT') ? <Row style={{ gap: 10, paddingVertical: 8 }}>
             <View style={{ flex: 1 }}><Action testID="invitation-decline" label={a('agency.invitation.decline')} secondary disabled={write.busy} onPress={() => respond(item, 'DECLINE')} /></View>
@@ -156,7 +156,7 @@ function Outside({ entry, reload }: { entry: AgencyEntry; reload: () => void }) 
         <Copy style={styles.muted}>{a(latest.type === 'CREATE_AGENCY' ? 'agency.application.create' : 'agency.application.join')}</Copy>
         <Copy testID="agency-application-status" style={{ fontSize: 13, fontWeight: '600', color: latest.status === 'PENDING_REVIEW' ? colors.gold : latest.status === 'APPROVED' ? colors.ok : colors.muted }}>{a(applicationStatusKey[latest.status])}</Copy>
         {latest.decision?.reason ? <Copy style={styles.muted}>{a('agency.reason')}: {latest.decision.reason}</Copy> : null}
-        <Copy style={[styles.muted, { writingDirection: 'ltr' }]}>{formatOrderTime(latest.submittedAt)}</Copy>
+        <Copy style={[styles.muted, { writingDirection: 'ltr' }]}>{inlineTime(latest.submittedAt)}</Copy>
       </View>
       {asking === latest.applicationId ? <Confirm text={a('agency.withdraw.confirm')} yes={a('agency.withdraw')} danger busy={write.busy} onNo={() => setAsking(undefined)} onYes={() => withdraw(latest)} />
         : <Row style={{ gap: 16 }}>
@@ -188,7 +188,7 @@ function Inside({ entry, reload, locale }: { entry: AgencyEntry; reload: () => v
       <Line label={a('agency.id')} value={agency.publicId} ltr />
       <Line label={a('agency.owner')} value={agency.owner.nickname} />
       {owner && entry.owner && <Line label={a('agency.players')} value={n(entry.owner.playerCount)} />}
-      {entry.membership && <Line label={a('agency.joinedAt')} value={formatOrderTime(entry.membership.joinedAt)} ltr />}
+      {entry.membership && <Line label={a('agency.joinedAt')} value={inlineTime(entry.membership.joinedAt)} ltr />}
     </View>
     <Notice value={write.notice} />
     <View>
@@ -205,7 +205,7 @@ function Inside({ entry, reload, locale }: { entry: AgencyEntry; reload: () => v
     {owner && <Copy style={styles.muted}>{a('agency.leave.ownerNotice')}</Copy>}
     {!owner && leave && <View testID="agency-leave-request" style={{ gap: 6 }}><Section>{a('agency.leave.request')}</Section>
       <Copy testID="agency-leave-status" style={{ fontWeight: '600', color: leave.status === 'WAITING_OWNER' || leave.status === 'WAITING_PLATFORM' ? colors.gold : colors.muted }}>{a(leaveStatusKey[leave.status])}</Copy>
-      <Copy style={styles.muted}>{a(leaveLine(leave), { date: formatOrderTime(leave.ownerDeadlineAt) })}</Copy>
+      <Copy style={styles.muted}>{a(leaveLine(leave), { date: inlineTime(leave.ownerDeadlineAt) })}</Copy>
       {leave.ownerDecision?.reason ? <Copy style={styles.muted}>{a('agency.reason')}: {leave.ownerDecision.reason}</Copy> : null}
       {leave.status !== 'APPROVED' && <Copy style={styles.muted}>{a('agency.leave.stillMember')}</Copy>}
       {asking === 'WITHDRAW' ? <Confirm text={a('agency.leave.withdrawConfirm')} note={a('agency.leave.withdrawNote')} yes={a('agency.leave.withdraw')} busy={write.busy} onNo={() => setAsking(undefined)} onYes={() => act(leave, 'withdraw')} />
@@ -263,7 +263,7 @@ export function AgencyMembers() {
     <Notice value={write.notice} />
     <View><ListState list={list} empty="agency.members.empty" />
       {(list.items ?? []).map((item, index) => <View key={item.membershipId} testID={'member-' + item.userId}>{index > 0 && <View style={styles.divider} />}
-        <Person person={item} detail={a(item.isOwner ? 'agency.tag.owner' : item.platformRole === 'PLAYER' ? 'agency.tag.player' : 'agency.tag.user') + ' · ' + a('agency.joinedAt') + ' ' + formatOrderTime(item.joinedAt)}
+        <Person person={item} detail={a(item.isOwner ? 'agency.tag.owner' : item.platformRole === 'PLAYER' ? 'agency.tag.player' : 'agency.tag.user') + ' · ' + a('agency.joinedAt') + ' ' + inlineTime(item.joinedAt)}
           end={params.owner === '1' && !item.isOwner && asking !== item.membershipId ? <TextLink testID={'member-remove-' + item.userId} danger label={a('agency.remove')} onPress={() => { write.clear(); setAsking(item.membershipId); }} /> : undefined} />
         {asking === item.membershipId && <Confirm text={a('agency.remove.title')} note={a('agency.remove.consequence')} yes={a('agency.remove')} danger busy={write.busy} onNo={() => setAsking(undefined)} onYes={() => remove(item)} />}
       </View>)}<More list={list} /></View>
@@ -318,11 +318,11 @@ export function AgencyReview() {
   const [reason, setReason] = useState('');
   const playerType = { FIRST_PLAYER: 'agency.review.playerFirst', ADD_GAME: 'agency.review.playerAddGame', EDIT_GAME: 'agency.review.playerEdit' } as const satisfies Record<string, AgencyMessageKey>;
   const rows: ReviewItem[] = tab === 'join' ? (joins.items ?? []).map(item => ({ id: item.applicationId, version: item.version, person: item.applicant, canDecide: item.allowedActions.includes('APPROVE'),
-      detail: a(item.applicant.platformRole === 'PLAYER' ? 'agency.tag.player' : 'agency.tag.user') + ' · ' + formatOrderTime(item.submittedAt) }))
+      detail: a(item.applicant.platformRole === 'PLAYER' ? 'agency.tag.player' : 'agency.tag.user') + ' · ' + inlineTime(item.submittedAt) }))
     : tab === 'player' ? (players.items ?? []).map(item => ({ id: item.applicationId, version: item.version, person: item.applicant, canDecide: item.allowedActions.includes('APPROVE'),
-      detail: (item.type in playerType ? a(playerType[item.type as keyof typeof playerType]) + ' · ' : '') + item.gameName + ' · ' + formatOrderTime(item.submittedAt) }))
+      detail: (item.type in playerType ? a(playerType[item.type as keyof typeof playerType]) + ' · ' : '') + item.gameName + ' · ' + inlineTime(item.submittedAt) }))
     : (leaves.items ?? []).map(item => ({ id: item.requestId, version: item.version, person: item.member, canDecide: item.allowedActions.includes('APPROVE'),
-      detail: a(leaveReasonKey[item.reasonCode]) + (item.note ? ' · ' + item.note : '') + '\n' + a('agency.review.leaveDeadline', { date: formatOrderTime(item.ownerDeadlineAt) }) }));
+      detail: a(leaveReasonKey[item.reasonCode]) + (item.note ? ' · ' + item.note : '') + '\n' + a('agency.review.leaveDeadline', { date: inlineTime(item.ownerDeadlineAt) }) }));
   const decide = (item: ReviewItem, action: 'APPROVE' | 'REJECT') => {
     const text = reason.trim();
     if (action === 'REJECT' && !text) return;
@@ -371,7 +371,7 @@ export function AgencyInvite() {
     <Notice value={write.notice} />
     <View><Section>{a('agency.invite.history')}</Section><ListState list={list} empty="agency.invite.empty" />
       {(list.items ?? []).map((item, index) => <View key={item.invitationId} testID={'sent-invitation-' + item.invitee.userId}>{index > 0 && <View style={styles.divider} />}
-        <Person person={item.invitee} detail={a(invitationStatusKey[item.status]) + ' · ' + a('agency.invite.sentAt') + ' ' + formatOrderTime(item.sentAt)}
+        <Person person={item.invitee} detail={a(invitationStatusKey[item.status]) + ' · ' + a('agency.invite.sentAt') + ' ' + inlineTime(item.sentAt)}
           end={item.allowedActions.includes('REVOKE') && asking !== item.invitationId ? <TextLink testID={'invite-revoke-' + item.invitee.userId} danger label={a('agency.invite.revoke')} onPress={() => { write.clear(); setAsking(item.invitationId); }} /> : undefined} />
         {asking === item.invitationId && <Confirm text={a('agency.invite.revokeConfirm')} yes={a('agency.invite.revoke')} danger busy={write.busy} onNo={() => setAsking(undefined)} onYes={() => revoke(item)} />}
       </View>)}<More list={list} /></View>
