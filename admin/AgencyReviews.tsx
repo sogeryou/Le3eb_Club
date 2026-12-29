@@ -207,7 +207,7 @@ export function AgencyReviews({ token }: { token: string }) {
           {row.canDecide && <div className="flex shrink-0 gap-2">
             <button type="button" disabled={busy || Boolean(pending)} data-admin-review-approve
               onClick={() => { setPending({ row, action: 'APPROVE' }); setMessage(null); }}
-              className={`${button} bg-emerald-600 hover:bg-emerald-500`}>{t('agency.review.approve')}</button>
+              className={`${button} bg-brand text-white hover:opacity-90`}>{t('agency.review.approve')}</button>
             <button type="button" disabled={busy || Boolean(pending)} data-admin-review-reject
               onClick={() => { setPending({ row, action: 'REJECT' }); setMessage(null); }}
               className={`${button} bg-white/10 hover:bg-white/20`}>{t('agency.review.reject')}</button>
@@ -216,7 +216,7 @@ export function AgencyReviews({ token }: { token: string }) {
         {row.body}
         {row.decision?.reason && <p dir="auto" className="whitespace-pre-wrap break-words text-gray-400">{t('agency.adminReview.decisionReason', { reason: row.decision.reason })}</p>}
         {pending?.row.id === row.id && <form onSubmit={event => void confirm(event)} data-admin-review-confirm={pending.action}
-          className={`space-y-2 rounded-xl border p-3 ${pending.action === 'REJECT' ? 'border-rose-400/40 bg-rose-500/10' : 'border-emerald-400/40 bg-emerald-500/10'}`}>
+          className={`space-y-2 rounded-xl border p-3 ${pending.action === 'REJECT' ? 'border-rose-400/40 bg-rose-500/10' : 'border-brand/40 bg-brand/10'}`}>
           <p className="font-bold">{t(pending.action === 'APPROVE' ? row.approveTitle : 'agency.adminReview.rejectTitle', names(row))}</p>
           <p className="text-gray-300">{t(pending.action === 'APPROVE' ? row.approveBody : 'agency.adminReview.rejectBody', names(row))}</p>
           {/* Only a leave ruling keeps a reason with an approval; elsewhere the server would drop it. */}
@@ -228,7 +228,7 @@ export function AgencyReviews({ token }: { token: string }) {
           </>}
           {reasonError && <p role="alert" className="text-rose-300">{t('agency.admin.reasonRequired')}</p>}
           <div className="flex gap-2">
-            <button type="submit" disabled={busy} className={`${button} ${pending.action === 'REJECT' ? 'bg-rose-600 hover:bg-rose-500' : 'bg-emerald-600 hover:bg-emerald-500'}`}>{t('agency.admin.confirm')}</button>
+            <button type="submit" disabled={busy} className={`${button} ${pending.action === 'REJECT' ? 'bg-rose-600 hover:bg-rose-500' : 'bg-brand text-white hover:opacity-90'}`}>{t('agency.admin.confirm')}</button>
             <button type="button" disabled={busy} onClick={closeConfirm} className={`${button} bg-white/10`}>{t('agency.admin.cancel')}</button>
           </div>
         </form>}
