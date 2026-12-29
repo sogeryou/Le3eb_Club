@@ -1,4 +1,8 @@
-import { REPORT_MAX_ATTACHMENTS, type ModerationTakedownReasonCode } from './moderation';
+import type { ModerationTakedownReasonCode } from './moderation.js';
+
+// Type-only import above: the app bundler does not resolve `.js` paths to `.ts` files.
+// The type keeps this number equal to REPORT_MAX_ATTACHMENTS; the build fails if they differ.
+const REPORT_MAX_ATTACHMENTS: typeof import('./moderation.js').REPORT_MAX_ATTACHMENTS = 3;
 
 type Locale = 'en' | 'ar' | 'tr';
 
