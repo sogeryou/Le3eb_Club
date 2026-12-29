@@ -1,3 +1,4 @@
+import { activeStatus } from '../../shared/directMessages.js';
 import { personalPage, personalPageQuery } from '../domain/personalPage.js';
 import { randomUUID } from 'node:crypto';
 import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -510,6 +511,10 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       return sendError(res, 409, 'WALLET_DEBT_BLOCKED', 'Spending is blocked until the refund debt is repaid', {
         recoverableDebt: debt, availableCoins: 0,
       });
+    }
+    // Synchronous through reserve. Replays have already returned above.
+    if (orders.some(order => order.userId === userId && order.companionId === companion.id && activeStatus(order.status))) {
+      return sendError(res, 409, 'ORDER_ALREADY_IN_PROGRESS', 'You already have an ongoing order with this companion.');
     }
     const availableCoins = ctx.wallets[userId]?.balance ?? 0;
     if (availableCoins < totalPrice) {

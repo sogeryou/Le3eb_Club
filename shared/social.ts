@@ -8,7 +8,7 @@ export type SocialPerson = {
   companionId?: string;
 };
 
-export type ProfilePerson = SocialPerson & { followers: number; following: number; bio: string | null; playlinks: Playlink[] };
+export type ProfilePerson = SocialPerson & { canChat: boolean; followers: number; following: number; bio: string | null; playlinks: Playlink[] };
 
 export type RelationshipSnapshot = {
   following: SocialPerson[];

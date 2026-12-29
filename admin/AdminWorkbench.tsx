@@ -7,6 +7,7 @@ import { ModerationPanel } from "./ModerationPanel";
 import { TicketsPanel } from "./TicketsPanel";
 import { dashboardCopy, dashboardMetricLabel, dashboardMetricValue } from "./dashboardCopy";
 import { AgencyManagement } from "./AgencyManagement";
+import { AgencyReviews } from "./AgencyReviews";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ResilientImage } from '../client/components/ResilientImage';
 import { GAME_CATALOG } from '../shared/games';
@@ -1383,7 +1384,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
               </section>
             );
           })()}
-          {activeNav === 'agencies' && token && <AgencyManagement token={token} />}
+          {activeNav === 'agencies' && token && <><AgencyReviews token={token} /><AgencyManagement token={token} /></>}
           {activeNav === 'playerApplications' && token && permissions.includes('COMPANION_REVIEW') && <PlayerApplicationReview token={token} />}
           {activeNav === 'banners' && canManageBanners && <HomeBannerManager key={regionFilter} token={token} />}
 

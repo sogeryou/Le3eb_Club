@@ -171,3 +171,27 @@ it('persists mutual follows and bilateral blocks, and leaves prior chats readabl
     } finally { await restored.stop(); }
   } finally { rmSync(folder, {recursive: true, force: true}); }
 }, 25_000);
+
+it('matches profile chat eligibility with the direct conversation target', async () => {
+  const profile = async (id: string) => (await request('/api/community/people/' + id, other)).json();
+  const open = (target: object) => request('/api/conversations', other, 'POST', target);
+  expect(await profile(buyerId)).toMatchObject({ canChat: false });
+  expect((await open({ userId: buyerId })).status).toBe(404);
+  expect(await profile(playerId)).toMatchObject({ canChat: true, companionId: 'local_cp_pubg' });
+  expect((await open({ companionId: 'local_cp_pubg' })).ok).toBe(true);
+  await request(relationships, other, 'PUT', { userId: buyerId, action: 'follow' });
+  expect(await profile(buyerId)).toMatchObject({ canChat: false });
+  await request(relationships, buyer, 'PUT', { userId: 'local_buyer_2', action: 'follow' });
+  expect(await profile(buyerId)).toMatchObject({ canChat: true });
+  expect((await open({ userId: buyerId })).ok).toBe(true);
+  expect(await profile('local_buyer_2')).toMatchObject({ canChat: false });
+});
+
+it('lets the blocker report without restoring profile visibility or chat', async () => {
+  const report = () => request('/api/moderation/reports', other, 'POST', { targetType: 'USER', targetId: playerId, reason: 'Spam' });
+  expect((await request(relationships, other, 'PUT', { userId: playerId, action: 'block' })).ok).toBe(true);
+  expect((await report()).status).toBe(201);
+  expect((await report()).status).toBe(200);
+  expect((await request('/api/community/people/' + playerId, other)).status).toBe(404);
+  expect((await request('/api/conversations', other, 'POST', { companionId: 'local_cp_pubg' })).status).toBe(403);
+});
