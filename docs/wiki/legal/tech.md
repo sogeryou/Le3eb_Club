@@ -98,7 +98,7 @@ flowchart LR
 ## 已知限制 / 待确认
 
 1. 待确认：正文（三语）写「本版本设置中不提供注销，请用注册邮箱申请」，但 `SettingsPage.tsx` 已有「删除账号」按钮进入 `AccountDeletion`；正文需随功能更新，测试 `legal-copy.spec.ts` 目前断言的正是 “not available in this version”。
-2. 待确认：主人决策「有退款欠款不允许注销（409 `DELETION_BLOCKED_BY_DEBT`）」未写入正文；且该错误码在 a8062f7 的 `backend/`、`shared/` 中未找到。
+2. 待确认：主人决策「有退款欠款不允许注销（409 `DELETION_BLOCKED_BY_DEBT`）」未写入正文；该错误码现已在代码中实现（`backend/domain/accountDeletion.ts`）。
 4. 待确认：首期收真钱、App 内购抽成等收费规则正文只作概括（“does not mean that this website currently offers app-store payment”），是否需补充。
 5. 主人人工法律审阅、Google 品牌验证与 consent screen 填写隐私 / 条款 URL、客服邮箱实际可收信——均在 `docs/LAUNCH.md` 待办中未勾选。
 6. 旧子页 `PrivacyPage.tsx` / `TermsPage.tsx` 为占位、实际不可达，可考虑清理。
