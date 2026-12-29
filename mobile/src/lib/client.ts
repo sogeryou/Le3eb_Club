@@ -3,8 +3,9 @@ import type { AuthSession, AuthUser } from '../../../shared/contracts';
 export interface CredentialStore { get(): Promise<string | null>; set(value: string): Promise<void>; remove(): Promise<void> }
 type Pair = { token: string; refreshToken: string };
 /** `upload` sends raw bytes (an order's completion screenshot) instead of a JSON body. */
+/** `form` sends multipart fields and files (an order dispute); the platform sets its own boundary. */
 /** `headers` adds request headers such as the Idempotency-Key of a diamond request. */
-type RequestOptions = { method?: string; body?: unknown; signal?: AbortSignal; upload?: { data: Blob | ArrayBuffer; type: string }; headers?: Record<string, string> };
+type RequestOptions = { method?: string; body?: unknown; signal?: AbortSignal; upload?: { data: Blob | ArrayBuffer; type: string }; form?: FormData; headers?: Record<string, string> };
 export class MobileApiError extends Error {
   constructor(readonly code: string, readonly status = 0) { super(code); }
 }
@@ -76,13 +77,13 @@ export class MobileClient {
   authHeaders(): Record<string, string> { return this.credentials ? { Authorization: 'Bearer ' + this.credentials.token } : {}; }
   private async raw<T>(path: string, options: RequestOptions, token?: string): Promise<T> {
     if (!path.startsWith('/api/') || path.startsWith('//')) throw new MobileApiError('API_INVALID_PATH');
-    if (options.upload && options.body !== undefined) throw new MobileApiError('API_UPLOAD_INVALID');
+    if ((options.upload || options.form) && options.body !== undefined) throw new MobileApiError('API_UPLOAD_INVALID');
     let response: Response;
     try {
       response = await this.fetcher(this.origin + path, { method: options.method ?? 'GET',
-        headers: { ...options.headers, Accept: 'application/json', ...(options.upload ? { 'Content-Type': options.upload.type } : options.body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
-        body: options.upload ? options.upload.data : options.body === undefined ? undefined : JSON.stringify(options.body),
-        signal: options.signal ?? AbortSignal.timeout(options.upload ? 60000 : 15000) });
+        headers: { ...options.headers, Accept: 'application/json', ...(options.upload ? { 'Content-Type': options.upload.type } : options.form || options.body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+        body: options.upload ? options.upload.data : options.form ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
+        signal: options.signal ?? AbortSignal.timeout(options.upload || options.form ? 60000 : 15000) });
     } catch { throw new MobileApiError('API_NETWORK'); }
     let data: unknown;
     try { if (!response.headers.get('content-type')?.includes('application/json')) throw new Error(); data = await response.json(); }

@@ -14,6 +14,9 @@ export type MobileOrder = OrderServiceFields & {
   buyerStartConfirmedAt?: number; companionStartConfirmedAt?: number;
   completionProof?: { id: string; mime: string; submittedAt: number };
   cancellationReason?: string;
+  startException?: { reportedBy: 'buyer' | 'companion'; reason: string; reportedAt: number };
+  disputeReason?: string;
+  disputeAttachments?: { id: string; name: string; mime: string }[];
   peer: { id: string; username: string | null; avatarUrl: string | null };
 };
 export type OrderPage = { items: MobileOrder[]; nextCursor: string | null };
@@ -45,6 +48,22 @@ export function orderActions(order: MobileOrder): OrderAction[] {
     case 'AWAITING_COMPLETION': return buyer && order.completionProof ? ['complete'] : [];
     default: return [];
   }
+}
+
+/** After-sales steps the backend accepts now: either side reports a problem before the start, the companion stops a running service, the buyer disputes a finished one. */
+export type OrderExtra = 'report-start-issue' | 'abort' | 'dispute';
+export function orderExtras(order: MobileOrder): OrderExtra[] {
+  if (order.status === 'ACCEPTED') return order.startException ? [] : ['report-start-issue'];
+  if (order.status === 'IN_SERVICE') return order.viewerRole === 'companion' ? ['abort'] : [];
+  if (order.status === 'AWAITING_COMPLETION') return order.viewerRole === 'buyer' ? ['dispute'] : [];
+  return [];
+}
+export const afterSalesLimits = { reasonMax: 500, files: 3 } as const;
+/** What is missing before an after-sales request can be sent. */
+export function extraReady(extra: OrderExtra, reason: string, files: number) {
+  if (extra === 'abort') return true;
+  if (!reason.trim() || reason.trim().length > afterSalesLimits.reasonMax) return false;
+  return extra !== 'dispute' || (files >= 1 && files <= afterSalesLimits.files);
 }
 
 export function orderHint(order: MobileOrder): MobileMessageKey {
@@ -79,9 +98,10 @@ export function orderErrorKey(error: unknown): MobileMessageKey {
   if (/ORDER_SELF_BOOKING/.test(code)) return 'mobile.selfOrder';
   if (/ORDER_COMPANION|ORDER_SERVICE_UNAVAILABLE|ORDER_RELATION_UNAVAILABLE|ORDER_GAME_REQUIRES_REVIEW|PRICE_OUT_OF_LEVEL_BAND|COMPANION_NOT_FOUND|CHAT_COMPANION_NOT_APPROVED/.test(code)) return 'mobile.companionUnavailable';
   if (/ORDER_INVALID_TRANSITION|ORDER_PROOF_REVIEW_REQUIRED|ORDER_SETTLEMENT_CLOSED|REVIEW_ALREADY_EXISTS/.test(code)) return 'mobile.orderChanged';
+  if (/ORDER_DISPUTE_ATTACHMENTS_INVALID/.test(code)) return 'mobile.disputeLimits';
   if (/ORDER_PROOF_INVALID|API_UPLOAD_INVALID/.test(code)) return 'mobile.proofInvalid';
   if (/ACTION_BLOCKED|FORBIDDEN|CHAT_REGION|REVIEW_BUYER_ONLY/.test(code)) return 'mobile.actionBlocked';
-  if (/REVIEW_FEEDBACK_INVALID/.test(code)) return 'mobile.invalid';
+  if (/REVIEW_FEEDBACK_INVALID|VALIDATION_ERROR/.test(code)) return 'mobile.invalid';
   if (/SESSION_EXPIRED/.test(code)) return 'mobile.expired';
   return 'mobile.error';
 }

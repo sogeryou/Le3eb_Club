@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { cancellationReasons, clampQuantity, mergeOrderPages, orderActions, orderDeadline, orderErrorKey, orderHint, orderStatuses, orderTotal, reachedStep, unitKey, waitingForPeer, type MobileOrder } from '../../mobile/src/lib/orders.js';
 import { orderStatuses as serverStatuses } from '../../backend/domain/orderView.js';
 import { MobileClient } from '../../mobile/src/lib/client.js';
@@ -87,4 +87,26 @@ it('uploads the completion screenshot as raw bytes with its image type and the s
   expect(new Headers(upload.init.headers).get('Authorization')).toBe('Bearer t');
   expect(client.authHeaders()).toEqual({ Authorization: 'Bearer t' });
   await expect(client.request('/api/orders/ord_1/submit-completion', { method: 'POST', body: {}, upload: { data, type: 'image/png' } })).rejects.toThrow('API_UPLOAD_INVALID');
+});
+
+describe('order after-sales', () => {
+  it('offers only what the backend accepts from this side in this status', async () => {
+    const { orderExtras, extraReady } = await import('../../mobile/src/lib/orders');
+    const order = (status: string, viewerRole: string, more = {}) => ({ status, viewerRole, ...more }) as never;
+    expect(orderExtras(order('ACCEPTED', 'buyer'))).toEqual(['report-start-issue']);
+    expect(orderExtras(order('ACCEPTED', 'companion'))).toEqual(['report-start-issue']);
+    expect(orderExtras(order('ACCEPTED', 'buyer', { startException: { reportedBy: 'buyer', reason: 'x', reportedAt: 1 } }))).toEqual([]);
+    expect(orderExtras(order('IN_SERVICE', 'companion'))).toEqual(['abort']);
+    // A buyer's appeal during the service is not offered: that rule is still undecided.
+    expect(orderExtras(order('IN_SERVICE', 'buyer'))).toEqual([]);
+    expect(orderExtras(order('AWAITING_COMPLETION', 'buyer'))).toEqual(['dispute']);
+    expect(orderExtras(order('AWAITING_COMPLETION', 'companion'))).toEqual([]);
+    for (const status of ['CREATED', 'COMPLETED', 'CANCELLED', 'DISPUTED']) expect(orderExtras(order(status, 'buyer'))).toEqual([]);
+    expect(extraReady('abort', '', 0)).toBe(true);
+    expect(extraReady('report-start-issue', ' ', 0)).toBe(false);
+    expect(extraReady('report-start-issue', 'late', 0)).toBe(true);
+    expect(extraReady('dispute', 'bad', 0)).toBe(false);
+    expect(extraReady('dispute', 'bad', 3)).toBe(true);
+    expect(extraReady('dispute', 'x'.repeat(501), 1)).toBe(false);
+  });
 });
