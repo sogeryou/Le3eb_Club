@@ -6,10 +6,11 @@ import { Action, Avatar, Copy, Header, Row, styles, colors } from '../components
 import { useApp } from '../providers/app-provider';
 import { api } from '../lib/runtime';
 import { openWebPath } from '../lib/web-links';
+import { agencyText } from '../lib/agency';
 import type { MobileMessageKey } from '../../../shared/mobileMessages';
 
 export default function Me() {
-  const { t, user, resumeError, retrySession } = useApp();
+  const { t, locale, user, resumeError, retrySession } = useApp();
   const [error, setError] = React.useState(false);
   const [webError, setWebError] = React.useState<MobileMessageKey>();
   const openLegal = (path: '/privacy' | '/terms') => {
@@ -30,6 +31,7 @@ export default function Me() {
     <View>
       {user && <>{link(t(user.role === 'PLAYER' ? 'mobile.assets' : 'mobile.wallet'), 'me-wallet', () => router.push('/wallet'))}<View style={styles.divider} /></>}
       {user && <>{link(t('mobile.myOrders'), 'me-orders', () => router.push(orders('buyer')))}<View style={styles.divider} /></>}
+      {user && <>{link(agencyText(locale, 'agency.center'), 'me-agency', () => router.push('/agency'))}<View style={styles.divider} /></>}
       {user?.role === 'PLAYER' && <>{link(t('mobile.roleReceived') + ' · ' + t('mobile.tabOrders'), 'me-received-orders', () => router.push(orders('companion')))}<View style={styles.divider} /></>}
       {link(t('mobile.privacy'), 'me-privacy', () => openLegal('/privacy'))}<View style={styles.divider} />
       {link(t('mobile.terms'), 'me-terms', () => openLegal('/terms'))}
