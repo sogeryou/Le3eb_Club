@@ -57,3 +57,18 @@ describe('signed upload', () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('support copy and reports', () => {
+  it('builds the report reason the web sends and maps failures to sentences', async () => {
+    const { reportReason, reportProblemKey, ticketProblem, supportCopy } = await import('../../mobile/src/lib/support');
+    expect(reportReason('Harassment/Abuse', '  rude in chat ')).toBe('Harassment/Abuse: rude in chat');
+    expect(reportReason('Other', ' ')).toBe('Other');
+    expect(reportReason('Other', 'x'.repeat(2000))).toHaveLength(1000);
+    expect(reportProblemKey(new MobileApiError('REPORT_TARGET_UNAVAILABLE', 404))).toBe('mobile.reportUnavailable');
+    const copy = supportCopy('en');
+    expect(ticketProblem(new MobileApiError('TICKET_ALREADY_RESOLVED', 409), copy)).toBe(copy.alreadyResolvedError);
+    expect(ticketProblem(new MobileApiError('UPLOAD_INVALID', 422), copy)).toBe(copy.invalidFileError);
+    expect(ticketProblem(new Error('x'), copy)).toBe(copy.genericError);
+    expect(supportCopy('ar').pageTitle).not.toBe(copy.pageTitle);
+  });
+});

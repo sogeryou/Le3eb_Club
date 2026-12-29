@@ -3,7 +3,7 @@ import { ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Action, Copy, Header, Row, Status, styles, colors } from '../../components/ui';
+import { Action, Copy, Header, Row, Status, TextLink, styles, colors } from '../../components/ui';
 import { useApp } from '../../providers/app-provider';
 import { useResource } from '../../lib/use-resource';
 import { api, assetUrl } from '../../lib/runtime';
@@ -41,6 +41,7 @@ export default function CompanionDetail() {
       <Copy style={styles.section}>{t('mobile.reviews')} · {formatNumber(locale, companion.reviewCount)}</Copy>
       {!companion.reviews?.length && <Status empty emptyKey="mobile.emptyReviews" />}
       {companion.reviews?.map(review => <View key={review.id} style={[styles.card, { gap: 10 }]}><Row style={{ justifyContent: 'space-between' }}><Copy>{review.displayName ?? t('mobile.me')}</Copy><Copy style={{ color: colors.gold }}>★ {formatNumber(locale, review.rating)}</Copy></Row><Copy>{review.content}</Copy><Copy style={styles.muted}>{formatDate(locale, review.createdAt)}</Copy></View>)}
+      {user && !own && <View style={{ alignItems: 'center' }}><TextLink testID="companion-report" label={t('mobile.report')} onPress={() => router.push({ pathname: '/report', params: { targetType: companion.userId ? 'USER' : 'COMPANION', targetId: companion.userId ?? companion.id, name: companion.displayName } })} /></View>}
     </>}
   </ScrollView></SafeAreaView>;
 }
