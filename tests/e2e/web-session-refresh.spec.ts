@@ -130,6 +130,11 @@ test('signs out when the refresh is refused: a frozen account', async ({ page })
   expect(frozen.status).toBe(200);
   await expect(page.getByRole('button', { name: 'Log in', exact: true })).toBeVisible({ timeout: (TTL_SEC + 10) * 1000 });
   expect(await storedToken(page)).toBeNull();
+  // Later tests sign in as this account again.
+  const restored = await fetch(app.origin + '/api/admin/operations/users/local_buyer_2/account-status', { method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + admin },
+    body: JSON.stringify({ accountStatus: 'ACTIVE', reason: 'Session refresh test' }) });
+  expect(restored.status).toBe(200);
 });
 
 test('the admin console stays signed in the same way, and signing out ends the cookie', async ({ page, context }) => {
@@ -184,6 +189,7 @@ test('signing out in one tab signs the other tab out; a different account makes 
   await page.evaluate(async ({ key, password }) => {
     const res = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: 'buyer2@local.le3eb.invalid', password }) });
+    if (!res.ok) throw new Error('sign-in as the second account failed: ' + res.status);
     localStorage.setItem(key, (await res.json()).token);
   }, { key: BUSINESS_TOKEN_KEY, password: LOCAL_SEED_PASSWORD });
   await second.waitForEvent('load', { timeout: 15_000 });

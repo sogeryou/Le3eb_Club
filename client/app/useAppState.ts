@@ -25,7 +25,7 @@ import { welcomeCopy } from '../components/auth/welcomeCopy';
 import { useI18n } from '../i18n/I18nProvider';
 import { useDeviceId } from '../hooks/useDeviceId';
 import { type View, BUSINESS_TOKEN_KEY, BUSINESS_UI_AUTH_KEY } from '../router/routes';
-import { onSessionEvent, refreshDueAt, refreshSessionNow, sessionEnded, sessionReplaced, sessionStarted, tokenSubject } from '../services/sessionRefresh';
+import { onSessionEvent, refreshDueAt, refreshSessionNow, sessionClosed, sessionEnded, sessionReplaced, sessionStarted, tokenSubject } from '../services/sessionRefresh';
 import { viewRequiresAuth } from '../router/guards';
 import { useUiStore } from '../stores/uiStore';
 import { createToast } from './toastTimer';
@@ -270,7 +270,7 @@ export function useAppState() {
 
   /** Ends the session in this tab only: no request to the server, no change to what other tabs share. */
   const clearLocalSession = () => {
-    sessionStarted();
+    sessionClosed();
     sessionStorage.removeItem(BUSINESS_UI_AUTH_KEY);
     setIsAuthenticated(false);
     isAuthenticatedRef.current = false;

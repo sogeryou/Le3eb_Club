@@ -117,8 +117,8 @@ function onStorage(event: StorageEvent) {
   // A null key means the whole storage was cleared.
   const next = event.key === null ? null : event.newValue;
   if (event.key !== null && next === event.oldValue) return;
-  if (!next) {
-    // Signed out in another tab (or storage was cleared): this tab follows.
+  if (!next || !tokenSubject(next)) {
+    // Signed out in another tab (or storage was cleared, or holds something that is no token): this tab follows.
     generation += 1;
     replaced.clear();
     emit({ type: 'ended' });
@@ -145,7 +145,7 @@ export function onSessionEvent(listener: Listener) {
   };
 }
 
-async function requestRefresh(stale: string | null): Promise<RefreshResult> {
+async function requestRefresh(stale: string | null, locked: boolean): Promise<RefreshResult> {
   const adopted = adoptable(stale);
   if (adopted) return { status: 'refreshed', token: adopted };
   // Signed out or signed in as someone else while this refresh was waiting: the cookie is no
@@ -163,8 +163,9 @@ async function requestRefresh(stale: string | null): Promise<RefreshResult> {
   }
   if (response.status === 401) {
     // Without cross-tab locking two tabs can race for the single-use refresh token. The loser
-    // waits for the winner's access token before it concludes the session is over.
-    for (let waited = 0; waited < 2_000; waited += 200) {
+    // waits for the winner's access token before it concludes the session is over. Under a Web
+    // Lock there is no race: the refusal is final.
+    for (let waited = 0; !locked && waited < 2_000; waited += 200) {
       const winner = adoptable(stale);
       if (winner) return { status: 'refreshed', token: winner };
       if (standing(stale) === 'replaced') return { status: 'replaced' };
@@ -223,9 +224,10 @@ let lastOutcome: RefreshResult['status'] | null = null;
 export function refreshSession(stale: string | null = storedToken()): Promise<RefreshResult> {
   if (inFlight) return inFlight;
   const startedIn = generation;
-  const run = () => requestRefresh(stale);
   const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
-  inFlight = (locks?.request ? locks.request(LOCK_NAME, run) as Promise<RefreshResult> : withLease(stale, run))
+  inFlight = (locks?.request
+    ? locks.request(LOCK_NAME, () => requestRefresh(stale, true)) as Promise<RefreshResult>
+    : withLease(stale, () => requestRefresh(stale, false)))
     .catch((): RefreshResult => ({ status: 'unavailable' }))
     .then((result): RefreshResult => {
       // The tab signed in or out while the refresh was under way: its result is for a session
@@ -321,9 +323,15 @@ export function installSessionFetch() {
 /** Starts a refresh from outside the fetch wrapper (the expiry timer). */
 export const refreshSessionNow = (stale: string | null) => refreshSession(stale);
 
-/** The tab signed in or out by itself: requests from before are not resent under the new session. */
+/** The tab signed in: requests from before are not resent under the new session. */
 export function sessionStarted() {
   generation += 1;
   replaced.clear();
   lastOutcome = null;
+}
+
+/** The tab's session ended locally. The last refresh outcome stays readable for whoever is deciding why. */
+export function sessionClosed() {
+  generation += 1;
+  replaced.clear();
 }

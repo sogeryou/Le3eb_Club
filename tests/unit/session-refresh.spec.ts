@@ -68,6 +68,8 @@ describe('web session refresh', () => {
   });
 
   it('treats a lost race as success once the winning tab stores its token', async () => {
+    // Only without Web Locks can two tabs race for the single-use token.
+    await load(false);
     const stale = jwt(-1);
     const winner = jwt(900);
     localStorage.setItem(BUSINESS_TOKEN_KEY, stale);
@@ -90,6 +92,8 @@ describe('web session refresh', () => {
     expect(localStorage.getItem(BUSINESS_TOKEN_KEY)).toBe(stale);
     network.mockResolvedValue(json(401));
     expect((await mod.refreshSessionNow(stale)).status).toBe('invalid');
+    expect(mod.sessionEnded()).toBe(true);
+    mod.sessionClosed();
     expect(mod.sessionEnded()).toBe(true);
     mod.sessionStarted();
     expect(mod.sessionEnded()).toBe(false);
@@ -136,11 +140,13 @@ describe('web session refresh', () => {
     fire(mine, jwt(900, 'user_b'));
     fire(null, null, null);
     fire('x', 'y', 'some_other_key');
-    expect(events.map(e => (e as { type: string }).type)).toEqual(['token', 'ended', 'replaced', 'ended']);
+    // A stored value that is not a session token is no session.
+    fire(mine, 'undefined');
+    expect(events.map(e => (e as { type: string }).type)).toEqual(['token', 'ended', 'replaced', 'ended', 'ended']);
     expect(events[0]).toEqual({ type: 'token', token: newer });
     stop();
     fire(mine, null);
-    expect(events).toHaveLength(4);
+    expect(events).toHaveLength(5);
   });
 
   describe('fetch wrapper', () => {
