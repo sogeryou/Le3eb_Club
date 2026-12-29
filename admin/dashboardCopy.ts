@@ -1,0 +1,125 @@
+import type { Locale } from '../client/i18n/locale';
+
+/** Copy for the admin dashboard's key metrics block. */
+const en = {
+  title: 'Key metrics',
+  roleTemplate: 'Admin role template',
+  coins: '{n} coins',
+  diamonds: '{n} diamonds',
+  roles: {
+    SUPER_ADMIN: 'Super admin',
+    FINANCE_ADMIN: 'Finance admin',
+    RISK_ADMIN: 'Risk admin',
+    CONTENT_ADMIN: 'Content admin',
+  } as Record<string, string>,
+  metrics: {
+    companionsPending: 'Companions awaiting review',
+    ordersDisputed: 'Disputed orders',
+    reviewsRejected: 'Rejected reviews',
+    openRiskEvents: 'Open risk events',
+    rechargePending: 'Pending recharges',
+    totalRechargeUsd: 'Total recharge (USD)',
+    totalOrderCoins: 'Total orders (coins)',
+    totalRefundCoins: 'Total refunds (coins)',
+    totalStoreRefundCoins: 'Store refund notices (coins)',
+    totalIncomeCoins: 'Total income (diamonds)',
+    rechargeUserCount: 'Users who recharged',
+    orderPlacerCount: 'Users who ordered',
+    completedOrderCount: 'Completed orders',
+    completedOrderCoins: 'Completed orders (coins)',
+    giftCoins: 'Gifts (coins)',
+    diamondIncomeApprox: 'Diamond income (approx.)',
+    platformCoins: 'Platform coin balance',
+    platformDiamonds: 'Platform diamond balance',
+    debtUsers: 'Users in debt',
+    totalDebtCoins: 'Total debt (coins)',
+  } as Record<string, string>,
+};
+
+const ar: typeof en = {
+  title: 'المؤشرات الرئيسية',
+  roleTemplate: 'قالب صلاحيات المشرف',
+  coins: '{n} عملة',
+  diamonds: '{n} ماسة',
+  roles: {
+    SUPER_ADMIN: 'مشرف عام',
+    FINANCE_ADMIN: 'مشرف مالي',
+    RISK_ADMIN: 'مشرف المخاطر',
+    CONTENT_ADMIN: 'مشرف المحتوى',
+  },
+  metrics: {
+    companionsPending: 'رفاق بانتظار المراجعة',
+    ordersDisputed: 'طلبات متنازع عليها',
+    reviewsRejected: 'تقييمات مرفوضة',
+    openRiskEvents: 'تنبيهات مخاطر مفتوحة',
+    rechargePending: 'عمليات شحن معلّقة',
+    totalRechargeUsd: 'إجمالي الشحن (دولار)',
+    totalOrderCoins: 'إجمالي الطلبات (عملات)',
+    totalRefundCoins: 'إجمالي المبالغ المستردة (عملات)',
+    totalStoreRefundCoins: 'إشعارات استرداد المتجر (عملات)',
+    totalIncomeCoins: 'إجمالي الدخل (ماسات)',
+    rechargeUserCount: 'مستخدمون شحنوا',
+    orderPlacerCount: 'مستخدمون طلبوا',
+    completedOrderCount: 'طلبات مكتملة',
+    completedOrderCoins: 'الطلبات المكتملة (عملات)',
+    giftCoins: 'الهدايا (عملات)',
+    diamondIncomeApprox: 'دخل الماسات (تقريبي)',
+    platformCoins: 'رصيد عملات المنصة',
+    platformDiamonds: 'رصيد ماسات المنصة',
+    debtUsers: 'مستخدمون عليهم دين',
+    totalDebtCoins: 'إجمالي الدين (عملات)',
+  },
+};
+
+const tr: typeof en = {
+  title: 'Temel göstergeler',
+  roleTemplate: 'Yönetici rol şablonu',
+  coins: '{n} jeton',
+  diamonds: '{n} elmas',
+  roles: {
+    SUPER_ADMIN: 'Süper yönetici',
+    FINANCE_ADMIN: 'Finans yöneticisi',
+    RISK_ADMIN: 'Risk yöneticisi',
+    CONTENT_ADMIN: 'İçerik yöneticisi',
+  },
+  metrics: {
+    companionsPending: 'İnceleme bekleyen oyun arkadaşları',
+    ordersDisputed: 'İtirazlı siparişler',
+    reviewsRejected: 'Reddedilen değerlendirmeler',
+    openRiskEvents: 'Açık risk olayları',
+    rechargePending: 'Bekleyen yüklemeler',
+    totalRechargeUsd: 'Toplam yükleme (USD)',
+    totalOrderCoins: 'Toplam sipariş (jeton)',
+    totalRefundCoins: 'Toplam iade (jeton)',
+    totalStoreRefundCoins: 'Mağaza iade bildirimleri (jeton)',
+    totalIncomeCoins: 'Toplam gelir (elmas)',
+    rechargeUserCount: 'Yükleme yapan kullanıcılar',
+    orderPlacerCount: 'Sipariş veren kullanıcılar',
+    completedOrderCount: 'Tamamlanan siparişler',
+    completedOrderCoins: 'Tamamlanan siparişler (jeton)',
+    giftCoins: 'Hediyeler (jeton)',
+    diamondIncomeApprox: 'Elmas geliri (yaklaşık)',
+    platformCoins: 'Platform jeton bakiyesi',
+    platformDiamonds: 'Platform elmas bakiyesi',
+    debtUsers: 'Borçlu kullanıcılar',
+    totalDebtCoins: 'Toplam borç (jeton)',
+  },
+};
+
+export const dashboardCopy = { en, ar, tr } satisfies Record<Locale, typeof en>;
+export type DashboardCopy = typeof en;
+
+export function dashboardMetricLabel(copy: DashboardCopy, key: string): string {
+  return copy.metrics[key] ?? key.replace(/([a-z])([A-Z])/g, '$1 $2');
+}
+
+/** Numbers keep Western digits in every language so staff can compare them with exports. */
+export function dashboardMetricValue(copy: DashboardCopy, key: string, value: unknown): string {
+  if (typeof value !== 'number') return String(value ?? '');
+  const lower = key.toLowerCase();
+  if (lower.includes('usd')) return `$${value.toFixed(2)}`;
+  const n = value.toLocaleString('en-US');
+  if (key === 'totalIncomeCoins') return copy.diamonds.replace('{n}', n);
+  if (lower.includes('coins')) return copy.coins.replace('{n}', n);
+  return n;
+}

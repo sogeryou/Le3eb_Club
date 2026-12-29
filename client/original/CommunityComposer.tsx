@@ -7,6 +7,9 @@ import {
 import type { Game } from '@shared/types';
 import { CommunityGamePicker } from './CommunityGamePicker';
 import { useCommunityCopy, type CommunityLanguage } from './communityCopy';
+import { useI18n } from '../i18n/I18nProvider';
+import { restrictionMessage } from '../i18n/restrictionCopy';
+
 
 type DraftImage = { file: File; url: string };
 
@@ -19,6 +22,7 @@ export function CommunityComposer({ open, onClose, games, initialGame, language,
   onPublish: (clientId: string, content: string, gameId: string | null, images: File[]) => Promise<void>;
 }) {
   const copy = useCommunityCopy(language);
+  const { locale } = useI18n();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const urls = useRef(new Set<string>());
   const [category, setCategory] = useState<Game | null>(null);
@@ -27,7 +31,7 @@ export function CommunityComposer({ open, onClose, games, initialGame, language,
   const [images, setImages] = useState<DraftImage[]>([]);
   const [imageError, setImageError] = useState(false);
   const [publishing, setPublishing] = useState(false);
-  const [publishError, setPublishError] = useState(false);
+  const [publishError, setPublishError] = useState<string | false>(false);
   const requestId = useRef<string | null>(null);
   const hasDraft = content.length > 0 || images.length > 0;
 
@@ -91,8 +95,8 @@ export function CommunityComposer({ open, onClose, games, initialGame, language,
       setImages([]);
       setImageError(false);
       onClose();
-    } catch {
-      setPublishError(true);
+    } catch (failure) {
+      setPublishError(restrictionMessage(locale, failure) ?? copy.publishError);
     } finally {
       setPublishing(false);
     }
@@ -167,7 +171,7 @@ export function CommunityComposer({ open, onClose, games, initialGame, language,
               <input type="file" disabled={publishing} aria-label={copy.addImages} multiple accept={communityImageTypes.join(',')} onChange={addImages} className="absolute inset-0 size-full cursor-pointer opacity-0" />
             </label>
           )}
-          {publishError && <p role="alert" className="mt-2 text-sm text-red-300">{copy.publishError}</p>}
+          {publishError && <p role="alert" className="mt-2 text-sm text-red-300">{publishError}</p>}
           {imageError && <p role="alert" className="mt-2 text-sm text-red-300">{copy.imageError}</p>}
 
           <button type="button" onClick={publish} disabled={publishing || (!content.trim() && !images.length)} className="mt-5 h-12 w-full rounded-xl bg-brand text-base font-bold text-white enabled:hover:bg-brand/90 disabled:opacity-45">

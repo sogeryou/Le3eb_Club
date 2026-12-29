@@ -1,3 +1,4 @@
+import { chatRestriction } from '../domain/chatAccess.js';
 import { communityPager, pageQuery } from '../domain/communityPaging.js';
 import { personalPage, personalPageQuery } from '../domain/personalPage.js';
 import { communityReportReasons } from '../../shared/social.js';
@@ -400,7 +401,8 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
     const relationships = ctx.social.snapshot(id);
     const owner = ctx.getUserById(id);
     res.set('Cache-Control', 'private, no-store').json({
-      ...person, bio: owner ? profileBio(ctx, owner) : '', playlinks: publicPlaylinks(owner?.playlinks), followers: relationships.followers.length, following: relationships.following.length,
+      ...person, canChat: !chatRestriction(ctx, viewer, id, person.companionId ? 'companion' : 'user'),
+      bio: owner ? profileBio(ctx, owner) : '', playlinks: publicPlaylinks(owner?.playlinks), followers: relationships.followers.length, following: relationships.following.length,
     });
   });
 

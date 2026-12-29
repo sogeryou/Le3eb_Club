@@ -8,7 +8,7 @@ import { isolatedApp } from '../helpers/isolatedApp';
 /**
  * Purchase History against a real, disposable backend: the server filters by tab, date range and
  * search and returns the list a page at a time; the next page loads when the end of the list
- * scrolls into view. Walked in English and in Arabic, by two buyers with 25 accepted orders each.
+ * scrolls into view. Walked in English and in Arabic, by two buyers with 24 completed orders and one accepted order each.
  *
  * Set ORDERS_SCREENSHOTS=<dir> to also write the 390×844 phone screenshots of this run.
  */
@@ -52,6 +52,16 @@ async function acceptedOrders(request: APIRequestContext, buyer: Record<string, 
   for (let index = 0; index < count; index += 1) {
     const { id } = await post(request, '/api/orders', buyer, { companionId: 'local_cp_pubg', quantity: 1 });
     await post(request, `/api/orders/${id}/accept`, player);
+    // Leave only the most recent order open for this buyer and companion.
+    if (index < count - 1) {
+      for (const actor of [player, buyer]) await post(request, `/api/orders/${id}/start`, actor);
+      const proof = await request.post(app.origin + `/api/orders/${id}/submit-completion`, {
+        headers: { ...player, 'Content-Type': 'image/png' },
+        data: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jM4sAAAAASUVORK5CYII=', 'base64'),
+      });
+      expect(proof.ok()).toBe(true);
+      await post(request, `/api/orders/${id}/complete`, buyer, { proofId: (await proof.json()).completionProof.id });
+    }
     ids.push(id);
   }
   return ids;
@@ -109,14 +119,14 @@ for (const [locale, buyerName] of [['en', 'buyer1'], ['ar', 'buyer2']] as const)
 
     // Search: the server matches the order ID.
     await page.getByRole('button', { name: text.search, exact: true }).click();
-    await page.getByRole('textbox', { name: text.search }).fill(ids[3]);
+    await page.getByRole('textbox', { name: text.search }).fill(ids[total - 1]);
     await expect(rows).toHaveCount(1);
-    expect(reads.some(url => url.searchParams.get('q') === ids[3])).toBe(true);
+    expect(reads.some(url => url.searchParams.get('q') === ids[total - 1])).toBe(true);
     await shoot('03-filtered');
-    // The Completed tab is the server's too: none of these orders is done yet.
+    // The Completed tab is the server's too: the selected order is not done yet.
     await page.getByRole('button', { name: text.completed, exact: true }).click();
     await expect(page.getByText(text.empty, { exact: true })).toBeVisible();
-    expect(reads.some(url => url.searchParams.get('tab') === 'COMPLETED' && url.searchParams.get('q') === ids[3])).toBe(true);
+    expect(reads.some(url => url.searchParams.get('tab') === 'COMPLETED' && url.searchParams.get('q') === ids[total - 1])).toBe(true);
     await page.getByRole('button', { name: text.all, exact: true }).click();
     await page.getByRole('button', { name: text.search, exact: true }).click();
     await expect(rows).toHaveCount(20);

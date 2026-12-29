@@ -9,6 +9,9 @@ export type DirectMessage = {
 
 export type ConversationOrderStatus = 'CREATED' | 'ACCEPTED' | 'IN_SERVICE' | 'AWAITING_COMPLETION';
 
+export const activeStatus = (status: string): status is ConversationOrderStatus =>
+  status === 'CREATED' || status === 'ACCEPTED' || status === 'IN_SERVICE' || status === 'AWAITING_COMPLETION';
+
 export type ConversationSummary = {
   id: string;
   readOnly?: boolean;

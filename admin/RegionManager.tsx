@@ -11,7 +11,8 @@ function useCardCopy() {
 }
 
 type QueueUser = { id: string; username: string; region: Region | null; nationality: string | null; country?: string | null; kind: string; decision?: { reason: string }; streak?: { candidate: Region | null } };
-export function RegionManager({ token }: { token: string }) {
+/** `defaultOpen` is true only on the user management page; elsewhere the card starts folded so it does not push the page down. */
+export function RegionManager({ token, defaultOpen = false }: { token: string; defaultOpen?: boolean }) {
   const { c } = useCardCopy(); const [filter, setFilter] = useState('');
   const [queue, setQueue] = useState<QueueUser[]>([]);
   const [error, setError] = useState(false); const [busy, setBusy] = useState(false);
@@ -26,7 +27,7 @@ export function RegionManager({ token }: { token: string }) {
     if (busy) return; setBusy(true); setError(false);
     try { await regionCall(token, path, body); await load(); } catch { setError(true); } finally { setBusy(false); }
   };
-  return <details className="rounded-2xl border border-white/15 bg-[#180c26] p-5" open>
+  return <details className="rounded-2xl border border-white/15 bg-[#180c26] p-5" open={defaultOpen}>
     <summary className="cursor-pointer text-lg font-bold">{c.admin}</summary>
     <div className="mt-4 space-y-4">
       <select aria-label={c.pages} className={regionFieldClass} value={filter} onChange={e => { setFilter(e.target.value); setPage(1); }}><option value="">{c.all}</option>{regions.map(r => <option key={r} value={r}>{c.names[r]}</option>)}<option value="unplaced">{c.unplaced}</option></select>

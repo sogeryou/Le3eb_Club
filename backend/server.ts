@@ -47,12 +47,12 @@ import {
   ROLE_TEMPLATES,
   type AdminPermission,
   type AdminRoleTemplate,
-  type BanModuleKey,
   type ModerationReport,
   type PersistedState,
   type WithdrawalRequest,
   type UserRole,
 } from './domain/types.js';
+import { getBanError } from './domain/banError.js';
 import type { AppContext } from './app/context.js';
 import { DATA_DIR, DATA_FILE, legacyHashPassword as hashPassword, loadState, normalizeUserPassword, saveState } from './state/jsonState.js';
 import { snapshotStorage } from './state/snapshots.js';
@@ -301,15 +301,6 @@ async function startServer() {
           hasPassword: Boolean(user.passwordHash && user.passwordHash.trim()),
         }
       : null;
-
-  const getBanError = (user: (typeof users)[number] | undefined, module: BanModuleKey): string | null => {
-    if (!user) return '用户不存在';
-    if (user.deletion) return 'Account deletion pending';
-    if (user.accountStatus === 'FROZEN') return '账号已冻结';
-    if (user.accountStatus === 'RISK_HOLD' && (module === 'RECHARGE' || module === 'WITHDRAW')) return '账号风控中，暂不可充值/提现';
-    if (user.banModules?.[module]) return '该能力已被封禁';
-    return null;
-  };
 
   const lifetimeRechargeUsdForUser = (userId: string) =>
     (Array.isArray(rechargeOrders) ? rechargeOrders : [])
