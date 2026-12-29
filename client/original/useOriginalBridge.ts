@@ -13,6 +13,7 @@ import { useApp } from '../app/AppContext';
 import { useActiveSessionGuard } from './useActiveSessionGuard';
 import { reportAttachmentErrors } from './moderationCopy';
 import { safeAvatar } from '../app/companionDiscovery';
+import { restrictionMessage } from '../i18n/restrictionCopy';
 import { businessApi, type BusinessDashboard, type CompanionRanking, type PublicCompanion } from '../services/businessApi';
 
 /** The supplied source owns presentation; only the existing backend owns domain state. */
@@ -78,7 +79,8 @@ export function useOriginalBridge() {
       if (!stillCurrent()) return false;
       // Refused images are shown inside the report sheet, next to the images themselves.
       if (reportAttachmentErrors.includes((error as Error).message)) return 'attachments-rejected' as const;
-      app.notify((error as Error).message);
+      // Never show a raw error code or the browser's own network message.
+      app.notify(restrictionMessage(app.locale, error) ?? localizeStatic("Could not submit the report. Try again.", "تعذّر إرسال البلاغ. حاول مجدداً."));
       return false;
     }
   };

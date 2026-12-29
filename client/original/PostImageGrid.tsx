@@ -10,7 +10,7 @@ export const PostImageGrid = ({ images, postId }: { images: string[], postId?: s
       <div className="rounded-2xl sm:rounded-3xl overflow-hidden border border-line bg-surface-1">
         <CommunityImage
           src={images[0]}
-          alt={localizeStatic("Post content")}
+          alt={localizeStatic("Post content", "محتوى المنشور")}
           className="w-full max-h-[70vh] object-contain bg-black/20"
           referrerPolicy="no-referrer"
         />

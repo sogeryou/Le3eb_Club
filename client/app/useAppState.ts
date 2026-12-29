@@ -925,7 +925,7 @@ export function useAppState() {
         activeServiceId,
       });
       if (!orderContext) {
-        notify(localizeStatic('This companion has no bookable services yet.'));
+        notify(localizeStatic('This companion has no bookable services yet.', 'لا توجد لدى هذا الرفيق خدمات قابلة للحجز بعد.'));
         return;
       }
 
