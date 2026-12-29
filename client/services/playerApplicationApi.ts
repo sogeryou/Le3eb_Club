@@ -34,7 +34,7 @@ export const PlayerApiError = AgencyApiError;
 type RouteName = keyof typeof PLAYER_APPLICATION_API_ROUTES;
 
 /** Bumped when the player rules text the applicant accepts changes. */
-export const PLAYER_RULES_VERSION = 'player-rules-v1';
+export { PLAYER_RULES_VERSION } from '@shared/playerMessages';
 
 function routePath(name: RouteName, params: Record<string, string> = {}, search: Record<string, string | undefined> = {}) {
   const path = PLAYER_APPLICATION_API_ROUTES[name].path.replace(/:(\w+)/g, (_, key: string) => {

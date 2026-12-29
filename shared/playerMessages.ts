@@ -485,3 +485,6 @@ export const playerTr: PlayerDict = {
   'admin.playerApps.failed': 'İşlem başarısız: {code}',
   'admin.playerApps.legacyEdit': 'Oyun değişiklikleri artık Oyuncu Başvuruları üzerinden yapılıyor.',
 };
+
+/** The version of the player rules an applicant accepts; sent with every application. */
+export const PLAYER_RULES_VERSION = 'player-rules-v1';

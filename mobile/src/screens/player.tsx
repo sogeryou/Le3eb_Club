@@ -51,17 +51,14 @@ export function PlayerCenter() {
     {!signedIn ? <SignInPrompt /> : <ScrollView testID="player-center" contentContainerStyle={[styles.content, { paddingTop: 8, gap: 16 }]}
       refreshControl={<RefreshControl refreshing={Boolean(data) && (center.loading || games.loading)} onRefresh={reload} tintColor={colors.accent} />}>
       <Status loading={center.loading && !data} error={center.error && !data} retry={reload} />
-      {data && !approved && <View style={{ gap: 12 }}>
-        <Copy style={styles.muted}>{data.firstApplication?.status === 'PENDING_REVIEW' ? p('player.first.pending', { game: data.firstApplication.gameName })
-          : data.blockedReason ? p('player.first.blocked') : p('player.first.chooseSubtitle')}</Copy>
-        {data.allowedActions.some(action => action === 'START_FIRST_APPLICATION' || action === 'CONTINUE_DRAFT' || action === 'RESUBMIT_FIRST_APPLICATION') && <Action testID="player-apply-first" label={p('player.first.title')} onPress={() => router.push({ pathname: '/player/apply', params: { type: 'FIRST_PLAYER' } })} />}
-      </View>}
+      {data && !approved && <FirstApplication data={data} busy={busy} asking={asking} setAsking={setAsking} run={run} />}
+      {data && !approved && notice && <Copy accessibilityRole="alert" testID="player-notice" style={{ color: notice.failed ? colors.gold : colors.text }}>{notice.text}</Copy>}
       {data && approved && <>
         <View style={{ gap: 6 }}><Copy style={[styles.muted, { fontWeight: '600' }]}>{t('mobile.workStatus')}</Copy>
           <Segments value={data.workStatus ?? 'OFFLINE'} onChange={setStatus} options={(['ONLINE', 'BUSY', 'OFFLINE'] as const).map(status => [status, t(statusKeys[status])] as const)} /></View>
         {notice && <Copy accessibilityRole="alert" testID="player-notice" style={{ color: notice.failed ? colors.gold : colors.text }}>{notice.text}</Copy>}
         <Row style={{ justifyContent: 'space-between' }}><Copy style={styles.section}>{p('player.games.title')}</Copy>
-          {data.allowedActions.includes('ADD_GAME') && <TextLink testID="player-add-game" label={p('player.games.add')} onPress={() => router.push({ pathname: '/player/apply', params: { type: 'ADD_GAME' } })} />}</Row>
+          {data.allowedActions.includes('ADD_GAME') && <TextLink testID="player-add-game" label={p('player.games.add')} onPress={() => apply('ADD_GAME')} />}</Row>
         <Status loading={games.loading && !games.data} error={games.error && !games.data} retry={reload} />
         {games.data && !games.data.games.length && <Copy style={styles.muted}>{p('player.games.empty')}</Copy>}
         {games.data?.games.map(game => {
@@ -72,7 +69,11 @@ export function PlayerCenter() {
               <Copy style={styles.muted}>{p('player.service.slots', { used: formatNumber(locale, live.length), max: formatNumber(locale, game.maxServicesPerGame) })}</Copy></Row>
             {game.status === 'PENDING_REVIEW' && <Copy style={{ color: colors.gold, fontSize: 13, fontWeight: '600' }}>{p('player.games.pending')}</Copy>}
             {game.status === 'REJECTED' && <Copy style={styles.muted}>{game.latestRejectionReason ? p('player.games.rejected', { reason: game.latestRejectionReason }) : p('player.games.rejectedNoReason')}</Copy>}
+            {game.status === 'REJECTED' && <TextLink testID={'game-resubmit-' + game.gameId} label={p('player.games.resubmit')} onPress={() => apply('ADD_GAME', game.gameId, game.latestRejectionReason)} />}
             {game.status === 'APPROVED' && game.pendingApplicationId && <Copy style={{ color: colors.gold, fontSize: 13, fontWeight: '600' }}>{p('player.games.editPending')}</Copy>}
+            {game.status === 'APPROVED' && !game.pendingApplicationId && game.latestRejectionReason && <Copy style={styles.muted}>{p('player.games.editRejected', { reason: game.latestRejectionReason })}</Copy>}
+            {game.status === 'APPROVED' && !game.pendingApplicationId && <TextLink testID={'game-edit-' + game.gameId} label={p(game.latestRejectionReason ? 'player.games.resubmit' : 'player.apply.titleEdit')}
+              onPress={() => apply('EDIT_GAME_PROFILE', game.gameId, game.latestRejectionReason)} />}
             {game.status === 'APPROVED' && !live.length && <Copy style={styles.muted}>{p('player.games.noServices')}</Copy>}
             {live.map(service => <ServiceRow key={service.serviceId} service={service} last={live.length === 1} game={game.gameName} asking={asking} setAsking={setAsking} busy={busy} run={run} />)}
             {game.status === 'APPROVED' && live.length < game.maxServicesPerGame && <TextLink testID={'service-add-' + game.gameId} label={p('player.service.addService')}
@@ -82,6 +83,31 @@ export function PlayerCenter() {
       </>}
     </ScrollView>}
   </SafeAreaView>;
+}
+
+const apply = (type: 'FIRST_PLAYER' | 'ADD_GAME' | 'EDIT_GAME_PROFILE', gameId?: string, reason?: string | null) =>
+  router.push({ pathname: '/player/apply', params: { type, ...(gameId ? { gameId } : {}), ...(reason ? { reason } : {}) } });
+
+/** Before approval: start, continue or resubmit the first application, or withdraw it while it waits. */
+function FirstApplication({ data, busy, asking, setAsking, run }: { data: PlayerCenterEntry; busy: boolean; asking?: string; setAsking: (id?: string) => void; run: (send: () => Promise<unknown>, done?: PlayerMessageKey) => Promise<void> }) {
+  const p = usePlayerCopy();
+  const first = data.firstApplication;
+  const can = (action: PlayerCenterEntry['allowedActions'][number]) => data.allowedActions.includes(action);
+  const reason = first?.decision?.reason ?? null;
+  if (data.blockedReason) return <Copy accessibilityRole="alert" style={styles.muted}>{p('player.first.blocked')}</Copy>;
+  if (first?.status === 'PENDING_REVIEW') return <View testID="first-pending" style={{ gap: 8 }}><Copy style={styles.section}>{p('player.first.pendingTitle')}</Copy>
+    <Copy style={styles.muted}>{p('player.first.pending', { game: first.gameName })}</Copy>
+    {can('WITHDRAW_FIRST_APPLICATION') && (asking === first.applicationId
+      ? <Ask id="first-withdraw" text={p('player.first.withdrawConfirm')} yes={p('player.first.withdraw')} no={p('player.first.cancel')} danger busy={busy} onNo={() => setAsking(undefined)}
+        onYes={() => { void run(() => playerWrite('POST', '/api/player/applications/' + encodeURIComponent(first.applicationId) + '/withdraw', { expectedVersion: first.version }), 'player.first.withdrawn'); }} />
+      : <TextLink testID="first-withdraw" danger label={p('player.first.withdraw')} disabled={busy} onPress={() => setAsking(first.applicationId)} />)}</View>;
+  if (first && can('RESUBMIT_FIRST_APPLICATION')) return <View testID="first-rejected" style={{ gap: 12 }}>
+    <Copy style={styles.muted}>{reason ? p('player.first.rejected', { game: first.gameName, reason }) : p('player.first.rejectedNoReason', { game: first.gameName })}</Copy>
+    <Action testID="player-apply-first" label={p('player.first.resubmit')} onPress={() => apply('FIRST_PLAYER', first.gameId, reason)} /></View>;
+  if (first && can('CONTINUE_DRAFT')) return <View style={{ gap: 12 }}><Action testID="player-apply-first" label={p('player.first.continue', { game: first.gameName })} onPress={() => apply('FIRST_PLAYER', first.gameId)} />
+    {can('START_FIRST_APPLICATION') && <TextLink testID="player-apply-other" label={p('player.first.chooseTitle')} onPress={() => apply('FIRST_PLAYER')} />}</View>;
+  return <View style={{ gap: 12 }}><Copy style={styles.muted}>{p('player.first.chooseSubtitle')}</Copy>
+    {(can('START_FIRST_APPLICATION') || can('CONTINUE_DRAFT')) && <Action testID="player-apply-first" label={p('player.first.title')} onPress={() => apply('FIRST_PLAYER')} />}</View>;
 }
 
 function ServiceRow({ service, last, game, asking, setAsking, busy, run }: { service: PlayerServiceItem; last: boolean; game: string; asking?: string; setAsking: (id?: string) => void; busy: boolean;
