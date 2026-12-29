@@ -1,11 +1,12 @@
 import { expect as baseExpect, test, type Locator, type Page } from '@playwright/test';
 import { messages } from '../../client/i18n/messages';
 import { sourceCopy } from '../../client/i18n/sourceCopy';
+import { diamondCopy } from '../../client/components/diamondCopy';
 import { BUSINESS_TOKEN_KEY } from '../../client/router/routes';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
 import { isolatedApp } from '../helpers/isolatedApp';
 
-// Prototype v4, group 3: Confirm Order, My Assets, History, Exchange Diamonds and Withdraw Diamonds.
+// Prototype v4, group 3: Confirm Order, My Assets, History, and the exchange and withdraw sheets.
 const expect = baseExpect.configure({ timeout: 15_000 });
 const meTab = { en: 'Me', ar: 'أنا', tr: 'Profilim' };
 const box = async (target: Locator) => (await target.boundingBox())!;
@@ -127,7 +128,7 @@ test('confirm order and the wallet pages follow prototype v4 in en, ar and tr at
       await fits(page);
       await page.close();
 
-      // Companion: My Assets with Exchange as the main action, then the two pages that are not available yet.
+      // Companion: My Assets with Exchange as the main action, then the exchange and withdraw sheets.
       const player = await open(companion, locale);
       await button(player, meTab[locale]).click();
       await button(player, s('Wallet')).click();
@@ -153,15 +154,15 @@ test('confirm order and the wallet pages follow prototype v4 in en, ar and tr at
       await expect(player.getByText(s('Earning Tips'), { exact: true })).toHaveCSS('text-transform', 'none');
       await fits(player);
 
-      for (const [action, heading] of [[exchange, s('Exchange Diamonds', 'تحويل الماس')], [withdraw, s('Withdraw Diamonds', 'سحب الماس')]] as const) {
+      // Each action opens its sheet over My Assets; closing it leaves the Diamonds tab as it was.
+      for (const [action, heading] of [[exchange, diamondCopy[locale].exchangeTitle], [withdraw, diamondCopy[locale].withdrawTitle]] as const) {
         await action.click();
-        const back = await standardBack(player, heading);
-        await expect(player.getByText(s('No data available', 'لا توجد بيانات متاحة'), { exact: true })).toBeVisible();
+        const sheet = player.getByRole('dialog', { name: heading });
+        await expect(sheet.getByRole('textbox', { name: diamondCopy[locale].amount })).toBeVisible();
         await fits(player);
-        await back.click();
-        // Back lands on My Assets, which opens on Coins as before.
-        await expect(title(player, s('My Assets'))).toBeVisible();
-        await button(player, s('Diamonds')).click();
+        await sheet.getByRole('button', { name: diamondCopy[locale].close, exact: true }).click();
+        await expect(sheet).toHaveCount(0);
+        await expect(button(player, s('Diamonds'))).toHaveAttribute('aria-pressed', 'true');
       }
 
       // History keeps the Coins / Diamonds switch and lists the order income.

@@ -195,6 +195,7 @@ export interface RechargePackage {
 export type RechargeStatus = 'PENDING' | 'PAID' | 'SUCCESS' | 'FAILED' | 'REFUNDED';
 
 export interface RechargeOrder {
+  bonus?: number; // Existing sandbox quotes persist this field alongside coins.
   storeRefundEvents?: { channel: 'GOOGLE_PAY' | 'APPLE_PAY'; eventId: string; ledgerId: string; recordedAt: number }[];
   id: string;
   userId: string;
@@ -247,6 +248,9 @@ export interface Wallet {
   purchasedDebt?: number;
   spendingBlockedByDebt?: boolean;
   frozenCoins?: number;
+  /** Diamonds the user can spend, and diamonds held by open withdrawal requests. */
+  diamondAvailable?: number;
+  diamondFrozen?: number;
   lastUpdated: number;
 }
 

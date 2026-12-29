@@ -8,6 +8,7 @@ import {
   TICKET_IMAGE_MAX_BYTES,
   TICKET_IMAGE_MIMES,
   type SupportTicketView,
+  type SystemNotification,
   type InboxNotification,
 } from '@shared/tickets';
 
@@ -120,6 +121,21 @@ export interface BusinessReview {
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
 }
 
+/** A withdrawal request as the wallet routes return it. */
+export interface WithdrawalRecord {
+  id: string;
+  diamondAmount: number;
+  feeUsd: number;
+  payoutUsd: number;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'PAID';
+  createdAt: number;
+  reviewedAt?: number;
+  cancelledAt?: number;
+  paidAt?: number;
+  /** The reason given to the user; sent only for a rejected request. */
+  adminNote?: string;
+}
+
 export interface BusinessDashboard {
   giftIncomeUsd: number;
   userId: string;
@@ -139,14 +155,15 @@ type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT';
 export type LoginMethods = { email: string; googleLinked: boolean; emailLinked: boolean; canUnlinkGoogle: boolean };
 export type LoginMethodPurpose = 'link_google' | 'link_email' | 'unlink_google';
 
-async function request<T>(path: string, method: HttpMethod, body?: unknown, token?: string): Promise<T> {
+async function request<T>(path: string, method: HttpMethod, body?: unknown, token?: string, headers?: Record<string, string>): Promise<T> {
   // Sign-in requests carry region hints; login-method changes take exact fields only.
   if (path.startsWith("/api/auth/") && !path.startsWith("/api/auth/login-methods") && body && typeof body === "object") body = { ...body, regionSignals: { platform: "web", systemLanguage: navigator.language, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } };
   const response = await fetch(apiUrl(path), {
     method,
     headers: {
       'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {})
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...headers,
     },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {})
   });
@@ -332,9 +349,6 @@ export const businessApi = {
     return request<{ ok: boolean }>('/api/auth/logout', 'POST', undefined, token);
   },
   /** `serviceUnit` says what the rate is charged per; left out, the server keeps the saved unit (per hour on a first application). */
-  applyCompanion(token: string, gameName: string, intro: string, hourlyRate: number, serviceUnit?: ServiceUnit) {
-    return request<CompanionProfile>('/api/companions/apply', 'POST', { gameName, intro, hourlyRate, ...(serviceUnit ? { serviceUnit } : {}) }, token);
-  },
   getMyCompanion(token: string) {
     return request<CompanionProfile | null>('/api/companions/me', 'GET', undefined, token);
   },
@@ -463,6 +477,23 @@ export const businessApi = {
   },
   listWalletTransactions(token: string) {
     return request<WalletTransaction[]>('/api/wallet/transactions', 'GET', undefined, token);
+  },
+  /** Holds the diamonds and opens a manual payout request. Retrying with the same key returns the same request. */
+  requestWithdrawal(token: string, diamondAmount: number, policyId: string, idempotencyKey: string) {
+    return request<WithdrawalRecord>('/api/wallet/withdraw-requests', 'POST', { diamondAmount, policyId, channel: 'manual' }, token, { 'Idempotency-Key': idempotencyKey });
+  },
+  /** The signed-in user's own requests, newest first. Pass `nextCursor` back for the next page. */
+  listWithdrawals(token: string, cursor?: string) {
+    return request<{ items: WithdrawalRecord[]; nextCursor: string | null }>(
+      `/api/wallet/withdraw-requests?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, 'GET', undefined, token);
+  },
+  /** Only a pending request can be cancelled; its diamonds go back to the balance. */
+  cancelWithdrawal(token: string, id: string) {
+    return request<WithdrawalRecord>(`/api/wallet/withdraw-requests/${encodeURIComponent(id)}/cancel`, 'POST', {}, token);
+  },
+  /** Turns diamonds into coins; `repaidDebt` is the part of those coins that went to refund debt. */
+  exchangeDiamonds(token: string, diamondAmount: number, policyId: string, idempotencyKey: string) {
+    return request<{ exchangeId: string; diamonds: number; coins: number; repaidDebt: number }>('/api/wallet/exchange', 'POST', { diamondAmount, policyId }, token, { 'Idempotency-Key': idempotencyKey });
   },
   createWithdrawRequest(token: string, diamondAmount: number, channel: string) {
     return request<unknown>('/api/wallet/withdraw-requests', 'POST', { diamondAmount, channel }, token);

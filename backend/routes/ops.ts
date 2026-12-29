@@ -11,7 +11,8 @@ import {
   type SupportTicketView,
   type InboxNotification,
   type OrderNotificationEvent,
-  type SystemNotificationKind,
+  type SystemFeedItem as SystemNotification,
+  type SystemFeedKind as SystemNotificationKind,
   type TicketAttachmentView,
   type TicketImageMime,
 } from '../../shared/tickets.js';
@@ -100,6 +101,9 @@ export type StoredSystemNotification = {
   id: string;
   recipientId: string;
   kind: InboxNotification['kind'];
+  agency?: SystemNotification['agency'];
+  playerApplication?: SystemNotification['playerApplication'];
+  /** ORDER_CHANGED only. */
   orderId?: string;
   orderEvent?: OrderNotificationEvent;
   /** Ticket notifications only. Records written before content notifications always have them. */
@@ -169,6 +173,7 @@ type OpsCtx = {
   exposureLogs: ExposureLog[];
   tickets: SupportTicket[];
   systemNotifications: StoredSystemNotification[];
+  notificationVisible?: (item: StoredSystemNotification) => boolean;
   communityPosts: StoredCommunityPost[];
   auditLogs?: unknown[];
   walletTransactions: Array<{ type: string; amount: number; timestamp: number; userId?: string }>;
@@ -235,6 +240,8 @@ function serializeSystemNotification(item: StoredSystemNotification, excerptFor:
   return {
     id: item.id,
     kind: item.kind,
+    ...(item.agency ? { agency: item.agency } : {}),
+    ...(item.playerApplication ? { playerApplication: item.playerApplication } : {}),
     ...(item.ticketId ? { ticketId: item.ticketId } : {}),
     ...(item.ticketSubject ? { ticketSubject: item.ticketSubject } : {}),
     ...(item.preview ? { preview: item.preview } : {}),
@@ -523,7 +530,8 @@ export function registerOpsRoutes(app: express.Application, ctx: OpsCtx) {
   app.get('/api/notifications/system', ctx.authMiddleware, (req, res) => {
     const userId = (req as express.Request & { authUserId?: string }).authUserId!;
     const list = ctx.systemNotifications
-      .filter(item => item.recipientId === userId && (item.kind !== 'ORDER_CHANGED' || req.query.includeOrders === 'true'))
+      .filter(item => item.recipientId === userId && (ctx.notificationVisible?.(item) ?? true)
+        && (item.kind !== 'ORDER_CHANGED' || req.query.includeOrders === 'true'))
       .sort((a, b) => b.timestamp - a.timestamp || b.id.localeCompare(a.id))
       .map(item => serializeSystemNotification(item, contentExcerpt));
     res.set('Cache-Control', 'private, no-store').json(list);
@@ -535,7 +543,8 @@ export function registerOpsRoutes(app: express.Application, ctx: OpsCtx) {
     if (id !== undefined && (typeof id !== 'string' || !id.trim())) {
       return ctx.sendError(res, 400, 'NOTIFICATION_INVALID', 'Invalid notification');
     }
-    const matching = ctx.systemNotifications.filter(item => item.recipientId === userId && (id ? item.id === id : item.kind !== 'ORDER_CHANGED' || req.query.includeOrders === 'true'));
+    const matching = ctx.systemNotifications.filter(item => item.recipientId === userId && (ctx.notificationVisible?.(item) ?? true)
+      && (id ? item.id === id : item.kind !== 'ORDER_CHANGED' || req.query.includeOrders === 'true'));
     if (id && matching.length === 0) {
       return ctx.sendError(res, 404, 'NOTIFICATION_NOT_FOUND', 'Notification not found');
     }

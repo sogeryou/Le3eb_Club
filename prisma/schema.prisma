@@ -1,4 +1,4 @@
-// Schema v11-v16 mirror. Epoch timestamps remain numeric milliseconds. Nested snapshots remain JSON.
+// Schema v11-v17 mirror. Epoch timestamps remain numeric milliseconds. Nested snapshots remain JSON.
 generator client {
   provider = "prisma-client-js"
 }
@@ -51,6 +51,30 @@ enum SystemNotificationKind {
   CONTENT_REMOVED
   APPEAL_APPROVED
   APPEAL_REJECTED
+  AGENCY_CREATE_APPROVED
+  AGENCY_CREATE_REJECTED
+  AGENCY_JOIN_REQUEST_RECEIVED
+  AGENCY_JOIN_APPROVED
+  AGENCY_JOIN_REJECTED
+  AGENCY_INVITATION_RECEIVED
+  AGENCY_INVITATION_ACCEPTED
+  AGENCY_INVITATION_DECLINED
+  AGENCY_MEMBER_REMOVED
+  AGENCY_LEAVE_REQUEST_RECEIVED
+  AGENCY_LEAVE_OWNER_APPROVED
+  AGENCY_LEAVE_OWNER_REJECTED
+  AGENCY_LEAVE_ESCALATED_TIMEOUT
+  AGENCY_LEAVE_ESCALATED_APPEAL
+  AGENCY_LEAVE_PLATFORM_APPROVED
+  AGENCY_LEAVE_PLATFORM_REJECTED
+  AGENCY_PROFILE_CHANGE_APPROVED
+  AGENCY_PROFILE_CHANGE_REJECTED
+  AGENCY_OWNER_TRANSFERRED
+  AGENCY_DISSOLVED
+  AGENCY_COMMISSION_PAID
+  PLAYER_APPLICATION_SUBMITTED
+  PLAYER_APPLICATION_APPROVED
+  PLAYER_APPLICATION_REJECTED
   ORDER_CHANGED
 }
 
@@ -138,6 +162,7 @@ enum AssetLedgerEntryCategory {
   ORDER_PAY
   REWARD_GRANT
   ADMIN_ADJUST
+  EXCHANGE
   REGION_CLEAR
   ACCOUNT_FORFEIT
   ORDER_INCOME
@@ -165,6 +190,7 @@ enum AssetLedgerEntryCurrency {
 enum AssetLedgerEntryReferenceType {
   RECHARGE
   REFUND
+  EXCHANGE
   ORDER
   GIFT
   REWARD
@@ -191,6 +217,7 @@ enum AssetLotBucket {
 enum AssetLotSourceType {
   RECHARGE
   REWARD_GRANT
+  EXCHANGE
   ORDER_INCOME
   GIFT_INCOME
   OPENING_MIGRATION
@@ -204,6 +231,7 @@ enum AssetLotSourceType {
 
 enum AssetAllocationEdgeEdgeType {
   DEBT_REPAY
+  EXCHANGE
   REGION_CLEAR
   ACCOUNT_FORFEIT
   REWARD_CLAWBACK
@@ -224,6 +252,7 @@ enum AssetAllocationEdgeEdgeType {
 enum AssetAllocationEdgeTargetType {
   REFUND
   ADMIN_ADJUST
+  EXCHANGE
   ORDER
   GIFT
   REWARD
@@ -289,6 +318,78 @@ enum CompanionAvailability {
   BUSY
 }
 
+enum CompanionGameStatus {
+  APPROVED
+  REJECTED
+  PENDING_REVIEW
+  REMOVED
+}
+
+enum CompanionServiceUnit {
+  hour
+  match
+}
+
+enum AgencyRegion {
+  ar
+  tr
+  en
+}
+
+enum AgencyStatus {
+  ACTIVE
+  DISSOLVED
+}
+
+enum AgencyMembershipLeaveMethod {
+  AGENCY_DISSOLVED
+  VOLUNTARY_APPROVED
+  VOLUNTARY_PLATFORM_RULING
+  OWNER_REMOVED
+  ACCOUNT_DELETED
+}
+
+enum AgencyApplicationRegion {
+  ar
+  tr
+  en
+}
+
+enum AgencyApplicationType {
+  CREATE_AGENCY
+  JOIN_AGENCY
+}
+
+enum AgencyApplicationStatus {
+  APPROVED
+  REJECTED
+  EXPIRED
+  PENDING_REVIEW
+  WITHDRAWN
+}
+
+enum AgencyInvitationStatus {
+  PENDING
+  EXPIRED
+  ACCEPTED
+  DECLINED
+  REVOKED
+  INVALID
+}
+
+enum PlayerApplicationStatus {
+  APPROVED
+  REJECTED
+  PENDING_REVIEW
+  WITHDRAWN
+}
+
+enum PlayerApplicationRegion {
+  ar
+  tr
+  en
+}
+
 enum OrderStatus {
   CREATED
   ACCEPTED
@@ -345,6 +446,7 @@ enum RiskEventStatus {
 }
 
 enum AuditLogTargetType {
+  agency
   companion
   order
   review
@@ -365,6 +467,8 @@ enum WithdrawalRequestStatus {
   PENDING
   APPROVED
   REJECTED
+  CANCELLED
+  PAID
 }
 
 enum ModerationReportTargetType {
@@ -504,20 +608,22 @@ model PushDevice {
 }
 
 model SystemNotification {
-  id            String                        @id
-  recipientId   String
-  kind          SystemNotificationKind
-  orderId       String?
-  orderEvent    SystemNotificationOrderEvent?
-  ticketId      String?
-  ticketSubject String?
-  preview       String?
-  targetType    SystemNotificationTargetType?
-  targetId      String?
-  postId        String?
-  reasonCode    SystemNotificationReasonCode?
-  timestamp     Float
-  readAt        Float?
+  id                String                        @id
+  recipientId       String
+  kind              SystemNotificationKind
+  agency            Json?
+  playerApplication Json?
+  orderId           String?
+  orderEvent        SystemNotificationOrderEvent?
+  ticketId          String?
+  ticketSubject     String?
+  preview           String?
+  targetType        SystemNotificationTargetType?
+  targetId          String?
+  postId            String?
+  reasonCode        SystemNotificationReasonCode?
+  timestamp         Float
+  readAt            Float?
 }
 
 model Conversation {
@@ -543,6 +649,7 @@ model HomeBanner {
 }
 
 model RechargeOrder {
+  bonus             Float?
   storeRefundEvents Json?
   id                String                     @id
   userId            String
@@ -687,58 +794,69 @@ model DailyRechargeLimit {
 }
 
 model User {
-  id                   String                 @id
-  username             String
-  authVersion          Float?
-  deletionReview       Json?
-  deletion             Json?
-  avatarUrl            String?
-  email                String                 @unique
-  passwordHash         String
-  password             String?
-  passwordUpdatedAt    Float?
-  tokenEpoch           Float?
-  role                 UserRole
-  adminRoleTemplate    UserAdminRoleTemplate?
-  permissions          Json?
-  createdAt            Float
-  gender               UserGender?
-  phone                String?
-  country              String?
-  nationality          String?
-  region               UserRegion?
-  regionDecision       Json?
-  regionStreak         Json?
-  regionReviewRequired Boolean?
-  regionRevision       Float?
-  systemLanguage       String?
-  birthDate            String?
-  profileBio           String?
-  playlinks            Json?
-  googleSubject        String?                @unique
-  emailLoginVerifiedAt Float?
-  appleSubject         String?                @unique
-  emailVerifiedAt      Float?
-  lastLoginAt          Float?
-  accountStatus        UserAccountStatus?
-  followCount          Float?
-  deviceId             String?
-  deviceModel          String?
-  banModules           Json?
-  wallet               Wallet?                @relation("WalletuserId")
-  diamondWallet        DiamondWallet?         @relation("DiamondWalletuserId")
-  sessions             Session[]              @relation("SessionuserId")
-  dailyRechargeLimit   DailyRechargeLimit?    @relation("DailyRechargeLimituserId")
-  companions           Companion[]            @relation("CompanionuserId")
-  orders               Order[]                @relation("OrderuserId")
-  reviews              Review[]               @relation("ReviewuserId")
-  rechargeOrders       RechargeOrder[]        @relation("RechargeOrderuserId")
-  withdrawalRequests   WithdrawalRequest[]    @relation("WithdrawalRequestuserId")
-  couponGrants         CouponGrant[]          @relation("CouponGrantuserId")
-  supportTickets       SupportTicket[]        @relation("SupportTicketuserId")
-  moderationReports    ModerationReport[]     @relation("ModerationReportreporterUserId")
-  moderationAppeals    ModerationAppeal[]     @relation("ModerationAppealauthorUserId")
-  regionChangeRequests RegionChangeRequest[]  @relation("RegionChangeRequestuserId")
+  id                       String                    @id
+  username                 String
+  authVersion              Float?
+  deletionReview           Json?
+  deletion                 Json?
+  avatarUrl                String?
+  email                    String                    @unique
+  passwordHash             String
+  password                 String?
+  passwordUpdatedAt        Float?
+  tokenEpoch               Float?
+  role                     UserRole
+  adminRoleTemplate        UserAdminRoleTemplate?
+  permissions              Json?
+  createdAt                Float
+  gender                   UserGender?
+  phone                    String?
+  country                  String?
+  nationality              String?
+  region                   UserRegion?
+  regionDecision           Json?
+  regionStreak             Json?
+  regionReviewRequired     Boolean?
+  regionRevision           Float?
+  systemLanguage           String?
+  birthDate                String?
+  profileBio               String?
+  playlinks                Json?
+  googleSubject            String?                   @unique
+  emailLoginVerifiedAt     Float?
+  appleSubject             String?                   @unique
+  emailVerifiedAt          Float?
+  lastLoginAt              Float?
+  accountStatus            UserAccountStatus?
+  followCount              Float?
+  deviceId                 String?
+  deviceModel              String?
+  banModules               Json?
+  wallet                   Wallet?                   @relation("WalletuserId")
+  diamondWallet            DiamondWallet?            @relation("DiamondWalletuserId")
+  sessions                 Session[]                 @relation("SessionuserId")
+  dailyRechargeLimit       DailyRechargeLimit?       @relation("DailyRechargeLimituserId")
+  companions               Companion[]               @relation("CompanionuserId")
+  companionGames           CompanionGame[]           @relation("CompanionGameuserId")
+  companionServices        CompanionService[]        @relation("CompanionServiceuserId")
+  agencies                 Agency[]                  @relation("AgencyownerId")
+  agencyMemberships        AgencyMembership[]        @relation("AgencyMembershipuserId")
+  agencyApplications       AgencyApplication[]       @relation("AgencyApplicationuserId")
+  agencyInvitations        AgencyInvitation[]        @relation("AgencyInvitationuserId")
+  agencyCooldowns          AgencyCooldown[]          @relation("AgencyCooldownuserId")
+  agencyWrites             AgencyWrite[]             @relation("AgencyWriteuserId")
+  playerApplications       PlayerApplication[]       @relation("PlayerApplicationuserId")
+  playerDrafts             PlayerDraft[]             @relation("PlayerDraftuserId")
+  playerIdempotencyRecords PlayerIdempotencyRecord[] @relation("PlayerIdempotencyRecorduserId")
+  orders                   Order[]                   @relation("OrderuserId")
+  reviews                  Review[]                  @relation("ReviewuserId")
+  rechargeOrders           RechargeOrder[]           @relation("RechargeOrderuserId")
+  withdrawalRequests       WithdrawalRequest[]       @relation("WithdrawalRequestuserId")
+  couponGrants             CouponGrant[]             @relation("CouponGrantuserId")
+  supportTickets           SupportTicket[]           @relation("SupportTicketuserId")
+  moderationReports        ModerationReport[]        @relation("ModerationReportreporterUserId")
+  moderationAppeals        ModerationAppeal[]        @relation("ModerationAppealauthorUserId")
+  regionChangeRequests     RegionChangeRequest[]     @relation("RegionChangeRequestuserId")
 }
 
 model Session {
@@ -752,23 +870,241 @@ model Session {
 }
 
 model Companion {
-  id              String                @id
+  id                String                @id
+  userId            String
+  region            CompanionRegion?
+  serviceLanguage   String?
+  gameName          String
+  intro             String
+  hourlyRate        Decimal               @db.Decimal(30, 12)
+  serviceUnit       String?
+  status            CompanionStatus
+  rejectionReason   String?
+  availability      CompanionAvailability
+  firstApprovedAt   Float?
+  suspended         Boolean?
+  suspendedReason   String?
+  createdAt         Float
+  updatedAt         Float
+  services          Json?
+  user              User                  @relation("CompanionuserId", fields: [userId], references: [id], onDelete: Restrict)
+  companionGames    CompanionGame[]       @relation("CompanionGamecompanionId")
+  companionServices CompanionService[]    @relation("CompanionServicecompanionId")
+  orders            Order[]               @relation("OrdercompanionId")
+  reviews           Review[]              @relation("ReviewcompanionId")
+
+  @@index([userId])
+}
+
+model CompanionGame {
+  id                        String              @id
+  companionId               String
+  userId                    String
+  gameId                    String
+  gameName                  String
+  status                    CompanionGameStatus
+  approvedProfileVersion    Float
+  gameAccountId             String?
+  rank                      String?
+  role                      String?
+  server                    String?
+  platform                  String?
+  style                     String?
+  introduction              String
+  coverImageKey             String?
+  coverUrl                  String?
+  coverIntro                String
+  voiceGreeting             Json?
+  pendingApplicationId      String?
+  pendingApplicationVersion Float?
+  latestRejectionReason     String?
+  createdAt                 Float
+  updatedAt                 Float
+  removedAt                 Float?
+  companion                 Companion           @relation("CompanionGamecompanionId", fields: [companionId], references: [id], onDelete: Restrict)
+  user                      User                @relation("CompanionGameuserId", fields: [userId], references: [id], onDelete: Restrict)
+  companionServices         CompanionService[]  @relation("CompanionServicecompanionGameId")
+
+  @@index([companionId])
+  @@index([userId])
+}
+
+model CompanionService {
+  id              String               @id
+  companionId     String
+  companionGameId String
   userId          String
-  region          CompanionRegion?
-  serviceLanguage String?
-  gameName        String
-  intro           String
-  hourlyRate      Decimal               @db.Decimal(30, 12)
-  serviceUnit     String?
-  status          CompanionStatus
-  rejectionReason String?
-  availability    CompanionAvailability
+  gameId          String
+  name            String
+  description     String
+  unit            CompanionServiceUnit
+  unitPrice       Decimal              @db.Decimal(30, 12)
+  listed          Boolean
+  legacyServiceId String?
+  deletedAt       Float?
   createdAt       Float
   updatedAt       Float
-  services        Json?
-  user            User                  @relation("CompanionuserId", fields: [userId], references: [id], onDelete: Restrict)
-  orders          Order[]               @relation("OrdercompanionId")
-  reviews         Review[]              @relation("ReviewcompanionId")
+  companion       Companion            @relation("CompanionServicecompanionId", fields: [companionId], references: [id], onDelete: Restrict)
+  companionGame   CompanionGame        @relation("CompanionServicecompanionGameId", fields: [companionGameId], references: [id], onDelete: Restrict)
+  user            User                 @relation("CompanionServiceuserId", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([companionId])
+  @@index([companionGameId])
+  @@index([userId])
+}
+
+model GameServicePolicy {
+  id                 String  @id
+  gameId             String  @unique
+  policyVersion      String
+  enabled            Boolean
+  screenshotRequired Boolean
+  maxServicesPerGame Float
+  priceRanges        Json
+  updatedAt          Float
+  updatedBy          String?
+}
+
+model Agency {
+  id                 String              @id
+  publicId           String              @unique
+  ownerId            String
+  region             AgencyRegion
+  status             AgencyStatus
+  profileChanges     Json?
+  pendingCover       Json?
+  profile            Json
+  createdAt          Float
+  version            Float
+  owner              User                @relation("AgencyownerId", fields: [ownerId], references: [id], onDelete: Restrict)
+  agencyMemberships  AgencyMembership[]  @relation("AgencyMembershipagencyId")
+  agencyApplications AgencyApplication[] @relation("AgencyApplicationagencyId")
+  agencyInvitations  AgencyInvitation[]  @relation("AgencyInvitationagencyId")
+
+  @@index([ownerId])
+}
+
+model AgencyMembership {
+  id            String                       @id
+  agencyId      String
+  userId        String
+  joinedAt      Float
+  leaveRequests Json?
+  leftAt        Float?
+  leaveMethod   AgencyMembershipLeaveMethod?
+  cooldownUntil Float?
+  agency        Agency                       @relation("AgencyMembershipagencyId", fields: [agencyId], references: [id], onDelete: Restrict)
+  user          User                         @relation("AgencyMembershipuserId", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([agencyId])
+  @@index([userId])
+}
+
+model AgencyApplication {
+  id          String                  @id
+  userId      String
+  region      AgencyApplicationRegion
+  type        AgencyApplicationType
+  agencyId    String?
+  profile     Json?
+  version     Float
+  status      AgencyApplicationStatus
+  submittedAt Float
+  expiresAt   Float?
+  decision    Json?
+  reviewerId  String?
+  history     Json?
+  user        User                    @relation("AgencyApplicationuserId", fields: [userId], references: [id], onDelete: Restrict)
+  agency      Agency?                 @relation("AgencyApplicationagencyId", fields: [agencyId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([agencyId])
+}
+
+model AgencyInvitation {
+  id            String                 @id
+  agencyId      String
+  userId        String
+  senderId      String
+  sentAt        Float
+  expiresAt     Float
+  version       Float
+  status        AgencyInvitationStatus
+  closureReason String?
+  respondedAt   Float?
+  user          User                   @relation("AgencyInvitationuserId", fields: [userId], references: [id], onDelete: Restrict)
+  agency        Agency                 @relation("AgencyInvitationagencyId", fields: [agencyId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([agencyId])
+}
+
+model AgencyCooldown {
+  id                String @id
+  userId            String
+  leaveCooldownDays Float
+  reason            String
+  updatedAt         Float
+  user              User   @relation("AgencyCooldownuserId", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+}
+
+model AgencyWrite {
+  id           String @id
+  scope        String
+  userId       String
+  requestKey   String
+  requestHash  String
+  statusCode   Float
+  responseBody Json?
+  createdAt    Float
+  user         User   @relation("AgencyWriteuserId", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+}
+
+model PlayerApplication {
+  id           String                  @id
+  userId       String
+  version      Float
+  status       PlayerApplicationStatus
+  gameName     String
+  region       PlayerApplicationRegion
+  submittedAt  Float
+  membershipId String?
+  agencyId     String?
+  form         Json
+  decision     Json?
+  reviewerId   String?
+  draftId      String?
+  user         User                    @relation("PlayerApplicationuserId", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+}
+
+model PlayerDraft {
+  id      String @id
+  userId  String
+  draftId String
+  version Float
+  savedAt Float
+  form    Json
+  user    User   @relation("PlayerDraftuserId", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+}
+
+model PlayerIdempotencyRecord {
+  id           String @id
+  scope        String
+  userId       String
+  requestKey   String
+  requestHash  String
+  statusCode   Float
+  responseBody Json?
+  createdAt    Float
+  user         User   @relation("PlayerIdempotencyRecorduserId", fields: [userId], references: [id], onDelete: Restrict)
 
   @@index([userId])
 }
@@ -777,6 +1113,8 @@ model Order {
   id                        String                   @id
   userId                    String
   companionId               String
+  gameId                    String?
+  serviceId                 String?
   serviceName               String
   gameName                  String?
   serviceUnit               String?
@@ -862,6 +1200,14 @@ model AuditLog {
   hash        String
 }
 
+model DiamondPolicy {
+  id        String @id
+  version   Float
+  rules     Json
+  actorId   String
+  createdAt Float
+}
+
 model WithdrawalRequest {
   id            String                  @id
   userId        String
@@ -870,6 +1216,11 @@ model WithdrawalRequest {
   payoutUsd     Decimal                 @db.Decimal(30, 12)
   channel       String
   status        WithdrawalRequestStatus
+  rules         Json?
+  policyId      String?
+  paidAt        Float?
+  paidBy        String?
+  cancelledAt   Float?
   createdAt     Float
   reviewedAt    Float?
   reviewedBy    String?

@@ -1,4 +1,6 @@
 import type { Locale } from './locale';
+import { agencyAr, agencyEn, agencyTr, type AgencyMessageKey } from './agencyMessages';
+import { playerAr, playerEn, playerTr, type PlayerMessageKey } from './playerMessages';
 
 export type MessageKey =
   | 'home.search'
@@ -82,6 +84,7 @@ export type MessageKey =
   | 'admin.nav.dashboard'
   | 'admin.nav.users'
   | 'admin.nav.withdrawals'
+  | 'admin.nav.diamondPolicy'
   | 'admin.nav.reports'
   | 'admin.nav.data'
   | 'admin.nav.companions'
@@ -90,6 +93,7 @@ export type MessageKey =
   | 'admin.nav.reviews'
   | 'admin.nav.risks'
   | 'admin.nav.finance'
+  | 'admin.nav.refunds'
   | 'admin.nav.audit'
   | 'settings.general'
   | 'settings.language'
@@ -283,7 +287,9 @@ export type MessageKey =
   | 'contacts.emptyFriends'
   | 'contacts.emptyFollowing'
   | 'contacts.emptyFollowers'
-  | 'contacts.mutual';
+  | 'contacts.mutual'
+  | AgencyMessageKey
+  | PlayerMessageKey;
 
 type MessageDict = Record<MessageKey, string>;
 
@@ -369,6 +375,7 @@ const en: MessageDict = {
   'admin.nav.dashboard': 'Dashboard',
   'admin.nav.users': 'User Management',
   'admin.nav.withdrawals': 'Withdrawal Review',
+  'admin.nav.diamondPolicy': 'Diamond Policy',
   'admin.nav.reports': 'Report Review',
   'admin.nav.data': 'Data Reports',
   'admin.nav.companions': 'Companion Review',
@@ -377,6 +384,7 @@ const en: MessageDict = {
   'admin.nav.reviews': 'Review Moderation',
   'admin.nav.risks': 'Risk Events',
   'admin.nav.finance': 'Finance Reconciliation',
+  'admin.nav.refunds': 'Refunds and Chargebacks',
   'admin.nav.audit': 'Audit Logs',
   'settings.general': 'General',
   'settings.language': 'Language',
@@ -571,7 +579,9 @@ const en: MessageDict = {
   'contacts.emptyFriends': 'No friends yet',
   'contacts.emptyFollowing': 'No following yet',
   'contacts.emptyFollowers': 'No followers yet',
-  'contacts.mutual': 'Mutual'
+  'contacts.mutual': 'Mutual',
+  ...agencyEn,
+  ...playerEn,
 };
 
 const ar: MessageDict = {
@@ -672,6 +682,7 @@ const ar: MessageDict = {
   'admin.nav.dashboard': 'لوحة التحكم',
   'admin.nav.users': 'إدارة المستخدمين',
   'admin.nav.withdrawals': 'مراجعة السحب',
+  'admin.nav.diamondPolicy': 'سياسة الماس',
   'admin.nav.reports': 'مراجعة البلاغات',
   'admin.nav.data': 'تقارير البيانات',
   'admin.nav.companions': 'مراجعة المرافقين',
@@ -680,6 +691,7 @@ const ar: MessageDict = {
   'admin.nav.reviews': 'مراجعة التقييمات',
   'admin.nav.risks': 'أحداث المخاطر',
   'admin.nav.finance': 'التسوية المالية',
+  'admin.nav.refunds': 'الاستردادات وردّ المبالغ المدفوعة',
   'admin.nav.audit': 'سجلات التدقيق',
   'settings.general': 'عام',
   'settings.language': 'اللغة',
@@ -763,7 +775,9 @@ const ar: MessageDict = {
   'contacts.emptyFriends': 'لا أصدقاء بعد',
   'contacts.emptyFollowing': 'لا متابعات بعد',
   'contacts.emptyFollowers': 'لا متابعين بعد',
-  'contacts.mutual': 'متبادل'
+  'contacts.mutual': 'متبادل',
+  ...agencyAr,
+  ...playerAr,
 };
 
 const tr: MessageDict = {
@@ -848,6 +862,7 @@ const tr: MessageDict = {
   "admin.nav.dashboard": "Kontrol Paneli",
   "admin.nav.users": "Kullanıcı Yönetimi",
   "admin.nav.withdrawals": "Para Çekme İncelemesi",
+  "admin.nav.diamondPolicy": "Elmas Politikası",
   "admin.nav.reports": "Şikâyet İncelemesi",
   "admin.nav.data": "Veri Raporları",
   "admin.nav.companions": "Oyun Arkadaşı İncelemesi",
@@ -856,6 +871,7 @@ const tr: MessageDict = {
   "admin.nav.reviews": "Yorum Moderasyonu",
   "admin.nav.risks": "Risk Olayları",
   "admin.nav.finance": "Finans Mutabakatı",
+  "admin.nav.refunds": "İadeler ve Ters İbrazlar",
   "admin.nav.audit": "Denetim Kayıtları",
   "settings.general": "Genel",
   "settings.language": "Dil",
@@ -1049,7 +1065,9 @@ const tr: MessageDict = {
   "contacts.emptyFriends": "Henüz arkadaş yok",
   "contacts.emptyFollowing": "Henüz takip edilen yok",
   "contacts.emptyFollowers": "Henüz takipçi yok",
-  "contacts.mutual": "Karşılıklı"
+  "contacts.mutual": "Karşılıklı",
+  ...agencyTr,
+  ...playerTr,
 };
 
 export const LOCALE_LABELS: Record<Locale, string> = {

@@ -1,5 +1,7 @@
 import type express from 'express';
 import { z } from 'zod';
+import { REGION_AGENCY_MEMBERSHIP_ACTIVE_ERROR } from '../../shared/agency.js';
+import { hasAgencyTie } from '../domain/agencyRegion.js';
 import { RegionSchema } from '../../shared/regions.js';
 import type { AppContext } from '../app/context.js';
 import { previewTransfer, confirmTransfer } from '../domain/regionTransfer.js';
@@ -12,6 +14,7 @@ const PlacementBody = z.object({ region: RegionSchema, reason: z.string().trim()
 const DismissBody = z.object({ reason: z.string().trim().min(1).max(500) }).strict();
 
 const statusFor: Record<string, number> = {
+  [REGION_AGENCY_MEMBERSHIP_ACTIVE_ERROR]: 409,
   REGION_USER_NOT_FOUND: 404, REGION_TARGET_INVALID: 422,
   REGION_REASON_REQUIRED: 422, REGION_ASSETS_CHANGED: 409,
   REGION_REQUEST_EXPIRED: 409, REGION_ASSETS_PENDING: 409,
@@ -87,6 +90,7 @@ export function registerRegionRoutes(app: express.Application, ctx: AppContext) 
     const user = getUserById(req.params.id);
     if (!user || user.role === 'ADMIN') return sendError(res, 404, 'REGION_USER_NOT_FOUND', 'User not found');
     if (user.deletion || user.deletionReview) return sendError(res, 409, 'REGION_DELETION_PENDING', 'Account deletion is pending or completed');
+    if (hasAgencyTie(ctx.agencyState, user.id)) return sendError(res, 409, REGION_AGENCY_MEMBERSHIP_ACTIVE_ERROR, REGION_AGENCY_MEMBERSHIP_ACTIVE_ERROR);
     if (user.region) return sendError(res, 409, 'REGION_ALREADY_PLACED', 'Placed accounts change region only through an operator transfer');
     const before = { ...user };
     const companions = ctx.companions.flatMap((row, i) => row.userId === user.id && !row.region ? [{ row, i }] : []);

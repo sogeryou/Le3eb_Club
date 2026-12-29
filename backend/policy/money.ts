@@ -18,16 +18,23 @@ export function round2(value: Decimal.Value): number {
 }
 
 /** Quote only: actual chain fees and the withdrawal workflow are not implemented by this function. */
-export function computeWithdraw(diamondAmount: number) {
+export function computeWithdraw(diamondAmount: number, config = moneyConfig) {
   let reason: string | undefined;
   if (!Number.isSafeInteger(diamondAmount) || diamondAmount <= 0) reason = 'WITHDRAW_AMOUNT_INVALID';
-  else if (diamondAmount < MONEY_POLICY.MIN_WITHDRAW_DIAMONDS) reason = 'WITHDRAW_BELOW_MIN';
-  else if (diamondAmount > MONEY_POLICY.MAX_WITHDRAW_DIAMONDS) reason = 'WITHDRAW_ABOVE_MAX';
-  else if (!new Decimal(diamondAmount).div(moneyConfig.diamondsPerUsd).div(moneyConfig.withdrawStepUsd).isInteger()) reason = 'WITHDRAW_STEP_INVALID';
-  const gross = Number.isFinite(diamondAmount) ? new Decimal(diamondAmount).div(moneyConfig.diamondsPerUsd) : new Decimal(0);
-  const fee = gross.times(moneyConfig.withdrawPlatformFeeRate);
+  else if (new Decimal(diamondAmount).lt(new Decimal(config.withdrawMinUsd).times(config.diamondsPerUsd))) reason = 'WITHDRAW_BELOW_MIN';
+  else if (diamondAmount > config.maxWithdrawDiamonds) reason = 'WITHDRAW_ABOVE_MAX';
+  else if (!new Decimal(diamondAmount).div(new Decimal(config.withdrawStepUsd).times(config.diamondsPerUsd)).isInteger()) reason = 'WITHDRAW_STEP_INVALID';
+  const gross = Number.isFinite(diamondAmount) ? new Decimal(diamondAmount).div(config.diamondsPerUsd) : new Decimal(0);
+  const fee = gross.times(config.withdrawPlatformFeeRate);
   return { diamondAmount, grossUsd: round2(gross), feeUsd: round2(fee), payoutUsd: round2(gross.minus(fee)),
     withinLimits: !reason, reason, chainFeePending: true };
+}
+
+export function exchangeQuote(diamonds: number, config = moneyConfig) {
+  if (!Number.isSafeInteger(diamonds) || diamonds < 1) throw Error('EXCHANGE_AMOUNT_INVALID');
+  const coins = Number(BigInt(diamonds) * BigInt(config.exchangeCoins) / BigInt(config.exchangeDiamonds));
+  if (!Number.isSafeInteger(coins) || coins < 1) throw Error('EXCHANGE_AMOUNT_INVALID');
+  return coins;
 }
 
 export function validateRechargePackage(pkg: { id: string; amount: number; coins: number; bonus?: number }) {

@@ -75,6 +75,15 @@ describe.sequential('admin operations routes', () => {
       expect(find('companions', 'fx_cp_pending').status).toBe('PENDING_REVIEW');
     });
 
+    it('resolves a pending application to a catalog game before review', async () => {
+      const url = '/api/admin/companions/fx_cp_pending/game';
+      expect((await call('PATCH', url, tokens.content, { gameId: 'not-a-game' })).status).toBe(400);
+      const moved = await call('PATCH', url, tokens.content, { gameId: 'fc' });
+      expect(moved.status).toBe(200);
+      expect(find('companions', 'fx_cp_pending')).toMatchObject({ status: 'PENDING_REVIEW' });
+      expect(audit('COMPANION_GAME_RESOLVE', 'fx_cp_pending')).toBeTruthy();
+    });
+
     it('approves a pending application, promotes the applicant and audits it', async () => {
       const result = await call('POST', '/api/admin/companions/fx_cp_pending/review', tokens.content, { action: 'APPROVE' });
       expect(result.status).toBe(200);
@@ -88,13 +97,11 @@ describe.sequential('admin operations routes', () => {
       expect(again.status).toBe(409);
     });
 
-    it('moves a companion to another catalog game and back into review', async () => {
-      const url = '/api/admin/companions/fx_cp_pending/game';
-      expect((await call('PATCH', url, tokens.content, { gameId: 'not-a-game' })).status).toBe(400);
-      const moved = await call('PATCH', url, tokens.content, { gameId: 'fc' });
-      expect(moved.status).toBe(200);
-      expect(find('companions', 'fx_cp_pending')).toMatchObject({ status: 'PENDING_REVIEW' });
-      expect(audit('COMPANION_GAME_RESOLVE', 'fx_cp_pending')).toBeTruthy();
+    it('protects an approved game from legacy reassignment', async () => {
+      const before = find('companions', 'fx_cp_pending');
+      const moved = await call('PATCH', '/api/admin/companions/fx_cp_pending/game', tokens.content, { gameId: 'pubg' });
+      expect(moved.status).toBe(409);
+      expect(find('companions', 'fx_cp_pending')).toEqual(before);
     });
 
     it('keeps operator prices inside the level band', async () => {
@@ -193,13 +200,16 @@ describe.sequential('admin operations routes', () => {
       expect(state().diamondWallets.local_buyer_1.balance).toBe(100);
     });
 
-    it('approves a withdrawal by deducting diamonds once', async () => {
+    it('approves a legacy pending withdrawal by freezing once without settling', async () => {
       const url = '/api/admin/operations/withdrawals/fx_withdrawal/review';
       expect((await call('POST', url, tokens.super, { decision: 'MAYBE' })).status).toBe(400);
       const result = await call('POST', url, tokens.super, { decision: 'APPROVE', note: 'paid' });
       expect(result.status).toBe(200);
       expect(find('withdrawalRequests', 'fx_withdrawal')).toMatchObject({ status: 'APPROVED', reviewedBy: 'local_admin', adminNote: 'paid' });
       expect(state().diamondWallets.local_buyer_1.balance).toBe(40);
+      expect(state().diamondWallets.local_buyer_1.frozenBalance).toBe(60);
+      expect(state().assetLedgerEntries.filter((e: { referenceId: string }) => e.referenceId === 'fx_withdrawal'))
+        .toEqual([expect.objectContaining({ category: 'WITHDRAW_HOLD' })]);
       expect(audit('WITHDRAW_APPROVE', 'fx_withdrawal')).toBeTruthy();
       const again = await call('POST', url, tokens.super, { decision: 'APPROVE' });
       expect(again.status).toBe(400);
@@ -207,7 +217,7 @@ describe.sequential('admin operations routes', () => {
     });
 
     it('rejects a withdrawal without moving diamonds', async () => {
-      const result = await call('POST', '/api/admin/operations/withdrawals/fx_withdrawal_large/review', tokens.super, { decision: 'REJECT' });
+      const result = await call('POST', '/api/admin/operations/withdrawals/fx_withdrawal_large/review', tokens.super, { decision: 'REJECT', note: 'Invalid amount' });
       expect(result.status).toBe(200);
       expect(find('withdrawalRequests', 'fx_withdrawal_large').status).toBe('REJECTED');
       expect(state().diamondWallets.local_buyer_1.balance).toBe(40);

@@ -69,7 +69,7 @@ function main() {
     return;
   }
 
-  if (manifest.sourceSchemaVersion === 16) return;
+  if (manifest.sourceSchemaVersion >= 16) return;
   const backup = path.resolve(manifestPath ?? absFile + '.v16-manifest.json');
   fs.writeFileSync(backup, JSON.stringify(manifest, null, 2), { flag: 'wx', mode: 0o600 });
   replaceSnapshot(absFile, raw, migratedJson);

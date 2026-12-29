@@ -94,7 +94,7 @@ export function registerAdminReportRoutes(
     res.json(cursorPaginate(sorted, req.query.page, req.query.pageSize, req.query.cursor));
   });
 
-  app.get('/api/admin/reports/withdrawals', authMiddleware, requireAdmin(), (req, res) => {
+  app.get('/api/admin/reports/withdrawals', authMiddleware, requireAdmin('FINANCE_RECON'), (req, res) => {
     const start = Number(req.query.start || 0);
     const end = Number(req.query.end || Date.now());
     const filtered = withdrawalRequests.filter(w => adminRegionMatches(req, context.getUserById(w.userId)?.region) && w.createdAt >= start && w.createdAt <= end);
@@ -118,12 +118,15 @@ export function registerAdminReportRoutes(
         const revs = reviews.filter(r => r.companionId === c.id && r.status === 'APPROVED');
         const avg = revs.length ? revs.reduce((s, r) => s + r.rating, 0) / revs.length : 0;
         const u = users.find(x => x.id === c.userId);
+        const activeServices = (context.companionServices ?? []).filter(s => s.companionId === c.id && s.deletedAt === undefined);
+        const approvedGames = (context.companionGames ?? []).filter(g => g.companionId === c.id && g.status === 'APPROVED');
         return {
           companionId: c.id,
           userId: c.userId,
           username: u?.username,
           gameName: c.gameName,
-          serviceCount: (c.services && c.services.length) || 1,
+          gameCount: approvedGames.length || 1,
+          serviceCount: activeServices.length || (c.services && c.services.length) || 1,
           completedOrders: completed.length,
           disputedOrders: disputed.length,
           ratingAvg: Math.round(avg * 100) / 100,

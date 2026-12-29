@@ -17,6 +17,7 @@ import type {
   AssetLot,
   DebtObligation,
 } from '../../shared/assetLedger.js';
+import type { ServiceUnit } from '../../shared/serviceUnits.js';
 import type { CouponGrant, CouponTemplate, DeviceBan, ExposureLog, StoredSystemNotification, SupportTicket } from '../routes/ops.js';
 
 export type UserRole = 'USER' | 'PLAYER' | 'ADMIN';
@@ -40,6 +41,14 @@ export const ROLE_TEMPLATES: Record<AdminRoleTemplate, AdminPermission[]> = {
   CONTENT_ADMIN: ['BANNER_MANAGE', 'COMPANION_REVIEW', 'REVIEW_MODERATE']
 };
 
+export type DiamondPolicy = {
+  id: string;
+  version: number;
+  rules: import('../policy/moneyConfig.js').DiamondRules;
+  actorId: string;
+  createdAt: number;
+};
+
 export type WithdrawalRequest = {
   id: string;
   userId: string;
@@ -47,7 +56,12 @@ export type WithdrawalRequest = {
   feeUsd: number;
   payoutUsd: number;
   channel: string;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'PAID';
+  rules?: DiamondPolicy['rules'];
+  policyId?: string;
+  paidAt?: number;
+  paidBy?: string;
+  cancelledAt?: number;
   createdAt: number;
   reviewedAt?: number;
   reviewedBy?: string;
@@ -142,6 +156,87 @@ export type StoredCommunityPost = {
   likedBy: string[];
   favoritedBy?: string[];
   comments: StoredCommunityComment[];
+};
+
+export type CompanionGameStatus = 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'REMOVED';
+
+export type CompanionVoiceGreetingMetadata = {
+  durationSec: number;
+  sourceGameId?: string | null;
+};
+
+export type CompanionGameEntity = {
+  id: string;
+  companionId: string;
+  userId: string;
+  gameId: string;
+  gameName: string;
+  status: CompanionGameStatus;
+  approvedProfileVersion: number;
+  gameAccountId?: string;
+  rank?: string;
+  role?: string;
+  server?: string;
+  platform?: string;
+  style?: string;
+  introduction: string;
+  coverImageKey?: string;
+  coverUrl?: string;
+  coverIntro: string;
+  voiceGreeting?: CompanionVoiceGreetingMetadata;
+  pendingApplicationId?: string;
+  pendingApplicationVersion?: number;
+  latestRejectionReason?: string;
+  createdAt: number;
+  updatedAt: number;
+  removedAt?: number;
+};
+
+export type CompanionServiceEntity = {
+  id: string;
+  companionId: string;
+  companionGameId: string;
+  userId: string;
+  gameId: string;
+  name: string;
+  description: string;
+  unit: ServiceUnit;
+  unitPrice: number;
+  listed: boolean;
+  legacyServiceId?: string;
+  deletedAt?: number;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type GameUnitPriceRangeConfig = {
+  unit: ServiceUnit;
+  minCoins: number;
+  maxCoins: number;
+  enabled: boolean;
+};
+
+export type GameServicePolicyEntity = {
+  id: string;
+  gameId: string;
+  policyVersion: string;
+  enabled: boolean;
+  screenshotRequired: boolean;
+  maxServicesPerGame: number;
+  priceRanges: GameUnitPriceRangeConfig[];
+  updatedAt: number;
+  updatedBy?: string;
+};
+
+export type PlayerIdempotencyRecordEntity = {
+  id: string;
+  scope: string;
+  userId: string;
+  requestKey: string;
+  requestHash: string;
+  statusCode: number;
+  responseBody?: Record<string, unknown>;
+  createdAt: number;
 };
 
 export type PersistedState = {
@@ -241,14 +336,31 @@ export type PersistedState = {
     status: 'PENDING' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
     rejectionReason?: string;
     availability: 'ONLINE' | 'OFFLINE' | 'BUSY';
+    firstApprovedAt?: number;
+    suspended?: boolean;
+    suspendedReason?: string;
     createdAt: number;
     updatedAt: number;
     services?: Array<{ id: string; name: string; unitPrice: number; unit: string }>;
   }>;
+  companionGames?: CompanionGameEntity[];
+  companionServices?: CompanionServiceEntity[];
+  gamePolicies?: GameServicePolicyEntity[];
+  agencies?: import('./agencies.js').AgencyState['agencies'];
+  agencyMemberships?: import('./agencies.js').AgencyState['agencyMemberships'];
+  agencyApplications?: import('./agencies.js').AgencyState['agencyApplications'];
+  agencyInvitations?: import('./agencies.js').AgencyState['agencyInvitations'];
+  agencyCooldowns?: import('./agencies.js').AgencyState['agencyCooldowns'];
+  agencyWrites?: import('./agencies.js').AgencyState['agencyWrites'];
+  playerApplications?: import('./playerApplications.js').ApplicationRow[];
+  playerDrafts?: import('./playerApplications.js').DraftRow[];
+  playerIdempotencyRecords?: PlayerIdempotencyRecordEntity[];
   orders: Array<{
     id: string;
     userId: string;
     companionId: string;
+    gameId?: string;
+    serviceId?: string;
     serviceName: string;
     gameName?: string;
     serviceUnit?: string;
@@ -313,6 +425,7 @@ export type PersistedState = {
     actorUserId: string;
     action: string;
     targetType:
+      | 'agency'
       | 'companion'
       | 'order'
       | 'review'
@@ -333,6 +446,7 @@ export type PersistedState = {
     prevHash: string;
     hash: string;
   }>;
+  diamondPolicies?: DiamondPolicy[];
   withdrawalRequests: WithdrawalRequest[];
   moderationReports: ModerationReport[];
   moderationAppeals?: ModerationAppeal[];

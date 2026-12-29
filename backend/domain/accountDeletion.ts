@@ -1,3 +1,4 @@
+import { closeLeave } from './agencyLeave.js';
 import { createAssetLedgerService } from './assetLedger.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { PersistedState, UserEntity } from './types.js';
@@ -58,7 +59,7 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
     const revision = createHash('sha256').update(JSON.stringify({ wallet: legacyWallet, diamonds: state.diamondWallets[id],
       orders: state.orders.filter(o => o.userId === id || state.companions.some(c => c.id === o.companionId && c.userId === id))
         .map(o => [o.id, o.status, o.settlementDone, o.fundingStatus]),
-      pendingWithdrawals: state.withdrawalRequests.filter(w => w.userId === id && w.status === 'PENDING').map(w => w.id),
+      pendingWithdrawals: state.withdrawalRequests.filter(w => w.userId === id && (w.status === 'PENDING' || (w.status === 'APPROVED' && (state.diamondWallets[id]?.frozenBalance ?? 0) > 0))).map(w => w.id),
       pendingRecharges: state.rechargeOrders.filter(r => r.userId === id && ['PENDING', 'PAID'].includes(r.status)).map(r => r.id),
       ...(pendingRegionRequests.length ? { pendingRegionRequests } : {}),
     })).digest('hex');
@@ -68,14 +69,17 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
   const hasDebt = (id: string, balances = preview(id)) =>
     balances.balance < 0 || (state.wallets[id]?.recoverableDebt ?? 0) > 0 ||
     Boolean(state.debtObligations?.some(d => d.userId === id && d.remainingAmount > 0));
+  // Deletion itself disables the ordinary permission resolver during cooling.
+  const isAgencyOwner = (id: string) => state.agencies?.some(a => a.status === 'ACTIVE' && a.ownerId === id);
   const check = (id: string, now = Date.now()) => {
+    if (isAgencyOwner(id)) throw Error('DELETION_AGENCY_OWNER');
     const balances = preview(id, now);
     if (hasDebt(id, balances)) throw Error('DELETION_BLOCKED_BY_DEBT');
     const companionIds = new Set(state.companions.filter(c => c.userId === id).map(c => c.id));
     if (state.orders.some(o => (o.userId === id || companionIds.has(o.companionId)) &&
       (!['COMPLETED', 'CANCELLED'].includes(o.status) || o.fundingStatus === 'HELD' ||
         (o.status === 'COMPLETED' && !o.settlementDone)))) throw Error('DELETION_PENDING_ORDER');
-    if (state.withdrawalRequests.some(w => w.userId === id && w.status === 'PENDING')) throw Error('DELETION_PENDING_WITHDRAWAL');
+    if (state.withdrawalRequests.some(w => w.userId === id && (w.status === 'PENDING' || (w.status === 'APPROVED' && (state.diamondWallets[id]?.frozenBalance ?? 0) > 0)))) throw Error('DELETION_PENDING_WITHDRAWAL');
     if (state.rechargeOrders.some(r => r.userId === id && ['PENDING', 'PAID'].includes(r.status))) throw Error('DELETION_PENDING_PAYMENT');
     if ((state.regionRequests ?? []).some(r => r.userId === id && r.status === 'PENDING' && r.expiresAt > now)) {
       throw Error('DELETION_PENDING_REGION_CHANGE');
@@ -176,8 +180,34 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
           ...(user.region ? { region: user.region } : {}), deletion };
         for (const key of Object.keys(user)) Reflect.deleteProperty(user, key);
         Object.assign(user, tombstone);
+        anonymizeAgencyData(state, user.id, now);
         for (const companion of state.companions.filter(c => c.userId === user.id)) {
           companion.intro = ''; companion.services = []; companion.rejectionReason = undefined; companion.availability = 'OFFLINE';
+        }
+        // Keep collection references held by the routes, discard private forms and evidence links.
+        for (const collection of [state.playerApplications, state.playerDrafts]) {
+          if (!collection) continue;
+          for (let i = collection.length - 1; i >= 0; i--) {
+            if (collection[i].userId === user.id) collection.splice(i, 1);
+          }
+        }
+        for (const game of (state.companionGames ?? []).filter(g => g.userId === user.id)) {
+          game.introduction = '';
+          game.coverIntro = '';
+          delete game.coverUrl;
+          delete game.coverImageKey;
+          delete game.gameAccountId;
+          delete game.latestRejectionReason;
+          delete game.voiceGreeting;
+          game.status = 'REMOVED';
+          game.removedAt = now;
+          game.updatedAt = now;
+        }
+        for (const service of (state.companionServices ?? []).filter(s => s.userId === user.id)) {
+          service.description = '';
+          service.listed = false;
+          service.deletedAt = service.deletedAt ?? now;
+          service.updatedAt = now;
         }
         for (const conversation of state.conversations) {
           conversation.messages = conversation.messages.map(message => message.senderId === user.id
@@ -220,7 +250,7 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
       { riskEventId: item.riskEventId, phase: item.phase, observedRevision, reason: 'RECONCILED_TO_CONFIRMED_SNAPSHOT' }, now);
   });
   let cleaning = false;
-  const cleanupAvatars = async (purge: (id: string, postIds?: string[]) => Promise<void>) => {
+  const cleanupAvatars = async (purge: (id: string, postIds?: string[], retained?: Set<string>) => Promise<void>) => {
     if (cleaning) return;
     cleaning = true;
     let failed = false;
@@ -229,12 +259,62 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
         const deletion = user.deletion;
         if (!deletion?.anonymizedAt || !deletion.avatarCleanupPending) continue;
         try {
-          await purge(user.id, deletion.communityMediaIds);
+          const retained = new Set((state.agencies ?? []).flatMap(a =>
+            a.status === 'ACTIVE' && a.profile.coverKey?.startsWith('uploads/' + user.id + '/agency_cover/') ? [a.profile.coverKey] : []));
+          if (retained.size) await purge(user.id, deletion.communityMediaIds, retained);
+          else await purge(user.id, deletion.communityMediaIds);
           atomic(() => { deletion.avatarCleanupPending = false; deletion.communityMediaIds = []; });
         } catch { failed = true; }
       }
     } finally { cleaning = false; }
     if (failed) throw Error('Avatar cleanup incomplete');
   };
-  return { preview, hasDebt, check, request, cancel, executeDue, cleanupAvatars, review, snapshotFor };
+  return { preview, hasDebt, isAgencyOwner, check, request, cancel, executeDue, cleanupAvatars, review, snapshotFor };
+}
+
+function anonymizeAgencyData(state: PersistedState, id: string, now: number) {
+  for (const m of state.agencyMemberships ?? []) {
+    if (m.userId !== id) continue;
+    for (const row of m.leaveRequests ?? []) { row.note = ''; delete row.appealNote; }
+    if (m.leftAt != null) continue;
+    closeLeave(m, now);
+    m.leftAt = now;
+    m.leaveMethod = 'ACCOUNT_DELETED';
+  }
+  const redacted = () => ({ name: 'Deleted account', intro: '' });
+  const creations = new Set<string>();
+  for (const row of state.agencyApplications ?? []) {
+    if (row.userId !== id) continue;
+    if (row.status === 'PENDING_REVIEW') {
+      row.status = row.expiresAt != null && row.expiresAt <= now ? 'EXPIRED' : 'WITHDRAWN';
+      row.version++;
+    }
+    if (row.type !== 'CREATE_AGENCY') continue;
+    creations.add(row.id);
+    // The approval can share the same profile object with the live agency.
+    row.profile = redacted();
+    for (const old of row.history ?? []) old.profile = redacted();
+  }
+  for (const row of state.agencyInvitations ?? []) {
+    if ((row.userId !== id && row.senderId !== id) || row.status !== 'PENDING') continue;
+    row.status = row.expiresAt <= now ? 'EXPIRED' : 'INVALID';
+    row.respondedAt = now;
+    row.version++;
+  }
+  // Reviewer retries must not resurrect the deleted applicant's cached form or identity.
+  for (const write of state.agencyWrites ?? []) {
+    const body = write.responseBody;
+    if (!body) continue;
+    if (typeof body.applicationId === 'string' && creations.has(body.applicationId)) {
+      body.profile = { ...redacted(), coverUrl: null };
+    }
+    if ((body.member as { userId?: string } | undefined)?.userId === id) {
+      body.note = '';
+      delete body.appealNote;
+    }
+    for (const field of ['applicant', 'invitee', 'member']) {
+      const person = body[field] as { userId?: string } | undefined;
+      if (person?.userId === id) body[field] = { ...person, nickname: 'Deleted account', avatarUrl: null };
+    }
+  }
 }

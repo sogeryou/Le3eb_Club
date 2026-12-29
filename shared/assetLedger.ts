@@ -36,7 +36,8 @@ export type LedgerCategory =
   | 'ACCOUNT_FORFEIT'
   | 'OPENING_MIGRATION';
 
-export const LEDGER_CATEGORIES: readonly LedgerCategory[] = [
+export type LedgerEntryCategory = LedgerCategory | 'EXCHANGE';
+export const LEDGER_CATEGORIES: readonly LedgerEntryCategory[] = [
   'RECHARGE',
   'DEBT_REPAY',
   'ORDER_HOLD',
@@ -49,6 +50,7 @@ export const LEDGER_CATEGORIES: readonly LedgerCategory[] = [
   'REWARD_CLAWBACK',
   'REFUND_CLAWBACK',
   'STORE_REFUND_NOTICE',
+  'EXCHANGE',
   'WITHDRAW_HOLD',
   'WITHDRAW_RELEASE',
   'WITHDRAW_SETTLE',
@@ -59,6 +61,7 @@ export const LEDGER_CATEGORIES: readonly LedgerCategory[] = [
 ] as const;
 
 export type LedgerReferenceType =
+  | 'EXCHANGE'
   | 'RECHARGE'
   | 'ORDER'
   | 'GIFT'
@@ -101,7 +104,7 @@ export type AssetLedgerEntry = {
   txGroupId: string;
   idempotencyKey: string;
   userId: string;
-  category: LedgerCategory;
+  category: LedgerEntryCategory;
   balanceEffect: 'POSTED' | 'NONE';
   currency: 'COIN' | 'DIAMOND';
   deltas: LedgerDeltas;
@@ -115,6 +118,7 @@ export type AssetLedgerEntry = {
 };
 
 export type AssetLotSourceType =
+  | 'EXCHANGE'
   | 'RECHARGE'
   | 'REWARD_GRANT'
   | 'VOUCHER'
@@ -143,6 +147,7 @@ export type AssetLot = {
 };
 
 export type AssetAllocationEdgeType =
+  | 'EXCHANGE'
   | 'HOLD'
   | 'HOLD_RELEASE'
   | 'SPEND_ORDER'
@@ -161,6 +166,7 @@ export type AssetAllocationEdgeType =
   | 'ADMIN_DEDUCT';
 
 export type AssetAllocationTargetType =
+  | 'EXCHANGE'
   | 'ORDER'
   | 'GIFT'
   | 'REWARD'

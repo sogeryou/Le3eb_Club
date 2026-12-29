@@ -56,7 +56,7 @@ flowchart LR
 | POST | `/api/wallet/withdraw-requests` | 提现申请 | 登录 | 恒 503 `WITHDRAWAL_WORKFLOW_UNAVAILABLE` |
 | POST | `/api/admin/recharge/manual` | 人工通过/拒绝挂起充值 | `RECHARGE_MANUAL` | 409 `DELETION_FUNDS_FROZEN`、400 `RECHARGE_ORDER_STATE_INVALID` |
 | POST | `/api/recharge/chargeback` | 拒付：先追偿，缺口记欠款 | `RECHARGE_MANUAL` | 404 `RECHARGE_SUCCESS_ORDER_NOT_FOUND`、409 `DELETION_FUNDS_FROZEN` |
-| POST | `/api/admin/finance/store-refunds` | 登记已执行的商店退款，不动余额 | `FINANCE_RECON` | 422 `STORE_REFUND_INVALID`、404 `STORE_REFUND_ORDER_NOT_FOUND`、409 `STORE_REFUND_*` |
+| POST | `/api/admin/finance/store-refunds` | [商店全额退款追偿](../../refund-recovery.md)（须 fullRefund=true） | `FINANCE_RECON` | 422 `STORE_REFUND_INVALID`、404 `STORE_REFUND_ORDER_NOT_FOUND`、409 `STORE_REFUND_*` |
 | GET | `/api/admin/finance/reconciliation` | 对账 | `FINANCE_RECON` | — |
 | POST | `/api/admin/operations/users/:id/wallet-adjust` | 调金币/钻石 | `RECHARGE_MANUAL` | 409 `DELETION_FUNDS_FROZEN`、400 `ADMIN_WALLET_DELTA_INVALID`、400 `WALLET_ADJUST_FAILED` |
 | POST | `/api/admin/operations/users/:id/voucher` | 发代金券（先还欠款） | `RECHARGE_MANUAL` | 400 `ADMIN_VOUCHER_COINS_INVALID` |
@@ -86,7 +86,7 @@ flowchart LR
 | 提现报价（未接流程） | `backend/policy/money.ts`：`computeWithdraw` |
 | 收据校验（商店校验器恒拒） | `backend/payments/verifier.ts`：`SandboxVerifier`、`AppStoreVerifier`、`PlayBillingVerifier`、`verifyPaymentIdempotent` |
 | 人工打款占位 | `backend/payments/payout.ts`：`ManualPayoutChannel`、`manualPayoutMarkPaid` |
-| 商店退款登记（幂等，`balanceEffect: 'NONE'`） | `backend/domain/storeRefund.ts`：`recordStoreRefund` |
+| [商店全额退款追偿](../../refund-recovery.md)（须 fullRefund=true） | `backend/domain/storeRefund.ts`：`recordStoreRefund` |
 | 冻结金币统计 | `backend/domain/orderFunding.ts`：`frozenCoinsFor` |
 | 运营转区 | `backend/domain/regionTransfer.ts` |
 | 注销放弃资产 | `backend/domain/accountDeletion.ts` |

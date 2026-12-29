@@ -112,3 +112,39 @@ describe('unified coin ledger', () => {
     }
   }, 30000);
 });
+
+it('does not reclaim twice after a partially spent purchase, even on retries after debt repayment', () => {
+  const { service, state } = fixture();
+  state.rechargeOrders.push({ id: 'original', transactionId: 'receipt', userId, amount: 1, coins: 100,
+    packageId: 'usd_1', paymentMethod: 'GOOGLE_PAY', status: 'SUCCESS', timestamp: 1 });
+  const purchase = credit('original', 100);
+  service.recordRecharge(purchase);
+  service.recordAdminAdjust({ userId, coinDelta: -65, reason: 'Spent' });
+  const refund = { ...purchase, actorId: 'operator', timestamp: 3 };
+  const posted = service.recordRefundClawback(refund);
+  expect(posted).toMatchObject({ reclaimed: 35, debtCreated: 65 });
+  expect(state.auditLogs.filter(a => a.action === 'RECHARGE_CHARGEBACK')).toMatchObject([{
+    actorUserId: 'operator', targetId: 'original', metadata: { transactionId: 'receipt',
+      ledgerEntryId: posted.entry.id, debtId: posted.debtObligation!.id },
+  }]);
+  expect(state.riskEvents).toMatchObject([{ type: 'NEGATIVE_BALANCE', status: 'OPEN', relatedEntityId: 'original' }]);
+  const retry = () => {
+    const before = structuredClone(state);
+    expect(service.recordRefundClawback(refund)).toMatchObject({ idempotentReplay: true, entry: { id: posted.entry.id } });
+    expect(() => service.recordRefundClawback({ ...refund, amount: 101 })).toThrow('LEDGER_IDEMPOTENCY_CONFLICT');
+    expect(() => service.recordRefundClawback({ ...refund, idempotencyKey: 'another' })).toThrow('LEDGER_REFUND_ALREADY_CLAWED_BACK');
+    expect(state).toEqual(before);
+  };
+  retry();
+  service.recordRewardGrant({ userId, rewardId: 'reward', amount: 15, description: 'Bonus' });
+  expect(service.readUserAccounts(userId)).toMatchObject({ availableCoins: 0, recoverableDebt: 50 });
+  service.recordAdminAdjust({ userId, coinDelta: 10, reason: 'Credit' });
+  expect(service.readUserAccounts(userId)).toMatchObject({ availableCoins: 0, recoverableDebt: 40 });
+  const topUp = credit('subsequent', 60);
+  service.recordRecharge(topUp);
+  expect(service.recordRecharge(topUp).idempotentReplay).toBe(true);
+  expect(service.readUserAccounts(userId)).toMatchObject({ availableCoins: 20, recoverableDebt: 0 });
+  retry();
+  expect(state.walletTransactions.filter(t => t.type === 'REFUND')).toHaveLength(1);
+  expect(service.verifyInvariants().violations).toEqual([]);
+});
