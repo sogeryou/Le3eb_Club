@@ -118,7 +118,7 @@ export const IncomeReview = ({ onBack }: { onBack: () => void }) => {
   const byGame = new Map<string, { amount: number; services: Map<string, number> }>();
   for (const entry of income) {
     const order = entry.referenceId ? orderById.get(entry.referenceId) : undefined;
-    const name = order?.gameName || order?.serviceName || 'Game Services';
+    const name = order?.gameName || order?.serviceName || copy('Game Services', 'خدمات الألعاب', 'Oyun Hizmetleri');
     const service = order?.serviceName || 'Service';
     const group = byGame.get(name) ?? { amount: 0, services: new Map() };
     group.amount += entry.amount;

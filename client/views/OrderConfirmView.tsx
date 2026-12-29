@@ -24,6 +24,7 @@ import { CoinIcon } from '../components/ui/CoinIcon';
 
 import { formatDebtNotice, walletDisplayState } from '../components/RegionChangePanel';
 import { useApp } from '../app/AppContext';
+import { restrictionMessage } from '../i18n/restrictionCopy';
 import { useActiveSessionGuard } from '../original/useActiveSessionGuard';
 
 // A small grey caption above each block; the blocks themselves are flat, not cards.
@@ -154,6 +155,8 @@ const {
         ? error.details?.shortfallCoins : undefined;
       if (typeof shortfall === 'number') {
         setSubmitError(localizeStatic("You need {0} more coins to confirm this order.", "تحتاج إلى {0} عملة إضافية لتأكيد الطلب.", {0: shortfall}));
+      } else if (restrictionMessage(locale, error)) {
+        setSubmitError(restrictionMessage(locale, error)!);
       } else if (error instanceof ApiResponseError && error.message === 'ORDER_RELATION_UNAVAILABLE') {
         setSubmitError(localizeStatic("This companion is unavailable for new orders.", "هذا الرفيق غير متاح للطلبات الجديدة."));
       } else {

@@ -1,4 +1,5 @@
 import type { Locale } from '../i18n/locale';
+import { restrictionMessage } from '../i18n/restrictionCopy';
 
 /** What the wallet says about a recharge. API error codes and browser network errors are never shown as they arrive. */
 export const rechargeCopy = {
@@ -32,6 +33,8 @@ export function rechargeFailureText(locale: Locale, error: unknown) {
   const copy = rechargeCopy[locale];
   const code = error instanceof Error ? error.message : '';
   if (code === RECHARGE_CLOSED) return copy.closed;
+  const restricted = restrictionMessage(locale, error);
+  if (restricted) return restricted;
   if (code === 'RECHARGE_DAILY_LIMIT_EXCEEDED') return copy.dailyLimit;
   if (code === 'RECHARGE_QUOTE_EXPIRED') return copy.quoteChanged;
   return copy.failed;

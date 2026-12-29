@@ -279,7 +279,7 @@ test('a failed directory or post read says so and offers Retry instead of an emp
     await expect(page.getByRole('heading', { level: 1, name: 'PUBG Mobile' })).toBeVisible();
     const failed = page.getByRole('alert').filter({ hasText: 'Could not load the directory.' });
     await expect(failed).toBeVisible();
-    await expect(page.getByText('No EPals found with these filters')).toHaveCount(0);
+    await expect(page.getByText('No companions found with these filters')).toHaveCount(0);
     await expect(page.getByText('No companions for this game yet')).toHaveCount(0);
     await page.unroute(directory);
     await failed.getByRole('button', { name: 'Retry', exact: true }).click();
