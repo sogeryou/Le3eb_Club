@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BUSINESS_TOKEN_KEY } from '../../client/router/routes';
 
 type Module = typeof import('../../client/services/sessionRefresh');
-const jwt = (secondsLeft: number, id = Math.random().toString(36).slice(2)) =>
-  'h.' + btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + secondsLeft, jti: id })).replace(/\+/g, '-').replace(/\//g, '_') + '.s';
+const jwt = (secondsLeft: number, sub = 'user_a') =>
+  'h.' + btoa(JSON.stringify({ sub, exp: Math.floor(Date.now() / 1000) + secondsLeft, jti: Math.random().toString(36).slice(2) })).replace(/\+/g, '-').replace(/\//g, '_') + '.s';
 const json = (status: number, body: unknown = {}) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const rejected = () => json(401, { error: { code: 'AUTH_UNAUTHORIZED', message: 'Unauthorized' } });
 const isRefresh = (call: unknown[]) => String(call[0]).endsWith('/api/auth/refresh');
@@ -15,6 +15,8 @@ describe('web session refresh', () => {
   const refreshCalls = () => network.mock.calls.filter(isRefresh).length;
   const load = async (locks: boolean) => {
     vi.resetModules();
+    // A fresh module wraps the bare network again, not the previous module's wrapper.
+    if (network) window.fetch = network as unknown as typeof fetch;
     Object.defineProperty(navigator, 'locks', { configurable: true, value: locks
       ? { request: (_name: string, run: () => Promise<unknown>) => run() } : undefined });
     mod = await import('../../client/services/sessionRefresh');
@@ -46,13 +48,13 @@ describe('web session refresh', () => {
       const fresh = jwt(900);
       localStorage.setItem(BUSINESS_TOKEN_KEY, stale);
       network.mockImplementation(async () => { await new Promise(r => setTimeout(r, 30)); return json(200, { token: fresh }); });
-      const seen: string[] = [];
-      mod.onSessionToken(token => seen.push(token));
+      const seen: unknown[] = [];
+      mod.onSessionEvent(event => seen.push(event));
       const results = await Promise.all(Array.from({ length: 6 }, () => mod.refreshSession(stale)));
       expect(refreshCalls()).toBe(1);
       expect(results.every(r => r.status === 'refreshed' && r.token === fresh)).toBe(true);
       expect(localStorage.getItem(BUSINESS_TOKEN_KEY)).toBe(fresh);
-      expect(seen).toEqual([fresh]);
+      expect(seen).toEqual([{ type: 'token', token: fresh }]);
       expect(network.mock.calls[0][1]).toMatchObject({ method: 'POST', credentials: 'include' });
     });
   }
@@ -99,6 +101,46 @@ describe('web session refresh', () => {
     expect((await mod.refreshSession(stale)).status).toBe('invalid');
     expect(refreshCalls()).toBe(0);
     expect(localStorage.getItem(BUSINESS_TOKEN_KEY)).toBeNull();
+  });
+
+  it('never adopts or accepts a token for another account', async () => {
+    const stale = jwt(-1, 'user_a');
+    const events: string[] = [];
+    mod.onSessionEvent(event => events.push(event.type));
+    // Another tab signed in as someone else: their token is in storage, the cookie is theirs.
+    localStorage.setItem(BUSINESS_TOKEN_KEY, jwt(900, 'user_b'));
+    expect(await mod.refreshSession(stale)).toEqual({ status: 'replaced' });
+    expect(refreshCalls()).toBe(0);
+    expect(mod.sessionReplaced()).toBe(true);
+    // The cookie answers for another account although storage still shows this one.
+    await load(true);
+    mod.onSessionEvent(event => events.push(event.type));
+    localStorage.setItem(BUSINESS_TOKEN_KEY, stale);
+    const theirs = jwt(900, 'user_b');
+    network.mockResolvedValue(json(200, { token: theirs }));
+    expect(await mod.refreshSession(stale)).toEqual({ status: 'replaced' });
+    // The browser's real session is kept for the reload that follows.
+    expect(localStorage.getItem(BUSINESS_TOKEN_KEY)).toBe(theirs);
+    expect(events).toEqual(['replaced', 'replaced']);
+  });
+
+  it('tells the tab when another tab signs out, switches account or refreshes', async () => {
+    const events: unknown[] = [];
+    const stop = mod.onSessionEvent(event => events.push(event));
+    const mine = jwt(900, 'user_a');
+    const newer = jwt(900, 'user_a');
+    const fire = (oldValue: string | null, newValue: string | null, key: string | null = BUSINESS_TOKEN_KEY) =>
+      window.dispatchEvent(new StorageEvent('storage', { key, oldValue, newValue }));
+    fire(mine, newer);
+    fire(newer, null);
+    fire(mine, jwt(900, 'user_b'));
+    fire(null, null, null);
+    fire('x', 'y', 'some_other_key');
+    expect(events.map(e => (e as { type: string }).type)).toEqual(['token', 'ended', 'replaced', 'ended']);
+    expect(events[0]).toEqual({ type: 'token', token: newer });
+    stop();
+    fire(mine, null);
+    expect(events).toHaveLength(4);
   });
 
   describe('fetch wrapper', () => {
@@ -148,6 +190,92 @@ describe('web session refresh', () => {
       expect((await window.fetch('/api/orders', { headers: { Authorization: 'Bearer ' + session } })).status).toBe(401);
       expect(network).toHaveBeenCalledTimes(2);
       expect(refreshCalls()).toBe(0);
+    });
+
+    it('never resends under another account or after the tab signed in or out again', async () => {
+      const stale = jwt(-1, 'user_a');
+      localStorage.setItem(BUSINESS_TOKEN_KEY, stale);
+      const sent: (string | null)[] = [];
+      let onReject = () => {};
+      network.mockImplementation(async (url: string, init: RequestInit) => {
+        if (isRefresh([url])) return json(200, { token: jwt(900, 'user_b') });
+        sent.push(auth([url, init]));
+        onReject();
+        return rejected();
+      });
+      mod.installSessionFetch();
+      const write = () => window.fetch('/api/wallet/exchange', { method: 'POST', headers: { Authorization: 'Bearer ' + stale, 'Idempotency-Key': 'k1' }, body: '{"diamondAmount":100}' });
+      // The cookie now belongs to another account: the 401 is returned and nothing is resent.
+      expect((await write()).status).toBe(401);
+      expect(sent).toEqual(['Bearer ' + stale]);
+
+      // Another tab signed in as someone else while the request was out.
+      await load(true);
+      mod.installSessionFetch();
+      localStorage.setItem(BUSINESS_TOKEN_KEY, stale);
+      sent.length = 0;
+      onReject = () => { localStorage.setItem(BUSINESS_TOKEN_KEY, jwt(900, 'user_b')); };
+      expect((await write()).status).toBe(401);
+      expect(sent).toEqual(['Bearer ' + stale]);
+      expect(refreshCalls()).toBe(1);
+
+      // The tab itself signed out and in again (same account) while the request was out.
+      await load(true);
+      mod.installSessionFetch();
+      localStorage.setItem(BUSINESS_TOKEN_KEY, stale);
+      sent.length = 0;
+      network.mockClear();
+      const again = jwt(900, 'user_a');
+      onReject = () => { mod.sessionStarted(); localStorage.setItem(BUSINESS_TOKEN_KEY, again); };
+      expect((await write()).status).toBe(401);
+      expect(sent).toEqual(['Bearer ' + stale]);
+      // A request holding an earlier account's token is not swapped onto the current account's
+      // token: it goes out as it is, once, and its 401 is returned.
+      await load(true);
+      mod.installSessionFetch();
+      localStorage.setItem(BUSINESS_TOKEN_KEY, jwt(900, 'user_b'));
+      sent.length = 0;
+      network.mockClear();
+      onReject = () => {};
+      expect((await write()).status).toBe(401);
+      expect(sent).toEqual(['Bearer ' + stale]);
+      expect(refreshCalls()).toBe(0);
+    });
+
+    it('resends an order, a gift, an exchange and a withdrawal once, unchanged, as the same account', async () => {
+      vi.stubGlobal('crypto', globalThis.crypto);
+      const { businessApi } = await import('../../client/services/businessApi');
+      const stale = jwt(-1, 'user_a');
+      const fresh = jwt(900, 'user_a');
+      localStorage.setItem(BUSINESS_TOKEN_KEY, stale);
+      const seen: { path: string; token: string | null; key: string | null; body: string }[] = [];
+      network.mockImplementation(async (url: string, init: RequestInit) => {
+        if (isRefresh([url])) return json(200, { token: fresh });
+        const headers = new Headers(init.headers);
+        seen.push({ path: url, token: headers.get('Authorization'), key: headers.get('Idempotency-Key'), body: String(init.body) });
+        return headers.get('Authorization') === 'Bearer ' + fresh ? json(200, { id: 'ok' }) : rejected();
+      });
+      mod.installSessionFetch();
+      const writes: [string, () => Promise<unknown>][] = [
+        ['/api/orders', () => businessApi.createOrder(stale, 'cp_1', 'PUBG Mobile', 2, 'order-request-1', 'svc_1')],
+        ['/api/gifts/send', () => businessApi.sendGift(stale, { requestId: 'gift-request-1', companionId: 'cp_1', giftId: 'rose', quantity: 3, unitPrice: 5 })],
+        ['/api/wallet/exchange', () => businessApi.exchangeDiamonds(stale, 500, 'policy-1', 'exchange-key-1')],
+        ['/api/wallet/withdraw-requests', () => businessApi.requestWithdrawal(stale, 3000, 'policy-1', 'withdraw-key-1')],
+      ];
+      // All four at once: they share one refresh.
+      await Promise.all(writes.map(([, run]) => run()));
+      expect(refreshCalls()).toBe(1);
+      for (const [path] of writes) {
+        const [first, second, ...more] = seen.filter(row => row.path === path);
+        expect(more).toEqual([]);
+        expect(first.token).toBe('Bearer ' + stale);
+        expect(second).toEqual({ ...first, token: 'Bearer ' + fresh });
+      }
+      // The request id travels in the body for orders and gifts, in the header for the other two.
+      expect(seen.find(row => row.path === '/api/orders')!.body).toContain('"requestId":"order-request-1"');
+      expect(seen.find(row => row.path === '/api/gifts/send')!.body).toContain('"requestId":"gift-request-1"');
+      expect(seen.find(row => row.path === '/api/wallet/exchange')!.key).toBe('exchange-key-1');
+      expect(seen.find(row => row.path === '/api/wallet/withdraw-requests')!.key).toBe('withdraw-key-1');
     });
 
     it('leaves other bearer values, other hosts and the refresh and sign-out calls untouched', async () => {

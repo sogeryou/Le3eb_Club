@@ -6,6 +6,8 @@ export interface ICache {
   get(key: string): Promise<string | null>;
   setex(key: string, ttl: number, value: string): Promise<void>;
   del(key: string): Promise<number>;
+  /** Reads and deletes in one step: of any number of simultaneous callers, one gets the value. */
+  take(key: string): Promise<string | null>;
   setnx(key: string, ttl: number, value: string): Promise<boolean>;
   ping(): Promise<'PONG'>;
 }
@@ -26,6 +28,13 @@ class MemoryCache implements ICache {
   }
   async del(key: string) {
     return this.store.delete(key) ? 1 : 0;
+  }
+  async take(key: string) {
+    // No await between the read and the delete, so no other caller can run in between.
+    this.sweep();
+    const e = this.store.get(key);
+    this.store.delete(key);
+    return e ? e.v : null;
   }
   async setnx(key: string, ttl: number, value: string) {
     this.sweep();
@@ -48,6 +57,11 @@ class RedisCache implements ICache {
   }
   del(key: string) {
     return this.c.del(key);
+  }
+  async take(key: string) {
+    // A script runs as one command on the server; unlike GETDEL it needs no particular Redis version.
+    const value = await this.c.eval("local v = redis.call('GET', KEYS[1]) if v then redis.call('DEL', KEYS[1]) end return v", 1, key);
+    return typeof value === 'string' ? value : null;
   }
   async setnx(key: string, ttl: number, value: string) {
     return (await this.c.set(key, value, 'EX', ttl, 'NX')) === 'OK';

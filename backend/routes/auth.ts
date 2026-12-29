@@ -19,6 +19,8 @@ import {
   revokeAccessToken,
   revokeRefreshToken,
   rotateRefreshToken,
+  accessTokenSubject,
+  refreshTokenUser,
   signAccessToken,
   signCancellationToken,
   signDeletionRequestToken,
@@ -533,12 +535,21 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext, pu
   });
 
   // Runs before the access-token check: signing out must end the browser's refresh token even when
-  // the access token has already expired. SameSite=Strict keeps other sites from triggering it.
+  // the access token has already expired. The cookie is only ended for the account that is signing
+  // out: a tab still showing an earlier account must not end the session another tab started since.
   app.post('/api/auth/logout', async (req, res, next) => {
     const cookieToken = readRefreshCookie(req);
     if (cookieToken) {
-      await revokeRefreshToken(cookieToken);
-      clearRefreshCookie(res);
+      const raw = req.headers.authorization || '';
+      const subject = raw.startsWith('Bearer ') ? accessTokenSubject(raw.slice(7)) : null;
+      const owner = await refreshTokenUser(cookieToken);
+      if (subject && owner === subject) {
+        await revokeRefreshToken(cookieToken);
+        clearRefreshCookie(res);
+      } else if (owner === null) {
+        // Already spent or expired: nothing to protect, drop the dead cookie.
+        clearRefreshCookie(res);
+      }
     }
     next();
   });

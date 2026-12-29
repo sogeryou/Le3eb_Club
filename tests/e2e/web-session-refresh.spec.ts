@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { isolatedApp } from '../helpers/isolatedApp';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
@@ -156,4 +157,134 @@ test('the admin console stays signed in the same way, and signing out ends the c
   const replay = await fetch(app.origin + '/api/auth/refresh', { method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: app.origin, Cookie: 'le3eb_rt=' + live }, body: '{}' });
   expect(replay.status).toBe(401);
+});
+
+test('signing out in one tab signs the other tab out; a different account makes the other tab reload as that account', async ({ page, context }) => {
+  await signIn(page);
+  const second = await context.newPage();
+  await second.goto(app.origin);
+  await expect(second.getByRole('heading', { name: 'Trending Realms' })).toBeVisible({ timeout: 30_000 });
+  // Sign out in the first tab through the app's own sign-out request and storage change.
+  await page.evaluate(async key => {
+    await fetch('/api/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(key) }, body: '{}' });
+    localStorage.removeItem(key);
+  }, BUSINESS_TOKEN_KEY);
+  await expect(second.getByRole('button', { name: 'Log in', exact: true })).toBeVisible({ timeout: 10_000 });
+  expect(await refreshCookie(context)).toBeUndefined();
+
+  // Both tabs as buyer 1 again, then one of them becomes buyer 2 without signing out first.
+  await signIn(page);
+  await second.reload();
+  await expect(second.getByRole('heading', { name: 'Trending Realms' })).toBeVisible({ timeout: 30_000 });
+  const sentAsOld: string[] = [];
+  const oldToken = await storedToken(second);
+  second.on('request', request => {
+    if (request.url().includes('/api/') && request.headers().authorization === 'Bearer ' + oldToken) sentAsOld.push(request.url());
+  });
+  await page.evaluate(async ({ key, password }) => {
+    const res = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'buyer2@local.le3eb.invalid', password }) });
+    localStorage.setItem(key, (await res.json()).token);
+  }, { key: BUSINESS_TOKEN_KEY, password: LOCAL_SEED_PASSWORD });
+  await second.waitForEvent('load', { timeout: 15_000 });
+  await second.getByRole('button', { name: 'Me', exact: true }).click();
+  await expect(second.getByRole('heading', { name: '[LOCAL] Buyer 2' })).toBeVisible();
+  // After the switch the tab sent nothing more with the previous account's token.
+  const before = sentAsOld.length;
+  await second.getByRole('button', { name: 'Wallet', exact: true }).click();
+  await expect(second.locator('[data-recharge-package]').first()).toBeVisible();
+  expect(sentAsOld.length).toBe(before);
+});
+
+test('an order, a gift, an exchange and a withdrawal that meet 401 are resent once and booked once', async ({ page, context }) => {
+  const admin = await apiToken('admin');
+  const adjust = await fetch(app.origin + '/api/admin/operations/users/local_buyer_1/wallet-adjust', { method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + admin, 'Idempotency-Key': 'fund-' + Date.now() },
+    body: JSON.stringify({ coinDelta: 500, diamondDelta: 12000, reason: 'Session refresh test' }) });
+  expect(adjust.status).toBe(200);
+  await signIn(page);
+  const gifts = await (await fetch(app.origin + '/api/gifts/catalog')).json() as { id: string; price?: number; unitPrice?: number; coins?: number }[];
+  const policy = await page.evaluate(async key => (await (await fetch('/api/money/policy', { headers: { Authorization: 'Bearer ' + localStorage.getItem(key) } })).json()).policyId, BUSINESS_TOKEN_KEY);
+  const gift = gifts[0];
+  const run = 'e2e-' + Date.now();
+  const orderId = randomUUID();
+  const giftId = randomUUID();
+  const writes = [
+    { path: '/api/orders', key: null, body: { companionId: 'local_cp_pubg', quantity: 1, requestId: orderId } },
+    { path: '/api/gifts/send', key: null, body: { requestId: giftId, companionId: 'local_cp_fc', giftId: gift.id, quantity: 1, unitPrice: gift.price ?? gift.unitPrice ?? gift.coins } },
+    { path: '/api/wallet/exchange', key: run + '-exchange', body: { diamondAmount: 500, policyId: policy } },
+    { path: '/api/wallet/withdraw-requests', key: run + '-withdraw', body: { diamondAmount: 3000, policyId: policy, channel: 'manual' } },
+  ];
+  // Let the access token expire without a refresh, so each write really meets a 401 first.
+  let hold = true;
+  await context.route('**/api/auth/refresh', route => hold ? route.abort() : route.continue());
+  await page.waitForTimeout((TTL_SEC + 1) * 1000);
+  const expired = await storedToken(page);
+  hold = false;
+  const sent: { path: string; token: string; key: string | undefined; body: string | null }[] = [];
+  const answers: { path: string; status: number }[] = [];
+  const refreshes = watchRefresh(context);
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (request.method() === 'POST' && writes.some(w => w.path === path)) sent.push({ path, token: request.headers().authorization, key: request.headers()['idempotency-key'], body: request.postData() });
+  });
+  page.on('response', response => {
+    const path = new URL(response.url()).pathname;
+    if (response.request().method() === 'POST' && writes.some(w => w.path === path)) answers.push({ path, status: response.status() });
+  });
+  const send = () => page.evaluate(async ({ writes, token }) => Promise.all(writes.map(async w => {
+    const res = await fetch(w.path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token,
+      ...(w.key ? { 'Idempotency-Key': w.key } : {}) }, body: JSON.stringify(w.body) });
+    return { path: w.path, status: res.status, text: (await res.text()).slice(0, 200) };
+  })), { writes, token: expired });
+  const first = await send();
+  for (const result of first) expect(result.status, result.path + ' ' + result.text).toBeLessThan(300);
+  expect(refreshes).toEqual([200]);
+  const fresh = await storedToken(page);
+  expect(fresh).not.toBe(expired);
+  for (const w of writes) {
+    const [a, b, ...more] = sent.filter(row => row.path === w.path);
+    expect(more).toEqual([]);
+    expect(a.token).toBe('Bearer ' + expired);
+    // Same account, same key, same body; only the access token differs.
+    expect(b).toEqual({ ...a, token: 'Bearer ' + fresh });
+    expect(JSON.parse(a.body!)).toEqual(w.body);
+    expect(a.key ?? null).toBe(w.key);
+    expect(answers.filter(row => row.path === w.path).map(row => row.status)[0]).toBe(401);
+  }
+  const booked = () => {
+    const state = app.state();
+    return {
+      orders: state.orders.filter((o: { createRequestId?: string }) => o.createRequestId === orderId).length,
+      gifts: state.walletTransactions.filter((t: { gift?: { payment?: { requestId?: string } } }) => t.gift?.payment?.requestId === giftId).length,
+      withdrawals: state.withdrawalRequests.filter((w: { userId: string }) => w.userId === 'local_buyer_1').length,
+      coins: state.wallets.local_buyer_1.availableCoins ?? state.wallets.local_buyer_1.balance,
+      frozenCoins: state.wallets.local_buyer_1.frozenCoins ?? 0,
+      diamonds: state.diamondWallets.local_buyer_1.balance,
+      frozenDiamonds: state.diamondWallets.local_buyer_1.frozenBalance ?? 0,
+    };
+  };
+  const once = booked();
+  expect(once).toMatchObject({ orders: 1, withdrawals: 1, diamonds: 12000 - 500 - 3000, frozenDiamonds: 3000 });
+  expect(once.gifts).toBeGreaterThanOrEqual(1);
+  expect(once.coins + once.frozenCoins).toBe(500 + 500 - gift.price!);
+  // Sending all four again with the same keys books nothing more.
+  await send();
+  expect(booked()).toEqual(once);
+});
+
+test('a page load while the server is failing keeps the session and signs back in when it recovers', async ({ page, context }) => {
+  await signIn(page);
+  const token = await storedToken(page);
+  let failures = 0;
+  await context.route('**/api/auth/session', route => { failures += 1; return failures % 2 ? route.fulfill({ status: 503, body: '{}' }) : route.abort(); });
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Log in', exact: true })).toBeVisible({ timeout: 20_000 });
+  expect(failures).toBeGreaterThanOrEqual(3);
+  // The stored session and the cookie are untouched.
+  expect(await storedToken(page)).toBe(token);
+  expect(await refreshCookie(context)).toBeDefined();
+  await context.unroute('**/api/auth/session');
+  await expect(page.getByRole('heading', { name: 'Trending Realms' })).toBeVisible({ timeout: 20_000 });
+  expect(await storedToken(page)).not.toBeNull();
 });

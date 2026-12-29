@@ -53,6 +53,10 @@ flowchart LR
 - 收到 401 刷新：`fetch` 包装层对「带当前会话 access token 的本站 `/api/*` 请求」遇到 401 且错误码为 `AUTH_UNAUTHORIZED`（access token 被拒）时刷新一次并重试一次；当前密码错误、验证码错误等其他 401 原样返回。注册票据、注销令牌等其他 Bearer 值和外站请求不受影响。
 - 只刷新一次：同一标签页共用一个进行中的刷新；多标签页用 Web Locks（`le3eb-session-refresh`）串行，没有 Web Locks 的浏览器退回 localStorage 租约（`le3eb_session_refresh_lease`，最长 10 秒）。拿到锁后先看别的标签页是否已把新 access token 写进 localStorage，有就直接用；刷新得到 401 时再等最多 2 秒看别的标签页是否已换到新令牌，仍没有才算失效。
 - 何时登出：只有刷新接口明确返回 401 才登出。网络错误和 5xx 不登出，定时器每 5 秒重试；此时页面刷新若拿不到用户资料会回到欢迎页，但本地 access token 保留，服务恢复后重新打开即可继续。
+- 绑定账号和会话：localStorage 和 Cookie 属于整个浏览器，别的标签页可能退出或换账号。别的账号的令牌不会被采用，也不会用来重发请求；刷新结果或 localStorage 里的令牌属于另一个账号时，本页整页重新加载身份（旧请求随之中止）。本页自己登录、退出或会话被替换都会让「会话代数」加一，此前发出的请求不再重发。
+- 重发规则：只在同一账号、同一会话代数下重发一次，请求原样发送（同一正文、同一 `Idempotency-Key`）。被 401 拒绝的请求在鉴权处就被挡下，没有执行过；下单和送礼的 `requestId`、兑换和提现的 `Idempotency-Key` 网页端始终带上，重复到达也只记一次账。
+- 多标签页同步：一页退出（或 localStorage 被清空），其他页通过 `storage` 事件立即本地退出，不再向服务器发登出请求；同账号的新令牌直接沿用。
+- 启动恢复：页面加载时取用户资料失败，只有明确失效（`AUTH_USER_NOT_FOUND`，或 `AUTH_UNAUTHORIZED` 且刷新被拒）才清除本地会话。断网和 5xx 先重试两次（1 秒、2 秒），仍失败则显示未登录界面但保留本地令牌和 Cookie，之后每 10 秒及网络恢复时重试，成功后自动回到登录状态。
 - 后台 `/admin` 与用户端共用同一套登录状态，行为相同。
 
 **区分网页和 App**（`backend/auth/refreshCookie.ts`）：请求带 `Origin` 或 `Sec-Fetch-Site` 头即视为浏览器。这两个头由浏览器自己写，页面脚本不能增删改；所有签发会话的接口都是 POST，浏览器对 POST 一律带 `Origin`。浏览器请求下，`/api/auth/*` 的任何响应只要含 `refreshToken`（顶层或 `session` 内）都会被移入 Cookie 并从 JSON 删除，同时撤销该浏览器原先 Cookie 里的旧 refresh token。App（原生请求不带这两个头）仍在响应体里拿到 `refreshToken`，刷新时放请求体，行为不变。
@@ -84,7 +88,7 @@ flowchart LR
 | POST | /api/auth/password/set | 无密码账号首次设置，返回新会话 | access token | 409 AUTH_PASSWORD_ALREADY_SET；422 WEAK / MISMATCH；403 AUTH_ACCOUNT_UNAVAILABLE |
 | POST | /api/auth/password/change | 校验当前密码后修改，返回新会话 | access token | 409 AUTH_PASSWORD_NOT_SET；401 AUTH_CURRENT_PASSWORD_INVALID；429 AUTH_LOGIN_RATE_LIMITED；422 AUTH_PASSWORD_UNCHANGED |
 | POST | /api/auth/refresh | 轮换 refresh token，签新 access。请求体有 `refreshToken` 用请求体（App）；否则读 Cookie `le3eb_rt`（网页），此时 `Origin` 必须是本站或 `CORS_ALLOWLIST` 里的来源，缺失或不符返回 403 且不消耗令牌。浏览器请求得到 401 时同时清除 Cookie | 无 | 401 AUTH_REFRESH_INVALID / AUTH_USER_NOT_FOUND；403 AUTH_REFRESH_ORIGIN_REJECTED |
-| POST | /api/auth/logout | 撤销当前 access jti、legacy session、refresh（请求体里的，以及 Cookie `le3eb_rt` 里的）。Cookie 的撤销和清除在 access token 校验之前执行，access token 已过期时也生效 | access token | 401 AUTH_UNAUTHORIZED |
+| POST | /api/auth/logout | 撤销当前 access jti、legacy session、refresh（请求体里的，以及 Cookie `le3eb_rt` 里的）。Cookie 的撤销和清除在 access token 校验之前执行，access token 已过期（签名仍有效）时也生效；只有 Cookie 里的 refresh token 与该 access token 属于同一账号才撤销，避免停留在旧账号的标签页把别的标签页新登录的会话登出 | access token | 401 AUTH_UNAUTHORIZED |
 | GET | /api/auth/session | 返回 `toPublicUser`（含 `hasPassword`） | access token | 404 AUTH_USER_NOT_FOUND |
 | POST | /api/auth/register | 旧版密码注册；**生产返回 410 AUTH_USE_WELCOME** | 无 | 409 AUTH_EMAIL_EXISTS |
 | POST | /api/auth/email-code/login | 旧版验证码登录；生产中邮箱不存在时 410 AUTH_USE_WELCOME | 无 | 401 AUTH_EMAIL_CODE_INVALID；403 AUTH_ACCOUNT_UNAVAILABLE |
@@ -165,7 +169,7 @@ flowchart LR
 
 - Apple 登录：后端路由（`/welcome/apple*`、`/welcome/browser/*`）与 App 端入口已在 main；网页欢迎页无 Apple 按钮，网页是否要接待确认。真实 Apple / Google 登录未在真机验证；iOS 原生需 Apple 开发者账号。
 - 线上 `JWT_ACCESS_TTL_SEC` 实际取值待确认。
-- refresh token 一次性轮换，后端没有重放检测，也没有并发宽限：两个标签页若同时用同一个 Cookie 刷新，后到的会得到 401，靠前端的锁和「等别的标签页的新令牌」兜底。
+- refresh token 一次性轮换，读取和删除是一步原子操作（`ICache.take`：内存实现同步读删，Redis 用脚本一次完成），并发请求只有一个成功。后端没有重放检测，也没有并发宽限：两个标签页若同时用同一个 Cookie 刷新，后到的会得到 401，靠前端的锁和「等别的标签页的新令牌」兜底。App 若在网络超时后用同一个 refresh token 重试，而第一次请求其实已被服务器处理，第二次会得到 401 并需要重新登录；这在改动前也是如此（那时偶尔会两次都成功）。
 - 页面脚本虽然读不到 refresh token，但只要页面开着，脚本仍能调用 `/api/auth/refresh` 换新的 access token；httpOnly Cookie 防的是令牌被带走后长期使用，不防页面内的脚本注入。
 - 改用 Cookie 之前签发给网页、从未被保存的 refresh token 仍留在缓存里直到 30 天过期或账号 `tokenEpoch` 变化；它们没有被任何客户端持有。
 - 网页端登出只撤销本浏览器的 refresh token，不影响同账号在其他设备的会话；改密码、冻结、申请注销会让该账号所有 refresh token 失效。

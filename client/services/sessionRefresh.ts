@@ -10,11 +10,25 @@ import { BUSINESS_TOKEN_KEY } from '../router/routes';
  * are missing), and a tab always checks whether another tab has already stored a newer access token
  * before it asks for one itself. Only an explicit 401 ends the session: a network error or a 5xx
  * leaves the stored token alone so the next attempt can succeed.
+ *
+ * Everything is tied to the account the tab is showing. localStorage and the cookie belong to the
+ * whole browser, so another tab can sign out or sign in as someone else. A token for a different
+ * account is never adopted and never used to resend a request: the tab is told the session was
+ * replaced and reloads its identity instead.
  */
 export type RefreshResult =
   | { status: 'refreshed'; token: string }
+  /** The server refused the refresh, or the session was signed out in another tab. */
   | { status: 'invalid' }
-  | { status: 'unavailable' };
+  /** The server could not be reached or failed; nothing is known about the session. */
+  | { status: 'unavailable' }
+  /** The browser's session now belongs to another account. */
+  | { status: 'replaced' };
+
+export type SessionEvent =
+  | { type: 'token'; token: string }
+  | { type: 'ended' }
+  | { type: 'replaced' };
 
 const LOCK_NAME = 'le3eb-session-refresh';
 const LEASE_KEY = 'le3eb_session_refresh_lease';
@@ -37,6 +51,23 @@ export function tokenExpiry(token: string | null | undefined): number | null {
   }
 }
 
+/** The account an access token was issued to. */
+export function tokenSubject(token: string | null | undefined): string | null {
+  if (!token) return null;
+  try {
+    const payload = token.split('.')[1]?.replace(/-/g, '+').replace(/_/g, '/');
+    const subject = JSON.parse(atob(payload ?? '')).sub;
+    return typeof subject === 'string' && subject ? subject : null;
+  } catch {
+    return null;
+  }
+}
+
+const sameAccount = (a: string | null, b: string | null) => {
+  const subject = tokenSubject(a);
+  return subject !== null && subject === tokenSubject(b);
+};
+
 /** When to refresh ahead of expiry: a minute early, or at three quarters of a short lifetime. */
 export function refreshDueAt(token: string, now = Date.now()): number | null {
   const expiresAt = tokenExpiry(token);
@@ -48,48 +79,80 @@ const storedToken = () => {
   try { return localStorage.getItem(BUSINESS_TOKEN_KEY); } catch { return null; }
 };
 
-/** Another tab already refreshed: the stored token differs from the stale one and is still good. */
+/** Another tab already refreshed for the same account: its stored token is newer and still good. */
 function adoptable(stale: string | null): string | null {
   const stored = storedToken();
-  if (!stored || stored === stale) return null;
+  if (!stored || stored === stale || (stale && !sameAccount(stored, stale))) return null;
   const expiresAt = tokenExpiry(stored);
   return expiresAt !== null && expiresAt - Date.now() > FRESH_MS ? stored : null;
 }
 
-type Listener = (token: string) => void;
+/** What the browser-wide storage says about the session a stale token belonged to. */
+function standing(stale: string | null): 'same' | 'ended' | 'replaced' {
+  if (!stale) return 'same';
+  const stored = storedToken();
+  if (stored === null) return 'ended';
+  return sameAccount(stored, stale) ? 'same' : 'replaced';
+}
+
+type Listener = (event: SessionEvent) => void;
 const listeners = new Set<Listener>();
 /** Tokens this tab has replaced, so a late request still holding one is retried with the new one. */
 const replaced = new Set<string>();
+/**
+ * Counts every change of the tab's session: sign-in, sign-out, another account. A request that
+ * started under one generation is never resent under another.
+ */
+let generation = 0;
 
-function announce(token: string, stale: string | null) {
-  if (stale && stale !== token) {
-    replaced.add(stale);
-    if (replaced.size > 8) replaced.delete(replaced.values().next().value as string);
+const remember = (stale: string | null, token: string) => {
+  if (!stale || stale === token) return;
+  replaced.add(stale);
+  if (replaced.size > 8) replaced.delete(replaced.values().next().value as string);
+};
+const emit = (event: SessionEvent) => { for (const listener of listeners) listener(event); };
+
+function onStorage(event: StorageEvent) {
+  if (event.key !== BUSINESS_TOKEN_KEY && event.key !== null) return;
+  // A null key means the whole storage was cleared.
+  const next = event.key === null ? null : event.newValue;
+  if (event.key !== null && next === event.oldValue) return;
+  if (!next) {
+    // Signed out in another tab (or storage was cleared): this tab follows.
+    generation += 1;
+    replaced.clear();
+    emit({ type: 'ended' });
+  } else if (event.oldValue && !sameAccount(next, event.oldValue)) {
+    generation += 1;
+    replaced.clear();
+    emit({ type: 'replaced' });
+  } else {
+    remember(event.oldValue, next);
+    emit({ type: 'token', token: next });
   }
-  for (const listener of listeners) listener(token);
 }
 
-/** Called with every new access token, whether this tab or another one obtained it. */
-export function onSessionToken(listener: Listener) {
+/**
+ * Reports every change of the browser's session: a new access token for the same account
+ * (obtained here or in another tab), a sign-out, or a different account taking over.
+ */
+export function onSessionEvent(listener: Listener) {
+  if (!listeners.size) window.addEventListener('storage', onStorage);
   listeners.add(listener);
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === BUSINESS_TOKEN_KEY && event.newValue && event.newValue !== event.oldValue) {
-      if (event.oldValue) replaced.add(event.oldValue);
-      listener(event.newValue);
-    }
-  };
-  window.addEventListener('storage', onStorage);
   return () => {
     listeners.delete(listener);
-    window.removeEventListener('storage', onStorage);
+    if (!listeners.size) window.removeEventListener('storage', onStorage);
   };
 }
 
 async function requestRefresh(stale: string | null): Promise<RefreshResult> {
   const adopted = adoptable(stale);
   if (adopted) return { status: 'refreshed', token: adopted };
-  // Signed out (here or in another tab) while this refresh was waiting: do not sign back in.
-  if (stale && storedToken() === null) return { status: 'invalid' };
+  // Signed out or signed in as someone else while this refresh was waiting: the cookie is no
+  // longer this tab's to spend.
+  const before = standing(stale);
+  if (before === 'ended') return { status: 'invalid' };
+  if (before === 'replaced') return { status: 'replaced' };
   let response: Response;
   try {
     response = await nativeFetch(apiUrl('/api/auth/refresh'), {
@@ -104,6 +167,7 @@ async function requestRefresh(stale: string | null): Promise<RefreshResult> {
     for (let waited = 0; waited < 2_000; waited += 200) {
       const winner = adoptable(stale);
       if (winner) return { status: 'refreshed', token: winner };
+      if (standing(stale) === 'replaced') return { status: 'replaced' };
       await sleep(200);
     }
     return { status: 'invalid' };
@@ -111,8 +175,12 @@ async function requestRefresh(stale: string | null): Promise<RefreshResult> {
   if (!response.ok) return { status: 'unavailable' };
   const token = (await response.json().catch(() => null) as { token?: unknown } | null)?.token;
   if (typeof token !== 'string' || !token) return { status: 'unavailable' };
-  if (stale && storedToken() === null) return { status: 'invalid' };
+  // The cookie decides whose session this browser holds. If it answered for another account, or the
+  // tab's session ended meanwhile, the new token is kept for the browser but not used by this tab.
+  const after = standing(stale);
+  if (after === 'ended') return { status: 'invalid' };
   try { localStorage.setItem(BUSINESS_TOKEN_KEY, token); } catch { /* The token still works for this tab. */ }
+  if (stale && !sameAccount(token, stale)) return { status: 'replaced' };
   return { status: 'refreshed', token };
 }
 
@@ -145,28 +213,43 @@ async function withLease<T>(stale: string | null, run: () => Promise<T>): Promis
 }
 
 let inFlight: Promise<RefreshResult> | null = null;
+let lastOutcome: RefreshResult['status'] | null = null;
 
 /**
  * Refreshes the access token once, however many callers ask at the same time.
- * `stale` is the token the caller found expired or rejected.
+ * `stale` is the token the caller found expired or rejected. Listeners hear the outcome, except
+ * when the server simply could not be reached.
  */
 export function refreshSession(stale: string | null = storedToken()): Promise<RefreshResult> {
   if (inFlight) return inFlight;
+  const startedIn = generation;
   const run = () => requestRefresh(stale);
   const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
   inFlight = (locks?.request ? locks.request(LOCK_NAME, run) as Promise<RefreshResult> : withLease(stale, run))
     .catch((): RefreshResult => ({ status: 'unavailable' }))
-    .then(result => {
-      if (result.status === 'refreshed') announce(result.token, stale);
+    .then((result): RefreshResult => {
+      // The tab signed in or out while the refresh was under way: its result is for a session
+      // the tab no longer shows.
+      if (generation !== startedIn) return { status: 'unavailable' };
+      lastOutcome = result.status;
+      if (result.status === 'refreshed') {
+        remember(stale, result.token);
+        emit({ type: 'token', token: result.token });
+      } else if (result.status !== 'unavailable') {
+        generation += 1;
+        replaced.clear();
+        emit({ type: result.status === 'replaced' ? 'replaced' : 'ended' });
+      }
       return result;
     })
     .finally(() => { inFlight = null; });
   return inFlight;
 }
 
-let lastOutcome: RefreshResult['status'] | null = null;
 /** Whether the most recent refresh attempt was refused outright (as opposed to failing in transit). */
 export const sessionEnded = () => lastOutcome === 'invalid';
+/** Whether the most recent refresh attempt found the browser signed in as another account. */
+export const sessionReplaced = () => lastOutcome === 'replaced';
 
 const bearer = (headers: Headers) => {
   const value = headers.get('Authorization') ?? '';
@@ -220,23 +303,27 @@ export function installSessionFetch() {
     const current = storedToken();
     const isSession = Boolean(used) && (used === current || replaced.has(used));
     if (!isSession || path === '/api/auth/refresh' || path === '/api/auth/logout') return original(input, base);
-    if (replaced.has(used) && current) used = current;
+    const startedIn = generation;
+    const original401 = used;
+    // A request still holding a token this tab replaced goes out with the current one, for the same account only.
+    if (used !== current && current && sameAccount(current, used)) used = current;
     const response = await send(used);
     if (response.status !== 401 || !(await sessionRejected(response))) return response;
+    if (generation !== startedIn) return response;
     const result = await refreshSession(used);
-    lastOutcome = result.status;
-    return result.status === 'refreshed' ? send(result.token) : response;
+    // One resend at most, and only as the same account in the same session. The request is sent
+    // again exactly as it was: same body, same idempotency key.
+    const resend = result.status === 'refreshed' && generation === startedIn && sameAccount(result.token, original401);
+    return resend ? send((result as { token: string }).token) : response;
   };
 }
 
-/** Records the outcome of a refresh started outside the fetch wrapper (the expiry timer). */
-export async function refreshSessionNow(stale: string | null): Promise<RefreshResult> {
-  const result = await refreshSession(stale);
-  lastOutcome = result.status;
-  return result;
-}
+/** Starts a refresh from outside the fetch wrapper (the expiry timer). */
+export const refreshSessionNow = (stale: string | null) => refreshSession(stale);
 
-/** A new sign-in starts with a clean slate. */
+/** The tab signed in or out by itself: requests from before are not resent under the new session. */
 export function sessionStarted() {
+  generation += 1;
+  replaced.clear();
   lastOutcome = null;
 }

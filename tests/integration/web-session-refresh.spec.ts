@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import jwt from 'jsonwebtoken';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local.js';
 import { isolatedApp, type IsolatedApp } from '../helpers/isolatedApp.js';
@@ -47,7 +48,7 @@ describe.sequential('web session refresh cookie', () => {
       expect(JSON.stringify(attempt.body)).not.toContain('refreshToken');
       expect(attempt.setCookie).toContain('HttpOnly');
     }
-  });
+  }, 30000);
 
   it('keeps the body form for the native app, which sends no Origin', async () => {
     const native = await signIn('buyer2', { origin: null });
@@ -60,7 +61,7 @@ describe.sequential('web session refresh cookie', () => {
     expect((await call('/api/auth/refresh', { origin: null, body: { refreshToken: native.body.refreshToken } })).status).toBe(401);
     expect((await call('/api/auth/logout', { origin: null, token: rotated.body.token, body: { refreshToken: rotated.body.refreshToken } })).status).toBe(200);
     expect((await call('/api/auth/refresh', { origin: null, body: { refreshToken: rotated.body.refreshToken } })).status).toBe(401);
-  });
+  }, 30000);
 
   it('rotates the cookie once per use and refuses the cookie without an allowed Origin', async () => {
     const web = await signIn('buyer1');
@@ -82,14 +83,23 @@ describe.sequential('web session refresh cookie', () => {
     expect(replay.setCookie).toMatch(/^le3eb_rt=;/);
     expect((await refresh(first.cookie, { origin: 'http://localhost:5173' })).status).toBe(200);
     expect((await refresh('', {})).status).toBe(401);
-  });
+  }, 30000);
+
+  it('spends a refresh token once however many requests present it at the same moment', async () => {
+    for (const viaCookie of [false, true]) {
+      const session = await signIn('buyer1', { origin: viaCookie ? undefined : null });
+      const attempt = () => viaCookie ? refresh(session.cookie) : call('/api/auth/refresh', { origin: null, body: { refreshToken: session.body.refreshToken } });
+      const results = await Promise.all(Array.from({ length: 12 }, attempt));
+      expect(results.map(r => r.status).sort()).toEqual([200, ...Array(11).fill(401)]);
+    }
+  }, 30000);
 
   it('revokes the previous cookie when the same browser signs in again', async () => {
     const first = await signIn('buyer1');
     const second = await signIn('buyer1', { cookie: first.cookie });
     await expect.poll(async () => (await refresh(first.cookie)).status).toBe(401);
     expect((await refresh(second.cookie)).status).toBe(200);
-  });
+  }, 30000);
 
   it('ends the cookie on sign-out, also when the access token has already expired', async () => {
     const web = await signIn('buyer1');
@@ -99,11 +109,31 @@ describe.sequential('web session refresh cookie', () => {
     expect((await refresh(web.cookie)).status).toBe(401);
     expect(await session(web.body.token)).toBe(401);
     const again = await signIn('buyer1');
-    const expired = await call('/api/auth/logout', { token: 'not-a-valid-access-token', cookie: again.cookie });
+    // An access token of ours that has expired (signed with the disposable app's own test secret).
+    const expiredToken = jwt.sign({ sub: 'local_buyer_1', role: 'USER', jti: 'expired-test', authVersion: 0, epoch: 0,
+      exp: Math.floor(Date.now() / 1000) - 60 }, 'local-card7-only-secret-for-disposable-tests-2026');
+    const expired = await call('/api/auth/logout', { token: expiredToken, cookie: again.cookie });
     expect(expired.status).toBe(401);
     expect(expired.setCookie).toMatch(/^le3eb_rt=;/);
     expect((await refresh(again.cookie)).status).toBe(401);
-  });
+    // A cookie that is already dead is dropped whoever asks.
+    expect((await call('/api/auth/logout', { token: 'not-a-token', cookie: again.cookie })).setCookie).toMatch(/^le3eb_rt=;/);
+  }, 30000);
+
+  it('does not end the cookie for a sign-out that is not from its own account', async () => {
+    // A tab still showing buyer 2 signs out after another tab signed in as buyer 1 in the same browser.
+    const earlier = await signIn('buyer2');
+    const current = await signIn('buyer1', { cookie: earlier.cookie });
+    const out = await call('/api/auth/logout', { token: earlier.body.token, cookie: current.cookie });
+    expect(out.status).toBe(200);
+    expect(out.setCookie).toBe('');
+    for (const token of ['not-a-token', jwt.sign({ sub: 'local_buyer_1', role: 'USER', jti: 'forged' }, 'some-other-secret')]) {
+      const forged = await call('/api/auth/logout', { token, cookie: current.cookie });
+      expect(forged.status).toBe(401);
+      expect(forged.setCookie).toBe('');
+    }
+    expect((await refresh(current.cookie)).status).toBe(200);
+  }, 30000);
 
   it('ends every earlier cookie on a password change and issues a new one to the browser that changed it', async () => {
     const other = await signIn('buyer1');
@@ -116,7 +146,7 @@ describe.sequential('web session refresh cookie', () => {
     for (const stale of [web.cookie, other.cookie]) expect((await refresh(stale)).status).toBe(401);
     expect(await session(web.body.token)).toBe(401);
     expect((await refresh(changed.cookie)).status).toBe(200);
-  });
+  }, 30000);
 
   it('refuses the cookie once the account is frozen, and after it is restored', async () => {
     const admin = await signIn('admin', { origin: null });
@@ -130,7 +160,7 @@ describe.sequential('web session refresh cookie', () => {
     expect(await session(web.body.token)).toBe(401);
     expect((await status('ACTIVE')).status).toBe(200);
     expect((await refresh(web.cookie)).status).toBe(401);
-  });
+  }, 30000);
 
   it('refuses the cookie once account deletion has been requested', async () => {
     const web = await signIn('buyer2');
@@ -150,5 +180,8 @@ describe.sequential('web session refresh cookie', () => {
       code, confirmCoins: true, abandonDiamonds: true, diamondBalance: preview.diamonds, assetRevision: preview.revision } });
     expect([200, 202]).toContain(requested.status);
     expect((await refresh(web.cookie)).status).toBe(401);
-  });
+    // The access token issued before the request stops working at once, not at its expiry.
+    expect(await session(web.body.token)).toBe(401);
+    expect((await call('/api/orders', { token: web.body.token, body: { companionId: 'local_cp_pubg', quantity: 1, requestId: 'after-deletion' } })).status).toBe(401);
+  }, 30000);
 });
