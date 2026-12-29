@@ -38,13 +38,15 @@ function Check({ checked, onChange, text, testID }: { checked: boolean; onChange
 /** Settings: the account pages a signed-in user can open. */
 export function Settings() {
   const { t, locale, user } = useApp();
-  const row = (text: string, testID: string, path: '/account/profile' | '/account/password' | '/account/methods') => <Pressable accessibilityRole="button" accessibilityLabel={text} testID={testID} onPress={() => router.push(path)} style={({ pressed }) => ({ minHeight: 52, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+  const row = (text: string, testID: string, path: '/account/profile' | '/account/password' | '/account/methods' | '/reports' | { pathname: '/people'; params: { tab: 'blocked' } }) => <Pressable accessibilityRole="button" accessibilityLabel={text} testID={testID} onPress={() => router.push(path)} style={({ pressed }) => ({ minHeight: 52, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
     <Row style={{ justifyContent: 'space-between' }}><Copy style={{ fontSize: 16 }}>{text}</Copy><Copy style={{ color: colors.muted, fontSize: 20 }}>{'›'}</Copy></Row></Pressable>;
   return <Screen title={t('mobile.settings')} testID="settings-screen">
     <View>
       {row(t('mobile.editProfile'), 'settings-profile', '/account/profile')}<View style={styles.divider} />
       {row(t(user?.hasPassword ? 'mobile.changePassword' : 'mobile.setPassword'), 'settings-password', '/account/password')}
       {user?.role !== 'ADMIN' && <><View style={styles.divider} />{row(loginMethodsCopy(locale).title, 'settings-methods', '/account/methods')}</>}
+      <View style={styles.divider} />{row(t('mobile.blockedUsers'), 'settings-blocked', { pathname: '/people', params: { tab: 'blocked' } })}
+      <View style={styles.divider} />{row(t('mobile.myReports'), 'settings-reports', '/reports')}
     </View>
     {user?.role !== 'ADMIN' && <Action testID="settings-delete" danger secondary label={accountDeletionCopy(locale).title} onPress={() => router.push('/account/delete')} />}
   </Screen>;

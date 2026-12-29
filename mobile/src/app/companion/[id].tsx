@@ -8,6 +8,7 @@ import { useApp } from '../../providers/app-provider';
 import { useResource } from '../../lib/use-resource';
 import { api, assetUrl } from '../../lib/runtime';
 import { orderErrorKey } from '../../lib/orders';
+import { RelationActions } from '../../screens/people';
 import type { ConversationSummary } from '../../../../shared/directMessages';
 import type { MobileMessageKey } from '../../../../shared/mobileMessages';
 import { formatDate, formatNumber } from '../../lib/locale';
@@ -34,6 +35,7 @@ export default function CompanionDetail() {
     {companion && <>
       <View style={[styles.card, { gap: 15 }]}><Image source={assetUrl(companion.avatarUrl)} style={{ width: '100%', height: 190, borderRadius: 15, backgroundColor: colors.border }} contentFit="cover" /><Copy style={styles.title}>{companion.displayName}</Copy><Copy style={{ color: colors.purple }}>{companion.gameName}</Copy><Row style={{ justifyContent: 'space-between' }}><Copy style={{ color: companion.availability === 'ONLINE' ? colors.ok : colors.muted }}>{t(companion.availability === 'ONLINE' ? 'mobile.online' : companion.availability === 'BUSY' ? 'mobile.busy' : 'mobile.offline')}</Copy><Copy>{companion.rating === null ? t('mobile.unrated') : '★ ' + formatNumber(locale, companion.rating)}</Copy></Row><Copy style={styles.muted}>{formatNumber(locale, companion.completedOrderCount)} {t('mobile.orders')}</Copy></View>
       {!own && <View style={{ gap: 10 }}><Action testID="companion-chat" label={t('mobile.chat')} secondary onPress={chat} />{chatError && <Copy accessibilityRole="alert" style={{ color: colors.danger }}>{t(chatError)}</Copy>}</View>}
+      {user && !own && companion.userId && <RelationActions userId={companion.userId} name={companion.displayName} onBlocked={() => router.back()} />}
       <Copy style={styles.section}>{t('mobile.about')}</Copy><Copy style={{ lineHeight: 24 }}>{companion.intro}</Copy>
       <Copy style={styles.section}>{t('mobile.services')}</Copy>
       {!companion.services?.length && <Status empty emptyKey="mobile.emptyServices" />}
