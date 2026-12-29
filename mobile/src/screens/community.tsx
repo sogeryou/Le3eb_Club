@@ -8,7 +8,7 @@ import { Action, Ask, Avatar, Copy, Input, PageHeader, Row, Segments, SignInProm
 import { useApp } from '../providers/app-provider';
 import { api } from '../lib/runtime';
 import { useResource } from '../lib/use-resource';
-import { formatNumber, formatOrderTime } from '../lib/locale';
+import { formatNumber, formatOrderTime, userText } from '../lib/locale';
 import { pickImage } from '../lib/pick-image';
 import { canAddImage, commentReady, communityError, feedPath, flatComments, postProblem, postsPath, reportable, type Feed, type PickedFile, type PostPage } from '../lib/community';
 import { Choice } from './support';
@@ -82,7 +82,7 @@ export function Community() {
             <Pressable accessibilityRole="button" testID={'post-open-' + post.id} onPress={() => router.push({ pathname: '/community/[id]', params: { id: post.id } })} style={{ gap: 10 }}>
               <Author name={post.userName} avatar={post.userAvatar} time={post.timestamp} />
               {post.moderation ? <Copy style={styles.muted}>{t('mobile.contentRemoved')}</Copy> : null}
-              {post.content ? <Copy numberOfLines={6} style={{ lineHeight: 22 }}>{post.content}</Copy> : null}
+              {post.content ? <Copy numberOfLines={6} style={{ lineHeight: 22 }}>{userText(post.content)}</Copy> : null}
               <Pictures post={post} />
               {post.gameName ? <Copy style={[small, { color: colors.purple }]}>{post.gameName}</Copy> : null}
             </Pressable>
@@ -130,7 +130,7 @@ export function PostDetail() {
       : <ScrollView testID="post-screen" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Author name={post.userName} avatar={post.userAvatar} time={post.timestamp} />
         {post.moderation ? <Copy style={styles.muted}>{t('mobile.contentRemoved')}</Copy> : null}
-        {post.content ? <Copy style={{ lineHeight: 24, fontSize: 16 }}>{post.content}</Copy> : null}
+        {post.content ? <Copy style={{ lineHeight: 24, fontSize: 16 }}>{userText(post.content)}</Copy> : null}
         <Pictures post={post} />
         <Row style={{ justifyContent: 'space-between' }}><Counts post={post} onFail={setNotice} onChange={next => set({ ...post, likes: next.likes, isLiked: next.isLiked })} />
           {post.userId === user.id ? asking !== 'post' && <TextLink testID="post-delete" danger label={t('mobile.delete')} onPress={() => setAsking('post')} />
@@ -141,7 +141,7 @@ export function PostDetail() {
         {!comments.length && <Copy testID="comments-empty" style={styles.muted}>{t('mobile.emptyComments')}</Copy>}
         {comments.map(comment => <View key={comment.id} testID={'comment-' + comment.id} style={{ gap: 6, marginStart: comment.reply ? 28 : 0 }}>
           <Author name={comment.userName} avatar={comment.userAvatar} time={comment.timestamp} />
-          <Copy style={{ lineHeight: 22 }}>{comment.replyToUserName ? '@' + comment.replyToUserName + ' ' : ''}{comment.moderation && !comment.content ? t('mobile.contentRemoved') : comment.content}</Copy>
+          <Copy style={{ lineHeight: 22 }}>{comment.replyToUserName ? userText('@' + comment.replyToUserName) + ' ' : ''}{comment.moderation && !comment.content ? t('mobile.contentRemoved') : userText(comment.content)}</Copy>
           {asking === comment.id ? <Ask id="comment-delete" danger text={t('mobile.deleteCommentAsk')} yes={t('mobile.delete')} no={t('mobile.cancel')} busy={busy} onYes={() => { void remove(comment.id); }} onNo={() => setAsking(undefined)} />
             : <Row style={{ gap: 18 }}>
               <Pressable testID={'comment-like-' + comment.id} accessibilityRole="button" accessibilityLabel={t(comment.isLiked ? 'mobile.unlike' : 'mobile.like')} hitSlop={8} disabled={busy} onPress={() => { void likeComment(comment); }}>
