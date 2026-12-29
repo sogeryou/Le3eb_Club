@@ -495,12 +495,14 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
     void load();
   }, [token, activeNav, dataTab, dataRange.start, dataRange.end, regionFilter]);
 
-  const run = async (label: string, fn: () => Promise<unknown>) => {
+  // `reload` refreshes every list after a write. Pass false when `fn` is itself the list load:
+  // reloading after "next page" would put the first page back over the page just fetched.
+  const run = async (label: string, fn: () => Promise<unknown>, reload = true) => {
     if (!token) return;
     setStatus(label);
     try {
       await fn();
-      await loadAll(token);
+      if (reload) await loadAll(token);
       setStatus(t('admin.status.runCompleted', { label }));
     } catch (error) {
       const message = (error as Error).message;
@@ -649,13 +651,13 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
             升序
           </option>
         </select>
-        <button className={primaryBtnClass} onClick={() => run(`刷新「${module.title}」`, () => loadAll(token!))}>
+        <button className={primaryBtnClass} onClick={() => run(`刷新「${module.title}」`, () => loadAll(token!), false)}>
           应用筛选
         </button>
         <button
           className={subtleBtnClass}
           onClick={() =>
-            run(`加载下一页「${module.title}」`, () => loadAll(token!, module.key))
+            run(`加载下一页「${module.title}」`, () => loadAll(token!, module.key), false)
           }
         >
           下一页
@@ -666,7 +668,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
           <div className="rounded-2xl border border-white/10 bg-black/20 p-4 text-sm text-gray-400">暂无数据，调整筛选或刷新后重试。</div>
         )}
         {(recordsMap[module.key] || []).slice(0, 30).map((record: any) => (
-          <div key={record.id} className="rounded-2xl border border-white/10 bg-black/20 p-3 space-y-2">
+          <div key={record.id} data-admin-row={record.id} className="rounded-2xl border border-white/10 bg-black/20 p-3 space-y-2">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="text-sm font-bold text-white">{renderRecordTitle(module, record)}</p>
@@ -751,7 +753,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
               </tr>
             )}
             {(recordsMap[module.key] || []).slice(0, 30).map((record: any) => (
-              <tr key={record.id} className="hover:bg-white/5 transition-colors">
+              <tr key={record.id} data-admin-row={record.id} className="hover:bg-white/5 transition-colors">
                 {module.columns.map(col => (
                   <td key={`${record.id}-${col.key}`} className="border-b border-white/5 py-2 px-3 text-gray-200">
                     {module.key === 'companions' && col.key === 'displayName' &&
@@ -1342,7 +1344,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                       当注销申请或到期执行期间余额或订单状态发生变动时，请先核对资产快照差异；执行阶段冲突须先完成对账使当前资产与用户确认快照一致，方可重试注销。
                     </p>
                   </div>
-                  <button className={subtleBtnClass} onClick={() => run('刷新注销冲突队列', () => loadAll(token!))}>
+                  <button className={subtleBtnClass} onClick={() => run('刷新注销冲突队列', () => loadAll(token!), false)}>
                     刷新队列
                   </button>
                 </div>
@@ -1402,7 +1404,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                                 <button
                                   type="button"
                                   className={subtleBtnClass}
-                                  onClick={() => run('重新核验注销快照', () => loadAll(token!))}
+                                  onClick={() => run('重新核验注销快照', () => loadAll(token!), false)}
                                 >
                                   重新核验
                                 </button>
@@ -1551,13 +1553,13 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                     最早优先
                   </option>
                 </select>
-                <button className={primaryBtnClass} onClick={() => run(t('admin.ops.filterAuditLogs'), () => loadAll(token))}>
+                <button className={primaryBtnClass} onClick={() => run(t('admin.ops.filterAuditLogs'), () => loadAll(token), false)}>
                   应用
                 </button>
                 <button
                   className={subtleBtnClass}
                   onClick={() =>
-                    run(t('admin.ops.loadMoreAudit'), () => loadAll(token, 'audit'))
+                    run(t('admin.ops.loadMoreAudit'), () => loadAll(token, 'audit'), false)
                   }
                 >
                   下一批
@@ -1584,7 +1586,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
               </div>
               <ul className="space-y-1">
                 {auditLogs.slice(0, 20).map(log => (
-                  <li className="text-xs text-gray-300 p-2 rounded-lg hover:bg-white/5 transition-colors font-mono" key={log.id}>
+                  <li data-admin-row={log.id} className="text-xs text-gray-300 p-2 rounded-lg hover:bg-white/5 transition-colors font-mono" key={log.id}>
                     {formatMaybeTimestamp(log.timestamp)} · {log.action} · {log.targetType}:{log.targetId} · {log.hash.slice(0, 12)}…
                   </li>
                 ))}
