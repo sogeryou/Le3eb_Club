@@ -10,6 +10,9 @@ import { ModerationBanner } from './ModerationNotice';
 import { ResilientImage } from '../components/ResilientImage';
 import { RelativeEventTime } from '../components/RelativeEventTime';
 import { useCommunityCopy, type CommunityLanguage } from './communityCopy';
+import { useI18n } from '../i18n/I18nProvider';
+import { restrictionMessage } from '../i18n/restrictionCopy';
+
 
 export function CommunityComments({ post, language, status, authUserId, focusCommentId, onRetry, onLike, onComment, onAppeal }: {
   post: Post;
@@ -23,6 +26,7 @@ export function CommunityComments({ post, language, status, authUserId, focusCom
   onAppeal?: (input: { targetType: ModerationTargetType; targetId: string; postId: string; reason: string }) => Promise<void>;
 }) {
   const copy = useCommunityCopy(language);
+  const { locale } = useI18n();
   const [sort, setSort] = useState<'likes' | 'time'>('likes');
   const sortLabel = sort === 'likes' ? copy.sortByLikes : copy.sortByTime;
   // A deleted comment leaves no placeholder. The server leaves it out of the list and lists the
@@ -34,7 +38,7 @@ export function CommunityComments({ post, language, status, authUserId, focusCom
   const [target, setTarget] = useState<PostComment | null>(null);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | false>(false);
   const [keyboardInset, setKeyboardInset] = useState(0);
   const requestId = useRef<string | null>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
@@ -80,8 +84,8 @@ export function CommunityComments({ post, language, status, authUserId, focusCom
       requestId.current = null;
       setTarget(null);
       setDraft('');
-    } catch {
-      setError(true);
+    } catch (failure) {
+      setError(restrictionMessage(locale, failure) ?? copy.replyError);
     } finally {
       setSending(false);
     }
@@ -215,7 +219,7 @@ export function CommunityComments({ post, language, status, authUserId, focusCom
             />
             <button type="submit" disabled={!draft.trim() || sending} className="h-11 min-w-16 rounded-xl bg-brand px-4 text-sm font-bold text-white enabled:hover:bg-brand/90 disabled:opacity-45">{copy.send}</button>
           </div>
-          {error && <p role="alert" className="mt-1 text-sm text-red-300">{copy.replyError}</p>}
+          {error && <p role="alert" className="mt-1 text-sm text-red-300">{error}</p>}
         </div>
       </form>
     </section>

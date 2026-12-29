@@ -313,7 +313,12 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     await confirm.click();
     await expect(page.getByRole('status').filter({ hasText: copy.rejected })).toBeVisible();
     expect(find(rejectId)).toMatchObject({ status: 'REJECTED', adminNote: 'Name does not match' });
-    await rows(page).filter({ has: page.locator(`text=${approveId}`) }).getByRole('button', { name: copy.approve, exact: true }).click();
+    // Approve asks once more, naming the user, the diamonds and the payout.
+    const approveRow = rows(page).filter({ has: page.locator(`text=${approveId}`) });
+    await approveRow.getByRole('button', { name: copy.approve, exact: true }).click();
+    expect(find(approveId).status).toBe('PENDING');
+    await expect(approveRow.locator('[data-approve-confirm]')).toContainText(formatCurrency(20, 'USD', 'en'));
+    await approveRow.getByRole('button', { name: copy.confirmApprove, exact: true }).click();
     await expect(page.getByRole('status').filter({ hasText: copy.approved })).toBeVisible();
     expect(find(approveId).status).toBe('APPROVED');
     await expect(rows(page, 'PENDING')).toHaveCount(1);
@@ -361,6 +366,10 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     await shot(page, 'admin-payout-form-en');
     expect(find(approveId).status).toBe('APPROVED');
     await record.click();
+    // The first press only shows who is paid and how much.
+    await expect(approved.locator('[data-pay-confirm]')).toContainText(formatCurrency(20, 'USD', 'en'));
+    expect(find(approveId).status).toBe('APPROVED');
+    await approved.getByRole('button', { name: copy.confirmMarkPaid, exact: true }).click();
     await expect(page.getByRole('status').filter({ hasText: copy.markedPaid })).toBeVisible();
     expect(find(approveId)).toMatchObject({ status: 'PAID', orderRef: 'BANK-2026-0001', paidBy: 'local_admin' });
     expect(app.state().diamondWallets[PLAYER]).toMatchObject({ balance: 9000, frozenBalance: 3000 });
@@ -400,6 +409,9 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     await page.getByRole('combobox', { name: arabic.statusFilter }).selectOption('');
     await expect(rows(page)).toHaveCount(4);
     await rows(page).filter({ has: page.locator(`text=${laterId}`) }).getByRole('button', { name: arabic.approve, exact: true }).click();
+    await expect(rows(page).locator('[data-approve-confirm]')).toBeVisible();
+    await shot(page, 'admin-withdrawal-approve-confirm-ar');
+    await rows(page).getByRole('button', { name: arabic.confirmApprove, exact: true }).click();
     await expect(page.getByRole('status').filter({ hasText: arabic.approved })).toBeVisible();
     await shot(page, 'admin-withdrawals-all-ar');
     await rows(page, 'APPROVED').getByRole('button', { name: arabic.payoutOpen, exact: true }).click();
@@ -532,6 +544,7 @@ test.describe.serial('diamond withdrawal and exchange', () => {
       if (locale === 'en') {
         await sent.getByRole('checkbox', { name: text.alreadySentConfirm }).check();
         await record.click();
+        await target.getByRole('button', { name: text.confirmMarkPaid, exact: true }).click();
         await expect(ops.getByRole('status').filter({ hasText: text.markedPaid })).toBeVisible();
         expect(app.state().withdrawalRequests.find(item => item.id === debtId)).toMatchObject({ status: 'PAID', orderRef: 'BANK-DEBT-en' });
       }

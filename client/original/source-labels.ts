@@ -72,4 +72,10 @@ export const AR_SOURCE_LABELS: Record<string, string> = {
   'Pornography/Inappropriate': 'محتوى إباحي/غير لائق', 'Harassment/Abuse': 'تحرش/إساءة',
   'Induced Offline Transaction': 'استدراج للتعامل خارج المنصة', 'Fraudulent Behavior': 'سلوك احتيالي', 'Other': 'أخرى',
   'Malicious Provocation': 'استفزاز متعمد', 'Advertising/Traffic Diversion': 'إعلانات/تحويل الزيارات', 'Spam Content': 'محتوى مزعج',
+  "Processing Payment": "جارٍ معالجة الدفع",
+  "Please do not close the app or refresh the page...": "يُرجى عدم إغلاق التطبيق أو تحديث الصفحة...",
+  "All Communities": "كل المجتمعات",
+  "Close": "إغلاق",
+  "BONUS": "مكافأة",
+  "Diamond exchange": "استبدال الألماس",
 };
