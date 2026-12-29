@@ -159,11 +159,11 @@ export function PostDetail() {
             </Row>}
         </View>)}
         <View style={styles.divider} />
-        {replyTo && <Row style={{ justifyContent: 'space-between', gap: 12 }}><Copy testID="comment-replying" numberOfLines={1} style={[small, { flex: 1 }]}>{t('mobile.replyingTo').replace('{name}', replyTo.userName)}</Copy>
+        {replyTo && !takenDown(post) && <Row style={{ justifyContent: 'space-between', gap: 12 }}><Copy testID="comment-replying" numberOfLines={1} style={[small, { flex: 1 }]}>{t('mobile.replyingTo').replace('{name}', replyTo.userName)}</Copy>
           <TextLink testID="comment-reply-cancel" label={t('mobile.cancel')} onPress={() => setReplyTo(undefined)} /></Row>}
-        <Input testID="comment-input" accessibilityLabel={t('mobile.commentPlaceholder')} placeholder={t('mobile.commentPlaceholder')} value={text} onChangeText={setText} maxLength={communityCommentLimit} multiline style={{ minHeight: 70, textAlignVertical: 'top' }} />
+{!takenDown(post) && <><Input testID="comment-input" accessibilityLabel={t('mobile.commentPlaceholder')} placeholder={t('mobile.commentPlaceholder')} value={text} onChangeText={setText} maxLength={communityCommentLimit} multiline style={{ minHeight: 70, textAlignVertical: 'top' }} />
         {notice && <Copy testID="post-notice" accessibilityRole="alert" style={{ color: colors.danger }}>{t(notice)}</Copy>}
-        <Action testID="comment-send" label={t('mobile.send')} disabled={busy || !commentReady(text) || takenDown(post)} onPress={() => { void send(); }} />
+        <Action testID="comment-send" label={t('mobile.send')} disabled={busy || !commentReady(text) || takenDown(post)} onPress={() => { void send(); }} /></>}
       </ScrollView>}
   </SafeAreaView>;
 }
