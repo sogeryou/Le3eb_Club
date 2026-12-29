@@ -82,33 +82,43 @@ test('orders and messages follow the v4 layout in English, Arabic and Turkish', 
 
     // One order per stage. The proof is a real screenshot so the order page has something to show.
     const proof = await page.goto(app.origin).then(() => page.screenshot({ type: 'png' }));
-    async function order(stage: 'CREATED' | 'ACCEPTED' | 'IN_SERVICE' | 'AWAITING_COMPLETION' | 'COMPLETED') {
-      const { id } = await post('/api/orders', buyer, { companionId: 'local_cp_pubg', quantity: 1 });
-      const steps: [string, Record<string, string>][] = [['accept', player], ['start', player], ['start', buyer]];
+    async function order(stage: 'CREATED' | 'ACCEPTED' | 'IN_SERVICE' | 'AWAITING_COMPLETION' | 'COMPLETED', customer = buyer, seller = player, companionId = 'local_cp_pubg') {
+      const { id } = await post('/api/orders', customer, { companionId, quantity: 1 });
+      const steps: [string, Record<string, string>][] = [['accept', seller], ['start', seller], ['start', customer]];
       const count = { CREATED: 0, ACCEPTED: 1 }[stage as string] ?? 3;
       for (const [action, headers] of steps.slice(0, count)) await post(`/api/orders/${id}/${action}`, headers);
       if (stage === 'AWAITING_COMPLETION' || stage === 'COMPLETED') {
         const submitted = await page.request.post(`${app.origin}/api/orders/${id}/submit-completion`, {
-          headers: { ...player, 'Content-Type': 'image/png' }, data: proof,
+          headers: { ...seller, 'Content-Type': 'image/png' }, data: proof,
         });
         expect(submitted.ok()).toBeTruthy();
         if (stage === 'COMPLETED') {
-          await post(`/api/orders/${id}/complete`, buyer, { proofId: (await submitted.json()).completionProof.id });
-          await post('/api/reviews', buyer, { orderId: id, rating: 5, content: 'Great round reviews.' });
+          await post(`/api/orders/${id}/complete`, customer, { proofId: (await submitted.json()).completionProof.id });
+          await post('/api/reviews', customer, { orderId: id, rating: 5, content: 'Great round reviews.' });
         }
       }
       return id as string;
     }
     const completedId = await order('COMPLETED');
     const awaitingId = await order('AWAITING_COMPLETION');
-    await order('IN_SERVICE');
-    const pendingA = await order('CREATED');
-    const pendingB = await order('CREATED');
+    // Use distinct pairs for each open order. Keep the same mix of stages on both screens.
+    const fc = await headersFor('fc@local.le3eb.invalid');
+    const second = await headersFor('buyer2@local.le3eb.invalid');
+    const ff = await headersFor('freefire@local.le3eb.invalid');
+    for (const [index, customer] of [fc, second, ff].entries()) {
+      const topUp = await post('/api/recharge/create', customer, { packageId: 'usd_1', paymentMethod: 'GOOGLE_PAY', policyId: policy.policyId });
+      await post('/api/recharge/verify', customer, { orderId: topUp.id, transactionId: 'orders-extra-' + index, receipt: 'sandbox-ok', status: 'SUCCESS' });
+    }
+    await order('IN_SERVICE', buyer, fc, 'local_cp_fc');
+    await order('IN_SERVICE', fc);
+    await order('CREATED', buyer, ff, 'local_cp_freefire');
+    const pendingA = await order('CREATED', second);
+    const pendingB = await order('CREATED', ff);
     // A message the buyer has not read yet, so the list row shows its time and the unread dot.
     const inbox = await (await page.request.get(app.origin + '/api/conversations', { headers: buyer })).json();
     const conversation = inbox.find((row: { peer: { displayName: string } }) => row.peer.displayName.includes('PUBG'));
     await post(`/api/conversations/${conversation.id}/messages`, player, { content: 'Ready when you are' });
-    const status = async (id: string) => (await (await page.request.get(app.origin + '/api/orders', { headers: buyer })).json())
+    const status = async (id: string) => (await (await page.request.get(app.origin + '/api/orders', { headers: player })).json())
       .find((row: { id: string }) => row.id === id);
 
     for (const locale of ['en', 'ar', 'tr'] as const) {
@@ -227,7 +237,8 @@ test('orders and messages follow the v4 layout in English, Arabic and Turkish', 
       await playerPage.getByRole('button', { name: text.customerOrders, exact: true }).click();
       await expect(playerPage.getByRole('button', { name: text.customerTab, exact: true })).toHaveAttribute('aria-pressed', 'true');
       await expect(playerPage.locator('article')).toHaveCount(5);
-      await expect(playerPage.locator('article').filter({ hasText: '[LOCAL] Buyer 1' })).toHaveCount(5);
+      await expect(playerPage.locator('article').filter({ hasText: '[LOCAL] Buyer 1' })).toHaveCount(2);
+      await expect(playerPage.locator('article').filter({ hasText: '[LOCAL] Buyer 2' })).toHaveCount(1);
       await expect(playerPage.getByRole('button', { name: text.decline, exact: true })).toHaveCount(2);
       await shot(playerPage, 'customer-orders-' + locale);
     }

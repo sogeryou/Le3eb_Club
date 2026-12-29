@@ -37,12 +37,12 @@ export const cursorPaginate = <T extends { id: string },>(
   if (!cursor) {
     const start = (page - 1) * pageSize;
     const items = source.slice(start, start + pageSize);
-    const nextCursor = items.length > 0 ? items[items.length - 1].id : null;
+    const nextCursor = items.length > 0 && start + items.length < source.length ? items[items.length - 1].id : null;
     return { page, pageSize, total: source.length, items, nextCursor, mode: 'page' as const };
   }
   const cursorIndex = source.findIndex(item => item.id === cursor);
   const start = cursorIndex >= 0 ? cursorIndex + 1 : 0;
   const items = source.slice(start, start + pageSize);
-  const nextCursor = items.length > 0 ? items[items.length - 1].id : null;
+  const nextCursor = items.length > 0 && start + items.length < source.length ? items[items.length - 1].id : null;
   return { page: 1, pageSize, total: source.length, items, nextCursor, mode: 'cursor' as const };
 };

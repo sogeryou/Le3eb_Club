@@ -147,7 +147,7 @@ describe.sequential('card 7: isolated core journey', () => {
     const replay = await call('POST', '/api/orders', buyer, order);
     expect(replay.body.id).toBe(first.body.id);
     expect((await call('GET', '/api/wallet/balance', buyer)).body).toMatchObject({ balance: 9, frozenCoins: 70 });
-    const tooMuch = await call('POST', '/api/orders', buyer, { ...order, quantity: 2, requestId: 'another-order' });
+    const tooMuch = await call('POST', '/api/orders', buyer, { ...order, companionId: 'local_cp_fc', quantity: 2, requestId: 'another-order' });
     expect(tooMuch.status).toBe(409);
     expect(tooMuch.body.error.details.shortfallCoins).toBe(5);
     const cancel = await call('POST', `/api/orders/${first.body.id}/cancel`, buyer);
