@@ -3,8 +3,11 @@ import { CompanionRegionControl } from "./CompanionRegionControl";
 import { setAdminRegionFilter } from "./services/adminApi";
 import { useRegionCopy } from "../client/components/RegionChangePanel";
 import { RegionManager } from "./RegionManager";
+import { ModerationPanel } from "./ModerationPanel";
+import { TicketsPanel } from "./TicketsPanel";
 import { dashboardCopy, dashboardMetricLabel, dashboardMetricValue } from "./dashboardCopy";
 import { AgencyManagement } from "./AgencyManagement";
+import { AgencyReviews } from "./AgencyReviews";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ResilientImage } from '../client/components/ResilientImage';
 import { GAME_CATALOG } from '../shared/games';
@@ -24,6 +27,7 @@ import {
   Banknote,
   Gem,
   Flag,
+  LifeBuoy,
   BarChart3,
   Images,
   Building2,
@@ -64,6 +68,7 @@ type NavId =
   | 'withdrawals'
   | 'diamondPolicy'
   | 'reports'
+  | 'tickets'
   | 'data'
   | 'companions'
   | 'playerApplications'
@@ -131,6 +136,7 @@ const NAV_ITEMS: Array<{ id: NavId; labelKey: MessageKey; icon: typeof LayoutDas
   { id: 'withdrawals', labelKey: 'admin.nav.withdrawals', icon: Banknote },
   { id: 'diamondPolicy', labelKey: 'admin.nav.diamondPolicy', icon: Gem },
   { id: 'reports', labelKey: 'admin.nav.reports', icon: Flag },
+  { id: 'tickets', labelKey: 'admin.nav.tickets', icon: LifeBuoy },
   { id: 'data', labelKey: 'admin.nav.data', icon: BarChart3 },
   { id: 'companions', labelKey: 'admin.nav.companions', icon: Gamepad2 },
   { id: 'playerApplications', labelKey: 'admin.nav.playerApplications', icon: ClipboardCheck },
@@ -150,6 +156,7 @@ const NAV_TITLE_KEY: Record<NavId, MessageKey> = {
   withdrawals: 'admin.nav.withdrawals',
   diamondPolicy: 'admin.nav.diamondPolicy',
   reports: 'admin.nav.reports',
+  tickets: 'admin.nav.tickets',
   data: 'admin.nav.data',
   companions: 'admin.nav.companions',
   playerApplications: 'admin.nav.playerApplications',
@@ -352,8 +359,6 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
   const [userListStatus, setUserListStatus] = useState('');
   const [userDetail, setUserDetail] = useState<any | null>(null);
 
-  const [reportItems, setReportItems] = useState<any[]>([]);
-  const [repStatusFilter, setRepStatusFilter] = useState('PENDING');
 
   const [dataTab, setDataTab] = useState<'overview' | 'recharges' | 'orders' | 'withdrawals' | 'companions' | 'recharge_risk'>('overview');
   const [dataRange, setDataRange] = useState(() => {
@@ -458,14 +463,6 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
   }, [token, activeNav, userListQ, userListStatus, regionFilter]);
 
   useEffect(() => {
-    if (!token || activeNav !== 'reports') return;
-    adminApi
-      .listModerationReports(token, { status: repStatusFilter || undefined, page: 1, pageSize: 40 })
-      .then(r => setReportItems(r.items || []))
-      .catch((e: Error) => setStatus(e.message || t('admin.status.operationFailed')));
-  }, [token, activeNav, repStatusFilter, regionFilter]);
-
-  useEffect(() => {
     if (!token || activeNav !== 'data') return;
     const { start, end } = dataRange;
     const load = async () => {
@@ -495,12 +492,14 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
     void load();
   }, [token, activeNav, dataTab, dataRange.start, dataRange.end, regionFilter]);
 
-  const run = async (label: string, fn: () => Promise<unknown>) => {
+  // `reload` refreshes every list after a write. Pass false when `fn` is itself the list load:
+  // reloading after "next page" would put the first page back over the page just fetched.
+  const run = async (label: string, fn: () => Promise<unknown>, reload = true) => {
     if (!token) return;
     setStatus(label);
     try {
       await fn();
-      await loadAll(token);
+      if (reload) await loadAll(token);
       setStatus(t('admin.status.runCompleted', { label }));
     } catch (error) {
       const message = (error as Error).message;
@@ -565,6 +564,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
   const isSuperAdmin = dashboard?.me?.adminRoleTemplate === 'SUPER_ADMIN';
   const navItems = NAV_ITEMS.filter(item => (item.id !== 'banners' || canManageBanners) && (item.id !== 'finance' || permissions.includes('FINANCE_RECON')) &&
     (item.id !== 'playerApplications' || permissions.includes('COMPANION_REVIEW')) &&
+    (item.id !== 'reports' || permissions.includes('REVIEW_MODERATE')) &&
     (item.id !== 'withdrawals' || canReviewWithdrawals) && (item.id !== 'diamondPolicy' || isSuperAdmin) && (item.id !== 'refunds' || canOpenRefunds));
 
   const renderOrderActions = (record: any) => {
@@ -649,13 +649,13 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
             升序
           </option>
         </select>
-        <button className={primaryBtnClass} onClick={() => run(`刷新「${module.title}」`, () => loadAll(token!))}>
+        <button className={primaryBtnClass} onClick={() => run(`刷新「${module.title}」`, () => loadAll(token!), false)}>
           应用筛选
         </button>
         <button
           className={subtleBtnClass}
           onClick={() =>
-            run(`加载下一页「${module.title}」`, () => loadAll(token!, module.key))
+            run(`加载下一页「${module.title}」`, () => loadAll(token!, module.key), false)
           }
         >
           下一页
@@ -666,7 +666,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
           <div className="rounded-2xl border border-white/10 bg-black/20 p-4 text-sm text-gray-400">暂无数据，调整筛选或刷新后重试。</div>
         )}
         {(recordsMap[module.key] || []).slice(0, 30).map((record: any) => (
-          <div key={record.id} className="rounded-2xl border border-white/10 bg-black/20 p-3 space-y-2">
+          <div key={record.id} data-admin-row={record.id} className="rounded-2xl border border-white/10 bg-black/20 p-3 space-y-2">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="text-sm font-bold text-white">{renderRecordTitle(module, record)}</p>
@@ -751,7 +751,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
               </tr>
             )}
             {(recordsMap[module.key] || []).slice(0, 30).map((record: any) => (
-              <tr key={record.id} className="hover:bg-white/5 transition-colors">
+              <tr key={record.id} data-admin-row={record.id} className="hover:bg-white/5 transition-colors">
                 {module.columns.map(col => (
                   <td key={`${record.id}-${col.key}`} className="border-b border-white/5 py-2 px-3 text-gray-200">
                     {module.key === 'companions' && col.key === 'displayName' &&
@@ -1059,83 +1059,10 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
           )}
           {activeNav === 'diamondPolicy' && isSuperAdmin && <DiamondPolicyPanel token={token} />}
 
-          {activeNav === 'reports' && (
-            <section className={cardClass}>
-              <h3 className="text-lg font-bold mb-3">举报审核</h3>
-              <select
-                className={`${selectClass} mb-3`}
-                style={selectDropdownArrowStyle}
-                value={repStatusFilter}
-                onChange={e => setRepStatusFilter(e.target.value)}
-              >
-                <option className={optionClass} value="">
-                  全部
-                </option>
-                <option className={optionClass} value="PENDING">
-                  待处理
-                </option>
-                <option className={optionClass} value="RESOLVED">
-                  已处理
-                </option>
-                <option className={optionClass} value="DISMISSED">
-                  已驳回
-                </option>
-              </select>
-              <div className="space-y-2 text-xs">
-                {reportItems.map((r: any) => (
-                  <div key={r.id} className="rounded-2xl border border-white/10 bg-black/20 p-3 space-y-2">
-                    <div className="flex flex-wrap gap-2 justify-between">
-                      <span>{renderCellValue(r.targetType)}</span>
-                      <span>{renderCellValue(r.status)}</span>
-                    </div>
-                    <p className="text-gray-300">对象 {r.targetId}</p>
-                    <p className="text-gray-400">举报人 {r.reporterUsername || r.reporterUserId}</p>
-                    <p className="text-white">{r.reason}</p>
-                    {r.status === 'PENDING' && (
-                      <div className="flex gap-2 pt-1">
-                        <button
-                          type="button"
-                          className={primaryBtnClass}
-                          onClick={async () => {
-                            if (!token) return;
-                            setStatus(t('admin.status.processingReport'));
-                            try {
-                              await adminApi.resolveModerationReport(token, r.id, { status: 'RESOLVED', note: '已核实' });
-                              const x = await adminApi.listModerationReports(token, { status: repStatusFilter || undefined, page: 1, pageSize: 40 });
-                              setReportItems(x.items || []);
-                              setStatus(t('admin.status.reportResolved'));
-                            } catch (e: any) {
-                              setStatus(e?.message || t('admin.status.operationFailed'));
-                            }
-                          }}
-                        >
-                          结案
-                        </button>
-                        <button
-                          type="button"
-                          className={subtleBtnClass}
-                          onClick={async () => {
-                            if (!token) return;
-                            setStatus(t('admin.status.processingReport'));
-                            try {
-                              await adminApi.resolveModerationReport(token, r.id, { status: 'DISMISSED', note: '不成立' });
-                              const x = await adminApi.listModerationReports(token, { status: repStatusFilter || undefined, page: 1, pageSize: 40 });
-                              setReportItems(x.items || []);
-                              setStatus(t('admin.status.reportDismissed'));
-                            } catch (e: any) {
-                              setStatus(e?.message || t('admin.status.operationFailed'));
-                            }
-                          }}
-                        >
-                          驳回
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </section>
+          {activeNav === 'reports' && token && permissions.includes('REVIEW_MODERATE') && (
+            <ModerationPanel token={token} regionFilter={regionFilter} />
           )}
+          {activeNav === 'tickets' && token && <TicketsPanel token={token} adminId={dashboard?.me?.id} regionFilter={regionFilter} />}
 
           {activeNav === 'data' && (
             <section className={cardClass}>
@@ -1342,7 +1269,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                       当注销申请或到期执行期间余额或订单状态发生变动时，请先核对资产快照差异；执行阶段冲突须先完成对账使当前资产与用户确认快照一致，方可重试注销。
                     </p>
                   </div>
-                  <button className={subtleBtnClass} onClick={() => run('刷新注销冲突队列', () => loadAll(token!))}>
+                  <button className={subtleBtnClass} onClick={() => run('刷新注销冲突队列', () => loadAll(token!), false)}>
                     刷新队列
                   </button>
                 </div>
@@ -1402,7 +1329,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                                 <button
                                   type="button"
                                   className={subtleBtnClass}
-                                  onClick={() => run('重新核验注销快照', () => loadAll(token!))}
+                                  onClick={() => run('重新核验注销快照', () => loadAll(token!), false)}
                                 >
                                   重新核验
                                 </button>
@@ -1459,7 +1386,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
               </section>
             );
           })()}
-          {activeNav === 'agencies' && token && <AgencyManagement token={token} />}
+          {activeNav === 'agencies' && token && <><AgencyReviews token={token} /><AgencyManagement token={token} /></>}
           {activeNav === 'playerApplications' && token && permissions.includes('COMPANION_REVIEW') && <PlayerApplicationReview token={token} />}
           {activeNav === 'banners' && canManageBanners && <HomeBannerManager key={regionFilter} token={token} />}
 
@@ -1551,13 +1478,13 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                     最早优先
                   </option>
                 </select>
-                <button className={primaryBtnClass} onClick={() => run(t('admin.ops.filterAuditLogs'), () => loadAll(token))}>
+                <button className={primaryBtnClass} onClick={() => run(t('admin.ops.filterAuditLogs'), () => loadAll(token), false)}>
                   应用
                 </button>
                 <button
                   className={subtleBtnClass}
                   onClick={() =>
-                    run(t('admin.ops.loadMoreAudit'), () => loadAll(token, 'audit'))
+                    run(t('admin.ops.loadMoreAudit'), () => loadAll(token, 'audit'), false)
                   }
                 >
                   下一批
@@ -1584,7 +1511,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
               </div>
               <ul className="space-y-1">
                 {auditLogs.slice(0, 20).map(log => (
-                  <li className="text-xs text-gray-300 p-2 rounded-lg hover:bg-white/5 transition-colors font-mono" key={log.id}>
+                  <li data-admin-row={log.id} className="text-xs text-gray-300 p-2 rounded-lg hover:bg-white/5 transition-colors font-mono" key={log.id}>
                     {formatMaybeTimestamp(log.timestamp)} · {log.action} · {log.targetType}:{log.targetId} · {log.hash.slice(0, 12)}…
                   </li>
                 ))}
