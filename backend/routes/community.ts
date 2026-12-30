@@ -20,7 +20,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { communityImageRoot as root, sendCommunityImage } from '../storage/communityImage.js';
 import type express from 'express';
 import formidable, { multipart } from 'formidable';
 import { z } from 'zod';
@@ -33,7 +33,6 @@ import { imageMime } from '../storage/avatarUpload.js';
 import { viewerRegion } from '../domain/regionScope.js';
 import { rejectIfWordlistBlocked } from '../domain/contentWordlist.js';
 
-const root = fileURLToPath(new URL('../data/community/', import.meta.url));
 const path = '/api/community/posts';
 const metadata = z.object({
   clientId: z.string().uuid(), content: z.string().trim().max(communityPostLimit), gameId: z.string().nullable(),
@@ -250,13 +249,9 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
   app.get(path + '/:id/images/:index', authMiddleware, (req, res, next) => {
     const viewer = userId(req);
     const post = visiblePost(req.params.id, viewer, req);
-    const index = Number(req.params.index);
-    const mime = /^(0|[1-9]\d*)$/.test(req.params.index) ? post?.imageMimes[index] : undefined;
-    if (!post || !mime || post.accountDeletedAt || (isContentTakenDown(post) && post.userId !== viewer)) {
-      return sendError(res, 404, 'COMMUNITY_IMAGE_NOT_FOUND', 'Image not found');
-    }
-    res.set('Cache-Control', 'private, no-store').set('X-Content-Type-Options', 'nosniff').type(mime)
-      .sendFile(join(root, post.id, String(index)), { cacheControl: false }, error => { if (error) next(error); });
+    const unavailable = () => sendError(res, 404, 'COMMUNITY_IMAGE_NOT_FOUND', 'Image not found');
+    if (!post || post.accountDeletedAt || (isContentTakenDown(post) && post.userId !== viewer)) return unavailable();
+    return sendCommunityImage(post, req.params.index, res, next, unavailable);
   });
 
   app.post(path, authMiddleware, writeAccess, async (req, res, next) => {

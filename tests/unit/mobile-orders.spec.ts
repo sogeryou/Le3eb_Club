@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { cancellationReasons, clampQuantity, mergeOrderPages, orderActions, orderDeadline, orderErrorKey, orderHint, orderStatuses, orderTotal, reachedStep, unitKey, waitingForPeer, type MobileOrder } from '../../mobile/src/lib/orders.js';
+import { cancellationReasons, clampQuantity, mergeOrderPages, orderActions, orderDeadline, orderErrorKey, orderHint, orderStatuses, orderTotal, reachedStep, reviewView, unitKey, waitingForPeer, type MobileOrder } from '../../mobile/src/lib/orders.js';
 import { orderStatuses as serverStatuses } from '../../backend/domain/orderView.js';
 import { MobileClient } from '../../mobile/src/lib/client.js';
 import { mobileDictionary, type MobileMessageKey } from '../../shared/mobileMessages.js';
@@ -113,5 +113,29 @@ describe('order after-sales', () => {
     expect(extraReady('dispute', 'bad', 0)).toBe(false);
     expect(extraReady('dispute', 'bad', 3)).toBe(true);
     expect(extraReady('dispute', 'x'.repeat(501), 1)).toBe(false);
+  });
+});
+
+describe('review after completion can be skipped and left later', () => {
+  it('offers the review only to the buyer of a completed order that has none', () => {
+    const done = order({ status: 'COMPLETED' });
+    expect(reviewView(done, undefined, false)).toBe('none'); // reviews not read yet
+    expect(reviewView(done, null, false)).toBe('offer');
+    expect(reviewView(done, null, true)).toBe('form');
+    expect(reviewView(done, { id: 'r1' }, true)).toBe('shown');
+    expect(reviewView(order({ status: 'COMPLETED', viewerRole: 'companion' }), null, true)).toBe('none');
+    expect(reviewView(order({ status: 'AWAITING_COMPLETION' }), null, true)).toBe('none');
+  });
+  it('uses the website wording in all three languages', async () => {
+    const { TR_SOURCE_LABELS } = await import('../../client/i18n/source-tr.js');
+    const pairs: [MobileMessageKey, string, string][] = [['mobile.rate', 'Rate this service', 'تقييم الخدمة'], ['mobile.skip', 'Skip', 'تخطّي'],
+      ['mobile.submitRating', 'Submit Review', 'إرسال التقييم'], ['mobile.feedback', 'Your feedback', 'تعليقك'],
+      ['mobile.reviewFailed', 'Could not submit your review. Try again.', 'تعذر إرسال التقييم. حاول مجدداً.']];
+    for (const [key, en, ar] of pairs) {
+      expect(mobileDictionary.en[key]).toBe(en);
+      expect(mobileDictionary.ar[key]).toBe(ar);
+      expect(mobileDictionary.tr[key]).toBe(TR_SOURCE_LABELS[en]);
+    }
+    expect(orderErrorKey(new Error('REVIEW_ALREADY_EXISTS'))).toBe('mobile.orderChanged');
   });
 });
