@@ -1,4 +1,4 @@
-import { binding, enabled, fingerprints, masked, referenceOf, seal, snapshot } from '../domain/payoutAccount.js';
+import { binding, canonicalRef, enabled, fingerprints, masked, referenceOf, seal, snapshot } from '../domain/payoutAccount.js';
 import { randomUUID } from 'node:crypto';
 import type express from 'express';
 import { z } from 'zod';
@@ -49,7 +49,7 @@ export function registerManualPayout(app: express.Application, ctx: AppContext, 
       }
       let original: string | undefined;
       try { original = referenceOf(row); } catch { return unavailable(); }
-      const matching = 'orderRef' in data && original === data.orderRef;
+      const matching = 'orderRef' in data && !!original && canonicalRef(original) === canonicalRef(data.orderRef);
       if (sent && matching && row.sentAt === sent.sentAt && row.status === 'IN_TRANSIT') return reply();
       if (row.status === 'PAID' && matching && confirmation && confirmation === row.confirmation) return reply();
       if (failure && failure === row.adminNote && (
@@ -86,7 +86,7 @@ export function registerManualPayout(app: express.Application, ctx: AppContext, 
             for (const prior of withdrawalRequests) {
               const fp = prior.orderRefFingerprint;
               if (fp?.includes(':') && !candidates.some(c => c.split(':')[0] === fp.split(':')[0])) return unavailable();
-              if ((fp && (candidates.includes(fp) || fp === legacy)) || prior.orderRef?.trim() === sent.orderRef) {
+              if ((fp && (candidates.includes(fp) || fp === legacy)) || (prior.orderRef && canonicalRef(prior.orderRef) === canonicalRef(sent.orderRef))) {
                 return sendError(res, 409, 'WITHDRAWAL_REFERENCE_USED', 'Transfer reference already recorded');
               }
             }

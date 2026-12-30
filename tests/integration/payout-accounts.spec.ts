@@ -89,5 +89,21 @@ it('keeps saved accounts separate from immutable requests and audits each author
     for (const secret of [address, wise.email, wise.name, orderRef]) expect(JSON.stringify(after)).not.toContain(secret);
     expect(verifyLedgerInvariants(after).balanced).toBe(true);
     expect(() => validateSnapshot(after)).not.toThrow();
+
+    // Simulate the post-retention representation, with no recoverable original reference.
+    const nextRing = JSON.stringify([mockKey('next'), ...JSON.parse(rotated)]);
+    await app.restart({ PAYOUT_KEYRING: nextRing }, () => {
+      const state = app.state();
+      const settled = state.withdrawalRequests.find(r => r.id === second.body.id)!;
+      delete settled.sealedReference;
+      delete settled.accountSnapshot;
+      writeFileSync(join(app.root, 'backend/data/storage.json'), JSON.stringify(state));
+    });
+    const third = await apply({ account: usdt, confirmed: true });
+    const thirdPath = queue + '/' + third.body.id;
+    expect((await api(thirdPath + '/review', admin, { decision: 'APPROVE' })).status).toBe(200);
+    expect((await api(thirdPath + '/mark-paid', admin, { orderRef: orderRef.toUpperCase(), paidAt: Date.now() })).body.error.code)
+      .toBe('WITHDRAWAL_REFERENCE_USED');
+    expect(verifyLedgerInvariants(app.state()).balanced).toBe(true);
   } finally { await app.stop(); }
 }, 210000);

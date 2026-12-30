@@ -59,9 +59,10 @@ export function snapshot(row: WithdrawalRequest) {
   try { return accountSchema.parse(JSON.parse(unseal(row.accountSnapshot, binding(row)))); }
   catch { return undefined; }
 }
+export const canonicalRef = (ref: string) => /^[0-9a-f]{64}$/i.test(ref.trim()) ? ref.trim().toLowerCase() : ref.trim();
 export function fingerprints(ref: string) {
   return keys().map(k => k.id + ':' + createHmac('sha256', Buffer.from(k.fingerprint, 'hex'))
-    .update('withdrawal-ref-v1\0').update(ref.trim()).digest('hex'));
+    .update('withdrawal-ref-v1\0').update(canonicalRef(ref)).digest('hex'));
 }
 export function referenceOf(row: WithdrawalRequest) {
   return row.sealedReference ? unseal(row.sealedReference, 'ref:' + binding(row)) : row.orderRef;
