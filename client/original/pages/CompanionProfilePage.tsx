@@ -166,6 +166,7 @@ export function CompanionProfilePage() {
     handlePlayToggle,
     locale,
     isInteractionBlocked,
+    isAuthenticated,
     blockedUsers,
     pendingRelations,
     profilePosts,
@@ -204,6 +205,7 @@ export function CompanionProfilePage() {
     : selectedEPal.onlineStatus;
   const cover = services[0]?.posterUrl ?? selectedEPal.playlinks?.[0]?.posterUrl ?? selectedEPal.avatarUrl;
   const barKey = `inline-grid size-11 shrink-0 place-items-center rounded-full text-white transition-colors ${solid ? 'hover:bg-surface-2' : 'bg-black/30'}`;
+  const canChat = selectedEPal.canChat ?? !isAuthenticated;
   const tabs = [
     { id: 'Playlink', label: localizeStatic("Playlink", "روابط اللعب") },
     { id: 'Service', label: localizeStatic("Service", "الخدمات"), hidden: services.length === 0 },
@@ -588,18 +590,20 @@ export function CompanionProfilePage() {
               </div>
 
               {/* Profile actions */}
-              {!ownProfile && <div className="fixed inset-x-0 bottom-0 z-50 border-t border-line bg-canvas px-4 pb-4 pt-2.5">
+              {!ownProfile && (canChat || Boolean(selectedEPal.services?.length)) && <div className="fixed inset-x-0 bottom-0 z-50 border-t border-line bg-canvas px-4 pb-4 pt-2.5">
                 <div className="mx-auto flex max-w-md gap-2.5">
                   {selectedEPal.services?.length ? <GiftButton companionId={selectedEPal.id} name={selectedEPal.name}/> : null}
-                  <button
+                  {/* The server decides who can be messaged. A guest still sees the button, which asks them to log in. */}
+                  {canChat && <button
+                    data-profile-chat
                     onClick={() => {
                       if (!selectedEPal) return;
                       if (isInteractionBlocked(selectedEPal.id)) return;
-                      navigateTo('IM_DETAIL', selectedEPal.services?.length ? {companionId: selectedEPal.id} : {userId: selectedEPal.userId});
+                      navigateTo('IM_DETAIL', selectedEPal.chatCompanionId ? {companionId: selectedEPal.chatCompanionId} : {userId: selectedEPal.userId});
                     }}
                     className="flex h-12 flex-1 items-center justify-center gap-2 rounded-[14px] bg-surface-2 font-bold text-ink"
                   >
-                    <MessageSquare className="size-[18px]" aria-hidden="true" />{localizeStatic("Chat", "محادثة")}</button>
+                    <MessageSquare className="size-[18px]" aria-hidden="true" />{localizeStatic("Chat", "محادثة")}</button>}
                   {selectedEPal.services?.some(service => service.variants.length > 0) && <button
                     onClick={() => {
                       if (isInteractionBlocked(selectedEPal.id)) return;
