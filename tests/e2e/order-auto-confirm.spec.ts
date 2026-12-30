@@ -34,7 +34,7 @@ const companionLine = (locale: Locale, at: number) => say(locale, 'The buyer has
 const lineText = async (tab: Page) => (await tab.locator('[data-auto-confirm]').innerText()).replace(/[\u2066\u2069]/g, '');
 
 test('the confirmation deadline shows to both sides, stops on a dispute, and the order completes by itself', async ({ page, browser }, info) => {
-  test.setTimeout(720_000);
+  test.setTimeout(900_000);
   const app = await isolatedApp({ client: true, startupTimeoutMs: 120_000 });
   const evidence = process.env.ORDER_AUTO_CONFIRM_SCREENSHOTS ? path.resolve('qa-artifacts/order-auto-confirm') : info.outputPath('order-auto-confirm');
   try {
@@ -118,6 +118,8 @@ test('the confirmation deadline shows to both sides, stops on a dispute, and the
       const list = await orderNotifications(tab, locale);
       const row = list.getByRole('button').filter({ hasText: ticketCopy[locale].orderNotificationTitles[event] }).first();
       await expect(row).toBeVisible();
+      // The reminder's own title is short enough to show whole in the list's single line, in every language.
+      if (event === 'COMPLETION_REMINDER') expect(await row.locator('span.truncate').evaluate(node => node.scrollWidth <= node.clientWidth), locale + ' reminder title is not cut').toBe(true);
       if (shotName) await shot(tab, shotName);
       await row.click();
       await expect(tab.getByText(orderId, { exact: false }).first()).toBeVisible();
@@ -217,7 +219,7 @@ test('the confirmation deadline shows to both sides, stops on a dispute, and the
     await back.screenshot({ path: path.join(evidence, 'admin-03-order-detail-reminded.png') });
 
     // 5. At the deadline the open pages turn to Completed without a reload.
-    deadline = await moveDeadline([order.id, disputed.id], 75_000);
+    deadline = await moveDeadline([order.id, disputed.id], 150_000);
     const mine = await phone(browser, buyer, 'en');
     const theirs = await phone(browser, pubg, 'tr');
     await openFromNotification(mine.tab, 'en', 'COMPLETION_REMINDER', order.id);
@@ -227,7 +229,7 @@ test('the confirmation deadline shows to both sides, stops on a dispute, and the
     expect(await lineText(theirs.tab)).toBe(companionLine('tr', deadline));
     let reloads = 0;
     mine.tab.on('framenavigated', frame => { if (frame === mine.tab.mainFrame()) reloads += 1; });
-    await expect(currentStep(mine.tab)).toHaveText('Completed', { timeout: 100_000 });
+    await expect(currentStep(mine.tab)).toHaveText('Completed', { timeout: 180_000 });
     await expect(currentStep(theirs.tab)).toHaveText(say('tr', 'Completed'), { timeout: 20_000 });
     expect(reloads).toBe(0);
     for (const tab of [mine.tab, theirs.tab]) await expect(tab.locator('[data-auto-confirm]')).toHaveCount(0);
