@@ -167,6 +167,8 @@ test('notification switches save to the account, recover from a failed save and 
       await other.getByRole('group', { name: copy[locale].notifications }).getByRole('button').first().click();
       await underlineSettled(other, locale);
       await expect(other.locator('section ul > li')).toHaveCount(2);
+      // The click can leave the short page scrolled a little, with the first row under the header.
+      await other.evaluate(() => window.scrollTo(0, 0));
       await shot(other, 'notifications-order-quiet-' + locale);
       await other.context().close();
     }
