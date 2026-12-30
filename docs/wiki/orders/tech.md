@@ -87,7 +87,7 @@ stateDiagram-v2
 - 以上两个新字段都是可选字段，JSON 存储不升版本；Prisma 迁移 `20261215090000_service_unit_and_service_end` 只加 `Companion.serviceUnit`、`Order.serviceEndedAt` 两个可空列。
 - `shared/schemas.ts`：`CreateOrderSchema`（`quantity` 1–100、`requestId` 8–80 位）、`ReportStartIssueSchema`（reason ≤500）。
 - `shared/reviews.ts`：`reviewFeedbackLimit = 500`。`shared/disputeAttachments.ts`：最多 3 个，图片 5MB，视频 200MB。
-- 凭证文件存本地目录 `backend/data/order-proofs/`（权限 0600），不在对象存储。
+- 凭证文件存数据目录下的 `order-proofs/`（数据目录由 `STORAGE_DATA_DIR` 指定，未设置时为 `backend/data/`；权限 0600），不在对象存储。
 - Prisma：`Order`、`Review`、`RiskEvent`；枚举 `OrderStatus`、`OrderFundingStatus`、`OrderCancellationReason`、`OrderStartTimedOutFor`、`ReviewStatus`。迁移：`prisma/migrations/20261128101326_initial_v11`、`20261211002000_current_json_compatibility`。
 
 ## 关键流程与规则在代码里的位置
@@ -139,7 +139,7 @@ stateDiagram-v2
 - 价格区间按 `LEVEL_TIERS` 的美元区间（5–60）校验，而 `unitPrice` 同时被当作金币价算 `totalPrice`——单位是否一致待确认。
 - `POST /api/reviews` 未校验 `rating` 在 1–5（`Number(rating || 5)`）。
 - `ORDER_HOLD` + `ORDER_PAY` 双记负数导致流水求和双扣；账本卡 1 修。
-- 凭证目录固定为 `backend/data/order-proofs/`，不随 `STORAGE_DATA_DIR` 变化——部署卷是否覆盖待确认。
+- 新凭证写在数据目录下；改过数据目录之前留在 `backend/data/order-proofs/` 的文件仍会被读到，不会被移动或删除（见 `backend/storage/localFiles.ts`）。
 - `RESOLVE_DISPUTE` 只处理无冻结的历史争议单。
 - 优惠券逻辑仍在下单接口里，但功能已暂停（主人定）；前端不传 `couponGrantId`。
 - 按局收费沿用按小时的等级价格区间（字段名仍叫 `hourlyRate`）和数量上限 100——是否单独定区间待确认。
