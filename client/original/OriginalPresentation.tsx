@@ -273,9 +273,9 @@ return (
 
           {currentView === 'SETTINGS' && <SettingsPage />}
 
-          {currentView === 'RANKING_CENTER' && <CompanionLevelDashboard ranking={playerRanking} onBack={handleBack} onNavigate={navigateTo} />}
+          {currentView === 'RANKING_CENTER' && <CompanionLevelDashboard onBack={handleBack} onNavigate={navigateTo} />}
 
-          {currentView === 'PLAYER_CENTER' && <OriginalPlayerCenter ranking={playerRanking} />}
+          {currentView === 'PLAYER_CENTER' && <OriginalPlayerCenter />}
 
           {currentView === 'AGENCY_CENTER' && <AgencyCenterPage />}
           {currentView === 'AGENCY_CREATE' && <AgencyCreatePage />}
@@ -290,7 +290,6 @@ return (
 
           {currentView === 'COMPANION_LEVEL_DASHBOARD' && (
             <CompanionLevelDashboard
-              ranking={playerRanking}
               onBack={handleBack}
               onNavigate={navigateTo}
             />
@@ -298,7 +297,6 @@ return (
 
           {currentView === 'TASK_CENTER' && (
             <TaskCenter
-              ranking={playerRanking}
               onBack={handleBack}
               onNavigate={navigateTo}
             />
@@ -306,7 +304,6 @@ return (
 
           {currentView === 'LEVEL_BENEFITS' && (
             <LevelBenefits
-              ranking={playerRanking}
               onBack={handleBack}
             />
           )}
@@ -425,7 +422,6 @@ return (
       <AnimatePresence>
         {showDecayExplainer && (
           <DecayExplainerModal
-            ranking={playerRanking}
             onClose={() => setShowDecayExplainer(false)}
             onGoToTasks={() => {
               setShowDecayExplainer(false);
