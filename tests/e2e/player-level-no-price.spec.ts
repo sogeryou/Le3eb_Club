@@ -57,6 +57,8 @@ test('the level pages show no price, in English, Arabic and Turkish', async ({ p
         await expect(tab.getByRole('row')).toHaveCount(7);
         await expect(tab.getByText(text.price)).toHaveCount(0);
         await expect(tab.getByText('$')).toHaveCount(0);
+        // The empty earnings estimator is gone.
+        await expect(tab.getByText(/Earnings Estimator|حاسبة الأرباح|Kazanç Hesaplayıcı/)).toHaveCount(0);
         await shot('level-benefits');
       } finally { await context.close(); }
     }

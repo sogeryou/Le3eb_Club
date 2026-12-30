@@ -451,7 +451,6 @@ export const TR_SOURCE_LABELS: Record<string, string> = {
   "You've reached the top!": "Zirveye ulaştınız!",
   "Maintain your score to keep these benefits.": "Bu avantajları korumak için puanınızı koruyun.",
   "Tier Comparison": "Seviye Karşılaştırması",
-  "Earnings Estimator": "Kazanç Hesaplayıcı",
   "Income Review": "Gelir İncelemesi",
   "Total Income": "Toplam Gelir",
   "Gift": "Hediye",

@@ -546,9 +546,6 @@ export const LevelBenefits = ({
 
       <GroupLabel>{copy('Tier Comparison', 'مقارنة المستويات')}</GroupLabel>
       <TierTable ranking={ranking} />
-
-      <GroupLabel>{copy('Earnings Estimator', 'حاسبة الأرباح')}</GroupLabel>
-      <p className="px-4 text-ink-2">—</p>
     </motion.div>
   );
 };
