@@ -26,12 +26,12 @@ test('home carousel, delayed search focus, follow confirmation and own follower 
     const owner = await login('pubg@local.le3eb.invalid');
     const admin = await login('admin@local.le3eb.invalid');
 
-    // Two published banners. Home reads them without a session, so the region follows the browser language.
+    // Two published banners in the signed-in account's own region.
     for (const [index, game] of ['pubg', 'fc'].entries()) {
       const created = await page.request.post(app.origin + '/api/admin/home-banners', {
         headers: { Authorization: 'Bearer ' + admin },
         multipart: {
-          metadata: JSON.stringify({ region: 'en', title: `Banner ${index + 1}`, order: index + 1, target: { type: 'game', id: game }, startsAt: null, endsAt: null }),
+          metadata: JSON.stringify({ region: 'ar', title: `Banner ${index + 1}`, order: index + 1, target: { type: 'game', id: game }, startsAt: null, endsAt: null }),
           image: { name: 'banner.jpg', mimeType: 'image/jpeg', buffer: readFileSync(`client/public/game-${game}.jpg`) },
         },
       });
