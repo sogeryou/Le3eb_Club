@@ -10,6 +10,7 @@ import {
 } from '../../shared/playerApplications.js';
 import { findCatalogGame } from '../../shared/games.js';
 import type { AppContext } from '../app/context.js';
+import { rejectIfWordlistBlocked } from '../domain/contentWordlist.js';
 import { companionRegion } from '../domain/regionScope.js';
 import {
   activeServicesForGame,
@@ -208,6 +209,8 @@ export function registerPlayerServiceRoutes(app: express.Application, ctx: AppCo
         });
         return;
       }
+      if (rejectIfWordlistBlocked(ctx, res, 'name', parsed.data.name)) return;
+      if (rejectIfWordlistBlocked(ctx, res, 'description', parsed.data.description)) return;
       if (usedBefore >= policy.maxServicesPerGame) {
         sendError(
           res,
@@ -316,6 +319,9 @@ export function registerPlayerServiceRoutes(app: express.Application, ctx: AppCo
           return;
         }
       }
+
+      if (rejectIfWordlistBlocked(ctx, res, 'name', parsed.data.name, service.name)) return;
+      if (rejectIfWordlistBlocked(ctx, res, 'description', parsed.data.description, service.description)) return;
 
       const now = Date.now();
       if (parsed.data.name !== undefined) service.name = parsed.data.name;

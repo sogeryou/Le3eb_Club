@@ -25,7 +25,9 @@ export function AddPlaylinkPage() {
                 onBack={handleBack}
                 initialData={editingPlaylinkId ? myPlaylinks.find(l => l.id === editingPlaylinkId) : undefined}
                 onSave={async (gameId, fields) => {
-                  if (await personal.savePlaylink(gameId, fields)) handleBack();
+                  const result = await personal.savePlaylink(gameId, fields);
+                  if (result.ok) handleBack();
+                  return result.field;
                 }}
               />
             </motion.div>

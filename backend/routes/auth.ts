@@ -45,6 +45,7 @@ import { installationId, registration, removal, type createDevicePush } from '..
 import { registerLoginMethods } from './loginMethods.js';
 import { registerWelcomeAuth } from './welcomeAuth.js';
 import { clearRefreshCookie, isBrowserRequest, originAllowed, readRefreshCookie, webRefreshCookie } from '../auth/refreshCookie.js';
+import { rejectIfWordlistBlocked } from '../domain/contentWordlist.js';
 
 type AuthReq = express.Request & { authUserId?: string; authJti?: string };
 
@@ -148,6 +149,7 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext, pu
     if (ctx.users.some(u => normalizeAuthEmail(u.email) === email)) {
       return ctx.sendError(res, 409, 'AUTH_EMAIL_EXISTS', 'Email already exists');
     }
+    if (rejectIfWordlistBlocked(ctx, res, 'username', body.username)) return;
     const now = Date.now();
     const client = parseClientSignals(req.body?.regionSignals);
     const originCountry = registrationOriginCountry(body);
@@ -322,6 +324,7 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext, pu
     if (!user && process.env.NODE_ENV === 'production') {
       return ctx.sendError(res, 410, 'AUTH_USE_WELCOME', 'Register from the welcome screen');
     }
+    if (!user && rejectIfWordlistBlocked(ctx, res, 'username', body.username?.trim())) return;
     if (!localVerificationCodeStore.redeem(email, 'login', body.code)) {
       return ctx.sendError(res, 401, 'AUTH_EMAIL_CODE_INVALID', 'Invalid or expired verification code');
     }
