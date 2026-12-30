@@ -2,6 +2,7 @@ import {
   COMPANION_LEVEL_TIERS,
   COMPANION_LEVEL_TIMEZONE,
   FIVE_MINUTES_MS,
+  WEEK_MS,
   ACTIVITY_WEEKLY_CAP_PTS,
   evaluateWeeklyTasks,
   nextSettlementTimestamp,
@@ -301,10 +302,11 @@ export function createCompanionLevelService(
     return state.companionLevels!.find(row => row.companionId === companionId);
   };
 
-  const refundedOrderIds = (): Set<string> => {
+  const refundedOrderIds = (asOfMs?: number): Set<string> => {
     const refunded = new Set<string>();
     for (const tx of state.walletTransactions) {
       if ((tx.type === 'REFUND' || tx.type === 'STORE_REFUND') && tx.referenceId) {
+        if (asOfMs !== undefined && tx.timestamp >= asOfMs) continue;
         refunded.add(tx.referenceId);
       }
     }
@@ -458,10 +460,12 @@ export function createCompanionLevelService(
     }
     const acceptanceRate = acceptTotalCount > 0 ? Number((acceptTimelyCount / acceptTotalCount).toFixed(4)) : null;
 
-    // 6 & 7 & 9. Qualifying completed non-refunded orders (new users, repeat users, order revenue)
-    const refunded = refundedOrderIds();
+    // 6 & 7 & 9. Qualifying completed non-refunded orders as-of windowEnd (new users, repeat users, order revenue)
+    const refunded = refundedOrderIds(windowEnd);
     const companionQualifyingOrders = state.orders.filter(
-      o => o.companionId === companion.id && isQualifyingOrder(o, refunded),
+      o => o.companionId === companion.id
+        && isQualifyingOrder(o, refunded)
+        && orderCompletedTimestamp(o) < windowEnd,
     );
     const qualifyingOrderIdSet = new Set(companionQualifyingOrders.map(o => o.id));
 
@@ -759,231 +763,364 @@ export function createCompanionLevelService(
     };
   };
 
+  const ensureLaunchConfig = (nowMs = clock()): number => {
+    ensureCollections();
+    const existing = state.companionLevelConfigs![0];
+    if (existing && Number.isFinite(existing.launchedAt) && existing.launchedAt > 0) {
+      return existing.launchedAt;
+    }
+    if (existing) {
+      return existing.launchedAt;
+    }
+    const entry = {
+      id: 'default',
+      launchedAt: nowMs,
+      createdAt: nowMs,
+      updatedAt: nowMs,
+    };
+    state.companionLevelConfigs!.push(entry);
+    try {
+      persistState();
+    } catch (error) {
+      const idx = state.companionLevelConfigs!.lastIndexOf(entry);
+      if (idx !== -1) state.companionLevelConfigs!.splice(idx, 1);
+      throw error;
+    }
+    return nowMs;
+  };
+
+  /**
+   * Lists all completed (ended) Asia/Riyadh weeks strictly after `launchedAt` up to `nowMs`,
+   * ordered oldest -> newest. Never includes weeks ending on or before `launchedAt`.
+   */
+  const listPostLaunchCompletedWeeks = (nowMs = clock()): RiyadhWeekBounds[] => {
+    ensureCollections();
+    const launchCutoff = getLaunchCutoff();
+    const weeks: RiyadhWeekBounds[] = [];
+    if (launchCutoff > 0) {
+      const firstWeek = riyadhWeekBounds(launchCutoff);
+      for (let start = firstWeek.weekStartAt; start + WEEK_MS <= nowMs; start += WEEK_MS) {
+        weeks.push(riyadhWeekBounds(start));
+      }
+      return weeks;
+    }
+
+    // Fallback when launchedAt is unset (0) in synthetic test fixtures:
+    // anchor from earliest existing run (if any), otherwise only the immediately completed week.
+    const endedRuns = state.companionSettlementRuns!.filter(r => r.weekEndAt <= nowMs);
+    if (endedRuns.length > 0) {
+      const earliestStart = endedRuns.reduce((min, r) => Math.min(min, r.weekStartAt), endedRuns[0].weekStartAt);
+      for (let start = earliestStart; start + WEEK_MS <= nowMs; start += WEEK_MS) {
+        weeks.push(riyadhWeekBounds(start));
+      }
+      return weeks;
+    }
+    const prev = previousRiyadhWeekBounds(nowMs);
+    if (prev.weekEndAt <= nowMs) {
+      return [prev];
+    }
+    return [];
+  };
+
+  /**
+   * Lists ALL completed (ended) post-`launchedAt` weeks that are NOT `COMPLETED`
+   * (whether `IN_PROGRESS`, `FAILED`, or having no run record at all), strictly oldest -> newest.
+   */
+  const listPendingSettlementWeeks = (nowMs = clock()): RiyadhWeekBounds[] => {
+    ensureCollections();
+    const launchCutoff = getLaunchCutoff();
+    const completedKeys = new Set(
+      state.companionSettlementRuns!
+        .filter(r => r.status === 'COMPLETED')
+        .map(r => r.weekKey),
+    );
+    const byKey = new Map<string, RiyadhWeekBounds>();
+    for (const week of listPostLaunchCompletedWeeks(nowMs)) {
+      if (!completedKeys.has(week.weekKey)) {
+        byKey.set(week.weekKey, week);
+      }
+    }
+    // Also include any incomplete run record (IN_PROGRESS / FAILED) for an ended post-launch week.
+    for (const run of state.companionSettlementRuns!) {
+      if (run.status === 'COMPLETED') continue;
+      if (run.weekEndAt > nowMs) continue;
+      if (launchCutoff > 0 && run.weekEndAt <= launchCutoff) continue;
+      if (!byKey.has(run.weekKey)) {
+        byKey.set(run.weekKey, {
+          weekKey: run.weekKey,
+          weekStartAt: run.weekStartAt,
+          weekEndAt: run.weekEndAt,
+        });
+      }
+    }
+    return [...byKey.values()].sort((a, b) => a.weekStartAt - b.weekStartAt);
+  };
+
+  let settlementInProgress = false;
+
   /**
    * Idempotent, re-runnable, crash-resumable weekly settlement for one Asia/Riyadh week.
+   *
+   * Enforces strict chronological order: rejects if any earlier post-`launchedAt` completed week
+   * is not `COMPLETED`, OR if any later week is already settled (`COMPLETED` / has settlements).
    *
    * Each companion is committed together with a deterministic settlement record
    * (`cls:<weekKey>:<companionId>`). Re-running after a partial crash skips already-settled
    * companions and finishes only the remaining ones, guaranteeing zero double-counting.
    */
   const runWeeklySettlement = (params?: { weekKey?: string; nowMs?: number }): WeeklySettlementSummary => {
-    ensureCollections();
-    const nowMs = params?.nowMs ?? clock();
-    const bounds = params?.weekKey
-      ? riyadhWeekBoundsFromKey(params.weekKey)
-      : previousRiyadhWeekBounds(nowMs);
-
-    if (bounds.weekEndAt > nowMs) {
-      throw new Error(`SETTLEMENT_WEEK_NOT_ENDED: ${bounds.weekKey} ends at ${bounds.weekEndAt}`);
+    if (settlementInProgress) {
+      throw new Error('SETTLEMENT_IN_PROGRESS: Another settlement run is already active');
     }
+    settlementInProgress = true;
+    try {
+      ensureCollections();
+      const nowMs = params?.nowMs ?? clock();
+      const bounds = params?.weekKey
+        ? riyadhWeekBoundsFromKey(params.weekKey)
+        : previousRiyadhWeekBounds(nowMs);
 
-    const launchCutoff = getLaunchCutoff();
-    if (launchCutoff > 0 && bounds.weekEndAt <= launchCutoff) {
-      return {
-        weekKey: bounds.weekKey,
-        weekStartAt: bounds.weekStartAt,
-        weekEndAt: bounds.weekEndAt,
-        status: 'SKIPPED_PRE_LAUNCH',
-        alreadyCompleted: false,
-        processedCount: 0,
-        skippedCount: 0,
-        totalCompanions: 0,
-      };
-    }
+      if (bounds.weekEndAt > nowMs) {
+        throw new Error(`SETTLEMENT_WEEK_NOT_ENDED: ${bounds.weekKey} ends at ${bounds.weekEndAt}`);
+      }
 
-    const eligible = state.companions
-      .filter(c => {
-        if (c.status !== 'APPROVED') return false;
-        const owner = state.users.find(u => u.id === c.userId);
-        if (!owner || owner.deletion) return false;
-        const approvedAt = c.firstApprovedAt ?? c.createdAt;
-        return approvedAt < bounds.weekEndAt;
-      })
-      .sort((a, b) => a.id.localeCompare(b.id));
+      const launchCutoff = getLaunchCutoff();
+      if (launchCutoff > 0 && bounds.weekEndAt <= launchCutoff) {
+        return {
+          weekKey: bounds.weekKey,
+          weekStartAt: bounds.weekStartAt,
+          weekEndAt: bounds.weekEndAt,
+          status: 'SKIPPED_PRE_LAUNCH',
+          alreadyCompleted: false,
+          processedCount: 0,
+          skippedCount: 0,
+          totalCompanions: 0,
+        };
+      }
 
-    let run = state.companionSettlementRuns!.find(r => r.weekKey === bounds.weekKey);
-    const alreadySettledIds = new Set(
-      state.companionLevelSettlements!
-        .filter(s => s.weekKey === bounds.weekKey)
-        .map(s => s.companionId),
-    );
-    const pending = eligible.filter(c => !alreadySettledIds.has(c.id));
+      // Chronological guard 1: refuse settling an earlier week if ANY later week is already settled.
+      const laterSettledRun = state.companionSettlementRuns!
+        .filter(r => r.weekStartAt > bounds.weekStartAt && (r.status === 'COMPLETED' || r.processedCount > 0))
+        .sort((a, b) => a.weekStartAt - b.weekStartAt)[0];
+      const laterSettlementRow = state.companionLevelSettlements!
+        .filter(s => s.weekStartAt > bounds.weekStartAt)
+        .sort((a, b) => a.weekStartAt - b.weekStartAt)[0];
+      if (laterSettledRun || laterSettlementRow) {
+        const laterKey = laterSettledRun?.weekKey ?? laterSettlementRow!.weekKey;
+        throw new Error(
+          `SETTLEMENT_OUT_OF_ORDER_LATER_SETTLED: Cannot settle ${bounds.weekKey} because a later week (${laterKey}) is already settled`,
+        );
+      }
 
-    if (run?.status === 'COMPLETED' && pending.length === 0) {
+      // Chronological guard 2: refuse settling a week if ANY earlier post-launchedAt completed week is not COMPLETED.
+      const earlierUnsettled = listPendingSettlementWeeks(nowMs).find(w => w.weekStartAt < bounds.weekStartAt);
+      if (earlierUnsettled) {
+        throw new Error(
+          `SETTLEMENT_OUT_OF_ORDER_EARLIER_UNSETTLED: Cannot settle ${bounds.weekKey} before earlier unsettled week ${earlierUnsettled.weekKey} is completed`,
+        );
+      }
+
+      const eligible = state.companions
+        .filter(c => {
+          if (c.status !== 'APPROVED') return false;
+          const owner = state.users.find(u => u.id === c.userId);
+          if (!owner) return false;
+          if (owner.deletion && owner.deletion.requestedAt < bounds.weekEndAt) return false;
+          const approvedAt = c.firstApprovedAt ?? c.createdAt;
+          return approvedAt < bounds.weekEndAt;
+        })
+        .sort((a, b) => a.id.localeCompare(b.id));
+
+      let run = state.companionSettlementRuns!.find(r => r.weekKey === bounds.weekKey);
+      const alreadySettledIds = new Set(
+        state.companionLevelSettlements!
+          .filter(s => s.weekKey === bounds.weekKey)
+          .map(s => s.companionId),
+      );
+      const pending = eligible.filter(c => !alreadySettledIds.has(c.id));
+
+      if (run?.status === 'COMPLETED' && pending.length === 0) {
+        return {
+          weekKey: bounds.weekKey,
+          weekStartAt: bounds.weekStartAt,
+          weekEndAt: bounds.weekEndAt,
+          status: 'COMPLETED',
+          alreadyCompleted: true,
+          processedCount: 0,
+          skippedCount: eligible.length,
+          totalCompanions: eligible.length,
+        };
+      }
+
+      if (!run) {
+        run = {
+          id: bounds.weekKey,
+          weekKey: bounds.weekKey,
+          weekStartAt: bounds.weekStartAt,
+          weekEndAt: bounds.weekEndAt,
+          status: 'IN_PROGRESS',
+          startedAt: nowMs,
+          processedCount: 0,
+          skippedCount: eligible.length - pending.length,
+          totalCompanions: eligible.length,
+        };
+        state.companionSettlementRuns!.push(run);
+      } else {
+        run.status = 'IN_PROGRESS';
+        run.totalCompanions = eligible.length;
+        run.skippedCount = eligible.length - pending.length;
+        delete run.lastError;
+      }
+      persistState();
+
+      let processedCount = 0;
+      const skippedCount = eligible.length - pending.length;
+
+      for (const companion of eligible) {
+        const settlementId = `cls:${bounds.weekKey}:${companion.id}`;
+        if (state.companionLevelSettlements!.some(s => s.id === settlementId)) {
+          continue;
+        }
+
+        const stats = computeWeeklyStatsForCompanion(companion, bounds);
+        const existingIndex = state.companionLevels!.findIndex(row => row.companionId === companion.id);
+        const existing = existingIndex >= 0 ? state.companionLevels![existingIndex] : undefined;
+        const prevLevel: LevelId = existing ? clampLevelId(existing.level) : 1;
+        const prevScore = existing ? Math.max(0, Math.floor(existing.score)) : 0;
+        const prevWeeksWithoutOrder = existing?.weeksWithoutOrder ?? 0;
+        const isPartialOnboardingWeek = !existing && (companion.firstApprovedAt ?? companion.createdAt) > bounds.weekStartAt;
+
+        const computed = settleCompanionWeek(
+          {
+            isRanked: Boolean(existing),
+            level: prevLevel,
+            score: prevScore,
+            justLeveledUpLastWeek: existing?.justLeveledUpThisWeek ?? false,
+            weeksWithoutOrder: prevWeeksWithoutOrder,
+            consecutiveL1Weeks: existing?.consecutiveL1Weeks ?? 0,
+          },
+          stats,
+          { isPartialOnboardingWeek },
+        );
+
+        const breakdown = buildBreakdownSnapshot(
+          computed.evaluation,
+          computed.decayPoints,
+          computed.penaltyPoints,
+          computed.scoreDelta,
+        );
+
+        const nextLevelEntity: CompanionLevelEntity = {
+          id: companion.id,
+          companionId: companion.id,
+          userId: companion.userId,
+          level: computed.newLevel,
+          score: computed.newScore,
+          justLeveledUpThisWeek: computed.leveledUp,
+          weeksWithoutOrder: computed.newWeeksWithoutOrder,
+          consecutiveL1Weeks: computed.newConsecutiveL1Weeks,
+          lastSettledWeekKey: bounds.weekKey,
+          lastSettledAt: nowMs,
+          latestBreakdown: breakdown,
+          latestWeeklyStats: stats,
+          createdAt: existing?.createdAt ?? nowMs,
+          updatedAt: nowMs,
+        };
+
+        const settlementEntity: CompanionLevelSettlementEntity = {
+          id: settlementId,
+          weekKey: bounds.weekKey,
+          weekStartAt: bounds.weekStartAt,
+          weekEndAt: bounds.weekEndAt,
+          companionId: companion.id,
+          userId: companion.userId,
+          previousLevel: prevLevel,
+          previousScore: prevScore,
+          newLevel: computed.newLevel,
+          newScore: computed.newScore,
+          leveledUp: computed.leveledUp,
+          previousWeeksWithoutOrder: prevWeeksWithoutOrder,
+          newWeeksWithoutOrder: computed.newWeeksWithoutOrder,
+          breakdown,
+          stats,
+          settledAt: nowMs,
+        };
+
+        const prevLevelSnapshot = existing ? structuredClone(existing) : undefined;
+        const prevSettlementsLen = state.companionLevelSettlements!.length;
+        const prevRunProcessed = run.processedCount;
+
+        if (existingIndex >= 0) {
+          state.companionLevels![existingIndex] = nextLevelEntity;
+        } else {
+          state.companionLevels!.push(nextLevelEntity);
+        }
+        state.companionLevelSettlements!.push(settlementEntity);
+        run.processedCount = prevRunProcessed + 1;
+
+        try {
+          persistState();
+        } catch (error) {
+          // Roll back this companion's in-memory changes; previously committed companions stay settled.
+          if (existingIndex >= 0 && prevLevelSnapshot) {
+            state.companionLevels![existingIndex] = prevLevelSnapshot;
+          } else if (existingIndex < 0) {
+            state.companionLevels!.pop();
+          }
+          state.companionLevelSettlements!.length = prevSettlementsLen;
+          run.processedCount = prevRunProcessed;
+          run.status = 'FAILED';
+          run.lastError = error instanceof Error ? error.message : 'Settlement persistence failed';
+          try {
+            persistState();
+          } catch {
+            // Primary persistence failure is already being rethrown.
+          }
+          throw error;
+        }
+
+        processedCount += 1;
+      }
+
+      run.status = 'COMPLETED';
+      run.completedAt = nowMs;
+      run.skippedCount = skippedCount;
+      run.totalCompanions = eligible.length;
+      delete run.lastError;
+      persistState();
+
       return {
         weekKey: bounds.weekKey,
         weekStartAt: bounds.weekStartAt,
         weekEndAt: bounds.weekEndAt,
         status: 'COMPLETED',
-        alreadyCompleted: true,
-        processedCount: 0,
-        skippedCount: eligible.length,
+        alreadyCompleted: false,
+        processedCount,
+        skippedCount,
         totalCompanions: eligible.length,
       };
+    } finally {
+      settlementInProgress = false;
     }
-
-    if (!run) {
-      run = {
-        id: bounds.weekKey,
-        weekKey: bounds.weekKey,
-        weekStartAt: bounds.weekStartAt,
-        weekEndAt: bounds.weekEndAt,
-        status: 'IN_PROGRESS',
-        startedAt: nowMs,
-        processedCount: 0,
-        skippedCount: eligible.length - pending.length,
-        totalCompanions: eligible.length,
-      };
-      state.companionSettlementRuns!.push(run);
-    } else {
-      run.status = 'IN_PROGRESS';
-      run.totalCompanions = eligible.length;
-      run.skippedCount = eligible.length - pending.length;
-      delete run.lastError;
-    }
-    persistState();
-
-    let processedCount = 0;
-    const skippedCount = eligible.length - pending.length;
-
-    for (const companion of eligible) {
-      const settlementId = `cls:${bounds.weekKey}:${companion.id}`;
-      if (state.companionLevelSettlements!.some(s => s.id === settlementId)) {
-        continue;
-      }
-
-      const stats = computeWeeklyStatsForCompanion(companion, bounds);
-      const existingIndex = state.companionLevels!.findIndex(row => row.companionId === companion.id);
-      const existing = existingIndex >= 0 ? state.companionLevels![existingIndex] : undefined;
-      const prevLevel: LevelId = existing ? clampLevelId(existing.level) : 1;
-      const prevScore = existing ? Math.max(0, Math.floor(existing.score)) : 0;
-      const prevWeeksWithoutOrder = existing?.weeksWithoutOrder ?? 0;
-      const isPartialOnboardingWeek = !existing && (companion.firstApprovedAt ?? companion.createdAt) > bounds.weekStartAt;
-
-      const computed = settleCompanionWeek(
-        {
-          isRanked: Boolean(existing),
-          level: prevLevel,
-          score: prevScore,
-          justLeveledUpLastWeek: existing?.justLeveledUpThisWeek ?? false,
-          weeksWithoutOrder: prevWeeksWithoutOrder,
-          consecutiveL1Weeks: existing?.consecutiveL1Weeks ?? 0,
-        },
-        stats,
-        { isPartialOnboardingWeek },
-      );
-
-      const breakdown = buildBreakdownSnapshot(
-        computed.evaluation,
-        computed.decayPoints,
-        computed.penaltyPoints,
-        computed.scoreDelta,
-      );
-
-      const nextLevelEntity: CompanionLevelEntity = {
-        id: companion.id,
-        companionId: companion.id,
-        userId: companion.userId,
-        level: computed.newLevel,
-        score: computed.newScore,
-        justLeveledUpThisWeek: computed.leveledUp,
-        weeksWithoutOrder: computed.newWeeksWithoutOrder,
-        consecutiveL1Weeks: computed.newConsecutiveL1Weeks,
-        lastSettledWeekKey: bounds.weekKey,
-        lastSettledAt: nowMs,
-        latestBreakdown: breakdown,
-        latestWeeklyStats: stats,
-        createdAt: existing?.createdAt ?? nowMs,
-        updatedAt: nowMs,
-      };
-
-      const settlementEntity: CompanionLevelSettlementEntity = {
-        id: settlementId,
-        weekKey: bounds.weekKey,
-        weekStartAt: bounds.weekStartAt,
-        weekEndAt: bounds.weekEndAt,
-        companionId: companion.id,
-        userId: companion.userId,
-        previousLevel: prevLevel,
-        previousScore: prevScore,
-        newLevel: computed.newLevel,
-        newScore: computed.newScore,
-        leveledUp: computed.leveledUp,
-        previousWeeksWithoutOrder: prevWeeksWithoutOrder,
-        newWeeksWithoutOrder: computed.newWeeksWithoutOrder,
-        breakdown,
-        stats,
-        settledAt: nowMs,
-      };
-
-      const prevLevelSnapshot = existing ? structuredClone(existing) : undefined;
-      const prevSettlementsLen = state.companionLevelSettlements!.length;
-      const prevRunProcessed = run.processedCount;
-
-      if (existingIndex >= 0) {
-        state.companionLevels![existingIndex] = nextLevelEntity;
-      } else {
-        state.companionLevels!.push(nextLevelEntity);
-      }
-      state.companionLevelSettlements!.push(settlementEntity);
-      run.processedCount = prevRunProcessed + 1;
-
-      try {
-        persistState();
-      } catch (error) {
-        // Roll back this companion's in-memory changes; previously committed companions stay settled.
-        if (existingIndex >= 0 && prevLevelSnapshot) {
-          state.companionLevels![existingIndex] = prevLevelSnapshot;
-        } else if (existingIndex < 0) {
-          state.companionLevels!.pop();
-        }
-        state.companionLevelSettlements!.length = prevSettlementsLen;
-        run.processedCount = prevRunProcessed;
-        run.status = 'FAILED';
-        run.lastError = error instanceof Error ? error.message : 'Settlement persistence failed';
-        try {
-          persistState();
-        } catch {
-          // Primary persistence failure is already being rethrown.
-        }
-        throw error;
-      }
-
-      processedCount += 1;
-    }
-
-    run.status = 'COMPLETED';
-    run.completedAt = nowMs;
-    run.skippedCount = skippedCount;
-    run.totalCompanions = eligible.length;
-    delete run.lastError;
-    persistState();
-
-    return {
-      weekKey: bounds.weekKey,
-      weekStartAt: bounds.weekStartAt,
-      weekEndAt: bounds.weekEndAt,
-      status: 'COMPLETED',
-      alreadyCompleted: false,
-      processedCount,
-      skippedCount,
-      totalCompanions: eligible.length,
-    };
   };
 
-  /** Resumes any IN_PROGRESS or FAILED settlement runs left behind by a prior crash. */
-  const resumeIncompleteSettlements = (nowMs = clock()): WeeklySettlementSummary[] => {
-    ensureCollections();
-    const incomplete = state.companionSettlementRuns!
-      .filter(r => r.status === 'IN_PROGRESS' || r.status === 'FAILED')
-      .sort((a, b) => a.weekStartAt - b.weekStartAt);
+  /**
+   * Catches up ALL completed (ended) post-`launchedAt` weeks that are not `COMPLETED`
+   * (whether `IN_PROGRESS`, `FAILED`, or missing a run record completely), strictly oldest -> newest.
+   * Stops immediately on error so a later week is never settled before an earlier week completes.
+   */
+  const catchUpSettlements = (nowMs = clock()): WeeklySettlementSummary[] => {
+    const pendingWeeks = listPendingSettlementWeeks(nowMs);
     const results: WeeklySettlementSummary[] = [];
-    for (const run of incomplete) {
-      if (run.weekEndAt <= nowMs) {
-        results.push(runWeeklySettlement({ weekKey: run.weekKey, nowMs }));
-      }
+    for (const week of pendingWeeks) {
+      results.push(runWeeklySettlement({ weekKey: week.weekKey, nowMs }));
     }
     return results;
+  };
+
+  /** Backward-compatible alias for `catchUpSettlements`. */
+  const resumeIncompleteSettlements = (nowMs = clock()): WeeklySettlementSummary[] => {
+    return catchUpSettlements(nowMs);
   };
 
   const setGreetingCountProvider = (provider: GreetingCountProvider) => {
@@ -998,7 +1135,11 @@ export function createCompanionLevelService(
     getMyLevelSummary,
     getMyTaskProgress,
     getMyBreakdown,
+    ensureLaunchConfig,
+    listPostLaunchCompletedWeeks,
+    listPendingSettlementWeeks,
     runWeeklySettlement,
+    catchUpSettlements,
     resumeIncompleteSettlements,
     setGreetingCountProvider,
     getLaunchCutoff,

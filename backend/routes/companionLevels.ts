@@ -150,6 +150,16 @@ export function registerCompanionLevelRoutes(
       if (message.startsWith('SETTLEMENT_WEEK_NOT_ENDED')) {
         return sendError(res, 409, 'SETTLEMENT_WEEK_NOT_ENDED', 'Cannot settle a week that has not ended yet');
       }
+      if (
+        message.startsWith('SETTLEMENT_OUT_OF_ORDER_EARLIER_UNSETTLED')
+        || message.startsWith('SETTLEMENT_OUT_OF_ORDER_LATER_SETTLED')
+      ) {
+        const detail = message.replace(/^SETTLEMENT_OUT_OF_ORDER_[A-Z_]+:\s*/, '');
+        return sendError(res, 409, 'SETTLEMENT_OUT_OF_ORDER', detail);
+      }
+      if (message.startsWith('SETTLEMENT_IN_PROGRESS')) {
+        return sendError(res, 409, 'SETTLEMENT_IN_PROGRESS', 'Another settlement run is currently in progress');
+      }
       throw error;
     }
   });
