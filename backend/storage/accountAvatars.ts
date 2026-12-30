@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { DATA_DIR } from '../state/jsonState.js';
 import { readdir, rm } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import { localFileCandidates } from './localFiles.js';
 import { resolveObjectStore, S3ObjectStore } from './objectStore.js';
 
 export async function purgeAccountAvatars(userId: string, postIds: string[] = [], retained = new Set<string>()) {
@@ -23,11 +23,10 @@ export async function purgeAccountAvatars(userId: string, postIds: string[] = []
       if (!retained.has(`uploads/${userId}/agency_cover/${name}`)) await rm(path.join(covers, name), { force: true });
     }
   }
-  const directory = fileURLToPath(new URL(`../data/avatars/uploads/${userId}/avatars/`, import.meta.url));
-  await rm(directory, { recursive: true, force: true });
+  // An account's own files are removed wherever they are, also in the earlier location.
+  for (const directory of localFileCandidates('avatars', 'uploads', userId, 'avatars')) await rm(directory, { recursive: true, force: true });
   for (const postId of postIds) {
     if (!/^[a-zA-Z0-9_-]+$/.test(postId)) throw Error('Invalid community media id');
-    const postDir = fileURLToPath(new URL(`../data/community/${postId}`, import.meta.url));
-    await rm(postDir, { recursive: true, force: true });
+    for (const postDir of localFileCandidates('community', postId)) await rm(postDir, { recursive: true, force: true });
   }
 }

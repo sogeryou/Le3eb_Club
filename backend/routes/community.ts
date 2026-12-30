@@ -20,7 +20,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existingLocalFile, localFolder } from '../storage/localFiles.js';
 import type express from 'express';
 import formidable, { multipart } from 'formidable';
 import { z } from 'zod';
@@ -32,7 +32,7 @@ import type { StoredCommunityComment, StoredCommunityPost } from '../domain/type
 import { imageMime } from '../storage/avatarUpload.js';
 import { viewerRegion } from '../domain/regionScope.js';
 
-const root = fileURLToPath(new URL('../data/community/', import.meta.url));
+const root = localFolder('community');
 const path = '/api/community/posts';
 const metadata = z.object({
   clientId: z.string().uuid(), content: z.string().trim().max(communityPostLimit), gameId: z.string().nullable(),
@@ -255,7 +255,7 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
       return sendError(res, 404, 'COMMUNITY_IMAGE_NOT_FOUND', 'Image not found');
     }
     res.set('Cache-Control', 'private, no-store').set('X-Content-Type-Options', 'nosniff').type(mime)
-      .sendFile(join(root, post.id, String(index)), { cacheControl: false }, error => { if (error) next(error); });
+      .sendFile(existingLocalFile('community', post.id, String(index)), { cacheControl: false }, error => { if (error) next(error); });
   });
 
   app.post(path, authMiddleware, writeAccess, async (req, res, next) => {
