@@ -58,6 +58,9 @@ flowchart LR
 - 多标签页同步：一页退出（或 localStorage 被清空、被写入不是令牌的内容），其他页通过 `storage` 事件立即本地退出，不再向服务器发登出请求；同账号的新令牌直接沿用。
 - 过期结果丢弃：续期响应和启动时取到的用户资料，写入前都核对本页会话代数和浏览器当前账号；本页已退出、已重新登录或浏览器已换账号时，结果丢弃，不写令牌也不显示资料。存储里的值不是令牌时按「没有会话」处理，不当作换账号。
 - 退出：点击退出时立即结束本页会话并清掉共享令牌（其他页随即退出），再等服务器应答；应答期间的新登录保留。
+- Cookie 只写不清：只有签发会话的应答（登录、注册、续期成功、改密码）会写 Cookie，登出和续期被拒的应答都不改动它。原因是应答可能晚于之后的新登录到达浏览器，服务器无法知道那时浏览器里是哪个 Cookie。登出后留下的 Cookie 在服务器上已作废，下次登录时被新的覆盖。
+- 登出作废整条续期链：令牌续期后，服务器记一小时「旧令牌换成了哪个新令牌」。登出请求带的若是刚被续期换掉的旧令牌（登出和续期几乎同时发出），顺着记录把换出来的新令牌一并作废；登出与续期恰好交错时，续期自己会发现并作废刚签出的令牌。
+- 登录与续期排队：可能签发会话的请求（`/api/auth/` 下不带会话令牌的 POST）和续期共用同一把跨标签页的锁，按顺序发出，保证各自的应答按顺序到达。续期请求 10 秒超时；登录最多等 12 秒，之后不再等。没有 Web Locks 的浏览器不排队。
 - 启动恢复：页面加载时取用户资料失败，只有明确失效（`AUTH_USER_NOT_FOUND`，或 `AUTH_UNAUTHORIZED` 且刷新被拒）才清除本地会话。断网和 5xx 先重试两次（1 秒、2 秒），仍失败则显示未登录界面但保留本地令牌和 Cookie，之后每 10 秒及网络恢复时重试，成功后自动回到登录状态。
 - 后台 `/admin` 与用户端共用同一套登录状态，行为相同。
 
@@ -89,8 +92,8 @@ flowchart LR
 | POST | /api/auth/password/reset | 码 + 新密码重置 | 无 | 422 AUTH_PASSWORD_WEAK / AUTH_PASSWORD_MISMATCH；401 AUTH_EMAIL_CODE_INVALID |
 | POST | /api/auth/password/set | 无密码账号首次设置，返回新会话 | access token | 409 AUTH_PASSWORD_ALREADY_SET；422 WEAK / MISMATCH；403 AUTH_ACCOUNT_UNAVAILABLE |
 | POST | /api/auth/password/change | 校验当前密码后修改，返回新会话 | access token | 409 AUTH_PASSWORD_NOT_SET；401 AUTH_CURRENT_PASSWORD_INVALID；429 AUTH_LOGIN_RATE_LIMITED；422 AUTH_PASSWORD_UNCHANGED |
-| POST | /api/auth/refresh | 轮换 refresh token，签新 access。请求体有 `refreshToken` 用请求体（App）；否则读 Cookie `le3eb_rt`（网页），此时 `Origin` 必须是本站或 `CORS_ALLOWLIST` 里的来源，缺失或不符返回 403 且不消耗令牌。浏览器请求得到 401 时同时清除 Cookie | 无 | 401 AUTH_REFRESH_INVALID / AUTH_USER_NOT_FOUND；403 AUTH_REFRESH_ORIGIN_REJECTED |
-| POST | /api/auth/logout | 撤销当前 access jti、legacy session、refresh（请求体里的，以及 Cookie `le3eb_rt` 里的）。Cookie 的撤销和清除在 access token 校验之前执行，access token 已过期（签名仍有效）时也生效；只有 Cookie 里的 refresh token 与该 access token 属于同一账号才撤销，避免停留在旧账号的标签页把别的标签页新登录的会话登出 | access token | 401 AUTH_UNAUTHORIZED |
+| POST | /api/auth/refresh | 轮换 refresh token，签新 access。请求体有 `refreshToken` 用请求体（App）；否则读 Cookie `le3eb_rt`（网页），此时 `Origin` 必须是本站或 `CORS_ALLOWLIST` 里的来源，缺失或不符返回 403 且不消耗令牌。被拒时应答不改动 Cookie | 无 | 401 AUTH_REFRESH_INVALID / AUTH_USER_NOT_FOUND；403 AUTH_REFRESH_ORIGIN_REJECTED |
+| POST | /api/auth/logout | 撤销当前 access jti、legacy session、refresh（请求体里的，以及 Cookie `le3eb_rt` 里的）。Cookie 的撤销在 access token 校验之前执行，应答不改动 Cookie，access token 已过期（签名仍有效）时也生效；只有 Cookie 里的 refresh token 与该 access token 属于同一账号才撤销，避免停留在旧账号的标签页把别的标签页新登录的会话登出 | access token | 401 AUTH_UNAUTHORIZED |
 | GET | /api/auth/session | 返回 `toPublicUser`（含 `hasPassword`） | access token | 404 AUTH_USER_NOT_FOUND |
 | POST | /api/auth/register | 旧版密码注册；**生产返回 410 AUTH_USE_WELCOME** | 无 | 409 AUTH_EMAIL_EXISTS |
 | POST | /api/auth/email-code/login | 旧版验证码登录；生产中邮箱不存在时 410 AUTH_USE_WELCOME | 无 | 401 AUTH_EMAIL_CODE_INVALID；403 AUTH_ACCOUNT_UNAVAILABLE |
