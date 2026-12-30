@@ -399,12 +399,18 @@ async function startServer() {
   };
   const requireAdmin = (permission?: AdminPermission): express.RequestHandler => {
     return (req, res, next) => {
-      const user = (req as any).authUser as { role?: UserRole; permissions?: AdminPermission[]; id?: string } | null;
+      const user = (req as express.Request & { authUser?: (typeof users)[number] }).authUser;
       if (!user || user.role !== 'ADMIN') {
         return sendError(res, 403, 'AUTH_ADMIN_ONLY', 'Admin only');
       }
-      if (permission && !(user.permissions || []).includes(permission)) {
-        return sendError(res, 403, 'AUTH_PERMISSION_DENIED', `Permission denied: ${permission}`, { permission });
+      const role = user.adminRoleTemplate;
+      // Template is a ceiling, never a substitute for the stored grants. Existing
+      // super admins predate the ticket grant and retain access without a migration.
+      if (permission === 'TICKET_MANAGE' && role === 'SUPER_ADMIN') return next();
+      if (!role || !Object.hasOwn(ROLE_TEMPLATES, role) ||
+          (role === 'SUPPORT_ADMIN' && permission !== 'TICKET_MANAGE') ||
+          (permission && (!ROLE_TEMPLATES[role].includes(permission) || !user.permissions?.includes(permission)))) {
+        return sendError(res, 403, 'AUTH_PERMISSION_DENIED', `Permission denied: ${permission ?? 'admin access'}`, { permission });
       }
       next();
     };

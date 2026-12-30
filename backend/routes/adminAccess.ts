@@ -1,3 +1,4 @@
+import { authUserOf } from '../domain/regionScope.js';
 import { reportTime } from './adminReports.js';
 import type express from 'express';
 import type { AppContext } from '../app/context.js';
@@ -23,7 +24,30 @@ export function registerAdminAccessRoutes(app: express.Application, ctx: AppCont
     appendAuditLog,
   } = ctx;
 
+  const logView = (req: express.Request, log: (typeof auditLogs)[number]) => {
+    if (authUserOf(req)?.adminRoleTemplate !== 'CONTENT_ADMIN') return log;
+    const { id, actorUserId, action, targetType, timestamp } = log;
+    return { id, actorUserId, action, targetType, timestamp };
+  };
+  const superOnly: express.RequestHandler = (req, res, next) => {
+    if (authUserOf(req)?.adminRoleTemplate !== 'SUPER_ADMIN') {
+      return sendError(res, 403, 'ADMIN_SUPER_ADMIN_ONLY', 'Super admin required');
+    }
+    next();
+  };
+
   app.get('/api/admin/dashboard', authMiddleware, requireAdmin(), (req, res) => {
+    const me = authUserOf(req)!;
+    if (me.adminRoleTemplate === 'CONTENT_ADMIN') {
+      return res.json({
+        me: { id: me.id, username: me.username, role: me.role, adminRoleTemplate: me.adminRoleTemplate, permissions: me.permissions },
+        metrics: {
+          companionsPending: companions.filter(c => c.status === 'PENDING' || c.status === 'PENDING_REVIEW').length,
+          reviewsRejected: reviews.filter(review => review.status === 'REJECTED').length,
+        },
+        latestAuditLogs: auditLogs.slice(0, 30).map(log => logView(req, log)),
+      });
+    }
     const openRisks = riskEvents.filter(event => event.status === 'OPEN');
     const unresolvedDisputes = orders.filter(order => order.status === 'DISPUTED');
     const rechargePending = rechargeOrders.filter(order => order.status === 'PENDING');
@@ -42,19 +66,14 @@ export function registerAdminAccessRoutes(app: express.Application, ctx: AppCont
   app.get('/api/admin/role-templates', authMiddleware, requireAdmin(), (req, res) => {
     res.json(ROLE_TEMPLATES);
   });
-  app.post('/api/admin/users/:id/role-template', authMiddleware, requireAdmin(), (req, res) => {
+  app.post('/api/admin/users/:id/role-template', authMiddleware, requireAdmin(), superOnly, (req, res) => {
     const user = users.find(item => item.id === req.params.id);
     if (!user) return sendError(res, 404, 'ADMIN_USER_NOT_FOUND', 'User not found');
     if (user.role !== 'ADMIN') return sendError(res, 400, 'ADMIN_TARGET_NOT_ADMIN', 'Target user is not admin');
-    // Role templates grant permissions, so only a super admin may assign them,
-    // and never to itself (no self-escalation, no locking out the last super admin).
-    const actor = (req as any).authUser as { id?: string; adminRoleTemplate?: AdminRoleTemplate } | null;
-    if (actor?.adminRoleTemplate !== 'SUPER_ADMIN') {
-      return sendError(res, 403, 'ADMIN_SUPER_ADMIN_ONLY', 'Only a super admin can change admin roles');
-    }
+    const actor = authUserOf(req)!;
     if (actor.id === user.id) return sendError(res, 403, 'ADMIN_SELF_ROLE_CHANGE', 'Admins cannot change their own role');
     const roleTemplate = req.body?.roleTemplate as AdminRoleTemplate;
-    if (!roleTemplate || !ROLE_TEMPLATES[roleTemplate]) {
+    if (typeof roleTemplate !== 'string' || !Object.hasOwn(ROLE_TEMPLATES, roleTemplate)) {
       return sendError(res, 400, 'ADMIN_ROLE_TEMPLATE_INVALID', 'Invalid roleTemplate');
     }
     user.adminRoleTemplate = roleTemplate;
@@ -107,7 +126,7 @@ export function registerAdminAccessRoutes(app: express.Application, ctx: AppCont
       return matchAction && matchActor && matchTime;
     });
     const sorted = sortByKey(filtered, sortBy, sortDir);
-    res.json(cursorPaginate(sorted, req.query.page, req.query.pageSize, req.query.cursor));
+    res.json(cursorPaginate(sorted.map(log => logView(req, log)), req.query.page, req.query.pageSize, req.query.cursor));
   });
   app.get('/api/admin/audit-logs/report', authMiddleware, requireAdmin(), (req, res) => {
     const start = Number(req.query.start || 0);
@@ -129,7 +148,7 @@ export function registerAdminAccessRoutes(app: express.Application, ctx: AppCont
       actors: Object.values(actorMap).sort((a, b) => b.actionCount - a.actionCount)
     });
   });
-  app.get('/api/admin/audit-logs/export', authMiddleware, requireAdmin(), (req, res) => {
+  app.get('/api/admin/audit-logs/export', authMiddleware, requireAdmin(), superOnly, (req, res) => {
     const start = Number(req.query.start || 0);
     const end = Number(req.query.end || Date.now());
     const filtered = auditLogs.filter(log => log.timestamp >= start && log.timestamp <= end);

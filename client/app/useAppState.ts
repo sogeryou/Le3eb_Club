@@ -25,6 +25,7 @@ import { welcomeCopy } from '../components/auth/welcomeCopy';
 import { useI18n } from '../i18n/I18nProvider';
 import { useDeviceId } from '../hooks/useDeviceId';
 import { type View, BUSINESS_TOKEN_KEY, BUSINESS_UI_AUTH_KEY } from '../router/routes';
+import { onSessionEvent, refreshDueAt, refreshSessionNow, sessionClosed, sessionEnded, sessionGuard, sessionReplaced, sessionStarted, tokenSubject } from '../services/sessionRefresh';
 import { viewRequiresAuth } from '../router/guards';
 import { useUiStore } from '../stores/uiStore';
 import { createToast } from './toastTimer';
@@ -70,6 +71,7 @@ export function useAppState() {
   const { fetchCompanionRankings, setCompanionRankings, setRankingsError, setRankingsLoading } = rankingState;
   const pendingNavigationRef = useRef<{ view: View; data?: any } | null>(null);
   const authTokenRef = useRef<string | null>(null);
+  const stopRestoreRetry = useRef<(() => void) | null>(null);
   const adminLoginIntentRef = useRef(false);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authSessionReady, setAuthSessionReady] = useState(false);
@@ -127,19 +129,70 @@ export function useAppState() {
       setAuthToken(token);
       authTokenRef.current = token;
       if (token) {
-        try {
-          const user = await businessApi.getSession(token);
-          if (cancelled) return;
-          setAuthUser(user);
-        } catch {
-          if (cancelled) return;
-          localStorage.removeItem(BUSINESS_TOKEN_KEY);
-          sessionStorage.removeItem(BUSINESS_UI_AUTH_KEY);
+        // Only an answer that says the session is over clears it. When the server cannot be
+        // reached or fails, the stored session is kept and tried again.
+        const signedOut = (forget: boolean) => {
+          if (forget) {
+            localStorage.removeItem(BUSINESS_TOKEN_KEY);
+            sessionStorage.removeItem(BUSINESS_UI_AUTH_KEY);
+          }
           setIsAuthenticated(false);
           isAuthenticatedRef.current = false;
           setAuthToken(null);
           authTokenRef.current = null;
           setAuthUser(null);
+        };
+        const load = async (): Promise<'ok' | 'over' | 'retry' | 'gone'> => {
+          try {
+            // The fetch wrapper has already refreshed an expired token once by the time this fails.
+            const used = localStorage.getItem(BUSINESS_TOKEN_KEY);
+            // Signed out (here or in another tab) while this was waiting: nothing to restore.
+            if (used === null) return 'gone';
+            const stillCurrent = sessionGuard(used);
+            const user = await businessApi.getSession(used);
+            if (cancelled) return 'ok';
+            // The answer describes the session as it was when the request left. If the tab signed
+            // out or in since, or the browser now holds another account, it is not shown.
+            if (!stillCurrent()) return isAuthenticatedRef.current && authTokenRef.current !== token ? 'ok' : 'gone';
+            const current = localStorage.getItem(BUSINESS_TOKEN_KEY) ?? used;
+            setIsAuthenticated(true);
+            isAuthenticatedRef.current = true;
+            setAuthToken(current);
+            authTokenRef.current = current;
+            setAuthUser(user);
+            return 'ok';
+          } catch (error) {
+            const code = error instanceof Error ? error.message : '';
+            if (sessionReplaced()) { window.location.reload(); return 'ok'; }
+            return code === 'AUTH_USER_NOT_FOUND' || (code === 'AUTH_UNAUTHORIZED' && sessionEnded()) ? 'over' : 'retry';
+          }
+        };
+        let outcome = await load();
+        for (const wait of [1_000, 2_000]) {
+          if (cancelled || outcome !== 'retry') break;
+          await new Promise(resolve => setTimeout(resolve, wait));
+          outcome = await load();
+        }
+        if (cancelled) return;
+        if (outcome === 'over') signedOut(true);
+        if (outcome === 'gone') signedOut(false);
+        if (outcome === 'retry') {
+          // Still unreachable: show the signed-out screen without forgetting the session, and keep
+          // trying in the background and when the connection returns.
+          signedOut(false);
+          const retry = async () => {
+            if (cancelled || isAuthenticatedRef.current || localStorage.getItem(BUSINESS_TOKEN_KEY) === null) return stop();
+            const next = await load();
+            if (next === 'retry') return;
+            stop();
+            if (next === 'over' && !cancelled) signedOut(true);
+            if (next === 'gone' && !cancelled && !isAuthenticatedRef.current) signedOut(false);
+          };
+          const timer = window.setInterval(() => void retry(), 10_000);
+          const online = () => void retry();
+          const stop = () => { window.clearInterval(timer); window.removeEventListener('online', online); };
+          window.addEventListener('online', online);
+          stopRestoreRetry.current = stop;
         }
       } else {
         setAuthUser(null);
@@ -149,6 +202,7 @@ export function useAppState() {
     void restoreSession();
     return () => {
       cancelled = true;
+      stopRestoreRetry.current?.();
     };
   }, []);
 
@@ -210,7 +264,15 @@ export function useAppState() {
   };
 
   const handleLogout = async () => {
-    const token = authToken;
+    const token = authTokenRef.current ?? authToken;
+    // The session ends now, before the server answers: no refresh for it is started or stored from
+    // here on, and other tabs follow through the storage event. Whatever the browser holds after
+    // this point is a later sign-in and is left alone.
+    sessionClosed();
+    const stored = localStorage.getItem(BUSINESS_TOKEN_KEY);
+    if (stored !== null && (stored === token || tokenSubject(stored) === null || tokenSubject(stored) === tokenSubject(token))) {
+      localStorage.removeItem(BUSINESS_TOKEN_KEY);
+    }
     if (token) {
       try {
         await businessApi.logout(token);
@@ -218,7 +280,14 @@ export function useAppState() {
         // Keep local logout regardless of network/session errors.
       }
     }
-    localStorage.removeItem(BUSINESS_TOKEN_KEY);
+    // A sign-in made in this tab while the request was under way is kept.
+    if (isAuthenticatedRef.current && authTokenRef.current !== token) return;
+    clearLocalSession();
+  };
+
+  /** Ends the session in this tab only: no request to the server, no change to what other tabs share. */
+  const clearLocalSession = () => {
+    sessionClosed();
     sessionStorage.removeItem(BUSINESS_UI_AUTH_KEY);
     setIsAuthenticated(false);
     isAuthenticatedRef.current = false;
@@ -262,6 +331,7 @@ export function useAppState() {
       return;
     }
 
+    sessionStarted();
     localStorage.setItem(BUSINESS_TOKEN_KEY, session.token);
     sessionStorage.setItem(BUSINESS_UI_AUTH_KEY, '1');
     setIsAuthenticated(true);
@@ -295,6 +365,7 @@ export function useAppState() {
   };
 
   const applySessionUpdate = useCallback((session: AuthSession) => {
+    sessionStarted();
     localStorage.setItem(BUSINESS_TOKEN_KEY, session.token);
     sessionStorage.setItem(BUSINESS_UI_AUTH_KEY, '1');
     setIsAuthenticated(true);
@@ -304,22 +375,58 @@ export function useAppState() {
     setAuthUser(session.user);
   }, []);
 
+  const clearLocalSessionRef = useRef(clearLocalSession);
+  clearLocalSessionRef.current = clearLocalSession;
+
+  // The browser's session changed, here or in another tab.
+  useEffect(() => onSessionEvent(event => {
+    if (!isAuthenticatedRef.current) return;
+    if (event.type === 'ended') {
+      // Signed out elsewhere, or the server refused the refresh. The shared token is already gone
+      // or dead, so nothing is sent: a sign-out request could end someone else's new session.
+      if (localStorage.getItem(BUSINESS_TOKEN_KEY) === authTokenRef.current) localStorage.removeItem(BUSINESS_TOKEN_KEY);
+      clearLocalSessionRef.current();
+    } else if (event.type === 'replaced' || tokenSubject(event.token) !== tokenSubject(authTokenRef.current)) {
+      // Another account now owns the browser's session. Reloading stops every pending request of
+      // the old one and loads the new identity from scratch.
+      window.location.reload();
+    } else if (authTokenRef.current !== event.token) {
+      authTokenRef.current = event.token;
+      setAuthToken(event.token);
+    }
+  }), []);
+
+  // Refresh shortly before the access token expires. Only a refused refresh signs the user out;
+  // when the server cannot be reached the same token is tried again.
   useEffect(() => {
     if (!authToken) return;
-    let expiresAt: number;
-    try {
-      const payload = authToken.split('.')[1]?.replace(/-/g, '+').replace(/_/g, '/');
-      expiresAt = JSON.parse(atob(payload)).exp * 1000;
-      if (!Number.isFinite(expiresAt)) return;
-    } catch { return; }
-    const expire = () => {
-      if (Date.now() >= expiresAt && authTokenRef.current === authToken) void handleLogout();
+    let stopped = false;
+    let timer = 0;
+    const attempt = async () => {
+      if (stopped || authTokenRef.current !== authToken) return;
+      // A refused refresh and a replaced session reach the listener above.
+      const result = await refreshSessionNow(authToken);
+      if (stopped || authTokenRef.current !== authToken) return;
+      if (result.status === 'unavailable') timer = window.setTimeout(attempt, 5_000);
     };
-    const timeout = window.setTimeout(expire, Math.max(0, expiresAt - Date.now()));
-    window.addEventListener('focus', expire);
+    const schedule = () => {
+      const dueAt = refreshDueAt(authToken);
+      if (dueAt === null) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(attempt, Math.max(0, dueAt - Date.now()));
+    };
+    // Timers are throttled in background tabs, so check again when the tab is looked at.
+    const wake = () => {
+      if (document.visibilityState === 'visible' && (refreshDueAt(authToken) ?? Infinity) <= Date.now()) void attempt();
+    };
+    schedule();
+    window.addEventListener('focus', wake);
+    document.addEventListener('visibilitychange', wake);
     return () => {
-      window.clearTimeout(timeout);
-      window.removeEventListener('focus', expire);
+      stopped = true;
+      window.clearTimeout(timer);
+      window.removeEventListener('focus', wake);
+      document.removeEventListener('visibilitychange', wake);
     };
   }, [authToken]);
 
