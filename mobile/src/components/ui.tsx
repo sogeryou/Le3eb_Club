@@ -89,6 +89,17 @@ export function CompanionCard({ companion, compact = false }: { companion: Publi
     <Row style={{ justifyContent: 'space-between', marginTop: 14 }}><Copy style={{ color: companion.rating === null ? colors.muted : colors.gold, fontSize: 12 }}>{companion.rating === null ? t('mobile.unrated') : '★ ' + formatNumber(locale, companion.rating)}</Copy><Copy style={{ fontWeight: '700' }}>{formatNumber(locale, companion.hourlyRate)} <Copy style={styles.muted}>/ {t('mobile.hour')}</Copy></Copy></Row>
   </Pressable>;
 }
+/** A question with its two answers, shown in place instead of a dialog. */
+export function Ask({ text, note, yes, no, onYes, onNo, busy, danger, id = 'confirm' }: { text: string; note?: string; yes: string; no: string; onYes: () => void; onNo: () => void; busy: boolean; danger?: boolean; id?: string }) {
+  return <View style={{ gap: 10, paddingVertical: 8 }}><Copy accessibilityRole="alert">{text}</Copy>{note ? <Copy style={styles.muted}>{note}</Copy> : null}
+    <Row style={{ gap: 10 }}><View style={{ flex: 1 }}><Action testID={id + '-no'} label={no} secondary disabled={busy} onPress={onNo} /></View>
+      <View style={{ flex: 1 }}><Action testID={id + '-yes'} label={yes} secondary={danger} danger={danger} disabled={busy} onPress={onYes} /></View></Row></View>;
+}
+/** A text action inside a row. */
+export function TextLink({ label, onPress, testID, danger, disabled }: { label: string; onPress: () => void; testID: string; danger?: boolean; disabled?: boolean }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} testID={testID} disabled={disabled} onPress={onPress} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 4, opacity: disabled ? 0.4 : 1 }}>
+    <Copy style={{ color: danger ? colors.danger : colors.accent, fontWeight: '600', fontSize: 14 }}>{label}</Copy></Pressable>;
+}
 export const styles = StyleSheet.create({
   text: { color: colors.text, fontSize: 15 }, row: { flexDirection: 'row', alignItems: 'center' },
   page: { flex: 1, backgroundColor: colors.bg }, content: { paddingHorizontal: 22, paddingBottom: 32, gap: 22 },

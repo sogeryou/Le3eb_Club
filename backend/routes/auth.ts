@@ -19,6 +19,8 @@ import {
   revokeAccessToken,
   revokeRefreshToken,
   rotateRefreshToken,
+  accessTokenSubject,
+  refreshTokenUser,
   signAccessToken,
   signCancellationToken,
   signDeletionRequestToken,
@@ -42,10 +44,14 @@ import { isDeviceBanned } from './ops.js';
 import { installationId, registration, removal, type createDevicePush } from '../domain/devicePush.js';
 import { registerLoginMethods } from './loginMethods.js';
 import { registerWelcomeAuth } from './welcomeAuth.js';
+import { clearRefreshCookie, isBrowserRequest, originAllowed, readRefreshCookie, webRefreshCookie } from '../auth/refreshCookie.js';
 
 type AuthReq = express.Request & { authUserId?: string; authJti?: string };
 
 export function registerAuthRoutes(app: express.Application, ctx: AppContext, push: ReturnType<typeof createDevicePush>) {
+  // Browsers get the refresh token as an httpOnly cookie; see auth/refreshCookie.ts.
+  const corsAllowlist = (process.env.CORS_ALLOWLIST || 'http://localhost:3000,http://localhost:5173').split(',').map(s => s.trim());
+  app.use('/api/auth', webRefreshCookie(revokeRefreshToken));
   const devicePath = '/api/notifications/devices';
   app.use(devicePath, (_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); }, ctx.authMiddleware);
   app.put(devicePath, async (req, res) => {
@@ -489,16 +495,28 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext, pu
 
   app.post('/api/auth/refresh', async (req, res) => {
     res.set('Cache-Control', 'no-store');
-    const refreshToken = String(req.body?.refreshToken || '');
+    const bodyToken = String(req.body?.refreshToken || '');
+    // The cookie is only honoured for a browser request from an origin the API already serves.
+    const cookieToken = bodyToken ? '' : readRefreshCookie(req);
+    if (cookieToken && !originAllowed(req, corsAllowlist)) {
+      return ctx.sendError(res, 403, 'AUTH_REFRESH_ORIGIN_REJECTED', 'Refresh is not allowed from this origin');
+    }
+    const refreshToken = bodyToken || cookieToken;
+    // Any 401 below ends this browser's session, so its cookie goes too.
+    const fromBrowser = isBrowserRequest(req);
     const rotated = await rotateRefreshToken(refreshToken, userId => {
       const candidate = ctx.getUserById(userId);
       if (!candidate || candidate.deletion || candidate.accountStatus === 'FROZEN' || candidate.accountStatus === 'RISK_HOLD') return null;
       return { authVersion: candidate.authVersion ?? 0, epoch: candidate.tokenEpoch ?? 0 };
     });
-    if (!rotated) return ctx.sendError(res, 401, 'AUTH_REFRESH_INVALID', 'Invalid refresh token');
+    if (!rotated) {
+      if (fromBrowser) clearRefreshCookie(res);
+      return ctx.sendError(res, 401, 'AUTH_REFRESH_INVALID', 'Invalid refresh token');
+    }
     const user = ctx.getUserById(rotated.userId);
     if (!user) {
       await revokeRefreshToken(rotated.refreshToken);
+      if (fromBrowser) clearRefreshCookie(res);
       return ctx.sendError(res, 401, 'AUTH_USER_NOT_FOUND', 'User not found');
     }
     if (
@@ -509,10 +527,31 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext, pu
       || (user.tokenEpoch ?? 0) !== rotated.epoch
     ) {
       await revokeRefreshToken(rotated.refreshToken);
+      if (fromBrowser) clearRefreshCookie(res);
       return ctx.sendError(res, 401, 'AUTH_REFRESH_INVALID', 'Invalid refresh token');
     }
     const access = signAccessToken(user.id, user.role as 'USER' | 'PLAYER' | 'ADMIN', user.authVersion ?? 0, user.tokenEpoch ?? 0);
     res.json({ token: access.token, refreshToken: rotated.refreshToken });
+  });
+
+  // Runs before the access-token check: signing out must end the browser's refresh token even when
+  // the access token has already expired. The cookie is only ended for the account that is signing
+  // out: a tab still showing an earlier account must not end the session another tab started since.
+  app.post('/api/auth/logout', async (req, res, next) => {
+    const cookieToken = readRefreshCookie(req);
+    if (cookieToken) {
+      const raw = req.headers.authorization || '';
+      const subject = raw.startsWith('Bearer ') ? accessTokenSubject(raw.slice(7)) : null;
+      const owner = await refreshTokenUser(cookieToken);
+      if (subject && owner === subject) {
+        await revokeRefreshToken(cookieToken);
+        clearRefreshCookie(res);
+      } else if (owner === null) {
+        // Already spent or expired: nothing to protect, drop the dead cookie.
+        clearRefreshCookie(res);
+      }
+    }
+    next();
   });
 
   app.post('/api/auth/logout', ctx.authMiddleware, async (req, res) => {

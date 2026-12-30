@@ -6,9 +6,11 @@ import LegacySunset from './LegacySunset.tsx';
 import { I18nProvider } from './i18n/I18nProvider.tsx';
 import './index.css';
 import { captureSharedPostLink } from './app/sharedPostLink';
+import { installSessionFetch } from './services/sessionRefresh';
 
 const useLegacy = window.location.pathname.startsWith('/legacy');
 captureSharedPostLink();
+installSessionFetch();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
