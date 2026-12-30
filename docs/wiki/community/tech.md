@@ -85,7 +85,7 @@ flowchart LR
 - JSON state（`backend/domain/types.ts` 的 `PersistedState`）：`communityPosts: StoredCommunityPost[]`（评论嵌在 `comments` 里，含 `threadId`/`replyToId`/`replyToUserId`/`likedBy`/`deletedAt`/`accountDeletedAt`/`moderation`）、`relationships: RelationshipEdge[]`（`actorId, userId, type: FOLLOW|BLOCK, createdAt`）、`socialNotifications: StoredSocialNotification[]`、`homeBanners: StoredBanner[]`。
 - shared 类型：`shared/community.ts`（限额常量）、`shared/social.ts`（`SocialPerson`、`ProfilePerson`、`RelationshipSnapshot`、`SocialNotificationKind`、`CommunityReport`）、`shared/homeBanners.ts`（`BannerTarget`、`BannerSettings`、`PublicBanner`、`AdminBanner`）、`shared/games.ts`（`GAME_CATALOG`）、`shared/types.ts`（`Post`、`PostComment`）。
 - Prisma 模型（Postgres 镜像，见 [data-storage](../data-storage/tech.md)）：`CommunityPost`（评论、点赞为 JSON 列）、`Relationship`、`SocialNotification`、`HomeBanner`（`region HomeBannerRegion?`）。相关迁移：`20261128101326_initial_v11`、`20261211002000_current_json_compatibility`、`20261212053000_regions_and_account_deletion`、`20261212113000_moderation_appeals_and_report_attachments`（加 `CommunityPost.moderation`）。
-- 文件：帖子图片 `backend/data/community/<postId>/<index>`，Banner 图片 `backend/data/home-banners/<imageKey>`（路径相对编译后的模块位置，见「已知限制」）。
+- 文件：帖子图片 `<数据目录>/community/<postId>/<index>`，Banner 图片 `<数据目录>/home-banners/<imageKey>`（数据目录由 `STORAGE_DATA_DIR` 指定，未设置时为 `backend/data/`）。
 
 ## 关键流程与规则在代码里的位置
 
@@ -135,7 +135,7 @@ flowchart LR
 
 - 「热门」前后端均按 `likes + comments` 排序，未实现 PRD 的时间加权热度。
 - 社区接口全部要求登录，访客不可读（与 PRD 不同）。
-- `backend/data/community/`、`backend/data/home-banners/` 用 `import.meta.url` 相对路径，不随 `STORAGE_DATA_DIR`；如果持久卷挂载位置变了，这些图片可能丢失 —— 待确认部署卷是否覆盖。
+- 新图片写在数据目录下；改过数据目录之前留在 `backend/data/community/`、`backend/data/home-banners/` 的文件仍会被读到，不会被移动或删除（见 `backend/storage/localFiles.ts`）。
 - `client/views/HomeBanners.tsx` 请求 `/api/home/banners` 不带 `Authorization`，服务端按 `Accept-Language` / `?region=` 判区，已登录用户可能看到与账号区不一致的 Banner —— 待确认是否为预期。
 - `COMMUNITY_RESTRICTED` 的 message 直接用 `getBanError` 的中文文案（如「账号已冻结」）；前端未针对此 code 做专门文案（client 内 grep 无命中），被限制用户只看到通用的发布/评论失败提示 —— 待确认是否需要专门提示。
 - 计划文档写「作者可编辑文本/分类」，代码为 PATCH 405 不可编辑；以代码为准。

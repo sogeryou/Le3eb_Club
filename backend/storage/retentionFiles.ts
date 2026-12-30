@@ -1,17 +1,15 @@
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { AttachmentKind, RetentionFiles } from '../domain/accountRetention.js';
 import { DATA_DIR } from '../state/jsonState.js';
 import { purgeAccountAvatars } from './accountAvatars.js';
+import { localFileCandidates } from './localFiles.js';
 import { resolveObjectStore, S3ObjectStore } from './objectStore.js';
 import { isValidReportAttachmentKey, reportAttachmentDirectory } from './reportAttachment.js';
 import { isValidTicketAttachmentKey, ticketAttachmentDirectory } from './ticketAttachment.js';
 
 const SAFE_ID = /^[a-zA-Z0-9_-]+$/;
 const PROFILE_FOLDERS = ['avatars', 'agency_cover', 'player_cover', 'player_game_screenshot', 'player_voice'];
-const proofDirectory = fileURLToPath(new URL('../data/order-proofs/', import.meta.url));
-const avatarDirectory = (userId: string) => fileURLToPath(new URL(`../data/avatars/uploads/${userId}/avatars/`, import.meta.url));
 
 async function countLocal(directory: string, keyPrefix: string, retained: Set<string>) {
   const names = await readdir(directory, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
@@ -36,7 +34,11 @@ export function createRetentionFiles(): RetentionFiles {
   return {
     async countProfileFiles(userId, retained) {
       owner(userId);
-      let total = await countLocal(avatarDirectory(userId), `uploads/${userId}/avatars/`, retained);
+      let total = 0;
+      // Files written before the data directory was configured are counted and removed where they are.
+      for (const directory of localFileCandidates('avatars', 'uploads', userId, 'avatars')) {
+        total += await countLocal(directory, `uploads/${userId}/avatars/`, retained);
+      }
       for (const folder of PROFILE_FOLDERS.slice(1)) {
         total += await countLocal(path.join(DATA_DIR, 'player-images', 'uploads', userId, folder), `uploads/${userId}/${folder}/`, retained);
       }
@@ -49,7 +51,7 @@ export function createRetentionFiles(): RetentionFiles {
       if (kind === 'order-proof') {
         for (const id of keys) {
           if (!SAFE_ID.test(id)) throw Error('Invalid order evidence id');
-          await rm(path.join(proofDirectory, id), { force: true });
+          for (const file of localFileCandidates('order-proofs', id)) await rm(file, { force: true });
         }
         return;
       }
