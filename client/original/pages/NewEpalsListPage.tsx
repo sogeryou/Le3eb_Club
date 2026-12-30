@@ -29,10 +29,8 @@ import { usePresentation } from '../presentationModel';
 export function NewEpalsListPage() {
   const localizeStatic = useSourceCopy();
   const {
-    playingEPalId,
     navigateTo,
     handleBack,
-    handlePlayToggle,
     newEPals,
     t,
   } = usePresentation();
@@ -55,8 +53,6 @@ export function NewEpalsListPage() {
                     onProfileClick={() => navigateTo('PROFILE', epal)}
                     onOrderClick={() => navigateTo('ORDER_CONFIRM', { epal })}
                     orderLabel={localizeStatic("Book {0}", "احجز مع {0}", {0: epal.name})}
-                    isPlaying={playingEPalId === epal.id}
-                    onPlayToggle={(e) => handlePlayToggle(epal.id, e)}
                   />
                 ))}
               </div>

@@ -25,6 +25,7 @@ export type AccountStatus = 'ACTIVE' | 'FROZEN' | 'RISK_HOLD';
 export type BanModuleKey = 'ORDER' | 'ACCEPT_ORDER' | 'RECHARGE' | 'WITHDRAW' | 'PRIVATE_CHAT' | 'GROUP_CHAT' | 'POST';
 export type AdminPermission =
   | "REGION_REVIEW"
+  | 'TICKET_MANAGE'
   | 'BANNER_MANAGE'
   | 'COMPANION_REVIEW'
   | 'ORDER_OPERATE'
@@ -32,10 +33,11 @@ export type AdminPermission =
   | 'RISK_REVIEW'
   | 'FINANCE_RECON'
   | 'RECHARGE_MANUAL';
-export type AdminRoleTemplate = 'SUPER_ADMIN' | 'FINANCE_ADMIN' | 'RISK_ADMIN' | 'CONTENT_ADMIN';
+export type AdminRoleTemplate = 'SUPER_ADMIN' | 'FINANCE_ADMIN' | 'RISK_ADMIN' | 'CONTENT_ADMIN' | 'SUPPORT_ADMIN';
 
 export const ROLE_TEMPLATES: Record<AdminRoleTemplate, AdminPermission[]> = {
-  SUPER_ADMIN: ["REGION_REVIEW", 'BANNER_MANAGE', 'COMPANION_REVIEW', 'ORDER_OPERATE', 'REVIEW_MODERATE', 'RISK_REVIEW', 'FINANCE_RECON', 'RECHARGE_MANUAL'],
+  SUPPORT_ADMIN: ['TICKET_MANAGE'],
+  SUPER_ADMIN: ['TICKET_MANAGE', "REGION_REVIEW", 'BANNER_MANAGE', 'COMPANION_REVIEW', 'ORDER_OPERATE', 'REVIEW_MODERATE', 'RISK_REVIEW', 'FINANCE_RECON', 'RECHARGE_MANUAL'],
   FINANCE_ADMIN: ['FINANCE_RECON', 'RECHARGE_MANUAL'],
   RISK_ADMIN: ['RISK_REVIEW', 'ORDER_OPERATE'],
   CONTENT_ADMIN: ['BANNER_MANAGE', 'COMPANION_REVIEW', 'REVIEW_MODERATE']
@@ -161,7 +163,10 @@ export type StoredCommunityPost = {
 export type CompanionGameStatus = 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'REMOVED';
 
 export type CompanionVoiceGreetingMetadata = {
+  /** Read from the stored file when the application was submitted. */
   durationSec: number;
+  /** `uploads/<userId>/player_voice/<32 hex>.wav`. Absent on rows saved before recordings were stored. */
+  audioKey?: string;
   sourceGameId?: string | null;
 };
 
@@ -453,6 +458,8 @@ export type PersistedState = {
     deviceId?: string;
     deviceModel?: string;
     banModules?: Partial<Record<BanModuleKey, boolean>>;
+    /** Settings > Notifications: only the switches the person has set; a missing switch is on. */
+    notificationPreferences?: { message?: boolean; order?: boolean; system?: boolean; post?: boolean };
     /** True when the person turned off greetings from companions; they then leave the new-user list. */
     greetingsOff?: boolean;
   }>;

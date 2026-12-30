@@ -11,6 +11,7 @@ import {
 import { findCatalogGame } from '../../shared/games.js';
 import type { AppContext } from '../app/context.js';
 import { companionRegion } from '../domain/regionScope.js';
+import { releaseVoices } from '../domain/voiceGreeting.js';
 import {
   activeServicesForGame,
   activeServicesOnApprovedGames,
@@ -409,6 +410,7 @@ export function registerPlayerServiceRoutes(app: express.Application, ctx: AppCo
     const userId = (req as express.Request & { authUserId: string }).authUserId;
     const catalogGame = findCatalogGame(req.params.gameId);
     const targetGameId = catalogGame?.id ?? req.params.gameId;
+    let removedVoice: string | undefined;
     withIdempotency(req, res, `player.game.delete:${targetGameId}`, { gameId: targetGameId }, () => {
       const companion = companions.find(c => c.userId === userId);
       if (!companion || companion.status !== 'APPROVED') {
@@ -451,6 +453,8 @@ export function registerPlayerServiceRoutes(app: express.Application, ctx: AppCo
       }
 
       const now = Date.now();
+      removedVoice = gameRow.voiceGreeting?.audioKey;
+      delete gameRow.voiceGreeting;
       gameRow.status = 'REMOVED';
       gameRow.removedAt = now;
       gameRow.updatedAt = now;
@@ -476,5 +480,7 @@ export function registerPlayerServiceRoutes(app: express.Application, ctx: AppCo
         },
       };
     });
+    // A removed game is no longer public; its greeting is deleted, not kept for a later return.
+    void releaseVoices(ctx, userId, [removedVoice]);
   });
 }

@@ -14,6 +14,7 @@ import { useActiveSessionGuard } from './useActiveSessionGuard';
 import { reportAttachmentErrors } from './moderationCopy';
 import { safeAvatar } from '../app/companionDiscovery';
 import { restrictionMessage } from '../i18n/restrictionCopy';
+import { stopVoice } from '../voice/voicePlayer';
 import { businessApi, type BusinessDashboard, type CompanionRanking, type PublicCompanion } from '../services/businessApi';
 
 /** The supplied source owns presentation; only the existing backend owns domain state. */
@@ -24,6 +25,8 @@ export function useOriginalBridge() {
   const [dashboard, setDashboard] = useState<BusinessDashboard | null>(null);
   const [rankings, setRankings] = useState<CompanionRanking[]>([]);
   const [publicProfile, setPublicProfile] = useState<PublicCompanion | null>(null);
+  // A greeting never keeps playing on the next page or under another profile.
+  useEffect(() => stopVoice, [app.currentView, app.selectedEPal?.id]);
   useEffect(() => {
     let active = true;
     setPublicProfile(null);

@@ -37,6 +37,7 @@ import {
 import { HomeBannerManager } from './HomeBannerManager';
 import { PlayerApplicationReview } from './PlayerApplicationReview';
 import { PLAYER_APPLICATION_ERROR_CODES } from '../shared/playerApplications';
+import { USER_FORM_ACCESS, allows, canOpenNav, isNavId, type NavId } from './access';
 import { adminApi } from './services/adminApi';
 import { RefundsPanel } from './RefundsPanel';
 import { useI18n } from '../client/i18n/I18nProvider';
@@ -51,6 +52,8 @@ type AdminWorkbenchProps = {
   token: string;
   adminEmail: string;
   permissions: string[];
+  /** The signed-in admin's role, known at sign-in; pages for the super admin alone depend on it. */
+  roleTemplate?: string;
   onLogout: () => void | Promise<void>;
 };
 
@@ -61,25 +64,6 @@ type SchemaModule = {
   columns: Array<{ key: string; label: string }>;
   actions: SchemaAction[];
 };
-
-type NavId =
-  | 'dashboard'
-  | 'users'
-  | 'withdrawals'
-  | 'diamondPolicy'
-  | 'reports'
-  | 'tickets'
-  | 'data'
-  | 'companions'
-  | 'playerApplications'
-  | 'orders'
-  | 'banners'
-  | 'reviews'
-  | 'risks'
-  | 'refunds'
-  | 'finance'
-  | 'agencies'
-  | 'audit';
 
 const MODULES: SchemaModule[] = [
   {
@@ -315,7 +299,7 @@ function renderRecordTitle(module: SchemaModule, record: any): string {
   return record.id;
 }
 
-export default function AdminWorkbench({ token, adminEmail, permissions, onLogout }: AdminWorkbenchProps) {
+export default function AdminWorkbench({ token, adminEmail, permissions, roleTemplate, onLogout }: AdminWorkbenchProps) {
   void ADMIN_I18N_PREP_NOTE;
   const { t, locale } = useI18n();
   const dash = dashboardCopy[locale];
@@ -353,7 +337,27 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
     sortBy: 'timestamp',
     sortDir: 'desc' as 'asc' | 'desc'
   });
-  const [activeNav, setActiveNav] = useState<NavId>('dashboard');
+  // The page asked for, by a click or by the address (/admin#orders). It is shown only when this
+  // admin may open it; otherwise nothing of the page is drawn or loaded.
+  const [requestedNav, setRequestedNav] = useState<NavId>(() => {
+    const asked = typeof window === 'undefined' ? '' : window.location.hash.slice(1);
+    return isNavId(asked) ? asked : 'dashboard';
+  });
+  const setActiveNav = (id: NavId) => {
+    setRequestedNav(id);
+    if (typeof window !== 'undefined') window.history.replaceState(null, '', '#' + id);
+  };
+  useEffect(() => {
+    const onHash = () => { const asked = window.location.hash.slice(1); if (isNavId(asked)) setRequestedNav(asked); };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  const access = { permissions, roleTemplate: roleTemplate ?? dashboard?.me?.adminRoleTemplate };
+  const isSuperAdmin = allows(access, 'SUPER_ADMIN');
+  const navItems = NAV_ITEMS.filter(item => canOpenNav(access, item.id));
+  const denied = !canOpenNav(access, requestedNav);
+  const activeNav: NavId | 'denied' = denied ? 'denied' : requestedNav;
+
 
   const [opsUsers, setOpsUsers] = useState<any[]>([]);
   const [userListQ, setUserListQ] = useState('');
@@ -564,12 +568,6 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
   const canOpenRefunds = canRecordStoreRefund || canRecordChargeback;
   // Withdrawal review needs FINANCE_RECON; payout and the diamond policy are for the super admin only.
   const canReviewWithdrawals = permissions.includes('FINANCE_RECON');
-  const isSuperAdmin = dashboard?.me?.adminRoleTemplate === 'SUPER_ADMIN';
-  const navItems = NAV_ITEMS.filter(item => (item.id !== 'banners' || canManageBanners) && (item.id !== 'finance' || permissions.includes('FINANCE_RECON')) &&
-    (item.id !== 'playerApplications' || permissions.includes('COMPANION_REVIEW')) &&
-    (item.id !== 'reports' || permissions.includes('REVIEW_MODERATE')) &&
-    (item.id !== 'withdrawals' || canReviewWithdrawals) && (item.id !== 'diamondPolicy' || isSuperAdmin) && (item.id !== 'refunds' || canOpenRefunds));
-
   const renderOrderActions = (record: any) => {
     const canRefund = !['CANCELLED', 'COMPLETED'].includes(record.status) && record.fundingStatus !== 'SPENT' && !record.settlementDone;
     const canSettle = record.status === 'DISPUTED' && record.fundingStatus === 'HELD' &&
@@ -836,7 +834,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
         <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-0.5">
           {navItems.map(item => {
             const Icon = item.icon;
-            const active = activeNav === item.id;
+            const active = requestedNav === item.id;
             return (
               <button
                 key={item.id}
@@ -848,7 +846,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
               >
                 <Icon className="w-4 h-4 shrink-0 opacity-90" />
                 <span className="font-medium">{t(item.labelKey)}</span>
-                {active && <ChevronRight className="w-4 h-4 ml-auto opacity-60" />}
+                {active && <ChevronRight className="w-4 h-4 ms-auto opacity-60 rtl:-scale-x-100" />}
               </button>
             );
           })}
@@ -863,7 +861,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
               <select
                 className={`${selectClass} max-w-[140px]`}
                 style={selectDropdownArrowStyle}
-                value={activeNav}
+                value={requestedNav}
                 onChange={e => setActiveNav(e.target.value as NavId)}
               >
                 {navItems.map(n => (
@@ -875,7 +873,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
             </div>
             <div className="min-w-0">
               <p className="text-[10px] text-gray-500 truncate">{t('admin.shell.console')}</p>
-              <h1 className="text-base md:text-lg font-black truncate">{t(NAV_TITLE_KEY[activeNav])}</h1>
+              <h1 className="text-base md:text-lg font-black truncate">{t(NAV_TITLE_KEY[requestedNav])}</h1>
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -911,8 +909,11 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
 
         <main className="flex-1 overflow-y-auto p-4 md:p-6 space-y-5">
           {/* The community region filter and region review do not apply to the player application queue or to guilds, which are listed across regions. */}
-          {activeNav !== 'playerApplications' && activeNav !== 'agencies' && <>
-          <label className="block">{regionLabels.title}<select aria-label={regionLabels.all} className={selectClass} value={regionFilter} onChange={e => { setAdminRegionFilter(e.target.value); setRegionFilter(e.target.value); }}><option value="">{regionLabels.all}</option>{(['ar', 'tr', 'en'] as const).map(r => <option key={r} value={r}>{regionLabels.names[r]}</option>)}<option value="unplaced">{regionLabels.unplaced}</option></select></label>
+          {denied && <section className={cardClass} data-admin-no-access role="alert">
+            <p className="text-sm text-gray-300">{t('agency.admin.forbidden')}</p>
+          </section>}
+          {!denied && activeNav !== 'playerApplications' && activeNav !== 'agencies' && <>
+          <label className="flex flex-wrap items-center gap-3"><span>{regionLabels.title}</span><select aria-label={regionLabels.all} className={selectClass} value={regionFilter} onChange={e => { setAdminRegionFilter(e.target.value); setRegionFilter(e.target.value); }}><option value="">{regionLabels.all}</option>{(['ar', 'tr', 'en'] as const).map(r => <option key={r} value={r}>{regionLabels.names[r]}</option>)}<option value="unplaced">{regionLabels.unplaced}</option></select></label>
           {permissions.includes("REGION_REVIEW") && <RegionManager key={activeNav === 'users' ? 'open' : 'closed'} token={token} defaultOpen={activeNav === 'users'} />}
           </>}
           {activeNav === 'dashboard' && (
@@ -954,22 +955,8 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
               })()}
               <div className="flex flex-wrap gap-2 items-center">
                 <span className="text-sm text-gray-300">{dash.roleTemplate}</span>
-                <select
-                  className={selectClass}
-                  style={selectDropdownArrowStyle}
-                  value={dashboard?.me?.adminRoleTemplate || 'SUPER_ADMIN'}
-                  onChange={e =>
-                    run(t('admin.ops.updateAdminTemplate'), () =>
-                      adminApi.updateAdminRoleTemplate(token, dashboard?.me?.id, e.target.value as any)
-                    )
-                  }
-                >
-                  {Object.keys(roleTemplates).map(key => (
-                    <option className={optionClass} key={key} value={key}>
-                      {dash.roles[key] ?? key}
-                    </option>
-                  ))}
-                </select>
+                {/* Shown, not edited: an admin can never change its own role. */}
+                <span data-admin-role className="text-sm font-bold text-white">{dash.roles[access.roleTemplate ?? ''] ?? access.roleTemplate ?? '—'}</span>
               </div>
             </section>
           )}
@@ -1609,7 +1596,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                         <p className="mt-1 text-[11px]">欠额补足前禁止一切消费</p>
                       </div>
                     )}
-                    <div className="border-t border-white/10 pt-3 space-y-2">
+                    {allows(access, USER_FORM_ACCESS.walletAdjust) && <div data-user-form="walletAdjust" className="border-t border-white/10 pt-3 space-y-2">
                       <p className="text-sm font-bold text-white">资产调账</p>
                       <input className={inputClass} placeholder="原因（必填）" value={walletReason} onChange={e => setWalletReason(e.target.value)} />
                       <div className="flex flex-wrap gap-2">
@@ -1642,8 +1629,8 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                       >
                         提交调账
                       </button>
-                    </div>
-                    <div className="border-t border-white/10 pt-3 space-y-2">
+                    </div>}
+                    {allows(access, USER_FORM_ACCESS.voucher) && <div data-user-form="voucher" className="border-t border-white/10 pt-3 space-y-2">
                       <p className="text-sm font-bold text-white">代金券（加金币）</p>
                       <div className="flex flex-wrap gap-2">
                         <input className={inputClass} placeholder="金币数量" value={voucherCoinsIn} onChange={e => setVoucherCoinsIn(e.target.value)} />
@@ -1668,8 +1655,8 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                       >
                         发放
                       </button>
-                    </div>
-                    <div className="border-t border-white/10 pt-3 space-y-2">
+                    </div>}
+                    {allows(access, USER_FORM_ACCESS.accountStatus) && <div data-user-form="accountStatus" className="border-t border-white/10 pt-3 space-y-2">
                       <p className="text-sm font-bold text-white">账号状态</p>
                       <select
                         className={selectClass}
@@ -1703,8 +1690,8 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                       >
                         保存状态
                       </button>
-                    </div>
-                    <div className="border-t border-white/10 pt-3 space-y-2">
+                    </div>}
+                    {allows(access, USER_FORM_ACCESS.profile) && <div data-user-form="profile" className="border-t border-white/10 pt-3 space-y-2">
                       <p className="text-sm font-bold text-white">资料</p>
                       <input className={inputClass} value={profileNameIn} onChange={e => setProfileNameIn(e.target.value)} />
                       <button
@@ -1723,7 +1710,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                       >
                         保存用户名
                       </button>
-                    </div>
+                    </div>}
                     <div className="border-t border-white/10 pt-3">
                       <p className="text-sm font-bold text-white mb-2">最近流水（最多 200 条）</p>
                       <ul className="text-[10px] text-gray-400 space-y-1 max-h-40 overflow-y-auto font-mono">

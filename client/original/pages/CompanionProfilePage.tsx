@@ -20,7 +20,8 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MessageSquare, ChevronRight, Play, ArrowLeft, MapPin, Venus, Mars, Copy, Check, Edit2, Gamepad2, MoreHorizontal, Flag, Ban } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
-import { CoinIcon, ProfileLoadState, WaveAnimation } from '../presentationPrimitives';
+import { CoinIcon, ProfileLoadState } from '../presentationPrimitives';
+import { VoiceKey } from '../../voice/VoiceKey';
 import { usePresentation } from '../presentationModel';
 import { ModerationBanner } from '../ModerationNotice';
 import { OnlineStatusTag, type PresenceStatus } from '../OnlineStatusTag';
@@ -34,15 +35,12 @@ const OWN_STATUS: Record<string, PresenceStatus> = { ONLINE: 'Online', PLAYING: 
  * the row selects the card, and a selection made elsewhere moves the row. With one
  * game the card fills the row.
  */
-function ServiceCards({ services, activeId, onActive, playing, onPlay }: {
+function ServiceCards({ services, activeId, onActive }: {
   services: EPalService[];
   activeId: string | null;
   onActive: (id: string) => void;
-  playing: boolean;
-  onPlay: (event: React.MouseEvent) => void;
 }) {
   const { locale } = useI18n();
-  const copy = useSourceCopy();
   const row = useRef<HTMLDivElement>(null);
   const multiple = services.length > 1;
   const activeIndex = Math.max(0, services.findIndex(service => service.id === activeId));
@@ -109,16 +107,7 @@ function ServiceCards({ services, activeId, onActive, playing, onPlay }: {
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                aria-label={copy('Voice intro', 'المقدمة الصوتية')}
-                onClick={event => { event.stopPropagation(); onPlay(event); }}
-                className="absolute end-1.5 top-1.5 grid size-11 place-items-center"
-              >
-                <span className="grid size-9 place-items-center rounded-full bg-brand text-white">
-                  {playing ? <WaveAnimation color="bg-white" /> : <Play className="size-4 fill-current" aria-hidden="true" />}
-                </span>
-              </button>
+              <VoiceKey url={service.voiceUrl} className="absolute end-1.5 top-1.5" dot="size-9 ring-0" icon="size-4" />
             </div>
           );
         })}
@@ -144,7 +133,6 @@ export function CompanionProfilePage() {
     authUser,
     myCompanion,
     selectedEPal,
-    playingEPalId,
     activeServiceId,
     setActiveServiceId,
     profileTab,
@@ -163,7 +151,6 @@ export function CompanionProfilePage() {
     copyToClipboard,
     navigateTo,
     handleBack,
-    handlePlayToggle,
     locale,
     isInteractionBlocked,
     isAuthenticated,
@@ -388,8 +375,6 @@ export function CompanionProfilePage() {
                       services={services}
                       activeId={activeService.id}
                       onActive={setActiveServiceId}
-                      playing={playingEPalId === selectedEPal.id}
-                      onPlay={event => handlePlayToggle(selectedEPal.id, event)}
                     />
 
                     {activeService.description && <p dir="auto" className="mt-3 text-[15px] leading-snug text-ink">{activeService.description}</p>}

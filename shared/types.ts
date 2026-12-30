@@ -72,6 +72,8 @@ export interface EPalService {
   orderCount: string;
   screenshots: string[];
   variants: EPalServiceVariant[];
+  /** Approved voice greeting of the game this service belongs to. Absent: no play key. */
+  voiceUrl?: string;
   details?: {
     rank?: string;
     server?: string;
@@ -170,6 +172,10 @@ export interface EPal {
   followersCount?: string;
   followingCount?: string;
   isLegend?: boolean;
+  /** Approved voice greeting shown on companion rows. Absent: no play key. */
+  voiceUrl?: string;
+  /** Approved greetings by game id, for rows listed under one game. */
+  voiceByGame?: Record<string, string>;
   services?: EPalService[];
   reviews?: EPalReview[];
   reviewTags?: { name: string; count: number }[];

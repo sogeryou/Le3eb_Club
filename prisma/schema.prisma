@@ -286,6 +286,7 @@ enum UserAdminRoleTemplate {
   FINANCE_ADMIN
   RISK_ADMIN
   CONTENT_ADMIN
+  SUPPORT_ADMIN
 }
 
 enum UserGender {
@@ -856,6 +857,7 @@ model User {
   deviceId                  String?
   deviceModel               String?
   banModules                Json?
+  notificationPreferences   Json?
   greetingsOff              Boolean?
   wallet                    Wallet?                    @relation("WalletuserId")
   diamondWallet             DiamondWallet?             @relation("DiamondWalletuserId")
