@@ -103,7 +103,7 @@ const rating = (value: number) => <LocalizedNumber value={value} options={{ mini
  * so an overlong Latin name on an Arabic page loses its end to the ellipsis, not its beginning.
  */
 export const CompanionRow: React.FC<CompanionRowProps & { game?: string; orders?: boolean }> = ({ epal, onProfileClick, onOrderClick, orderLabel, game, orders }) => (
-  <div className="flex min-h-[4.5rem] cursor-pointer items-center gap-3 py-2.5" onClick={onProfileClick}>
+  <div data-companion-row={epal.id} className="flex min-h-[4.5rem] cursor-pointer items-center gap-3 py-2.5" onClick={onProfileClick}>
     <div className="relative shrink-0">
       <ResilientImage kind="avatar" src={epal.avatarUrl} alt={epal.name}
         className="size-[52px] rounded-full object-cover" referrerPolicy="no-referrer" />
@@ -147,7 +147,7 @@ export const CompanionRow: React.FC<CompanionRowProps & { game?: string; orders?
  */
 export const GameCompanionRow: React.FC<CompanionRowProps & { detail?: string; voiceUrl?: string }> = ({ epal, onProfileClick, onOrderClick, orderLabel, detail, voiceUrl }) => {
   return (
-    <div className="flex cursor-pointer items-center gap-3 py-4" onClick={onProfileClick}>
+    <div data-companion-row={epal.id} className="flex cursor-pointer items-center gap-3 py-4" onClick={onProfileClick}>
       <div className="relative shrink-0">
         <ResilientImage kind="avatar" src={epal.avatarUrl} alt={epal.name}
           className="size-[72px] rounded-2xl object-cover" referrerPolicy="no-referrer" />

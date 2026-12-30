@@ -103,7 +103,7 @@ export function VoiceClip({ src, token, previewUrl, durationSec, tone = 'app' }:
           <Glyph status={status} className="size-4" />
         </span>
       </button>
-      <span role={status === 'error' ? 'alert' : undefined} className={`min-w-0 text-sm ${status === 'error' ? 'text-rose-300' : tone === 'admin' ? 'text-gray-200' : 'text-ink'}`}>{text}</span>
+      <span role={status === 'error' ? 'alert' : undefined} className={`min-w-0 text-sm ${status === 'error' ? 'text-rose-300' : 'text-ink'}`}>{text}</span>
     </div>
   );
 }

@@ -163,7 +163,7 @@ export const playerEn = {
   'admin.playerApps.legacyEdit': 'Game changes go through Player Applications now.',
 
   'voice.title': 'Voice greeting',
-  'voice.hint': 'Optional. {min}–{max} seconds. Buyers can play it after it is approved.',
+  'voice.hint': '{min}–{max} seconds. Buyers can play it after it is approved.',
   'voice.record': 'Record',
   'voice.chooseFile': 'Choose a file',
   'voice.stop': 'Stop',
@@ -356,7 +356,7 @@ export const playerAr: PlayerDict = {
   'admin.playerApps.legacyEdit': 'تتم تغييرات الألعاب الآن عبر طلبات اللاعبين.',
 
   'voice.title': 'التحية الصوتية',
-  'voice.hint': 'اختياري. من {min} إلى {max} ثانية. يمكن للمشترين تشغيلها بعد الموافقة عليها.',
+  'voice.hint': 'من {min} إلى {max} ثانية. يمكن للمشترين تشغيلها بعد الموافقة عليها.',
   'voice.record': 'تسجيل',
   'voice.chooseFile': 'اختيار ملف',
   'voice.stop': 'إيقاف',
@@ -546,7 +546,7 @@ export const playerTr: PlayerDict = {
   'admin.playerApps.legacyEdit': 'Oyun değişiklikleri artık Oyuncu Başvuruları üzerinden yapılıyor.',
 
   'voice.title': 'Sesli selamlama',
-  'voice.hint': 'İsteğe bağlı. {min}–{max} saniye. Onaylandıktan sonra alıcılar dinleyebilir.',
+  'voice.hint': '{min}–{max} saniye. Onaylandıktan sonra alıcılar dinleyebilir.',
   'voice.record': 'Kaydet',
   'voice.chooseFile': 'Dosya seç',
   'voice.stop': 'Durdur',
