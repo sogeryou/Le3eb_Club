@@ -64,7 +64,7 @@ flowchart LR
 | 登录观测（IP 与语言同指外区才累计） | `regions.ts`:`observeRegion`、`observeAtLogin` |
 | 可信 IP 读取 | `regions.ts`:`ipSignal` |
 | 手机号→国家（只保留国家） | `regions.ts`:`phoneCountry` |
-| 浏览区 / 访客预览 | `backend/domain/regionScope.ts`:`browsingHint`、`viewerRegion` |
+| 浏览区 / 访客预览 | `backend/domain/regionScope.ts`:`browsingHint`、`viewerRegion`；未登录请求带 `lang=ar|tr|en`（界面语言）时只按它决定，其他值按 `en`；App 由 `mobile/src/lib/browse-language.ts` 在未登录读取时附加 |
 | 陪玩归属区 | `regionScope.ts`:`companionRegion` |
 | 私聊跨区判断 | `regionScope.ts`:`differentRegions`；`backend/routes/conversations.ts`（`CHAT_REGION_UNAVAILABLE`、`CHAT_REGION_READ_ONLY`） |
 | 后台区筛选 | `regionScope.ts`:`adminRegionMatches`；用于 `adminOperations.ts`、`adminReview.ts`、`adminReports.ts`、`ops.ts`、`homeBanners.ts` |
