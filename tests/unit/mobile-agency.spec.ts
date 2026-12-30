@@ -48,3 +48,9 @@ describe('mobile agency', () => {
     expect(leaveLine(leave({ status: 'WAITING_PLATFORM', escalation: 'APPEAL' }))).toBe('agency.leave.platformAfterAppeal');
   });
 });
+
+it('sends a trimmed agency profile and a cover only when a new one was uploaded', async () => {
+  const { agencyProfileInput } = await import('../../mobile/src/lib/agency');
+  expect(agencyProfileInput(' Desert Falcons ', ' Evening squad ')).toEqual({ name: 'Desert Falcons', intro: 'Evening squad' });
+  expect(agencyProfileInput('A B', '', 'uploads/x/cover.jpg')).toEqual({ name: 'A B', intro: '', coverKey: 'uploads/x/cover.jpg' });
+});

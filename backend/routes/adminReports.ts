@@ -31,7 +31,7 @@ export function registerAdminReportRoutes(
     riskEvents, lifetimeRechargeUsdForUser,
   } = context;
 
-  app.get('/api/admin/reports/overview', authMiddleware, requireAdmin(), (req, res) => {
+  app.get('/api/admin/reports/overview', authMiddleware, requireAdmin('FINANCE_RECON'), (req, res) => {
     const start = Number(req.query.start || Date.now() - 30 * 86400000);
     const end = Number(req.query.end || Date.now());
     const rechargesOk = rechargeOrders.filter(o => o.status === 'SUCCESS' && o.timestamp >= start && o.timestamp <= end);
@@ -67,7 +67,7 @@ export function registerAdminReportRoutes(
     });
   });
 
-  app.get('/api/admin/reports/recharges', authMiddleware, requireAdmin(), (req, res) => {
+  app.get('/api/admin/reports/recharges', authMiddleware, requireAdmin('FINANCE_RECON'), (req, res) => {
     const start = Number(req.query.start || 0);
     const end = Number(req.query.end || Date.now());
     const userId = String(req.query.userId || '');
@@ -82,7 +82,7 @@ export function registerAdminReportRoutes(
     res.json(cursorPaginate(sorted, req.query.page, req.query.pageSize, req.query.cursor));
   });
 
-  app.get('/api/admin/reports/orders', authMiddleware, requireAdmin(), (req, res) => {
+  app.get('/api/admin/reports/orders', authMiddleware, requireAdmin('FINANCE_RECON'), (req, res) => {
     const start = Number(req.query.start || 0);
     const end = Number(req.query.end || Date.now());
     const filtered = orders.filter(o => {
@@ -106,7 +106,7 @@ export function registerAdminReportRoutes(
     res.json(cursorPaginate(sorted, req.query.page, req.query.pageSize, req.query.cursor));
   });
 
-  app.get('/api/admin/reports/companions', authMiddleware, requireAdmin(), (req, res) => {
+  app.get('/api/admin/reports/companions', authMiddleware, requireAdmin('FINANCE_RECON'), (req, res) => {
     const start = Number(req.query.start || 0);
     const end = Number(req.query.end || Date.now());
     const rows = companions

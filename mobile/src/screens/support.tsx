@@ -51,7 +51,7 @@ function Attachments({ state, id, addLabel }: { state: ReturnType<typeof useAtta
   </View>;
 }
 
-function Choice<T extends string>({ value, options, onChange, id }: { value?: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void; id: string }) {
+export function Choice<T extends string>({ value, options, onChange, id }: { value?: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void; id: string }) {
   return <Row accessibilityRole="radiogroup" style={{ flexWrap: 'wrap', gap: 8 }}>{options.map(([key, text]) => <Pressable key={key} testID={id + '-' + key} accessibilityRole="radio" accessibilityState={{ selected: value === key }} accessibilityLabel={text}
     onPress={() => onChange(key)} style={{ minHeight: 40, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: value === key ? colors.brand : colors.border, backgroundColor: value === key ? colors.brand : 'transparent' }}>
     <Copy style={{ fontSize: 14, fontWeight: '600', color: value === key ? colors.onBrand : colors.text }}>{text}</Copy></Pressable>)}</Row>;

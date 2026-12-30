@@ -4,7 +4,7 @@ import { PlayerUploadPurposeSchema } from '../../shared/playerApplications.js';
 import express from 'express';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existingLocalFile, localFolder } from '../storage/localFiles.js';
 import type { AppContext } from '../app/context.js';
 import { DevObjectStore, S3ObjectStore, resolveObjectStore, validateUploadMime, applicationAvatarUrl } from '../storage/objectStore.js';
 import { loadEnv } from '../config/env.js';
@@ -12,7 +12,7 @@ import { AVATAR_MAX_BYTES, avatarKey, imageMime, isAvatarMime, isOwnedAvatarKey,
 import { isOwnedReportAttachmentKey, isReportStorageAvailable, reportAttachmentKey, writeLocalReportAttachment } from '../storage/reportAttachment.js';
 import { isOwnedTicketAttachmentKey, isTicketStorageAvailable, ticketAttachmentKey, writeLocalTicketAttachment } from '../storage/ticketAttachment.js';
 
-const avatarDirectory = fileURLToPath(new URL('../data/avatars/', import.meta.url));
+const avatarDirectory = localFolder('avatars');
 const localAvatarUrl = applicationAvatarUrl;
 const localEnabled = () => (loadEnv().NODE_ENV !== 'production' || loadEnv().STAGING_MODE === 'true') && resolveObjectStore() instanceof DevObjectStore;
 
@@ -157,7 +157,7 @@ export function registerUploadRoutes(app: express.Application, ctx: AppContext) 
         return res.set('X-Content-Type-Options', 'nosniff').type(avatar.mime).send(avatar.bytes);
       }
       if (!localEnabled()) return res.sendStatus(404);
-      const bytes = await readFile(path.join(avatarDirectory, key));
+      const bytes = await readFile(existingLocalFile('avatars', key));
       const mime = imageMime(bytes);
       if (!matchesAvatarMime(key, mime)) return res.sendStatus(404);
       return res.set('X-Content-Type-Options', 'nosniff').type(mime).send(bytes);
@@ -177,7 +177,7 @@ export function registerUploadRoutes(app: express.Application, ctx: AppContext) 
         const store = resolveObjectStore();
         if (store instanceof S3ObjectStore) avatarUrl = await store.verifiedAvatarUrl(key);
         else if (localEnabled()) {
-          const bytes = await readFile(path.join(avatarDirectory, key));
+          const bytes = await readFile(existingLocalFile('avatars', key));
           if (bytes.length <= AVATAR_MAX_BYTES && matchesAvatarMime(key, imageMime(bytes))) avatarUrl = localAvatarUrl(key);
         }
       } catch { /* unverified upload must not change the profile */ }

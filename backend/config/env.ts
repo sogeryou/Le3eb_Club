@@ -40,6 +40,8 @@ const RawEnvSchema = z.object({
   STORAGE_BACKUP_ENABLED: z.enum(['true', 'false']).default('false'),
   STORAGE_BACKUP_PREFIX: z.string().default('backups/storage'),
   SENTRY_DSN: z.string().optional(),
+  // Bearer token for GET /metrics. Without it the endpoint is closed in production and open elsewhere.
+  METRICS_TOKEN: z.string().min(24).optional(),
   SETTLEMENT_CRON_DISABLED: z.enum(['true', 'false']).default('false'),
   SETTLEMENT_TZ: z.string().default('Asia/Riyadh'),
   LOG_LEVEL: z.string().default('info'),
@@ -47,6 +49,8 @@ const RawEnvSchema = z.object({
   // Read directly by state/jsonState.ts at import time; listed here so it is validated and documented.
   STORAGE_DATA_DIR: z.string().min(1).optional(),
   STORAGE_SNAPSHOT_KEEP: z.coerce.number().int().min(1).default(14),
+  // Off: the daily retention run only counts. On: it removes closed accounts' data that is past its period.
+  ACCOUNT_RETENTION_PURGE_ENABLED: z.enum(['true', 'false']).default('false'),
 });
 
 export type AppEnv = z.infer<typeof RawEnvSchema>;

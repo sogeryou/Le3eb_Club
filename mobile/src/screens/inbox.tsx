@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { Avatar, Copy, Header, Row, Segments, SignInPrompt, Status, styles, colors } from '../components/ui';
@@ -9,10 +9,11 @@ import { formatDateTime, formatNumber, formatOrderTime } from '../lib/locale';
 import type { ConversationSummary } from '../../../shared/directMessages';
 import type { InboxNotification } from '../../../shared/tickets';
 import { noticeView, supportCopy } from '../lib/support';
+import { SocialNotifications } from './community-more';
 
 type OrderNotification = Extract<InboxNotification, { kind: 'ORDER_CHANGED' }>;
 type Notice = Exclude<InboxNotification, { kind: 'ORDER_CHANGED' }>;
-type Tab = 'messages' | 'orders' | 'system';
+type Tab = 'messages' | 'orders' | 'system' | 'social';
 /** Messages tab: one-to-one conversations, and the order updates from the system inbox. Push stays off. */
 export default function Inbox() {
   const { t, locale, user } = useApp();
@@ -26,7 +27,7 @@ export default function Inbox() {
     setLoading(true); setFailed(false);
     try {
       if (tab === 'messages') setConversations(await api.request<ConversationSummary[]>('/api/conversations'));
-      else {
+      else if (tab !== 'social') {
         const rows = await api.request<InboxNotification[]>('/api/notifications/system?includeOrders=true');
         setNotifications(rows.filter((item): item is OrderNotification => item.kind === 'ORDER_CHANGED'));
         setNotices(rows.filter((item): item is Notice => item.kind !== 'ORDER_CHANGED' && Boolean(noticeView(locale, item))));
@@ -49,8 +50,8 @@ export default function Inbox() {
     refreshing: Boolean(shown) && loading, onRefresh: () => { void load(); }, ListEmptyComponent: status };
   return <SafeAreaView edges={['top']} style={styles.page}><Header />
     <View style={{ paddingHorizontal: 22, gap: 14 }}><Copy style={styles.title}>{t('mobile.messages')}</Copy>
-      {user && <Segments value={tab} onChange={setTab} options={[['messages', t('mobile.messages')], ['orders', t('mobile.tabOrders')], ['system', t('mobile.tabSystem')]]} />}</View>
-    {!user ? <SignInPrompt /> : tab === 'messages'
+      {user && <Segments value={tab} onChange={setTab} options={[['messages', t('mobile.messages')], ['orders', t('mobile.tabOrders')], ['system', t('mobile.tabSystem')], ['social', t('mobile.tabSocial')]]} />}</View>
+    {!user ? <SignInPrompt /> : tab === 'social' ? <ScrollView><SocialNotifications /></ScrollView> : tab === 'messages'
       ? <FlatList testID="conversations-screen" data={conversations ?? []} keyExtractor={item => item.id} {...list}
         renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={item.peer.displayName} testID={'conversation-' + item.id}
           onPress={() => router.push({ pathname: '/chat/[id]', params: { id: item.id } })} style={({ pressed }) => ({ paddingVertical: 14, opacity: pressed ? 0.7 : 1 })}>
