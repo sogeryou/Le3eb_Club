@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { MODERATION_REASON_MAX_LENGTH, moderationTakedownReasonCodes, type ModerationTakedownReasonCode } from '@shared/moderation';
-import type { Post } from '@shared/types';
 import { PrivateImage } from '../client/components/PrivateImage';
 import { useI18n } from '../client/i18n/I18nProvider';
 import { formatOrderTime } from '../client/lib/orderTime';
 import { moderationCopy } from '../client/original/moderationCopy';
-import { adminApi, type AdminModerationAppeal, type AdminModerationReport, type ModerationContentStatus, type ModerationTargetRef } from './services/adminApi';
+import { adminApi, type AdminModerationAppeal, type AdminModerationContent, type AdminModerationReport, type ModerationContentStatus, type ModerationTargetRef } from './services/adminApi';
 import { fill, isDenied, supportCopy, type SupportCopy } from './supportCopy';
 
 const PAGE_SIZE = 40;
@@ -32,44 +31,40 @@ const refOf = (row: { targetType: string; targetId: string; targetPostId?: strin
       ? { targetType: 'COMMUNITY_COMMENT', targetId: row.targetId, postId: (row.targetPostId || row.postId)! } : null;
 
 /**
- * The reported post or comment, read the way this admin account may read it in the app. The server
- * has no admin read of reported content, so content that is taken down, deleted or in another
- * region cannot be shown; the panel says so instead of leaving a blank.
+ * The reported or appealed post or comment, from the admin read of moderation content: taken-down
+ * content and content from other regions are shown too. Images are read with the admin's token and
+ * held in memory only while shown. Anything the server will not give is "unavailable"; there is
+ * no fallback to the app's own read or to a public address.
  */
-function ReportedContent({ token, target, copy }: { token: string; target: ModerationTargetRef; copy: SupportCopy }) {
+function ModerationContent({ token, source, id, copy }: { token: string; source: 'report' | 'appeal'; id: string; copy: SupportCopy }) {
   const c = copy.moderation;
-  const [post, setPost] = useState<Post | null | undefined>(undefined);
+  const [found, setFound] = useState<AdminModerationContent | 'unavailable' | 'failed' | undefined>(undefined);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
-    setPost(undefined);
-    adminApi.communityPost(token, target.postId).then(value => { if (live) setPost(value); }).catch(() => { if (live) setPost(null); });
+    setFound(undefined);
+    adminApi.moderationContent(token, source, id).then(value => { if (live) setFound(value); })
+      .catch((error: Error) => { if (live) setFound(error.message === 'MODERATION_CONTENT_UNAVAILABLE' ? 'unavailable' : 'failed'); });
     return () => { live = false; };
-  }, [token, target.postId]);
-  if (post === undefined) return <p className="text-[13px] text-ink-2">{c.contentLoading}</p>;
-  const comment = target.targetType === 'COMMUNITY_COMMENT'
-    ? (post?.commentsList ?? []).flatMap(item => [item, ...(item.replies ?? [])]).find(item => item.id === target.targetId) : undefined;
-  if (!post || (target.targetType === 'COMMUNITY_COMMENT' ? !comment?.content : !post.content && !post.images?.length)) {
-    return <p data-reported-content="hidden" className="text-[13px] text-ink-2">{c.contentHidden}</p>;
-  }
-  const postBlock = <div className={target.targetType === 'COMMUNITY_COMMENT' ? 'opacity-70' : ''}>
-    <p className="pb-1 text-[13px] font-semibold text-ink-2">{fill(c.contentBy, { name: isolate(post.userName || post.userId) })}</p>
-    {post.content && <p dir="auto" className="whitespace-pre-wrap break-words text-[15px]">{post.content}</p>}
-    {/* Post images are private reads with the admin's token. */}
-    {!!post.images?.length && <ul className="flex flex-wrap gap-2 pt-2">
-      {post.images.map((src, index) => <li key={src}>
+  }, [token, source, id, attempt]);
+  if (found === undefined) return <p className="text-[13px] text-ink-2">{c.contentLoading}</p>;
+  if (found === 'unavailable') return <p data-reported-content="unavailable" className="text-[13px] text-ink-2">{c.contentUnavailable}</p>;
+  if (found === 'failed') return <p data-reported-content="failed" role="alert" className="text-[13px] text-ink-2">
+    {c.contentFailed} <button type="button" className="underline" onClick={() => setAttempt(n => n + 1)}>{copy.retry}</button>
+  </p>;
+  return <div data-reported-content="shown" data-content-state={found.targetModerationStatus} className="space-y-2 rounded-xl bg-surface-1 p-3">
+    <p className="flex flex-wrap items-baseline gap-x-2 text-[13px] text-ink-2">
+      <span className="font-semibold">{c.target[found.targetType]}</span>
+      <span>{fill(c.contentBy, { name: isolate(found.authorUsername || found.authorUserId) })}</span>
+      <span>{time(found.timestamp)}</span>
+      <span className={`font-semibold ${contentTone[found.targetModerationStatus]}`}>{c.contentStatus[found.targetModerationStatus]}</span>
+    </p>
+    {found.content && <p dir="auto" className="whitespace-pre-wrap break-words text-[15px]">{found.content}</p>}
+    {!!found.images.length && <ul className="flex flex-wrap gap-2 pt-1">
+      {found.images.map((src, index) => <li key={src}>
         <PrivateImage kind="cover" src={src} token={token} alt={fill(copy.image, { n: index + 1 })} className="size-28 rounded-lg bg-surface-2 object-cover" />
       </li>)}
     </ul>}
-  </div>;
-  return <div data-reported-content="shown" className="space-y-2 rounded-xl bg-surface-1 p-3">
-    {comment ? <>
-      <div>
-        <p className="pb-1 text-[13px] font-semibold text-ink-2">{fill(c.contentBy, { name: isolate(comment.userName || comment.userId) })}</p>
-        <p dir="auto" className="whitespace-pre-wrap break-words text-[15px]">{comment.content}</p>
-      </div>
-      <p className="text-[13px] text-ink-2">{c.inPost}</p>
-      {postBlock}
-    </> : postBlock}
   </div>;
 }
 
@@ -252,7 +247,7 @@ export function ModerationPanel({ token, regionFilter }: { token: string; region
                     <div>
                       <p className="pb-1 text-[13px] font-semibold text-ink-2">{c.content}</p>
                       {row.targetAccountDeleted && <p className="text-[13px] text-ink-2">{c.accountDeleted}</p>}
-                      {target ? <ReportedContent token={token} target={target} copy={copy} /> : <p className="text-[13px] text-ink-2">{c.contentOther}</p>}
+                      {target ? <ModerationContent token={token} source="report" id={row.id} copy={copy} /> : <p className="text-[13px] text-ink-2">{c.contentOther}</p>}
                     </div>
                   </div>}
                 </li>;
@@ -273,11 +268,18 @@ export function ModerationPanel({ token, regionFilter }: { token: string; region
                 <p dir="auto" className="whitespace-pre-wrap break-words text-[15px]">{row.reason}</p>
                 {row.targetAccountDeleted && <p className="text-[13px] text-ink-2">{c.accountDeleted}</p>}
                 {row.reviewNote && <p dir="auto" className="text-[13px] text-ink-2 [overflow-wrap:anywhere]">{fill(c.reviewNote, { note: row.reviewNote })}</p>}
-                {row.status === 'PENDING' && <div className="flex flex-wrap gap-2 pt-2">
-                  <button type="button" className={primary} disabled={busy} onClick={() => start({ kind: 'approveAppeal', id: row.id })}>{c.approveAppeal}</button>
-                  <button type="button" className={quiet} disabled={busy} onClick={() => start({ kind: 'rejectAppeal', id: row.id })}>{c.rejectAppeal}</button>
-                </div>}
+                <div className="flex flex-wrap gap-2 pt-2">
+                  <button type="button" className={quiet} aria-expanded={openId === row.id} onClick={() => setOpenId(openId === row.id ? null : row.id)}>{openId === row.id ? c.hideDetails : c.showDetails}</button>
+                  {row.status === 'PENDING' && <>
+                    <button type="button" className={primary} disabled={busy} onClick={() => start({ kind: 'approveAppeal', id: row.id })}>{c.approveAppeal}</button>
+                    <button type="button" className={quiet} disabled={busy} onClick={() => start({ kind: 'rejectAppeal', id: row.id })}>{c.rejectAppeal}</button>
+                  </>}
+                </div>
                 {confirmForm(row.id)}
+                {openId === row.id && <div data-appeal-detail className="mt-3">
+                  <p className="pb-1 text-[13px] font-semibold text-ink-2">{c.appealedContent}</p>
+                  <ModerationContent token={token} source="appeal" id={row.id} copy={copy} />
+                </div>}
               </li>)}
             </ul>}
     {current.state === 'ready' && current.nextCursor && <button type="button" className={`${quiet} mt-3 w-full`} onClick={() => void load(current.nextCursor!)}>{copy.loadMore}</button>}

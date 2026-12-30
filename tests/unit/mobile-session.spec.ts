@@ -139,3 +139,19 @@ it('never persists #46 deletion cancellation or deletion-request tokens as a mob
   expect(value()).toBeNull();
   expect(client.user).toBeNull();
 });
+it('keeps the session when a 401 answers a wrong password or email code', async () => {
+  let refreshes = 0;
+  const f = vi.fn(async (url: string | URL | Request) => {
+    if (String(url).endsWith('/refresh')) { refreshes++; return Response.json({ token: 'new', refreshToken: 'rotated' }); }
+    if (String(url).endsWith('/password/change')) return Response.json({ error: { code: 'AUTH_CURRENT_PASSWORD_INVALID' } }, { status: 401 });
+    if (String(url).endsWith('/account/deletion')) return Response.json({ error: { code: 'AUTH_EMAIL_CODE_INVALID' } }, { status: 401 });
+    return Response.json(user);
+  }) as typeof fetch;
+  const { client, value } = setup(f);
+  await client.hydrate();
+  await expect(client.request('/api/auth/password/change', { method: 'POST', body: {} })).rejects.toThrow('AUTH_CURRENT_PASSWORD_INVALID');
+  await expect(client.request('/api/account/deletion', { method: 'POST', body: {} })).rejects.toThrow('AUTH_EMAIL_CODE_INVALID');
+  expect(refreshes).toBe(0);
+  expect(client.user?.id).toBe('u1');
+  expect(JSON.parse(value()!)).toEqual(pair);
+});

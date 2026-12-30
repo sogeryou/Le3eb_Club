@@ -288,6 +288,15 @@ export type PersistedState = {
       retentionReviewRequired?: boolean;
       avatarCleanupPending?: boolean;
       forfeited?: { purchasedCoins: number; giftedCoins: number; diamonds: number } | { coins: number; diamonds: number };
+      /** Retention purge bookkeeping after the account is closed. Holds no profile data. */
+      retention?: {
+        hold?: { reasons: string[]; since: number };
+        retain?: { reasonCode: 'LEGAL' | 'DISPUTE' | 'INVESTIGATION' | 'OTHER'; note?: string; setBy: string; setAt: number };
+        profileFilesPurgedAt?: number;
+        uploadLeftoversPurgedAt?: number;
+        deviceBanKeys?: string[];
+        sealedAuditIds?: string[];
+      };
     };
     avatarUrl?: string;
     email: string;
