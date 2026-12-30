@@ -148,7 +148,8 @@ export function VoiceGreetingField({ value, token, required, replacing, disabled
       {value && idle && <RowButton disabled={disabled} onClick={() => { stopVoice(); setProblem(null); setRemoved(true); onChange(null); }}>{t('voice.remove')}</RowButton>}
     </div>
 
-    {mic && <p role="alert" data-voice-mic={mic} className={`text-sm ${agencyUi.waiting}`}>{t(mic === 'denied' ? 'voice.micDenied' : 'voice.micUnavailable')}</p>}
+    {/* Once a greeting is in place (a picked file, or a later recording) the microphone note has done its job. */}
+    {mic && !value && idle && <p role="alert" data-voice-mic={mic} className={`text-sm ${agencyUi.waiting}`}>{t(mic === 'denied' ? 'voice.micDenied' : 'voice.micUnavailable')}</p>}
     {problem && <p role="alert" className={agencyUi.error}>{t(problem, limits)}</p>}
     {error && !problem && <p role="alert" className={agencyUi.error}>{error}</p>}
     {removed && !value && idle && <p role="status" className={agencyUi.note}>{t('voice.removed')}</p>}

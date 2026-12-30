@@ -296,10 +296,31 @@ test('without microphone access the form says so and a file can still be chosen;
   await field.locator('[data-voice-file]').setInputFiles({ name: 'greeting.wav', mimeType: 'audio/wav', buffer: sampleVoice(9) });
   const clip = field.locator('[data-voice-clip]');
   await state(clip, 'idle');
+  // With a greeting in place the microphone note is gone; removing the greeting brings it back.
+  await expect(field.locator('[data-voice-mic]')).toHaveCount(0);
   await clip.getByRole('button').click();
   await state(clip, 'playing');
   await denied.shoot('02-form-voice-file-playing', false);
+  await field.getByRole('button', { name: m['voice.remove'] }).click();
+  await expect(field.locator('[data-voice-mic="denied"]')).toBeVisible();
   await denied.context.close();
+
+  // The same form in Turkish.
+  const tr = await phone(browser, token, 'tr', false);
+  const t = messages.tr;
+  await tr.page.goto(app.origin);
+  await tr.page.getByRole('button', { name: t['nav.me'], exact: true }).first().click();
+  await tr.page.getByRole('button', { name: /Player Center|Oyuncu Merkezi/ }).first().click();
+  await tr.page.getByRole('button', { name: /Game Services|Oyun Hizmetleri/ }).first().click();
+  await tr.page.locator('[data-player-game="freefire"]').getByRole('button', { name: t['player.games.edit'] }).click();
+  const trField = tr.page.locator('[data-voice-field]');
+  await trField.scrollIntoViewIfNeeded();
+  await expect(trField).toContainText(t['voice.title']);
+  await expect(trField.getByRole('button', { name: t['voice.record'] })).toBeVisible();
+  await trField.locator('[data-voice-file]').setInputFiles({ name: 'greeting.wav', mimeType: 'audio/wav', buffer: sampleVoice(9) });
+  await expect(trField.locator('[data-voice-clip]')).toContainText('0:09');
+  await tr.shoot('01-form-voice-recorded', false);
+  await tr.context.close();
 
   // The buyer's home in Arabic: the key sits on the avatar's trailing corner and plays.
   if (!fcSeeded) await approvedGreeting(request, await signIn(request, 'fc'), await signIn(request, 'admin'), 'fc', 20);
