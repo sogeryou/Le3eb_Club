@@ -55,7 +55,7 @@ flowchart LR
 
 **v4 后端配合（2026-12-15）**：`20261215090000_service_unit_and_service_end` 加 `Companion.serviceUnit`（TEXT）和 `Order.serviceEndedAt`（DOUBLE PRECISION）两个可空列，对应 JSON 里 `companions[].serviceUnit?`、`orders[].serviceEndedAt?`。只做加法，不回填，JSON 存储不升版本；旧行缺这两个字段时由应用按「小时」和已有时间推出。回滚：PG 删掉这两列即可；应用回退到旧版时 JSON 里这两个字段会原样留着但不被使用，已选「按局」的陪玩在旧版里会按「小时」显示，旧版的离线 PG 导入会因严格校验拒绝含新字段的快照。详见[订单技术文档](../orders/tech.md)。
 
-**对象键**：`uploads/<userId>/avatars|tickets|reports/<32hex>.<jpg|png|webp>`；备份键 `<STORAGE_BACKUP_PREFIX>/storage-YYYY-MM-DD/<sha256>.json`。本地回退目录：`<DATA_DIR>/avatars`、`ticket-attachments`、`report-attachments`、`community/<postId>`。
+**对象键**：`uploads/<userId>/avatars|tickets|reports/<32hex>.<jpg|png|webp>`；备份键 `<STORAGE_BACKUP_PREFIX>/storage-YYYY-MM-DD/<sha256>.json`。本地回退目录：`<DATA_DIR>/avatars`、`ticket-attachments`、`report-attachments`、`community/<postId>`、`home-banners`、`order-proofs`。其中 `avatars`、`community`、`home-banners`、`order-proofs` 四个目录以前固定在 `backend/data/` 下，现在跟随数据目录；留在旧位置的文件仍可读取，不移动、不删除（`backend/storage/localFiles.ts`）。
 
 ## 关键流程与规则在代码里的位置
 

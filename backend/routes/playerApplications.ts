@@ -30,7 +30,7 @@ function summary(ctx: AppContext, row: ApplicationRow, viewer: string) {
   return {
     applicationId: row.id, version: row.version, type: row.form.type, status: row.status,
     gameId: row.form.gameId, gameName: row.gameName, submittedAt: row.submittedAt,
-    applicant: { userId: row.userId, nickname: user?.username || 'Deleted user', avatarUrl: user?.avatarUrl ?? null },
+    applicant: { userId: row.userId, nickname: user?.username || 'Deleted user', avatarUrl: ctx.getUserById(viewer)?.adminRoleTemplate === 'CONTENT_ADMIN' ? null : user?.avatarUrl ?? null },
     membershipId: row.membershipId ?? null, decision: row.decision ?? null,
     allowedActions: pending(row) && reviewSource(ctx, viewer, row) ? ['APPROVE', 'REJECT'] as const : [],
   };
@@ -38,6 +38,7 @@ function summary(ctx: AppContext, row: ApplicationRow, viewer: string) {
 
 function detail(ctx: AppContext, row: ApplicationRow, viewer: string): PlayerApplicationDetail {
   const { screenshotKeys = [], ...gameDetails } = row.form.gameDetails;
+  if (ctx.getUserById(viewer)?.adminRoleTemplate === 'CONTENT_ADMIN') delete gameDetails.gameAccountId;
   const presentation = row.form.presentation;
   const own = viewer === row.userId;
   const base = summary(ctx, row, viewer);
