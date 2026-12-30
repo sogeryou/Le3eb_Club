@@ -20,14 +20,33 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MessageSquare, ChevronRight, Play, ArrowLeft, MapPin, Venus, Mars, Copy, Check, Edit2, Gamepad2, MoreHorizontal, Flag, Ban } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
-import { CoinIcon, ProfileLoadState } from '../presentationPrimitives';
-import { VoiceKey } from '../../voice/VoiceKey';
+import { CoinIcon, ProfileLoadState, WaveAnimation } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
+import { useVoiceKey } from '../../voice/voicePlayer';
 import { ModerationBanner } from '../ModerationNotice';
 import { OnlineStatusTag, type PresenceStatus } from '../OnlineStatusTag';
 import { accountDeletionCopy } from '../../components/accountDeletionCopy';
 
 const OWN_STATUS: Record<string, PresenceStatus> = { ONLINE: 'Online', PLAYING: 'Playing', RESTING: 'Resting', OFFLINE: 'Offline' };
+
+/** The play key on a game card, shown only when that game has an approved recording. */
+function ServiceVoiceKey({ url, label }: { url?: string; label: string }) {
+  const voice = useVoiceKey(url);
+  if (!url) return null;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      {...voice.marks}
+      onClick={event => { event.stopPropagation(); voice.toggle(); }}
+      className="absolute end-1.5 top-1.5 grid size-11 place-items-center"
+    >
+      <span className="grid size-9 place-items-center rounded-full bg-brand text-white">
+        {voice.playing ? <WaveAnimation color="bg-white" /> : <Play className="size-4 fill-current" aria-hidden="true" />}
+      </span>
+    </button>
+  );
+}
 
 /**
  * Service cards. With several games the cards sit in one swipeable row and the
@@ -39,8 +58,11 @@ function ServiceCards({ services, activeId, onActive }: {
   services: EPalService[];
   activeId: string | null;
   onActive: (id: string) => void;
+  playing: boolean;
+  onPlay: (event: React.MouseEvent) => void;
 }) {
   const { locale } = useI18n();
+  const copy = useSourceCopy();
   const row = useRef<HTMLDivElement>(null);
   const multiple = services.length > 1;
   const activeIndex = Math.max(0, services.findIndex(service => service.id === activeId));
@@ -107,7 +129,7 @@ function ServiceCards({ services, activeId, onActive }: {
                   </p>
                 </div>
               </div>
-              <VoiceKey url={service.voiceUrl} className="absolute end-1.5 top-1.5" dot="size-9 ring-0" icon="size-4" />
+              <ServiceVoiceKey url={service.voiceUrl} label={copy('Voice intro', 'المقدمة الصوتية')} />
             </div>
           );
         })}
@@ -133,6 +155,7 @@ export function CompanionProfilePage() {
     authUser,
     myCompanion,
     selectedEPal,
+    playingEPalId,
     activeServiceId,
     setActiveServiceId,
     profileTab,
@@ -151,6 +174,7 @@ export function CompanionProfilePage() {
     copyToClipboard,
     navigateTo,
     handleBack,
+    handlePlayToggle,
     locale,
     isInteractionBlocked,
     isAuthenticated,
@@ -375,6 +399,8 @@ export function CompanionProfilePage() {
                       services={services}
                       activeId={activeService.id}
                       onActive={setActiveServiceId}
+                      playing={playingEPalId === selectedEPal.id}
+                      onPlay={event => handlePlayToggle(selectedEPal.id, event)}
                     />
 
                     {activeService.description && <p dir="auto" className="mt-3 text-[15px] leading-snug text-ink">{activeService.description}</p>}

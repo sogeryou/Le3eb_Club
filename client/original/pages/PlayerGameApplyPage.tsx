@@ -182,7 +182,7 @@ export function PlayerGameApplyPage() {
                 {[...rule.options, ...(value && !rule.options.includes(value) ? [value] : [])].map(option =>
                   <option key={option} value={option}>{gameLabel(option, locale)}</option>)}
               </select>
-              : <input id={id} ref={ref(rule.field)} dir="auto" maxLength={rule.field === 'style' ? PLAYER_PLAY_STYLE_MAX : 64} value={value}
+              : <input id={id} ref={ref(rule.field)} aria-invalid={Boolean(errorFor(rule.field)) || undefined} dir="auto" maxLength={rule.field === 'style' ? PLAYER_PLAY_STYLE_MAX : 64} value={value}
                 list={rule.options?.length ? id + '-options' : undefined} onChange={event => set(event.target.value)} className={agencyUi.field} />}
             {rule.field === 'style' && rule.options?.length ? <datalist id={id + '-options'}>
               {rule.options.map(option => <option key={option} value={option}>{gameLabel(option, locale)}</option>)}
@@ -191,7 +191,7 @@ export function PlayerGameApplyPage() {
         })}
         <Field id={ids + 'intro'} label={t('player.apply.intro')} error={errorFor('introduction')}
           hint={`${form.details.introduction.trim().length} / ${PLAYER_INTRO_MAX} · ${t('player.apply.introHint', { min: PLAYER_INTRO_MIN, max: PLAYER_INTRO_MAX })}`}>
-          <textarea id={ids + 'intro'} ref={ref('introduction')} dir="auto" rows={4} maxLength={PLAYER_INTRO_MAX} value={form.details.introduction}
+          <textarea id={ids + 'intro'} ref={ref('introduction')} aria-invalid={Boolean(errorFor('introduction')) || undefined} dir="auto" rows={4} maxLength={PLAYER_INTRO_MAX} value={form.details.introduction}
             onChange={event => update(f => ({ ...f, details: { ...f.details, introduction: event.target.value } }), 'introduction')} className={`${agencyUi.field} resize-none`} />
         </Field>
 
@@ -239,7 +239,7 @@ export function PlayerGameApplyPage() {
           {errorFor('cover') && <p role="alert" className={agencyUi.error}>{errorFor('cover')}</p>}
         </div>
         <Field id={ids + 'caption'} label={t('player.apply.coverIntro')} error={errorFor('coverIntro')} hint={`${form.coverIntro.trim().length} / ${PLAYER_COVER_INTRO_MAX}`}>
-          <input id={ids + 'caption'} ref={ref('coverIntro')} dir="auto" maxLength={PLAYER_COVER_INTRO_MAX} value={form.coverIntro}
+          <input id={ids + 'caption'} ref={ref('coverIntro')} aria-invalid={Boolean(errorFor('coverIntro')) || undefined} dir="auto" maxLength={PLAYER_COVER_INTRO_MAX} value={form.coverIntro}
             onChange={event => update(f => ({ ...f, coverIntro: event.target.value }), 'coverIntro')} className={agencyUi.field} />
         </Field>
         <VoiceGreetingField value={form.voice} token={authToken} required={load.policy.voiceGreetingRequired} replacing={load.hadVoice}
@@ -252,11 +252,11 @@ export function PlayerGameApplyPage() {
         <GroupLabel>{t('player.apply.service')}</GroupLabel>
         <div className="space-y-4 px-4">
           <Field id={ids + 'sname'} label={t('player.apply.serviceName')} error={errorFor('serviceName')}>
-            <input id={ids + 'sname'} ref={ref('serviceName')} dir="auto" maxLength={PLAYER_SERVICE_NAME_MAX} value={form.service.name}
+            <input id={ids + 'sname'} ref={ref('serviceName')} aria-invalid={Boolean(errorFor('serviceName')) || undefined} dir="auto" maxLength={PLAYER_SERVICE_NAME_MAX} value={form.service.name}
               onChange={event => update(f => ({ ...f, service: { ...f.service, name: event.target.value } }), 'serviceName')} className={agencyUi.field} />
           </Field>
           <Field id={ids + 'sdesc'} label={t('player.apply.serviceDescription')} error={errorFor('serviceDescription')}>
-            <textarea id={ids + 'sdesc'} ref={ref('serviceDescription')} dir="auto" rows={3} maxLength={PLAYER_SERVICE_DESC_MAX} value={form.service.description}
+            <textarea id={ids + 'sdesc'} ref={ref('serviceDescription')} aria-invalid={Boolean(errorFor('serviceDescription')) || undefined} dir="auto" rows={3} maxLength={PLAYER_SERVICE_DESC_MAX} value={form.service.description}
               onChange={event => update(f => ({ ...f, service: { ...f.service, description: event.target.value } }), 'serviceDescription')} className={`${agencyUi.field} resize-none`} />
           </Field>
           <div className="grid grid-cols-2 gap-3">

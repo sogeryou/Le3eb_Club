@@ -46,11 +46,11 @@ flowchart LR
 | GET | `/api/community/posts` | 列表；`?feed=following` 关注流，`?author=<id>` 某人动态 | 登录 | — |
 | GET | `/api/community/posts/:id` | 详情（含评论树） | 登录 | `COMMUNITY_NOT_FOUND` |
 | GET | `/api/community/posts/:id/images/:index` | 帖子图片 | 登录 | `COMMUNITY_IMAGE_NOT_FOUND` |
-| POST | `/api/community/posts` | 发帖（multipart：`metadata` JSON + `images`） | 登录 + 写权限 | `COMMUNITY_POST_INVALID` 400、`COMMUNITY_IMAGE_INVALID` 400/413、`COMMUNITY_DELETED` 410、`COMMUNITY_RESTRICTED` 403 |
+| POST | `/api/community/posts` | 发帖（multipart：`metadata` JSON + `images`） | 登录 + 写权限 | `COMMUNITY_POST_INVALID` 400、`COMMUNITY_IMAGE_INVALID` 400/413、`CONTENT_WORDLIST_BLOCKED` 422（`details.field: "content"`）、`COMMUNITY_DELETED` 410、`COMMUNITY_RESTRICTED` 403 |
 | PATCH | `/api/community/posts/:id` | 固定拒绝 | — | `COMMUNITY_POST_IMMUTABLE` 405 |
 | DELETE | `/api/community/posts/:id` | 作者软删帖子 | 登录 | `COMMUNITY_NOT_FOUND`、`COMMUNITY_AUTHOR_ONLY` 403 |
 | PUT | `/api/community/posts/:id/like` | `{liked}` 点赞/取消 | 登录 + 写权限 | `CONTENT_TAKEN_DOWN` 403、`COMMUNITY_LIKE_INVALID` |
-| POST | `/api/community/posts/:id/comments` | 评论/回复 `{clientId, content, replyToId?}` | 登录 + 写权限 | `COMMUNITY_COMMENT_INVALID`、`COMMUNITY_COMMENT_NOT_FOUND`、`CONTENT_TAKEN_DOWN` |
+| POST | `/api/community/posts/:id/comments` | 评论/回复 `{clientId, content, replyToId?}` | 登录 + 写权限 | `COMMUNITY_COMMENT_INVALID`、`CONTENT_WORDLIST_BLOCKED` 422（`details.field: "content"`）、`COMMUNITY_COMMENT_NOT_FOUND`、`CONTENT_TAKEN_DOWN` |
 | PUT | `/api/community/posts/:id/comments/:commentId/like` | 评论点赞 | 登录 + 写权限 | 同上 |
 | DELETE | `/api/community/posts/:id/comments/:commentId` | 作者软删评论 | 登录 | `COMMUNITY_AUTHOR_ONLY` |
 | GET | `/api/community/people/:id` | 个人主页资料（粉丝/关注数、简介、playlinks） | 登录 | `RELATIONSHIP_UNAVAILABLE` 404 |

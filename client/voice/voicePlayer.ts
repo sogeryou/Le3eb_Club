@@ -65,6 +65,19 @@ export function useVoiceStatus(id: string | null | undefined): VoiceStatus {
   return useVoicePlayer(state => (id && state.id === id ? state.status : 'idle'));
 }
 
+/**
+ * For the play keys the screens already had before recordings existed: the key keeps its place and look,
+ * and its tap plays the approved recording. The screens show the key only when there is one.
+ */
+export function useVoiceKey(url: string | null | undefined) {
+  const status = useVoiceStatus(url);
+  return {
+    playing: status === 'loading' || status === 'playing',
+    marks: { 'data-voice-key': '', 'data-voice-state': status },
+    toggle: () => { if (url) toggleVoice(url, url); },
+  };
+}
+
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => { if (document.hidden) stopVoice(); });
   window.addEventListener('pagehide', stopVoice);

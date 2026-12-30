@@ -63,7 +63,7 @@ stateDiagram-v2
 | GET | `/api/orders/:id` | 订单详情（先 `expireDue`），字段同列表行 | 登录（买家或该单陪玩） | 404 `ORDER_NOT_FOUND`、403 `ORDER_FORBIDDEN` |
 | POST | `/api/companions/apply` | 陪玩申请 / 修改服务；`serviceUnit`（`hour` / `match`，可省略）是 `hourlyRate` 的计价单位，省略时保留已存的单位，首次申请默认 `hour`；单位变了和改价一样回到 `PENDING_REVIEW` | 登录 | 400 `INPUT_INVALID`、422 `PRICE_OUT_OF_LEVEL_BAND`、422 `COMPANION_GAME_INVALID` |
 | GET | `/api/companions/me`、`/api/companions`、`/api/companions/:id`、`/api/companions/rankings` | 都带 `serviceUnit`；前三个还带 `services[]`（每项 `unit` 为 `hour` / `match`） | 见各接口 | — |
-| POST | `/api/reviews` | 写评价 | 登录（买家） | 403 `REVIEW_BUYER_ONLY`、409 `REVIEW_ORDER_NOT_COMPLETED`、409 `REVIEW_ALREADY_EXISTS`、400 `REVIEW_FEEDBACK_INVALID` |
+| POST | `/api/reviews` | 写评价 | 登录（买家） | 403 `REVIEW_BUYER_ONLY`、409 `REVIEW_ORDER_NOT_COMPLETED`、409 `REVIEW_ALREADY_EXISTS`、400 `REVIEW_FEEDBACK_INVALID`、422 `CONTENT_WORDLIST_BLOCKED`（`details.field: "content"`，不产生评价记录，可改后重交） |
 | GET | `/api/reviews` | 本人写的 / 收到的评价 | 登录 | — |
 | GET | `/api/dashboard/business` | 订单与评价汇总 | 登录 | — |
 | GET | `/api/admin/orders` | 后台订单列表（按区） | `ORDER_OPERATE` | — |
@@ -121,7 +121,7 @@ stateDiagram-v2
   - 三个接口都支持 `Range`（Safari 播放前会先发范围请求），都是 `Cache-Control: private, no-store`，下架后立即失效。
 - 对外数据：`GET /api/companions`、`/api/companions/:id` 的 `voice`（整个陪玩用）和 `games[].voice`（每个游戏），值为 `{ url, durationSec }` 或 `null`。
 - 删除规则在 `backend/domain/voiceGreeting.ts`：文件一旦没有草稿、待审申请、已通过游戏引用就删；从没提交过的上传在该账号下次申请上传地址时清掉（存满一天后）。
-- 前端：`client/voice/`（`voicePlayer.ts` 全页唯一播放器，`VoiceKey.tsx` 播放键和审核页试听，`VoiceGreetingField.tsx` 录音，`voiceAudio.ts` 解码转 WAV）。
+- 前端：`client/voice/`（`voicePlayer.ts` 全页唯一播放器，`useVoiceKey` 给页面原有的播放键接上试听，`VoiceKey.tsx` 是表单和审核页的试听条，`VoiceGreetingField.tsx` 录音，`voiceAudio.ts` 解码转 WAV）。
 - 数据：`storage.json` 的 schema 版本没变（仍是 17），`voiceGreeting` 多了可选的 `audioKey`；Prisma 里该列本来就是 Json，没有新迁移。`scripts/pg-snapshot-schema.ts` 已重新生成。
 - 测试：`tests/unit/voice-greeting.spec.ts`、`tests/integration/voice-greeting.spec.ts`、`tests/e2e/voice-greeting.spec.ts`（真实点击；用 Chromium 的假麦克风设备录音）。
 

@@ -1,3 +1,4 @@
+import { CONTENT_WORDLIST_BLOCKED_CODE } from '@shared/moderation';
 import {
   PLAYER_APPLICATION_ERROR_CODES as E,
   PLAYER_SERVICE_DESC_MAX,
@@ -64,6 +65,10 @@ export function classifyServiceFailure(error: unknown): ServiceFailure {
     case E.SERVICE_NOT_FOUND:
     case E.GAME_NOT_FOUND: return { kind: 'reload', message: 'player.service.gone' };
     case E.SUSPENDED: return { kind: 'message', message: 'player.error.suspended' };
+  }
+  if (error.code === CONTENT_WORDLIST_BLOCKED_CODE) {
+    const field = error.field && FIELDS[error.field];
+    return field ? { kind: 'field', field, message: 'player.error.wordlist' } : { kind: 'message', message: 'player.error.wordlistAny' };
   }
   if (error.status === 422 && error.field && FIELDS[error.field]) {
     const field = FIELDS[error.field];
