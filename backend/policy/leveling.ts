@@ -1,38 +1,66 @@
-export type LevelId = 1 | 2 | 3 | 4 | 5 | 6;
+import {
+  COMPANION_LEVEL_TIERS,
+  levelFromScore,
+  tierOf as sharedTierOf,
+  validateCompanionLevelRules,
+  type LevelId,
+} from '../../shared/companionLevelRules.js';
 
+export type { LevelId };
+
+/**
+ * Legacy-compatible tier shape.
+ *
+ * `minRateUsd` and `maxRateUsd` are retained solely so untouched client files
+ * (`PlayerLevelPages.tsx`) continue compiling while the separate frontend PR
+ * removes price copy. Companion level NEVER restricts unit price and NEVER
+ * grants monetary bonuses (`weeklyBonusDiamonds` is always 0).
+ */
 export interface LevelTier {
   level: LevelId;
   label: string;
   scoreMin: number;
   scoreMax: number;
   decayPct: number;
-  weeklyBonusDiamonds: number;
+  exposureMultiplier: number;
+  weeklyBonusDiamonds: 0;
+  /** @deprecated Removed from pricing enforcement; kept temporarily for untouched client UI. */
   minRateUsd: number;
+  /** @deprecated Removed from pricing enforcement; kept temporarily for untouched client UI. */
   maxRateUsd: number;
 }
 
-export const LEVEL_TIERS: ReadonlyArray<LevelTier> = [
-  { level: 1, label: 'L1', scoreMin: 0, scoreMax: 99, decayPct: 0.02, weeklyBonusDiamonds: 0, minRateUsd: 5, maxRateUsd: 9 },
-  { level: 2, label: 'L2', scoreMin: 100, scoreMax: 299, decayPct: 0.04, weeklyBonusDiamonds: 0, minRateUsd: 8, maxRateUsd: 14 },
-  { level: 3, label: 'L3', scoreMin: 300, scoreMax: 699, decayPct: 0.05, weeklyBonusDiamonds: 0, minRateUsd: 12, maxRateUsd: 19 },
-  { level: 4, label: 'L4', scoreMin: 700, scoreMax: 1499, decayPct: 0.06, weeklyBonusDiamonds: 50, minRateUsd: 17, maxRateUsd: 26 },
-  { level: 5, label: 'L5', scoreMin: 1500, scoreMax: 2999, decayPct: 0.07, weeklyBonusDiamonds: 100, minRateUsd: 24, maxRateUsd: 35 },
-  { level: 6, label: 'L6', scoreMin: 3000, scoreMax: Number.POSITIVE_INFINITY, decayPct: 0.08, weeklyBonusDiamonds: 200, minRateUsd: 30, maxRateUsd: 60 },
-];
+const LEGACY_DISPLAY_RATE_BANDS: Readonly<Record<LevelId, { minRateUsd: number; maxRateUsd: number }>> = {
+  1: { minRateUsd: 5, maxRateUsd: 9 },
+  2: { minRateUsd: 8, maxRateUsd: 14 },
+  3: { minRateUsd: 12, maxRateUsd: 19 },
+  4: { minRateUsd: 17, maxRateUsd: 26 },
+  5: { minRateUsd: 24, maxRateUsd: 35 },
+  6: { minRateUsd: 30, maxRateUsd: 60 },
+};
 
-export function levelFromScore(score: number): LevelId {
-  for (const t of LEVEL_TIERS) {
-    if (score >= t.scoreMin && score <= t.scoreMax) return t.level;
-  }
-  return 1;
-}
+export const LEVEL_TIERS: ReadonlyArray<LevelTier> = COMPANION_LEVEL_TIERS.map(tier => ({
+  level: tier.level,
+  label: tier.label,
+  scoreMin: tier.scoreMin,
+  scoreMax: tier.scoreMax ?? Number.POSITIVE_INFINITY,
+  decayPct: tier.decayPct,
+  exposureMultiplier: tier.exposureMultiplier,
+  weeklyBonusDiamonds: 0,
+  minRateUsd: LEGACY_DISPLAY_RATE_BANDS[tier.level].minRateUsd,
+  maxRateUsd: LEGACY_DISPLAY_RATE_BANDS[tier.level].maxRateUsd,
+}));
+
+export { levelFromScore };
 
 export function tierOf(level: LevelId): LevelTier {
-  const t = LEVEL_TIERS.find(x => x.level === level);
-  if (!t) throw new Error(`Unknown level ${level}`);
-  return t;
+  const shared = sharedTierOf(level);
+  const found = LEVEL_TIERS.find(x => x.level === shared.level);
+  if (!found) throw new Error(`Unknown level ${level}`);
+  return found;
 }
 
+/** @deprecated Companion level no longer restricts unit prices; kept only until legacy regression test is retired. */
 export function assertRateInLevelBand(level: LevelId, hourlyRateUsd: number) {
   const tier = tierOf(level);
   const band = { min: tier.minRateUsd, max: tier.maxRateUsd };
@@ -41,6 +69,7 @@ export function assertRateInLevelBand(level: LevelId, hourlyRateUsd: number) {
   return { ok: true, band };
 }
 
+/** @deprecated No longer used by recommendation ranking; real stored companion levels are used instead. */
 export function levelFromHourlyRate(hourlyRateUsd: number): LevelId {
   for (const t of LEVEL_TIERS) {
     if (hourlyRateUsd >= t.minRateUsd && hourlyRateUsd <= t.maxRateUsd) return t.level;
@@ -49,9 +78,5 @@ export function levelFromHourlyRate(hourlyRateUsd: number): LevelId {
 }
 
 export function validateLevelingConfig() {
-  for (let i = 0; i < LEVEL_TIERS.length; i++) {
-    const t = LEVEL_TIERS[i];
-    if (t.minRateUsd >= t.maxRateUsd) throw new Error(`L${t.level} rate band invalid`);
-    if (i > 0 && t.scoreMin !== LEVEL_TIERS[i - 1].scoreMax + 1) throw new Error(`L${t.level} score gap`);
-  }
+  validateCompanionLevelRules();
 }

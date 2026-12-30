@@ -239,6 +239,110 @@ export type PlayerIdempotencyRecordEntity = {
   createdAt: number;
 };
 
+export type CompanionLevelBreakdownSnapshot = {
+  activity: number;
+  service: number;
+  totalEarned: number;
+  decay: number;
+  penalty: number;
+  scoreDelta: number;
+  tasks: {
+    login: number;
+    post: number;
+    greet: number;
+    reply: number;
+    accept: number;
+    newUsers: number;
+    repeatUsers: number;
+    rating: number;
+    revenue: number;
+  };
+};
+
+export type CompanionWeeklyStatsSnapshot = {
+  loginDays: number;
+  postDays: number;
+  greetingsReplied: number;
+  replyTimelyCount: number;
+  replyTotalCount: number;
+  responseRate: number | null;
+  acceptTimelyCount: number;
+  acceptTotalCount: number;
+  acceptanceRate: number | null;
+  newUsersServed: number;
+  repeatUsersServed: number;
+  totalStars: number;
+  qualifyingOrderDiamonds: number;
+  qualifyingOrderCount: number;
+};
+
+export type CompanionLevelEntity = {
+  id: string;
+  companionId: string;
+  userId: string;
+  level: number;
+  score: number;
+  justLeveledUpThisWeek: boolean;
+  weeksWithoutOrder: number;
+  consecutiveL1Weeks: number;
+  lastSettledWeekKey?: string;
+  lastSettledAt?: number;
+  latestBreakdown?: CompanionLevelBreakdownSnapshot;
+  latestWeeklyStats?: CompanionWeeklyStatsSnapshot;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type CompanionLevelSettlementEntity = {
+  id: string;
+  weekKey: string;
+  weekStartAt: number;
+  weekEndAt: number;
+  companionId: string;
+  userId: string;
+  previousLevel: number;
+  previousScore: number;
+  newLevel: number;
+  newScore: number;
+  leveledUp: boolean;
+  previousWeeksWithoutOrder: number;
+  newWeeksWithoutOrder: number;
+  breakdown: CompanionLevelBreakdownSnapshot;
+  stats: CompanionWeeklyStatsSnapshot;
+  settledAt: number;
+};
+
+export type CompanionLoginDayEntity = {
+  id: string;
+  userId: string;
+  day: string;
+  firstSeenAt: number;
+};
+
+export type CompanionSettlementRunEntity = {
+  id: string;
+  weekKey: string;
+  weekStartAt: number;
+  weekEndAt: number;
+  status: 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
+  startedAt: number;
+  completedAt?: number;
+  processedCount: number;
+  skippedCount: number;
+  totalCompanions: number;
+  lastError?: string;
+};
+
+export type CompanionLevelConfigEntity = {
+  id: string;
+  /** Pre-launch cutoff timestamp (ms); activity prior to this is never backfilled or scored. */
+  launchedAt: number;
+  /** Optional configurable exposure multiplier overrides keyed by level ('1'..'6'). */
+  exposureMultipliers?: Record<string, number>;
+  createdAt: number;
+  updatedAt: number;
+};
+
 export type PersistedState = {
   regionRequests?: RegionChangeRequest[];
   communityPosts: StoredCommunityPost[];
@@ -355,6 +459,11 @@ export type PersistedState = {
   playerApplications?: import('./playerApplications.js').ApplicationRow[];
   playerDrafts?: import('./playerApplications.js').DraftRow[];
   playerIdempotencyRecords?: PlayerIdempotencyRecordEntity[];
+  companionLevels?: CompanionLevelEntity[];
+  companionLevelSettlements?: CompanionLevelSettlementEntity[];
+  companionLoginDays?: CompanionLoginDayEntity[];
+  companionSettlementRuns?: CompanionSettlementRunEntity[];
+  companionLevelConfigs?: CompanionLevelConfigEntity[];
   orders: Array<{
     id: string;
     userId: string;

@@ -221,4 +221,134 @@ describe.skipIf(!process.env.PG_IMPORT_TEST_URL)('isolated PG import transaction
     } finally { await client.$disconnect(); }
   }, 30000);
 
+  it('imports v18 companion levels, weekly settlements, login days, settlement runs, and config strictly and idempotently', async () => {
+    const client = new PrismaClient({ datasources: { db: { url: process.env.PG_IMPORT_TEST_URL! } }, log: [] });
+    try {
+      const state = defaultState();
+      state.schemaVersion = 18;
+      state.users.push({
+        id: 'pg-lvl-player',
+        username: 'LevelPlayer',
+        email: 'pg-lvl-player@fixture.invalid',
+        passwordHash: 'hash',
+        role: 'PLAYER',
+        region: 'ar',
+        createdAt: 1000,
+      });
+      state.companions.push({
+        id: 'pg_cp_lvl',
+        userId: 'pg-lvl-player',
+        region: 'ar',
+        serviceLanguage: 'ar',
+        gameName: 'PUBG Mobile',
+        intro: 'Level companion',
+        hourlyRate: 15,
+        serviceUnit: 'hour',
+        status: 'APPROVED',
+        availability: 'ONLINE',
+        firstApprovedAt: 1000,
+        createdAt: 1000,
+        updatedAt: 1000,
+      });
+      migrateCompanionProfilesToV17(state);
+      const breakdown = {
+        activity: 80,
+        service: 40,
+        totalEarned: 120,
+        decay: 0,
+        penalty: 0,
+        scoreDelta: 120,
+        tasks: { login: 15, post: 15, greet: 15, reply: 35, accept: 0, newUsers: 20, repeatUsers: 0, rating: 10, revenue: 10 },
+      };
+      const stats = {
+        loginDays: 5,
+        postDays: 3,
+        greetingsReplied: 3,
+        replyTimelyCount: 9,
+        replyTotalCount: 10,
+        responseRate: 0.9,
+        acceptTimelyCount: 0,
+        acceptTotalCount: 0,
+        acceptanceRate: null,
+        newUsersServed: 2,
+        repeatUsersServed: 0,
+        totalStars: 50,
+        qualifyingOrderDiamonds: 200,
+        qualifyingOrderCount: 2,
+      };
+      state.companionLevels!.push({
+        id: 'pg_cp_lvl',
+        companionId: 'pg_cp_lvl',
+        userId: 'pg-lvl-player',
+        level: 2,
+        score: 120,
+        justLeveledUpThisWeek: true,
+        weeksWithoutOrder: 0,
+        consecutiveL1Weeks: 0,
+        lastSettledWeekKey: '2026-12-21',
+        lastSettledAt: 1798419600000,
+        latestBreakdown: breakdown,
+        latestWeeklyStats: stats,
+        createdAt: 1798419600000,
+        updatedAt: 1798419600000,
+      });
+      state.companionLevelSettlements!.push({
+        id: 'cls:2026-12-21:pg_cp_lvl',
+        weekKey: '2026-12-21',
+        weekStartAt: 1797800400000,
+        weekEndAt: 1798405200000,
+        companionId: 'pg_cp_lvl',
+        userId: 'pg-lvl-player',
+        previousLevel: 1,
+        previousScore: 0,
+        newLevel: 2,
+        newScore: 120,
+        leveledUp: true,
+        previousWeeksWithoutOrder: 0,
+        newWeeksWithoutOrder: 0,
+        breakdown,
+        stats,
+        settledAt: 1798419600000,
+      });
+      state.companionLoginDays!.push({
+        id: 'pg-lvl-player:2026-12-21',
+        userId: 'pg-lvl-player',
+        day: '2026-12-21',
+        firstSeenAt: 1797810000000,
+      });
+      state.companionSettlementRuns!.push({
+        id: '2026-12-21',
+        weekKey: '2026-12-21',
+        weekStartAt: 1797800400000,
+        weekEndAt: 1798405200000,
+        status: 'COMPLETED',
+        startedAt: 1798419590000,
+        completedAt: 1798419600000,
+        processedCount: 1,
+        skippedCount: 0,
+        totalCompanions: 1,
+      });
+      state.companionLevelConfigs!.push({
+        id: 'default',
+        launchedAt: 1797000000000,
+        createdAt: 1797000000000,
+        updatedAt: 1797000000000,
+      });
+
+      const first = await importSnapshot(client, state);
+      expect(first.companionLevels.inserted).toBe(1);
+      expect(first.companionLevelSettlements.inserted).toBe(1);
+      expect(first.companionLoginDays.inserted).toBe(1);
+      expect(first.companionSettlementRuns.inserted).toBe(1);
+      expect(first.companionLevelConfigs.inserted).toBe(1);
+
+      const second = await importSnapshot(client, state);
+      expect(second.companionLevels.inserted).toBe(0);
+      expect(second.companionLevelSettlements.inserted).toBe(0);
+      expect(second.companionLoginDays.inserted).toBe(0);
+      expect(second.companionSettlementRuns.inserted).toBe(0);
+      expect(second.companionLevelConfigs.inserted).toBe(0);
+    } finally { await client.$disconnect(); }
+  }, 30000);
+
 });

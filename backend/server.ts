@@ -82,6 +82,8 @@ import { registerAdminAccessRoutes } from './routes/adminAccess.js';
 import { registerAdminOperationsRoutes } from './routes/adminOperations.js';
 import { registerAdminReviewRoutes } from './routes/adminReview.js';
 import { registerRegionRoutes } from './routes/regions.js';
+import { createCompanionLevelService } from './domain/companionLevelService.js';
+import { registerCompanionLevelRoutes } from './routes/companionLevels.js';
 
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
@@ -411,6 +413,7 @@ async function startServer() {
   };
 
   const agencies = state as typeof state & AgencyState;
+  const companionLevelService = createCompanionLevelService(state, persistState);
   const appContext: AppContext = {
     agencyState: agencies,
     playerMembership: id => playerMembership(agencies, getUserById, id),
@@ -434,6 +437,12 @@ async function startServer() {
     playerApplications: state.playerApplications!,
     playerDrafts: state.playerDrafts!,
     playerIdempotencyRecords: state.playerIdempotencyRecords!,
+    companionLevels: state.companionLevels!,
+    companionLevelSettlements: state.companionLevelSettlements!,
+    companionLoginDays: state.companionLoginDays!,
+    companionSettlementRuns: state.companionSettlementRuns!,
+    companionLevelConfigs: state.companionLevelConfigs!,
+    companionLevelService,
     orders,
     reviews,
     riskEvents,
@@ -474,6 +483,7 @@ async function startServer() {
   registerAccountDeletion(app, appContext, accountDeletion);
   const orderFunding = createOrderFunding(appContext);
   registerBusinessRoutes(app, appContext, orderFunding);
+  registerCompanionLevelRoutes(app, appContext, companionLevelService);
   registerAgencyRoutes(app, appContext, agencies);
   registerPlayerApplicationRoutes(app, appContext);
   registerPlayerServiceRoutes(app, appContext);
@@ -516,8 +526,20 @@ async function startServer() {
 
   registerUploadRoutes(app, appContext);
 
-  startSettlementCron(async weekKey => {
-    logger.info({ weekKey }, 'settlement_cron_tick');
+  if (env.SETTLEMENT_CRON_DISABLED !== 'true') {
+    try {
+      const resumed = companionLevelService.resumeIncompleteSettlements();
+      if (resumed.length > 0) {
+        logger.info({ resumed }, 'settlement_resumed_on_startup');
+      }
+    } catch (err) {
+      logger.error({ err }, 'settlement_startup_resume_failed');
+    }
+  }
+
+  startSettlementCron(async (weekKey, nowMs) => {
+    const summary = companionLevelService.runWeeklySettlement({ weekKey, nowMs });
+    logger.info({ summary }, 'settlement_cron_completed');
   });
 
   // --- Client (H5 + admin) ---

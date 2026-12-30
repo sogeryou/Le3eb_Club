@@ -229,9 +229,11 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext, pu
       user.passwordHash = await hashPasswordArgon(body.password);
     }
     if (body.deviceId) user.deviceId = body.deviceId;
-    user.lastLoginAt = Date.now();
-    observeAtLogin(user, placementSignals({ phone: user.phone, client: parseClientSignals(req.body?.regionSignals), ip: ipSignal(h => req.get(h), req.socket.remoteAddress) }), Date.now());
+    const loginAt = Date.now();
+    user.lastLoginAt = loginAt;
+    observeAtLogin(user, placementSignals({ phone: user.phone, client: parseClientSignals(req.body?.regionSignals), ip: ipSignal(h => req.get(h), req.socket.remoteAddress) }), loginAt);
     ctx.persistState();
+    try { ctx.companionLevelService?.recordCompanionLoginDay(user.id, loginAt); } catch { /* non-fatal */ }
     res.json(await issueSessionForUser(user));
   });
 
@@ -363,6 +365,7 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext, pu
       observeAtLogin(user, placementSignals({ phone: user.phone, client, ip }), now);
     }
     ctx.persistState();
+    try { ctx.companionLevelService?.recordCompanionLoginDay(user.id, now); } catch { /* non-fatal */ }
     res.json(await issueSessionForUser(user));
   });
 
@@ -531,6 +534,7 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext, pu
       return ctx.sendError(res, 401, 'AUTH_REFRESH_INVALID', 'Invalid refresh token');
     }
     const access = signAccessToken(user.id, user.role as 'USER' | 'PLAYER' | 'ADMIN', user.authVersion ?? 0, user.tokenEpoch ?? 0);
+    try { ctx.companionLevelService?.recordCompanionLoginDay(user.id, Date.now()); } catch { /* non-fatal */ }
     res.json({ token: access.token, refreshToken: rotated.refreshToken });
   });
 
@@ -577,6 +581,7 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext, pu
     if (!user) {
       return ctx.sendError(res, 404, 'AUTH_USER_NOT_FOUND', 'User not found');
     }
+    try { ctx.companionLevelService?.recordCompanionLoginDay(user.id, Date.now()); } catch { /* non-fatal */ }
     res.json(ctx.toPublicUser(user));
   });
 }

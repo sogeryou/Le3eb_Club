@@ -39,6 +39,12 @@ export type AppContext = {
   agencyState: Pick<PersistedState, 'agencyMemberships' | 'agencies'>;
   playerMembership?: (userId: string) => { membershipId: string; agencyId: string; ownerId: string } | undefined;
   playerIdempotencyRecords: NonNullable<PersistedState['playerIdempotencyRecords']>;
+  companionLevels: NonNullable<PersistedState['companionLevels']>;
+  companionLevelSettlements: NonNullable<PersistedState['companionLevelSettlements']>;
+  companionLoginDays: NonNullable<PersistedState['companionLoginDays']>;
+  companionSettlementRuns: NonNullable<PersistedState['companionSettlementRuns']>;
+  companionLevelConfigs: NonNullable<PersistedState['companionLevelConfigs']>;
+  companionLevelService?: import('../domain/companionLevelService.js').CompanionLevelService;
   orders: PersistedState['orders'];
   conversations: PersistedState['conversations'];
   reviews: PersistedState['reviews'];
