@@ -117,7 +117,7 @@ flowchart LR
 - 相册未实现（`shared/types.ts` 里有 `album?` 字段但无接口）。
 
 - 设置页换头像（`OriginalAvatarUpload`）没有裁切，注册时有。
-- 资料写入没有限流或审核；改昵称是否需要冷却期待确认。
+- 改昵称是否需要冷却期待确认。
 - `uploadAvatar` 抛出的英文错误经 `notify` 显示，阿语/土耳其语下是否翻译待确认。
 - 未登录访客打开普通玩家主页的行为（`/api/community/people/:id` 需登录）待确认。
 - `/api/uploads/commit` 非 avatar 分支返回的是占位资产（`status: 'PENDING'`），与资料无关但同一接口。

@@ -28,9 +28,9 @@ flowchart LR
 | --- | --- | --- | --- | --- |
 | GET | `/healthz` | 存活：`{ ok, t }` | 公开（测试站也豁免） | — |
 | GET | `/ready` | 就绪：并行探测 Redis、对象存储（`s3: null` 未配置 / `false` 不可用）、Postgres（配置了才要求），返回 `storage: "json"`；每项最长 3 秒 | 公开；测试站需门禁 Cookie | 503（含关停中 `shuttingDown`） |
-| GET | `/metrics` | Prometheus 指标 | 未鉴权；测试站需门禁 Cookie | — |
+| GET | `/metrics` | Prometheus 指标 | — | — |
 
-`/healthz`、`/ready`、`/metrics` 不计入限流（`server.ts:111`）。
+`/healthz`、`/ready` 不计入限流（`server.ts:111`）。
 
 ## 数据结构
 
@@ -109,7 +109,6 @@ flowchart LR
 - Railway 平台实际报告 RAILPACK 构建，与 `railway.toml` 的 `Dockerfile.staging` 不一致（来源 `docs/postgres-phase-1-followup.md`），以哪个为准待确认。
 - 正式环境（Railway 项目、卷、变量）尚未建立；正式域名 le3eb.club 待 Cloudflare 购买。
 - `RELEASE.md` 的 canary 放量、`release.sh`/`rollback.sh` 面向自建 Docker 主机，Railway 上的实际发版/回滚做法待确认。
-- 生产 `/metrics` 无鉴权，是否需要限制待确认。
 - RUNBOOK 的告警阈值为建议值，未接入告警系统；Sentry 线上是否配置待确认。
 - 部署探针仍为 `/healthz`，是否切到 `/ready` 待决定。
 - Railway 当前套餐无卷备份计划（测试站 2026-12-03 核对）。

@@ -112,7 +112,7 @@ stateDiagram-v2
 - 后台 UI（`admin/ModerationPanel.tsx`）已有举报处理（含带 `action: 'TAKEDOWN'` 的处理）、单独下架、恢复、申诉审核。
 - 下架、申诉结果已进系统通知（站内），没有手机推送。
 - 帖子下架后作者本人在详情里也看不到评论（`describe` 中 `postTakenDown` 时 `comments = []`）—— 待确认是否预期。
-- `/api/moderation/reports` 对 `ORDER` / `COMPANION` 目标校验存在性（不存在返回 404 `REPORT_TARGET_UNAVAILABLE`），同一举报人对同一目标的待处理举报去重；`reason` 长度只对 `USER` 校验 —— 待确认。
+- `/api/moderation/reports` 对 `ORDER` / `COMPANION` 目标校验存在性（不存在返回 404 `REPORT_TARGET_UNAVAILABLE`），同一举报人对同一目标的待处理举报去重。
 - 账号举报 id 用 `Math.random`（`rep_*`），社区举报用 `randomUUID`，两套生成方式不一致。
 - 「6 类固定下架原因、三语文案」是否为主人拍板的决策及日期 —— 待确认。
-- 没有申诉时限、没有举报聚合成案件、没有自动审核/限流（PRD 中的建议项均未实现）。
+- 申诉时限、举报聚合成案件是 PRD 中的建议项，未实现。
