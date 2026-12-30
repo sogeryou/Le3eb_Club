@@ -6,10 +6,12 @@ import { Action, Avatar, Copy, Header, Row, styles, colors } from '../components
 import { useApp } from '../providers/app-provider';
 import { api } from '../lib/runtime';
 import { openWebPath } from '../lib/web-links';
+import { supportCopy } from '../lib/support';
+import { agencyText } from '../lib/agency';
 import type { MobileMessageKey } from '../../../shared/mobileMessages';
 
 export default function Me() {
-  const { t, user, resumeError, retrySession } = useApp();
+  const { t, locale, user, resumeError, retrySession } = useApp();
   const [error, setError] = React.useState(false);
   const [webError, setWebError] = React.useState<MobileMessageKey>();
   const openLegal = (path: '/privacy' | '/terms') => {
@@ -28,8 +30,15 @@ export default function Me() {
       : <View style={{ gap: 14 }}><Copy style={styles.muted}>{t('mobile.meBody')}</Copy><Action testID="me-login" label={t('mobile.login')} onPress={() => router.push('/login')} /></View>}
     {(resumeError || error) && <View style={{ gap: 12 }}><Copy accessibilityRole="alert">{t('mobile.resume')}</Copy><Action label={t('mobile.retry')} onPress={() => { void retrySession(); }} secondary /></View>}
     <View>
+      {user && <>{link(t(user.role === 'PLAYER' ? 'mobile.assets' : 'mobile.wallet'), 'me-wallet', () => router.push('/wallet'))}<View style={styles.divider} /></>}
       {user && <>{link(t('mobile.myOrders'), 'me-orders', () => router.push(orders('buyer')))}<View style={styles.divider} /></>}
+      {user && <>{link(agencyText(locale, 'agency.center'), 'me-agency', () => router.push('/agency'))}<View style={styles.divider} /></>}
+      {user && user.role !== 'ADMIN' && <>{link(t(user.role === 'PLAYER' ? 'mobile.playerCenter' : 'mobile.becomePlayer'), 'me-player', () => router.push('/player'))}<View style={styles.divider} /></>}
       {user?.role === 'PLAYER' && <>{link(t('mobile.roleReceived') + ' · ' + t('mobile.tabOrders'), 'me-received-orders', () => router.push(orders('companion')))}<View style={styles.divider} /></>}
+      {user && <>{link(t('mobile.community'), 'me-community', () => router.push('/community'))}<View style={styles.divider} /></>}
+      {user && <>{link(t('mobile.people'), 'me-people', () => router.push('/people'))}<View style={styles.divider} /></>}
+      {user && <>{link(t('mobile.settings'), 'me-settings', () => router.push('/account'))}<View style={styles.divider} /></>}
+      {user && <>{link(supportCopy(locale).pageTitle, 'me-support', () => router.push('/support'))}<View style={styles.divider} /></>}
       {link(t('mobile.privacy'), 'me-privacy', () => openLegal('/privacy'))}<View style={styles.divider} />
       {link(t('mobile.terms'), 'me-terms', () => openLegal('/terms'))}
       {webError && <Copy accessibilityRole="alert" style={{ color: colors.danger }}>{t(webError)}</Copy>}
