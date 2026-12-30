@@ -208,6 +208,13 @@ const selectDropdownArrowStyle: CSSProperties = {
 };
 const optionClass = 'bg-[#130d1c] text-gray-100';
 
+const STATUS_FILTERS = {
+  companions: ['PENDING_REVIEW', 'APPROVED', 'REJECTED'],
+  orders: ['CREATED', 'ACCEPTED', 'IN_SERVICE', 'AWAITING_COMPLETION', 'COMPLETED', 'CANCELLED', 'DISPUTED'],
+  reviews: ['PENDING', 'APPROVED', 'REJECTED'],
+  risks: ['OPEN', 'RESOLVED'],
+} satisfies Record<SchemaModule['key'], string[]>;
+
 const STATUS_LABELS: Record<string, AdminText> = {
   ACTIVE: '正常',
   FROZEN: '已冻结',
@@ -220,6 +227,7 @@ const STATUS_LABELS: Record<string, AdminText> = {
   SUCCESS: '成功',
   RESOLVED: '已处理',
   CREATED: '已创建',
+  ACCEPTED: '已接单',
   IN_SERVICE: '服务中',
   AWAITING_COMPLETION: '待买家确认',
   DISPUTED: '争议中',
@@ -647,29 +655,23 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
             onChange={e => setModuleFilter(module.key, { q: e.target.value })}
           />
         )}
-        {(module.key === 'companions' || module.key === 'orders' || module.key === 'reviews') && (
-          <input
-            className={inputClass}
-            placeholder={tx('状态筛选')}
-            value={moduleFilters[module.key].status || ''}
-            onChange={e => setModuleFilter(module.key, { status: e.target.value })}
-          />
-        )}
+        <select aria-label={tx('状态筛选')} className={selectClass} style={selectDropdownArrowStyle}
+          value={moduleFilters[module.key].status || ''}
+          onChange={e => setModuleFilter(module.key, { status: e.target.value })}>
+          <option className={optionClass} value="">{tx('全部状态')}</option>
+          {STATUS_FILTERS[module.key].map(code => <option className={optionClass} key={code} value={code}>
+            {tx(STATUS_LABELS[code])}
+          </option>)}
+        </select>
         {module.key === 'risks' && (
-          <>
-            <input
-              className={inputClass}
-              placeholder={tx('状态')}
-              value={moduleFilters[module.key].status || ''}
-              onChange={e => setModuleFilter(module.key, { status: e.target.value })}
-            />
-            <input
-              className={inputClass}
-              placeholder={tx('严重度')}
-              value={moduleFilters[module.key].severity || ''}
-              onChange={e => setModuleFilter(module.key, { severity: e.target.value })}
-            />
-          </>
+          <select aria-label={tx('严重度')} className={selectClass} style={selectDropdownArrowStyle}
+            value={moduleFilters.risks.severity || ''}
+            onChange={e => setModuleFilter('risks', { severity: e.target.value })}>
+            <option className={optionClass} value="">{tx('全部严重度')}</option>
+            {['LOW', 'MEDIUM', 'HIGH'].map(code => <option className={optionClass} key={code} value={code}>
+              {tx(STATUS_LABELS[code])}
+            </option>)}
+          </select>
         )}
         <select
           className={selectClass}

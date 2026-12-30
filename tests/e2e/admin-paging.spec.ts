@@ -114,6 +114,12 @@ test('each paged admin list pages forward and back, stops at both ends, and retu
   const rows = () => page.locator('[data-admin-row]:visible').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-admin-row')));
   for (const list of lists) {
     await page.getByRole('navigation').getByRole('button', { name: messages.en[list.nav], exact: true }).click();
+    if (list.key !== 'audit') {
+      const filter = page.getByLabel(en('状态筛选'));
+      await expect(filter.locator('option').first()).toHaveText(en('全部状态'));
+      if (list.key === 'risks') await expect(page.getByLabel(en('严重度')).locator('option')).toHaveCount(4);
+      if (list.key === 'orders') await expect(filter.locator('option')).toHaveCount(8);
+    }
     const pager = page.locator(`[data-admin-pager="${list.key}"]`);
     const previous = pager.locator('[data-pager-previous]');
     const next = pager.locator('[data-pager-next]');
@@ -128,7 +134,7 @@ test('each paged admin list pages forward and back, stops at both ends, and retu
       await expect(pager).toHaveAttribute('data-page', '1');
       await expect(previous).toBeDisabled();
       await expect(next).toBeDisabled();
-      await page.getByPlaceholder(en('状态筛选')).fill('');
+      await page.getByLabel(en('状态筛选')).selectOption('');
       await apply.click();
     }
 

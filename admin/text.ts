@@ -86,6 +86,8 @@ const dict = {
   // Lists
   '最多展示 30 条': ['Up to 30 rows', 'حتى 30 صفًا', 'En fazla 30 satır'],
   '关键词': ['Keyword', 'كلمة مفتاحية', 'Anahtar kelime'],
+  '已接单': ['Accepted', 'تم القبول', 'Kabul edildi'],
+  '全部严重度': ['All severities', 'كل درجات الخطورة', 'Tüm önem dereceleri'],
   '状态筛选': ['Filter by status', 'تصفية حسب الحالة', 'Duruma göre filtrele'],
   '降序': ['Newest first', 'الأحدث أولًا', 'Önce en yeni'],
   '升序': ['Oldest first', 'الأقدم أولًا', 'Önce en eski'],
