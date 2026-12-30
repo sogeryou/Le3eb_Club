@@ -63,7 +63,7 @@ stateDiagram-v2
 | GET | `/api/orders/:id` | 订单详情（先 `expireDue`），字段同列表行 | 登录（买家或该单陪玩） | 404 `ORDER_NOT_FOUND`、403 `ORDER_FORBIDDEN` |
 | POST | `/api/companions/apply` | 陪玩申请 / 修改服务；`serviceUnit`（`hour` / `match`，可省略）是 `hourlyRate` 的计价单位，省略时保留已存的单位，首次申请默认 `hour`；单位变了和改价一样回到 `PENDING_REVIEW` | 登录 | 400 `INPUT_INVALID`、422 `PRICE_OUT_OF_LEVEL_BAND`、422 `COMPANION_GAME_INVALID` |
 | GET | `/api/companions/me`、`/api/companions`、`/api/companions/:id`、`/api/companions/rankings` | 都带 `serviceUnit`；前三个还带 `services[]`（每项 `unit` 为 `hour` / `match`） | 见各接口 | — |
-| POST | `/api/reviews` | 写评价 | 登录（买家） | 403 `REVIEW_BUYER_ONLY`、409 `REVIEW_ORDER_NOT_COMPLETED`、409 `REVIEW_ALREADY_EXISTS`、400 `REVIEW_FEEDBACK_INVALID` |
+| POST | `/api/reviews` | 写评价 | 登录（买家） | 403 `REVIEW_BUYER_ONLY`、409 `REVIEW_ORDER_NOT_COMPLETED`、409 `REVIEW_ALREADY_EXISTS`、400 `REVIEW_FEEDBACK_INVALID`、422 `CONTENT_WORDLIST_BLOCKED`（`details.field: "content"`，不产生评价记录，可改后重交） |
 | GET | `/api/reviews` | 本人写的 / 收到的评价 | 登录 | — |
 | GET | `/api/dashboard/business` | 订单与评价汇总 | 登录 | — |
 | GET | `/api/admin/orders` | 后台订单列表（按区） | `ORDER_OPERATE` | — |

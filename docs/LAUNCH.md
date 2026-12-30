@@ -38,6 +38,7 @@
 | NODE_ENV | 运行模式与生产安全检查 |
 | PORT | HTTP 监听端口 |
 | LOG_LEVEL | 服务日志级别 |
+| CONTENT_WORDLIST_PATH | 三语内容词表 JSON 文件路径（文件不进仓库）。配置后即启用过滤；生产环境下文件缺失或格式错误会启动失败并说明原因，未配置则不过滤并打警告。见 `docs/content-wordlist.md` |
 | CORS_ALLOWLIST | 应用 API 允许的网页来源 |
 | SERVE_CLIENT | 是否提供 Web 客户端 |
 | RATE_LIMIT_PER_MINUTE | IP 请求速率限制 |
