@@ -345,6 +345,8 @@ export type PersistedState = {
     deviceId?: string;
     deviceModel?: string;
     banModules?: Partial<Record<BanModuleKey, boolean>>;
+    /** Settings > Notifications: only the switches the person has set; a missing switch is on. */
+    notificationPreferences?: { message?: boolean; order?: boolean; system?: boolean; post?: boolean };
     /** True when the person turned off greetings from companions; they then leave the new-user list. */
     greetingsOff?: boolean;
   }>;

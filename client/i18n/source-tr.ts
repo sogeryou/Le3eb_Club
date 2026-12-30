@@ -91,7 +91,7 @@ export const TR_SOURCE_LABELS: Record<string, string> = {
   "Private Msg": "Özel Mesaj",
   "Gifting": "Hediye Gönderme",
   "Lag/Performance": "Gecikme/Performans",
-  "Message Messages": "Sohbet Bildirimleri",
+  "Chat Messages": "Sohbet Bildirimleri",
   "Order Messages": "Sipariş Bildirimleri",
   "System Messages": "Sistem Bildirimleri",
   "Post Messages": "Gönderi Bildirimleri",
