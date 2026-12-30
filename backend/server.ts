@@ -1,3 +1,4 @@
+import { acquireJsonWriter } from './storage/jsonWriter.js';
 import { notificationVisible, notifyTimeouts } from './domain/agencyNotifications.js';
 import { registerGiftRoutes } from './routes/gifts.js';
 import { registerLedgerRoutes } from './routes/assetLedger.js';
@@ -142,6 +143,7 @@ async function startServer() {
 
   // --- Runtime data ---
 
+  acquireJsonWriter(DATA_DIR);
   const state = loadState();
 
   const rechargeOrders: RechargeOrder[] = state.rechargeOrders;

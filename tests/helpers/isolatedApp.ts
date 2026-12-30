@@ -173,6 +173,12 @@ export async function isolatedApp(options: {
     throw new Error('Disposable app did not start: ' + log);
   }
   return {
+    async crash() {
+      const exited = once(child, 'exit', { signal: AbortSignal.timeout(5000) });
+      signalGroup('SIGKILL');
+      const [, signal] = await exited;
+      if (signal !== 'SIGKILL') throw Error('Expected abrupt process termination');
+    },
     origin, root, stop, restart, log: () => log,
     state: () => JSON.parse(readFileSync(path.join(root, 'backend/data/storage.json'), 'utf8')),
     hasState: () => existsSync(path.join(root, 'backend/data/storage.json')),
