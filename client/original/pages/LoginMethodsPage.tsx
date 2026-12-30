@@ -194,7 +194,7 @@ export function LoginMethodsPage() {
     <FlatRows className="mt-3.5">
       <li>
         <div className={flatRowClass}>
-          <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-[#a6453f] text-[15px] font-bold text-ink">G</span>
+          <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-google text-[15px] font-bold text-ink">G</span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[15px] font-semibold text-ink">{copy.google}</span>
             {methods.googleLinked && <span className="block truncate text-[13.5px] text-ink-2">{copy.linked}</span>}
