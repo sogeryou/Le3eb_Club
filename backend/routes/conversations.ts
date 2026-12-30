@@ -1,4 +1,5 @@
 import { chatRestriction } from '../domain/chatAccess.js';
+import { awaitingGreetingReply, markGreetingReplied } from './greetings.js';
 import { randomUUID } from 'node:crypto';
 import type { Application, Request } from 'express';
 import { z } from 'zod';
@@ -23,8 +24,8 @@ const Query = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
 }).refine(q => q.before === undefined || q.after === undefined);
 const actor = (req: Request) => (req as Request & { authUserId: string }).authUserId;
-const publicMessage = ({ sequence, senderId, content, createdAt, deletedAt, gift }: DirectMessage): DirectMessage => ({
-  ...(gift && !deletedAt ? { gift } : {}), sequence, senderId, content: deletedAt ? '' : content, createdAt, ...(deletedAt ? { deletedAt } : {}),
+const publicMessage = ({ sequence, senderId, content, createdAt, deletedAt, gift, greeting }: DirectMessage): DirectMessage => ({
+  ...(gift && !deletedAt ? { gift } : {}), ...(greeting && !deletedAt ? { greeting } : {}), sequence, senderId, content: deletedAt ? '' : content, createdAt, ...(deletedAt ? { deletedAt } : {}),
 });
 
 export function ensureDirectConversation(conversations: PersistedState['conversations'], userId: string, peerId: string, now = Date.now()) {
@@ -37,7 +38,7 @@ export function ensureDirectConversation(conversations: PersistedState['conversa
   return { conversation, created: true };
 }
 
-export function registerConversationRoutes(app: Application, ctx: AppContext, expireOrders: (now: number) => void) {
+export function registerConversationRoutes(app: Application, ctx: AppContext, expireOrders: (now: number) => void, greetings: NonNullable<PersistedState['greetings']> = []) {
   const { conversations } = ctx;
   const { authMiddleware, sendError, getUserById, getBanError, persistState } = ctx;
   type Conversation = (typeof conversations)[number];
@@ -58,6 +59,8 @@ export function registerConversationRoutes(app: Application, ctx: AppContext, ex
     return {
       id: c.id,
       deletedSenderIds: c.participants.filter(id => Boolean(getUserById(id)?.deletion?.anonymizedAt)),
+      ...(awaitingGreetingReply(ctx, greetings, userId, peerId) ? { awaitingGreetingReply: true } : {}),
+      ...(greetings.some(row => row.senderId === peerId && row.recipientId === userId) ? { greetedByPeer: true } : {}),
       readOnly: Boolean(peer?.deletion) || ctx.social.blocked(userId, peerId) || crossRegionReadOnly(userId, peerId),
       ...(order && activeStatus(order.status) ? { orderStatus: order.status, hasNewOrder: order.status === 'CREATED' && order.userId !== userId } : {}),
       peer: { ...(giftCompanionId ? { giftCompanionId } : {}), id: peerId, displayName: peer?.deletion ? '—' : peer?.username ?? '—', avatarUrl: peer?.deletion ? null : peer?.avatarUrl ?? null,
@@ -182,6 +185,11 @@ export function registerConversationRoutes(app: Application, ctx: AppContext, ex
     if (c.participants.some(peer => peer !== userId && crossRegionReadOnly(userId, peer))) {
       return sendError(res, 403, 'CHAT_REGION_READ_ONLY', 'This conversation is read-only across regions');
     }
+    const peerId = c.participants.find(id => id !== userId)!;
+    // After a greeting the sender waits: one line, then nothing more until the other person answers.
+    if (awaitingGreetingReply(ctx, greetings, userId, peerId)) {
+      return sendError(res, 403, 'CHAT_GREETING_AWAITING_REPLY', 'Wait for a reply before writing again');
+    }
     const body = Send.safeParse(req.body);
     if (!body.success) return sendError(res, 400, 'CHAT_CONTENT_INVALID', 'Send 1–2000 characters of text');
     const { content, clientId } = body.data;
@@ -192,7 +200,9 @@ export function registerConversationRoutes(app: Application, ctx: AppContext, ex
     }
     const message = { sequence: c.messages.length + 1, senderId: userId, content, createdAt: Date.now(), clientId };
     c.messages.push(message);
+    const undoReply = markGreetingReplied(greetings, userId, peerId, message.createdAt);
     try { persistState(); } catch {
+      undoReply();
       c.messages.pop();
       return sendError(res, 503, 'CHAT_SAVE_FAILED', 'Could not save message');
     }

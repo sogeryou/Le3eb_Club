@@ -55,6 +55,7 @@ export const defaultState = (): PersistedState => ({
   relationships: [],
   socialNotifications: [],
   pushDevices: [],
+  greetings: [],
   systemNotifications: [],
   rechargeOrders: [],
   wallets: {},
@@ -107,6 +108,7 @@ export const sanitizePersistedState = (s: PersistedState) => {
   if (!Array.isArray(s.relationships)) s.relationships = [];
   if (!Array.isArray(s.socialNotifications)) s.socialNotifications = [];
   if (!Array.isArray(s.pushDevices)) s.pushDevices = [];
+  if (!Array.isArray(s.greetings)) s.greetings = [];
   if (!Array.isArray(s.systemNotifications)) s.systemNotifications = [];
   if (!Array.isArray(s.homeBanners)) s.homeBanners = [];
   if (!Array.isArray(s.rechargeOrders)) (s as any).rechargeOrders = [];
