@@ -279,6 +279,7 @@ enum UserAdminRoleTemplate {
   FINANCE_ADMIN
   RISK_ADMIN
   CONTENT_ADMIN
+  SUPPORT_ADMIN
 }
 
 enum UserGender {
