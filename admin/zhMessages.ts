@@ -210,4 +210,12 @@ export const zhMessages: Partial<Record<MessageKey, string>> = {
   'player.apply.account': '游戏 ID',
   'player.apply.coverImage': '封面图',
   'player.apply.screenshotAlt': '截图 {index}',
+  'voice.review': '语音问候',
+  'voice.reviewNone': '没有语音问候。',
+  'voice.ready': '问候 · {time}',
+  'voice.play': '播放问候',
+  'voice.pause': '停止播放',
+  'voice.loading': '正在加载问候…',
+  'voice.failed': '问候无法播放，点按重试。',
+  'voice.unavailable': '录音已不可用。',
 };

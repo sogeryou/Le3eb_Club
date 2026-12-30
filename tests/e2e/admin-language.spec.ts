@@ -4,6 +4,7 @@ import path from 'node:path';
 import { expect, test, type APIRequestContext, type Browser } from '@playwright/test';
 import { ADMIN_LOCALE_KEY, type AdminLocale } from '../../admin/adminLocale';
 import { dashboardCopy } from '../../admin/dashboardCopy';
+import { payoutConfirmCopy } from '../../admin/payoutConfirmCopy';
 import { refundCopy } from '../../admin/refundCopy';
 import { supportCopy } from '../../admin/supportCopy';
 import { ADMIN_TEXTS } from '../../admin/text';
@@ -41,7 +42,7 @@ function phrases(locale: AdminLocale): string[] {
     if (typeof value === 'string') out.push(value);
     else if (value && typeof value === 'object') Object.values(value).forEach(walk);
   };
-  [dashboardCopy, supportCopy, refundCopy, withdrawalCopy].forEach(copy => walk(copy[locale]));
+  [dashboardCopy, supportCopy, refundCopy, withdrawalCopy, payoutConfirmCopy].forEach(copy => walk(copy[locale]));
   const column = { en: 0, ar: 1, tr: 2 } as const;
   for (const [zh, forms] of Object.entries(ADMIN_TEXTS)) out.push(locale === 'zh' ? zh : forms[column[locale]]);
   for (const key of Object.keys(zhMessages) as MessageKey[]) out.push(locale === 'zh' ? zhMessages[key]! : messages[locale][key]);

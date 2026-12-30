@@ -9,6 +9,10 @@ export interface ICache {
   /** Reads and deletes in one step: of any number of simultaneous callers, one gets the value. */
   take(key: string): Promise<string | null>;
   setnx(key: string, ttl: number, value: string): Promise<boolean>;
+  /** Deletes the key only while it still holds `value`: a lock is released by its owner alone. */
+  delIfValue(key: string, value: string): Promise<boolean>;
+  /** Gives the key `ttl` more seconds only while it still holds `value`; false means the lock is no longer ours. */
+  expireIfValue(key: string, ttl: number, value: string): Promise<boolean>;
   ping(): Promise<'PONG'>;
 }
 
@@ -42,6 +46,19 @@ class MemoryCache implements ICache {
     await this.setex(key, ttl, value);
     return true;
   }
+  async delIfValue(key: string, value: string) {
+    this.sweep();
+    if (this.store.get(key)?.v !== value) return false;
+    this.store.delete(key);
+    return true;
+  }
+  async expireIfValue(key: string, ttl: number, value: string) {
+    this.sweep();
+    const entry = this.store.get(key);
+    if (entry?.v !== value) return false;
+    entry.exp = Date.now() + ttl * 1000;
+    return true;
+  }
   async ping() {
     return 'PONG' as const;
   }
@@ -65,6 +82,12 @@ class RedisCache implements ICache {
   }
   async setnx(key: string, ttl: number, value: string) {
     return (await this.c.set(key, value, 'EX', ttl, 'NX')) === 'OK';
+  }
+  async delIfValue(key: string, value: string) {
+    return (await this.c.eval("if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0", 1, key, value)) === 1;
+  }
+  async expireIfValue(key: string, ttl: number, value: string) {
+    return (await this.c.eval("if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('EXPIRE', KEYS[1], ARGV[2]) end return 0", 1, key, value, String(ttl))) === 1;
   }
   async ping() {
     return (await this.c.ping()) as 'PONG';

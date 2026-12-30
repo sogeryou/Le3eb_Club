@@ -35,7 +35,22 @@ export function orderHomeCompanions(rows: readonly EPal[], seed: number, ownComp
 }
 
 export function toEPal(row: PublicCompanion): EPal {
+  // Only same-origin playback paths are ever handed to the player.
+  const voice = (value?: { url: string } | null) => value && /^\/api\/player\/voice\/[^/]+$/.test(value.url) ? value.url : undefined;
+  const voiceByGame: Record<string, string> = {};
+  const voiceByService = new Map<string, string>();
+  for (const game of row.games ?? []) {
+    const url = voice(game.voice);
+    if (!url) continue;
+    voiceByGame[game.gameId] = url;
+    for (const service of game.services) {
+      voiceByService.set(service.id, url);
+      if (service.legacyServiceId) voiceByService.set(service.legacyServiceId, url);
+    }
+  }
   return {
+    ...(voice(row.voice) ? { voiceUrl: voice(row.voice) } : {}),
+    ...(Object.keys(voiceByGame).length ? { voiceByGame } : {}),
     gamePreferences: row.gamePreferences,
     id: row.id, userId: row.userId, name: row.displayName, game: row.gameName, bio: row.intro,
     avatarUrl: safeAvatar(row.avatarUrl), price: row.hourlyRate, priceUnit: normalizeServiceUnit(row.serviceUnit),
@@ -44,6 +59,7 @@ export function toEPal(row: PublicCompanion): EPal {
     services: row.services?.map(service => ({
       id: service.id, name: service.name, icon: '', posterUrl: resolveStoredGame(service.name)?.imageUrl ?? '/default-cover.svg', description: row.intro,
       rating: row.rating ?? 0, orderCount: String(row.completedOrderCount), screenshots: [],
+      ...(voiceByService.has(service.id) ? { voiceUrl: voiceByService.get(service.id) } : {}),
       variants: [{ name: service.name, price: service.unitPrice, unit: normalizeServiceUnit(service.unit) }],
     })),
     reviews: row.reviews?.map(review => ({

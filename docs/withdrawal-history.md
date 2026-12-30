@@ -22,6 +22,6 @@
 }
 ```
 
-所有时间为 Unix 毫秒。状态为 PENDING、APPROVED、REJECTED、CANCELLED 或 PAID。reviewedAt、cancelledAt、paidAt 仅在有对应时间时返回。新流程拒绝时填写的 note 是向申请人展示的理由，映射为 adminNote，请勿在其中填写内部信息。其他状态及无规则快照的旧单均省略 adminNote。不会返回付款凭证、操作人或规则快照。
+所有时间为 Unix 毫秒。状态为 PENDING、APPROVED、REJECTED、CANCELLED、IN_TRANSIT、FAILED_NOT_SENT、FAILED_RETURNED 或 PAID。reviewedAt、cancelledAt、sentAt、failedAt、paidAt 仅在有对应时间时返回。新流程拒绝时填写的 note 是向申请人展示的理由，映射为 adminNote，请勿在其中填写内部信息。两种失败状态也返回面向申请人的 adminNote。其余状态及无规则快照的旧拒绝单均省略 adminNote。不会返回付款凭证、操作人或规则快照。
 
 未登录返回 401。参数不合法、传入 userId 或使用其他账号的游标均返回 400 WITHDRAWAL_PAGE_INVALID。

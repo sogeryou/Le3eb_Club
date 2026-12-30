@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { resolveAdminLocale } from '../../admin/adminLocale';
 import { dashboardCopy } from '../../admin/dashboardCopy';
 import { adminNumber, adminTime } from '../../admin/format';
+import { payoutConfirmCopy } from '../../admin/payoutConfirmCopy';
 import { refundCopy } from '../../admin/refundCopy';
 import { supportCopy } from '../../admin/supportCopy';
 import { ADMIN_TEXTS, adminText } from '../../admin/text';
@@ -65,7 +66,7 @@ describe('the console language', () => {
   it('gives every copy table the same entries and blanks in all four languages', () => {
     const paths = (value: unknown, at = ''): Array<[string, string]> => typeof value === 'string' ? [[at, value]]
       : value && typeof value === 'object' ? Object.entries(value).flatMap(([key, inner]) => paths(inner, `${at}.${key}`)) : [];
-    for (const copy of [dashboardCopy, supportCopy, refundCopy, withdrawalCopy]) {
+    for (const copy of [dashboardCopy, supportCopy, refundCopy, withdrawalCopy, payoutConfirmCopy]) {
       const english = new Map(paths(copy.en));
       for (const locale of ['zh', 'ar', 'tr'] as const) {
         const other = new Map(paths(copy[locale]));

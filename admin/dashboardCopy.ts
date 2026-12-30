@@ -6,6 +6,18 @@ const en = {
   roleTemplate: 'Admin role template',
   coins: '{n} coins',
   diamonds: '{n} diamonds',
+  settlement: {
+    title: 'Weekly level settlement',
+    last: 'Last settled: week of {week}',
+    none: 'No week settled yet',
+    next: 'Next run: {time} (Riyadh)',
+    failed: 'Settlement failed for the week of {week}',
+    reason: 'Reason: {reason}',
+    waitingWeeks: 'Weeks waiting: {n}',
+    waitingCompanions: 'Companion weeks waiting: {n}',
+    retryAt: 'Next retry: {time} (Riyadh)',
+    retry: 'Retry now',
+  },
   roles: {
     SUPER_ADMIN: 'Super admin',
     FINANCE_ADMIN: 'Finance admin',
@@ -57,6 +69,18 @@ const ar: typeof en = {
   roleTemplate: 'قالب صلاحيات المشرف',
   coins: '{n} عملة',
   diamonds: '{n} ماسة',
+  settlement: {
+    title: 'التسوية الأسبوعية للمستويات',
+    last: 'آخر تسوية: أسبوع {week}',
+    none: 'لم تتم تسوية أي أسبوع بعد',
+    next: 'التشغيل القادم: {time} (الرياض)',
+    failed: 'فشلت تسوية أسبوع {week}',
+    reason: 'السبب: {reason}',
+    waitingWeeks: 'أسابيع بالانتظار: {n}',
+    waitingCompanions: 'أسابيع رفاق بالانتظار: {n}',
+    retryAt: 'إعادة المحاولة القادمة: {time} (الرياض)',
+    retry: 'أعد المحاولة الآن',
+  },
   roles: {
     SUPER_ADMIN: 'مشرف عام',
     FINANCE_ADMIN: 'مشرف مالي',
@@ -108,6 +132,18 @@ const tr: typeof en = {
   roleTemplate: 'Yönetici rol şablonu',
   coins: '{n} jeton',
   diamonds: '{n} elmas',
+  settlement: {
+    title: 'Haftalık seviye hesaplaması',
+    last: 'Son hesaplanan: {week} haftası',
+    none: 'Henüz hesaplanan hafta yok',
+    next: 'Sonraki çalışma: {time} (Riyad)',
+    failed: '{week} haftasının hesaplaması başarısız oldu',
+    reason: 'Neden: {reason}',
+    waitingWeeks: 'Bekleyen haftalar: {n}',
+    waitingCompanions: 'Bekleyen oyun arkadaşı haftaları: {n}',
+    retryAt: 'Sonraki deneme: {time} (Riyad)',
+    retry: 'Şimdi tekrar dene',
+  },
   roles: {
     SUPER_ADMIN: 'Süper yönetici',
     FINANCE_ADMIN: 'Finans yöneticisi',
@@ -159,6 +195,18 @@ const zh: typeof en = {
   roleTemplate: '管理员角色',
   coins: '{n} 金币',
   diamonds: '{n} 钻石',
+  settlement: {
+    title: '每周等级结算',
+    last: '最近一次结算：{week} 当周',
+    none: '尚未结算任何一周',
+    next: '下次运行：{time}（利雅得）',
+    failed: '{week} 当周结算失败',
+    reason: '原因：{reason}',
+    waitingWeeks: '待结算周数：{n}',
+    waitingCompanions: '待结算陪玩周数：{n}',
+    retryAt: '下次重试：{time}（利雅得）',
+    retry: '立即重试',
+  },
   roles: {
     SUPER_ADMIN: '超级管理员',
     FINANCE_ADMIN: '财务管理员',
@@ -222,3 +270,11 @@ export function dashboardMetricValue(copy: DashboardCopy, key: string, value: un
   if (lower.includes('coins')) return copy.coins.replace('{n}', n);
   return n;
 }
+
+/** A settlement time as 2027/01/04 04:00, in Riyadh, with Western digits like the other dashboard numbers. */
+export function riyadhTime(timestamp: number): string {
+  return new Date(timestamp + 3 * 60 * 60 * 1000).toISOString().slice(0, 16).replace('T', ' ').replace(/-/g, '/');
+}
+
+/** A week named by its Monday, as 2026/12/21. */
+export const weekDate = (weekKey: string) => weekKey.replace(/-/g, '/');

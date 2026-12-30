@@ -10,7 +10,6 @@ import { CompanionApplySchema, CreateOrderSchema, ExposureBatchSchema, ReportSta
 import { rankCompanions } from '../algo/m6Exposure.js';
 import type { AppContext } from '../app/context.js';
 import { zValidate } from '../middleware/validate.js';
-import { levelFromHourlyRate } from '../policy/leveling.js';
 import type { CouponGrant } from './ops.js';
 import { bookableServices, companionServiceUnit, publicCompanion } from '../domain/publicCompanion.js';
 import { authUserOf, companionRegion, viewerRegion } from '../domain/regionScope.js';
@@ -37,6 +36,7 @@ import { disputeAttachmentMime } from '../storage/disputeAttachment.js';
 import { disputeAttachmentLimit, disputeAttachmentSizes, maxDisputeVideoMb, maxDisputeVideoSize, type DisputeAttachmentMime } from '../../shared/disputeAttachments.js';
 
 import { reviewFeedbackLimit } from '../../shared/reviews.js';
+import { rejectIfWordlistBlocked } from '../domain/contentWordlist.js';
 import { normalizeServiceUnit, type ServiceUnit } from '../../shared/serviceUnits.js';
 import { orderServiceFields, orderStatuses } from '../domain/orderView.js';
 
@@ -148,6 +148,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
         });
       }
     }
+    if (rejectIfWordlistBlocked(ctx, res, 'intro', intro, existing?.intro)) return;
     if (existing) {
       // An omitted unit keeps the saved one. A changed unit changes what the price buys, so it is reviewed like a price change.
       const serviceUnit = requestedUnit ?? companionServiceUnit(existing);
@@ -252,6 +253,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       viewerCountry: String(req.query.country || ''),
       weights: { wOrder: 0.4, wRating: 0.35, wActive: 0.25, wBizGlobal: 0.15 },
       nowSeed: Math.floor(Date.now() / 3_600_000),
+      levelMultipliers: ctx.companionLevelService?.getExposureMultipliers(),
     };
     const candidates = visibleCompanions(req)
       .filter(c => c.status === 'APPROVED' && Boolean(resolveStoredGame(c.gameName)) && Boolean(getUserById(c.userId)))
@@ -265,14 +267,18 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
           : 0;
         const lastCompleted = completedOrders.reduce((max, o) => Math.max(max, o.completedAt || 0), 0);
         const orderRecencyHours = lastCompleted ? (Date.now() - lastCompleted) / 3_600_000 : 9999;
+        const storedLevelRow = ctx.companionLevels.find(row => row.companionId === companion.id);
+        const exposure = ctx.companionLevelService?.getExposureForCompanion(companion.id);
         return {
           companionId: companion.id,
-          level: levelFromHourlyRate(companion.hourlyRate),
+          level: exposure?.level ?? null,
           impressions24h: exposureImpressions24h.get(companion.id) || 0,
           clicks24h: exposureClicks24h.get(companion.id) || 0,
           completedOrders30d: completedOrderCount,
           avgRating,
-          activityScore: Math.min(150, completedOrderCount * 3),
+          activityScore: storedLevelRow?.latestBreakdown
+            ? Math.min(150, storedLevelRow.latestBreakdown.activity)
+            : Math.min(150, completedOrderCount * 3),
           orderRecencyHours,
           availability: companion.availability,
           _companion: companion,
@@ -316,7 +322,8 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
         rankingScore: row.finalScore,
         poolTag,
         scoreBreakdown: {
-          quality: Number((row.breakdown.lf || 0).toFixed(4)),
+          // Do not expose raw level multiplier (`lf`) to buyers on public/ranking endpoints.
+          quality: Number((avgRating / 5).toFixed(4)),
           volume: Number((row.breakdown.business || 0).toFixed(4)),
           fulfillment: Number((row.breakdown.personalization || 0).toFixed(4)),
           revenue: Number((row.breakdown.exposureFactor || 0).toFixed(4)),
@@ -851,6 +858,8 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       return sendError(res, 400, 'REVIEW_FEEDBACK_INVALID', `Enter feedback of up to ${reviewFeedbackLimit} characters`);
     }
     const feedback = content.trim();
+    // Refused wording leaves no review behind: the buyer can correct the text and send it again.
+    if (rejectIfWordlistBlocked(ctx, res, 'content', feedback)) return;
     const lower = feedback.toLowerCase();
     const blocked = MODERATION_BLOCKLIST.find(keyword => lower.includes(keyword));
     const review = {

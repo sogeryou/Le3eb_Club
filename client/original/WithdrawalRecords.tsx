@@ -8,6 +8,7 @@ import { businessApi, type WithdrawalRecord } from '../services/businessApi';
 
 const tone: Record<WithdrawalRecord['status'], string> = {
   PENDING: 'text-warn', APPROVED: 'text-brand-ink', PAID: 'text-ok', REJECTED: 'text-bad', CANCELLED: 'text-ink-2',
+  IN_TRANSIT: 'text-brand-ink', FAILED_NOT_SENT: 'text-bad', FAILED_RETURNED: 'text-bad',
 };
 
 /**
@@ -93,6 +94,9 @@ export function WithdrawalRecords({ revision }: { revision: number }) {
                 <bdi>{fill(copy.recordAmount, { d: formatNumber(row.diamondAmount, locale), usd: formatCurrency(row.payoutUsd, 'USD', locale) })}</bdi>
               </p>
               <p className={`text-[13.5px] font-semibold ${tone[row.status]}`}>{copy.recordStatus[row.status]}</p>
+              {(row.status === 'FAILED_NOT_SENT' || row.status === 'FAILED_RETURNED') && (
+                <p data-diamonds-returned className="text-[13.5px] text-ink-2">{fill(copy.recordReturned, { d: formatNumber(row.diamondAmount, locale) })}</p>
+              )}
               {row.adminNote && <p dir="auto" className="text-[13.5px] text-ink-2 [overflow-wrap:anywhere]">{fill(copy.recordReason, { note: row.adminNote })}</p>}
               <p className="text-[13.5px] text-ink-2"><time dir="ltr" dateTime={new Date(row.createdAt).toISOString()}>{formatOrderTime(row.createdAt)}</time></p>
             </div>

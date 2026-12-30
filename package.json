@@ -18,6 +18,7 @@
     "test:golden": "vitest run tests/golden",
     "test:regression": "vitest run tests/regression",
     "test:smoke": "node scripts/smoke.mjs",
+    "wordlist:check": "tsx scripts/check-content-wordlist.ts",
     "test:e2e": "playwright test",
     "validate": "tsx scripts/validate-money.ts && node scripts/validate-alg.mjs",
     "prisma:generate": "prisma generate",

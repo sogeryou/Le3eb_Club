@@ -43,13 +43,20 @@ export type AdminWithdrawal = {
   feeUsd: number;
   payoutUsd: number;
   channel: string;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'PAID';
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'PAID' | 'IN_TRANSIT' | 'FAILED_NOT_SENT' | 'FAILED_RETURNED';
   createdAt: number;
   reviewedAt?: number;
   adminNote?: string;
   cancelledAt?: number;
   paidAt?: number;
   orderRef?: string;
+  /** When the transfer was sent; the request then awaits arrival with the diamonds still frozen. */
+  sentAt?: number;
+  failedAt?: number;
+  confirmation?: 'RECEIVED' | 'CHAIN_SUCCESS';
+  /** Only on a request awaiting arrival: sent more than 10 days ago, and whether the user needs a manual check. */
+  overdue?: boolean;
+  manualReview?: boolean;
 };
 export type DiamondPolicyRules = {
   diamondsPerUsd: number;
@@ -141,6 +148,13 @@ export const adminApi = {
   },
   dashboard(token: string) {
     return request('/api/admin/dashboard', 'GET', token);
+  },
+  /** Weekly level settlement at a glance; needs the companion review permission. */
+  settlementStatus(token: string) {
+    return request<SettlementStatusView>('/api/admin/companion-levels/status', 'GET', token);
+  },
+  retrySettlement(token: string) {
+    return request<{ status: SettlementStatusView }>('/api/admin/companion-levels/retry', 'POST', token, {});
   },
   logout(token: string) {
     return request<{ ok: boolean }>('/api/auth/logout', 'POST', token);
@@ -289,7 +303,7 @@ export const adminApi = {
     return request(`/api/admin/operations/users/${userId}/profile`, 'POST', token, body);
   },
   listWithdrawals(token: string, params?: ListQuery) {
-    return request<PagedResult<AdminWithdrawal>>(`/api/admin/operations/withdrawals${toQuery(params)}`, 'GET', token);
+    return request<PagedResult<AdminWithdrawal> & { overdueCount?: number; manualReviewCount?: number }>(`/api/admin/operations/withdrawals${toQuery(params)}`, 'GET', token);
   },
   reviewWithdrawal(token: string, id: string, body: { decision: 'APPROVE' | 'REJECT'; note?: string }) {
     return request(`/api/admin/operations/withdrawals/${id}/review`, 'POST', token, body);
@@ -302,6 +316,18 @@ export const adminApi = {
   /** SUPER_ADMIN only. Records a transfer that was already sent outside the system. */
   withdrawalMarkPaid(token: string, id: string, body: { orderRef: string; paidAt: number }) {
     return request<AdminWithdrawal>(`/api/admin/operations/withdrawals/${encodeURIComponent(id)}/mark-paid`, 'POST', token, body);
+  },
+  /** The sent transfer arrived: the frozen diamonds are deducted and the request becomes paid. */
+  withdrawalConfirmPaid(token: string, id: string, body: { orderRef: string; confirmation: 'RECEIVED' | 'CHAIN_SUCCESS' }) {
+    return request<AdminWithdrawal>(`/api/admin/operations/withdrawals/${encodeURIComponent(id)}/confirm-paid`, 'POST', token, body);
+  },
+  /** The sent transfer came back in full: the diamonds go back to the user. */
+  withdrawalConfirmReturn(token: string, id: string, body: { orderRef: string; reason: string }) {
+    return request<AdminWithdrawal>(`/api/admin/operations/withdrawals/${encodeURIComponent(id)}/confirm-return`, 'POST', token, { ...body, confirmation: 'RETURNED' });
+  },
+  /** An approved request whose transfer was never sent: the diamonds go back to the user. */
+  withdrawalFailUnsent(token: string, id: string, body: { reason: string }) {
+    return request<AdminWithdrawal>(`/api/admin/operations/withdrawals/${encodeURIComponent(id)}/fail-unsent`, 'POST', token, { ...body, confirmation: 'NOT_SENT' });
   },
   /** SUPER_ADMIN only. */
   diamondPolicy(token: string) {
@@ -379,3 +405,5 @@ export const adminApi = {
     return request(`/api/admin/companions/${companionId}/operator`, 'PATCH', token, body);
   }
 };
+
+export type SettlementStatusView = import('../../backend/domain/companionLevelService').SettlementStatus & { nextRetryAt: number | null; withoutLock: boolean };

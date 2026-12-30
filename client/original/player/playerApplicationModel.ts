@@ -1,3 +1,4 @@
+import { CONTENT_WORDLIST_BLOCKED_CODE } from '@shared/moderation';
 import {
   PLAYER_APPLICATION_ERROR_CODES as E,
   PLAYER_COVER_INTRO_MAX,
@@ -40,8 +41,11 @@ export type PlayerSubmitFailure =
 
 const FIELD_ALIASES: Record<string, string> = {
   coverImage: 'cover', coverImageKey: 'cover', screenshot: 'screenshots', screenshotKeys: 'screenshots',
-  unitPrice: 'price', name: 'serviceName', description: 'serviceDescription',
+  unitPrice: 'price', name: 'serviceName', description: 'serviceDescription', voiceGreeting: 'voice', intro: 'introduction',
 };
+
+/** The typed text inputs of the form: the only places a wording message can be shown. */
+const TEXT_FIELDS = ['gameAccountId', 'rank', 'server', 'role', 'platform', 'style', 'introduction', 'coverIntro', 'serviceName', 'serviceDescription'];
 
 export function classifyPlayerFailure(error: unknown): PlayerSubmitFailure {
   if (!(error instanceof AgencyApiError) || error.status === 0) return { kind: 'message', message: 'player.error.network' };
@@ -55,9 +59,17 @@ export function classifyPlayerFailure(error: unknown): PlayerSubmitFailure {
     case E.SUSPENDED: return { kind: 'message', message: 'player.error.suspended' };
     case E.GAME_NOT_FOUND: return { kind: 'message', message: 'player.apply.closed' };
   }
+  // Refused for its wording: said under the named field, or as a page message when none is named.
+  if (error.code === CONTENT_WORDLIST_BLOCKED_CODE) {
+    const field = error.field && (FIELD_ALIASES[error.field] ?? error.field);
+    return field && TEXT_FIELDS.includes(field)
+      ? { kind: 'field', field, message: 'player.error.wordlist' }
+      : { kind: 'message', message: 'player.error.wordlistAny' };
+  }
   if (error.status === 422 && error.field) {
     const field = FIELD_ALIASES[error.field] ?? error.field;
-    const message: MessageKey = field === 'cover' || field === 'screenshots' ? 'player.error.image' : 'player.error.field';
+    const message: MessageKey = field === 'cover' || field === 'screenshots' ? 'player.error.image'
+      : field === 'voice' ? 'voice.error.rejected' : 'player.error.field';
     return { kind: 'field', field, message };
   }
   if (error.status === 409) return { kind: 'reload', message: 'player.error.conflict' };
@@ -70,6 +82,8 @@ export type PlayerGameForm = {
   screenshotKeys: string[];
   coverImageKey: string | null;
   coverIntro: string;
+  /** The uploaded voice greeting, or null for none. */
+  voice: { audioKey: string; durationSec: number } | null;
   service: { name: string; description: string; unit: ServiceUnit | ''; price: string };
   rulesAccepted: boolean;
 };
@@ -79,6 +93,7 @@ export const emptyPlayerGameForm = (): PlayerGameForm => ({
   screenshotKeys: [],
   coverImageKey: null,
   coverIntro: '',
+  voice: null,
   service: { name: '', description: '', unit: '', price: '' },
   rulesAccepted: false,
 });
@@ -100,6 +115,9 @@ export function playerFormFrom(source: { draft?: PlayerDraftDetail | null; edit?
   if (p) {
     form.coverImageKey = p.coverImageKey ?? null;
     form.coverIntro = text(p.coverIntro);
+    const voice = p.voiceGreeting;
+    // A duration without a stored recording is from before recordings existed: no greeting.
+    form.voice = voice?.audioKey ? { audioKey: voice.audioKey, durationSec: voice.durationSec } : null;
   }
   const service = source.draft?.form.services?.[0];
   if (service) {
@@ -111,7 +129,7 @@ export function playerFormFrom(source: { draft?: PlayerDraftDetail | null; edit?
   return form;
 }
 
-export type PlayerFormField = GameField | 'gameAccountId' | 'introduction' | 'screenshots' | 'cover' | 'coverIntro'
+export type PlayerFormField = GameField | 'gameAccountId' | 'introduction' | 'screenshots' | 'cover' | 'coverIntro' | 'voice'
   | 'serviceName' | 'serviceDescription' | 'unit' | 'price' | 'rules';
 export type PlayerFormError = { field: PlayerFormField; message: MessageKey; values?: Record<string, string | number> };
 
@@ -130,6 +148,7 @@ export function checkPlayerForm(form: PlayerGameForm, policy: PlayerGamePolicy, 
   if (caption < PLAYER_COVER_INTRO_MIN || caption > PLAYER_COVER_INTRO_MAX) {
     return { field: 'coverIntro', message: 'player.error.coverIntro', values: { max: PLAYER_COVER_INTRO_MAX } };
   }
+  if (policy.voiceGreetingRequired && !form.voice) return { field: 'voice', message: 'voice.error.required' };
   if (type !== 'EDIT_GAME_PROFILE') {
     if (!form.service.name.trim()) return { field: 'serviceName', message: 'player.error.required' };
     if (!form.service.description.trim()) return { field: 'serviceDescription', message: 'player.error.required' };
@@ -169,7 +188,8 @@ export function playerSubmitInput(form: PlayerGameForm, context: {
       platform: optional(d.platform), style: optional(d.style), introduction: d.introduction.trim(),
       screenshotKeys: form.screenshotKeys,
     },
-    presentation: { coverImageKey: form.coverImageKey, coverIntro: form.coverIntro.trim() },
+    presentation: { coverImageKey: form.coverImageKey, coverIntro: form.coverIntro.trim(),
+      voiceGreeting: form.voice ? { audioKey: form.voice.audioKey, durationSec: form.voice.durationSec } : null },
     ...(context.type !== 'EDIT_GAME_PROFILE' ? {
       services: [{ name: form.service.name.trim(), description: form.service.description.trim(),
         unit: form.service.unit as ServiceUnit, unitPrice: Number(form.service.price) }],
