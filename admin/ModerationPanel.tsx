@@ -218,7 +218,7 @@ export function ModerationPanel({ token, regionFilter }: { token: string; region
                     {contentBadge(row.targetModerationStatus)}
                   </p>
                   <p className="text-[13px] text-ink-2 [overflow-wrap:anywhere]">
-                    {fill(c.reporter, { name: isolate(row.reporterUsername || row.reporterUserId) })} · {fill(c.reported, { time: time(row.createdAt) })} · {fill(c.targetId, { id: isolate(row.targetId) })}
+                    {fill(c.reporter, { name: isolate(row.reporterUsername || row.reporterUserId) })} · {fill(c.reported, { time: time(row.createdAt) })}{row.targetId ? <> · {fill(c.targetId, { id: isolate(row.targetId) })}</> : null}
                   </p>
                   <p className="pt-1 text-[13px] font-semibold text-ink-2">{c.reason}</p>
                   <p dir="auto" className="whitespace-pre-wrap break-words text-[15px]">{reportReason(row.reason)}</p>
