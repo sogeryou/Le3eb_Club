@@ -37,7 +37,8 @@ import {
 import { HomeBannerManager } from './HomeBannerManager';
 import { PlayerApplicationReview } from './PlayerApplicationReview';
 import { PLAYER_APPLICATION_ERROR_CODES } from '../shared/playerApplications';
-import { adminApi } from './services/adminApi';
+import { adminApi, type AdminOrderDetail } from './services/adminApi';
+import { autoConfirmDeadline } from '../shared/orderAutoConfirm';
 import { RefundsPanel } from './RefundsPanel';
 import { useI18n } from '../client/i18n/I18nProvider';
 import { WithdrawalsPanel } from './WithdrawalsPanel';
@@ -100,6 +101,7 @@ const MODULES: SchemaModule[] = [
     columns: [
       { key: 'id', label: '编号' },
       { key: 'status', label: '状态' },
+      { key: 'autoConfirmAt', label: '自动确认到期' },
       { key: 'totalPrice', label: '金额' },
       { key: 'serviceName', label: '服务' },
       { key: 'disputeReason', label: '申诉原因' }
@@ -307,6 +309,19 @@ function renderCellValue(value: unknown) {
   return String(value ?? '');
 }
 
+/** Order columns that need more than the raw value. The automatic confirmation only applies while the buyer's confirmation is awaited. */
+function renderOrderCell(record: { status: string; autoConfirmAt?: number } & Record<string, unknown>, key: string) {
+  if (key !== 'autoConfirmAt') return renderCellValue(record[key]);
+  return autoConfirmDeadline(record) === undefined ? '—' : formatMaybeTimestamp(record.autoConfirmAt);
+}
+
+/** Time left on the server's clock, as of when the order was read. */
+function remainingText(ms: number) {
+  if (ms <= 0) return '已到期，等待系统结算';
+  const minutes = Math.floor(ms / 60_000);
+  return minutes >= 60 ? `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分钟` : minutes ? `${minutes} 分钟` : '不足 1 分钟';
+}
+
 function renderRecordTitle(module: SchemaModule, record: any): string {
   if (module.key === 'companions') return record.gameName || record.id;
   if (module.key === 'orders') return record.serviceName || record.id;
@@ -325,8 +340,10 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
   const [dashboard, setDashboard] = useState<any>(null);
   const [companions, setCompanions] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
+  const [orderDetail, setOrderDetail] = useState<AdminOrderDetail>();
   const [orderProof, setOrderProof] = useState<{ url: string; isVideo: boolean; name: string }>();
   const orderProofDialog = useRef<HTMLDialogElement>(null);
+  const orderDetailDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => () => { if (orderProof) URL.revokeObjectURL(orderProof.url); }, [orderProof]);
   const [reviews, setReviews] = useState<any[]>([]);
   const [risks, setRisks] = useState<any[]>([]);
@@ -581,7 +598,15 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
         orderProofDialog.current?.showModal();
       } catch { setStatus('无法打开订单凭证'); }
     };
+    const showDetail = async () => {
+      if (!token) return;
+      try {
+        setOrderDetail(await adminApi.getOrder(token, record.id));
+        orderDetailDialog.current?.showModal();
+      } catch { setStatus('无法打开订单详情'); }
+    };
     return <>
+      <button type="button" className={small} onClick={() => void showDetail()}>详情</button>
       {record.completionProof && <button type="button" className={small} onClick={() => void showProof()}>查看截图</button>}
       {record.disputeAttachments?.map((file: { id: string; name: string }) =>
         <button key={file.id} type="button" title={file.name} className={`${small} max-w-36 truncate`} onClick={() => void showProof(file)}>{file.name}</button>)}
@@ -678,7 +703,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
               {module.columns.slice(0, 4).map(col => (
                 <div key={`${record.id}-${col.key}`} className="rounded-xl bg-white/5 border border-white/10 p-2">
                   <p className="text-gray-500">{col.label}</p>
-                  <p className="text-gray-200 mt-1">{renderCellValue(record[col.key])}</p>
+                  <p className="text-gray-200 mt-1">{module.key === 'orders' ? renderOrderCell(record, col.key) : renderCellValue(record[col.key])}</p>
                 </div>
               ))}
             </div>
@@ -756,7 +781,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                   <td key={`${record.id}-${col.key}`} className="border-b border-white/5 py-2 px-3 text-gray-200">
                     {module.key === 'companions' && col.key === 'displayName' &&
                       <ResilientImage kind="avatar" src={record.avatarUrl} className="inline-block w-9 h-9 rounded me-2 object-cover" />}
-                    {renderCellValue(record[col.key])}
+                    {module.key === 'orders' ? renderOrderCell(record, col.key) : renderCellValue(record[col.key])}
                   </td>
                 ))}
                 <td className="border-b border-white/5 py-2 px-3 space-x-1 whitespace-nowrap">
@@ -812,6 +837,35 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
 
   return (
     <div className="min-h-screen bg-[#0f071a] text-white font-sans selection:bg-purple-500/30 flex">
+      <dialog ref={orderDetailDialog} aria-labelledby="admin-order-detail-title" onClose={() => setOrderDetail(undefined)}
+        className="m-auto max-h-[90dvh] w-[min(90vw,32rem)] overflow-y-auto rounded-2xl border border-white/10 bg-[#1a0b2e] p-4 text-white backdrop:bg-black/70">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 id="admin-order-detail-title" className="font-bold">订单详情</h2>
+          <button type="button" className="rounded-lg bg-white/10 px-3 py-2" onClick={() => orderDetailDialog.current?.close()}>关闭</button>
+        </div>
+        {orderDetail && <dl data-admin-order-detail={orderDetail.id} className="divide-y divide-white/10 text-sm">
+          {([
+            ['编号', orderDetail.id],
+            ['状态', STATUS_LABEL_ZH[orderDetail.status] ?? orderDetail.status],
+            ['服务', orderDetail.serviceName],
+            ['金额', orderDetail.totalPrice],
+            ['买家', orderDetail.userId],
+            ['陪玩', orderDetail.companionId],
+            ['下单时间', formatMaybeTimestamp(orderDetail.createdAt)],
+            ...(orderDetail.completionProof ? [['截图提交时间', formatMaybeTimestamp(orderDetail.completionProof.submittedAt)]] : []),
+            ...(autoConfirmDeadline(orderDetail) !== undefined ? [
+              ['自动确认到期', formatMaybeTimestamp(orderDetail.autoConfirmAt)],
+              ['距到期', remainingText(orderDetail.autoConfirmAt! - orderDetail.serverTime)],
+              ['到期前提醒', orderDetail.completionReminderSentAt ? `已发送 ${formatMaybeTimestamp(orderDetail.completionReminderSentAt)}` : '未发送'],
+            ] : []),
+            ...(orderDetail.completedAt ? [['完成时间', formatMaybeTimestamp(orderDetail.completedAt)]] : []),
+            ...(orderDetail.disputeReason ? [['申诉原因', orderDetail.disputeReason]] : []),
+          ] as [string, unknown][]).map(([label, value]) => <div key={label} className="flex justify-between gap-4 py-2">
+            <dt className="shrink-0 text-gray-400">{label}</dt>
+            <dd className="min-w-0 break-all text-end text-gray-100">{String(value ?? '')}</dd>
+          </div>)}
+        </dl>}
+      </dialog>
       <dialog ref={orderProofDialog} aria-labelledby="admin-order-proof-title" onClose={() => setOrderProof(undefined)}
         className="m-auto max-h-[90dvh] w-[min(90vw,40rem)] rounded-2xl border border-white/10 bg-[#1a0b2e] p-4 text-white backdrop:bg-black/70">
         <div className="mb-3 flex items-center justify-between gap-3">

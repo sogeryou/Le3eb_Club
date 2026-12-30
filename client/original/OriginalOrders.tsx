@@ -18,6 +18,7 @@ import { PageHeader } from '../components/PageHeader';
 import { BottomSheet, SheetAction } from '../components/ui/BottomSheet';
 import { dayRangeBounds, formatOrderTime } from '../lib/orderTime';
 import { reviewFeedbackLimit } from '@shared/reviews';
+import { autoConfirmDeadline, autoConfirmRefreshDelay } from '@shared/orderAutoConfirm';
 import { restrictionMessage } from '../i18n/restrictionCopy';
 import { OrderCompletionActions, orderActionBar, orderActionButton, orderActionButtons } from '../views/OrderCompletionActions';
 
@@ -188,6 +189,14 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
   };
  },[authToken,authUser?.id,fetchWallet,fetchTransactions,revision,detail,selectedId,listKey]);
 
+ // A waiting order confirms itself at its deadline: read it again then, counted on the server's clock from this read.
+ const confirmDelay = detail && selected ? autoConfirmRefreshDelay(selected) : undefined;
+ useEffect(() => {
+  if (confirmDelay === undefined) return;
+  const timer = window.setTimeout(() => refresh.current(), confirmDelay);
+  return () => window.clearTimeout(timer);
+ }, [confirmDelay, selected?.serverTime]);
+
  // Read the next page as the end of the list scrolls into view.
  useEffect(() => {
   const node = sentinel.current;
@@ -330,6 +339,9 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
    [localizeStatic("Service start", "بدء الخدمة"), <bdi key="started" dir="ltr">{formatOrderTime(selected.serviceStartedAt ?? selected.startedAt)}</bdi>],
    [localizeStatic("Service end", "انتهاء الخدمة"), <bdi key="ended" dir="ltr">{formatOrderTime(selected.serviceEndedAt)}</bdi>],
   ] : [];
+  // The time is kept whole and left to right inside a right-to-left sentence.
+  const confirmAt = selected ? autoConfirmDeadline(selected) : undefined;
+  const confirmBy = confirmAt === undefined ? undefined : '\u2066' + formatOrderTime(confirmAt) + '\u2069';
   const waiting = selected?.status === 'ACCEPTED' && (buyerView ? selected.buyerStartConfirmedAt : selected.companionStartConfirmedAt);
   return <section key="order_detail" className="min-h-screen bg-canvas">
    <PageHeader sticky title={localizeStatic("Order Details", "تفاصيل الطلب")} onBack={app.handleBack} />
@@ -363,6 +375,9 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
          <span>{text}</span>
         </li>)}
        </ol>
+       {confirmBy !== undefined && <p data-auto-confirm className="pt-2 text-sm text-ink-2">{buyerView
+        ? localizeStatic("Confirm by {0}. After that the order is confirmed automatically and the companion is paid.", "يُرجى التأكيد قبل {0}، وبعدها يُؤكَّد الطلب تلقائيًا ويُدفع للرفيق.", {0: confirmBy})
+        : localizeStatic("The buyer has until {0} to confirm. After that the order is settled automatically.", "أمام المشتري حتى {0} للتأكيد، وبعدها تتم التسوية تلقائيًا.", {0: confirmBy})}</p>}
        {orderStatus === 'DISPUTED' && <p className="pt-2 text-sm text-amber-300">
         {label('DISPUTED')} · {localizeStatic("Coins stay on hold while support reviews the order.", "تبقى العملات مجمّدة بينما يراجع فريق الدعم الطلب.")}
        </p>}

@@ -720,4 +720,6 @@ export const TR_SOURCE_LABELS: Record<string, string> = {
   "{0} stars": "{0} yıldız",
   "You can chat with this user once you follow each other.": "Birbirinizi takip ettiğinizde bu kullanıcıyla sohbet edebilirsiniz.",
   "Chat is not available with this user.": "Bu kullanıcıyla sohbet kullanılamıyor.",
+  "Confirm by {0}. After that the order is confirmed automatically and the companion is paid.": "{0} tarihine kadar onayla. Sonrasında sipariş otomatik onaylanır ve ödeme oyun arkadaşına yapılır.",
+  "The buyer has until {0} to confirm. After that the order is settled automatically.": "Alıcı en geç {0} tarihine kadar onaylayabilir. Sonrasında ödeme otomatik yapılır.",
 };
