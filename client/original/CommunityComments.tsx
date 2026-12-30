@@ -12,6 +12,7 @@ import { RelativeEventTime } from '../components/RelativeEventTime';
 import { useCommunityCopy, type CommunityLanguage } from './communityCopy';
 import { useI18n } from '../i18n/I18nProvider';
 import { restrictionMessage } from '../i18n/restrictionCopy';
+import { wordlistBlock, wordlistMessage } from '../i18n/wordlistCopy';
 
 
 export function CommunityComments({ post, language, status, authUserId, focusCommentId, onRetry, onLike, onComment, onAppeal }: {
@@ -85,7 +86,7 @@ export function CommunityComments({ post, language, status, authUserId, focusCom
       setTarget(null);
       setDraft('');
     } catch (failure) {
-      setError(restrictionMessage(locale, failure) ?? copy.replyError);
+      setError(wordlistBlock(failure) ? wordlistMessage(locale, 'comment') : restrictionMessage(locale, failure) ?? copy.replyError);
     } finally {
       setSending(false);
     }
@@ -211,7 +212,9 @@ export function CommunityComments({ post, language, status, authUserId, focusCom
               ref={editor}
               dir={draft ? 'auto' : undefined}
               value={draft}
-              onChange={event => { requestId.current = null; setDraft(event.target.value); }}
+              onChange={event => { requestId.current = null; setError(false); setDraft(event.target.value); }}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? 'community-reply-error' : undefined}
               maxLength={communityCommentLimit}
               disabled={sending}
               rows={1}
@@ -219,7 +222,7 @@ export function CommunityComments({ post, language, status, authUserId, focusCom
             />
             <button type="submit" disabled={!draft.trim() || sending} className="h-11 min-w-16 rounded-xl bg-brand px-4 text-sm font-bold text-white enabled:hover:bg-brand/90 disabled:opacity-45">{copy.send}</button>
           </div>
-          {error && <p role="alert" className="mt-1 text-sm text-red-300">{error}</p>}
+          {error && <p role="alert" id="community-reply-error" className="mt-1 text-sm text-red-300">{error}</p>}
         </div>
       </form>
     </section>
