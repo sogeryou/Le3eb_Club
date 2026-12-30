@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultState, migrateState, STORAGE_SCHEMA_VERSION } from '../../backend/state/jsonState.js';
 import { createCompanionLevelService, type GreetingRecordLike } from '../../backend/domain/companionLevelService.js';
+import { createSettlementCoordinator } from '../../backend/jobs/settlementCron.js';
 import type { PersistedState } from '../../backend/domain/types.js';
 import { riyadhWeekBoundsFromKey } from '../../shared/companionLevelRules.js';
 
@@ -254,5 +255,396 @@ describe('companion level settlement engine', () => {
       multiplier: 1.0,
       isUnrankedDefault: true,
     });
+  });
+
+  it('catches up a single missed Monday with no prior run record', () => {
+    const state = seedState();
+    const w1 = riyadhWeekBoundsFromKey('2026-12-21');
+    state.companionLevelConfigs = [{ id: 'default', launchedAt: w1.weekStartAt, createdAt: w1.weekStartAt, updatedAt: w1.weekStartAt }];
+    state.orders.push({
+      id: 'ord_miss1',
+      userId: 'u_buyer1',
+      companionId: 'cp_1',
+      serviceName: 'PUBG',
+      quantity: 1,
+      unitPrice: 200,
+      totalPrice: 200,
+      settlementDiamonds: 200,
+      status: 'COMPLETED',
+      fundingStatus: 'SPENT',
+      settlementDone: true,
+      createdAt: w1.weekStartAt + 10_000,
+      acceptedAt: w1.weekStartAt + 20_000,
+      completedAt: w1.weekStartAt + 50_000,
+    });
+
+    // Server was down on Mon 2026-12-28 04:00 Riyadh and starts up Wed 2026-12-30 with NO run records
+    const wednesday = Date.parse('2026-12-30T10:00:00.000Z');
+    const svc = createCompanionLevelService(state, () => {}, { clock: () => wednesday });
+    expect(state.companionSettlementRuns).toHaveLength(0);
+
+    const caughtUp = svc.catchUpSettlements(wednesday);
+    expect(caughtUp.map(r => r.weekKey)).toEqual(['2026-12-21']);
+    expect(caughtUp[0]).toMatchObject({ status: 'COMPLETED', processedCount: 3, alreadyCompleted: false });
+    expect(state.companionLevels!.find(l => l.companionId === 'cp_1')!.lastSettledWeekKey).toBe('2026-12-21');
+
+    // Second catch-up call is a no-op
+    expect(svc.catchUpSettlements(wednesday)).toEqual([]);
+  });
+
+  it('catches up 3 consecutive missed Mondays strictly oldest -> newest', () => {
+    const state = seedState();
+    const w1 = riyadhWeekBoundsFromKey('2026-12-07');
+    const w2 = riyadhWeekBoundsFromKey('2026-12-14');
+    const w3 = riyadhWeekBoundsFromKey('2026-12-21');
+    state.companionLevelConfigs = [{ id: 'default', launchedAt: w1.weekStartAt, createdAt: w1.weekStartAt, updatedAt: w1.weekStartAt }];
+
+    // W1: big order -> 155 pts -> levels up to L2 (decay protected in W2!)
+    state.orders.push({
+      id: 'o_3w_1',
+      userId: 'u_buyer1',
+      companionId: 'cp_1',
+      serviceName: 'PUBG',
+      quantity: 1,
+      unitPrice: 2200,
+      totalPrice: 2200,
+      settlementDiamonds: 2200,
+      status: 'COMPLETED',
+      fundingStatus: 'SPENT',
+      settlementDone: true,
+      createdAt: w1.weekStartAt + 10_000,
+      acceptedAt: w1.weekStartAt + 20_000,
+      completedAt: w1.weekStartAt + 50_000,
+    });
+    // W2: returning buyer1 order -> Repeat User (+5) + accept (+35) + revenue (+1) = +41, decay = 0 due to W1 level-up!
+    state.orders.push({
+      id: 'o_3w_2',
+      userId: 'u_buyer1',
+      companionId: 'cp_1',
+      serviceName: 'PUBG',
+      quantity: 1,
+      unitPrice: 20,
+      totalPrice: 20,
+      settlementDiamonds: 20,
+      status: 'COMPLETED',
+      fundingStatus: 'SPENT',
+      settlementDone: true,
+      createdAt: w2.weekStartAt + 10_000,
+      acceptedAt: w2.weekStartAt + 20_000,
+      completedAt: w2.weekStartAt + 50_000,
+    });
+    // W3: no orders -> L2 decay (4%) + 1 week inactivity (-50)
+
+    const now = Date.parse('2026-12-30T10:00:00.000Z');
+    const svc = createCompanionLevelService(state, () => {}, { clock: () => now });
+    const caughtUp = svc.catchUpSettlements(now);
+    expect(caughtUp.map(r => r.weekKey)).toEqual(['2026-12-07', '2026-12-14', '2026-12-21']);
+
+    const history = state.companionLevelSettlements!
+      .filter(s => s.companionId === 'cp_1')
+      .sort((a, b) => a.weekStartAt - b.weekStartAt);
+    expect(history.map(h => h.weekKey)).toEqual(['2026-12-07', '2026-12-14', '2026-12-21']);
+    // W1: accept(35) + new_user(10) + revenue(110) = 155 -> L2, leveledUp=true
+    expect(history[0]).toMatchObject({ newScore: 155, newLevel: 2, leveledUp: true });
+    // W2: decay=0 (protected from W1 level-up), +41 -> 196, L2, leveledUp=false
+    expect(history[1]).toMatchObject({ previousScore: 155, newScore: 196, newLevel: 2, leveledUp: false });
+    expect(history[1].breakdown.decay).toBe(0);
+    // W3: floor(196 * 0.04) = 7 decay + 50 inactivity -> 196 - 57 = 139, L2
+    expect(history[2]).toMatchObject({ previousScore: 196, newScore: 139, newLevel: 2, newWeeksWithoutOrder: 1 });
+    expect(history[2].breakdown.decay).toBe(7);
+    expect(history[2].breakdown.penalty).toBe(50);
+    expect(state.companionLevels!.find(l => l.companionId === 'cp_1')).toMatchObject({
+      score: 139,
+      level: 2,
+      lastSettledWeekKey: '2026-12-21',
+    });
+  });
+
+  it('stops immediately on mid-catch-up crash and resumes without settling later weeks early or double-counting', () => {
+    const state = seedState();
+    const w1 = riyadhWeekBoundsFromKey('2026-12-07');
+    const w2 = riyadhWeekBoundsFromKey('2026-12-14');
+    const w3 = riyadhWeekBoundsFromKey('2026-12-21');
+    state.companionLevelConfigs = [{ id: 'default', launchedAt: w1.weekStartAt, createdAt: w1.weekStartAt, updatedAt: w1.weekStartAt }];
+
+    for (const [wIdx, bounds] of [w1, w2, w3].entries()) {
+      for (const cpId of ['cp_1', 'cp_2', 'cp_3']) {
+        state.orders.push({
+          id: `ord_crash_${wIdx}_${cpId}`,
+          userId: 'u_buyer1',
+          companionId: cpId,
+          serviceName: 'PUBG',
+          quantity: 1,
+          unitPrice: 200,
+          totalPrice: 200,
+          settlementDiamonds: 200,
+          status: 'COMPLETED',
+          fundingStatus: 'SPENT',
+          settlementDone: true,
+          createdAt: bounds.weekStartAt + 10_000,
+          acceptedAt: bounds.weekStartAt + 20_000,
+          completedAt: bounds.weekStartAt + 50_000,
+        });
+      }
+    }
+
+    // Reference clean uninterrupted run on a clone
+    const cleanState = structuredClone(state);
+    const now = Date.parse('2026-12-30T10:00:00.000Z');
+    createCompanionLevelService(cleanState, () => {}, { clock: () => now }).catchUpSettlements(now);
+
+    // Flaky run: W1 uses 5 persist calls (run start + 3 companions + run complete);
+    // fail on persist call 8 (W2 run start = 6, W2 cp_1 = 7, W2 cp_2 = 8 -> FAIL!)
+    let calls = 0;
+    let shouldFail = true;
+    const flakySvc = createCompanionLevelService(
+      state,
+      () => {
+        calls += 1;
+        if (shouldFail && calls === 8) throw new Error('DISK_CRASH_IN_WEEK2');
+      },
+      { clock: () => now },
+    );
+
+    expect(() => flakySvc.catchUpSettlements(now)).toThrow('DISK_CRASH_IN_WEEK2');
+    // W1 completed, W2 FAILED after cp_1, W3 NEVER started!
+    expect(state.companionSettlementRuns!.find(r => r.weekKey === '2026-12-07')?.status).toBe('COMPLETED');
+    expect(state.companionSettlementRuns!.find(r => r.weekKey === '2026-12-14')?.status).toBe('FAILED');
+    expect(state.companionSettlementRuns!.find(r => r.weekKey === '2026-12-21')).toBeUndefined();
+    expect(state.companionLevelSettlements!.filter(s => s.weekKey === '2026-12-21')).toHaveLength(0);
+    expect(state.companionLevelSettlements!.filter(s => s.weekKey === '2026-12-14')).toHaveLength(1);
+
+    // Resume after restart -> finishes W2 (skipping cp_1) and then settles W3
+    shouldFail = false;
+    const resumed = flakySvc.catchUpSettlements(now);
+    expect(resumed.map(r => r.weekKey)).toEqual(['2026-12-14', '2026-12-21']);
+    expect(resumed[0]).toMatchObject({ weekKey: '2026-12-14', processedCount: 2, skippedCount: 1, status: 'COMPLETED' });
+    expect(resumed[1]).toMatchObject({ weekKey: '2026-12-21', processedCount: 3, skippedCount: 0, status: 'COMPLETED' });
+
+    // Every companion's final level & score matches the uninterrupted run identically
+    for (const cpId of ['cp_1', 'cp_2', 'cp_3']) {
+      const actual = state.companionLevels!.find(l => l.companionId === cpId)!;
+      const expected = cleanState.companionLevels!.find(l => l.companionId === cpId)!;
+      expect(actual.level).toBe(expected.level);
+      expect(actual.score).toBe(expected.score);
+      expect(actual.latestBreakdown).toEqual(expected.latestBreakdown);
+    }
+  });
+
+  it('produces identical results between on-time settlement and delayed catch-up (excluding post-weekEndAt events)', () => {
+    const w1 = riyadhWeekBoundsFromKey('2026-12-07');
+    const w2 = riyadhWeekBoundsFromKey('2026-12-14');
+    const w3 = riyadhWeekBoundsFromKey('2026-12-21');
+
+    const applyWeek1Events = (s: ReturnType<typeof seedState>) => {
+      s.companionLoginDays!.push({ id: `u_comp1:2026-12-08`, userId: 'u_comp1', day: '2026-12-08', firstSeenAt: w1.weekStartAt + 25 * 3_600_000 });
+      s.communityPosts.push({ id: 'p_w1', clientId: 'c1', userId: 'u_comp1', content: 'W1', gameId: null, timestamp: w1.weekStartAt + 10_000, imageMimes: [], likedBy: [], comments: [] });
+      s.greetings = [{ senderId: 'u_comp1', recipientId: 'u_buyer2', createdAt: w1.weekStartAt + 10_000, repliedAt: w1.weekStartAt + 20_000 }];
+      s.orders.push({
+        id: 'ord_p_w1',
+        userId: 'u_buyer1',
+        companionId: 'cp_1',
+        serviceName: 'PUBG',
+        quantity: 1,
+        unitPrice: 1000,
+        totalPrice: 1000,
+        settlementDiamonds: 1000,
+        status: 'COMPLETED',
+        fundingStatus: 'SPENT',
+        settlementDone: true,
+        createdAt: w1.weekStartAt + 10_000,
+        acceptedAt: w1.weekStartAt + 20_000,
+        completedAt: w1.weekStartAt + 50_000,
+      });
+      s.reviews.push({ id: 'rev_p_w1', orderId: 'ord_p_w1', userId: 'u_buyer1', companionId: 'cp_1', rating: 5, content: 'Nice', status: 'APPROVED', createdAt: w1.weekStartAt + 60_000 });
+    };
+
+    const applyWeek2Events = (s: ReturnType<typeof seedState>) => {
+      s.companionLoginDays!.push({ id: `u_comp1:2026-12-15`, userId: 'u_comp1', day: '2026-12-15', firstSeenAt: w2.weekStartAt + 25 * 3_600_000 });
+      s.orders.push({
+        id: 'ord_p_w2',
+        userId: 'u_buyer1',
+        companionId: 'cp_1',
+        serviceName: 'PUBG',
+        quantity: 1,
+        unitPrice: 400,
+        totalPrice: 400,
+        settlementDiamonds: 400,
+        status: 'COMPLETED',
+        fundingStatus: 'SPENT',
+        settlementDone: true,
+        createdAt: w2.weekStartAt + 10_000,
+        acceptedAt: w2.weekStartAt + 20_000,
+        completedAt: w2.weekStartAt + 50_000,
+      });
+    };
+
+    const applyWeek3Events = (s: ReturnType<typeof seedState>) => {
+      // Events occurring AFTER w1 & w2 ended, including a late Week 3 refund on W1's order
+      s.companionLoginDays!.push({ id: `u_comp1:2026-12-22`, userId: 'u_comp1', day: '2026-12-22', firstSeenAt: w3.weekStartAt + 25 * 3_600_000 });
+      s.communityPosts.push({ id: 'p_w3', clientId: 'c3', userId: 'u_comp1', content: 'W3', gameId: null, timestamp: w3.weekStartAt + 10_000, imageMimes: [], likedBy: [], comments: [] });
+      s.orders.push({
+        id: 'ord_p_w3',
+        userId: 'u_buyer2',
+        companionId: 'cp_1',
+        serviceName: 'PUBG',
+        quantity: 1,
+        unitPrice: 5000,
+        totalPrice: 5000,
+        settlementDiamonds: 5000,
+        status: 'COMPLETED',
+        fundingStatus: 'SPENT',
+        settlementDone: true,
+        createdAt: w3.weekStartAt + 10_000,
+        acceptedAt: w3.weekStartAt + 20_000,
+        completedAt: w3.weekStartAt + 50_000,
+      });
+      s.walletTransactions.push({
+        id: 'tx_late_refund_w3',
+        userId: 'u_buyer1',
+        type: 'REFUND',
+        amount: 1000,
+        referenceId: 'ord_p_w1',
+        timestamp: w3.weekStartAt + 100_000,
+        description: 'Late refund in Week 3',
+      });
+    };
+
+    // State A: settled strictly on-time at Mon 04:00 Riyadh each week
+    const onTimeState = seedState();
+    onTimeState.companionLevelConfigs = [{ id: 'default', launchedAt: w1.weekStartAt, createdAt: w1.weekStartAt, updatedAt: w1.weekStartAt }];
+    const onTimeSvc = createCompanionLevelService(onTimeState, () => {});
+    applyWeek1Events(onTimeState);
+    onTimeSvc.runWeeklySettlement({ weekKey: '2026-12-07', nowMs: w1.weekEndAt + 4 * 3_600_000 });
+    applyWeek2Events(onTimeState);
+    onTimeSvc.runWeeklySettlement({ weekKey: '2026-12-14', nowMs: w2.weekEndAt + 4 * 3_600_000 });
+    applyWeek3Events(onTimeState);
+
+    // State B: missed both Mondays; all Week 1 + 2 + 3 events already exist before delayed catch-up on Wed of Week 3
+    const delayedState = seedState();
+    delayedState.companionLevelConfigs = [{ id: 'default', launchedAt: w1.weekStartAt, createdAt: w1.weekStartAt, updatedAt: w1.weekStartAt }];
+    applyWeek1Events(delayedState);
+    applyWeek2Events(delayedState);
+    applyWeek3Events(delayedState);
+    const delayedNow = w3.weekStartAt + 2 * 24 * 3_600_000;
+    const delayedSvc = createCompanionLevelService(delayedState, () => {}, { clock: () => delayedNow });
+    const caughtUp = delayedSvc.catchUpSettlements(delayedNow);
+    expect(caughtUp.map(r => r.weekKey)).toEqual(['2026-12-07', '2026-12-14']);
+
+    for (const wk of ['2026-12-07', '2026-12-14']) {
+      const a = onTimeState.companionLevelSettlements!.find(s => s.weekKey === wk && s.companionId === 'cp_1')!;
+      const b = delayedState.companionLevelSettlements!.find(s => s.weekKey === wk && s.companionId === 'cp_1')!;
+      expect(b.previousLevel).toBe(a.previousLevel);
+      expect(b.previousScore).toBe(a.previousScore);
+      expect(b.newLevel).toBe(a.newLevel);
+      expect(b.newScore).toBe(a.newScore);
+      expect(b.leveledUp).toBe(a.leveledUp);
+      expect(b.newWeeksWithoutOrder).toBe(a.newWeeksWithoutOrder);
+      expect(b.breakdown).toEqual(a.breakdown);
+      expect(b.stats).toEqual(a.stats);
+    }
+    const levelA = onTimeState.companionLevels!.find(l => l.companionId === 'cp_1')!;
+    const levelB = delayedState.companionLevels!.find(l => l.companionId === 'cp_1')!;
+    expect(levelB.level).toBe(levelA.level);
+    expect(levelB.score).toBe(levelA.score);
+    expect(levelB.justLeveledUpThisWeek).toBe(levelA.justLeveledUpThisWeek);
+    expect(levelB.weeksWithoutOrder).toBe(levelA.weeksWithoutOrder);
+  });
+
+  it('respects exact launchedAt week boundary and enforces strict chronological order on manual weekKey', () => {
+    const state = seedState();
+    const w0 = riyadhWeekBoundsFromKey('2026-12-07');
+    const w1 = riyadhWeekBoundsFromKey('2026-12-14');
+    const w2 = riyadhWeekBoundsFromKey('2026-12-21');
+    // launchedAt is exact Monday 00:00 Riyadh of w1 (= w0.weekEndAt)
+    state.companionLevelConfigs = [{ id: 'default', launchedAt: w1.weekStartAt, createdAt: w1.weekStartAt, updatedAt: w1.weekStartAt }];
+    const now = Date.parse('2026-12-30T10:00:00.000Z');
+    const svc = createCompanionLevelService(state, () => {}, { clock: () => now });
+
+    // w0 ends === launchedAt -> MUST NOT be in pending weeks or backfilled
+    expect(svc.listPendingSettlementWeeks(now).map(w => w.weekKey)).toEqual([w1.weekKey, w2.weekKey]);
+    expect(svc.runWeeklySettlement({ weekKey: w0.weekKey, nowMs: now }).status).toBe('SKIPPED_PRE_LAUNCH');
+
+    // Out-of-order: settling w2 while earlier post-launchedAt w1 is unsettled -> REJECTED!
+    expect(() => svc.runWeeklySettlement({ weekKey: w2.weekKey, nowMs: now })).toThrow(/SETTLEMENT_OUT_OF_ORDER_EARLIER_UNSETTLED/);
+    expect(state.companionLevelSettlements).toHaveLength(0);
+
+    // Settling w1 then w2 in order succeeds
+    expect(svc.runWeeklySettlement({ weekKey: w1.weekKey, nowMs: now }).status).toBe('COMPLETED');
+    expect(svc.runWeeklySettlement({ weekKey: w2.weekKey, nowMs: now }).status).toBe('COMPLETED');
+
+    // Out-of-order: settling earlier w1 after later w2 is already COMPLETED -> REJECTED!
+    expect(() => svc.runWeeklySettlement({ weekKey: w1.weekKey, nowMs: now })).toThrow(/SETTLEMENT_OUT_OF_ORDER_LATER_SETTLED/);
+  });
+
+  it('serializes concurrent startup and cron triggers and survives startup catch-up failures gracefully', async () => {
+    const state = seedState();
+    const w1 = riyadhWeekBoundsFromKey('2026-12-21');
+    state.companionLevelConfigs = [{ id: 'default', launchedAt: w1.weekStartAt, createdAt: w1.weekStartAt, updatedAt: w1.weekStartAt }];
+    const now = Date.parse('2026-12-30T10:00:00.000Z');
+    const svc = createCompanionLevelService(state, () => {}, { clock: () => now });
+
+    // 1. Concurrent startup + cron ticks serialize cleanly behind lock without double-settling
+    let lockHeld = false;
+    let activeCount = 0;
+    let maxConcurrency = 0;
+    const coordinator = createSettlementCoordinator(
+      async currentNow => {
+        activeCount += 1;
+        maxConcurrency = Math.max(maxConcurrency, activeCount);
+        await new Promise(resolve => setTimeout(resolve, 20));
+        const res = svc.catchUpSettlements(currentNow);
+        activeCount -= 1;
+        return res;
+      },
+      {
+        clock: () => now,
+        lock: {
+          async acquire() {
+            if (lockHeld) return false;
+            lockHeld = true;
+            return true;
+          },
+          async release() {
+            lockHeld = false;
+          },
+        },
+      },
+    );
+
+    const [startupRes, cronRes] = await Promise.all([
+      coordinator.run('startup', now),
+      coordinator.run('cron', now),
+    ]);
+    expect(maxConcurrency).toBe(1);
+    expect(startupRes.results.map(r => r.weekKey)).toEqual(['2026-12-21']);
+    expect(cronRes.results).toEqual([]); // already settled by startup -> zero double-counting!
+    expect(state.companionLevelSettlements!.filter(s => s.weekKey === '2026-12-21')).toHaveLength(3);
+
+    // 2. Distributed lock busy skips cleanly
+    lockHeld = true;
+    const busyRes = await coordinator.run('cron', now);
+    expect(busyRes).toEqual({ skippedLock: true, results: [] });
+    lockHeld = false;
+
+    // 3. Startup failure is caught, logged, releases lock, and NEVER throws
+    const errors: unknown[] = [];
+    let released = false;
+    const failingCoordinator = createSettlementCoordinator(
+      () => {
+        throw new Error('STARTUP_PERSIST_FAILURE');
+      },
+      {
+        onError: err => { errors.push(err); },
+        lock: {
+          async acquire() { return true; },
+          async release() { released = true; },
+        },
+      },
+    );
+    const startupOutcome = await failingCoordinator.runStartupSafe(now);
+    expect(startupOutcome).toEqual({ ok: false, skippedLock: false, results: [] });
+    expect(errors).toHaveLength(1);
+    expect(released).toBe(true);
   });
 });

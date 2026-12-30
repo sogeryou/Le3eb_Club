@@ -33,7 +33,7 @@ import { getCache } from './cache/redis.js';
 import { metricsMiddleware, register as metricsRegister, withdrawPendingCount } from './observability/metrics.js';
 import { resolveObjectStore } from './storage/objectStore.js';
 import { createReadinessHandler } from './observability/readiness.js';
-import { startSettlementCron } from './jobs/settlementCron.js';
+import { createSettlementCoordinator, startSettlementCron } from './jobs/settlementCron.js';
 import {
   registerOpsRoutes,
   type CouponTemplate,
@@ -531,19 +531,21 @@ async function startServer() {
 
   if (env.SETTLEMENT_CRON_DISABLED !== 'true') {
     try {
-      const resumed = companionLevelService.resumeIncompleteSettlements();
-      if (resumed.length > 0) {
-        logger.info({ resumed }, 'settlement_resumed_on_startup');
-      }
+      companionLevelService.ensureLaunchConfig();
     } catch (err) {
-      logger.error({ err }, 'settlement_startup_resume_failed');
+      logger.error({ err }, 'settlement_launch_config_init_failed');
     }
   }
 
-  startSettlementCron(async (weekKey, nowMs) => {
-    const summary = companionLevelService.runWeeklySettlement({ weekKey, nowMs });
-    logger.info({ summary }, 'settlement_cron_completed');
-  });
+  const settlementCoordinator = createSettlementCoordinator(
+    nowMs => companionLevelService.catchUpSettlements(nowMs),
+  );
+
+  if (env.SETTLEMENT_CRON_DISABLED !== 'true') {
+    void settlementCoordinator.runStartupSafe();
+  }
+
+  startSettlementCron(settlementCoordinator);
 
   // --- Client (H5 + admin) ---
   if (env.SERVE_CLIENT === 'false') {

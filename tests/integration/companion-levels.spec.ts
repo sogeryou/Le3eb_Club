@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { isolatedApp } from '../helpers/isolatedApp.js';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local.js';
-import { previousRiyadhWeekBounds } from '../../shared/companionLevelRules.js';
+import { previousRiyadhWeekBounds, riyadhWeekBounds } from '../../shared/companionLevelRules.js';
 
 describe.sequential('companion level & task center backend integration', () => {
   let app: Awaited<ReturnType<typeof isolatedApp>>;
@@ -203,8 +203,8 @@ describe.sequential('companion level & task center backend integration', () => {
     await app.restart({}, () => {
       const file = path.join(app.root, 'backend/data/storage.json');
       const state = JSON.parse(readFileSync(file, 'utf8'));
-      // Clear launch cutoff so the synthetic previous week can settle cleanly
-      state.companionLevelConfigs = [{ id: 'default', launchedAt: 0, createdAt: 1, updatedAt: 1 }];
+      // Anchor launch cutoff to prevWeek so prevWeek is the first post-launch completed week
+      state.companionLevelConfigs = [{ id: 'default', launchedAt: prevWeek.weekStartAt, createdAt: prevWeek.weekStartAt, updatedAt: prevWeek.weekStartAt }];
       const pubgCp = state.companions.find((c: { id: string }) => c.id === 'local_cp_pubg');
       const fcCp = state.companions.find((c: { id: string }) => c.id === 'local_cp_fc');
       // Deliberately give L1-destined fc a MUCH higher price ($55) and L6-destined pubg a low price ($6)
@@ -285,5 +285,54 @@ describe.sequential('companion level & task center backend integration', () => {
     expect(pubgRank!.rank).toBeLessThan(fcRank!.rank);
     // scoreBreakdown.quality must NOT leak the raw L6 multiplier (1.35)
     expect(pubgRank!.scoreBreakdown.quality).toBeLessThanOrEqual(1);
+  }, 90_000);
+
+  it('enforces 409 chronological order on manual settle and catches up missed weeks automatically on startup', async () => {
+    const prevWeek = previousRiyadhWeekBounds(Date.now());
+    const olderWeek = riyadhWeekBounds(prevWeek.weekStartAt - 1);
+
+    // Seed 2 missed post-launchedAt completed weeks (olderWeek and prevWeek) with NO run records
+    await app.restart({ SETTLEMENT_CRON_DISABLED: 'true' }, () => {
+      const file = path.join(app.root, 'backend/data/storage.json');
+      const state = JSON.parse(readFileSync(file, 'utf8'));
+      state.companionLevels = [];
+      state.companionLevelSettlements = [];
+      state.companionSettlementRuns = [];
+      state.companionLevelConfigs = [{
+        id: 'default',
+        launchedAt: olderWeek.weekStartAt,
+        createdAt: olderWeek.weekStartAt,
+        updatedAt: olderWeek.weekStartAt,
+      }];
+      writeFileSync(file, JSON.stringify(state, null, 2));
+    });
+    [admin] = await Promise.all(['admin'].map(login));
+
+    // Manual settle of prevWeek while olderWeek is still unsettled -> 409 SETTLEMENT_OUT_OF_ORDER
+    const tooEarly = await call('POST', '/api/admin/companion-levels/settle', admin, { weekKey: prevWeek.weekKey });
+    expect(tooEarly.status).toBe(409);
+    expect(tooEarly.body.error.code).toBe('SETTLEMENT_OUT_OF_ORDER');
+    expect(tooEarly.body.error.message).toContain(olderWeek.weekKey);
+
+    // Restart with cron/catch-up enabled -> server catches up BOTH olderWeek and prevWeek chronologically on startup
+    await app.restart({ SETTLEMENT_CRON_DISABLED: 'false' });
+    [admin, pubg] = await Promise.all(['admin', 'pubg'].map(login));
+
+    // Wait briefly for async startup catch-up to complete
+    let settledKeys: string[] = [];
+    for (let i = 0; i < 30; i += 1) {
+      const breakdown = await call('GET', '/api/companions/me/level/breakdown', pubg);
+      settledKeys = (breakdown.body.history as Array<{ weekKey: string }>).map(h => h.weekKey);
+      if (settledKeys.includes(olderWeek.weekKey) && settledKeys.includes(prevWeek.weekKey)) break;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    expect(settledKeys).toContain(olderWeek.weekKey);
+    expect(settledKeys).toContain(prevWeek.weekKey);
+
+    // Manual settle of olderWeek AFTER prevWeek is already COMPLETED -> 409 SETTLEMENT_OUT_OF_ORDER
+    const tooLate = await call('POST', '/api/admin/companion-levels/settle', admin, { weekKey: olderWeek.weekKey });
+    expect(tooLate.status).toBe(409);
+    expect(tooLate.body.error.code).toBe('SETTLEMENT_OUT_OF_ORDER');
+    expect(tooLate.body.error.message).toContain(prevWeek.weekKey);
   }, 90_000);
 });
