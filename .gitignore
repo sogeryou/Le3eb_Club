@@ -22,6 +22,7 @@ backend/data/storage.json
 backend/data/avatars/
 backend/data/storage.legacy.json
 backend/data/snapshots/
+qa-artifacts/content-wordlist/
 keys.txt
 mobile/.expo/
 mobile/ios/

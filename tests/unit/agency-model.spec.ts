@@ -196,3 +196,13 @@ describe('agency notification kinds', () => {
     expect(isAgencyNotificationKind(undefined)).toBe(false);
   });
 });
+
+describe('a refusal for wording', () => {
+  it('is said under the agency name or introduction', () => {
+    expect(classifyAgencyFailure(new AgencyApiError(422, 'CONTENT_WORDLIST_BLOCKED', 'name')))
+      .toEqual({ kind: 'field', field: 'name', message: 'agency.error.wordlistName' });
+    expect(classifyAgencyFailure(new AgencyApiError(422, 'CONTENT_WORDLIST_BLOCKED', 'intro')))
+      .toEqual({ kind: 'field', field: 'intro', message: 'agency.error.wordlistIntro' });
+    expect(classifyAgencyFailure(new AgencyApiError(422, 'CONTENT_WORDLIST_BLOCKED')).kind).toBe('retry');
+  });
+});

@@ -1,3 +1,4 @@
+import { CONTENT_WORDLIST_BLOCKED_CODE } from '@shared/moderation';
 import {
   PLAYER_APPLICATION_ERROR_CODES as E,
   PLAYER_COVER_INTRO_MAX,
@@ -40,8 +41,11 @@ export type PlayerSubmitFailure =
 
 const FIELD_ALIASES: Record<string, string> = {
   coverImage: 'cover', coverImageKey: 'cover', screenshot: 'screenshots', screenshotKeys: 'screenshots',
-  unitPrice: 'price', name: 'serviceName', description: 'serviceDescription',
+  unitPrice: 'price', name: 'serviceName', description: 'serviceDescription', intro: 'introduction',
 };
+
+/** The typed text inputs of the form: the only places a wording message can be shown. */
+const TEXT_FIELDS = ['gameAccountId', 'rank', 'server', 'role', 'platform', 'style', 'introduction', 'coverIntro', 'serviceName', 'serviceDescription'];
 
 export function classifyPlayerFailure(error: unknown): PlayerSubmitFailure {
   if (!(error instanceof AgencyApiError) || error.status === 0) return { kind: 'message', message: 'player.error.network' };
@@ -54,6 +58,13 @@ export function classifyPlayerFailure(error: unknown): PlayerSubmitFailure {
     case E.FIRST_APPLICATION_PENDING: return { kind: 'message', message: 'player.apply.pendingAlready' };
     case E.SUSPENDED: return { kind: 'message', message: 'player.error.suspended' };
     case E.GAME_NOT_FOUND: return { kind: 'message', message: 'player.apply.closed' };
+  }
+  // Refused for its wording: said under the named field, or as a page message when none is named.
+  if (error.code === CONTENT_WORDLIST_BLOCKED_CODE) {
+    const field = error.field && (FIELD_ALIASES[error.field] ?? error.field);
+    return field && TEXT_FIELDS.includes(field)
+      ? { kind: 'field', field, message: 'player.error.wordlist' }
+      : { kind: 'message', message: 'player.error.wordlistAny' };
   }
   if (error.status === 422 && error.field) {
     const field = FIELD_ALIASES[error.field] ?? error.field;
