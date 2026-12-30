@@ -3,6 +3,8 @@ import { RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Action, Ask, Copy, Input, PageHeader, Row, Segments, SignInPrompt, Status, TextLink, styles, colors } from '../components/ui';
+import { WorkStats } from '../components/WorkStats';
+import type { PlayerWork } from '../../../shared/playerWork';
 import { useApp } from '../providers/app-provider';
 import { api } from '../lib/runtime';
 import { useResource } from '../lib/use-resource';
@@ -24,13 +26,19 @@ const statusKeys = { ONLINE: 'mobile.online', BUSY: 'mobile.busy', OFFLINE: 'mob
 
 /** A companion's own page: whether they take orders now, and the services of each game. */
 export function PlayerCenter() {
+  const { user } = useApp();
+  return <PlayerCenterContent key={user?.id} />;
+}
+
+function PlayerCenterContent() {
   const { t, locale, user } = useApp();
   const p = usePlayerCopy();
   const signedIn = Boolean(user);
   const center = useResource<PlayerCenterEntry>('/api/player/me/center', { auth: true, enabled: signedIn });
   const games = useResource<Games>('/api/player/me/games', { auth: true, enabled: signedIn });
-  const reloadCenter = center.retry, reloadGames = games.retry;
-  const reload = useCallback(() => { reloadCenter(); reloadGames(); }, [reloadCenter, reloadGames]);
+  const work = useResource<PlayerWork>('/api/player/me/work-stats', { auth: true, enabled: signedIn && center.data?.eligibilityStatus === 'APPROVED' });
+  const reloadCenter = center.retry, reloadGames = games.retry, reloadWork = work.retry;
+  const reload = useCallback(() => { reloadCenter(); reloadGames(); reloadWork(); }, [reloadCenter, reloadGames, reloadWork]);
   const first = useRef(true);
   useFocusEffect(useCallback(() => { if (first.current) first.current = false; else reload(); }, [reload]));
   const [busy, setBusy] = useState(false);
@@ -49,7 +57,7 @@ export function PlayerCenter() {
   const approved = data?.eligibilityStatus === 'APPROVED';
   return <SafeAreaView edges={['top']} style={styles.page}><PageHeader title={t('mobile.playerCenter')} />
     {!signedIn ? <SignInPrompt /> : <ScrollView testID="player-center" contentContainerStyle={[styles.content, { paddingTop: 8, gap: 16 }]}
-      refreshControl={<RefreshControl refreshing={Boolean(data) && (center.loading || games.loading)} onRefresh={reload} tintColor={colors.accent} />}>
+      refreshControl={<RefreshControl refreshing={Boolean(data) && (center.loading || games.loading || work.loading)} onRefresh={reload} tintColor={colors.accent} />}>
       <Status loading={center.loading && !data} error={center.error && !data} retry={reload} />
       {data && !approved && <FirstApplication data={data} busy={busy} asking={asking} setAsking={setAsking} run={run} />}
       {data && !approved && notice && <Copy accessibilityRole="alert" testID="player-notice" style={{ color: notice.failed ? colors.gold : colors.text }}>{notice.text}</Copy>}
@@ -57,6 +65,8 @@ export function PlayerCenter() {
         <View style={{ gap: 6 }}><Copy style={[styles.muted, { fontWeight: '600' }]}>{t('mobile.workStatus')}</Copy>
           <Segments value={data.workStatus ?? 'OFFLINE'} onChange={setStatus} options={(['ONLINE', 'BUSY', 'OFFLINE'] as const).map(status => [status, t(statusKeys[status])] as const)} /></View>
         {notice && <Copy accessibilityRole="alert" testID="player-notice" style={{ color: notice.failed ? colors.gold : colors.text }}>{notice.text}</Copy>}
+        <Status loading={work.loading && !work.data} error={work.error} retry={reloadWork} />
+        {work.data && !work.error && <WorkStats data={work.data} />}
         <Row style={{ justifyContent: 'space-between' }}><Copy style={styles.section}>{p('player.games.title')}</Copy>
           {data.allowedActions.includes('ADD_GAME') && <TextLink testID="player-add-game" label={p('player.games.add')} onPress={() => apply('ADD_GAME')} />}</Row>
         <Status loading={games.loading && !games.data} error={games.error && !games.data} retry={reload} />
