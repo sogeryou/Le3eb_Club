@@ -2,7 +2,6 @@ import type { AdminBanner, BannerSettings } from '@shared/homeBanners';
 import { apiUrl, readJsonResponse } from '@shared/apiClient';
 import type { ModerationAppealView, ModerationTakedownReasonCode, ReportAttachmentView } from '@shared/moderation';
 import type { SupportTicketView, TicketStatus } from '@shared/tickets';
-import type { Post } from '@shared/types';
 import type { RefundTraceResult } from '../../backend/domain/assetLedger';
 
 let adminRegionFilter = "";
@@ -92,6 +91,13 @@ export type AdminModerationReport = {
   reason: string; status: 'PENDING' | 'RESOLVED' | 'DISMISSED'; createdAt: number; resolvedAt?: number;
   resolutionNote?: string; actionTaken?: 'NONE' | 'TAKEDOWN' | 'RESTORE';
   attachments?: ReportAttachmentView[]; targetModerationStatus?: ModerationContentStatus; targetAccountDeleted?: boolean;
+};
+export type AdminModerationContent = {
+  targetType: 'COMMUNITY_POST' | 'COMMUNITY_COMMENT'; targetId: string; postId: string;
+  authorUserId: string; authorUsername: string; content: string; timestamp: number;
+  targetModerationStatus: 'ACTIVE' | 'TAKEN_DOWN';
+  /** Admin-only image paths; each is read with the admin token. */
+  images: string[];
 };
 export type AdminModerationAppeal = ModerationAppealView & {
   authorUsername?: string; takedownReasonCode: ModerationTakedownReasonCode; takedownSupportNote?: string;
@@ -332,9 +338,14 @@ export const adminApi = {
   decideModerationAppeal(token: string, id: string, body: { decision: 'APPROVE_RESTORE' | 'REJECT'; note?: string }) {
     return request(`/api/admin/moderation/appeals/${encodeURIComponent(id)}/decision`, 'POST', token, body);
   },
-  /** The post as this admin account may read it in the app; the server has no separate admin read of reported content. */
-  communityPost(token: string, postId: string) {
-    return request<Post>(`/api/community/posts/${encodeURIComponent(postId)}`, 'GET', token);
+  /**
+   * The reported or appealed post or comment as it stands now, for REVIEW_MODERATE. Taken-down
+   * content and content from other regions are included; 404 MODERATION_CONTENT_UNAVAILABLE
+   * covers everything that cannot be shown.
+   */
+  moderationContent(token: string, source: 'report' | 'appeal', id: string) {
+    const base = source === 'report' ? '/api/admin/operations/reports/' : '/api/admin/moderation/appeals/';
+    return request<AdminModerationContent>(base + encodeURIComponent(id) + '/content', 'GET', token);
   },
   listTickets(token: string, status?: TicketStatus) {
     return request<SupportTicketView[]>(`/api/admin/tickets${toQuery({ status })}`, 'GET', token);

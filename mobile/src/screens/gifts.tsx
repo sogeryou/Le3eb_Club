@@ -44,11 +44,11 @@ export function GiftPanel({ companionId, onSent, onClose }: { companionId: strin
     {!data ? <Status loading={loading} error={error} retry={retry} /> : <>
       <Row accessibilityRole="radiogroup" style={{ flexWrap: 'wrap', gap: 8 }}>{data.map(gift => <Pressable key={gift.id} testID={'gift-' + gift.id} accessibilityRole="radio" accessibilityState={{ selected: chosen === gift.id }} accessibilityLabel={gift.name[locale]} disabled={busy} onPress={() => change({ id: gift.id })}
         style={{ minWidth: 76, paddingVertical: 10, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: chosen === gift.id ? colors.brand : colors.border, alignItems: 'center', gap: 2 }}>
-        <Copy style={{ fontSize: 24 }}>{gift.icon}</Copy><Copy style={{ fontSize: 13 }}>{gift.name[locale]}</Copy><Copy style={[styles.muted, { fontSize: 12 }]}>{formatNumber(locale, gift.price)} {t('mobile.coins')}</Copy></Pressable>)}</Row>
+        <Copy style={{ fontSize: 24 }}>{gift.icon}</Copy><Copy style={{ fontSize: 13 }}>{gift.name[locale]}</Copy><Copy style={[styles.muted, { fontSize: 12 }]}>{formatNumber(locale, gift.price)} {t(gift.price === 1 ? 'mobile.coin' : 'mobile.coins')}</Copy></Pressable>)}</Row>
       {item && <Row style={{ justifyContent: 'space-between' }}><Copy style={styles.muted}>{t('mobile.giftQuantity')}</Copy>
         <Row style={{ gap: 14 }}>{step('mobile.less', '−', -1, quantity <= 1)}<Copy testID="gift-quantity" style={{ fontSize: 17, minWidth: 28, textAlign: 'center' }}>{formatNumber(locale, quantity)}</Copy>{step('mobile.more', '+', 1, quantity >= maxGifts)}</Row></Row>}
       {failed && <Copy testID="gift-error" accessibilityRole="alert" style={{ color: colors.danger }}>{t(failed)}</Copy>}
-      <Action testID="gift-send" label={item ? `${t('mobile.giftSend')} · ${formatNumber(locale, giftTotal(item, quantity))} ${t('mobile.coins')}` : t('mobile.giftSend')} disabled={!item || busy} onPress={() => { void send(); }} />
+      <Action testID="gift-send" label={item ? `${t('mobile.giftSend')} · ${formatNumber(locale, giftTotal(item, quantity))} ${t(giftTotal(item, quantity) === 1 ? 'mobile.coin' : 'mobile.coins')}` : t('mobile.giftSend')} disabled={!item || busy} onPress={() => { void send(); }} />
     </>}
   </View>;
 }
