@@ -51,12 +51,6 @@ export function Action({ label, onPress, disabled, secondary, danger, testID, ic
   return <Pressable accessibilityRole="button" accessibilityLabel={label} testID={testID} onPress={onPress} disabled={disabled} style={({ pressed }) => [styles.button, secondary && styles.secondary, { opacity: disabled ? 0.35 : pressed ? 0.7 : 1 }]}>
     {icon && <Icon name={icon} size={18} color={tint} />}<Copy style={[styles.buttonText, { color: tint }]}>{label}</Copy></Pressable>;
 }
-/** The language choice. It lives in Settings and on the sign-in welcome page, as on the web. */
-export function Languages() {
-  const { locale, setLocale, t } = useApp();
-  const [failed, setFailed] = React.useState(false);
-  return <View><Row accessibilityLabel={t('mobile.language')} style={{ gap: 4 }}>{([['en', 'English'], ['ar', 'العربية'], ['tr', 'Türkçe']] as const).map(([value, label]) => <Pressable accessibilityRole="button" accessibilityState={{ selected: locale === value }} accessibilityLabel={label} testID={'language-' + value} key={value} onPress={() => { void setLocale(value).catch(() => setFailed(true)); }} style={[styles.language, locale === value && { backgroundColor: colors.border }]}><Copy style={{ fontSize: 14, fontWeight: '600', color: locale === value ? colors.text : colors.muted }}>{label}</Copy></Pressable>)}</Row>{failed && <Copy accessibilityRole="alert">{t('mobile.restart')}</Copy>}</View>;
-}
 /** The web's wordmark (client/components/BrandLogo.tsx): always left to right. */
 export function BrandLogo() {
   const { locale } = useApp();
@@ -179,7 +173,6 @@ export function TextLink({ label, onPress, testID, danger, disabled }: { label: 
 export const styles = StyleSheet.create({
   text: { color: colors.text, fontSize: 15 }, row: { flexDirection: 'row', alignItems: 'center' },
   page: { flex: 1, backgroundColor: colors.bg }, content: { paddingHorizontal: 16, paddingBottom: 32, gap: 20 },
-  language: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 12 },
   title: { fontSize: 22, fontWeight: '800', lineHeight: 28, letterSpacing: -0.55 }, section: { fontSize: 17, fontWeight: '700', letterSpacing: -0.4 }, muted: { color: colors.muted, fontSize: 13, lineHeight: 19 },
   card: { backgroundColor: colors.card, borderRadius: 16, padding: 14 },
   name: { fontSize: 16, fontWeight: '600' },

@@ -2,6 +2,7 @@
 export const mobileMessages = {
   en: {
     // The web v4 wording (client/), used by the pages that follow the web's layout.
+    'v4.priceRange': 'Price Range', 'v4.coins': 'Coins', 'v4.position': 'Position', 'v4.changeLanguage': 'Change Language', 'v4.changeLanguageBody': 'Are you sure you want to change the language? The application will be re-rendered.', 'v4.confirm': 'Confirm', 'v4.idLabel': 'ID',
     'v4.search': 'Search', 'v4.loadingCompanions': 'Loading companions…', 'v4.directoryError': 'Could not load the directory.', 'v4.retry': 'Retry',
     'v4.trending': 'Trending Realms', 'v4.viewAll': 'View All', 'v4.available': 'Available Companions', 'v4.book': 'Book {0}', 'v4.perHour': 'per hour',
     'v4.perMatch': 'per match', 'v4.unitHourShort': '/h', 'v4.unitMatchShort': '/match', 'v4.unitHour': 'hour', 'v4.unitMatch': 'match', 'v4.ordersCount': 'Orders',
@@ -117,6 +118,7 @@ export const mobileMessages = {
   },
   ar: {
     // The web v4 wording (client/), used by the pages that follow the web's layout.
+    'v4.priceRange': 'نطاق السعر', 'v4.coins': 'العملات', 'v4.position': 'المركز', 'v4.changeLanguage': 'تغيير اللغة', 'v4.changeLanguageBody': 'هل أنت متأكد أنك تريد تغيير اللغة؟ سيتم تبديل اتجاه الواجهة.', 'v4.confirm': 'تأكيد', 'v4.idLabel': 'المعرّف',
     'v4.search': 'بحث', 'v4.loadingCompanions': 'جارٍ التحميل…', 'v4.directoryError': 'تعذر تحميل الدليل.', 'v4.retry': 'إعادة المحاولة',
     'v4.trending': 'العوالم الشائعة', 'v4.viewAll': 'عرض الكل', 'v4.available': 'رفقاء متاحون', 'v4.book': 'احجز مع {0}', 'v4.perHour': 'لكل ساعة',
     'v4.perMatch': 'لكل مباراة', 'v4.unitHourShort': '/س', 'v4.unitMatchShort': '/مباراة', 'v4.unitHour': 'ساعة', 'v4.unitMatch': 'مباراة', 'v4.ordersCount': 'طلبات',
@@ -232,6 +234,7 @@ export const mobileMessages = {
   },
   tr: {
     // The web v4 wording (client/), used by the pages that follow the web's layout.
+    'v4.priceRange': 'Fiyat Aralığı', 'v4.coins': 'Jeton', 'v4.position': 'Pozisyon', 'v4.changeLanguage': 'Dili Değiştir', 'v4.changeLanguageBody': 'Dili değiştirmek istediğinizden emin misiniz? Uygulama yeniden görüntülenecek.', 'v4.confirm': 'Onayla', 'v4.idLabel': 'Kimlik',
     'v4.search': 'Ara', 'v4.loadingCompanions': 'Oyun arkadaşları yükleniyor…', 'v4.directoryError': 'Dizin yüklenemedi.', 'v4.retry': 'Tekrar Dene',
     'v4.trending': 'Popüler Oyunlar', 'v4.viewAll': 'Tümünü Gör', 'v4.available': 'Uygun Oyun Arkadaşları', 'v4.book': '{0} ile rezervasyon yap',
     'v4.perHour': 'saat başına', 'v4.perMatch': 'maç başına', 'v4.unitHourShort': '/sa', 'v4.unitMatchShort': '/maç', 'v4.unitHour': 'saat', 'v4.unitMatch': 'maç',

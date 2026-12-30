@@ -54,7 +54,7 @@ export default function Me() {
             <Row style={{ gap: 8 }}><Copy numberOfLines={1} style={{ flexShrink: 1, fontSize: 19, fontWeight: '600', lineHeight: 24 }}>{user?.username ?? t('v4.guest')}</Copy>
               {!signedIn && <Pressable accessibilityRole="button" testID="me-login" onPress={() => router.push('/login')} style={{ minHeight: 44, justifyContent: 'center' }}><Copy style={{ fontSize: 14, fontWeight: '700', color: colors.accent }}>{t('v4.loginSignup')}</Copy></Pressable>}</Row>
             <Row style={{ marginTop: 4, gap: 8 }}>
-              <Copy numberOfLines={1} style={{ flexShrink: 1, fontSize: 13.5, color: colors.muted, writingDirection: 'ltr' }}>{t('v4.id')} {user?.id ?? '—'}</Copy>
+              <Copy numberOfLines={1} style={{ flexShrink: 1, fontSize: 13.5, color: colors.muted, writingDirection: 'ltr' }}>{t('v4.idLabel')} {user?.id ?? '—'}</Copy>
               <Pressable accessibilityRole="button" accessibilityLabel={t('v4.adjustStatus')} testID="me-status" onPress={() => { if (signedIn) setSheet(true); else router.push('/login'); }} style={{ minHeight: 44, minWidth: 44, marginVertical: -9, justifyContent: 'center' }}>
                 <Row style={{ height: 26, borderRadius: 13, paddingHorizontal: 10, gap: 6, backgroundColor: colors.card }}><PresenceMark value={presence} /><Copy style={{ fontSize: 12.5, fontWeight: '600', color: colors.muted }}>{t(presenceKeys[presence])}</Copy><Icon name="chevron-down" size={14} color={colors.muted} /></Row></Pressable>
             </Row>

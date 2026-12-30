@@ -7,7 +7,7 @@ import { router } from 'expo-router';
 import * as Apple from 'expo-apple-authentication';
 import { getLocales } from 'expo-localization';
 import { Host, Switch } from '@expo/ui';
-import { Action, Avatar, Copy, Icon, IconButton, Input, Languages, Row, fontFor, styles, colors } from '../components/ui';
+import { Action, Avatar, Copy, Icon, IconButton, Input, Row, fontFor, styles, colors } from '../components/ui';
 import { useApp } from '../providers/app-provider';
 import { api } from '../lib/runtime';
 import { providerLogin } from '../lib/auth';
@@ -107,7 +107,6 @@ export default function Login() {
   if (view === 'welcome' && !pending && !deletion) return <SafeAreaView edges={['top', 'bottom']} style={styles.page}>
     <ScrollView testID="login-screen" contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, paddingTop: 6, paddingBottom: 14 }}>
       <Row style={{ minHeight: 44, justifyContent: 'space-between' }}>{brand(22, 20)}<IconButton name="x" label={t('mobile.back')} testID="header-back" color={colors.muted} onPress={leave} style={{ marginEnd: -10 }} /></Row>
-      <View style={{ alignItems: 'flex-end' }}><Languages /></View>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 24 }}>
         <Icon name="gamepad-thin" size={96} color={colors.faint} style={{ marginBottom: 38 }} />
         <Copy accessibilityRole="header" style={{ fontSize: 28, fontWeight: '800', letterSpacing: -0.56, lineHeight: 39, marginBottom: 14, textAlign: 'center' }}>{t('v4.welcome')}</Copy>

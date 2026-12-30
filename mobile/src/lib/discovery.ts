@@ -30,10 +30,22 @@ export function searchCompanions<T extends { id: string; userId?: string; displa
 }
 
 export type GameSort = 'orders' | 'rating';
-/** A game page's list: that game's companions, optionally only those online, most orders or best rated first. */
-export function gameCompanions(rows: readonly PublicCompanion[], gameId: string, filter: { sort: GameSort; onlineOnly: boolean }): PublicCompanion[] {
-  return rows.filter(row => row.gameId === gameId && (!filter.onlineOnly || row.availability === 'ONLINE'))
-    .sort((a, b) => filter.sort === 'rating' ? (b.rating ?? 0) - (a.rating ?? 0) || b.completedOrderCount - a.completedOrderCount : b.completedOrderCount - a.completedOrderCount || (b.rating ?? 0) - (a.rating ?? 0));
+export const filterFields = ['rank', 'server', 'role', 'platform'] as const;
+export type FilterField = typeof filterFields[number];
+export type GameFilter = { sort?: GameSort; onlineOnly: boolean; maxPrice: number; fields: Partial<Record<FilterField, string>> };
+export const priceCeiling = 100;
+export const noFilter: GameFilter = { onlineOnly: false, maxPrice: priceCeiling, fields: {} };
+/** True once anything narrows or reorders the list; the filter key is then shown in the brand colour. */
+export const filterActive = (filter: GameFilter) => Boolean(filter.sort || filter.onlineOnly || filter.maxPrice !== priceCeiling || filterFields.some(field => filter.fields[field]));
+/**
+ * A game page's list, as on the web: that game's companions, narrowed by status, price and the game's own
+ * fields (rank, server, position, platform), then sorted by orders or rating when one is chosen.
+ */
+export function gameCompanions(rows: readonly PublicCompanion[], gameId: string, filter: GameFilter): PublicCompanion[] {
+  const list = rows.filter(row => row.gameId === gameId && (!filter.onlineOnly || row.availability === 'ONLINE') && row.hourlyRate <= filter.maxPrice
+    && filterFields.every(field => !filter.fields[field] || row.gamePreferences?.[field] === filter.fields[field]));
+  if (!filter.sort) return list;
+  return list.sort((a, b) => filter.sort === 'rating' ? (b.rating ?? 0) - (a.rating ?? 0) || b.completedOrderCount - a.completedOrderCount : b.completedOrderCount - a.completedOrderCount || (b.rating ?? 0) - (a.rating ?? 0));
 }
 
 /** Games grouped under their first letter, A to Z, for the all-games grid. */

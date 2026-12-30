@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gameCompanions, gamesByLetter, orderHomeCompanions, searchCompanions, serviceCover, unitKey } from '../../mobile/src/lib/discovery';
+import { filterActive, gameCompanions, gamesByLetter, noFilter, orderHomeCompanions, searchCompanions, serviceCover, unitKey } from '../../mobile/src/lib/discovery';
 import type { DirectoryGame, PublicCompanion } from '../../shared/contracts';
 
 const companion = (id: string, patch: Partial<PublicCompanion> = {}): PublicCompanion => ({
@@ -40,11 +40,22 @@ describe('search', () => {
 describe('game page list', () => {
   const rows = [companion('a', { completedOrderCount: 3, rating: 4 }), companion('b', { completedOrderCount: 9, rating: 3, availability: 'OFFLINE' }),
     companion('c', { completedOrderCount: 1, rating: 5 }), companion('x', { gameId: 'fc' })];
-  it('keeps the game’s companions with the most orders first', () => {
-    expect(gameCompanions(rows, 'pubg', { sort: 'orders', onlineOnly: false }).map(row => row.id)).toEqual(['b', 'a', 'c']);
+  it('keeps only the game’s companions and leaves the order alone until a sort is chosen', () => {
+    expect(gameCompanions(rows, 'pubg', noFilter).map(row => row.id)).toEqual(['a', 'b', 'c']);
+    expect(gameCompanions(rows, 'pubg', { ...noFilter, sort: 'orders' }).map(row => row.id)).toEqual(['b', 'a', 'c']);
   });
   it('sorts by rating and can keep only those online', () => {
-    expect(gameCompanions(rows, 'pubg', { sort: 'rating', onlineOnly: true }).map(row => row.id)).toEqual(['c', 'a']);
+    expect(gameCompanions(rows, 'pubg', { ...noFilter, sort: 'rating', onlineOnly: true }).map(row => row.id)).toEqual(['c', 'a']);
+  });
+  it('narrows by price and by the game’s own fields', () => {
+    const priced = [companion('cheap', { hourlyRate: 5, gamePreferences: { rank: 'Gold' } }), companion('dear', { hourlyRate: 60, gamePreferences: { rank: 'Silver' } })];
+    expect(gameCompanions(priced, 'pubg', { ...noFilter, maxPrice: 20 }).map(row => row.id)).toEqual(['cheap']);
+    expect(gameCompanions(priced, 'pubg', { ...noFilter, fields: { rank: 'Silver' } }).map(row => row.id)).toEqual(['dear']);
+  });
+  it('knows when a filter is in effect', () => {
+    expect(filterActive(noFilter)).toBe(false);
+    expect(filterActive({ ...noFilter, maxPrice: 40 })).toBe(true);
+    expect(filterActive({ ...noFilter, fields: { server: 'Europe' } })).toBe(true);
   });
 });
 
