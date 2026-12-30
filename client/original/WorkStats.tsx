@@ -41,7 +41,7 @@ export function WorkStats({ token }: { token: string }) {
     {max > 0 ? <>
       <div className="mt-3 flex h-14 items-end gap-1">
         {points.map(point => <div key={point.label} title={point.label + ' · ' + number(point.value)}
-          className={'max-w-6 flex-1 rounded-t ' + (point.value ? 'bg-brand' : 'bg-surface-2')}
+          className={'flex-1 rounded-t ' + (point.value ? 'bg-brand' : 'bg-surface-2')}
           style={{ height: Math.max(3, point.ratio * 100) + '%' }}>
           <span className="sr-only">{point.label} · {number(point.value)}</span>
         </div>)}
