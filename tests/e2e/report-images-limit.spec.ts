@@ -185,7 +185,8 @@ test('report sheets cap images at three, explain refused images, and older four-
       const adminPage = await adminContext.newPage();
       await adminPage.goto(app.origin + '/admin');
       await adminPage.getByRole('button', { name: 'Report Review', exact: true }).click();
-      await expect(adminPage.getByText(older.reason, { exact: true }).first()).toBeVisible();
+      // The report page shows the reason by its name, not its code.
+      await expect(adminPage.getByText((moderationCopy('en').reportReasons as Record<string, string>)[older.reason] ?? older.reason, { exact: true }).first()).toBeVisible();
       if (shotDir) await adminPage.screenshot({ path: path.join(shotDir, 'admin-report-review.png'), animations: 'disabled' });
     } finally {
       await adminContext.close();

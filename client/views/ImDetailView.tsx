@@ -200,11 +200,11 @@ export function ImDetailView() {
           onConfirm={() => { setConfirmBlock(false); void changeRelationship(peerId, blockedByMe ? 'unblock' : 'block'); }} />
       </>}
     </header>
-    {refused && <p role="alert">{refused === 'follow'
+    {refused && <p role="alert" data-chat-refused className="px-4 py-3 text-sm text-ink-2">{refused === 'follow'
       ? localizeStatic("You can chat with this user once you follow each other.", "يمكنك مراسلة هذا المستخدم بعد أن يتابع كلٌّ منكما الآخر.")
       : localizeStatic("Chat is not available with this user.", "المحادثة غير متاحة مع هذا المستخدم.")}</p>}
-    {loadError && !refused && <p role="alert">{localizeStatic("Could not open or refresh the conversation.", "تعذر فتح المحادثة أو تحديثها.")} <button className="underline" onClick={() => setRevision(n => n + 1)}>{localizeStatic("Retry", "إعادة المحاولة")}</button></p>}
-    {!conversation && !loadError && <p role="status">{localizeStatic("Loading conversation…", "جارٍ التحميل…")}</p>}
+    {loadError && !refused && <p role="alert" className="px-4 py-3 text-sm text-ink-2">{localizeStatic("Could not open or refresh the conversation.", "تعذر فتح المحادثة أو تحديثها.")} <button className="underline" onClick={() => setRevision(n => n + 1)}>{localizeStatic("Retry", "إعادة المحاولة")}</button></p>}
+    {!conversation && !loadError && !refused && <p role="status" className="px-4 py-3 text-sm text-ink-2">{localizeStatic("Loading conversation…", "جارٍ التحميل…")}</p>}
     {conversation && <>
       {authUser && <ChatOrderPanel orders={orders} serverOffset={serverOffset}
         ar={ar} busy={orderBusy} error={orderError}
