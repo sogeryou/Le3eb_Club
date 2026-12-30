@@ -63,7 +63,7 @@ export type PlayerApplicationNotificationPayload = {
   applicationId: string; version: number; agencyId?: string; dedupeKey: string;
 };
 export const ORDER_NOTIFICATION_EVENTS = [
-  'CREATED', 'ACCEPTED', 'BUYER_READY', 'COMPANION_READY', 'IN_SERVICE', 'AWAITING_COMPLETION', 'COMPLETED', 'CANCELLED', 'DISPUTED',
+  'CREATED', 'ACCEPTED', 'BUYER_READY', 'COMPANION_READY', 'IN_SERVICE', 'AWAITING_COMPLETION', 'COMPLETION_REMINDER', 'COMPLETED', 'CANCELLED', 'DISPUTED',
 ] as const;
 export type OrderNotificationEvent = typeof ORDER_NOTIFICATION_EVENTS[number];
 

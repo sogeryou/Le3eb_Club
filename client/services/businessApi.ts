@@ -104,6 +104,9 @@ export interface BusinessOrder extends OrderServiceFields {
   serviceDisputedAt?: number;
   disputeReason?: string;
   serverTime?: number;
+  /** Set while the buyer's confirmation is awaited: the order confirms itself at this time. */
+  autoConfirmAt?: number;
+  completionReminderSentAt?: number;
   cancellationReason?: 'CANCELLED' | 'REJECTED' | 'ACCEPT_TIMEOUT' | 'START_TIMEOUT' | 'COMPANION_STOPPED' | 'ADMIN_CANCELLED';
   status: OrderStatus;
   completionProof?: { id: string; mime: string; submittedAt: number };
