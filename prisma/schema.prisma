@@ -53,6 +53,7 @@ enum PushDeviceProvider {
 }
 
 enum SystemNotificationKind {
+  WITHDRAWAL_FAILED
   TICKET_REPLY
   TICKET_RESOLVED
   CONTENT_REMOVED
@@ -484,6 +485,14 @@ enum WithdrawalRequestStatus {
   REJECTED
   CANCELLED
   PAID
+  IN_TRANSIT
+  FAILED_NOT_SENT
+  FAILED_RETURNED
+}
+
+enum WithdrawalRequestConfirmation {
+  CHAIN_SUCCESS
+  RECEIVED
 }
 
 enum ModerationReportTargetType {
@@ -1323,24 +1332,30 @@ model DiamondPolicy {
 }
 
 model WithdrawalRequest {
-  id            String                  @id
-  userId        String
-  diamondAmount Decimal                 @db.Decimal(30, 12)
-  feeUsd        Decimal                 @db.Decimal(30, 12)
-  payoutUsd     Decimal                 @db.Decimal(30, 12)
-  channel       String
-  status        WithdrawalRequestStatus
-  rules         Json?
-  policyId      String?
-  paidAt        Float?
-  paidBy        String?
-  cancelledAt   Float?
-  createdAt     Float
-  reviewedAt    Float?
-  reviewedBy    String?
-  adminNote     String?
-  orderRef      String?
-  user          User                    @relation("WithdrawalRequestuserId", fields: [userId], references: [id], onDelete: Restrict)
+  id                  String                         @id
+  userId              String
+  diamondAmount       Decimal                        @db.Decimal(30, 12)
+  feeUsd              Decimal                        @db.Decimal(30, 12)
+  payoutUsd           Decimal                        @db.Decimal(30, 12)
+  channel             String
+  status              WithdrawalRequestStatus
+  rules               Json?
+  policyId            String?
+  paidAt              Float?
+  paidBy              String?
+  cancelledAt         Float?
+  createdAt           Float
+  reviewedAt          Float?
+  reviewedBy          String?
+  adminNote           String?
+  orderRef            String?
+  sentAt              Float?
+  sentBy              String?
+  orderRefFingerprint String?
+  failedAt            Float?
+  failedBy            String?
+  confirmation        WithdrawalRequestConfirmation?
+  user                User                           @relation("WithdrawalRequestuserId", fields: [userId], references: [id], onDelete: Restrict)
 
   @@index([userId])
 }

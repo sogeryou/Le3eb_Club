@@ -132,12 +132,14 @@ export interface WithdrawalRecord {
   diamondAmount: number;
   feeUsd: number;
   payoutUsd: number;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'PAID';
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'PAID' | 'IN_TRANSIT' | 'FAILED_NOT_SENT' | 'FAILED_RETURNED';
   createdAt: number;
   reviewedAt?: number;
   cancelledAt?: number;
   paidAt?: number;
-  /** The reason given to the user; sent only for a rejected request. */
+  sentAt?: number;
+  failedAt?: number;
+  /** The reason given to the user; sent for a rejected request and for one whose diamonds were returned. */
   adminNote?: string;
 }
 

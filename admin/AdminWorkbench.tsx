@@ -1183,7 +1183,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
           )}
 
           {activeNav === 'withdrawals' && canReviewWithdrawals && (
-            <WithdrawalsPanel token={token} superAdmin={isSuperAdmin} regionFilter={regionFilter} />
+            <WithdrawalsPanel token={token} superAdmin={isSuperAdmin} adminId={dashboard?.me?.id} regionFilter={regionFilter} />
           )}
           {activeNav === 'diamondPolicy' && isSuperAdmin && <DiamondPolicyPanel token={token} />}
 

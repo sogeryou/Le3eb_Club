@@ -124,6 +124,7 @@ export const ticketCopy: Record<Locale, TicketCopy> = {
     systemNotificationsLoading: 'Loading notifications…',
     systemNotificationsEmpty: 'No system notifications yet.',
     systemNotificationTitles: {
+      WITHDRAWAL_FAILED: 'Withdrawal failed. Diamonds returned.',
       TICKET_REPLY: 'Support replied to your ticket',
       TICKET_RESOLVED: 'Your support ticket was resolved',
       CONTENT_REMOVED: 'Your content was removed',
@@ -209,6 +210,7 @@ export const ticketCopy: Record<Locale, TicketCopy> = {
     systemNotificationsLoading: 'جارٍ تحميل الإشعارات…',
     systemNotificationsEmpty: 'لا توجد إشعارات نظام بعد.',
     systemNotificationTitles: {
+      WITHDRAWAL_FAILED: 'تعذّر السحب وأُعيد الألماس.',
       TICKET_REPLY: 'ردّ الدعم على تذكرتك',
       TICKET_RESOLVED: 'تم حل تذكرة الدعم الخاصة بك',
       CONTENT_REMOVED: 'تمت إزالة المحتوى الخاص بك',
@@ -294,6 +296,7 @@ export const ticketCopy: Record<Locale, TicketCopy> = {
     systemNotificationsLoading: 'Bildirimler yükleniyor…',
     systemNotificationsEmpty: 'Henüz sistem bildirimi yok.',
     systemNotificationTitles: {
+      WITHDRAWAL_FAILED: 'Çekim başarısız. Elmaslar iade edildi.',
       TICKET_REPLY: 'Destek ekibi talebinize yanıt verdi',
       TICKET_RESOLVED: 'Destek talebiniz çözüldü',
       CONTENT_REMOVED: 'İçeriğiniz kaldırıldı',
