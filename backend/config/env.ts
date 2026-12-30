@@ -40,6 +40,8 @@ const RawEnvSchema = z.object({
   STORAGE_BACKUP_ENABLED: z.enum(['true', 'false']).default('false'),
   STORAGE_BACKUP_PREFIX: z.string().default('backups/storage'),
   SENTRY_DSN: z.string().optional(),
+  // Bearer token for GET /metrics. Without it the endpoint is closed in production and open elsewhere.
+  METRICS_TOKEN: z.string().min(24).optional(),
   SETTLEMENT_CRON_DISABLED: z.enum(['true', 'false']).default('false'),
   SETTLEMENT_TZ: z.string().default('Asia/Riyadh'),
   LOG_LEVEL: z.string().default('info'),
