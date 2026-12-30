@@ -163,7 +163,10 @@ export type StoredCommunityPost = {
 export type CompanionGameStatus = 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'REMOVED';
 
 export type CompanionVoiceGreetingMetadata = {
+  /** Read from the stored file when the application was submitted. */
   durationSec: number;
+  /** `uploads/<userId>/player_voice/<32 hex>.wav`. Absent on rows saved before recordings were stored. */
+  audioKey?: string;
   sourceGameId?: string | null;
 };
 

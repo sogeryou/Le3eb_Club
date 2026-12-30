@@ -36,12 +36,14 @@ import {
   type PlayerGameForm,
 } from '../player/playerApplicationModel';
 import { usePlayerGameFlow } from '../player/playerGameFlow';
+import { VOICE_MAX_SECONDS, VOICE_MIN_SECONDS } from '@shared/voiceGreeting';
+import { VoiceGreetingField } from '../../voice/VoiceGreetingField';
 
 type Load =
   | { status: 'loading' }
   | { status: 'error' }
   | { status: 'closed' }
-  | { status: 'ready'; policy: PlayerGamePolicy; draft: PlayerDraftDetail | null; form: PlayerGameForm; coverWasMissing: boolean };
+  | { status: 'ready'; policy: PlayerGamePolicy; draft: PlayerDraftDetail | null; form: PlayerGameForm; coverWasMissing: boolean; hadVoice: boolean };
 
 const notFound = (error: unknown) => error instanceof AgencyApiError && error.status === 404;
 
@@ -58,7 +60,7 @@ export function PlayerGameApplyPage() {
   const [form, setForm] = useState<PlayerGameForm>(emptyPlayerGameForm);
   const [error, setError] = useState<PlayerFormError | null>(null);
   const [pageMessage, setPageMessage] = useState<MessageKey | null>(null);
-  const [busy, setBusy] = useState<'submit' | 'cover' | 'screenshot' | null>(null);
+  const [busy, setBusy] = useState<'submit' | 'cover' | 'screenshot' | 'voice' | null>(null);
   const previews = useRef(new Map<string, string>());
   const ids = useId();
   const fieldRefs = useRef(new Map<PlayerFormField, HTMLElement>());
@@ -79,7 +81,8 @@ export function PlayerGameApplyPage() {
       const next = playerFormFrom({ draft, edit });
       setForm(next);
       setError(null);
-      setLoad({ status: 'ready', policy, draft, form: next, coverWasMissing: target.type === 'EDIT_GAME_PROFILE' && !next.coverImageKey });
+      setLoad({ status: 'ready', policy, draft, form: next, coverWasMissing: target.type === 'EDIT_GAME_PROFILE' && !next.coverImageKey,
+        hadVoice: target.type === 'EDIT_GAME_PROFILE' && Boolean(edit?.presentation.voiceGreeting?.audioKey) });
     } catch (error) {
       if (error instanceof AgencyApiError && (error.status === 404 || error.code === 'PLAYER_GAME_NOT_FOUND')) setLoad({ status: 'closed' });
       else setLoad({ status: 'error' });
@@ -132,7 +135,7 @@ export function PlayerGameApplyPage() {
       const outcome = classifyPlayerFailure(failure);
       if (outcome.kind === 'field') {
         const field = outcome.field as PlayerFormField;
-        setError({ field, message: outcome.message });
+        setError({ field, message: outcome.message, ...(field === 'voice' ? { values: { min: VOICE_MIN_SECONDS, max: VOICE_MAX_SECONDS } } : {}) });
         focus(field);
       } else {
         setPageMessage(outcome.message);
@@ -239,6 +242,10 @@ export function PlayerGameApplyPage() {
           <input id={ids + 'caption'} ref={ref('coverIntro')} aria-invalid={Boolean(errorFor('coverIntro')) || undefined} dir="auto" maxLength={PLAYER_COVER_INTRO_MAX} value={form.coverIntro}
             onChange={event => update(f => ({ ...f, coverIntro: event.target.value }), 'coverIntro')} className={agencyUi.field} />
         </Field>
+        <VoiceGreetingField value={form.voice} token={authToken} required={load.policy.voiceGreetingRequired} replacing={load.hadVoice}
+          disabled={Boolean(busy) && busy !== 'voice'} error={errorFor('voice')} inputRef={ref('voice')}
+          onChange={voice => update(f => ({ ...f, voice }), 'voice')}
+          onBusy={active => setBusy(current => active ? 'voice' : current === 'voice' ? null : current)} />
       </div>
 
       {!editing && <>

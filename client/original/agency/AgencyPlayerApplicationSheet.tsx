@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { PlayerApplicationDetail } from '@shared/agency';
 import { PrivateImage } from '../../components/PrivateImage';
+import { VoiceClip } from '../../voice/VoiceKey';
 import { BottomSheet } from '../../components/ui/BottomSheet';
 import { GroupLabel } from '../../components/ui/FlatRows';
 import { LocalizedNumber } from '../../i18n/LocalizedNumber';
@@ -92,6 +93,13 @@ export function PlayerApplicationSheet({ token, applicationId, onClose, onGone }
           {detail.presentation.coverUrl && <PrivateImage kind="cover" src={detail.presentation.coverUrl} token={token} alt=""
             className="aspect-[3/4] w-40 max-w-full rounded-xl bg-surface-1 object-cover" />}
           {detail.presentation.coverIntro && <p dir="auto" className="whitespace-pre-wrap break-words text-[14.5px] text-ink">{detail.presentation.coverIntro}</p>}
+        </div>
+      </>}
+
+      {detail.presentation.voiceGreeting && <>
+        <GroupLabel>{t('voice.review')}</GroupLabel>
+        <div className="px-4" data-agency-player-voice>
+          <VoiceClip src={detail.presentation.voiceGreeting.accessPath} token={token} durationSec={detail.presentation.voiceGreeting.durationSec} />
         </div>
       </>}
 
