@@ -77,6 +77,7 @@ flowchart LR
 | --- | --- |
 | `STORAGE_DATA_DIR` | JSON 数据目录，须与持久卷一致 |
 | `STORAGE_SNAPSHOT_KEEP` | 卷内快照保留份数（默认 14） |
+| `ACCOUNT_RETENTION_PURGE_ENABLED` | 注销数据到期清除的开关（默认 `false`，只预演）。见[账号注销技术文档](../account-deletion/tech.md#到期清除) |
 | `STORAGE_BACKEND` | 存储选择；当前只有 JSON 生效，staging 强制 `json` |
 | `STORAGE_BACKUP_ENABLED` / `STORAGE_BACKUP_PREFIX` | 卷外备份开关 / 前缀（须在 `backups/` 下） |
 | `DATABASE_URL` | Postgres 连接：就绪探针与离线导入 |

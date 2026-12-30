@@ -30,6 +30,7 @@ export function createDevicePush(state: PersistedState, cache: () => ICache, sen
   };
   // Write the binding and the business event before any external delivery. Never replay historical rows.
   let last = state.systemNotifications?.[0]?.id;
+  let lastAt = state.systemNotifications?.[0]?.timestamp ?? 0;
   const deliver = async (d: Device) => {
     const token = await cache().get(key(d.id));
     if (token && hash(token) === d.tokenHash && devices().includes(d) && active(d)) await send?.(d.provider, token);
@@ -41,12 +42,15 @@ export function createDevicePush(state: PersistedState, cache: () => ICache, sen
     try { persist(); } catch (error) { state.pushDevices = before; throw error; }
     expired.forEach(d => void forget(d.id));
     const list = state.systemNotifications ?? [];
-    const previous = last;
+    const previous = last, previousAt = lastAt;
     last = list[0]?.id;
+    lastAt = Math.max(previousAt, list[0]?.timestamp ?? 0);
     if (!send || previous === last) return;
+    // When the newest row was removed rather than added, the marker is gone: fall back to its time so old rows are not sent again.
+    const removed = previous !== undefined && !list.some(item => item.id === previous);
     const recipients = new Set<string>();
     for (const item of list) {
-      if (item.id === previous) break;
+      if (item.id === previous || (removed && item.timestamp <= previousAt)) break;
       recipients.add(item.recipientId);
     }
     for (const device of devices()) {

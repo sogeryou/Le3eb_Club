@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type TextProps, type TextStyle, type ViewProps } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps, type TextProps, type TextStyle, type ViewProps } from 'react-native';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useApp } from '../providers/app-provider';
@@ -60,10 +60,11 @@ export function Avatar({ uri, size = 44 }: { uri?: string | null; size?: number 
 }
 /** Two or three plain text tabs with an underline; no pills or badges. */
 export function Segments<T extends string>({ value, options, onChange }: { value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void }) {
-  return <Row accessibilityRole="tablist" style={{ gap: 22, borderBottomWidth: 1, borderBottomColor: colors.border }}>{options.map(([key, label]) =>
+  // Scrolls sideways so a long set of labels (four Turkish tabs) is never cut off at the screen edge.
+  return <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" style={{ flexGrow: 0, borderBottomWidth: 1, borderBottomColor: colors.border }} contentContainerStyle={{ gap: 22 }}>{options.map(([key, label]) =>
     <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: value === key }} accessibilityLabel={label} testID={'segment-' + key} onPress={() => onChange(key)}
       style={{ paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: value === key ? colors.brand : 'transparent', marginBottom: -1 }}>
-      <Copy style={{ fontWeight: '700', color: value === key ? colors.text : colors.muted }}>{label}</Copy></Pressable>)}</Row>;
+      <Copy style={{ fontWeight: '700', color: value === key ? colors.text : colors.muted }}>{label}</Copy></Pressable>)}</ScrollView>;
 }
 /** A label and its value on one line. */
 /** `ltr` keeps a value such as an order time in left-to-right order inside Arabic text. */

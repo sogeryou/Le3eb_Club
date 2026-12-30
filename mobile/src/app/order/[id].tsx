@@ -8,7 +8,7 @@ import { Action, Avatar, Copy, Input, Line, PageHeader, Row, SignInPrompt, Statu
 import { useApp } from '../../providers/app-provider';
 import { api } from '../../lib/runtime';
 import { formatNumber, formatOrderTime, formatTime } from '../../lib/locale';
-import { afterSalesLimits, extraReady, orderActions, orderDeadline, orderErrorKey, orderExtras, orderHint, orderIsLive, orderSteps, reachedStep, unitKey, type MobileOrder, type OrderAction, type OrderExtra } from '../../lib/orders';
+import { afterSalesLimits, extraReady, orderActions, orderDeadline, orderErrorKey, orderExtras, orderHint, orderIsLive, orderSteps, reachedStep, reviewView, unitKey, type MobileOrder, type OrderAction, type OrderExtra } from '../../lib/orders';
 import type { MobileMessageKey } from '../../../../shared/mobileMessages';
 import type { ConversationSummary } from '../../../../shared/directMessages';
 import { reviewFeedbackLimit } from '../../../../shared/reviews';
@@ -35,6 +35,8 @@ export default function OrderDetail() {
   const [review, setReview] = useState<Review | null>();
   const [rating, setRating] = useState(5);
   const [feedback, setFeedback] = useState('');
+  // The review form opens right after the buyer confirms completion; skipped, it can be opened again from the completed order.
+  const [ratingOpen, setRatingOpen] = useState(false);
   const latest = useRef<MobileOrder | undefined>(undefined);
   const load = useCallback(async () => {
     try {
@@ -73,17 +75,30 @@ export default function OrderDetail() {
       return;
     }
     accept(await api.request<MobileOrder>(path + '/' + action, { method: 'POST', body: action === 'complete' ? { proofId: order.completionProof?.id } : {} }));
-    if (action === 'complete') setReview(null);
+    if (action === 'complete') { setReview(null); setRatingOpen(true); }
   });
   const openChat = () => run(async () => {
     const conversation = await api.request<ConversationSummary>('/api/conversations', { method: 'POST', body: { orderId: id } });
     router.push({ pathname: '/chat/[id]', params: { id: conversation.id } });
   });
-  const submitReview = () => run(async () => {
-    setReview(await api.request<Review>('/api/reviews', { method: 'POST', body: { orderId: id, rating, content: feedback.trim() } }));
-  });
+  const openReview = (open: boolean) => { setRating(5); setFeedback(''); setError(undefined); setRatingOpen(open); };
+  const submitReview = async () => {
+    if (busy) return;
+    setBusy(true); setError(undefined);
+    try {
+      setReview(await api.request<Review>('/api/reviews', { method: 'POST', body: { orderId: id, rating, content: feedback.trim() } }));
+      setRatingOpen(false);
+    } catch (failure) {
+      const key = orderErrorKey(failure);
+      // Already reviewed elsewhere: close the form and read the order again so the page shows that review.
+      if (failure instanceof Error && /REVIEW_ALREADY_EXISTS/.test(failure.message)) setRatingOpen(false);
+      else setError(key === 'mobile.error' ? 'mobile.reviewFailed' : key);
+      await load();
+    } finally { setBusy(false); }
+  };
 
   const step = order ? reachedStep(order) : 0;
+  const reviewState = order ? reviewView(order, review, ratingOpen) : 'none';
   const serviceStart = order?.serviceStartedAt ?? order?.startedAt;
   const stopped = order?.status === 'CANCELLED' || order?.status === 'DISPUTED';
   const openExtra = (next?: OrderExtra) => { setExtra(next); setReason(''); setFiles([]); setError(undefined); };
@@ -104,7 +119,7 @@ export default function OrderDetail() {
   const extraLabel: Record<OrderExtra, MobileMessageKey> = { 'report-start-issue': 'mobile.startIssue', abort: 'mobile.stopService', dispute: 'mobile.dispute' };
   const deadline = order ? orderDeadline(order) : undefined;
   const actions = order ? orderActions(order) : [];
-  const coins = (value: number) => formatNumber(locale, value) + ' ' + t('mobile.coins');
+  const coins = (value: number) => formatNumber(locale, value) + ' ' + t(value === 1 ? 'mobile.coin' : 'mobile.coins');
   const stars = (value: number, onPress?: (value: number) => void) => <Row accessibilityLabel={formatNumber(locale, value) + ' ' + t('mobile.stars')} style={{ gap: 4 }}>{[1, 2, 3, 4, 5].map(star =>
     <Pressable key={star} accessibilityRole="button" accessibilityLabel={formatNumber(locale, star) + ' ' + t('mobile.stars')} testID={'star-' + star} disabled={!onPress} onPress={() => onPress?.(star)} style={{ minWidth: 40, minHeight: 44, justifyContent: 'center' }}>
       <Copy style={{ fontSize: 28, color: star <= value ? colors.gold : colors.border }}>★</Copy></Pressable>)}</Row>;
@@ -141,14 +156,17 @@ export default function OrderDetail() {
           <Row style={{ flexWrap: 'wrap', gap: 10 }}>{order.disputeAttachments?.map(file => file.mime.startsWith('image/')
             ? <Image key={file.id} accessibilityLabel={file.name} source={{ uri: api.origin + path + '/dispute-attachments/' + encodeURIComponent(file.id), headers: api.authHeaders() }} contentFit="cover" style={{ width: 96, height: 96, borderRadius: 12, backgroundColor: colors.card }} />
             : <Copy key={file.id} style={styles.muted}>{file.name}</Copy>)}</Row></View> : null}
+        {/* Above the screenshot, so the rating is in view without scrolling. */}
+        {reviewState !== 'none' && <><View style={styles.divider} />
+          {review ? <View testID="order-review" style={{ gap: 8 }}><Copy style={styles.muted}>{t('mobile.rated')}</Copy>{stars(review.rating)}<Copy>{review.content}</Copy></View>
+            : reviewState === 'offer' ? <Action testID="review-open" label={t('mobile.rate')} disabled={busy} onPress={() => openReview(true)} />
+            : <View testID="review-form" style={{ gap: 12 }}><Copy style={styles.section}>{t('mobile.rate')}</Copy>{stars(rating, setRating)}
+              <Input testID="review-feedback" accessibilityLabel={t('mobile.feedback')} placeholder={t('mobile.feedback')} value={feedback} onChangeText={setFeedback} maxLength={reviewFeedbackLimit} multiline style={{ minHeight: 96, textAlignVertical: 'top' }} />
+              <Action testID="review-submit" label={t('mobile.submitRating')} disabled={busy || !feedback.trim()} onPress={() => { void submitReview(); }} />
+              <View style={{ alignItems: 'center' }}><TextLink testID="review-skip" label={t('mobile.skip')} disabled={busy} onPress={() => openReview(false)} /></View></View>}</>}
         {order.completionProof && order.status !== 'CANCELLED' && <View style={{ gap: 10 }}><Copy style={styles.muted}>{t('mobile.proof')}</Copy>
           <Image testID="order-proof" accessibilityLabel={t('mobile.proof')} source={{ uri: api.origin + path + '/completion-proof?v=' + order.completionProof.id, headers: api.authHeaders() }} contentFit="contain" style={{ width: '100%', height: 220, borderRadius: 14, backgroundColor: colors.card }} /></View>}
         {order.status === 'IN_SERVICE' && order.viewerRole === 'companion' && <Copy style={styles.muted}>{t('mobile.proofHint')}</Copy>}
-        {order.status === 'COMPLETED' && order.viewerRole === 'buyer' && review !== undefined && <><View style={styles.divider} />
-          {review ? <View testID="order-review" style={{ gap: 8 }}><Copy style={styles.muted}>{t('mobile.rated')}</Copy>{stars(review.rating)}<Copy>{review.content}</Copy></View>
-            : <View style={{ gap: 12 }}><Copy style={styles.section}>{t('mobile.rate')}</Copy>{stars(rating, setRating)}
-              <Input testID="review-feedback" accessibilityLabel={t('mobile.feedback')} placeholder={t('mobile.feedback')} value={feedback} onChangeText={setFeedback} maxLength={reviewFeedbackLimit} multiline style={{ minHeight: 96, textAlignVertical: 'top' }} />
-              <Action testID="review-submit" label={t('mobile.submitRating')} disabled={busy || !feedback.trim()} onPress={() => { void submitReview(); }} /></View>}</>}
       </>}
     </ScrollView>
     {order && (actions.length > 0 || extras.length > 0 || error) && <View style={{ paddingHorizontal: 22, paddingVertical: 12, gap: 10 }}>

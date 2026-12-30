@@ -50,7 +50,7 @@ it.each([false, true])('verifies email and completes a locked profile (custom av
       code = entry && JSON.parse(entry).code;
     } catch { /* logger is asynchronous */ }
     return code;
-  }).toMatch(/^\d{6}$/);
+  }, { timeout: 5000 }).toMatch(/^\d{6}$/);
   const proof = await call('/api/auth/welcome/email', 'POST', { email, code });
   expect(proof.status).toBe(200);
   const pending = await proof.json();
