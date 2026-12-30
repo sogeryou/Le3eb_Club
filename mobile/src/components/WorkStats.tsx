@@ -27,7 +27,7 @@ export function WorkStats({ data }: { data: PlayerWork }) {
     {max > 0 ? <>
       <Row style={{ height: 50, gap: 3, alignItems: 'flex-end' }}>
         {points.map(point => <View key={point.label} accessible accessibilityLabel={point.label + ' · ' + number(point.value)}
-          style={{ flex: 1, height: Math.max(2, point.ratio * 50), maxWidth: 24, borderRadius: 4,
+          style={{ flex: 1, height: Math.max(2, point.ratio * 50), borderRadius: 4,
             backgroundColor: point.value ? colors.accent : colors.border }} />)}
       </Row>
       <Row style={{ justifyContent: 'space-between' }}>
