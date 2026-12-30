@@ -4,9 +4,7 @@
  * every chosen image kept so the corrected text can be sent again. English, Arabic (right to left)
  * and Turkish at phone width.
  *
- * Everything runs against a disposable server loaded with made-up test words, except the service
- * form, which answers with a stubbed refusal: the server does not filter service names and
- * descriptions.
+ * Everything runs against a disposable server loaded with made-up test words.
  *
  * WORDLIST_SHOTS=<dir> also writes screenshots there.
  */
@@ -87,11 +85,6 @@ async function expectUnder(page: Page, field: Locator, alert: Locator, text: str
   expect(message!.y - (input!.y + input!.height), 'message is next to the field').toBeLessThan(48);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 }
-
-const refusal = (field: string) => ({
-  status: 422, contentType: 'application/json',
-  body: JSON.stringify({ error: { code: 'CONTENT_WORDLIST_BLOCKED', message: 'Content contains prohibited language', details: { field } } }),
-});
 
 for (const locale of LOCALES) {
   const s = (text: string, arabic?: string) => sourceCopy(locale, text, arabic);
@@ -320,6 +313,15 @@ for (const locale of LOCALES) {
       await expect(caption).toHaveValue(`Rank ${BAD[locale]} partner`);
       await expect(intro).toHaveValue('Calm PUBG player, good at rotations.');
       await shot(page, 'player-cover-caption', locale);
+      // Play style, typed freely, is said under its own field too.
+      await caption.fill('Rank push partner');
+      const style = form.locator('input[id$="style"]');
+      await style.fill(BAD[locale]);
+      await submit.click();
+      await expect(introAlert).toHaveCount(1, { timeout: 20_000 });
+      await expectUnder(page, style, introAlert, m['player.error.wordlist'], locale);
+      await expect(caption).toHaveValue('Rank push partner');
+      await shot(page, 'player-style', locale);
 
       // --- Service editing: name and description ---
       await page.goto(app.origin);
@@ -330,23 +332,119 @@ for (const locale of LOCALES) {
       const edit = page.locator('[data-player-service-form="edit"]');
       const name = edit.getByLabel(m['player.apply.serviceName']);
       const description = edit.getByLabel(m['player.apply.serviceDescription']);
-      await name.fill('Ranked duo session');
+      await name.fill(`Ranked ${BAD[locale]} duo`);
       await description.fill('One hour of ranked duo with voice callouts.');
-      let serviceField = 'name';
-      await page.route('**/api/player/services/**', route => route.request().method() === 'PATCH' ? route.fulfill(refusal(serviceField)) : route.continue());
       const saveService = edit.getByRole('button', { name: m['player.service.save'] });
       await saveService.click();
       const serviceAlert = edit.getByRole('alert').filter({ hasText: m['player.error.wordlist'] });
       await expectUnder(page, name, serviceAlert, m['player.error.wordlist'], locale);
+      await expect(name).toHaveValue(`Ranked ${BAD[locale]} duo`);
       await expect(description).toHaveValue('One hour of ranked duo with voice callouts.');
       await shot(page, 'service-name', locale);
       await name.fill('Ranked duo');
       await expect(serviceAlert).toHaveCount(0);
-      serviceField = 'description';
+      await description.fill(`One hour of ${BAD[locale]} with voice callouts.`);
       await saveService.click();
       await expectUnder(page, description, serviceAlert, m['player.error.wordlist'], locale);
       await expect(name).toHaveValue('Ranked duo');
+      await expect(description).toHaveValue(`One hour of ${BAD[locale]} with voice callouts.`);
       await shot(page, 'service-description', locale);
+    } finally { await context.close(); }
+  });
+
+  test(`agency form: a refused name or introduction is said under that field and the cover stays (${locale})`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const token = await signIn('fc');
+    const { context, page } = await phone(browser, locale, token);
+    try {
+      await page.getByRole('button', { name: m['nav.me'], exact: true }).first().click();
+      await page.getByRole('button', { name: m['agency.center'], exact: true }).click();
+      await page.getByRole('button', { name: m['agency.create'], exact: true }).click();
+      const name = page.getByLabel(m['agency.form.name'], { exact: true });
+      const intro = page.getByLabel(m['agency.form.intro'], { exact: true });
+      await name.fill(`${BAD[locale]} club`);
+      await intro.fill('A calm home for evening squads.');
+      await page.getByLabel(m['agency.form.cover'], { exact: true }).setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: sampleCoverPng });
+      await expect(page.getByText(m['agency.form.coverChange'])).toBeVisible();
+      const submit = page.getByRole('button', { name: m['agency.create.submit'], exact: true });
+      await submit.click();
+      await expectUnder(page, name, page.getByRole('alert').filter({ hasText: m['agency.error.wordlistName'] }), m['agency.error.wordlistName'], locale);
+      await expect(name).toHaveValue(`${BAD[locale]} club`);
+      await expect(intro).toHaveValue('A calm home for evening squads.');
+      await expect(page.getByText(m['agency.form.coverChange'])).toBeVisible();
+      await shot(page, 'agency-name', locale);
+      await name.fill('Evening Squads');
+      await expect(page.getByRole('alert').filter({ hasText: m['agency.error.wordlistName'] })).toHaveCount(0);
+      await intro.fill(`A calm home for ${BAD[locale]} squads.`);
+      await submit.click();
+      await expectUnder(page, intro, page.getByRole('alert').filter({ hasText: m['agency.error.wordlistIntro'] }), m['agency.error.wordlistIntro'], locale);
+      await expect(name).toHaveValue('Evening Squads');
+      await expect(intro).toHaveValue(`A calm home for ${BAD[locale]} squads.`);
+      await expect(page.getByText(m['agency.form.coverChange'])).toBeVisible();
+      await shot(page, 'agency-intro', locale);
+    } finally { await context.close(); }
+  });
+
+  test(`order review: refused text is said under the box, the stars and text stay, and no review is saved (${locale})`, async ({ browser, request }) => {
+    test.setTimeout(120_000);
+    const [buyer, player] = await Promise.all([signIn('buyer1'), signIn('pubg')]);
+    const call = async (url: string, token: string, data?: unknown, headers: Record<string, string> = {}) => {
+      const response = await request.post(app.origin + url, { headers: { Authorization: 'Bearer ' + token, ...headers }, data });
+      expect(response.ok(), url).toBeTruthy();
+      return response.json();
+    };
+    const policy = await (await request.get(app.origin + '/api/money/policy')).json();
+    const recharge = await call('/api/recharge/create', buyer, { packageId: 'usd_1', paymentMethod: 'GOOGLE_PAY', policyId: policy.policyId });
+    await call('/api/recharge/verify', buyer, { orderId: recharge.id, transactionId: 'wordlist-review-' + locale, receipt: 'sandbox-ok', status: 'SUCCESS' });
+    const { id } = await call('/api/orders', buyer, { companionId: 'local_cp_pubg', quantity: 1 });
+    for (const [action, token] of [['accept', player], ['start', player], ['start', buyer]] as const) await call(`/api/orders/${id}/${action}`, token);
+    const proof = await call(`/api/orders/${id}/submit-completion`, player, sampleCoverPng, { 'Content-Type': 'image/png' });
+    // English reviews straight after confirming completion; the others come back to an order completed earlier.
+    if (locale !== 'en') await call(`/api/orders/${id}/complete`, buyer, { proofId: proof.completionProof.id });
+    const reviews = async () => (await (await request.get(app.origin + '/api/reviews', { headers: { Authorization: 'Bearer ' + buyer } })).json())
+      .filter((review: { orderId: string }) => review.orderId === id);
+
+    const text = {
+      en: { history: 'Purchase History', done: 'Service Completed', confirm: 'Confirm', rate: 'Rate this service', submit: 'Submit Review', feedback: 'Your feedback', four: '4 out of 5' },
+      ar: { history: 'سجل المشتريات', done: 'اكتملت الخدمة', confirm: 'تأكيد', rate: 'تقييم الخدمة', submit: 'إرسال التقييم', feedback: 'تعليقك', four: '4 من 5' },
+      tr: { history: 'Satın Alma Geçmişi', done: 'Hizmet Tamamlandı', confirm: 'Onayla', rate: 'Bu hizmeti değerlendir', submit: 'Değerlendirmeyi Gönder', feedback: 'Görüşünüz', four: '5 üzerinden 4' },
+    }[locale];
+    const { context, page } = await phone(browser, locale, buyer);
+    try {
+      await page.getByRole('button', { name: m['nav.me'], exact: true }).first().click();
+      await page.getByRole('button', { name: text.history, exact: true }).click();
+      await page.locator('article').first().getByRole('button').click();
+      await expect(page.locator('dl > div').first().locator('dd')).toHaveText(id);
+      const sheet = page.getByRole('dialog', { name: text.rate, exact: true });
+      if (locale === 'en') {
+        await page.getByRole('button', { name: text.done, exact: true }).click();
+        await page.getByRole('dialog').getByRole('button', { name: text.confirm, exact: true }).click();
+      } else {
+        await page.getByRole('button', { name: text.rate, exact: true }).click();
+      }
+      await expect(sheet).toBeVisible();
+      const four = sheet.getByRole('radio', { name: text.four, exact: true });
+      await sheet.locator('label').filter({ has: page.getByRole('radio', { name: text.four, exact: true }) }).click();
+      await expect(four).toBeChecked();
+      const box = sheet.getByLabel(text.feedback, { exact: true });
+      await box.fill(`Friendly but ${BAD[locale]} at times`);
+      const send = sheet.getByRole('button', { name: text.submit, exact: true });
+      await send.click();
+      await expectUnder(page, box, sheet.getByRole('alert'), wordlistMessage(locale, 'review'), locale);
+      await expect(sheet).toBeVisible();
+      await expect(four).toBeChecked();
+      await expect(box).toHaveValue(`Friendly but ${BAD[locale]} at times`);
+      expect(await reviews()).toHaveLength(0);
+      await page.waitForTimeout(500);
+      await shot(page, 'review-text', locale);
+
+      // Changing the text clears the message, and the same sheet then saves the review with the chosen stars.
+      await box.fill('Friendly and on time');
+      await expect(sheet.getByRole('alert')).toHaveCount(0);
+      await send.click();
+      await expect(sheet).toBeHidden();
+      await expect(page.getByText('Friendly and on time', { exact: true })).toBeVisible();
+      expect(await reviews()).toMatchObject([{ orderId: id, rating: 4, content: 'Friendly and on time' }]);
     } finally { await context.close(); }
   });
 }

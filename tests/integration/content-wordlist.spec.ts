@@ -106,8 +106,8 @@ describe('content wordlist blocking integration', () => {
     }
 
     expect(app.state().communityPosts.length).toBe(postsBefore);
-    const dirsAfter = existsSync(communityImgDir) ? readdirSync(communityImgDir) : [];
-    expect(dirsAfter).toEqual(dirsBefore);
+    // The upload folder of a refused post is removed right after the answer is sent, so give it a moment.
+    await expect.poll(() => existsSync(communityImgDir) ? readdirSync(communityImgDir) : [], { timeout: 5000 }).toEqual(dirsBefore);
 
     // Normal trilingual post succeeds
     const okRes = await api(
@@ -502,7 +502,7 @@ describe('content wordlist blocking integration', () => {
     expect(okCodeLogin.status).toBe(200);
   });
 
-  it('does NOT block private chat (IM), does NOT alter reviews, and leaves pre-existing stored content untouched', async () => {
+  it('does NOT block private chat (IM), refuses review text without leaving a review, and leaves pre-existing stored content untouched', async () => {
     // 1. Private chat MUST NOT be blocked
     const convRes = await api(app.origin, '/api/conversations', buyer1Token, 'POST', {
       companionId: 'local_cp_pubg',
@@ -515,7 +515,7 @@ describe('content wordlist blocking integration', () => {
     });
     expect(msgRes.status).toBe(201);
 
-    // 2. Reviews MUST keep existing behavior (not blocked by content wordlist)
+    // 2. Review text is checked: a refusal leaves no review, and the corrected text is accepted for the same order
     // Create a completed order in state via restart fixture mutation or direct API flow
     const completedOrderId = 'ord_wordlist_review_' + randomUUID().slice(0, 8);
     await app.restart({}, () => {
@@ -552,12 +552,23 @@ describe('content wordlist blocking integration', () => {
       writeFileSync(storagePath, JSON.stringify(state, null, 2));
     });
 
+    const reviewsBefore = app.state().reviews.length;
+    for (const [content, term] of [
+      ['Review mentioning badword_en_test here', 'badword_en_test'],
+      ['تقييم فيه ممنوعتجريبي', 'ممنوعتجريبي'],
+      ['Harika ama YASAKİFADE', 'yasakifade'],
+    ] as const) {
+      const refusedReview = await api(app.origin, '/api/reviews', buyer1Token, 'POST', { orderId: completedOrderId, rating: 4, content });
+      assertBlocked(refusedReview.status, await refusedReview.json(), 'content', [term]);
+    }
+    expect(app.state().reviews.length).toBe(reviewsBefore);
     const reviewRes = await api(app.origin, '/api/reviews', buyer1Token, 'POST', {
       orderId: completedOrderId,
-      rating: 5,
-      content: 'Review mentioning badword_en_test stays allowed',
+      rating: 4,
+      content: 'Friendly teammate, great callouts',
     });
     expect(reviewRes.status).toBe(201);
+    expect(app.state().reviews.length).toBe(reviewsBefore + 1);
 
     // 3. Pre-existing stored post remains readable and unchanged
     const legacyPostRes = await api(app.origin, '/api/community/posts/legacy_post_wordlist_test', buyer1Token);

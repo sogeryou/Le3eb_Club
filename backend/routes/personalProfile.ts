@@ -90,8 +90,9 @@ export function registerPersonalProfileRoutes(app: Application, ctx: AppContext)
     if (birthDate === null) {
       return ctx.sendError(res, 422, 'PROFILE_BIRTHDATE_INVALID', 'Enter a valid date of birth. You must be at least 18');
     }
-    if (rejectIfWordlistBlocked(ctx, res, 'username', username)) return;
-    if (rejectIfWordlistBlocked(ctx, res, 'bio', bio)) return;
+    // Only text this request changes is checked: a value saved under older rules never blocks other edits.
+    if (rejectIfWordlistBlocked(ctx, res, 'username', username, user.username)) return;
+    if (rejectIfWordlistBlocked(ctx, res, 'bio', bio, user.profileBio ?? '')) return;
     const changes = {
       ...(username !== undefined ? { username } : {}),
       ...(bio !== undefined ? { profileBio: bio } : {}),
@@ -118,8 +119,9 @@ export function registerPersonalProfileRoutes(app: Application, ctx: AppContext)
     if (Object.keys(options).length !== Object.keys(submitted).length) {
       return ctx.sendError(res, 422, 'PLAYLINK_INVALID', 'Invalid options for this game');
     }
-    if (rejectIfWordlistBlocked(ctx, res, 'nickname', nickname)) return;
-    if (rejectIfWordlistBlocked(ctx, res, 'style', style)) return;
+    const saved = (user.playlinks ?? []).find(row => row.id === game.id);
+    if (rejectIfWordlistBlocked(ctx, res, 'nickname', nickname, saved?.nickname)) return;
+    if (rejectIfWordlistBlocked(ctx, res, 'style', style, saved?.style)) return;
     const playlink = { id: game.id, gameName: game.name, posterUrl: game.imageUrl, nickname, ...options };
     const playlinks = [playlink, ...(user.playlinks ?? []).filter(row => row.id !== game.id)];
     if (save(user, { playlinks }, res)) res.json(personalProfile(ctx, user));

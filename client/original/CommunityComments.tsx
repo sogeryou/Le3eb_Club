@@ -212,7 +212,7 @@ export function CommunityComments({ post, language, status, authUserId, focusCom
               ref={editor}
               dir={draft ? 'auto' : undefined}
               value={draft}
-              onChange={event => { requestId.current = null; setError(false); setDraft(event.target.value); }}
+              onChange={event => { requestId.current = null; setError(shown => shown === wordlistMessage(locale, 'comment') ? false : shown); setDraft(event.target.value); }}
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? 'community-reply-error' : undefined}
               maxLength={communityCommentLimit}

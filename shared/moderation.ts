@@ -13,6 +13,8 @@ export const contentWordlistFields = [
   'coverIntro',
   'nickname',
   'style',
+  'name',
+  'description',
 ] as const;
 export type ContentWordlistField = typeof contentWordlistFields[number];
 

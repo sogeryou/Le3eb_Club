@@ -92,7 +92,8 @@ const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
 async function startServer() {
   const env = loadEnv();
-  const contentWordlist = loadContentWordlistFromEnv(env.CONTENT_WORDLIST_PATH, logger);
+  // In production a configured wordlist that cannot be loaded stops startup; elsewhere it is only a warning.
+  const contentWordlist = loadContentWordlistFromEnv(env.CONTENT_WORDLIST_PATH, logger, { production: IS_PRODUCTION });
   const pgProbe = createPgProbe(env.DATABASE_URL);
   const RECHARGE_PACKAGES = buildRechargePackages(moneyConfig);
   validatePackages(RECHARGE_PACKAGES, moneyConfig);
