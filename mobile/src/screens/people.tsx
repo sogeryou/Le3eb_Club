@@ -2,41 +2,15 @@ import React, { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { Action, Ask, Avatar, Copy, PageHeader, Row, Segments, SignInPrompt, Status, TextLink, styles, colors } from '../components/ui';
+import { Avatar, Copy, PageHeader, Row, Segments, SignInPrompt, Status, TextLink, styles, colors } from '../components/ui';
 import { useApp } from '../providers/app-provider';
 import { api } from '../lib/runtime';
 import { useResource } from '../lib/use-resource';
 import { formatOrderTime } from '../lib/locale';
-import { peopleTabs, relation, relationError, reportStatusKey, reportTargetKey, rowAction, type PeopleTab } from '../lib/social';
+import { peopleTabs, relationError, reportStatusKey, reportTargetKey, rowAction, type PeopleTab } from '../lib/social';
 import type { RelationshipAction, RelationshipSnapshot } from '../../../shared/social';
 import type { MyReportView } from '../../../shared/moderation';
 import type { MobileMessageKey } from '../../../shared/mobileMessages';
-
-/** Follow and block for one account, as shown on a profile. Blocking asks first and then leaves the profile. */
-export function RelationActions({ userId, name, onBlocked }: { userId: string; name: string; onBlocked: () => void }) {
-  const { t, user } = useApp();
-  const { data, set } = useResource<RelationshipSnapshot>('/api/relationships', { auth: true, enabled: Boolean(user) });
-  const [busy, setBusy] = useState(false);
-  const [asking, setAsking] = useState(false);
-  const [error, setError] = useState<MobileMessageKey>();
-  if (!user || !data) return null;
-  const state = relation(data, userId);
-  const change = async (action: RelationshipAction) => {
-    if (busy) return;
-    setBusy(true); setError(undefined);
-    try {
-      set(await api.request<RelationshipSnapshot>('/api/relationships', { method: 'PUT', body: { userId, action } }));
-      setAsking(false);
-      if (action === 'block') onBlocked();
-    } catch (failure) { setError(relationError(failure)); } finally { setBusy(false); }
-  };
-  return <View style={{ gap: 10 }}>
-    {!state.blocked && <Action testID="relation-follow" secondary={state.following} disabled={busy} label={t(state.following ? 'mobile.unfollow' : state.followsMe ? 'mobile.followBack' : 'mobile.follow')} onPress={() => { void change(state.following ? 'unfollow' : 'follow'); }} />}
-    {asking ? <Ask id="relation-block" danger text={t('mobile.blockAsk').replace('{name}', name)} note={t('mobile.blockNote')} yes={t('mobile.block')} no={t('mobile.cancel')} busy={busy} onYes={() => { void change('block'); }} onNo={() => setAsking(false)} />
-      : <View style={{ alignItems: 'center' }}><TextLink testID="relation-block" danger={!state.blocked} disabled={busy} label={t(state.blocked ? 'mobile.unblock' : 'mobile.block')} onPress={() => { if (state.blocked) void change('unblock'); else { setError(undefined); setAsking(true); } }} /></View>}
-    {error && <Copy accessibilityRole="alert" style={{ color: colors.danger }}>{t(error)}</Copy>}
-  </View>;
-}
 
 /** Friends, following, followers and blocked accounts. */
 export function People() {
