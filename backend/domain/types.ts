@@ -321,6 +321,8 @@ export type PersistedState = {
     deviceId?: string;
     deviceModel?: string;
     banModules?: Partial<Record<BanModuleKey, boolean>>;
+    /** Settings > Notifications: only the switches the person has set; a missing switch is on. */
+    notificationPreferences?: { message?: boolean; order?: boolean; system?: boolean; post?: boolean };
   }>;
   sessions: Record<string, { token: string; userId: string; expiresAt: number; authVersion?: number }>;
   companions: Array<{

@@ -1,3 +1,4 @@
+import { useNotificationPreferences } from '../stores/notificationPreferences';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { useEffect, useState } from 'react';
 import type { SocialNotification } from '@shared/social';
@@ -54,6 +55,7 @@ export function CommunityNotifications() {
   }
 
   const unread = Boolean(events?.some(row => !row.read));
+  const preferences = useNotificationPreferences(authToken);
   useEffect(() => { setSocialUnread(unread); }, [unread, setSocialUnread]);
   useEffect(() => {
     socialMarkAllRead.current = () => markRead();
@@ -71,7 +73,7 @@ export function CommunityNotifications() {
             <span className="min-w-0 flex-1 text-[15px] leading-snug">{event.actor ? <><bdi className="font-semibold">{event.actor.name}</bdi>{' '}{localizeStatic(actions[event.kind][0], actions[event.kind][1])}</> : (localizeStatic("This activity is unavailable.", "هذا النشاط غير متاح."))}
               <RelativeEventTime timestamp={event.timestamp} className="block text-[13px] text-ink-2" />
             </span>
-            {!event.read && <span aria-label={localizeStatic("Unread", "غير مقروء")} className="size-2 shrink-0 rounded-full bg-red-500" />}
+            {!event.read && preferences.post && <span aria-label={localizeStatic("Unread", "غير مقروء")} className="size-2 shrink-0 rounded-full bg-red-500" />}
           </span>
         </button>
       </li>)}</ul>}

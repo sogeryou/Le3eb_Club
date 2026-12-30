@@ -1,3 +1,5 @@
+import { useNotificationPreferences } from '../stores/notificationPreferences';
+import { inboxNotificationMuted } from '@shared/notificationPreferences';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { FullSearchModal } from './modals/FullSearchModal';
 import { MarkAllReadModal } from './modals/MarkAllReadModal';
@@ -148,7 +150,9 @@ export default function OriginalPresentation() {
     community,
     handleDateChange,
     systemNotifications,
+    authToken,
   } = model;
+  const notificationPreferences = useNotificationPreferences(authToken);
 return (
     <PresentationContext.Provider value={model}>
     <div
@@ -205,7 +209,7 @@ return (
                   </button>
                   <button type="button" aria-label={localizeStatic("Notifications", "الإشعارات")} onClick={() => navigateTo('NOTIFICATIONS')} className="relative grid size-11 shrink-0 place-items-center rounded-full hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand-ink">
                     <Bell aria-hidden="true" className="size-6" />
-                    {systemNotifications.some(item => !item.read) && (
+                    {systemNotifications.some(item => !item.read && !inboxNotificationMuted(notificationPreferences, item)) && (
                       <span className="absolute top-2.5 end-2.5 size-2 rounded-full bg-red-500 ring-2 ring-canvas" />
                     )}
                   </button>

@@ -832,6 +832,7 @@ model User {
   deviceId                 String?
   deviceModel              String?
   banModules               Json?
+  notificationPreferences  Json?
   wallet                   Wallet?                   @relation("WalletuserId")
   diamondWallet            DiamondWallet?            @relation("DiamondWalletuserId")
   sessions                 Session[]                 @relation("SessionuserId")

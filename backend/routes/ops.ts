@@ -1,4 +1,5 @@
 import { adminRegionMatches } from "../domain/regionScope.js";
+import { NotificationPreferencesUpdateSchema, notificationPreferences } from '../../shared/notificationPreferences.js';
 import { findModerationTarget } from "../domain/moderation.js";
 import type { ModerationTakedownReasonCode, ModerationTargetType } from "../../shared/moderation.js";
 import type express from 'express';
@@ -167,7 +168,8 @@ type OpsCtx = {
   ) => unknown;
   authMiddleware: express.RequestHandler;
   requireAdmin: (permission?: string) => express.RequestHandler;
-  getUserById: (id: string) => { id: string; role?: string; region?: import('../../shared/regions.js').Region; deletion?: unknown } | undefined;
+  getUserById: (id: string) => { id: string; role?: string; region?: import('../../shared/regions.js').Region; deletion?: unknown;
+    notificationPreferences?: import('../../shared/notificationPreferences.js').StoredNotificationPreferences } | undefined;
   couponTemplates: CouponTemplate[];
   couponGrants: CouponGrant[];
   deviceBans: DeviceBan[];
@@ -540,6 +542,27 @@ export function registerOpsRoutes(app: express.Application, ctx: OpsCtx) {
     const text = target.content.trim().replace(/\s+/g, ' ');
     return text ? text.slice(0, 80) : undefined;
   };
+
+  // Settings > Notifications. Stored on the account, so every device reads the same switches.
+  const preferencesPath = '/api/notifications/preferences';
+  app.get(preferencesPath, ctx.authMiddleware, (req, res) => {
+    const user = ctx.getUserById((req as express.Request & { authUserId?: string }).authUserId!);
+    if (!user) return ctx.sendError(res, 404, 'USER_NOT_FOUND', 'User not found');
+    res.set('Cache-Control', 'private, no-store').json(notificationPreferences(user.notificationPreferences));
+  });
+  app.put(preferencesPath, ctx.authMiddleware, (req, res) => {
+    const user = ctx.getUserById((req as express.Request & { authUserId?: string }).authUserId!);
+    if (!user) return ctx.sendError(res, 404, 'USER_NOT_FOUND', 'User not found');
+    const input = NotificationPreferencesUpdateSchema.safeParse(req.body);
+    if (!input.success) return ctx.sendError(res, 422, 'NOTIFICATION_PREFERENCES_INVALID', 'Invalid notification preferences');
+    const previous = user.notificationPreferences;
+    user.notificationPreferences = { ...previous, ...input.data };
+    try { ctx.persistState(); } catch {
+      user.notificationPreferences = previous;
+      return ctx.sendError(res, 503, 'NOTIFICATION_PREFERENCES_UNAVAILABLE', 'Cannot save notification preferences');
+    }
+    res.set('Cache-Control', 'private, no-store').json(notificationPreferences(user.notificationPreferences));
+  });
 
   app.get('/api/notifications/system', ctx.authMiddleware, (req, res) => {
     const userId = (req as express.Request & { authUserId?: string }).authUserId!;

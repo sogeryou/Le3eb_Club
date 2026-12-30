@@ -1,3 +1,4 @@
+import { useNotificationPreferences } from '../stores/notificationPreferences';
 import { giftText } from '../components/giftCopy';
 import { intlLocale } from '../i18n/format';
 import { useSourceCopy } from '../i18n/sourceCopy';
@@ -49,10 +50,12 @@ export function ImView() {
     return () => { active = false; clearTimeout(timer); };
   }, [authToken, revision]);
   const now = new Date();
+  // With Message Messages switched off the conversations stay as they are, without the dots.
+  const preferences = useNotificationPreferences(authToken);
   // A dot on Messages for unread messages; a dot on Orders for a customer order waiting to be accepted.
   const activity = localizeStatic("New activity", "نشاط جديد");
   const tabs = [
-    { id: 'MESSAGE', label: localizeStatic("Messages", "الرسائل"), active: rows.some(row => row.unreadCount > 0) },
+    { id: 'MESSAGE', label: localizeStatic("Messages", "الرسائل"), active: preferences.message && rows.some(row => row.unreadCount > 0) },
     { id: 'ORDER', label: localizeStatic("Orders", "الطلبات"), active: rows.some(row => row.hasNewOrder) },
   ] as const;
   return <section key="im">
@@ -93,7 +96,7 @@ export function ImView() {
               {row.lastMessage?.deletedAt ? accountDeletionCopy(locale).deletedMessage : row.lastMessage?.gift ? giftText(row.lastMessage.gift, locale) : row.lastMessage?.content ?? localizeStatic('New conversation', 'محادثة جديدة')}
             </span>
           </span>
-          {unread && <span className="size-2 shrink-0 rounded-full bg-brand" role="img"
+          {unread && preferences.message && <span className="size-2 shrink-0 rounded-full bg-brand" role="img"
             aria-label={localizeStatic("{0} unread", "{0} غير مقروءة", {0: row.unreadCount > 99 ? '99+' : row.unreadCount})} />}
         </button>;
       })}
