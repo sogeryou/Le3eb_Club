@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AppContext } from '../app/context.js';
 import type { UserEntity } from '../domain/types.js';
 import { profileBio } from '../domain/personalProfile.js';
+import { rejectIfWordlistBlocked } from '../domain/contentWordlist.js';
 import { findCatalogGame, validOptions } from '../../shared/games.js';
 import { cleanPlayStyle, playlinkNicknameLimit, playStyleLength, playStyleLimit, profileBioLimit, profileCountries, type PersonalProfile } from '../../shared/personalProfile.js';
 import { isAdultBirthDate, isValidNickname, normalizeNickname } from '../../shared/registration.js';
@@ -89,6 +90,8 @@ export function registerPersonalProfileRoutes(app: Application, ctx: AppContext)
     if (birthDate === null) {
       return ctx.sendError(res, 422, 'PROFILE_BIRTHDATE_INVALID', 'Enter a valid date of birth. You must be at least 18');
     }
+    if (rejectIfWordlistBlocked(ctx, res, 'username', username)) return;
+    if (rejectIfWordlistBlocked(ctx, res, 'bio', bio)) return;
     const changes = {
       ...(username !== undefined ? { username } : {}),
       ...(bio !== undefined ? { profileBio: bio } : {}),
@@ -115,6 +118,8 @@ export function registerPersonalProfileRoutes(app: Application, ctx: AppContext)
     if (Object.keys(options).length !== Object.keys(submitted).length) {
       return ctx.sendError(res, 422, 'PLAYLINK_INVALID', 'Invalid options for this game');
     }
+    if (rejectIfWordlistBlocked(ctx, res, 'nickname', nickname)) return;
+    if (rejectIfWordlistBlocked(ctx, res, 'style', style)) return;
     const playlink = { id: game.id, gameName: game.name, posterUrl: game.imageUrl, nickname, ...options };
     const playlinks = [playlink, ...(user.playlinks ?? []).filter(row => row.id !== game.id)];
     if (save(user, { playlinks }, res)) res.json(personalProfile(ctx, user));

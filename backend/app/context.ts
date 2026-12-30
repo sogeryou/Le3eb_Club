@@ -21,6 +21,7 @@ export type SendError = (
 export type AppContext = {
   regionRequests: NonNullable<PersistedState["regionRequests"]>;
   social: SocialState;
+  contentWordlist?: import('../domain/contentWordlist.js').ContentWordlistFilter;
   rechargePackages: RechargePackage[];
   rechargeOrders: PersistedState['rechargeOrders'];
   wallets: PersistedState['wallets'];
