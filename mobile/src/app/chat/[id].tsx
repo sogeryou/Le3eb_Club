@@ -8,6 +8,7 @@ import { useApp } from '../../providers/app-provider';
 import { api } from '../../lib/runtime';
 import { formatTime } from '../../lib/locale';
 import { buildTimeline, lastSequence, mergeMessages } from '../../lib/chat';
+import { GiftPanel } from '../../screens/gifts';
 import type { ConversationOrderEvent, ConversationSummary, DirectMessage, MessagePage } from '../../../../shared/directMessages';
 
 export default function Chat() {
@@ -22,6 +23,7 @@ export default function Chat() {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [sendFailed, setSendFailed] = useState(false);
+  const [gifting, setGifting] = useState(false);
   const state = useRef({ last: 0, first: 0, read: 0, loaded: false, busy: false, retry: undefined as { content: string; clientId: string } | undefined });
   const apply = useCallback((page: MessagePage, older: boolean | undefined) => {
     setConversation(page.conversation); setEvents(page.orderEvents);
@@ -88,7 +90,9 @@ export default function Chat() {
           }} />
         {sendFailed && <Copy accessibilityRole="alert" style={{ color: colors.danger, paddingHorizontal: 16, paddingBottom: 6 }}>{t('mobile.sendFailed')}</Copy>}
         {conversation?.readOnly ? <Copy testID="chat-read-only" style={[styles.muted, { textAlign: 'center', padding: 16 }]}>{t('mobile.readOnly')}</Copy>
+          : gifting && conversation?.peer.giftCompanionId ? <GiftPanel companionId={conversation?.peer.giftCompanionId} onClose={() => setGifting(false)} onSent={() => { setGifting(false); void sync(); }} />
           : <Row style={{ gap: 10, paddingHorizontal: 16, paddingVertical: 10, alignItems: 'flex-end', borderTopWidth: 1, borderTopColor: colors.border }}>
+            {conversation?.peer.giftCompanionId && <Pressable accessibilityRole="button" accessibilityLabel={t('mobile.gift')} testID="chat-gift" onPress={() => setGifting(true)} style={{ minHeight: 46, justifyContent: 'center', paddingHorizontal: 6 }}><Copy style={{ color: colors.accent, fontWeight: '700' }}>{t('mobile.gift')}</Copy></Pressable>}
             <Input testID="chat-input" accessibilityLabel={t('im.typeMessagePlaceholder')} placeholder={t('im.typeMessagePlaceholder')} value={text} onChangeText={setText} multiline maxLength={2000} style={{ flex: 1, minHeight: 46, maxHeight: 120, paddingVertical: 12, borderRadius: 23 }} />
             <Pressable accessibilityRole="button" accessibilityLabel={t('mobile.send')} testID="chat-send" disabled={sending || !text.trim()} onPress={() => { void send(); }} style={{ minHeight: 46, justifyContent: 'center', paddingHorizontal: 6, opacity: sending || !text.trim() ? 0.4 : 1 }}>
               <Copy style={{ color: colors.accent, fontWeight: '700' }}>{t('mobile.send')}</Copy></Pressable></Row>}
