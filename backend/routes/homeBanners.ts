@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existingLocalFile, localFolder } from '../storage/localFiles.js';
 import type express from 'express';
 import formidable, { multipart } from 'formidable';
 import { z } from 'zod';
@@ -12,7 +12,7 @@ import type { StoredBanner } from '../domain/types.js';
 import { imageMime } from '../storage/avatarUpload.js';
 import { adminRegionMatches, authUserOf, viewerRegion } from '../domain/regionScope.js';
 
-const folder = fileURLToPath(new URL('../data/home-banners/', import.meta.url));
+const folder = localFolder('home-banners');
 const publicPath = '/api/home/banners';
 const adminPath = '/api/admin/home-banners';
 const targetSchema = z.discriminatedUnion('type', [
@@ -91,7 +91,7 @@ export function registerHomeBannerRoutes(app: express.Application, ctx: AppConte
   function sendImage(row: StoredBanner | undefined, res: express.Response, next: express.NextFunction) {
     if (!row || !/^[a-f\d-]{36}$/.test(row.imageKey)) return sendError(res, 404, 'BANNER_IMAGE_NOT_FOUND', 'Banner image not found');
     res.set({ 'Content-Type': row.mime, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
-    res.sendFile(join(folder, row.imageKey), error => {
+    res.sendFile(existingLocalFile('home-banners', row.imageKey), error => {
       if (!error) return;
       if (res.headersSent) return next(error);
       res.removeHeader('Content-Type');
@@ -192,7 +192,7 @@ export function registerHomeBannerRoutes(app: express.Application, ctx: AppConte
       };
       const saved = commit(row, (req as express.Request & { authUserId: string }).authUserId, previous ? 'BANNER_EDIT' : 'BANNER_CREATE');
       newImage = undefined;
-      if (previous && previous.imageKey !== imageKey) removeFile(join(folder, previous.imageKey));
+      if (previous && previous.imageKey !== imageKey) removeFile(existingLocalFile('home-banners', previous.imageKey));
       res.status(previous ? 200 : 201).json(saved);
     } catch (error) {
       if (newImage) removeFile(newImage);

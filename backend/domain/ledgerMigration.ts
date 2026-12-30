@@ -30,7 +30,7 @@ export function planLedgerV16Migration(rawJson: string, now = Date.now()): {
   const sourceSchemaVersion = typeof parsed.schemaVersion === 'number' ? parsed.schemaVersion : 1;
   const sourceHash = sha256(rawJson);
 
-  if (![14, 15, 16, 17].includes(sourceSchemaVersion)) throw Error('MIGRATION_VERSION');
+  if (![14, 15, 16, 17, 18].includes(sourceSchemaVersion)) throw Error('MIGRATION_VERSION');
   validateStoredCollections(parsed);
   // The loader mutates nested collections. Keep an independent baseline for counts and per-user checks.
   const migratedState = migrateState(structuredClone(parsed), true);

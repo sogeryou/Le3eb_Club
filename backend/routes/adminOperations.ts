@@ -9,6 +9,7 @@ import {
   serializeModerationReport,
   serveReportAttachment,
 } from '../domain/moderation.js';
+import { authUserOf } from '../domain/regionScope.js';
 import type express from 'express';
 import { pushContentNotification } from '../domain/contentNotifications.js';
 import type { ModerationTakedownReasonCode } from '../../shared/moderation.js';
@@ -42,6 +43,21 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     appendAuditLog,
   } = ctx;
 
+  const reportView = (req: express.Request, report: (typeof moderationReports)[number]) => {
+    const view = serializeModerationReport(report, 'admin');
+    if (authUserOf(req)?.adminRoleTemplate !== 'CONTENT_ADMIN') return view;
+    const { id, reporterUserId, targetType, targetId, targetPostId, reason, status, createdAt,
+      resolutionNote, actionTaken, resolvedBy, resolvedAt, attachments } = view;
+    return { id, reporterUserId, targetType, targetId: targetType === 'ORDER' ? null : targetId,
+      targetPostId, reason, status, createdAt, resolutionNote, actionTaken, resolvedBy, resolvedAt, attachments };
+  };
+  const appealView = (item: (typeof moderationAppeals)[number]) => {
+    const { id, targetType, targetId, postId, authorUserId, reason, status, createdAt,
+      reviewedAt, reviewedBy, reviewNote, takedownAt } = item;
+    return { id, targetType, targetId, postId, authorUserId, reason, status, createdAt,
+      reviewedAt, reviewedBy, reviewNote, takedownAt };
+  };
+
   const publicUserFields = (u: (typeof users)[number]) => ({
     id: u.id,
     username: u.username,
@@ -64,6 +80,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
 
   app.get('/api/admin/operations/users', authMiddleware, requireAdmin(), (req, res) => {
     try {
+      const limited = authUserOf(req)?.adminRoleTemplate === 'CONTENT_ADMIN';
       const q = String(req.query.q || '').toLowerCase();
       const status = String(req.query.status || '');
       const filtered = users.filter(u => {
@@ -72,13 +89,14 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
           !q ||
           u.id.toLowerCase().includes(q) ||
           u.username.toLowerCase().includes(q) ||
-          u.email.toLowerCase().includes(q);
+          (!limited && u.email.toLowerCase().includes(q));
         const matchStatus = !status || st === status;
-        return matchQ && matchStatus && adminRegionMatches(req, u.region);
+        return matchQ && (limited || (matchStatus && adminRegionMatches(req, u.region)));
       });
       const sortDir = parseSortDir(req.query.sortDir);
-      const sorted = sortByKey(filtered, 'createdAt', sortDir);
+      const sorted = sortByKey(filtered, limited ? 'id' : 'createdAt', sortDir);
       const pageItems = sorted.map(u => {
+        if (limited) return { id: u.id, username: u.username };
         return {
           ...publicUserFields(u),
           coins: getWallet(u.id).balance,
@@ -90,7 +108,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
       });
       res.json(cursorPaginate(pageItems, req.query.page, req.query.pageSize, req.query.cursor));
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = 'Cannot load users';
       console.error('[admin/operations/users]', err);
       res.status(500).json({ error: { code: 'ADMIN_OPERATIONS_USERS_FAILED', message }, legacyError: message });
     }
@@ -98,6 +116,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
   app.get('/api/admin/operations/users/:id', authMiddleware, requireAdmin(), (req, res) => {
     const u = users.find(x => x.id === req.params.id);
     if (!u) return sendError(res, 404, 'ADMIN_USER_NOT_FOUND', 'User not found');
+    if (authUserOf(req)?.adminRoleTemplate === 'CONTENT_ADMIN') return res.json({ user: { id: u.id, username: u.username } });
     const cp = companions.find(c => c.userId === u.id);
     const ordersAsBuyer = orders.filter(o => o.userId === u.id).map(enrichOrder);
     const ordersAsCompanion = cp ? orders.filter(o => o.companionId === cp.id).map(enrichOrder) : [];
@@ -321,7 +340,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
         : null;
       const targetEntity = target ? (target.kind === 'COMMUNITY_POST' ? target.post : target.comment) : null;
       return {
-        ...serializeModerationReport(r, 'admin'),
+        ...reportView(req, r),
         reporterUsername: users.find(u => u.id === r.reporterUserId)?.username,
         ...(r.targetType === 'COMMUNITY_POST' || r.targetType === 'COMMUNITY_COMMENT'
           ? {
@@ -426,7 +445,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
       if (auditLogs.length > auditBefore) auditLogs.splice(0, auditLogs.length - auditBefore);
       throw error;
     }
-    res.set('Cache-Control', 'private, no-store').json(serializeModerationReport(r, 'admin'));
+    res.set('Cache-Control', 'private, no-store').json(reportView(req, r));
   });
 
   const handleDirectTakedown = (
@@ -555,7 +574,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
       const found = findModerationTarget(communityPosts, item.targetType, item.targetId, item.postId);
       const target = found ? (found.kind === 'COMMUNITY_POST' ? found.post : found.comment) : null;
       return {
-        ...item,
+        ...appealView(item),
         authorUsername: users.find(u => u.id === item.authorUserId)?.username,
         takedownReasonCode: target?.moderation?.reasonCode ?? 'OTHER',
         takedownSupportNote: target?.moderation?.supportNote ?? target?.moderation?.reason,
@@ -640,7 +659,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
       throw error;
     }
     res.set('Cache-Control', 'private, no-store').json({
-      appeal,
+      appeal: appealView(appeal),
       moderation: target?.moderation ?? null,
       accountDeleted: Boolean(target?.accountDeletedAt),
     });

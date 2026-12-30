@@ -6,12 +6,35 @@ const en = {
   roleTemplate: 'Admin role template',
   coins: '{n} coins',
   diamonds: '{n} diamonds',
+  settlement: {
+    title: 'Weekly level settlement',
+    last: 'Last settled: week of {week}',
+    none: 'No week settled yet',
+    next: 'Next run: {time} (Riyadh)',
+    failed: 'Settlement failed for the week of {week}',
+    reason: 'Reason: {reason}',
+    waitingWeeks: 'Weeks waiting: {n}',
+    waitingCompanions: 'Companion weeks waiting: {n}',
+    retryAt: 'Next retry: {time} (Riyadh)',
+    retry: 'Retry now',
+  },
   roles: {
     SUPER_ADMIN: 'Super admin',
     FINANCE_ADMIN: 'Finance admin',
     RISK_ADMIN: 'Risk admin',
     CONTENT_ADMIN: 'Content admin',
+    SUPPORT_ADMIN: 'Support',
   } as Record<string, string>,
+  assign: {
+    title: 'Admin role',
+    choose: 'Choose a role',
+    change: 'Change role',
+    confirm: 'Give {name} the role {role}? This replaces the permissions the account has now.',
+    yes: 'Confirm',
+    no: 'Cancel',
+    done: 'Role changed.',
+    failed: 'Could not change the role.',
+  },
   metrics: {
     companionsPending: 'Companions awaiting review',
     ordersDisputed: 'Disputed orders',
@@ -41,11 +64,34 @@ const ar: typeof en = {
   roleTemplate: 'قالب صلاحيات المشرف',
   coins: '{n} عملة',
   diamonds: '{n} ماسة',
+  settlement: {
+    title: 'التسوية الأسبوعية للمستويات',
+    last: 'آخر تسوية: أسبوع {week}',
+    none: 'لم تتم تسوية أي أسبوع بعد',
+    next: 'التشغيل القادم: {time} (الرياض)',
+    failed: 'فشلت تسوية أسبوع {week}',
+    reason: 'السبب: {reason}',
+    waitingWeeks: 'أسابيع بالانتظار: {n}',
+    waitingCompanions: 'أسابيع رفاق بالانتظار: {n}',
+    retryAt: 'إعادة المحاولة القادمة: {time} (الرياض)',
+    retry: 'أعد المحاولة الآن',
+  },
   roles: {
     SUPER_ADMIN: 'مشرف عام',
     FINANCE_ADMIN: 'مشرف مالي',
     RISK_ADMIN: 'مشرف المخاطر',
     CONTENT_ADMIN: 'مشرف المحتوى',
+    SUPPORT_ADMIN: 'الدعم',
+  },
+  assign: {
+    title: 'دور المشرف',
+    choose: 'اختر دورًا',
+    change: 'تغيير الدور',
+    confirm: 'هل تمنح {name} دور {role}؟ سيحل ذلك محل صلاحيات الحساب الحالية.',
+    yes: 'تأكيد',
+    no: 'إلغاء',
+    done: 'تم تغيير الدور.',
+    failed: 'تعذّر تغيير الدور.',
   },
   metrics: {
     companionsPending: 'رفاق بانتظار المراجعة',
@@ -76,11 +122,34 @@ const tr: typeof en = {
   roleTemplate: 'Yönetici rol şablonu',
   coins: '{n} jeton',
   diamonds: '{n} elmas',
+  settlement: {
+    title: 'Haftalık seviye hesaplaması',
+    last: 'Son hesaplanan: {week} haftası',
+    none: 'Henüz hesaplanan hafta yok',
+    next: 'Sonraki çalışma: {time} (Riyad)',
+    failed: '{week} haftasının hesaplaması başarısız oldu',
+    reason: 'Neden: {reason}',
+    waitingWeeks: 'Bekleyen haftalar: {n}',
+    waitingCompanions: 'Bekleyen oyun arkadaşı haftaları: {n}',
+    retryAt: 'Sonraki deneme: {time} (Riyad)',
+    retry: 'Şimdi tekrar dene',
+  },
   roles: {
     SUPER_ADMIN: 'Süper yönetici',
     FINANCE_ADMIN: 'Finans yöneticisi',
     RISK_ADMIN: 'Risk yöneticisi',
     CONTENT_ADMIN: 'İçerik yöneticisi',
+    SUPPORT_ADMIN: 'Destek',
+  },
+  assign: {
+    title: 'Yönetici rolü',
+    choose: 'Bir rol seçin',
+    change: 'Rolü değiştir',
+    confirm: '{name} hesabına {role} rolü verilsin mi? Hesabın mevcut yetkilerinin yerini alır.',
+    yes: 'Onayla',
+    no: 'Vazgeç',
+    done: 'Rol değiştirildi.',
+    failed: 'Rol değiştirilemedi.',
   },
   metrics: {
     companionsPending: 'İnceleme bekleyen oyun arkadaşları',
@@ -123,3 +192,11 @@ export function dashboardMetricValue(copy: DashboardCopy, key: string, value: un
   if (lower.includes('coins')) return copy.coins.replace('{n}', n);
   return n;
 }
+
+/** A settlement time as 2027/01/04 04:00, in Riyadh, with Western digits like the other dashboard numbers. */
+export function riyadhTime(timestamp: number): string {
+  return new Date(timestamp + 3 * 60 * 60 * 1000).toISOString().slice(0, 16).replace('T', ' ').replace(/-/g, '/');
+}
+
+/** A week named by its Monday, as 2026/12/21. */
+export const weekDate = (weekKey: string) => weekKey.replace(/-/g, '/');

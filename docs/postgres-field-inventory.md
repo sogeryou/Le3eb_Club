@@ -1,4 +1,4 @@
-# Schema v11-v17 persistent field inventory
+# Schema v11-v18 persistent field inventory
 
 Sources: backend/domain/types.ts, backend/routes/ops.ts, shared/regions.ts, shared/types.ts, shared/directMessages.ts, shared/money.ts, shared/tickets.ts, shared/moderation.ts; shared/schemas.ts contains request validation, not the persisted snapshot schema. README data/storage describes JSON as the sole business store.
 
@@ -8,6 +8,7 @@ Sources: backend/domain/types.ts, backend/routes/ops.ts, shared/regions.ts, shar
 | communityPosts | CommunityPost | id | accountDeletedAt, moderation, id, clientId, userId, content, gameId, timestamp, editedAt, deletedAt, imageMimes, likedBy, favoritedBy, comments |
 | relationships | Relationship | id | actorId, userId, type, createdAt |
 | socialNotifications | SocialNotification | id | id, actorId, recipientId, kind, timestamp, readAt, postId, commentId |
+| greetings | Greeting | id | id, senderId, recipientId, textId, day, conversationId, createdAt, repliedAt |
 | pushDevices | PushDevice | id | id, userId, provider, installationHash, tokenHash, epoch, authVersion, expiresAt |
 | systemNotifications | SystemNotification | id | id, recipientId, kind, agency, playerApplication, orderId, orderEvent, ticketId, ticketSubject, preview, targetType, targetId, postId, reasonCode, timestamp, readAt |
 | conversations | Conversation | id | id, participants, messages, readThrough, createdAt |
@@ -21,7 +22,7 @@ Sources: backend/domain/types.ts, backend/routes/ops.ts, shared/regions.ts, shar
 | assetAllocationEdges | AssetAllocationEdge | id | id, seq, txGroupId, ledgerEntryId, edgeType, fromLotId, toLotId, targetType, targetId, amount, derivedAmount, policyId, createdAt |
 | debtObligations | DebtObligation | id | id, userId, originRefundEntryId, rechargeOrderId, originLotId, principalAmount, repaidAmount, remainingAmount, status, createdAt, settledAt |
 | dailyRechargeLimits | DailyRechargeLimit | userId (map key) | amount, lastReset |
-| users | User | id | id, username, authVersion, deletionReview, deletion, avatarUrl, email, passwordHash, password, passwordUpdatedAt, tokenEpoch, role, adminRoleTemplate, permissions, createdAt, gender, phone, country, nationality, region, regionDecision, regionStreak, regionReviewRequired, regionRevision, systemLanguage, birthDate, profileBio, playlinks, googleSubject, emailLoginVerifiedAt, appleSubject, emailVerifiedAt, lastLoginAt, accountStatus, followCount, deviceId, deviceModel, banModules |
+| users | User | id | id, username, authVersion, deletionReview, deletion, avatarUrl, email, passwordHash, password, passwordUpdatedAt, tokenEpoch, role, adminRoleTemplate, permissions, createdAt, gender, phone, country, nationality, region, regionDecision, regionStreak, regionReviewRequired, regionRevision, systemLanguage, birthDate, profileBio, playlinks, googleSubject, emailLoginVerifiedAt, appleSubject, emailVerifiedAt, lastLoginAt, accountStatus, followCount, deviceId, deviceModel, banModules, notificationPreferences, greetingsOff |
 | sessions | Session | token (map key) | token, userId, expiresAt, authVersion |
 | companions | Companion | id | id, userId, region, serviceLanguage, gameName, intro, hourlyRate, serviceUnit, status, rejectionReason, availability, firstApprovedAt, suspended, suspendedReason, createdAt, updatedAt, services |
 | companionGames | CompanionGame | id | id, companionId, userId, gameId, gameName, status, approvedProfileVersion, gameAccountId, rank, role, server, platform, style, introduction, coverImageKey, coverUrl, coverIntro, voiceGreeting, pendingApplicationId, pendingApplicationVersion, latestRejectionReason, createdAt, updatedAt, removedAt |
@@ -36,6 +37,11 @@ Sources: backend/domain/types.ts, backend/routes/ops.ts, shared/regions.ts, shar
 | playerApplications | PlayerApplication | id | id, userId, version, status, gameName, region, submittedAt, membershipId, agencyId, form, decision, reviewerId, draftId |
 | playerDrafts | PlayerDraft | id | id, userId, draftId, version, savedAt, form |
 | playerIdempotencyRecords | PlayerIdempotencyRecord | id | id, scope, userId, requestKey, requestHash, statusCode, responseBody, createdAt |
+| companionLevels | CompanionLevel | id | id, companionId, userId, level, score, justLeveledUpThisWeek, weeksWithoutOrder, consecutiveL1Weeks, lastSettledWeekKey, lastSettledAt, latestBreakdown, latestWeeklyStats, createdAt, updatedAt |
+| companionLevelSettlements | CompanionLevelSettlement | id | id, weekKey, weekStartAt, weekEndAt, companionId, userId, previousLevel, previousScore, newLevel, newScore, leveledUp, previousWeeksWithoutOrder, newWeeksWithoutOrder, breakdown, stats, settledAt |
+| companionLoginDays | CompanionLoginDay | id | id, userId, day, firstSeenAt |
+| companionSettlementRuns | CompanionSettlementRun | id | id, weekKey, weekStartAt, weekEndAt, status, startedAt, completedAt, processedCount, skippedCount, totalCompanions, lastError, failures |
+| companionLevelConfigs | CompanionLevelConfig | id | id, launchedAt, exposureMultipliers, createdAt, updatedAt |
 | orders | Order | id | id, userId, companionId, gameId, serviceId, serviceName, gameName, serviceUnit, quantity, unitPrice, totalPrice, moneyPolicy, settlementDiamonds, status, createdAt, acceptedAt, startBy, buyerStartConfirmedAt, companionStartConfirmedAt, startTimedOutFor, startException, startedAt, serviceEndedAt, completedAt, cancelledAt, disputeReason, serviceDisputedAt, disputeAttachments, autoConfirmAt, completionReminderSentAt, completionProof, settlementDone, fundingStatus, coinSplit, acceptBy, cancellationReason, createRequestId, createRequestSignature, updatedAt |
 | reviews | Review | id | accountDeletedAt, id, orderId, userId, companionId, rating, content, status, moderationReason, createdAt, updatedAt |
 | riskEvents | RiskEvent | id | id, type, relatedEntityId, severity, status, description, createdAt, resolvedAt, resolvedBy |
@@ -56,4 +62,4 @@ Numeric epoch milliseconds and day reset values retain their source units as Flo
 
 Core users/companions/companion-games/companion-services/orders/reviews/coupons/wallet/region-request/moderation ownership uses restrictive FKs. Audit/risk/transaction references are polymorphic or may be historical/system IDs and are intentionally scalar. Exposure viewer/companion, withdrawal reviewer, device-ban creator and ticket assignee IDs remain historical scalar references. Recharge transactionId is not globally unique: failed attempts can share a provider reference in current JSON semantics. Review orderId, GameServicePolicy gameId, user email and optional Google and Apple subjects are unique.
 
-PaymentIdempotency and SettlementJob are reserved infrastructure tables with no persisted JSON collection. schemaVersion and localSeedOnly are snapshot metadata. Relationship edges acquire a deterministic id from the JSON encoding of [actorId, userId, type], without modifying the source. The newer optional collections default to empty when absent, matching the current JSON loader; source schemaVersion (11-17) is retained and no runtime permission/password/region migration is run. Field coverage derives from the type definitions; the authorized real staging v12 daily snapshot passed isolated sanitized acceptance as recorded in postgres-phase-1-followup.md. Real historical v11 data remains unavailable; v11 compatibility has synthetic evidence only.
+PaymentIdempotency and SettlementJob are reserved infrastructure tables with no persisted JSON collection. schemaVersion and localSeedOnly are snapshot metadata. Relationship edges acquire a deterministic id from the JSON encoding of [actorId, userId, type], without modifying the source. The newer optional collections default to empty when absent, matching the current JSON loader; source schemaVersion (11-18) is retained and no runtime permission/password/region migration is run. Field coverage derives from the type definitions; the authorized real staging v12 daily snapshot passed isolated sanitized acceptance as recorded in postgres-phase-1-followup.md. Real historical v11 data remains unavailable; v11 compatibility has synthetic evidence only.
