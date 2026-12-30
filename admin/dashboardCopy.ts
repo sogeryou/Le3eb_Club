@@ -44,6 +44,11 @@ const en = {
     platformDiamonds: 'Platform diamond balance',
     debtUsers: 'Users in debt',
     totalDebtCoins: 'Total debt (coins)',
+    visitors: 'Visitors',
+    ctr: 'Click-through rate',
+    cvr: 'Conversion rate',
+    day1Retention: 'Day-1 retention',
+    day7Retention: 'Day-7 retention',
   } as Record<string, string>,
 };
 
@@ -90,6 +95,11 @@ const ar: typeof en = {
     platformDiamonds: 'رصيد ماسات المنصة',
     debtUsers: 'مستخدمون عليهم دين',
     totalDebtCoins: 'إجمالي الدين (عملات)',
+    visitors: 'الزوار',
+    ctr: 'معدل النقر',
+    cvr: 'معدل التحويل',
+    day1Retention: 'الاستبقاء في اليوم الأول',
+    day7Retention: 'الاستبقاء في اليوم السابع',
   },
 };
 
@@ -136,6 +146,11 @@ const tr: typeof en = {
     platformDiamonds: 'Platform elmas bakiyesi',
     debtUsers: 'Borçlu kullanıcılar',
     totalDebtCoins: 'Toplam borç (jeton)',
+    visitors: 'Ziyaretçiler',
+    ctr: 'Tıklama oranı',
+    cvr: 'Dönüşüm oranı',
+    day1Retention: '1. gün elde tutma',
+    day7Retention: '7. gün elde tutma',
   },
 };
 
@@ -182,6 +197,11 @@ const zh: typeof en = {
     platformDiamonds: '平台钻石余额',
     debtUsers: '欠额用户数',
     totalDebtCoins: '欠额总额（金币）',
+    visitors: '访客数',
+    ctr: '点击率',
+    cvr: '转化率',
+    day1Retention: '次日留存',
+    day7Retention: '7 日留存',
   },
 };
 

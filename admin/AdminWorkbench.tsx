@@ -45,6 +45,7 @@ import { AdminLanguagePicker, useAdminLocale } from './adminLocale';
 import { adminTime } from './format';
 import { useAdminRegionCopy } from './sharedCopy';
 import { useTx, type AdminText, type Tx } from './text';
+import { isDenied, supportCopy } from './supportCopy';
 import { WithdrawalsPanel } from './WithdrawalsPanel';
 import { DiamondPolicyPanel } from './DiamondPolicyPanel';
 import type { MessageKey } from '../client/i18n/messages';
@@ -288,10 +289,18 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
   const { locale } = useAdminLocale();
   const tx = useTx();
   const renderCellValue = (value: unknown) => renderCell(value, tx);
+  /** A failure in the console's language: the role sentence for a refusal, otherwise the plain sentence with the server's code. */
+  const failText = (error: unknown, fallback: string) => {
+    const code = error instanceof Error ? error.message : '';
+    if (isDenied(error)) return supportCopy[locale].forbidden;
+    return /^[A-Z][A-Z0-9_]+$/.test(code) ? `${fallback} (${code})` : fallback;
+  };
   const dash = dashboardCopy[locale];
   const regionLabels = useAdminRegionCopy();
   const [regionFilter, setRegionFilter] = useState("");
   const [status, setStatus] = useState(t('admin.status.ready'));
+  // A status sentence is written in the language of its moment; a new language starts from the plain one.
+  useEffect(() => { setStatus(t('admin.status.ready')); }, [locale]); // eslint-disable-line react-hooks/exhaustive-deps
   const [dashboard, setDashboard] = useState<any>(null);
   const [companions, setCompanions] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
@@ -468,7 +477,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
     adminApi
       .listOperationsUsers(token, { q: userListQ || undefined, status: userListStatus || undefined, page: 1, pageSize: 40 })
       .then(r => setOpsUsers(r.items || []))
-      .catch((e: Error) => setStatus(e.message || t('admin.status.operationFailed')));
+      .catch((e: Error) => setStatus(failText(e, t('admin.status.operationFailed'))));
   }, [token, activeNav, userListQ, userListStatus, regionFilter]);
 
   useEffect(() => {
@@ -495,7 +504,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
           setDataRechargeRisk(r.items || []);
         }
       } catch (e: any) {
-        setStatus(e?.message || t('admin.status.dataReportLoadFailed'));
+        setStatus(failText(e, t('admin.status.dataReportLoadFailed')));
       }
     };
     void load();
@@ -513,7 +522,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
     } catch (error) {
       const message = (error as Error).message;
       // Approved players' games are changed through Player Applications, not the legacy record.
-      setStatus(message === PLAYER_APPLICATION_ERROR_CODES.APPLICATION_REQUIRED ? t('admin.playerApps.legacyEdit') : message || t('admin.status.operationFailed'));
+      setStatus(message === PLAYER_APPLICATION_ERROR_CODES.APPLICATION_REQUIRED ? t('admin.playerApps.legacyEdit') : failText(error, t('admin.status.operationFailed')));
     }
   };
   const reviewCompanion = (record: { id: string; updatedAt: number }, action: 'APPROVE' | 'REJECT') => {
@@ -894,6 +903,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
             <span className="hidden sm:inline text-[10px] text-gray-500 max-w-[200px] truncate" title={status}>
               {status}
             </span>
+            <AdminLanguagePicker className="rounded-xl border border-white/15 bg-[#130d1c] px-2 py-1.5 text-xs text-gray-100" />
             <button type="button" className="p-2 rounded-xl text-gray-400 hover:bg-white/10 hover:text-white transition-colors" aria-label={t('admin.shell.notifications')}>
               <Bell className="w-4 h-4" />
             </button>
@@ -1021,7 +1031,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                               adminApi
                                 .getOperationsUser(token!, u.id)
                                 .then(setUserDetail)
-                                .catch((e: Error) => setStatus(e.message || t('admin.status.operationFailed')))
+                                .catch((e: Error) => setStatus(failText(e, t('admin.status.operationFailed'))))
                             }
                           >
                             {tx('详情')}
@@ -1049,7 +1059,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                         adminApi
                           .getOperationsUser(token!, u.id)
                           .then(setUserDetail)
-                          .catch((e: Error) => setStatus(e.message || t('admin.status.operationFailed')))
+                          .catch((e: Error) => setStatus(failText(e, t('admin.status.operationFailed'))))
                       }
                     >
                       {tx('详情')}
@@ -1560,7 +1570,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                         <span className="text-gray-500">{tx('邮箱')}</span> {u.email}
                       </p>
                       <p>
-                        <span className="text-gray-500">{tx('角色')}</span> {u.role}
+                        <span className="text-gray-500">{tx('角色')}</span> {u.role === 'ADMIN' ? tx('管理员') : u.role === 'PLAYER' ? tx('陪玩') : tx('用户')}
                       </p>
                       <p>
                         <span className="text-gray-500">{tx('状态')}</span> {renderCellValue(u.accountStatus)}
@@ -1635,7 +1645,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                             setUserDetail(await adminApi.getOperationsUser(token, u.id));
                             setStatus(t('admin.status.adjustDone'));
                           } catch (e: any) {
-                            setStatus(e?.message || t('admin.status.adjustFailed'));
+                            setStatus(failText(e, t('admin.status.adjustFailed')));
                           }
                         }}
                       >
@@ -1661,7 +1671,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                             setUserDetail(await adminApi.getOperationsUser(token, u.id));
                             setStatus(t('admin.status.voucherIssued'));
                           } catch (e: any) {
-                            setStatus(e?.message || t('admin.status.voucherIssueFailed'));
+                            setStatus(failText(e, t('admin.status.voucherIssueFailed')));
                           }
                         }}
                       >
@@ -1696,7 +1706,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                             setUserDetail(await adminApi.getOperationsUser(token, u.id));
                             setStatus(t('admin.status.accountStatusUpdated'));
                           } catch (e: any) {
-                            setStatus(e?.message || t('admin.status.updateFailed'));
+                            setStatus(failText(e, t('admin.status.updateFailed')));
                           }
                         }}
                       >
@@ -1716,7 +1726,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                             setUserDetail(await adminApi.getOperationsUser(token, u.id));
                             setStatus(t('admin.status.profileUpdated'));
                           } catch (e: any) {
-                            setStatus(e?.message || t('admin.status.updateFailed'));
+                            setStatus(failText(e, t('admin.status.updateFailed')));
                           }
                         }}
                       >
@@ -1725,7 +1735,8 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                     </div>}
                     <div className="border-t border-white/10 pt-3">
                       <p className="text-sm font-bold text-white mb-2">{tx('最近流水（最多 200 条）')}</p>
-                      <ul className="text-[10px] text-gray-400 space-y-1 max-h-40 overflow-y-auto font-mono">
+                      {/* Stored ledger lines, shown as written. */}
+                      <ul data-stored-text dir="ltr" className="text-[10px] text-gray-400 space-y-1 max-h-40 overflow-y-auto font-mono">
                         {(pack.transactions || []).slice(0, 40).map((t: any) => (
                           <li key={t.id}>
                             {formatMaybeTimestamp(t.timestamp)} · {t.type} · {t.amount} · {t.description}

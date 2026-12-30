@@ -1,12 +1,19 @@
 import { useEffect } from 'react';
 import AdminWorkbench from '../../admin/AdminWorkbench';
+import { AdminI18nProvider, AdminLanguagePicker } from '../../admin/adminLocale';
+import { useI18n } from '../i18n/I18nProvider';
 import { AuthModal } from '../components/auth/AuthModal';
 import { useApp } from './AppContext';
 import { AppToast } from '../components/ui/Toast';
 
+/** The console has its own language list (the app's three and Chinese), so it sits in its own provider. */
 export function AdminRoute() {
+  return <AdminI18nProvider><AdminRouteBody /></AdminI18nProvider>;
+}
+
+function AdminRouteBody() {
+  const { t } = useI18n();
   const {
-    t,
     isAuthenticated,
     authUser,
     authToken,
@@ -63,7 +70,8 @@ export function AdminRoute() {
 
   if (!isAdmin) {
     return (
-      <div className="min-h-screen bg-[#0f071a] text-white font-sans selection:bg-purple-500/30 flex flex-col items-center justify-center p-6">
+      <div className="relative min-h-screen bg-[#0f071a] text-white font-sans selection:bg-purple-500/30 flex flex-col items-center justify-center p-6">
+        <AdminLanguagePicker className="absolute top-4 end-4 rounded-xl border border-white/15 bg-[#130d1c] px-3 py-2 text-sm text-gray-100" />
         <div className="max-w-md w-full text-center space-y-3 mb-6">
           <p className="text-[10px] uppercase tracking-[0.35em] text-purple-300/80 font-bold">{t('admin.shell.console')}</p>
           <h1 className="text-2xl font-black tracking-tight">{t('admin.login.title')}</h1>

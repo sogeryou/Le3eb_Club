@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { regionCopy } from '../../client/components/RegionChangePanel';
-import { describeRate, regionCardCopy, regionCardLanguage, transferErrorMessage } from '../../admin/regionTransferCopy';
+import { describeRate, regionCardCopy, transferErrorMessage } from '../../admin/regionTransferCopy';
 
 const languages = ['en', 'ar', 'tr', 'zh'] as const;
 
@@ -25,17 +25,6 @@ it('gives the card the same complete copy in English, Arabic, Turkish and Chines
       expect(regionCardCopy[language][key]).toBe(regionCopy[language][key]);
     }
   }
-});
-
-it('follows the app locale for Arabic and Turkish and a Chinese browser otherwise', () => {
-  expect(regionCardLanguage('ar', 'zh-CN')).toBe('ar');
-  expect(regionCardLanguage('tr', 'zh-CN')).toBe('tr');
-  expect(regionCardLanguage('en', 'zh-CN')).toBe('zh');
-  expect(regionCardLanguage('en', 'zh')).toBe('zh');
-  expect(regionCardLanguage('en', 'ZH-Hant-TW')).toBe('zh');
-  expect(regionCardLanguage('en', 'en-US')).toBe('en');
-  expect(regionCardLanguage('en', 'zhx')).toBe('en');
-  expect(regionCardLanguage('en')).toBe('en');
 });
 
 it('turns the API fraction into a readable rate without changing any coin amount', () => {

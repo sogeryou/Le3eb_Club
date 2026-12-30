@@ -61,6 +61,7 @@ const dict = {
   '高': ['High', 'عالية', 'Yüksek'],
   '紧急': ['Critical', 'حرجة', 'Kritik'],
   '用户': ['User', 'المستخدم', 'Kullanıcı'],
+  '管理员': ['Admin', 'مشرف', 'Yönetici'],
   '高频充值': ['Frequent recharges', 'شحن متكرر', 'Sık yükleme'],
   '订单争议': ['Order dispute', 'نزاع على طلب', 'Sipariş itirazı'],
   '账号注销冲突': ['Account deletion conflict', 'تعارض في حذف الحساب', 'Hesap silme çakışması'],
