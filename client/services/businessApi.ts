@@ -1,3 +1,5 @@
+import type { GreetingSettings, GreetingTextId, NewUserList } from '@shared/greetings';
+import type { NotificationPreferences } from '@shared/notificationPreferences';
 import type { RechargeOrder, RechargePackage, Wallet as WalletType, WalletTransaction } from '@shared/types';
 import type { MyReportView, ReportAttachmentInput } from '@shared/moderation';
 import type { ServiceUnit } from '@shared/serviceUnits';
@@ -333,6 +335,32 @@ export const businessApi = {
     });
     if (!upload.ok) throw new Error('TICKET_UPLOAD_FAILED');
     return { key: signed.key, name: file.name || undefined };
+  },
+  getNotificationPreferences(token: string) {
+    return request<NotificationPreferences>('/api/notifications/preferences', 'GET', undefined, token);
+  },
+  updateNotificationPreferences(token: string, changes: Partial<NotificationPreferences>) {
+    return request<NotificationPreferences>('/api/notifications/preferences', 'PUT', changes, token);
+  },
+  /** New users an approved companion can greet, and how many greetings are left today. */
+  listNewUsers(token: string) {
+    return request<NewUserList>('/api/greetings/new-users', 'GET', undefined, token);
+  },
+  sendGreeting(token: string, userId: string, textId: GreetingTextId) {
+    return request<{ conversationId: string; limit: number; remaining: number }>('/api/greetings', 'POST', { userId, textId }, token);
+  },
+  /** The signed-in companion's own level; buyers and unapproved applicants get COMPANION_LEVEL_FORBIDDEN. */
+  getCompanionLevel(token: string) {
+    return request<import('../../backend/domain/companionLevelService').CompanionLevelSummaryResponse>('/api/companions/me/level', 'GET', undefined, token);
+  },
+  getCompanionTasks(token: string) {
+    return request<import('../../backend/domain/companionLevelService').CompanionTaskProgressResponse>('/api/companions/me/tasks', 'GET', undefined, token);
+  },
+  getGreetingSettings(token: string) {
+    return request<GreetingSettings>('/api/greetings/settings', 'GET', undefined, token);
+  },
+  updateGreetingSettings(token: string, allowGreetings: boolean) {
+    return request<GreetingSettings>('/api/greetings/settings', 'PUT', { allowGreetings }, token);
   },
   /** System inbox including order rows (ORDER_CHANGED). */
   listSystemNotifications(token: string) {

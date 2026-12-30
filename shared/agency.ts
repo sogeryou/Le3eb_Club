@@ -76,7 +76,7 @@ export const AgencyUploadPurposeSchema = z.enum(AGENCY_UPLOAD_PURPOSES);
 
 /**
  * Signed upload purpose specs for upcoming cards (Cards 2 & 4).
- * Voice greeting storage is intentionally absent in this phase per owner decision.
+ * The voice greeting is not an image purpose; it has its own (`player_voice`, see `voiceGreeting.ts`).
  */
 export const AGENCY_AND_PLAYER_UPLOAD_SPECS = {
   agency_cover: {

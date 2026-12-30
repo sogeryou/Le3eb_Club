@@ -35,7 +35,7 @@ import { metricsMiddleware, register as metricsRegister, withdrawPendingCount } 
 import { metricsAccess } from './observability/metricsAccess.js';
 import { resolveObjectStore } from './storage/objectStore.js';
 import { createReadinessHandler } from './observability/readiness.js';
-import { startSettlementCron } from './jobs/settlementCron.js';
+import { catchUpInSteps, createSettlementCoordinator, startSettlementCron } from './jobs/settlementCron.js';
 import {
   registerOpsRoutes,
   type CouponTemplate,
@@ -78,6 +78,7 @@ import { registerPersonalProfileRoutes } from './routes/personalProfile.js';
 import { registerHomeBannerRoutes } from './routes/homeBanners.js';
 import { createOrderFunding } from './domain/orderFunding.js';
 import { registerConversationRoutes } from './routes/conversations.js';
+import { registerGreetingRoutes } from './routes/greetings.js';
 import { buildRechargePackages, moneyConfig, validatePackages } from './policy/moneyConfig.js';
 import { registerFinanceRoutes } from './routes/finance.js';
 import { registerUploadRoutes } from './routes/uploads.js';
@@ -87,6 +88,8 @@ import { registerAdminAccessRoutes } from './routes/adminAccess.js';
 import { registerAdminOperationsRoutes } from './routes/adminOperations.js';
 import { registerAdminReviewRoutes } from './routes/adminReview.js';
 import { registerRegionRoutes } from './routes/regions.js';
+import { createCompanionLevelService } from './domain/companionLevelService.js';
+import { registerCompanionLevelRoutes } from './routes/companionLevels.js';
 
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
@@ -424,6 +427,7 @@ async function startServer() {
   };
 
   const agencies = state as typeof state & AgencyState;
+  const companionLevelService = createCompanionLevelService(state, persistState);
   const appContext: AppContext = {
     agencyState: agencies,
     playerMembership: id => playerMembership(agencies, getUserById, id),
@@ -448,6 +452,12 @@ async function startServer() {
     playerApplications: state.playerApplications!,
     playerDrafts: state.playerDrafts!,
     playerIdempotencyRecords: state.playerIdempotencyRecords!,
+    companionLevels: state.companionLevels!,
+    companionLevelSettlements: state.companionLevelSettlements!,
+    companionLoginDays: state.companionLoginDays!,
+    companionSettlementRuns: state.companionSettlementRuns!,
+    companionLevelConfigs: state.companionLevelConfigs!,
+    companionLevelService,
     orders,
     reviews,
     riskEvents,
@@ -498,6 +508,15 @@ async function startServer() {
   registerAccountRetention(app, appContext, accountRetention, () => retentionRuns.read<RetentionRunSummary>());
   const orderFunding = createOrderFunding(appContext);
   registerBusinessRoutes(app, appContext, orderFunding);
+  const settlementCoordinator = createSettlementCoordinator(catchUpInSteps(companionLevelService), {
+    // Something is left when a week is still unsettled or a settled week still owes a companion.
+    hasPendingWork: () => {
+      const status = companionLevelService.getSettlementStatus();
+      return status.pendingWeeks.length > 0 || status.pendingCompanions > 0;
+    },
+    autoRetry: env.SETTLEMENT_CRON_DISABLED !== 'true',
+  });
+  registerCompanionLevelRoutes(app, appContext, companionLevelService, settlementCoordinator);
   registerAgencyRoutes(app, appContext, agencies);
   registerPlayerApplicationRoutes(app, appContext);
   registerPlayerServiceRoutes(app, appContext);
@@ -505,7 +524,9 @@ async function startServer() {
   registerCommunityRoutes(app, appContext, state.communityPosts);
   registerPersonalProfileRoutes(app, appContext);
   registerRelationshipRoutes(app, appContext);
-  registerConversationRoutes(app, appContext, orderFunding.expireDue);
+  const greetings = state.greetings ??= [];
+  registerConversationRoutes(app, appContext, orderFunding.expireDue, greetings);
+  registerGreetingRoutes(app, appContext, greetings);
 
   const enrichOrder = createOrderEnricher(users, companions);
 
@@ -540,9 +561,19 @@ async function startServer() {
 
   registerUploadRoutes(app, appContext);
 
-  startSettlementCron(async weekKey => {
-    logger.info({ weekKey }, 'settlement_cron_tick');
-  });
+  if (env.SETTLEMENT_CRON_DISABLED !== 'true') {
+    try {
+      companionLevelService.ensureLaunchConfig();
+    } catch (err) {
+      logger.error({ err }, 'settlement_launch_config_init_failed');
+    }
+  }
+
+  if (env.SETTLEMENT_CRON_DISABLED !== 'true') {
+    void settlementCoordinator.runStartupSafe();
+  }
+
+  startSettlementCron(settlementCoordinator);
 
   // --- Client (H5 + admin) ---
   if (env.SERVE_CLIENT === 'false') {

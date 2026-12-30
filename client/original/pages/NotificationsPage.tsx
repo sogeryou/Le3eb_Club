@@ -1,3 +1,5 @@
+import { useNotificationPreferences } from '../../stores/notificationPreferences';
+import { inboxNotificationMuted } from '@shared/notificationPreferences';
 import { useState } from 'react';
 import { CheckCheck } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -69,6 +71,7 @@ export function NotificationsPage() {
   const orderRows = systemNotifications.filter((item): item is OrderNotification => item.kind === 'ORDER_CHANGED');
   const systemRows = systemNotifications.filter((item): item is SystemFeedItem => item.kind !== 'ORDER_CHANGED');
   const hasUnreadSystem = systemRows.some(item => !item.read);
+  const preferences = useNotificationPreferences(authToken);
 
   const handleOpenOrderNotification = async (item: OrderNotification) => {
     if (busyId) return;
@@ -148,6 +151,13 @@ export function NotificationsPage() {
     SOCIAL: socialUnread,
     SYSTEM: hasUnreadSystem,
   };
+  // A switched-off category keeps its rows and shows no dot, on the tab or on the row.
+  const dotted = (item: InboxNotification) => !item.read && !inboxNotificationMuted(preferences, item);
+  const tabDot = {
+    ORDER: orderRows.some(dotted),
+    SOCIAL: socialUnread && preferences.post,
+    SYSTEM: systemRows.some(dotted),
+  };
   const emptyLine = 'px-7 py-14 text-center text-sm text-ink-2';
   // Failed and first-load states are shared by the Order and System tabs, which read the same inbox.
   const inboxState = systemNotificationsFailed ? (
@@ -186,7 +196,7 @@ export function NotificationsPage() {
           </button>
         } />
         <EqualTabs label={localizeStatic("Notifications")} selected={notificationTab} onSelect={setNotificationTab}
-          options={(['ORDER', 'SOCIAL', 'SYSTEM'] as const).map(tab => ({ id: tab, label: notificationLabels[tab], unread: tabUnread[tab] }))} />
+          options={(['ORDER', 'SOCIAL', 'SYSTEM'] as const).map(tab => ({ id: tab, label: notificationLabels[tab], unread: tabDot[tab] }))} />
       </div>
 
       {notificationTab === 'SOCIAL' ? (
@@ -220,7 +230,7 @@ export function NotificationsPage() {
                           </p>
                         )}
                       </div>
-                      {!item.read && (
+                      {dotted(item) && (
                         <span aria-label={ticketCopy.unreadLabel} className="mt-1.5 size-2 shrink-0 rounded-full bg-red-500" />
                       )}
                     </button>
@@ -250,7 +260,7 @@ export function NotificationsPage() {
                       </span>
                       <RelativeEventTime timestamp={item.timestamp} className="shrink-0 text-xs text-ink-2" />
                     </span>
-                    {!item.read && (
+                    {dotted(item) && (
                       <span aria-label={ticketCopy.unreadLabel} className="size-2 shrink-0 rounded-full bg-red-500" />
                     )}
                   </button>

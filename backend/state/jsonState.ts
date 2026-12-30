@@ -25,7 +25,7 @@ export const DATA_DIR = process.env.STORAGE_DATA_DIR
   ? path.resolve(process.env.STORAGE_DATA_DIR)
   : path.join(__dirname, '..', 'data');
 export const DATA_FILE = path.join(DATA_DIR, 'storage.json');
-export const STORAGE_SCHEMA_VERSION = 17;
+export const STORAGE_SCHEMA_VERSION = 18;
 
 export const legacyHashPassword = (password: string, salt = crypto.randomBytes(16).toString('hex')) => {
   const digest = crypto.scryptSync(password, salt, 64).toString('hex');
@@ -55,6 +55,7 @@ export const defaultState = (): PersistedState => ({
   relationships: [],
   socialNotifications: [],
   pushDevices: [],
+  greetings: [],
   systemNotifications: [],
   rechargeOrders: [],
   wallets: {},
@@ -80,6 +81,11 @@ export const defaultState = (): PersistedState => ({
   playerApplications: [],
   playerDrafts: [],
   playerIdempotencyRecords: [],
+  companionLevels: [],
+  companionLevelSettlements: [],
+  companionLoginDays: [],
+  companionSettlementRuns: [],
+  companionLevelConfigs: [],
   conversations: [],
   orders: [],
   reviews: [],
@@ -102,6 +108,7 @@ export const sanitizePersistedState = (s: PersistedState) => {
   if (!Array.isArray(s.relationships)) s.relationships = [];
   if (!Array.isArray(s.socialNotifications)) s.socialNotifications = [];
   if (!Array.isArray(s.pushDevices)) s.pushDevices = [];
+  if (!Array.isArray(s.greetings)) s.greetings = [];
   if (!Array.isArray(s.systemNotifications)) s.systemNotifications = [];
   if (!Array.isArray(s.homeBanners)) s.homeBanners = [];
   if (!Array.isArray(s.rechargeOrders)) (s as any).rechargeOrders = [];
@@ -129,6 +136,11 @@ export const sanitizePersistedState = (s: PersistedState) => {
   s.playerApplications ??= [];
   s.playerDrafts ??= [];
   if (!Array.isArray(s.playerIdempotencyRecords)) s.playerIdempotencyRecords = [];
+  if (!Array.isArray(s.companionLevels)) s.companionLevels = [];
+  if (!Array.isArray(s.companionLevelSettlements)) s.companionLevelSettlements = [];
+  if (!Array.isArray(s.companionLoginDays)) s.companionLoginDays = [];
+  if (!Array.isArray(s.companionSettlementRuns)) s.companionSettlementRuns = [];
+  if (!Array.isArray(s.companionLevelConfigs)) s.companionLevelConfigs = [];
   if (!Array.isArray(s.conversations)) s.conversations = [];
   if (!Array.isArray(s.orders)) (s as any).orders = [];
   if (!Array.isArray(s.reviews)) (s as any).reviews = [];
@@ -343,6 +355,31 @@ export const migrateState = (raw: unknown, isProduction = process.env.NODE_ENV =
   } else {
     sanitizePersistedState(merged);
     reconcileLegacyCompanions(merged);
+  }
+
+  if (merged.schemaVersion < 18) {
+    // v17 -> v18 adds Companion Level & Task Center storage.
+    // Pre-launch history is never backfilled: existing companions stay byte-for-byte untouched
+    // and start unranked, with a deterministic launch cutoff derived from pre-launch records.
+    sanitizePersistedState(merged);
+    if (merged.companionLevelConfigs!.length === 0 && merged.companions.length > 0) {
+      let maxHistoricalTs = 0;
+      for (const c of merged.companions) maxHistoricalTs = Math.max(maxHistoricalTs, c.updatedAt || 0, c.createdAt || 0, c.firstApprovedAt || 0);
+      for (const o of merged.orders) maxHistoricalTs = Math.max(maxHistoricalTs, o.completedAt || 0, o.updatedAt || 0, o.createdAt || 0);
+      for (const p of merged.communityPosts) maxHistoricalTs = Math.max(maxHistoricalTs, p.timestamp || 0);
+      for (const r of merged.reviews) maxHistoricalTs = Math.max(maxHistoricalTs, r.createdAt || 0);
+      for (const conv of merged.conversations) {
+        for (const m of conv.messages) maxHistoricalTs = Math.max(maxHistoricalTs, m.createdAt || 0);
+      }
+      const cutoff = maxHistoricalTs > 0 ? maxHistoricalTs + 1 : 1;
+      merged.companionLevelConfigs!.push({
+        id: 'default',
+        launchedAt: cutoff,
+        createdAt: cutoff,
+        updatedAt: cutoff,
+      });
+    }
+    merged.schemaVersion = 18;
   }
 
   if (!isProduction && (!Array.isArray(merged.users) || merged.users.length === 0)) {
