@@ -9,21 +9,21 @@ import { oneWeekBack } from '../helpers/oneWeekBack';
 const expect = baseExpect.configure({ timeout: 15_000 });
 const copy = {
   en: { me: 'Me', playerCenter: 'Player Center', playerLevel: 'Player Level', myLevel: 'My Level', benefits: 'Level Benefits', tasks: 'Task Center',
-    first: 'Updates after the first settlement', service: 'Service Tasks', newUsers: 'New Users', find: 'Find New Users to Greet →',
+    service: 'Service Tasks', newUsers: 'New Users', find: 'Find New Users to Greet →',
     loading: 'Loading…', failed: 'Could not load your level.', retry: 'Try again', scoreRules: 'Score Rules', estimate: 'Estimated Next Week',
     progress: { login: '1 / 5 days', post: '0 / 3 days', greet: '1 / 10 users', reply: /%\s*\/\s*90%|No incoming messages this week/, accept: 'No incoming orders this week',
       new_users: '0 / 10 users', repeat_users: '0 / 20 users', rating: '0 / 150 stars', revenue: '0 diamonds' },
     gift: /Gift Revenue/, inactivity: 'Each week in a row without a completed order takes points off, 200 pts a week at most.', floor: 'Your score never goes below 0.',
     suspended: /suspend|Disqualif/i, acceptRules: 'Acceptance Rate (5min) rules', noOrders: /A week with no incoming orders gives 0 pts/ },
   ar: { me: 'أنا', playerCenter: 'مركز اللاعب', playerLevel: 'مستوى اللاعب', myLevel: 'مستواي', benefits: 'مزايا المستوى', tasks: 'مركز المهام',
-    first: 'يُحدَّث بعد أول تسوية أسبوعية', service: 'مهام الخدمة', newUsers: 'مستخدمون جدد', find: 'ابحث عن مستخدمين جدد للترحيب بهم ←',
+    service: 'مهام الخدمة', newUsers: 'مستخدمون جدد', find: 'ابحث عن مستخدمين جدد للترحيب بهم ←',
     loading: 'جارٍ التحميل…', failed: 'تعذر تحميل مستواك.', retry: 'حاول مجددًا', scoreRules: 'قواعد النقاط', estimate: 'تقدير الأسبوع القادم',
     progress: { login: '1 / 5 أيام', post: '0 / 3 أيام', greet: '1 / 10 مستخدمين', reply: /%|لا رسائل واردة هذا الأسبوع/, accept: 'لا طلبات واردة هذا الأسبوع',
       new_users: '0 / 10 مستخدمين', repeat_users: '0 / 20 مستخدمين', rating: '0 / 150 نجوم', revenue: '0 ماسات' },
     gift: /إيرادات الهدايا/, inactivity: 'كل أسبوع متتالٍ بلا طلب مكتمل يخصم نقاطًا، بحد أقصى 200 نقطة في الأسبوع.', floor: 'لا تنخفض نقاطك عن 0 أبدًا.',
     suspended: /فقدان الأهلية|سيُعلَّق/, acceptRules: 'قواعد معدل القبول (5 دقائق)', noOrders: /الأسبوع الذي لا تصلك فيه طلبات يمنح 0 نقطة/ },
   tr: { me: 'Profilim', playerCenter: 'Oyuncu Merkezi', playerLevel: 'Oyuncu Seviyesi', myLevel: 'Seviyem', benefits: 'Seviye Avantajları', tasks: 'Görev Merkezi',
-    first: 'İlk haftalık hesaplamadan sonra güncellenir', service: 'Hizmet Görevleri', newUsers: 'Yeni Kullanıcılar', find: /Selamla/,
+    service: 'Hizmet Görevleri', newUsers: 'Yeni Kullanıcılar', find: /Selamla/,
     loading: 'Yükleniyor…', failed: 'Seviyeniz yüklenemedi.', retry: 'Tekrar dene', scoreRules: 'Puan Kuralları', estimate: 'Gelecek Hafta Tahmini',
     progress: { login: '1 / 5 gün', post: '0 / 3 gün', greet: '1 / 10 kullanıcı', reply: /%|Bu hafta gelen mesaj yok/, accept: 'Bu hafta gelen sipariş yok',
       new_users: '0 / 10 kullanıcı', repeat_users: '0 / 20 kullanıcı', rating: '0 / 150 yıldız', revenue: '0 elmas' },
@@ -98,10 +98,10 @@ test('level, benefits and task pages show the companion\'s real numbers in three
       const tabPage = await tab(companion, locale);
       await tabPage.getByRole('button', { name: text.me, exact: true }).click();
       await tabPage.getByRole('button', { name: text.playerCenter }).click();
-      // Player Center: no level yet, said in words.
+      // Player Center: no level yet, so the card keeps its layout and shows a dash for the level.
       const card = tabPage.getByRole('button', { name: text.playerLevel });
-      await expect(card.getByText(text.first)).toBeVisible();
-      await noDash(tabPage);
+      const dash = (target: Page | typeof card) => target.getByText('—', { exact: true });
+      await expect(dash(card).first()).toBeVisible();
       await shot(tabPage, `player-center-${locale}`);
 
       // My Level. The first read fails: a message and a retry, then the page.
@@ -113,10 +113,11 @@ test('level, benefits and task pages show the companion\'s real numbers in three
       await shot(tabPage, `my-level-failed-${locale}`);
       fail = false;
       await tabPage.getByRole('button', { name: text.retry, exact: true }).click();
-      await expect(tabPage.getByText(text.first).first()).toBeVisible();
+      // Not settled yet: the page keeps every row, with a dash for points, exposure and the four breakdown rows.
+      await expect(tabPage.getByText(/^(LV|SV)\.—$/)).toBeVisible();
+      await expect(dash(tabPage)).toHaveCount(6);
       await expect(tabPage.getByRole('alert')).toHaveCount(0);
       expect(await tabPage.evaluate(() => document.documentElement.dir)).toBe(locale === 'ar' ? 'rtl' : 'ltr');
-      await noDash(tabPage);
       await shot(tabPage, `my-level-${locale}`);
 
       // Score rules: the deduction is capped, the score has a floor, and nothing about suspension.
@@ -137,8 +138,8 @@ test('level, benefits and task pages show the companion\'s real numbers in three
       await expect(tabPage.getByRole('row')).toHaveCount(7);
       await expect(tabPage.getByRole('row').nth(1)).toContainText('×1.00');
       await expect(tabPage.getByRole('row').nth(6)).toContainText('×1.35');
-      await expect(tabPage.getByText(text.first).first()).toBeVisible();
-      await noDash(tabPage);
+      // Exposure and the next level are dashes until the first settlement.
+      await expect(dash(tabPage)).toHaveCount(2);
       await shot(tabPage, `level-benefits-${locale}`);
       await tabPage.getByRole('button', { name: /Back|رجوع|Geri/ }).first().click();
 
@@ -197,8 +198,7 @@ test('level, benefits and task pages show the companion\'s real numbers in three
       await expect(tabPage.getByText(/^(LV|SV)\.3$/)).toBeVisible();
       await expect(tabPage.getByText('×1.10')).toBeVisible();
       await expect(tabPage.getByText('336')).toBeVisible();
-      for (const value of ['+60', '+40', '-20', '-50', '+30']) await expect(tabPage.getByText(value, { exact: true })).toBeVisible();
-      await expect(tabPage.getByText(text.first)).toHaveCount(0);
+      for (const value of ['+60', '+40', '-20', '-50']) await expect(tabPage.getByText(value, { exact: true })).toBeVisible();
       await noDash(tabPage);
       await shot(tabPage, `my-level-settled-${locale}`);
       // Two weeks without an order: the rules name the streak and its 100 points.
@@ -295,16 +295,15 @@ test('a week that has ended is settled by the server, and the level pages show i
         await card.click();
         await expect(tabPage.getByRole('heading', { name: text.myLevel, exact: true })).toBeVisible();
         await expect(tabPage.getByText(/^(LV|SV)\.1$/)).toBeVisible();
-        await expect(tabPage.getByText(text.first)).toHaveCount(0);
-        await expect(tabPage.getByText('—', { exact: true })).toHaveCount(0);
+          await expect(tabPage.getByText('—', { exact: true })).toHaveCount(0);
         await expect(tabPage.getByText('×1.00')).toBeVisible();
         const now = await read('/api/companions/me/level', companion);
         await expect(tabPage.getByText(new RegExp(`^${now.nextLevel.pointsRemaining} `))).toBeVisible();
         await expect(tabPage.getByText(String(now.currentWeek.estimate.projectedScore), { exact: true }).first()).toBeVisible();
-        // Last settlement: +8 activity, +0 service, no decay, no penalty, +8 in total.
-        const last = tabPage.locator('h2', { hasText: /Last Settlement|آخر تسوية|Son Hesaplama/ }).locator('xpath=following-sibling::*[1]');
+        // Points Breakdown holds the last settlement: +8 activity, +0 service, no decay, no penalty.
+        const last = tabPage.locator('h2', { hasText: /Points Breakdown|تفاصيل النقاط|Puan Dökümü/ }).locator('xpath=following-sibling::*[1]');
         await expect(last).toContainText('+8');
-        await expect(last.getByText('+8', { exact: true })).toHaveCount(2);
+        await expect(last.getByText('+8', { exact: true })).toHaveCount(1);
         await expect(last.getByText('+0', { exact: true })).toHaveCount(1);
         await expect(last.getByText('-0', { exact: true })).toHaveCount(2);
         await shot('my-level-real-settlement');
@@ -312,8 +311,7 @@ test('a week that has ended is settled by the server, and the level pages show i
         await tabPage.getByRole('button', { name: text.benefits, exact: true }).click();
         await expect(tabPage.getByRole('row').nth(1)).toHaveAttribute('aria-current', 'true');
         await expect(tabPage.getByText('×1.05')).toHaveCount(2);
-        await expect(tabPage.getByText(text.first)).toHaveCount(0);
-        await shot('level-benefits-real-settlement');
+          await shot('level-benefits-real-settlement');
       } finally { await context.close(); }
     }
   } finally {

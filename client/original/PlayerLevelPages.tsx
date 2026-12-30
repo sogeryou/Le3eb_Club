@@ -18,9 +18,6 @@ type Summary = CompanionLevelData['level'];
 
 const pts = (copy: PlayerCopy) => copy('pts', 'نقطة');
 const lv = (copy: PlayerCopy) => copy('LV.', 'LV.');
-/** Shown wherever a number exists only once the first weekly settlement has run. */
-export const afterFirstSettlement = (copy: PlayerCopy) =>
-  copy('Updates after the first settlement', 'يُحدَّث بعد أول تسوية أسبوعية', 'İlk haftalık hesaplamadan sonra güncellenir');
 /** Scores keep their left-to-right order inside Arabic text. */
 const Ltr = ({ children }: { children: ReactNode }) => <bdi dir="ltr">{children}</bdi>;
 const Exposure = ({ multiplier }: { multiplier: number }) => <Ltr>×{multiplier.toFixed(2)}</Ltr>;
@@ -239,9 +236,9 @@ function CurrentBenefits({ level }: { level: Summary }) {
   const copy = usePlayerCopy();
   return <>
     <GroupLabel>{copy('Current Benefits', 'المزايا الحالية')}{level.isRanked && <> <Ltr>({lv(copy)}{level.level})</Ltr></>}</GroupLabel>
-    {level.isRanked
-      ? <KeyValues><KeyValue label={copy('Exposure', 'الظهور')} value={<Exposure multiplier={level.exposure.multiplier} />} /></KeyValues>
-      : <p className="px-4 text-[13px] leading-relaxed text-ink-2">{afterFirstSettlement(copy)}</p>}
+    <KeyValues>
+      <KeyValue label={copy('Exposure', 'الظهور')} value={level.isRanked ? <Exposure multiplier={level.exposure.multiplier} /> : '—'} />
+    </KeyValues>
   </>;
 }
 
@@ -255,7 +252,6 @@ export const CompanionLevelDashboard = ({ onBack, onNavigate }: { onBack: () => 
   const level = state.status === 'ready' ? state.level : null;
   const week = level?.currentWeek;
   const last = level?.isRanked ? level.latestBreakdown : null;
-  const signed = (value: number) => <Ltr>{value > 0 ? '+' : value < 0 ? '-' : ''}{Math.abs(value)}</Ltr>;
 
   return (
     <motion.div className="min-h-screen bg-canvas pb-12">
@@ -292,29 +288,26 @@ export const CompanionLevelDashboard = ({ onBack, onNavigate }: { onBack: () => 
             </button>
           </div>
 
-          {level.isRanked ? <>
-            <div className="pb-2.5 text-center">
-              <Trophy className="mx-auto size-6 text-ink-2" strokeWidth={1.8} aria-hidden="true" />
-              <p className="text-[44px] font-extrabold leading-tight tracking-tight"><Ltr>{lv(copy)}{level.level}</Ltr></p>
-              <h2 className="font-semibold">
-                {copy('{level} Companion', 'مرافق {level}', undefined, { level: copy(level.levelName, COMPANION_LEVEL_TIERS[level.level - 1].nameAr) })}
-              </h2>
-            </div>
-            <ProgressBar percent={level.nextLevel ? (level.score / level.nextLevel.minScore) * 100 : 100} />
-            <div className="mt-1.5 flex justify-between gap-3 text-xs text-ink-2">
-              <span><Ltr>{level.score}</Ltr> {pts(copy)}</span>
-              {level.nextLevel
-                ? <span>{level.nextLevel.pointsRemaining} {copy('pts to LV.', 'نقطة للوصول إلى LV.')}{level.nextLevel.level}</span>
-                : <span>{copy('Max level reached', 'بلغت أعلى مستوى', 'En yüksek seviyeye ulaşıldı')}</span>}
-            </div>
-          </> : (
-            <div className="pb-3 text-center">
-              <Trophy className="mx-auto size-6 text-ink-2" strokeWidth={1.8} aria-hidden="true" />
-              <h2 className="mt-1.5 font-semibold">{copy('Companion Level', 'مستوى المرافق')}</h2>
-              <p className="mt-1 text-[13px] leading-relaxed text-ink-2">{afterFirstSettlement(copy)}</p>
-            </div>
-          )}
-
+          <div className="pb-2.5 text-center">
+            <Trophy className="mx-auto size-6 text-ink-2" strokeWidth={1.8} aria-hidden="true" />
+            <p className="text-[44px] font-extrabold leading-tight tracking-tight"><Ltr>{lv(copy)}{level.isRanked ? level.level : '—'}</Ltr></p>
+            <h2 className="font-semibold">
+              {level.isRanked
+                ? copy('{level} Companion', 'مرافق {level}', undefined, { level: copy(level.levelName, COMPANION_LEVEL_TIERS[level.level - 1].nameAr) })
+                : copy('Companion Level', 'مستوى المرافق')}
+            </h2>
+          </div>
+          <ProgressBar percent={!level.isRanked ? 0 : level.nextLevel ? (level.score / level.nextLevel.minScore) * 100 : 100} />
+          <div className="mt-1.5 flex justify-between gap-3 text-xs text-ink-2">
+            {!level.isRanked ? (
+              <><span>{copy('Points', 'النقاط')}</span><span>—</span></>
+            ) : level.nextLevel ? (
+              <><span><Ltr>{level.score}</Ltr> {pts(copy)}</span>
+                <span>{level.nextLevel.pointsRemaining} {copy('pts to LV.', 'نقطة للوصول إلى LV.')}{level.nextLevel.level}</span></>
+            ) : (
+              <><span><Ltr>{level.score}</Ltr> {pts(copy)}</span><span>{copy('Max level reached', 'بلغت أعلى مستوى', 'En yüksek seviyeye ulaşıldı')}</span></>
+            )}
+          </div>
           <div className="mt-2 flex items-center justify-between gap-3 border-t border-line pt-1">
             <button type="button" onClick={() => setShowDecayModal(true)}
               className="-ms-2 inline-flex min-h-11 items-center gap-1 px-2 text-start text-[13px] text-ink-2 hover:text-white">
@@ -326,22 +319,14 @@ export const CompanionLevelDashboard = ({ onBack, onNavigate }: { onBack: () => 
 
         <CurrentBenefits level={level} />
 
-        <GroupLabel>{copy('This Week So Far', 'هذا الأسبوع حتى الآن', 'Bu Hafta Şimdiye Kadar')}</GroupLabel>
+        {/* The numbers of the last weekly settlement. */}
+        <GroupLabel>{copy('Points Breakdown', 'تفاصيل النقاط')}</GroupLabel>
         <KeyValues>
-          <KeyValue label={copy('Activity Points', 'نقاط النشاط')} value={<><Ltr>+{week.earned.activity}</Ltr> <span className="text-ink-3">/ <Ltr>{week.earned.activityCap}</Ltr></span></>} valueClassName="text-green-400" />
-          <KeyValue label={copy('Service Points', 'نقاط الخدمة')} value={<Ltr>+{week.earned.service}</Ltr>} valueClassName="text-green-400" />
+          <KeyValue label={copy('Activity Points', 'نقاط النشاط')} value={last ? <Ltr>+{last.activity}</Ltr> : '—'} valueClassName={last ? 'text-green-400' : 'text-ink'} />
+          <KeyValue label={copy('Service Points', 'نقاط الخدمة')} value={last ? <Ltr>+{last.service}</Ltr> : '—'} valueClassName={last ? 'text-green-400' : 'text-ink'} />
+          <KeyValue label={copy('Weekly Decay', 'التناقص الأسبوعي')} value={last ? <Ltr>-{last.decay}</Ltr> : '—'} valueClassName={last ? 'text-red-400' : 'text-ink'} />
+          <KeyValue label={copy('Penalties', 'العقوبات')} value={last ? <Ltr>-{last.penalty}</Ltr> : '—'} valueClassName={last ? 'text-amber-400' : 'text-ink'} />
         </KeyValues>
-
-        <GroupLabel>{copy('Last Settlement', 'آخر تسوية', 'Son Hesaplama')}</GroupLabel>
-        {last ? (
-          <KeyValues>
-            <KeyValue label={copy('Activity Points', 'نقاط النشاط')} value={<Ltr>+{last.activity}</Ltr>} valueClassName="text-green-400" />
-            <KeyValue label={copy('Service Points', 'نقاط الخدمة')} value={<Ltr>+{last.service}</Ltr>} valueClassName="text-green-400" />
-            <KeyValue label={copy('Weekly Decay', 'التناقص الأسبوعي')} value={<Ltr>-{last.decay}</Ltr>} valueClassName="text-red-400" />
-            <KeyValue label={copy('Penalties', 'العقوبات')} value={<Ltr>-{last.penalty}</Ltr>} valueClassName="text-amber-400" />
-            <KeyValue label={copy('Score change', 'تغيّر النقاط', 'Puan değişimi')} value={signed(last.scoreDelta)} valueClassName="font-bold text-ink" />
-          </KeyValues>
-        ) : <p className="px-4 text-[13px] leading-relaxed text-ink-2">{afterFirstSettlement(copy)}</p>}
       </>}
     </motion.div>
   );
@@ -504,7 +489,7 @@ export const LevelBenefits = ({ onBack }: { onBack: () => void }) => {
 
         <GroupLabel>{copy('Unlock Next Level', 'افتح المستوى التالي')}</GroupLabel>
         {!level.isRanked ? (
-          <p className="px-4 text-[13px] leading-relaxed text-ink-2">{afterFirstSettlement(copy)}</p>
+          <FlatRow leading={<Lock className="size-6 shrink-0 text-ink-3" strokeWidth={1.8} aria-hidden="true" />} title="—" />
         ) : next && nextTier ? <>
           <FlatRow
             leading={<Lock className="size-6 shrink-0 text-ink-3" strokeWidth={1.8} aria-hidden="true" />}

@@ -8,8 +8,6 @@ import { AuthModal } from '../components/auth/AuthModal';
 import { PageHeader } from '../components/PageHeader';
 import { useState, type ReactNode } from 'react';
 import { businessApi } from '../services/businessApi';
-import { afterFirstSettlement } from './PlayerLevelPages';
-import { usePlayerCopy } from './playerCenterCopy';
 import { useCompanionLevel } from './useCompanionLevel';
 import { periodStart } from './PlayerReviewPages';
 import { useActiveSessionGuard } from './useActiveSessionGuard';
@@ -37,14 +35,15 @@ export function OriginalAuthModal() {
 
 export function OriginalPlayerCenter() {
   const localizeStatic = useSourceCopy();
-  const copy = usePlayerCopy();
  const { authToken, authUser, handleBack, locale, navigateTo, transactions } = useApp();
  const levelState = useCompanionLevel(authToken);
  const level = levelState.status === 'ready' ? levelState.level : null;
  const start = periodStart('WEEK');
- // Order income of this week, from the account's own ledger.
- const weeklyIncome = transactions.reduce((total, entry) =>
-  entry.userId === authUser?.id && entry.type === 'INCOME' && entry.timestamp >= start ? total + entry.amount : total, 0);
+ // Order income of this week, from the account's own ledger; nothing to show while the ledger is empty.
+ const ledger = transactions.filter(entry => entry.userId === authUser?.id);
+ const weeklyIncome = ledger.length
+  ? ledger.reduce((total, entry) => entry.type === 'INCOME' && entry.timestamp >= start ? total + entry.amount : total, 0)
+  : undefined;
  const entries = [
   { route: 'PLAYER_ORDERS', label: localizeStatic("Customer Orders", "طلبات العملاء"), Icon: File },
   { route: 'PLAYER_SERVICES', label: localizeStatic("Game Services", "خدمات الألعاب"), Icon: Gamepad2 },
@@ -60,19 +59,13 @@ export function OriginalPlayerCenter() {
    </span>
    <span className="mt-1 flex items-end justify-between gap-3">
     <span className="min-w-0">
-     {level?.isRanked ? <>
-      <span className="text-[44px] font-extrabold leading-none tracking-tight"><SourceLabel text={"LV."} /> {level.level}</span>
-      {level.nextLevel && <span className="ms-1.5 text-ink-3"><SourceLabel text={"/ LV."} />{level.nextLevel.level}</span>}
-     </> : <span role={levelState.status === 'loading' ? 'status' : undefined} className="block text-[13px] leading-relaxed text-ink-2">
-      {levelState.status === 'loading' ? localizeStatic("Loading…", "جارٍ التحميل…")
-       : level ? afterFirstSettlement(copy)
-       : copy('Could not load your level.', 'تعذر تحميل مستواك.', 'Seviyeniz yüklenemedi.')}
-     </span>}
+     <span className="text-[44px] font-extrabold leading-none tracking-tight">{level?.isRanked ? <><SourceLabel text={"LV."} /> {level.level}</> : '—'}</span>
+     {level?.isRanked && level.nextLevel && <span className="ms-1.5 text-ink-3"><SourceLabel text={"/ LV."} />{level.nextLevel.level}</span>}
     </span>
     <span className="shrink-0 text-end">
      <span className="block text-xs text-ink-2">{localizeStatic("Weekly Income", "الدخل الأسبوعي")}</span>
      <span className="inline-flex items-center gap-1 font-bold text-sky-400">
-      <Gem className="size-3.5" aria-hidden="true"/><bdi>{weeklyIncome.toLocaleString(intlLocale(locale))}</bdi>
+      <Gem className="size-3.5" aria-hidden="true"/><bdi>{weeklyIncome?.toLocaleString(intlLocale(locale)) ?? '—'}</bdi>
      </span>
     </span>
    </span>
