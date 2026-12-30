@@ -210,7 +210,7 @@ export function createSettlementCoordinator(
       } else if (results.length > 0) {
         logger.info({ source, settledWeeks: results.map(r => r.weekKey), results }, 'settlement_catchup_completed');
       }
-      let pending = false;
+      let pending: boolean;
       try { pending = options.hasPendingWork?.() ?? false; } catch { pending = true; }
       if (pending) scheduleRetry(retryFailedMs);
       return results;
