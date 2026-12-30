@@ -8,8 +8,10 @@ const reference = z.string().trim().regex(/^[A-Za-z0-9_.:-]{1,128}$/);
 const reason = z.string().trim().min(1).max(500);
 const actions = {
   'payout-check': z.object({}).strict().transform(() => ({ check: true as const })),
-  'mark-sent': z.object({ orderRef: reference, sentAt: z.number().int().safe().positive() }).strict(),
-  'mark-paid': z.object({ orderRef: reference, confirmation: z.enum(['RECEIVED', 'CHAIN_SUCCESS']) }).strict(),
+  // The legacy field records when money was sent, not when the recipient confirmed it.
+  'mark-paid': z.object({ orderRef: reference, paidAt: z.number().int().safe().positive() }).strict()
+    .transform(({ orderRef, paidAt }) => ({ orderRef, sentAt: paidAt })),
+  'confirm-paid': z.object({ orderRef: reference, confirmation: z.enum(['RECEIVED', 'CHAIN_SUCCESS']) }).strict(),
   'confirm-return': z.object({ orderRef: reference, confirmation: z.literal('RETURNED'), reason }).strict(),
   'fail-unsent': z.object({ confirmation: z.literal('NOT_SENT'), reason }).strict(),
 };
@@ -39,7 +41,7 @@ export function registerManualPayout(app: express.Application, ctx: AppContext, 
       if (failure && failure === row.adminNote && (
         (row.status === 'FAILED_RETURNED' && confirmation === 'RETURNED' && matching) ||
         (row.status === 'FAILED_NOT_SENT' && confirmation === 'NOT_SENT'))) return reply();
-      const inTransit = action === 'mark-paid' || action === 'confirm-return';
+      const inTransit = action === 'confirm-paid' || action === 'confirm-return';
       if (row.status !== (inTransit ? 'IN_TRANSIT' : 'APPROVED') || !row.reviewedAt || !row.reviewedBy ||
           row.reviewedBy === row.userId) return conflict();
       if (row.paidAt !== undefined || row.paidBy !== undefined || row.confirmation !== undefined ||
