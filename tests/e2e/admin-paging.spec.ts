@@ -192,6 +192,36 @@ test('each paged admin list pages forward and back, stops at both ends, and retu
     expect(seen.filter(entry => entry.path === list.path).at(-1)!.page, `${list.key} asked for the first page`).toBe('1');
     await expect(previous).toBeDisabled();
     if (list.key === 'orders') await shoot(page, 'en-04-orders-filter-first-page');
+    if (list.key !== 'audit') {
+      const checkOptions = async (label: string, field: string, values: string[]) => {
+        const select = page.getByLabel(label, { exact: true });
+        expect(await select.locator('option').evaluateAll(items => items.map(item => (item as HTMLOptionElement).value)))
+          .toEqual(['', ...values]);
+        for (const value of [...values, '']) {
+          await select.selectOption(value);
+          const response = page.waitForResponse(r => {
+            const url = new URL(r.url());
+            return url.pathname === '/api/admin/' + list.path && (url.searchParams.get(field) ?? '') === value;
+          });
+          await apply.click();
+          const result = await response;
+          expect(result.ok()).toBe(true);
+          expect(new URL(result.url()).searchParams.get('page') ?? '1').toBe('1');
+          const { items } = await result.json();
+          if (value) for (const item of items) expect(item[field]).toBe(value);
+          await expect(select).toHaveValue(value);
+        }
+      };
+      const states = {
+        companions: ['PENDING_REVIEW', 'APPROVED', 'REJECTED'],
+        orders: ['CREATED', 'ACCEPTED', 'IN_SERVICE', 'AWAITING_COMPLETION', 'COMPLETED', 'CANCELLED', 'DISPUTED'],
+        reviews: ['PENDING', 'APPROVED', 'REJECTED'],
+        risks: ['OPEN', 'RESOLVED'],
+      };
+      await checkOptions(en('状态筛选'), 'status', states[list.key]);
+      if (list.key === 'risks') await checkOptions(en('严重度'), 'severity', ['LOW', 'MEDIUM', 'HIGH']);
+      await onPage(1);
+    }
   }
 
   // Choosing another community region also starts again from the first page.
