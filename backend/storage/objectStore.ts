@@ -101,6 +101,33 @@ export class S3ObjectStore implements IObjectStore {
     return base ? `${base.replace(/\/+$/, '')}/${key}` : applicationAvatarUrl(key);
   }
 
+  /** Whole private object, refused when missing, empty or larger than `maxBytes`. */
+  async readPrivateObject(key: string, maxBytes: number) {
+    const env = loadEnv();
+    if (env.S3_BUCKET_VISIBILITY !== 'private' || env.S3_PUBLIC_BASE_URL) return null;
+    const head = await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
+    if (!head.ContentLength || head.ContentLength > maxBytes) return null;
+    const response = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key, IfMatch: head.ETag }));
+    if (!response.Body) return null;
+    const bytes = Buffer.from(await response.Body.transformToByteArray());
+    return bytes.length && bytes.length <= maxBytes ? bytes : null;
+  }
+
+  async deleteKeys(keys: string[]) {
+    if (!keys.length) return;
+    const result = await this.client.send(new DeleteObjectsCommand({ Bucket: this.bucket, Delete: { Objects: keys.map(Key => ({ Key })) } }),
+      { abortSignal: AbortSignal.timeout(10_000) });
+    if (result.Errors?.length) throw Error('Object cleanup incomplete');
+  }
+
+  /** One page (up to 1000) of the objects under a prefix. */
+  async listPrefix(prefix: string) {
+    const listed = await this.client.send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, MaxKeys: 1000 }),
+      { abortSignal: AbortSignal.timeout(10_000) });
+    return (listed.Contents ?? []).flatMap(object => object.Key?.startsWith(prefix)
+      ? [{ key: object.Key, modifiedAt: object.LastModified?.getTime() ?? 0 }] : []);
+  }
+
   async deleteAccountAvatars(userId: string, retained = new Set<string>()) {
     if (!/^[a-zA-Z0-9_-]+$/.test(userId)) throw Error('Invalid avatar owner');
     for (const folder of ['avatars', 'agency_cover', 'player_cover', 'player_game_screenshot']) {

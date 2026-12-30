@@ -145,7 +145,8 @@ export function publish(ctx: AppContext, row: ApplicationRow, now: number) {
   game.coverImageKey = p.coverImageKey!;
   game.coverUrl = coverPath(p.coverImageKey!);
   game.coverIntro = p.coverIntro;
-  game.voiceGreeting = p.voiceGreeting ? { ...p.voiceGreeting, durationSec: p.voiceGreeting.durationSec } : undefined;
+  // An approved form without a recording clears the old one; the route then deletes its file.
+  game.voiceGreeting = p.voiceGreeting?.audioKey ? { audioKey: p.voiceGreeting.audioKey, durationSec: p.voiceGreeting.durationSec } : undefined;
   game.approvedProfileVersion++;
   game.updatedAt = now;
   if (resolvePrimaryCompanionGame(player!, ctx.companionGames) === game) player!.intro = game.introduction;

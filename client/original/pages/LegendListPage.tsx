@@ -35,10 +35,8 @@ import { usePresentation } from '../presentationModel';
 export function LegendListPage() {
   const {
     backLabel,
-    playingEPalId,
     navigateTo,
     handleBack,
-    handlePlayToggle,
     EPALS,
     t,
   } = usePresentation();
@@ -61,8 +59,6 @@ export function LegendListPage() {
                     key={`legend-list-epal-${epal.id}`}
                     epal={epal}
                     onProfileClick={() => navigateTo('PROFILE', epal)}
-                    isPlaying={playingEPalId === epal.id}
-                    onPlayToggle={(e) => handlePlayToggle(epal.id, e)}
                     variant="stacked"
                   />
                 ))}

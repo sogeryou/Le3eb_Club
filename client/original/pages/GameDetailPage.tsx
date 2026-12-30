@@ -22,7 +22,6 @@ export function GameDetailPage() {
   const {
     backLabel,
     selectedGame,
-    playingEPalId,
     epalSortBy,
     setEpalSortBy,
     epalFilters,
@@ -30,7 +29,6 @@ export function GameDetailPage() {
     setShowEpalFilterModal,
     navigateTo,
     handleBack,
-    handlePlayToggle,
     EPALS,
     t,
   } = usePresentation();
@@ -126,9 +124,8 @@ export function GameDetailPage() {
                           onProfileClick={() => navigateTo('PROFILE', epal)}
                           onOrderClick={() => navigateTo('ORDER_CONFIRM', { epal })}
                           orderLabel={localizeStatic("Book {0}", "احجز مع {0}", {0: epal.name})}
-                          isPlaying={playingEPalId === epal.id}
-                          onPlayToggle={(e) => handlePlayToggle(epal.id, e)}
                           detail={value ? gameLabel(value, locale) : undefined}
+                          voiceUrl={selectedGame ? epal.voiceByGame?.[selectedGame.id] : undefined}
                         />
                       );
                     })}
