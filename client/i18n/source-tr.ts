@@ -434,7 +434,6 @@ export const TR_SOURCE_LABELS: Record<string, string> = {
   "pts to LV.": "sonraki seviyeye kalan puan:",
   "Estimated Next Week": "Gelecek Hafta Tahmini",
   "Current Benefits": "Mevcut Avantajlar",
-  "Pricing Range": "Fiyatlandırma Aralığı",
   "Points Breakdown": "Puan Dökümü",
   "Activity Points": "Etkinlik Puanı",
   "Service Points": "Hizmet Puanı",

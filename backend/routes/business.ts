@@ -11,7 +11,7 @@ import { CompanionApplySchema, CreateOrderSchema, ExposureBatchSchema, ReportSta
 import { rankCompanions } from '../algo/m6Exposure.js';
 import type { AppContext } from '../app/context.js';
 import { zValidate } from '../middleware/validate.js';
-import { levelFromHourlyRate } from '../policy/leveling.js';
+import { rankingGroupFromPrice } from '../policy/leveling.js';
 import type { CouponGrant } from './ops.js';
 import { bookableServices, companionServiceUnit, publicCompanion } from '../domain/publicCompanion.js';
 import { authUserOf, companionRegion, viewerRegion } from '../domain/regionScope.js';
@@ -267,7 +267,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
         const orderRecencyHours = lastCompleted ? (Date.now() - lastCompleted) / 3_600_000 : 9999;
         return {
           companionId: companion.id,
-          level: levelFromHourlyRate(companion.hourlyRate),
+          level: rankingGroupFromPrice(companion.hourlyRate),
           impressions24h: exposureImpressions24h.get(companion.id) || 0,
           clicks24h: exposureClicks24h.get(companion.id) || 0,
           completedOrders30d: completedOrderCount,
