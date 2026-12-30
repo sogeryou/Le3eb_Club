@@ -13,7 +13,10 @@ const avatar = () => path.join(app.root, 'backend/data/avatars/uploads', CLOSED,
 const ticketKey = `uploads/${CLOSED}/tickets/${'a'.repeat(32)}.png`;
 const ticketFile = () => path.join(app.root, 'backend/data/ticket-attachments', ticketKey);
 const strayReport = () => path.join(app.root, 'backend/data/report-attachments/uploads', CLOSED, 'reports', 'b'.repeat(32) + '.png');
-const runLog = () => JSON.parse(readFileSync(path.join(app.root, 'backend/data/retention-runs.json'), 'utf8'));
+const runLogFile = () => path.join(app.root, 'backend/data/retention-runs.json');
+const runLog = () => existsSync(runLogFile()) ? JSON.parse(readFileSync(runLogFile(), 'utf8')) : [];
+// The first start writes its own summary before the fixture exists; only runs after the restart count.
+let runsBeforeFixture = 0;
 
 const emailOf = (prefix: string) => LOCAL_SEED_ACCOUNTS.find(a => a.email.startsWith(prefix))!.email;
 const call = (url: string, token?: string, body?: unknown, method = body === undefined ? 'GET' : 'POST') => fetch(app.origin + url, {
@@ -31,6 +34,7 @@ beforeAll(async () => {
   await app.restart({}, () => {
     const state = app.state();
     const now = Date.now();
+    runsBeforeFixture = runLog().length;
     sealedAuditId = state.auditLogs[0].id;
     state.users.push({ id: CLOSED, username: 'Deleted account', email: 'deleted-00000000-0000-4000-8000-000000000000@deleted.invalid',
       passwordHash: '', role: 'USER', createdAt: 1, accountStatus: 'FROZEN', authVersion: 1,
@@ -52,7 +56,7 @@ beforeAll(async () => {
 afterAll(async () => { if (app) await app.stop(); });
 
 it('only counts by default: the start-up run and an admin preview leave data and files in place', async () => {
-  await expect.poll(() => existsSync(path.join(app.root, 'backend/data/retention-runs.json')) ? runLog().length : 0).toBeGreaterThan(0);
+  await expect.poll(() => runLog().length, { timeout: 15000 }).toBeGreaterThan(runsBeforeFixture);
   expect(runLog()[0]).toMatchObject({ mode: 'DRY_RUN', trigger: 'TIMER', accountsScanned: 1, accountsPurged: 0 });
 
   const admin = await loginAs('admin@');

@@ -18,18 +18,19 @@ function fakeFiles() {
   const deleted: string[] = [];
   const leftovers = new Map<string, number>();
   let failing = false;
+  const brokenCount = new Set<string>();
   const files: RetentionFiles = {
-    countProfileFiles: async id => profile.get(id) ?? 0,
+    countProfileFiles: async id => { if (brokenCount.has(id)) throw Error('list timeout'); return profile.get(id) ?? 0; },
     purgeProfileFiles: async id => { if (failing) throw Error('storage down'); profile.delete(id); },
     deleteAttachments: async (kind, keys) => { if (failing) throw Error('storage down'); deleted.push(...keys.map(key => kind + ':' + key)); },
     countUploadLeftovers: async id => leftovers.get(id) ?? 0,
     purgeUploadLeftovers: async id => { if (failing) throw Error('storage down'); leftovers.delete(id); },
   };
-  return { files, profile, deleted, leftovers, fail: (value: boolean) => { failing = value; } };
+  return { files, profile, deleted, leftovers, brokenCount, fail: (value: boolean) => { failing = value; } };
 }
 
 /** A closed account `u` with data in every registered place, and a live counterparty `peer`. All data is synthetic. */
-function fixture(options: { enabled?: boolean; persist?: () => void } = {}) {
+function fixture(options: { enabled?: boolean; persist?: () => void; clock?: boolean; recordRun?: (run: RetentionRunSummary) => void } = {}) {
   const state = defaultState();
   const person = (id: string, extra: Partial<PersistedState['users'][number]> = {}) => state.users.push({
     id, username: 'Name ' + id, email: id + '@example.test', passwordHash: 'hash', role: 'USER', createdAt: 1,
@@ -137,9 +138,21 @@ function fixture(options: { enabled?: boolean; persist?: () => void } = {}) {
   const runs: RetentionRunSummary[] = [];
   let enabled = options.enabled ?? true;
   const retention = createAccountRetention(state, options.persist ?? (() => {}), {
-    enabled: () => enabled, files: io.files, recordRun: run => { runs.push(run); }, oldestSnapshotDays: () => 3,
+    enabled: () => enabled, files: io.files, recordRun: options.recordRun ?? (run => { runs.push(run); }), oldestSnapshotDays: () => 3,
+    // As the server does: the latest run the clock guard did not stop, or an admin preview.
+    ...(options.clock ? { lastTrustedRunAt: () => [...runs].reverse().find(run => !run.clockGuard || run.trigger === 'ADMIN')?.startedAt ?? null } : {}),
   });
-  return { state, retention, io, runs, setEnabled: (value: boolean) => { enabled = value; } };
+  /** Closes one more synthetic account through the real deletion flow. */
+  const closeAccount = (id: string, requestedAt: number, extra: Partial<PersistedState['users'][number]> = {}) => {
+    person(id, extra);
+    state.wallets[id] = { userId: id, balance: 0, lastUpdated: 1 };
+    state.diamondWallets[id] = { userId: id, balance: 0, lastUpdated: 1 };
+    deletion.request(id, true, requestedAt);
+    deletion.executeDue(requestedAt + COOLING_MS);
+    expect(state.users.find(user => user.id === id)?.deletion?.anonymizedAt).toBe(requestedAt + COOLING_MS);
+    return requestedAt + COOLING_MS;
+  };
+  return { state, retention, io, runs, closeAccount, setEnabled: (value: boolean) => { enabled = value; } };
 }
 
 const ids = (rows: { id: string }[]) => rows.map(row => row.id).sort();
@@ -303,36 +316,69 @@ describe('1 year: security and fraud records', () => {
       'ticket:uploads/admin/tickets/' + 'c'.repeat(32) + '.png',
       'ticket:uploads/u/tickets/' + 'b'.repeat(32) + '.png',
     ]);
-    expect(summary.categories['support-tickets']).toMatchObject({ purgedItems: 1, deferredItems: 1 });
-    expect(summary.categories['security-moderation']).toMatchObject({ purgedItems: 2, deferredItems: 1 });
+    // Open cases are never removed automatically: past one year they are listed for a person.
+    expect(summary.categories['support-tickets']).toMatchObject({ purgedItems: 1, deferredItems: 0, reviewItems: 1 });
+    expect(summary.categories['security-moderation']).toMatchObject({ purgedItems: 2, deferredItems: 0, reviewItems: 1 });
     expect(summary.categories['security-risk-events']).toMatchObject({ purgedItems: 1, deferredItems: 1 });
     // Financial tier untouched.
     expect(state.withdrawalRequests[0].adminNote).toBe('paid to account');
   });
 
-  it('expires a device ban one year after it was created, unless an active account still uses the device', async () => {
+  it('keeps an old ban for one year after the account closes, so closing never lifts a ban early', async () => {
     const { state, retention } = fixture();
     const user = state.users.find(u => u.id === 'u')!;
     expect(user.deletion?.retention?.deviceBanKeys).toEqual([deviceBanKey('device-u')]);
     expect(user).not.toHaveProperty('deviceId');
-    // The ban was created at t=500: it runs on its own clock, earlier than the account's one-year date.
-    await retention.run({ now: 500 + SECURITY_MS - 1, trigger: 'TIMER' });
-    expect(state.deviceBans).toHaveLength(2);
-    await retention.run({ now: 500 + SECURITY_MS, trigger: 'TIMER' });
+    // The ban was created at t=500, long before the closure.
+    for (const now of [CLOSED + DAY, 500 + SECURITY_MS, due - 1]) {
+      const summary = await retention.run({ now, trigger: 'TIMER' });
+      expect(state.deviceBans).toHaveLength(2);
+      expect(summary.categories['security-device-bans']).toMatchObject({ dueItems: 0, purgedItems: 0 });
+    }
+    expect(sealedAuditIds(state).has('audit-ban')).toBe(false);
+    await retention.run({ now: due, trigger: 'TIMER' });
     expect(state.deviceBans.map(ban => ban.deviceId)).toEqual(['device-peer']);
     expect(user.deletion?.retention?.deviceBanKeys).toBeUndefined();
-    expect([...sealedAuditIds(state)]).toEqual(['audit-ban']);
+    expect(sealedAuditIds(state).has('audit-ban')).toBe(true);
   });
 
-  it('keeps a ban younger than one year, and one whose device an active account still uses', async () => {
+  it('counts a ban made after the closure from its own date, and keeps one whose device an active account still uses', async () => {
     const { state, retention } = fixture();
     state.deviceBans[0].createdAt = CLOSED + 10;
     await retention.run({ now: due, trigger: 'TIMER' });
+    await retention.run({ now: due + 9, trigger: 'TIMER' });
     expect(state.deviceBans).toHaveLength(2);
+    // The ban's own audit entry stays readable while the ban is in force.
+    expect(sealedAuditIds(state).has('audit-ban')).toBe(false);
     state.users.find(u => u.id === 'peer')!.deviceId = 'device-u';
     const summary = await retention.run({ now: due + 10, trigger: 'TIMER' });
     expect(state.deviceBans).toHaveLength(2);
-    expect(summary.categories['security-device-bans'].deferredItems).toBe(1);
+    expect(summary.categories['security-device-bans']).toMatchObject({ deferredItems: 1, dueItems: 0 });
+    delete state.users.find(u => u.id === 'peer')!.deviceId;
+    await retention.run({ now: due + 11, trigger: 'TIMER' });
+    expect(state.deviceBans.map(ban => ban.deviceId)).toEqual(['device-peer']);
+    expect(sealedAuditIds(state).has('audit-ban')).toBe(true);
+  });
+
+  it('keeps a ban two closed accounts share until the later closure is a year old, and counts it once', async () => {
+    const { state, retention, closeAccount } = fixture({ enabled: false });
+    const second = closeAccount('u2', REQUESTED + 100 * DAY, { deviceId: 'device-u' });
+    const early = await retention.run({ now: due, trigger: 'TIMER' });
+    expect(early.categories['security-device-bans']).toMatchObject({ dueItems: 0, deferredItems: 0 });
+    const late = await retention.preview(second + SECURITY_MS);
+    expect(late.categories['security-device-bans']).toMatchObject({ dueItems: 1, dueAccounts: 1 });
+    expect(state.deviceBans).toHaveLength(2);
+  });
+
+  it('removes a shared ban once and clears it from every closed account', async () => {
+    const { state, retention, closeAccount } = fixture();
+    const second = closeAccount('u2', REQUESTED + 100 * DAY, { deviceId: 'device-u' });
+    await retention.run({ now: second + SECURITY_MS - 1, trigger: 'TIMER' });
+    expect(state.deviceBans).toHaveLength(2);
+    const summary = await retention.run({ now: second + SECURITY_MS, trigger: 'TIMER' });
+    expect(summary.categories['security-device-bans'].purgedItems).toBe(1);
+    expect(state.deviceBans.map(ban => ban.deviceId)).toEqual(['device-peer']);
+    for (const id of ['u', 'u2']) expect(state.users.find(u => u.id === id)?.deletion?.retention?.deviceBanKeys).toBeUndefined();
   });
 
   it('seals audit entries without changing them', async () => {
@@ -384,7 +430,8 @@ describe('5 years: transaction and financial records', () => {
     expect(JSON.stringify(state.assetLedgerEntries)).toBe(ledger);
     expect(state.rechargeOrders[0]).not.toHaveProperty('riskReason');
     expect(state.withdrawalRequests[0]).not.toHaveProperty('adminNote');
-    expect(state.withdrawalRequests[0]).not.toHaveProperty('orderRef');
+    // The payout reference stays: it stops the same payout from being recorded twice.
+    expect(state.withdrawalRequests[0].orderRef).toBe('ref-1');
     const bought = state.orders.find(o => o.id === 'o-buy')!, sold = state.orders.find(o => o.id === 'o-sell')!;
     expect(bought).not.toHaveProperty('createRequestId');
     expect(bought).not.toHaveProperty('createRequestSignature');
@@ -396,7 +443,10 @@ describe('5 years: transaction and financial records', () => {
     expect(sold.disputeAttachments).toHaveLength(1);
     expect(sold).not.toHaveProperty('completionProof');
     expect(io.deleted.filter(key => key.startsWith('order-proof:')).sort()).toEqual(['order-proof:att-buyer', 'order-proof:proof-u']);
-    expect(ids(state.couponGrants)).toEqual(['cg-peer']);
+    // The grant row stays so the template's issued count does not shrink; it no longer points to the account.
+    expect(ids(state.couponGrants)).toEqual(['cg-peer', 'cg-u']);
+    expect(state.couponGrants.find(c => c.id === 'cg-u')).toMatchObject({ status: 'USED', templateId: 'tpl' });
+    expect(state.couponGrants.find(c => c.id === 'cg-u')).not.toHaveProperty('userId');
     // Placeholder rows and the account shell stay.
     expect(state.users.some(u => u.id === 'u')).toBe(true);
   });
@@ -419,6 +469,9 @@ describe('holds', () => {
       principalAmount: 5, repaidAmount: 0, remainingAmount: 5, status: 'OPEN', createdAt: 1 }]; }, s => { s.debtObligations = []; }],
     ['UNPAID_WITHDRAWAL', s => { s.withdrawalRequests[0].status = 'APPROVED'; }, s => { s.withdrawalRequests[0].status = 'PAID'; }],
     ['OPEN_RISK_EVENT', s => { s.riskEvents.find(r => r.id === 'risk-u')!.status = 'OPEN'; }, s => { s.riskEvents.find(r => r.id === 'risk-u')!.status = 'RESOLVED'; }],
+    ['HELD_FUNDS', s => { s.diamondWallets.u.frozenBalance = 5; }, s => { s.diamondWallets.u.frozenBalance = 0; }],
+    ['OPEN_REPORT', s => { s.moderationReports.find(r => r.id === 'rep-about-u')!.status = 'PENDING'; },
+      s => { s.moderationReports.find(r => r.id === 'rep-about-u')!.status = 'RESOLVED'; }],
   ];
 
   it.each(cases)('%s keeps every class of the account and records the reason, then resumes', async (reason, block, unblock) => {
@@ -515,5 +568,226 @@ describe('repeat and interrupted runs', () => {
     const first = retention.run({ now, trigger: 'TIMER' });
     await expect(retention.run({ now, trigger: 'TIMER' })).rejects.toThrow('RETENTION_RUN_IN_PROGRESS');
     await first;
+  });
+});
+
+describe('one account at fault does not stop the run', () => {
+  const now = CLOSED + FINANCIAL_MS;
+
+  it('skips the account, counts the failure, handles the others and still records the summary', async () => {
+    const { state, retention, io, runs, closeAccount } = fixture();
+    closeAccount('u2', REQUESTED);
+    state.sessions.second = { token: 'second', userId: 'u2', expiresAt: 9 };
+    io.brokenCount.add('u');
+    const summary = await retention.run({ now, trigger: 'TIMER' });
+    expect(summary).toMatchObject({ accountsScanned: 2, accountsFailed: 1, accountsPurged: 1 });
+    expect(runs).toEqual([summary]);
+    expect(state.sessions).toEqual({ stale: { token: 'stale', userId: 'u', expiresAt: 9 } });
+    // The failed account is not half counted.
+    expect(summary.categories['profile-sessions']).toMatchObject({ dueItems: 1, purgedItems: 1 });
+    const preview = await retention.preview(now + 1);
+    expect(preview).toMatchObject({ accountsScanned: 2, accountsFailed: 1 });
+    io.brokenCount.clear();
+    expect(await retention.run({ now: now + 2, trigger: 'TIMER' })).toMatchObject({ accountsFailed: 0, accountsPurged: 1 });
+  });
+
+  it('skips an account whose data is damaged and carries on', async () => {
+    const { state, retention, closeAccount } = fixture();
+    closeAccount('u2', REQUESTED);
+    state.sessions.second = { token: 'second', userId: 'u2', expiresAt: 9 };
+    (state.tickets.find(t => t.id === 'tk-u') as { responses: unknown }).responses = null;
+    const summary = await retention.run({ now, trigger: 'TIMER' });
+    expect(summary).toMatchObject({ accountsFailed: 1, accountsPurged: 1 });
+    expect(state.sessions.second).toBeUndefined();
+    expect(state.sessions.stale).toBeDefined();
+  });
+
+  it('returns the summary even when it cannot be stored', async () => {
+    const { retention } = fixture({ recordRun: () => { throw Error('disk full'); } });
+    expect(await retention.run({ now, trigger: 'TIMER' })).toMatchObject({ accountsScanned: 1, accountsPurged: 1 });
+  });
+});
+
+describe('dates that cannot be trusted', () => {
+  const now = CLOSED + 2000 * DAY;
+  type Deletion = NonNullable<PersistedState['users'][number]['deletion']>;
+  const broken: [string, (deletion: Deletion) => void][] = [
+    ['closure date is negative', d => { d.anonymizedAt = -5; }],
+    ['closure date is zero', d => { d.anonymizedAt = 0; }],
+    ['closure date is true', d => { d.anonymizedAt = true as never; }],
+    ['closure date is null', d => { d.anonymizedAt = null as never; }],
+    ['closure date is a number in text', d => { d.anonymizedAt = String(CLOSED) as never; }],
+    ['closure date is a date in text', d => { d.anonymizedAt = '2020-01-01' as never; }],
+    ['closure date is a fraction', d => { d.anonymizedAt = CLOSED + 0.5; }],
+    ['closure date is in the future', d => { d.anonymizedAt = now + 1; }],
+    ['request date is missing', d => { delete (d as Partial<Deletion>).requestedAt; }],
+    ['request date is null', d => { d.requestedAt = null as never; }],
+    ['request date is text', d => { d.requestedAt = 'x' as never; }],
+    ['request date is in the future', d => { d.requestedAt = now + 1; }],
+    ['request date is after the closure date', d => { d.requestedAt = CLOSED + 1; }],
+  ];
+
+  it.each(broken)('removes nothing when the %s, and lists the account for a manual check', async (_name, damage) => {
+    const { state, retention, io } = fixture();
+    damage(state.users.find(u => u.id === 'u')!.deletion!);
+    const before = JSON.stringify({ ...state, users: undefined, auditLogs: undefined });
+    const profile = JSON.stringify(state.users.map(({ deletion: _deletion, ...rest }) => rest));
+    const summary = await retention.run({ now, trigger: 'TIMER' });
+    expect(JSON.stringify({ ...state, users: undefined, auditLogs: undefined })).toBe(before);
+    expect(JSON.stringify(state.users.map(({ deletion: _deletion, ...rest }) => rest))).toBe(profile);
+    expect(sealedAuditIds(state).size).toBe(0);
+    expect(io.deleted).toEqual([]);
+    expect(io.profile.get('u')).toBe(3);
+    expect(summary).toMatchObject({ accountsScanned: 1, accountsInvalidDates: 1, accountsHeld: 1, accountsPurged: 0, holds: { INVALID_DATES: 1 } });
+    expect(Object.values(summary.categories).every(category => category.dueItems === 0 && category.purgedItems === 0)).toBe(true);
+  });
+
+  it.each([['NaN', NaN], ['text', '2020-01-01'], ['in the future', now + DAY], ['negative', -1]])(
+    'keeps a record whose own date is %s and counts it for a manual check', async (_name, value) => {
+      const { state, retention } = fixture();
+      state.walletTransactions.find(t => t.id === 't-u')!.timestamp = value as never;
+      state.tickets.find(t => t.id === 'tk-u')!.createdAt = value as never;
+      const summary = await retention.run({ now, trigger: 'TIMER' });
+      expect(state.walletTransactions.find(t => t.id === 't-u')?.description).toBe('Paid Name peer');
+      expect(ids(state.tickets)).toContain('tk-u');
+      expect(summary.categories['finance-wallet-transactions'].reviewItems).toBe(1);
+      expect(summary.categories['support-tickets'].reviewItems).toBe(2);
+      // The rest of the account is handled as usual.
+      expect(state.rechargeOrders[0]).not.toHaveProperty('riskReason');
+    });
+
+  it('only counts when the clock moved back or leapt ahead, until an administrator previews', async () => {
+    const { state, retention } = fixture({ clock: true });
+    const due = REQUESTED + PROFILE_MS;
+    expect(await retention.run({ now: due - 1, trigger: 'TIMER' })).toMatchObject({ mode: 'PURGE', clockGuard: null });
+    expect(await retention.run({ now: due - 2, trigger: 'TIMER' })).toMatchObject({ mode: 'DRY_RUN', clockGuard: 'BACKWARD' });
+    const jumped = await retention.run({ now: due + 31 * DAY, trigger: 'TIMER' });
+    expect(jumped).toMatchObject({ mode: 'DRY_RUN', clockGuard: 'JUMP', accountsPurged: 0 });
+    expect(jumped.categories['profile-sessions'].dueItems).toBe(2);
+    expect(state.sessions.stale).toBeDefined();
+    // Still blocked the next day: the reference is the last trusted run, not the blocked one.
+    expect((await retention.run({ now: due + 32 * DAY, trigger: 'TIMER' })).clockGuard).toBe('JUMP');
+    expect((await retention.preview(due + 32 * DAY)).clockGuard).toBeNull();
+    expect(await retention.run({ now: due + 33 * DAY, trigger: 'TIMER' })).toMatchObject({ mode: 'PURGE', clockGuard: null, accountsPurged: 1 });
+    expect(state.sessions).toEqual({});
+  });
+});
+
+describe('records shared with another account', () => {
+  const due = CLOSED + SECURITY_MS;
+
+  it('keeps a risk event of an order between two closed accounts until the later closure is a year old', async () => {
+    const { state, retention, closeAccount } = fixture();
+    const second = closeAccount('x2', REQUESTED + 200 * DAY);
+    state.orders.push({ id: 'o-x', userId: 'x2', companionId: 'c-u', serviceName: 'svc', quantity: 1, unitPrice: 10, totalPrice: 10,
+      status: 'COMPLETED', settlementDone: true, fundingStatus: 'SPENT', createdAt: 10, completedAt: 20 });
+    state.riskEvents.push({ id: 'risk-both', type: 'ORDER_DISPUTE', relatedEntityId: 'o-x', severity: 'LOW', status: 'RESOLVED',
+      description: 'd', createdAt: 7, resolvedAt: 8 });
+    await retention.run({ now: due, trigger: 'TIMER' });
+    await retention.run({ now: second + SECURITY_MS - 1, trigger: 'TIMER' });
+    expect(ids(state.riskEvents)).toContain('risk-both');
+    await retention.run({ now: second + SECURITY_MS, trigger: 'TIMER' });
+    expect(ids(state.riskEvents)).not.toContain('risk-both');
+    expect(ids(state.riskEvents)).toEqual(['risk-peer', 'risk-shared']);
+  });
+
+  it('seals only audit entries that belong to the account', async () => {
+    const { state, retention } = fixture();
+    const entry = (id: string, extra: object) => state.auditLogs.push({ id, actorUserId: 'admin', action: 'ORDER_DISPUTE_RESOLVE',
+      targetType: 'order', targetId: 'o-buy', metadata: {}, timestamp: 4, prevHash: 'x', hash: 'y', ...extra });
+    entry('audit-order-shared', {});
+    entry('audit-own-recharge', { action: 'RECHARGE_REVIEW', targetType: 'recharge', targetId: 'r-u' });
+    entry('audit-by-u', { actorUserId: 'u', action: 'TICKET_CREATE', targetType: 'ticket', targetId: 'tk-peer' });
+    entry('audit-other-order', { targetId: 'o-unrelated' });
+    const summary = await retention.run({ now: due, trigger: 'TIMER' });
+    const sealed = sealedAuditIds(state);
+    expect(['audit-old-u', 'audit-own-recharge', 'audit-by-u'].every(id => sealed.has(id))).toBe(true);
+    // The live counterparty's order history stays readable; unrelated entries are never hidden.
+    expect(['audit-order-shared', 'audit-other-order', 'audit-peer'].some(id => sealed.has(id))).toBe(false);
+    expect(summary.categories['security-audit-logs'].deferredItems).toBe(1);
+  });
+
+  it('removes the copy of the dispute text in the risk event together with the dispute', async () => {
+    const { state, retention } = fixture();
+    const shared = state.riskEvents.find(r => r.id === 'risk-shared')!;
+    shared.description = 'Service dispute: buyer text';
+    state.riskEvents.push({ id: 'risk-sold', type: 'ORDER_DISPUTE', relatedEntityId: 'o-sell', severity: 'LOW', status: 'RESOLVED',
+      description: 'Service dispute: peer text', createdAt: 7, resolvedAt: 8 });
+    await retention.run({ now: CLOSED + FINANCIAL_MS - 1, trigger: 'TIMER' });
+    expect(shared.description).toBe('Service dispute: buyer text');
+    await retention.run({ now: CLOSED + FINANCIAL_MS, trigger: 'TIMER' });
+    expect(shared).toMatchObject({ id: 'risk-shared', description: RETENTION_PLACEHOLDER, status: 'RESOLVED', relatedEntityId: 'o-buy' });
+    // What the other party wrote stays.
+    expect(state.riskEvents.find(r => r.id === 'risk-sold')?.description).toBe('Service dispute: peer text');
+  });
+
+  it('does not delete a file outside the account folder, and leaves the record for a manual check', async () => {
+    const { state, retention, io } = fixture();
+    const foreign = 'uploads/peer/tickets/' + 'd'.repeat(32) + '.png';
+    state.tickets.find(t => t.id === 'tk-u')!.attachments = [{ id: 'f1', key: foreign, mime: 'image/png' }];
+    state.moderationReports.find(r => r.id === 'rep-by-u')!.attachments = [{ id: 'a1', key: 'uploads/peer/reports/' + 'e'.repeat(32) + '.png', mime: 'image/png' }];
+    const summary = await retention.run({ now: due, trigger: 'TIMER' });
+    expect(io.deleted).toEqual([]);
+    expect(ids(state.tickets)).toContain('tk-u');
+    expect(ids(state.moderationReports)).toContain('rep-by-u');
+    expect(summary.categories['support-tickets']).toMatchObject({ purgedItems: 0, reviewItems: 2 });
+    expect(summary.categories['security-moderation']).toMatchObject({ purgedItems: 1, reviewItems: 2 });
+  });
+});
+
+describe('30 days: what was left behind', () => {
+  const due = REQUESTED + PROFILE_MS;
+
+  it('removes the likes the account gave, so the counts follow', async () => {
+    const { state, retention } = fixture();
+    state.communityPosts.push({ id: 'p-peer', clientId: 'c1', userId: 'peer', content: 'post', gameId: null, timestamp: 1, imageMimes: [],
+      likedBy: ['u', 'peer'], comments: [{ id: 'cm-peer', clientId: 'c2', userId: 'peer', content: 'comment', timestamp: 1, likedBy: ['u'] }] });
+    await retention.run({ now: due - 1, trigger: 'TIMER' });
+    expect(state.communityPosts[0].likedBy).toEqual(['u', 'peer']);
+    const summary = await retention.run({ now: due, trigger: 'TIMER' });
+    expect(state.communityPosts[0].likedBy).toEqual(['peer']);
+    expect(state.communityPosts[0].comments[0].likedBy).toEqual([]);
+    expect(state.communityPosts[0]).toMatchObject({ content: 'post', userId: 'peer' });
+    expect(summary.categories['social-likes'].purgedItems).toBe(2);
+  });
+
+  it('clears the profile of a dissolved agency the account owned, and leaves a running agency alone', async () => {
+    const { state, retention } = fixture();
+    state.agencies!.push({ id: 'ag-gone', publicId: '654321', ownerId: 'u', region: 'ar', status: 'DISSOLVED',
+      profile: { name: 'My Guild', intro: 'about me', coverKey: 'uploads/u/agency_cover/cover.png' },
+      profileChanges: [{ id: 'chg', name: 'Older Guild Name' }], pendingCover: { key: 'uploads/u/agency_cover/next.png', submittedBy: 'u', membershipId: 'm' },
+      createdAt: 1, version: 3 } as never);
+    const running = JSON.stringify(state.agencies![0]);
+    await retention.run({ now: due - 1, trigger: 'TIMER' });
+    expect(state.agencies![1].profile.name).toBe('My Guild');
+    const summary = await retention.run({ now: due, trigger: 'TIMER' });
+    const gone = state.agencies![1];
+    expect(gone).toMatchObject({ id: 'ag-gone', publicId: '654321', ownerId: 'u', status: 'DISSOLVED', version: 3, profile: { name: 'Deleted account', intro: '' } });
+    expect(JSON.stringify(gone)).not.toMatch(/My Guild|about me|Older Guild Name|agency_cover/);
+    expect(JSON.stringify(state.agencies![0])).toBe(running);
+    expect(summary.categories['agency-dissolved'].purgedItems).toBe(1);
+    expect((await retention.run({ now: due + 1, trigger: 'TIMER' })).categories['agency-dissolved'].dueItems).toBe(0);
+  });
+});
+
+describe('what the summary tells the owner', () => {
+  it('lists the items of a held account apart from the items that are due', async () => {
+    const { state, retention } = fixture({ enabled: false });
+    state.orders.find(o => o.id === 'o-sell')!.status = 'DISPUTED';
+    const summary = await retention.run({ now: CLOSED + FINANCIAL_MS, trigger: 'TIMER' });
+    expect(summary.categories['profile-sessions']).toMatchObject({ dueItems: 0, dueAccounts: 0, heldItems: 2 });
+    expect(Object.values(summary.categories).every(category => category.dueItems === 0)).toBe(true);
+  });
+
+  it('turns a coupon that was never used into one that cannot be used, and keeps the issued count', async () => {
+    const { state, retention } = fixture();
+    state.couponGrants.push({ id: 'cg-open', templateId: 'tpl', userId: 'u', status: 'ACTIVE', issuedAt: 3, expiresAt: 9, orderId: 'o-buy' } as never);
+    const issued = state.couponGrants.filter(c => c.templateId === 'tpl').length;
+    await retention.run({ now: CLOSED + FINANCIAL_MS, trigger: 'TIMER' });
+    expect(state.couponGrants.filter(c => c.templateId === 'tpl')).toHaveLength(issued);
+    expect(state.couponGrants.find(c => c.id === 'cg-open')).toMatchObject({ status: 'EXPIRED' });
+    expect(Object.keys(state.couponGrants.find(c => c.id === 'cg-open')!).sort()).toEqual(['expiresAt', 'id', 'issuedAt', 'status', 'templateId']);
+    expect(JSON.stringify(state.couponGrants.filter(c => c.id !== 'cg-peer'))).not.toContain('"u"');
+    expect((await retention.run({ now: CLOSED + FINANCIAL_MS + 1, trigger: 'TIMER' })).categories['finance-coupons'].dueItems).toBe(0);
   });
 });

@@ -481,6 +481,8 @@ async function startServer() {
     files: createRetentionFiles(),
     recordRun: summary => retentionRuns.append(summary),
     oldestSnapshotDays: now => oldestSnapshotDays(path.join(DATA_DIR, 'snapshots'), now),
+    lastTrustedRunAt: async () => (await retentionRuns.read<RetentionRunSummary>())
+      .find(run => !run.clockGuard || run.trigger === 'ADMIN')?.startedAt ?? null,
   });
   registerAccountRetention(app, appContext, accountRetention, () => retentionRuns.read<RetentionRunSummary>());
   const orderFunding = createOrderFunding(appContext);
@@ -606,8 +608,8 @@ async function startServer() {
   const runAccountRetention = () => {
     void accountRetention.run({ trigger: 'TIMER' })
       .then(summary => logger.info({ mode: summary.mode, held: summary.accountsHeld, purged: summary.accountsPurged,
-        failed: summary.accountsFailed }, 'account_retention_run'))
-      .catch(() => logger.error('account_retention_run_failed'));
+        failed: summary.accountsFailed, invalidDates: summary.accountsInvalidDates, clockGuard: summary.clockGuard }, 'account_retention_run'))
+      .catch(error => logger.error({ reason: error instanceof Error ? error.message : 'unknown' }, 'account_retention_run_failed'));
   };
   runAccountRetention();
   const retentionTimer = setInterval(runAccountRetention, 24 * 3600_000);
