@@ -246,6 +246,19 @@ export type PersistedState = {
   communityPosts: StoredCommunityPost[];
   relationships: RelationshipEdge[];
   socialNotifications: StoredSocialNotification[];
+  /** One row per greeting an approved companion sent to a new user. The Task Center counts these. */
+  greetings?: {
+    id: string;
+    senderId: string;
+    recipientId: string;
+    textId: import('../../shared/greetings.js').GreetingTextId;
+    /** Riyadh calendar day the greeting was sent on; the daily limit counts by it. */
+    day: string;
+    conversationId: string;
+    createdAt: number;
+    /** When the recipient first wrote back; until then the sender cannot write again. */
+    repliedAt?: number;
+  }[];
   pushDevices?: {
     id: string; userId: string; provider: 'fcm' | 'apns'; installationHash: string; tokenHash: string;
     epoch: number; authVersion: number; expiresAt: number;
@@ -332,6 +345,8 @@ export type PersistedState = {
     deviceId?: string;
     deviceModel?: string;
     banModules?: Partial<Record<BanModuleKey, boolean>>;
+    /** True when the person turned off greetings from companions; they then leave the new-user list. */
+    greetingsOff?: boolean;
   }>;
   sessions: Record<string, { token: string; userId: string; expiresAt: number; authVersion?: number }>;
   companions: Array<{

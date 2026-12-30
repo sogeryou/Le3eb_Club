@@ -30,14 +30,6 @@ export function EmptyFeature({ title, tabs = [], children }: { title: string; ta
 export { CompanionLevelDashboard, TaskCenter, LevelBenefits, DecayExplainerModal } from './PlayerLevelPages';
 export { IncomeReview, CustomerReview } from './PlayerReviewPages';
 
-export function IcebreakerPoolView({ onBack }: { onBack: () => void }) {
-  const localizeStatic = useSourceCopy();
- return <SettingsSubPage flush title={localizeStatic("New Users", "مستخدمون جدد")} onBack={onBack}>
-  <h2 className="px-4 pb-1.5 pt-[18px] text-[13px] font-semibold text-ink-2">{localizeStatic("Icebreaker Pool", "الترحيب بالمستخدمين")}</h2>
-  <p className="px-4 text-[13px] text-ink-2">{localizeStatic("Say hi to new users.", "رحّب بالمستخدمين الجدد.")}</p>
-  <p className="px-[30px] py-14 text-center text-base font-bold text-ink">{localizeStatic("No new users to show.", "لا يوجد مستخدمون جدد لعرضهم.")}</p>
- </SettingsSubPage>;
-}
 export function OriginalAuthModal() {
  const app=useApp(); return <AuthModal show={app.showAuthModal} onClose={()=>app.setShowAuthModal(false)} authMode={app.authMode} setAuthMode={app.setAuthMode} authLoginMethod={app.authLoginMethod} setAuthLoginMethod={app.setAuthLoginMethod} authEmail={app.authEmail} setAuthEmail={app.setAuthEmail} authPassword={app.authPassword} setAuthPassword={app.setAuthPassword} authEmailCode={app.authEmailCode} setAuthEmailCode={app.setAuthEmailCode} authCodeCooldown={app.authCodeCooldown} authCodeSending={app.authCodeSending} authUsername={app.authUsername} setAuthUsername={app.setAuthUsername} authStatus={app.authStatus} onSendEmailCode={app.handleSendAuthEmailCode} onSubmit={app.handleAuthSubmit} t={app.t}/>;
 }

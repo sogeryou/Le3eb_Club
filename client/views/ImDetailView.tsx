@@ -8,7 +8,9 @@ import { useApp } from '../app/AppContext';
 import { ResilientImage } from '../components/ResilientImage';
 import { formatChatMessageTime } from '../lib/chatTime';
 import { businessApi, type BusinessOrder } from '../services/businessApi';
-import { ArrowLeft, Ban, Send, MoreHorizontal } from 'lucide-react';
+import { ArrowLeft, Ban, Flag, Send, MoreHorizontal } from 'lucide-react';
+import { greetingText } from '@shared/greetings';
+import { greetingCopy } from '../lib/greetingCopy';
 import { BottomSheet } from '../components/ui/BottomSheet';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ChatOrderPanel, type ChatOrderAction } from './ChatOrderPanel';
@@ -37,7 +39,9 @@ const CHAT_REFUSED = new Set(['CHAT_PEER_NOT_FOUND', 'COMPANION_NOT_FOUND', 'CHA
 
 export function ImDetailView() {
   const localizeStatic = useSourceCopy();
-  const { authToken, authUser, chatTarget, handleBack, locale, navigateTo, setSelectedOrder, fetchWallet, fetchTransactions, changeRelationship, blockedUsers, relationProfile } = useApp();
+  const { authToken, authUser, chatTarget, handleBack, locale, navigateTo, setSelectedOrder, fetchWallet, fetchTransactions, changeRelationship, blockedUsers, relationProfile, notify } = useApp();
+  const greetingLabels = greetingCopy(locale);
+  const [confirmReport, setConfirmReport] = useState(false);
   const ar = locale === 'ar';
   const relationshipLabels = relationshipCopy(locale);
   const [conversation, setConversation] = useState<ConversationSummary | null>(null);
@@ -191,7 +195,20 @@ export function ImDetailView() {
             onClick={() => { setShowPeerMenu(false); setConfirmBlock(true); }}>
             <Ban className="size-5 shrink-0" aria-hidden="true" />{blockedByMe ? relationshipLabels.unblock : relationshipLabels.block}
           </button>
+          {/* A greeting from someone the reader never followed can be reported from here. */}
+          {conversation.greetedByPeer && <button type="button" className="flex min-h-[54px] w-full items-center gap-3 px-4 text-start font-semibold"
+            onClick={() => { setShowPeerMenu(false); setConfirmReport(true); }}>
+            <Flag className="size-5 shrink-0" aria-hidden="true" />{greetingLabels.report}
+          </button>}
         </BottomSheet>
+        <ConfirmDialog open={confirmReport} title={greetingLabels.confirmReport} description={greetingLabels.reportEffects} ar={ar}
+          confirmLabel={greetingLabels.report} onDismiss={() => setConfirmReport(false)}
+          onConfirm={() => {
+            setConfirmReport(false);
+            if (!authToken) return;
+            void businessApi.submitReport(authToken, 'USER', peerId, 'GREETING: unwanted greeting')
+              .then(() => notify(greetingLabels.reported), () => notify(greetingLabels.reportFailed));
+          }} />
         <ConfirmDialog open={confirmBlock} danger={!blockedByMe}
           title={blockedByMe ? relationshipLabels.confirmUnblock : relationshipLabels.confirmBlock}
           description={blockedByMe ? relationshipLabels.unblockEffects : relationshipLabels.blockEffects}
@@ -244,13 +261,14 @@ export function ImDetailView() {
               </p>
             ) : <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
               <div className={`max-w-[85%] rounded-2xl px-4 py-3 ${mine ? 'bg-brand text-white rounded-tr-sm' : 'bg-surface-2 rounded-tl-sm'}`}>
-                <p dir="auto" className="whitespace-pre-wrap break-words">{entry.deletedAt ? accountDeletionCopy(locale).deletedMessage : entry.gift ? giftText(entry.gift, locale) : entry.content}</p>
+                <p dir="auto" className="whitespace-pre-wrap break-words">{entry.deletedAt ? accountDeletionCopy(locale).deletedMessage : entry.gift ? giftText(entry.gift, locale) : entry.greeting ? greetingText(locale, entry.greeting.textId) : entry.content}</p>
               </div>
             </div>}
           </React.Fragment>;
         })}
       </div>
-      {blocked ? <p role="status" className="border-t border-line bg-surface-1 p-4 text-center text-sm text-ink-2">{relationshipLabels.messagingUnavailable}</p> : <form onSubmit={submit} className="p-4 raised border-t border-line flex items-center gap-3">
+      {blocked ? <p role="status" className="border-t border-line bg-surface-1 p-4 text-center text-sm text-ink-2">{relationshipLabels.messagingUnavailable}</p>
+        : conversation.awaitingGreetingReply ? <p role="status" className="border-t border-line bg-surface-1 p-4 text-center text-sm text-ink-2">{greetingLabels.awaitingReply}</p> : <form onSubmit={submit} className="p-4 raised border-t border-line flex items-center gap-3">
         {conversation.peer.giftCompanionId && <GiftButton companionId={conversation.peer.giftCompanionId}
           name={conversation.peer.displayName} onSent={() => setRevision(value => value + 1)}/>}
         <textarea rows={1} className="min-w-0 flex-1 rounded-2xl bg-surface-1 border border-line p-3 resize-none" placeholder={localizeStatic("Type a message…", "اكتب رسالة…")} aria-label={localizeStatic("Message", "رسالة")} maxLength={2000} value={draft} disabled={busy} onChange={event => setDraft(event.target.value)} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();void submit(event as unknown as React.FormEvent);}}} />
