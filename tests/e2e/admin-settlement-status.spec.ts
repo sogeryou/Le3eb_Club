@@ -45,7 +45,7 @@ test('the admin dashboard shows weekly settlement quietly when well, muted when 
     await expect(row).toContainText('Weekly level settlement');
     await expect(row).toContainText('No week settled yet');
     await expect(row).toContainText('Weeks waiting: 1');
-    await expect(row).toContainText(/Next run: \d{4}-\d\d-\d\d 04:00 \(Riyadh\)/);
+    await expect(row).toContainText(/Next run: \d{4}\/\d\d\/\d\d 04:00 \(Riyadh\)/);
     await expect(quiet.getByRole('alert')).toHaveCount(0);
     await quiet.screenshot({ path: path.join(evidence, 'dashboard-settlement-waiting-en.png'), animations: 'disabled' });
     await quiet.context().close();
@@ -80,7 +80,7 @@ test('the admin dashboard shows weekly settlement quietly when well, muted when 
     const loud = await dashboard(admin);
     const alert = loud.getByRole('alert');
     await expect(alert).toHaveAttribute('data-settlement', 'failed');
-    await expect(alert).toContainText(`Settlement failed for the week of ${week}`);
+    await expect(alert).toContainText(`Settlement failed for the week of ${week.replace(/-/g, '/')}`);
     await expect(alert).toContainText('Reason: Error: ENOSPC: no space left on device, write');
     await expect(alert).toContainText('Weeks waiting: 1');
     await loud.screenshot({ path: path.join(evidence, 'dashboard-settlement-failed-en.png'), animations: 'disabled' });
@@ -89,8 +89,8 @@ test('the admin dashboard shows weekly settlement quietly when well, muted when 
     await alert.getByRole('button', { name: 'Retry now', exact: true }).click();
     const calm = loud.locator('[data-settlement]');
     await expect(calm).toHaveAttribute('data-settlement', 'ok');
-    await expect(calm).toContainText(`Last settled: week of ${week}`);
-    await expect(calm).toContainText(/Next run: \d{4}-\d\d-\d\d 04:00 \(Riyadh\)/);
+    await expect(calm).toContainText(`Last settled: week of ${week.replace(/-/g, '/')}`);
+    await expect(calm).toContainText(/Next run: \d{4}\/\d\d\/\d\d 04:00 \(Riyadh\)/);
     await expect(calm).not.toContainText('waiting');
     await expect(loud.getByRole('alert')).toHaveCount(0);
     await loud.screenshot({ path: path.join(evidence, 'dashboard-settlement-ok-en.png'), animations: 'disabled' });

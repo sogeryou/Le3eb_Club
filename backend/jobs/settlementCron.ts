@@ -130,85 +130,106 @@ export function createSettlementCoordinator(
     work.then(value => { clearTimeout(timer); resolve(value); }, err => { clearTimeout(timer); reject(err); });
   });
 
-  const run = (source: SettlementTriggerSource, nowMs?: number): Promise<Outcome> => {
-    const task = async (): Promise<Outcome> => {
-      cancelRetry();
-      let locked = false;
-      try {
-        locked = await withinTime(lock.acquire(lockKey, lockTtlSec, owner));
-        cacheFailures = 0;
-        withoutLock = false;
-        if (!locked) {
-          logger.warn({ source, lockKey, retryInMs: autoRetry ? retryBusyMs : null }, 'settlement_lock_busy');
-          scheduleRetry(retryBusyMs);
-          return { skippedLock: true, results: [] };
-        }
-      } catch (err) {
-        cacheFailures += 1;
-        withoutLock = cacheFailures >= cacheFailuresBeforeLocal;
-        logger.error({ error: errorKind(err), source, lockKey, consecutiveFailures: cacheFailures, settlingWithoutLock: withoutLock,
-          retryInMs: withoutLock || !autoRetry ? null : retryBusyMs }, 'settlement_lock_unavailable');
-        if (!withoutLock) {
-          scheduleRetry(retryBusyMs);
-          return { skippedLock: true, results: [] };
-        }
-      }
-
-      let lost = false;
-      const renewOnce = async () => {
-        if (!locked || !lock.renew || lost) return;
-        try {
-          if (!(await withinTime(lock.renew(lockKey, lockTtlSec, owner)))) lost = true;
-        } catch (err) {
-          // The lock keeps the time it has; the next renewal tries again.
-          logger.warn({ error: errorKind(err), source, lockKey }, 'settlement_lock_renew_failed');
-        }
-      };
-      const lease: SettlementLease = {
-        async renew() {
-          await renewOnce();
-          if (lost) throw Object.assign(new Error('The settlement lock is held elsewhere'), { name: 'SettlementLockLost' });
-        },
-      };
-      // Between the runner's own renewals, keep the lock alive whenever the process is waiting on something.
-      const keepAlive = locked && lock.renew ? setInterval(() => { void renewOnce(); }, Math.max(1000, Math.floor(lockTtlSec * 1000 / 3))) : null;
-      keepAlive?.unref();
-      try {
-        const results = await runCatchUp(nowMs ?? clock(), source, lease);
-        if (options.onCompleted) {
-          options.onCompleted(results, source);
-        } else if (results.length > 0) {
-          logger.info({ source, settledWeeks: results.map(r => r.weekKey), results }, 'settlement_catchup_completed');
-        }
-        let pending = false;
-        try { pending = options.hasPendingWork?.() ?? false; } catch { pending = true; }
-        if (pending) scheduleRetry(retryFailedMs);
-        return { skippedLock: false, results };
-      } catch (err) {
-        if (options.onError) {
-          options.onError(err, source);
-        } else {
-          logger.error({ err, source, retryInMs: autoRetry ? (lost ? retryBusyMs : retryFailedMs) : null }, 'settlement_catchup_failed');
-        }
-        scheduleRetry(lost ? retryBusyMs : retryFailedMs);
-        throw err;
-      } finally {
-        if (keepAlive) clearInterval(keepAlive);
-        if (locked && !lost) {
-          try {
-            await withinTime(lock.release(lockKey, owner));
-          } catch (releaseErr) {
-            logger.warn({ error: errorKind(releaseErr), source, lockKey }, 'settlement_lock_release_failed');
-          }
-        }
-      }
-    };
-
+  const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
     const resultPromise = tail.then(task, task);
     // Keep the serialization chain alive even if one execution rejects.
     tail = resultPromise.then(() => undefined, () => undefined);
     return resultPromise;
   };
+
+  /**
+   * Takes the lock, runs `work` while keeping the lock alive, and releases it. `retries` is false for a
+   * one-off request: it neither cancels nor schedules the coordinator's own retries.
+   */
+  const guarded = async <T>(source: SettlementTriggerSource, retries: boolean, work: (lease: SettlementLease) => Promise<T> | T,
+    onFailed: (err: unknown, lost: boolean) => void): Promise<{ skippedLock: true; reason: 'busy' | 'unavailable' } | { skippedLock: false; value: T }> => {
+    const retryLater = (ms: number) => { if (retries) scheduleRetry(ms); };
+    let locked = false;
+    try {
+      locked = await withinTime(lock.acquire(lockKey, lockTtlSec, owner));
+      cacheFailures = 0;
+      withoutLock = false;
+      if (!locked) {
+        logger.warn({ source, lockKey, retryInMs: autoRetry && retries ? retryBusyMs : null }, 'settlement_lock_busy');
+        retryLater(retryBusyMs);
+        return { skippedLock: true, reason: 'busy' };
+      }
+    } catch (err) {
+      cacheFailures += 1;
+      withoutLock = cacheFailures >= cacheFailuresBeforeLocal;
+      logger.error({ error: errorKind(err), source, lockKey, consecutiveFailures: cacheFailures, settlingWithoutLock: withoutLock,
+        retryInMs: withoutLock || !autoRetry || !retries ? null : retryBusyMs }, 'settlement_lock_unavailable');
+      if (!withoutLock) {
+        retryLater(retryBusyMs);
+        return { skippedLock: true, reason: 'unavailable' };
+      }
+    }
+
+    let lost = false;
+    const renewOnce = async () => {
+      if (!locked || !lock.renew || lost) return;
+      try {
+        if (!(await withinTime(lock.renew(lockKey, lockTtlSec, owner)))) lost = true;
+      } catch (err) {
+        // The lock keeps the time it has; the next renewal tries again.
+        logger.warn({ error: errorKind(err), source, lockKey }, 'settlement_lock_renew_failed');
+      }
+    };
+    const lease: SettlementLease = {
+      async renew() {
+        await renewOnce();
+        if (lost) throw Object.assign(new Error('The settlement lock is held elsewhere'), { name: 'SettlementLockLost' });
+      },
+    };
+    // Between the runner's own renewals, keep the lock alive whenever the process is waiting on something.
+    const keepAlive = locked && lock.renew ? setInterval(() => { void renewOnce(); }, Math.max(1000, Math.floor(lockTtlSec * 1000 / 3))) : null;
+    keepAlive?.unref();
+    try {
+      return { skippedLock: false, value: await work(lease) };
+    } catch (err) {
+      onFailed(err, lost);
+      throw err;
+    } finally {
+      if (keepAlive) clearInterval(keepAlive);
+      if (locked && !lost) {
+        try {
+          await withinTime(lock.release(lockKey, owner));
+        } catch (releaseErr) {
+          logger.warn({ error: errorKind(releaseErr), source, lockKey }, 'settlement_lock_release_failed');
+        }
+      }
+    }
+  };
+
+  const run = (source: SettlementTriggerSource, nowMs?: number): Promise<Outcome> => enqueue(async (): Promise<Outcome> => {
+    cancelRetry();
+    const outcome = await guarded(source, true, async lease => {
+      const results = await runCatchUp(nowMs ?? clock(), source, lease);
+      if (options.onCompleted) {
+        options.onCompleted(results, source);
+      } else if (results.length > 0) {
+        logger.info({ source, settledWeeks: results.map(r => r.weekKey), results }, 'settlement_catchup_completed');
+      }
+      let pending = false;
+      try { pending = options.hasPendingWork?.() ?? false; } catch { pending = true; }
+      if (pending) scheduleRetry(retryFailedMs);
+      return results;
+    }, (err, lost) => {
+      if (options.onError) {
+        options.onError(err, source);
+      } else {
+        logger.error({ err, source, retryInMs: autoRetry ? (lost ? retryBusyMs : retryFailedMs) : null }, 'settlement_catchup_failed');
+      }
+      scheduleRetry(lost ? retryBusyMs : retryFailedMs);
+    });
+    return 'value' in outcome ? { skippedLock: false, results: outcome.value } : { skippedLock: true, results: [] };
+  });
+
+  /**
+   * One piece of settlement work asked for by a person (settling a named week), behind the same queue
+   * and the same lock as the catch-up, so the two never run at once. Its errors go to the caller.
+   */
+  const exclusive = <T>(work: () => Promise<T> | T) => enqueue(() => guarded('manual', false, work, () => undefined));
 
   /**
    * Startup catch-up helper: logs failures clearly and NEVER rejects, so settlement
@@ -226,7 +247,7 @@ export function createSettlementCoordinator(
   /** When the coordinator will try again by itself, and whether it is settling without the cache lock. */
   const status = () => ({ nextRetryAt, withoutLock });
 
-  return { run, runStartupSafe, status, stop: cancelRetry };
+  return { run, exclusive, runStartupSafe, status, stop: cancelRetry };
 }
 
 export type SettlementCoordinator = ReturnType<typeof createSettlementCoordinator>;

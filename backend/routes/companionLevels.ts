@@ -150,7 +150,7 @@ export function registerCompanionLevelRoutes(
   });
 
   // Admin-only settlement trigger / recovery endpoint (idempotent, re-runnable, audited).
-  app.post('/api/admin/companion-levels/settle', authMiddleware, requireAdmin('COMPANION_REVIEW'), (req, res) => {
+  app.post('/api/admin/companion-levels/settle', authMiddleware, requireAdmin('COMPANION_REVIEW'), async (req, res, next) => {
     setPrivateNoStore(res);
     const parsed = AdminSettleBodySchema.safeParse(req.body ?? {});
     if (!parsed.success) {
@@ -164,7 +164,15 @@ export function registerCompanionLevelRoutes(
       }
     }
     try {
-      const summary = levelService.runWeeklySettlement({ weekKey: parsed.data.weekKey });
+      // Behind the same lock as the automatic catch-up, so the two never settle at the same time.
+      const settle = () => levelService.runWeeklySettlement({ weekKey: parsed.data.weekKey });
+      const guardedRun = coordinator ? await coordinator.exclusive(settle) : { skippedLock: false as const, value: settle() };
+      if (!('value' in guardedRun)) {
+        return guardedRun.reason === 'busy'
+          ? sendError(res, 409, 'SETTLEMENT_IN_PROGRESS', 'Another settlement run is currently in progress')
+          : sendError(res, 503, 'SETTLEMENT_LOCK_UNAVAILABLE', 'Settlement cannot start right now, try again shortly');
+      }
+      const summary = guardedRun.value;
       const adminId = (req as AuthReq).authUserId!;
       appendAuditLog(adminId, 'COMPANION_LEVEL_SETTLE', 'companion', summary.weekKey, {
         status: summary.status,
@@ -190,7 +198,7 @@ export function registerCompanionLevelRoutes(
       if (message.startsWith('SETTLEMENT_IN_PROGRESS')) {
         return sendError(res, 409, 'SETTLEMENT_IN_PROGRESS', 'Another settlement run is currently in progress');
       }
-      throw error;
+      next(error);
     }
   });
 }

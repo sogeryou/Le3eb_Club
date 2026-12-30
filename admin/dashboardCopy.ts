@@ -160,7 +160,10 @@ export function dashboardMetricValue(copy: DashboardCopy, key: string, value: un
   return n;
 }
 
-/** A settlement time as 2027-01-04 04:00, in Riyadh, with Western digits like the other dashboard numbers. */
+/** A settlement time as 2027/01/04 04:00, in Riyadh, with Western digits like the other dashboard numbers. */
 export function riyadhTime(timestamp: number): string {
-  return new Date(timestamp + 3 * 60 * 60 * 1000).toISOString().slice(0, 16).replace('T', ' ');
+  return new Date(timestamp + 3 * 60 * 60 * 1000).toISOString().slice(0, 16).replace('T', ' ').replace(/-/g, '/');
 }
+
+/** A week named by its Monday, as 2026/12/21. */
+export const weekDate = (weekKey: string) => weekKey.replace(/-/g, '/');

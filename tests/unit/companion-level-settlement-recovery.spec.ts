@@ -299,3 +299,51 @@ describe('settlement recovery: one companion, one week', () => {
     expect(clock.pending).toEqual([]);
   });
 });
+
+describe('settlement recovery: a week settled by hand', () => {
+  it('waits for a running catch-up, takes the same lock, and is refused while the lock is held elsewhere', async () => {
+    const state = seed();
+    const svc = createCompanionLevelService(state, () => {}, { clock: () => now });
+    const clock = manualTimers();
+    let heldElsewhere = false;
+    let held = 0;
+    const order: string[] = [];
+    const lock: SettlementLock = {
+      async acquire() { if (heldElsewhere) return false; held += 1; expect(held).toBe(1); order.push('acquire'); return true; },
+      async release() { held -= 1; order.push('release'); },
+      async renew() { return true; },
+    };
+    let letCatchUpGo = () => {};
+    const coordinator = createSettlementCoordinator(async (nowMs, source, lease) => {
+      await new Promise<void>(resolve => { letCatchUpGo = resolve; });
+      order.push('catch-up');
+      return catchUpInSteps(svc)(nowMs, source, lease);
+    }, { lock, clock: () => now, timers: clock.timers, hasPendingWork: () => false });
+
+    // Started while the catch-up holds the lock: it runs only after the catch-up let go.
+    const automatic = coordinator.run('cron');
+    const byHand = coordinator.exclusive(() => { order.push('by-hand'); return svc.runWeeklySettlement({ weekKey: w2.weekKey, nowMs: now }); });
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(order).toEqual(['acquire']);
+    letCatchUpGo();
+    await automatic;
+    const manual = await byHand;
+    expect(order).toEqual(['acquire', 'catch-up', 'release', 'acquire', 'by-hand', 'release']);
+    expect(manual).toMatchObject({ skippedLock: false, value: { weekKey: w2.weekKey, alreadyCompleted: true } });
+    expect(state.companionLevelSettlements!.map(row => row.id).sort()).toEqual(everyWeekOnce);
+    expect(outcome(state)).toEqual(reference());
+
+    // Another server holds the lock: nothing runs, and no retry is queued for a one-off request.
+    heldElsewhere = true;
+    const work = vi.fn();
+    expect(await coordinator.exclusive(work)).toEqual({ skippedLock: true, reason: 'busy' });
+    expect(work).not.toHaveBeenCalled();
+    expect(clock.pending).toEqual([]);
+
+    // An error from the work reaches the caller and the lock is released.
+    heldElsewhere = false;
+    await expect(coordinator.exclusive(() => { throw new Error('SETTLEMENT_WEEK_NOT_ENDED'); })).rejects.toThrow('SETTLEMENT_WEEK_NOT_ENDED');
+    expect(held).toBe(0);
+    expect(clock.pending).toEqual([]);
+  });
+});

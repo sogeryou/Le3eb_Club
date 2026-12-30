@@ -5,7 +5,7 @@ import { useRegionCopy } from "../client/components/RegionChangePanel";
 import { RegionManager } from "./RegionManager";
 import { ModerationPanel } from "./ModerationPanel";
 import { TicketsPanel } from "./TicketsPanel";
-import { dashboardCopy, dashboardMetricLabel, dashboardMetricValue, riyadhTime } from "./dashboardCopy";
+import { dashboardCopy, dashboardMetricLabel, dashboardMetricValue, riyadhTime, weekDate } from "./dashboardCopy";
 import { AgencyManagement } from "./AgencyManagement";
 import { AgencyReviews } from "./AgencyReviews";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -932,7 +932,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                 const failed = settlement.failedWeeks[0];
                 const waiting = settlement.pendingWeeks.length > 0 || settlement.pendingCompanions > 0;
                 const details = [
-                  settlement.lastCompletedWeekKey ? fill(copy.last, { week: settlement.lastCompletedWeekKey }) : copy.none,
+                  settlement.lastCompletedWeekKey ? fill(copy.last, { week: weekDate(settlement.lastCompletedWeekKey) }) : copy.none,
                   ...(settlement.pendingWeeks.length > 0 ? [fill(copy.waitingWeeks, { n: settlement.pendingWeeks.length })] : []),
                   ...(settlement.pendingCompanions > 0 ? [fill(copy.waitingCompanions, { n: settlement.pendingCompanions })] : []),
                   settlement.nextRetryAt ? fill(copy.retryAt, { time: riyadhTime(settlement.nextRetryAt) }) : fill(copy.next, { time: riyadhTime(settlement.nextSettlementAt) }),
@@ -940,7 +940,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                 // Quiet while all is well; a failed week is the one thing on this row that asks for attention.
                 return failed ? (
                   <div role="alert" data-settlement="failed" className="mb-4 rounded-2xl border border-red-500/50 bg-red-500/10 p-3">
-                    <p className="text-sm font-bold text-red-300">{fill(copy.failed, { week: failed.weekKey })}</p>
+                    <p className="text-sm font-bold text-red-300">{fill(copy.failed, { week: weekDate(failed.weekKey) })}</p>
                     {failed.lastError && <p className="mt-1 break-words text-xs text-red-200"><bdi>{fill(copy.reason, { reason: failed.lastError })}</bdi></p>}
                     <p className="mt-1 text-xs text-gray-300">{details.join(' · ')}</p>
                     <button type="button" className={`${subtleBtnClass} mt-2`} onClick={() => run(copy.retry, () => adminApi.retrySettlement(token))}>{copy.retry}</button>
