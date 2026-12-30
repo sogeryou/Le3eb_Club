@@ -116,14 +116,16 @@ stateDiagram-v2
 - 提交时（`POST /api/player/applications`）服务端读回文件，检查真实格式、大小、时长，并用算出来的时长覆盖客户端报的；不是本人的 key 或检查不过返回 422 `PLAYER_ATTACHMENT_INVALID`，`field: voiceGreeting`。
 - 读取：
   - `GET /api/player/voice/:key`：已通过的录音，不需要登录。条件在 `voiceIsPublic`（陪玩已通过且未暂停、账号未注销未冻结、该游戏为 APPROVED 且当前就是这条）。
-  - `GET /api/player/applications/:applicationId/voice`：申请里的录音。本人随时；审核人只在待审期间。
+  - `GET /api/player/applications/:applicationId/voice`：申请里的录音。本人随时；审核人只在待审期间；平台审核人（内容管理员、超级管理员）在这条录音正是该游戏公开的那条时也能听，便于下架前核对。
   - `GET /api/player/me/voice/:key`：本人自己的（草稿、待审、已通过）。
   - 三个接口都支持 `Range`（Safari 播放前会先发范围请求），都是 `Cache-Control: private, no-store`，下架后立即失效。
 - 对外数据：`GET /api/companions`、`/api/companions/:id` 的 `voice`（整个陪玩用）和 `games[].voice`（每个游戏），值为 `{ url, durationSec }` 或 `null`。
 - 删除规则在 `backend/domain/voiceGreeting.ts`：文件一旦没有草稿、待审申请、已通过游戏引用就删；从没提交过的上传在该账号下次申请上传地址时清掉（存满一天后）。
+- 平台下架：`POST /api/admin/player/applications/:applicationId/voice/removal`，请求体 `{ reason }`（必填，去空格后 1–80 字），要带 `Idempotency-Key`。权限：`COMPANION_REVIEW` 且角色为内容管理员或超级管理员（和审核申请同一条判断 `reviewSource`）；其他人 403。只对已通过、带录音的申请有效，否则 404；缺原因 422 `PLAYER_REASON_REQUIRED`。这条录音正是该游戏公开的那条时，从游戏上摘掉并返回 `removed: true`，写操作日志 `PLAYER_VOICE_REMOVED`（目标是申请编号，附 `userId`、`gameId`、`audioKey`、`durationSec`、`reason`），发通知，再按上面的删除规则删文件；已经不在游戏上（下架过或被换掉）返回 200 `removed: false`，什么都不做。申请详情里 `presentation.voiceGreeting.removable: true` 表示当前查看者可以下架，后台按钮只看这个字段。
+- 下架通知：系统通知类型 `PLAYER_VOICE_REMOVED`，`preview` 是「游戏名 · 原因」，编号由收件人和录音 key 算出，同一条录音只发一次。标题在 `shared/ticketCopy.ts` 的 `systemNotificationTitles`（网页和 App 共用）。不在 `shared/notificationPreferences.ts` 的可静音清单里，所以总会提醒。数据库枚举 `SystemNotificationKind` 多一个值，迁移 `20261230190000_player_voice_removed_notification`（只有一行 `ALTER TYPE ... ADD VALUE`）；`storage.json` 的 schema 版本不变。回滚时只回退代码、保留这个枚举值：旧版网页会把已有的这类通知显示成没有标题、只有原因的一行，旧版 App 不显示它，接口不报错。
 - 前端：`client/voice/`（`voicePlayer.ts` 全页唯一播放器，`useVoiceKey` 给页面原有的播放键接上试听，`VoiceKey.tsx` 是表单和审核页的试听条，`VoiceGreetingField.tsx` 录音，`voiceAudio.ts` 解码转 WAV）。
 - 数据：`storage.json` 的 schema 版本没变（仍是 17），`voiceGreeting` 多了可选的 `audioKey`；Prisma 里该列本来就是 Json，没有新迁移。`scripts/pg-snapshot-schema.ts` 已重新生成。
-- 测试：`tests/unit/voice-greeting.spec.ts`、`tests/integration/voice-greeting.spec.ts`、`tests/e2e/voice-greeting.spec.ts`（真实点击；用 Chromium 的假麦克风设备录音）。
+- 测试：`tests/unit/voice-greeting.spec.ts`、`tests/integration/voice-greeting.spec.ts`、`tests/e2e/voice-greeting.spec.ts`（真实点击；用 Chromium 的假麦克风设备录音）；下架是 `tests/integration/voice-takedown.spec.ts`、`tests/e2e/voice-takedown.spec.ts`。
 
 ## 配置与环境变量
 
@@ -161,4 +163,4 @@ stateDiagram-v2
 - 优惠券逻辑仍在下单接口里，但功能已暂停（主人定）；前端不传 `couponGrantId`。
 - 按局收费的价格范围按游戏和计价单位配置（字段名仍叫 `hourlyRate`），数量上限 100。
 - `settlementCron` 调用时传空统计，周结算实际未生效。
-- 语音问候：iPhone Safari 真机没验证；没有后台单独下架一条录音的接口；注销后的对象存储文件由注销清除任务删（见「语音问候」）。
+- 语音问候：iPhone Safari 真机没验证；注销后的对象存储文件由注销清除任务删（见「语音问候」）。
