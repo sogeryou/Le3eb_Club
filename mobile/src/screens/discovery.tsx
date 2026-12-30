@@ -10,6 +10,7 @@ import { assetUrl } from '../lib/runtime';
 import { formatNumber, localeLower } from '../lib/locale';
 import type { DirectoryGame, PublicCompanion } from '../../../shared/contracts';
 
+import { Banners } from './banners';
 export default function Discovery({ explore = false, gameId }: { explore?: boolean; gameId?: string }) {
   const { t, locale, rtl, user } = useApp();
   // Signed in, the server lists the user's own region; these are the companions they can order from.
@@ -38,6 +39,7 @@ export default function Discovery({ explore = false, gameId }: { explore?: boole
       ListHeaderComponent={<View style={{ gap: 22, marginBottom: 0 }}>
         <View style={{ gap: 10 }}><Copy style={{ color: colors.accent, fontSize: 11, letterSpacing: 2 }}>{gameId ? selectedGame?.name ?? '' : t('mobile.eyebrow')}</Copy><Copy style={styles.title}>{gameId ? selectedGame?.name ?? t('mobile.explore') : explore ? t('mobile.explore') : t('mobile.greeting')}</Copy></View>
         {gameId && selectedGame && <Image source={assetUrl(selectedGame.imageUrl)} contentFit="cover" style={{ height: 160, width: '100%', borderRadius: 20 }} />}
+        {!gameId && !explore && <Banners />}
         <TextInput accessibilityLabel={t('home.search')} testID="discovery-search" placeholder={t('home.search')} placeholderTextColor={colors.muted} value={search} onChangeText={setSearch} style={[styles.input, { textAlign: rtl ? 'right' : 'left', writingDirection: rtl ? 'rtl' : 'ltr' }]} />
         {!gameId && <FlatList horizontal showsHorizontalScrollIndicator={false} data={[{ id: '', name: t('mobile.all') }, ...(games.data ?? [])]} keyExtractor={item => item.id} contentContainerStyle={{ gap: 8 }} renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityState={{ selected: (filter ?? '') === item.id }} onPress={() => setFilter(item.id || undefined)} style={{ paddingHorizontal: 15, paddingVertical: 11, borderRadius: 24, backgroundColor: (filter ?? '') === item.id ? colors.brand : colors.card }}><Copy style={{ color: (filter ?? '') === item.id ? colors.onBrand : colors.muted, fontSize: 12 }}>{item.name}</Copy></Pressable>} />}
         {!gameId && !explore && <>
