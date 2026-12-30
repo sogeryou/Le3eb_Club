@@ -73,6 +73,7 @@ import { registerPersonalProfileRoutes } from './routes/personalProfile.js';
 import { registerHomeBannerRoutes } from './routes/homeBanners.js';
 import { createOrderFunding } from './domain/orderFunding.js';
 import { registerConversationRoutes } from './routes/conversations.js';
+import { registerGreetingRoutes } from './routes/greetings.js';
 import { buildRechargePackages, moneyConfig, validatePackages } from './policy/moneyConfig.js';
 import { registerFinanceRoutes } from './routes/finance.js';
 import { registerUploadRoutes } from './routes/uploads.js';
@@ -481,7 +482,9 @@ async function startServer() {
   registerCommunityRoutes(app, appContext, state.communityPosts);
   registerPersonalProfileRoutes(app, appContext);
   registerRelationshipRoutes(app, appContext);
-  registerConversationRoutes(app, appContext, orderFunding.expireDue);
+  const greetings = state.greetings ??= [];
+  registerConversationRoutes(app, appContext, orderFunding.expireDue, greetings);
+  registerGreetingRoutes(app, appContext, greetings);
 
   const enrichOrder = createOrderEnricher(users, companions);
 

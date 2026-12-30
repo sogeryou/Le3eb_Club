@@ -40,6 +40,13 @@ enum SocialNotificationKind {
   COMMENT_LIKE
 }
 
+enum GreetingTextId {
+  welcome
+  play
+  help
+  team
+}
+
 enum PushDeviceProvider {
   fcm
   apns
@@ -596,6 +603,17 @@ model SocialNotification {
   commentId   String?
 }
 
+model Greeting {
+  id             String         @id
+  senderId       String
+  recipientId    String
+  textId         GreetingTextId
+  day            String
+  conversationId String
+  createdAt      Float
+  repliedAt      Float?
+}
+
 model PushDevice {
   id               String             @id
   userId           String
@@ -832,6 +850,7 @@ model User {
   deviceId                 String?
   deviceModel              String?
   banModules               Json?
+  greetingsOff             Boolean?
   wallet                   Wallet?                   @relation("WalletuserId")
   diamondWallet            DiamondWallet?            @relation("DiamondWalletuserId")
   sessions                 Session[]                 @relation("SessionuserId")
