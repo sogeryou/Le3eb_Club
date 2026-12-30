@@ -22,6 +22,7 @@ import {
   Bell,
   LogOut,
   ExternalLink,
+  ChevronLeft,
   ChevronRight,
   Users,
   Banknote,
@@ -37,8 +38,8 @@ import {
 import { HomeBannerManager } from './HomeBannerManager';
 import { PlayerApplicationReview } from './PlayerApplicationReview';
 import { PLAYER_APPLICATION_ERROR_CODES } from '../shared/playerApplications';
-import { USER_FORM_ACCESS, allows, canOpenNav, isNavId, type NavId } from './access';
-import { adminApi } from './services/adminApi';
+import { DATA_TAB_ACCESS, USER_FORM_ACCESS, allows, canOpenNav, isNavId, type NavId } from './access';
+import { adminApi, type PagedResult } from './services/adminApi';
 import { RefundsPanel } from './RefundsPanel';
 import { useI18n } from '../client/i18n/I18nProvider';
 import { WithdrawalsPanel } from './WithdrawalsPanel';
@@ -113,6 +114,18 @@ const MODULES: SchemaModule[] = [
     actions: [{ label: '标记已处理', action: 'RESOLVE' }]
   }
 ];
+
+const PAGED_LISTS = ['companions', 'orders', 'reviews', 'risks', 'audit'] as const;
+type PagedList = typeof PAGED_LISTS[number];
+type PageState = { page: number; pages: number; hasNext: boolean };
+const FIRST_PAGES: Record<PagedList, number> = { companions: 1, orders: 1, reviews: 1, risks: 1, audit: 1 };
+const NO_PAGES: PageState = { page: 1, pages: 1, hasNext: false };
+/** Where a list stands, from what the server returned: its total and page size, and whether a page follows. */
+const pageState = (page: number, result: PagedResult<unknown>): PageState => ({
+  page,
+  pages: Math.max(page, Math.ceil((result.total ?? 0) / (result.pageSize || 1)) || 1),
+  hasNext: Boolean(result.nextCursor),
+});
 
 const NAV_ITEMS: Array<{ id: NavId; labelKey: MessageKey; icon: typeof LayoutDashboard }> = [
   { id: 'dashboard', labelKey: 'admin.nav.dashboard', icon: LayoutDashboard },
@@ -402,7 +415,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
   }, [userDetail?.user?.id]);
 
   useEffect(() => {
-    loadAll(token).catch(() => {
+    loadAll(token, 'first').catch(() => {
       setStatus(t('admin.status.sessionExpired'));
     });
   }, [token, regionFilter]);
@@ -411,21 +424,25 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
     key: string,
     patch: Partial<{ q?: string; status?: string; severity?: string; page: number; pageSize: number; cursor?: string; sortBy?: string; sortDir?: 'asc' | 'desc' }>
   ) => {
+    pageOf.current = { ...pageOf.current, [key]: 1 };
     setModuleFilters(prev => ({ ...prev, [key]: { ...prev[key], ...patch } }));
   };
 
-  // Cursors for the page after the one on screen. They are kept apart from the filters:
-  // a plain refresh must reload the first page, not walk forward one page each time.
-  const nextCursors = useRef<Record<string, string>>({});
+  // The page each list is on. Kept apart from the filters, so a refresh after a write reloads the
+  // page on screen; a changed filter or region starts again from the first page.
+  const pageOf = useRef<Record<PagedList, number>>({ ...FIRST_PAGES });
+  const [paging, setPaging] = useState<Record<PagedList, PageState>>(() => ({
+    companions: NO_PAGES, orders: NO_PAGES, reviews: NO_PAGES, risks: NO_PAGES, audit: NO_PAGES,
+  }));
 
-  const loadAll = async (authToken: string, nextPageOf?: string) => {
+  const loadAll = async (authToken: string, go?: { key: PagedList; page: number } | 'first', retried = false): Promise<void> => {
     const now = Date.now();
     const start = now - 30 * 24 * 60 * 60 * 1000;
-    const cursorFor = (key: string) => (nextPageOf === key ? nextCursors.current[key] || '' : '');
-    const companionFilter = { ...moduleFilters.companions, cursor: cursorFor('companions') };
-    const orderFilter = { ...moduleFilters.orders, cursor: cursorFor('orders') };
-    const reviewFilter = { ...moduleFilters.reviews, cursor: cursorFor('reviews') };
-    const riskFilter = { ...moduleFilters.risks, cursor: cursorFor('risks') };
+    const pages: Record<PagedList, number> = go === 'first' ? { ...FIRST_PAGES } : go ? { ...pageOf.current, [go.key]: Math.max(1, go.page) } : { ...pageOf.current };
+    const companionFilter = { ...moduleFilters.companions, cursor: '', page: pages.companions };
+    const orderFilter = { ...moduleFilters.orders, cursor: '', page: pages.orders };
+    const reviewFilter = { ...moduleFilters.reviews, cursor: '', page: pages.reviews };
+    const riskFilter = { ...moduleFilters.risks, cursor: '', page: pages.risks };
     const emptyPage = { items: [], nextCursor: null };
     const [d, c, o, r, rk, dc, a, f, ar] = await Promise.all([
       adminApi.dashboard(authToken),
@@ -434,10 +451,23 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
       permissions.includes('REVIEW_MODERATE') ? adminApi.listReviews(authToken, reviewFilter) : emptyPage,
       permissions.includes('RISK_REVIEW') ? adminApi.listRiskEvents(authToken, riskFilter) : emptyPage,
       permissions.includes('RISK_REVIEW') ? adminApi.listDeletionConflicts(authToken) : { items: [] },
-      adminApi.auditLogs(authToken, { ...auditFilter, cursor: cursorFor('audit') }),
+      adminApi.auditLogs(authToken, { ...auditFilter, cursor: '', page: pages.audit }),
       permissions.includes('FINANCE_RECON') ? adminApi.reconcile(authToken, start, now) : null,
       adminApi.auditLogReport(authToken, start, now)
     ]);
+    const results: Record<PagedList, PagedResult<any>> = { companions: c as PagedResult<any>, orders: o as PagedResult<any>, reviews: r as PagedResult<any>, risks: rk as PagedResult<any>, audit: a };
+    // Rows can leave a list between two loads. A page past the end steps back to the last page, once.
+    const lastPages = { ...pages };
+    for (const key of PAGED_LISTS) {
+      const result = results[key];
+      if (pages[key] > 1 && !(result.items || []).length) lastPages[key] = Math.max(1, Math.ceil((result.total ?? 0) / (result.pageSize || 1)));
+    }
+    if (!retried && PAGED_LISTS.some(key => lastPages[key] !== pages[key])) {
+      pageOf.current = lastPages;
+      return loadAll(authToken, undefined, true);
+    }
+    pageOf.current = pages;
+    setPaging(Object.fromEntries(PAGED_LISTS.map(key => [key, pageState(pages[key], results[key])])) as Record<PagedList, PageState>);
     const templates = await adminApi.roleTemplates(authToken);
     setDashboard(d);
     setCompanions(c.items || []);
@@ -449,13 +479,6 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
     setFinance(f);
     setAuditReport(ar);
     setRoleTemplates(templates);
-    nextCursors.current = {
-      companions: c.nextCursor || '',
-      orders: o.nextCursor || '',
-      reviews: r.nextCursor || '',
-      risks: rk.nextCursor || '',
-      audit: a.nextCursor || ''
-    };
   };
 
   useEffect(() => {
@@ -595,6 +618,25 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
     </>;
   };
 
+  // Previous / page x of y / next. In a right-to-left page the row order and the arrows mirror.
+  const pager = (key: PagedList, previous: string, next: string, title: string) => {
+    const state = paging[key];
+    const turn = (page: number, label: string) => run(`${label}「${title}」`, () => loadAll(token!, { key, page }), false);
+    return (
+      <div data-admin-pager={key} data-page={state.page} data-pages={state.pages} className="flex items-center gap-2">
+        <button type="button" data-pager-previous className={`${subtleBtnClass} inline-flex items-center gap-1 disabled:cursor-not-allowed disabled:opacity-40`}
+          disabled={state.page <= 1} onClick={() => turn(state.page - 1, previous)}>
+          <ChevronLeft className="w-4 h-4 rtl:-scale-x-100" aria-hidden="true" />{previous}
+        </button>
+        <span data-pager-position dir="ltr" className="text-xs text-gray-400 tabular-nums">{state.page} / {state.pages}</span>
+        <button type="button" data-pager-next className={`${subtleBtnClass} inline-flex items-center gap-1 disabled:cursor-not-allowed disabled:opacity-40`}
+          disabled={!state.hasNext} onClick={() => turn(state.page + 1, next)}>
+          {next}<ChevronRight className="w-4 h-4 rtl:-scale-x-100" aria-hidden="true" />
+        </button>
+      </div>
+    );
+  };
+
   const renderModuleSection = (module: SchemaModule) => (
     <section className={cardClass}>
       <div className="flex items-center justify-between gap-3 mb-4">
@@ -647,17 +689,10 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
             升序
           </option>
         </select>
-        <button className={primaryBtnClass} onClick={() => run(`刷新「${module.title}」`, () => loadAll(token!), false)}>
+        <button className={primaryBtnClass} onClick={() => run(`刷新「${module.title}」`, () => loadAll(token!, { key: module.key, page: 1 }), false)}>
           应用筛选
         </button>
-        <button
-          className={subtleBtnClass}
-          onClick={() =>
-            run(`加载下一页「${module.title}」`, () => loadAll(token!, module.key), false)
-          }
-        >
-          下一页
-        </button>
+        {pager(module.key, '上一页', '下一页', module.title)}
       </div>
       <div className="md:hidden space-y-2">
         {(recordsMap[module.key] || []).length === 0 && (
@@ -1084,10 +1119,11 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                     ['companions', '陪玩'],
                     ['recharge_risk', '充值风控']
                   ] as const
-                ).map(([key, label]) => (
+                ).filter(([key]) => allows(access, DATA_TAB_ACCESS[key])).map(([key, label]) => (
                   <button
                     key={key}
                     type="button"
+                    data-report-tab={key}
                     className={dataTab === key ? primaryBtnClass : subtleBtnClass}
                     onClick={() => setDataTab(key)}
                   >
@@ -1465,17 +1501,10 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                     最早优先
                   </option>
                 </select>
-                <button className={primaryBtnClass} onClick={() => run(t('admin.ops.filterAuditLogs'), () => loadAll(token), false)}>
+                <button className={primaryBtnClass} onClick={() => run(t('admin.ops.filterAuditLogs'), () => loadAll(token, { key: 'audit', page: 1 }), false)}>
                   应用
                 </button>
-                <button
-                  className={subtleBtnClass}
-                  onClick={() =>
-                    run(t('admin.ops.loadMoreAudit'), () => loadAll(token, 'audit'), false)
-                  }
-                >
-                  下一批
-                </button>
+                {pager('audit', '上一批', '下一批', t('admin.nav.audit'))}
                 <button
                   className={subtleBtnClass}
                   onClick={() =>

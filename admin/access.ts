@@ -47,6 +47,16 @@ export const NAV_ACCESS: Record<NavId, Need> = {
   agencies: 'SUPER_ADMIN',
 };
 
+/** The tabs inside Data Reports. */
+export const DATA_TAB_ACCESS = {
+  overview: null,
+  recharges: null,
+  orders: null,
+  companions: null,
+  withdrawals: 'FINANCE_RECON',
+  recharge_risk: 'RISK_REVIEW',
+} as const satisfies Record<string, Need>;
+
 /** The four forms in a user's detail panel. */
 export const USER_FORM_ACCESS = {
   walletAdjust: 'RECHARGE_MANUAL',
