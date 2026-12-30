@@ -126,7 +126,8 @@ it('shows a sealed audit entry to the highest admin role only', async () => {
   for (const url of ['/api/admin/audit-logs?pageSize=100', '/api/admin/audit-logs/export', '/api/admin/dashboard']) {
     expect(await (await call(url, admin.token)).text()).toContain(sealedAuditId);
     const limited = await call(url, content.token);
-    expect(limited.status).toBe(200);
+    // The export is for the highest admin role alone; the list and the dashboard leave the sealed entry out.
+    expect(limited.status).toBe(url.includes('/export') ? 403 : 200);
     expect(await limited.text()).not.toContain(sealedAuditId);
   }
 });
