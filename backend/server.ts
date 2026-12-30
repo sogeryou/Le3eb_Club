@@ -31,6 +31,7 @@ import { hashPassword as hashPasswordArgon } from './auth/password.js';
 import { verifyAccessToken } from './auth/tokens.js';
 import { getCache } from './cache/redis.js';
 import { metricsMiddleware, register as metricsRegister, withdrawPendingCount } from './observability/metrics.js';
+import { metricsAccess } from './observability/metricsAccess.js';
 import { resolveObjectStore } from './storage/objectStore.js';
 import { createReadinessHandler } from './observability/readiness.js';
 import { startSettlementCron } from './jobs/settlementCron.js';
@@ -138,7 +139,7 @@ async function startServer() {
         && await resolveObjectStore().ping()
       : undefined,
   }));
-  app.get('/metrics', async (_req, res) => {
+  app.get('/metrics', metricsAccess({ token: env.METRICS_TOKEN, production: env.NODE_ENV === 'production' }), async (_req, res) => {
     res.setHeader('Content-Type', metricsRegister.contentType);
     res.end(await metricsRegister.metrics());
   });
