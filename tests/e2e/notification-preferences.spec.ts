@@ -8,15 +8,12 @@ const expect = baseExpect.configure({ timeout: 15_000 });
 const copy = {
   en: { me: 'Me', settings: 'Settings', notifications: 'Notifications', messages: 'Messages',
     switches: ['Chat Messages', 'Order Messages', 'System Messages', 'Post Messages'],
-    always: 'Account security, bans, review results, refunds, withdrawals and support replies are always sent.',
     failed: 'Could not save your changes. Try again.' },
   ar: { me: 'أنا', settings: 'الإعدادات', notifications: 'الإشعارات', messages: 'الرسائل',
     switches: ['رسائل المحادثات', 'رسائل الطلبات', 'رسائل النظام', 'رسائل المنشورات'],
-    always: 'إشعارات أمان الحساب والحظر ونتائج المراجعة والاسترداد والسحب وردود الدعم تُرسل دائمًا.',
     failed: 'تعذر حفظ التغييرات. حاول مجددًا.' },
   tr: { me: 'Profilim', settings: 'Ayarlar', notifications: 'Bildirimler', messages: 'Mesajlar',
     switches: ['Sohbet Bildirimleri', 'Sipariş Bildirimleri', 'Sistem Bildirimleri', 'Gönderi Bildirimleri'],
-    always: 'Hesap güvenliği, yasaklama, inceleme sonuçları, iadeler, para çekme ve destek yanıtları her zaman gönderilir.',
     failed: 'Değişiklikleriniz kaydedilemedi. Tekrar deneyin.' },
 } as const;
 const preferencesPath = '/api/notifications/preferences';
@@ -75,7 +72,8 @@ test('notification switches save to the account, recover from a failed save and 
       const switches = text.switches.map(name => settings.getByRole('switch', { name, exact: true }));
       // Everything starts on, with one line on what no switch can silence.
       for (const item of switches) await expect(item).toHaveAttribute('aria-checked', 'true');
-      await expect(settings.getByText(text.always, { exact: true })).toBeVisible();
+      // The page is the four switches and nothing else: no explanatory note under them.
+      await expect(settings.getByText(/always sent|تُرسل دائمًا|her zaman gönderilir/)).toHaveCount(0);
       expect(await settings.evaluate(() => document.documentElement.dir)).toBe(locale === 'ar' ? 'rtl' : 'ltr');
       await shot(settings, 'switches-on-' + locale);
 
