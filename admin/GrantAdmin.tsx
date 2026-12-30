@@ -3,7 +3,6 @@ import { CheckCircle2, UserPlus, X } from 'lucide-react';
 import { businessRoles, type AdminCandidate, type BusinessRole } from '@shared/adminAccounts';
 import { adminApi } from './services/adminApi';
 import { grantAdminCopy } from './grantAdminCopy';
-import { regionCardLanguage } from './regionTransferCopy';
 
 type Props = {
   token: string;
@@ -14,8 +13,7 @@ const primary = 'inline-flex items-center justify-center gap-2 rounded-xl bg-pur
 const secondary = 'rounded-xl border border-white/15 px-4 py-2.5 text-sm hover:bg-white/10';
 
 export function GrantAdmin({ token, locale, onGranted }: Props) {
-  const browser = typeof navigator === 'undefined' ? undefined : navigator.languages?.[0] ?? navigator.language;
-  const copy = grantAdminCopy[locale === 'zh' ? locale : regionCardLanguage(locale, browser)];
+  const copy = grantAdminCopy[locale];
   const dialog = useRef<HTMLDialogElement>(null);
   const [email, setEmail] = useState('');
   const [user, setUser] = useState<AdminCandidate>();

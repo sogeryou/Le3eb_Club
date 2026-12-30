@@ -13,7 +13,7 @@ test('super admin reviews and grants support, then the new admin signs in with a
     await page.goto(app.origin + '/admin' + hash);
     await page.locator('input[type=email]').fill(email);
     await page.locator('input[type=password]').fill(LOCAL_SEED_PASSWORD);
-    await page.getByRole('button', { name: 'Login', exact: true }).click();
+    await page.getByRole('button', { name: /^(登录|Login)$/, exact: true }).click();
   };
   const owner = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1280, height: 900 } });
   const support = await browser.newPage({ locale: 'en-US', viewport: { width: 1280, height: 900 } });
@@ -60,7 +60,7 @@ test('super admin reviews and grants support, then the new admin signs in with a
     await owner.screenshot({ path: testInfo.outputPath('granted.png') });
     await owner.keyboard.press('Escape');
     await owner.setViewportSize({ width: 1280, height: 900 });
-    await expect(owner.locator('[data-user-row="local_buyer_1"]')).toContainText('Support');
+    await expect(owner.locator('[data-user-row="local_buyer_1"]')).toContainText('客服');
 
     await login(support, mailbox);
     const tickets = support.locator('[data-admin-tickets]');

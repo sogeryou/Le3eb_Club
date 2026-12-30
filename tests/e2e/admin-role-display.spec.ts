@@ -8,7 +8,12 @@ import { agencyAr, agencyEn } from '../../client/i18n/agencyMessages';
 import { messages } from '../../client/i18n/messages';
 import { BUSINESS_TOKEN_KEY, BUSINESS_UI_AUTH_KEY } from '../../client/router/routes';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
+import { ADMIN_TEXTS, type AdminText } from '../../admin/text';
 import { isolatedApp } from '../helpers/isolatedApp';
+
+/** The console's older pages keep their text under its Chinese form; these give the English and Arabic ones. */
+const txEn = (text: AdminText) => ADMIN_TEXTS[text][0];
+const txAr = (text: AdminText) => ADMIN_TEXTS[text][1];
 
 /**
  * What each of the five admin roles is shown, clicked through in a browser against a real,
@@ -142,15 +147,15 @@ test('each admin role is shown only the pages, tabs, fields and forms it can use
       // The super admin gives the role from the user detail, after a confirmation.
       const owner = await openAdmin(browser, superAdmin, 'en', '#users');
       const detail = owner.page.getByRole('dialog');
-      await owner.page.locator('[data-user-row="local_admin"]').getByRole('button', { name: '详情', exact: true }).click();
+      await owner.page.locator('[data-user-row="local_admin"]').getByRole('button', { name: txEn('详情'), exact: true }).click();
       await expect(detail.locator('[data-user-form]')).toHaveCount(4);
       await expect(detail.locator('[data-role-assign]'), 'never its own role').toHaveCount(0);
-      await detail.getByRole('button', { name: '关闭', exact: true }).click();
-      await owner.page.locator('[data-user-row="local_buyer_1"]').getByRole('button', { name: '详情', exact: true }).click();
+      await detail.getByRole('button', { name: txEn('关闭'), exact: true }).click();
+      await owner.page.locator('[data-user-row="local_buyer_1"]').getByRole('button', { name: txEn('详情'), exact: true }).click();
       await expect(detail.locator('[data-user-form]')).toHaveCount(4);
       await expect(detail.locator('[data-role-assign]'), 'not for an ordinary user').toHaveCount(0);
-      await detail.getByRole('button', { name: '关闭', exact: true }).click();
-      await owner.page.locator('[data-user-row="local_content_admin"]').getByRole('button', { name: '详情', exact: true }).click();
+      await detail.getByRole('button', { name: txEn('关闭'), exact: true }).click();
+      await owner.page.locator('[data-user-row="local_content_admin"]').getByRole('button', { name: txEn('详情'), exact: true }).click();
       const assign = detail.locator('[data-role-assign]');
       await expect(assign.getByRole('combobox').locator('option')).toHaveCount(6);
       expect((await assign.getByRole('combobox').locator('option').allInnerTexts()).sort()).toEqual([dash.assign.choose, ...Object.values(dash.roles)].sort());
@@ -258,19 +263,19 @@ test('each admin role is shown only the pages, tabs, fields and forms it can use
       await expect(page.getByRole('button', { name: 'Add admin', exact: true })).toHaveCount(role === 'SUPER_ADMIN' ? 1 : 0);
       const table = page.getByRole('main').locator('table:visible');
       const brief = role === 'CONTENT_ADMIN';
-      await expect(table.locator('th')).toHaveText(brief ? ['用户', '操作'] : ['用户', '状态', '金币', '钻石', '累充 USD', '陪玩', '操作']);
+      await expect(table.locator('th')).toHaveText(brief ? [txEn('用户'), txEn('操作')] : [txEn('用户'), txEn('状态'), txEn('金币'), txEn('钻石'), txEn('累充 USD'), txEn('陪玩'), txEn('操作')]);
       const row = page.locator('[data-user-row="local_buyer_1"]');
       await expect(row.locator('td')).toHaveCount(brief ? 2 : 7);
       for (const cell of await row.locator('td').all()) expect((await cell.innerText()).trim(), `${role} user cell`).not.toBe('');
       await shoot(page, `en-${slug}-03-users`);
-      await row.getByRole('button', { name: '详情', exact: true }).click();
+      await row.getByRole('button', { name: txEn('详情'), exact: true }).click();
       const detail = page.getByRole('dialog');
       if (brief) {
         await expect(detail.locator('[data-user-brief]')).toContainText('[LOCAL] Buyer 1');
         await expect(detail.locator('[data-user-brief]')).toContainText('local_buyer_1');
-        await expect(detail.getByText(/邮箱|金币|钻石|流水/)).toHaveCount(0);
+        for (const label of [txEn('邮箱'), txEn('金币'), txEn('钻石'), txEn('最近流水（最多 200 条）')]) await expect(detail.getByText(label)).toHaveCount(0);
       } else {
-        await expect(detail.getByText('最近流水（最多 200 条）')).toBeVisible();
+        await expect(detail.getByText(txEn('最近流水（最多 200 条）'))).toBeVisible();
       }
       expect(await detail.locator('[data-user-form]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-user-form'))), `${role} forms`).toEqual(forms);
       await expect(detail.locator('[data-role-assign]')).toHaveCount(0);
@@ -328,14 +333,14 @@ test('each admin role is shown only the pages, tabs, fields and forms it can use
   expect(gap).toBeGreaterThanOrEqual(8);
   await shoot(arabic.page, 'ar-content-01-dashboard');
   await navAr.getByRole('button', { name: messages.ar['admin.nav.users'], exact: true }).click();
-  await arabic.page.locator('[data-user-row="local_buyer_1"]').getByRole('button', { name: '详情', exact: true }).click();
+  await arabic.page.locator('[data-user-row="local_buyer_1"]').getByRole('button', { name: txAr('详情'), exact: true }).click();
   await expect(arabic.page.locator('[data-user-brief]')).toContainText('local_buyer_1');
   await shoot(arabic.page, 'ar-content-02-user-detail');
   await arabic.context.close();
 
   // The role names of the assignment list, in Arabic.
   const owner = await openAdmin(browser, superAdmin, 'ar', '#users');
-  await owner.page.locator('[data-user-row="local_content_admin"]').getByRole('button', { name: '详情', exact: true }).click();
+  await owner.page.locator('[data-user-row="local_content_admin"]').getByRole('button', { name: txAr('详情'), exact: true }).click();
   const assign = owner.page.locator('[data-role-assign]');
   await expect(assign).toContainText(dashboardCopy.ar.assign.title);
   await expect(assign.getByRole('combobox').locator('option')).toContainText([dashboardCopy.ar.assign.choose, dashboardCopy.ar.roles.SUPPORT_ADMIN]);

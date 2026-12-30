@@ -2,7 +2,6 @@ import { AssetLedgerPanel } from './AssetLedgerPanel';
 import { GrantAdmin } from './GrantAdmin';
 import { CompanionRegionControl } from "./CompanionRegionControl";
 import { setAdminRegionFilter } from "./services/adminApi";
-import { useRegionCopy } from "../client/components/RegionChangePanel";
 import { RegionManager } from "./RegionManager";
 import { ModerationPanel } from "./ModerationPanel";
 import { TicketsPanel } from "./TicketsPanel";
@@ -43,12 +42,14 @@ import { AUDIT_EXPORT_ACCESS, DATA_TAB_ACCESS, ROLE_ASSIGN_ACCESS, USER_FORM_ACC
 import { adminApi, type PagedResult } from './services/adminApi';
 import { RefundsPanel } from './RefundsPanel';
 import { useI18n } from '../client/i18n/I18nProvider';
+import { AdminLanguagePicker, useAdminLocale } from './adminLocale';
+import { adminTime } from './format';
+import { useAdminRegionCopy } from './sharedCopy';
+import { useTx, type AdminText, type Tx } from './text';
+import { isDenied, supportCopy } from './supportCopy';
 import { WithdrawalsPanel } from './WithdrawalsPanel';
 import { DiamondPolicyPanel } from './DiamondPolicyPanel';
 import type { MessageKey } from '../client/i18n/messages';
-
-// M7 scope keeps admin localization as M8 prep only.
-const ADMIN_I18N_PREP_NOTE = 'M8 admin localization prep anchor';
 
 type AdminWorkbenchProps = {
   token: string;
@@ -61,11 +62,11 @@ type AdminWorkbenchProps = {
   onLogout: () => void | Promise<void>;
 };
 
-type SchemaAction = { label: string; action: string };
+type SchemaAction = { label: AdminText; action: string };
 type SchemaModule = {
   key: 'companions' | 'orders' | 'reviews' | 'risks';
-  title: string;
-  columns: Array<{ key: string; label: string }>;
+  title: AdminText;
+  columns: Array<{ key: string; label: AdminText }>;
   actions: SchemaAction[];
 };
 
@@ -207,30 +208,7 @@ const selectDropdownArrowStyle: CSSProperties = {
 };
 const optionClass = 'bg-[#130d1c] text-gray-100';
 
-const METRIC_LABELS: Record<string, string> = {
-  companionsPending: '待审核陪玩',
-  ordersDisputed: '争议订单',
-  reviewsRejected: '驳回评价',
-  openRiskEvents: '未处理风控',
-  rechargePending: '待处理充值',
-  totalRechargeUsd: '充值总额(USD)',
-  totalOrderCoins: '订单总额(金币)',
-  totalRefundCoins: '退款总额(金币)',
-  totalStoreRefundCoins: '商店退款通知总额(金币)',
-  totalIncomeCoins: '收入总额(钻石)',
-  rechargeUserCount: '充值人数',
-  orderPlacerCount: '下单人数',
-  completedOrderCount: '完成订单数',
-  completedOrderCoins: '完成订单金币',
-  giftCoins: '送礼金币',
-  diamondIncomeApprox: '钻石收入(近似)',
-  platformCoins: '平台金币余额',
-  platformDiamonds: '平台钻石余额',
-  debtUsers: '欠额用户数',
-  totalDebtCoins: '欠额总额(金币)'
-};
-
-const STATUS_LABEL_ZH: Record<string, string> = {
+const STATUS_LABELS: Record<string, AdminText> = {
   ACTIVE: '正常',
   FROZEN: '已冻结',
   RISK_HOLD: '风控中',
@@ -264,26 +242,8 @@ const STATUS_LABEL_ZH: Record<string, string> = {
   NEGATIVE_BALANCE: '负余额'
 };
 
-function toDisplayLabel(key: string) {
-  return METRIC_LABELS[key] || key.replace(/([a-z])([A-Z])/g, '$1 $2');
-}
-
-function formatMaybeTimestamp(value: unknown): string {
-  if (typeof value === 'number' && value > 1_000_000_000_000) {
-    return new Date(value).toLocaleString('zh-CN');
-  }
-  return String(value ?? '');
-}
-
-function formatMetricValue(key: string, value: unknown): string {
-  if (typeof value === 'number') {
-    if (key.toLowerCase().includes('usd')) return `$${value.toFixed(2)}`;
-    if (key === 'totalIncomeCoins') return `${value.toLocaleString('zh-CN')} 钻石`;
-    if (key.toLowerCase().includes('coins')) return `${value.toLocaleString('zh-CN')} 金币`;
-    return value.toLocaleString('zh-CN');
-  }
-  return String(value ?? '');
-}
+const formatMaybeTimestamp = (value: unknown): string =>
+  typeof value === 'number' && value > 1_000_000_000_000 ? adminTime(value) : String(value ?? '');
 
 function statusBadgeClass(value: unknown): string {
   const v = String(value || '').toUpperCase();
@@ -299,11 +259,11 @@ function statusBadgeClass(value: unknown): string {
   return 'bg-white/10 border-white/20 text-gray-200';
 }
 
-function renderCellValue(value: unknown) {
+function renderCell(value: unknown, tx: Tx) {
   if (typeof value === 'string') {
     const upper = value.toUpperCase();
     if (/^[A-Z_]+$/.test(upper) && upper.length >= 3) {
-      const text = STATUS_LABEL_ZH[upper] || value;
+      const text = STATUS_LABELS[upper] ? tx(STATUS_LABELS[upper]) : value;
       return (
         <span className={`inline-flex px-2 py-0.5 rounded-lg border text-[10px] font-bold ${statusBadgeClass(value)}`}>
           {text}
@@ -326,12 +286,22 @@ function renderRecordTitle(module: SchemaModule, record: any): string {
 }
 
 export default function AdminWorkbench({ token, adminEmail, permissions, roleTemplate, adminId, onLogout }: AdminWorkbenchProps) {
-  void ADMIN_I18N_PREP_NOTE;
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
+  const { locale } = useAdminLocale();
+  const tx = useTx();
+  const renderCellValue = (value: unknown) => renderCell(value, tx);
+  /** A failure in the console's language: the role sentence for a refusal, otherwise the plain sentence with the server's code. */
+  const failText = (error: unknown, fallback: string) => {
+    const code = error instanceof Error ? error.message : '';
+    if (isDenied(error)) return supportCopy[locale].forbidden;
+    return /^[A-Z][A-Z0-9_]+$/.test(code) ? `${fallback} (${code})` : fallback;
+  };
   const dash = dashboardCopy[locale];
-  const regionLabels = useRegionCopy();
+  const regionLabels = useAdminRegionCopy();
   const [regionFilter, setRegionFilter] = useState("");
   const [status, setStatus] = useState(t('admin.status.ready'));
+  // A status sentence is written in the language of its moment; a new language starts from the plain one.
+  useEffect(() => { setStatus(t('admin.status.ready')); }, [locale]); // eslint-disable-line react-hooks/exhaustive-deps
   const [dashboard, setDashboard] = useState<any>(null);
   const [settlement, setSettlement] = useState<import('./services/adminApi').SettlementStatusView | null>(null);
   const [companions, setCompanions] = useState<any[]>([]);
@@ -511,7 +481,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
     adminApi
       .listOperationsUsers(token, { q: userListQ || undefined, status: userListStatus || undefined, page: 1, pageSize: 40 })
       .then(r => setOpsUsers(r.items || []))
-      .catch((e: Error) => setStatus(e.message || t('admin.status.operationFailed')));
+      .catch((e: Error) => setStatus(failText(e, t('admin.status.operationFailed'))));
   }, [token, activeNav, userListQ, userListStatus, regionFilter]);
 
   useEffect(() => {
@@ -538,7 +508,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
           setDataRechargeRisk(r.items || []);
         }
       } catch (e: any) {
-        setStatus(e?.message || t('admin.status.dataReportLoadFailed'));
+        setStatus(failText(e, t('admin.status.dataReportLoadFailed')));
       }
     };
     void load();
@@ -556,22 +526,22 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
     } catch (error) {
       const message = (error as Error).message;
       // Approved players' games are changed through Player Applications, not the legacy record.
-      setStatus(message === PLAYER_APPLICATION_ERROR_CODES.APPLICATION_REQUIRED ? t('admin.playerApps.legacyEdit') : message || t('admin.status.operationFailed'));
+      setStatus(message === PLAYER_APPLICATION_ERROR_CODES.APPLICATION_REQUIRED ? t('admin.playerApps.legacyEdit') : failText(error, t('admin.status.operationFailed')));
     }
   };
   const reviewCompanion = (record: { id: string; updatedAt: number }, action: 'APPROVE' | 'REJECT') => {
     if (!token) return;
     let reason: string | undefined;
     if (action === 'REJECT') {
-      const value = window.prompt('请输入驳回理由（申请人可见）');
+      const value = window.prompt(tx('请输入驳回理由（申请人可见）'));
       if (value === null) return;
       reason = value.trim();
       if (!reason || reason.length > 1000) {
-        setStatus('驳回理由必须为 1–1000 个字符。');
+        setStatus(tx('驳回理由必须为 1–1000 个字符。'));
         return;
       }
     }
-    void run(action === 'APPROVE' ? '批准陪玩' : '驳回申请',
+    void run(action === 'APPROVE' ? tx('批准陪玩') : tx('驳回申请'),
       () => adminApi.reviewCompanion(token, record.id, action, reason, record.updatedAt));
   };
   const gameResolution = (record: { id: string; gameName: string; gameResolutionRequired?: boolean }) => record.gameResolutionRequired ? (
@@ -579,14 +549,14 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
       event.preventDefault();
       if (!token) return;
       const gameId = String(new FormData(event.currentTarget).get('gameId') ?? '');
-      void run('更正游戏并送审', () => adminApi.resolveCompanionGame(token, record.id, gameId));
+      void run(tx('更正游戏并送审'), () => adminApi.resolveCompanionGame(token, record.id, gameId));
     }}>
-      <p className="text-amber-300">旧游戏名待确认：{record.gameName}。未确认前不在公共列表展示。</p>
+      <p className="text-amber-300">{tx('旧游戏名待确认：{name}。未确认前不在公共列表展示。', { name: record.gameName })}</p>
       <select name="gameId" required defaultValue="" className="bg-[#07382a] rounded p-2">
-        <option value="" disabled>选择真实游戏</option>
+        <option value="" disabled>{tx('选择真实游戏')}</option>
         {GAME_CATALOG.map(game => <option value={game.id} key={game.id}>{game.name}</option>)}
       </select>
-      <button className="rounded border p-2" type="submit">更正并送审</button>
+      <button className="rounded border p-2" type="submit">{tx('更正并送审')}</button>
     </form>
   ) : null;
   const handleLogout = async () => {
@@ -623,30 +593,30 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
       if (!token) return;
       try {
         const proof = await adminApi.getOrderCompletionProof(token, record.id, attachment?.id);
-        setOrderProof({ url: URL.createObjectURL(proof), isVideo: proof.type.startsWith('video/'), name: attachment?.name ?? '订单截图' });
+        setOrderProof({ url: URL.createObjectURL(proof), isVideo: proof.type.startsWith('video/'), name: attachment?.name ?? tx('订单截图') });
         orderProofDialog.current?.showModal();
-      } catch { setStatus('无法打开订单凭证'); }
+      } catch { setStatus(tx('无法打开订单凭证')); }
     };
     return <>
-      {record.completionProof && <button type="button" className={small} onClick={() => void showProof()}>查看截图</button>}
+      {record.completionProof && <button type="button" className={small} onClick={() => void showProof()}>{tx('查看截图')}</button>}
       {record.disputeAttachments?.map((file: { id: string; name: string }) =>
         <button key={file.id} type="button" title={file.name} className={`${small} max-w-36 truncate`} onClick={() => void showProof(file)}>{file.name}</button>)}
       {canRefund && <button type="button" className={small} onClick={() => {
-        if (window.confirm('关闭该订单并将冻结金币全额退给买家？')) void run('订单退款关闭', () => adminApi.operateOrder(token!, record.id, 'FORCE_CANCEL'));
-      }}>{record.status === 'DISPUTED' ? '退款关闭' : '强制取消'}</button>}
+        if (window.confirm(tx('关闭该订单并将冻结金币全额退给买家？'))) void run(tx('订单退款关闭'), () => adminApi.operateOrder(token!, record.id, 'FORCE_CANCEL'));
+      }}>{record.status === 'DISPUTED' ? tx('退款关闭') : tx('强制取消')}</button>}
       {canSettle && <button type="button" className={small} onClick={() => {
-        if (window.confirm('确认服务已完成，将冻结金币用于支付并向陪玩结算？')) {
-          void run('完成结算', () => adminApi.operateOrder(token!, record.id, 'SETTLE_DISPUTE'));
+        if (window.confirm(tx('确认服务已完成，将冻结金币用于支付并向陪玩结算？'))) {
+          void run(tx('完成结算'), () => adminApi.operateOrder(token!, record.id, 'SETTLE_DISPUTE'));
         }
-      }}>完成结算</button>}
-      {legacyDispute && <button type="button" className={small} onClick={() => run('解决争议', () => adminApi.operateOrder(token!, record.id, 'RESOLVE_DISPUTE'))}>解决争议</button>}
+      }}>{tx('完成结算')}</button>}
+      {legacyDispute && <button type="button" className={small} onClick={() => run(tx('解决争议'), () => adminApi.operateOrder(token!, record.id, 'RESOLVE_DISPUTE'))}>{tx('解决争议')}</button>}
     </>;
   };
 
   // Previous / page x of y / next. In a right-to-left page the row order and the arrows mirror.
   const pager = (key: PagedList, previous: string, next: string, title: string) => {
     const state = paging[key];
-    const turn = (page: number, label: string) => run(`${label}「${title}」`, () => loadAll(token!, { key, page }), false);
+    const turn = (page: number, label: string) => run(`${label} · ${title}`, () => loadAll(token!, { key, page }), false);
     return (
       <div data-admin-pager={key} data-page={state.page} data-pages={state.pages} className="flex items-center gap-2">
         <button type="button" data-pager-previous className={`${subtleBtnClass} inline-flex items-center gap-1 disabled:cursor-not-allowed disabled:opacity-40`}
@@ -665,14 +635,14 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
   const renderModuleSection = (module: SchemaModule) => (
     <section className={cardClass}>
       <div className="flex items-center justify-between gap-3 mb-4">
-        <h3 className="text-lg font-bold">{module.title}</h3>
-        <span className="text-[10px] text-gray-500">最多展示 30 条</span>
+        <h3 className="text-lg font-bold">{tx(module.title)}</h3>
+        <span className="text-[10px] text-gray-500">{tx('最多展示 30 条')}</span>
       </div>
       <div className="flex gap-2 mb-3 flex-wrap p-3 rounded-2xl bg-black/20 border border-white/10">
         {(module.key === 'companions' || module.key === 'orders' || module.key === 'reviews') && (
           <input
             className={inputClass}
-            placeholder="关键词"
+            placeholder={tx('关键词')}
             value={moduleFilters[module.key].q || ''}
             onChange={e => setModuleFilter(module.key, { q: e.target.value })}
           />
@@ -680,7 +650,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
         {(module.key === 'companions' || module.key === 'orders' || module.key === 'reviews') && (
           <input
             className={inputClass}
-            placeholder="状态筛选"
+            placeholder={tx('状态筛选')}
             value={moduleFilters[module.key].status || ''}
             onChange={e => setModuleFilter(module.key, { status: e.target.value })}
           />
@@ -689,13 +659,13 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
           <>
             <input
               className={inputClass}
-              placeholder="状态"
+              placeholder={tx('状态')}
               value={moduleFilters[module.key].status || ''}
               onChange={e => setModuleFilter(module.key, { status: e.target.value })}
             />
             <input
               className={inputClass}
-              placeholder="严重度"
+              placeholder={tx('严重度')}
               value={moduleFilters[module.key].severity || ''}
               onChange={e => setModuleFilter(module.key, { severity: e.target.value })}
             />
@@ -708,20 +678,20 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
           onChange={e => setModuleFilter(module.key, { sortDir: e.target.value as 'asc' | 'desc' })}
         >
           <option className={optionClass} value="desc">
-            降序
+            {tx('降序')}
           </option>
           <option className={optionClass} value="asc">
-            升序
+            {tx('升序')}
           </option>
         </select>
-        <button className={primaryBtnClass} onClick={() => run(`刷新「${module.title}」`, () => loadAll(token!, { key: module.key, page: 1 }), false)}>
-          应用筛选
+        <button className={primaryBtnClass} onClick={() => run(tx('刷新「{title}」', { title: tx(module.title) }), () => loadAll(token!, { key: module.key, page: 1 }), false)}>
+          {tx('应用筛选')}
         </button>
-        {pager(module.key, '上一页', '下一页', module.title)}
+        {pager(module.key, tx('上一页'), tx('下一页'), tx(module.title))}
       </div>
       <div className="md:hidden space-y-2">
         {(recordsMap[module.key] || []).length === 0 && (
-          <div className="rounded-2xl border border-white/10 bg-black/20 p-4 text-sm text-gray-400">暂无数据，调整筛选或刷新后重试。</div>
+          <div className="rounded-2xl border border-white/10 bg-black/20 p-4 text-sm text-gray-400">{tx('暂无数据，调整筛选或刷新后重试。')}</div>
         )}
         {(recordsMap[module.key] || []).slice(0, 30).map((record: any) => (
           <div key={record.id} data-admin-row={record.id} className="rounded-2xl border border-white/10 bg-black/20 p-3 space-y-2">
@@ -735,7 +705,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
             <div className="grid grid-cols-2 gap-2 text-[10px]">
               {module.columns.slice(0, 4).map(col => (
                 <div key={`${record.id}-${col.key}`} className="rounded-xl bg-white/5 border border-white/10 p-2">
-                  <p className="text-gray-500">{col.label}</p>
+                  <p className="text-gray-500">{tx(col.label)}</p>
                   <p className="text-gray-200 mt-1">{renderCellValue(record[col.key])}</p>
                 </div>
               ))}
@@ -754,7 +724,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                     key={a.action}
                     onClick={() => reviewCompanion(record, a.action as 'APPROVE' | 'REJECT')}
                   >
-                    {a.label}
+                    {tx(a.label)}
                   </button>
                 ))}
               {module.key === 'orders' && renderOrderActions(record)}
@@ -764,23 +734,23 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                     className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 transition-colors text-[10px]"
                     key={a.action}
                     onClick={() =>
-                      run(`评价 ${a.label}`, () =>
-                        adminApi.moderateReview(token!, record.id, a.action as 'APPROVE' | 'REJECT', '后台审核')
+                      run(tx('评价 {action}', { action: tx(a.label) }), () =>
+                        adminApi.moderateReview(token!, record.id, a.action as 'APPROVE' | 'REJECT', tx('后台审核'))
                       )
                     }
                   >
-                    {a.label}
+                    {tx(a.label)}
                   </button>
                 ))}
               {module.key === 'risks' && (
                 record.type === 'ACCOUNT_DELETION_CONFLICT' ? (
-                  <span className="text-[10px] text-amber-300">请在下方冲突队列复核</span>
+                  <span className="text-[10px] text-amber-300">{tx('请在下方冲突队列复核')}</span>
                 ) : (
                   <button
                     className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 transition-colors text-[10px]"
                     onClick={() => run(t('admin.ops.resolveRiskEvent'), () => adminApi.resolveRiskEvent(token!, record.id))}
                   >
-                    标记已处理
+                    {tx('标记已处理')}
                   </button>
                 )
               )}
@@ -794,17 +764,17 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
             <tr>
               {module.columns.map(col => (
                 <th key={col.key} className="text-left border-b border-white/10 py-3 px-3 text-gray-300 font-bold">
-                  {col.label}
+                  {tx(col.label)}
                 </th>
               ))}
-              <th className="text-left border-b border-white/10 py-3 px-3 text-gray-300 font-bold w-48">操作</th>
+              <th className="text-left border-b border-white/10 py-3 px-3 text-gray-300 font-bold w-48">{tx('操作')}</th>
             </tr>
           </thead>
           <tbody>
             {(recordsMap[module.key] || []).length === 0 && (
               <tr>
                 <td colSpan={module.columns.length + 1} className="py-8 px-3 text-center text-gray-400">
-                  暂无数据，调整筛选或刷新后重试。
+                  {tx('暂无数据，调整筛选或刷新后重试。')}
                 </td>
               </tr>
             )}
@@ -827,7 +797,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                         key={a.action}
                         onClick={() => reviewCompanion(record, a.action as 'APPROVE' | 'REJECT')}
                       >
-                        {a.label}
+                        {tx(a.label)}
                       </button>
                     ))}
                   {module.key === 'orders' && renderOrderActions(record)}
@@ -837,23 +807,23 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                         className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 transition-colors text-purple-200"
                         key={a.action}
                         onClick={() =>
-                          run(`评价 ${a.label}`, () =>
-                            adminApi.moderateReview(token!, record.id, a.action as 'APPROVE' | 'REJECT', '后台审核')
+                          run(tx('评价 {action}', { action: tx(a.label) }), () =>
+                            adminApi.moderateReview(token!, record.id, a.action as 'APPROVE' | 'REJECT', tx('后台审核'))
                           )
                         }
                       >
-                        {a.label}
+                        {tx(a.label)}
                       </button>
                     ))}
                   {module.key === 'risks' && (
                     record.type === 'ACCOUNT_DELETION_CONFLICT' ? (
-                      <span className="text-xs text-amber-300">请在冲突队列复核</span>
+                      <span className="text-xs text-amber-300">{tx('请在冲突队列复核')}</span>
                     ) : (
                       <button
                         className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 transition-colors text-purple-200"
                         onClick={() => run(t('admin.ops.resolveRiskEvent'), () => adminApi.resolveRiskEvent(token!, record.id))}
                       >
-                        标记已处理
+                        {tx('标记已处理')}
                       </button>
                     )
                   )}
@@ -873,13 +843,13 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
       <dialog ref={orderProofDialog} aria-labelledby="admin-order-proof-title" onClose={() => setOrderProof(undefined)}
         className="m-auto max-h-[90dvh] w-[min(90vw,40rem)] rounded-2xl border border-white/10 bg-[#1a0b2e] p-4 text-white backdrop:bg-black/70">
         <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 id="admin-order-proof-title" className="min-w-0 truncate font-bold">{orderProof?.name ?? '订单凭证'}</h2>
-          <button type="button" className="rounded-lg bg-white/10 px-3 py-2" onClick={() => orderProofDialog.current?.close()}>关闭</button>
+          <h2 id="admin-order-proof-title" className="min-w-0 truncate font-bold">{orderProof?.name ?? tx('订单凭证')}</h2>
+          <button type="button" className="rounded-lg bg-white/10 px-3 py-2" onClick={() => orderProofDialog.current?.close()}>{tx('关闭')}</button>
         </div>
         {orderProof && (orderProof.isVideo ? <>
-          <video controls playsInline preload="metadata" aria-label="申诉视频" src={orderProof.url} className="max-h-[65dvh] w-full rounded-lg bg-black" />
-          <a href={orderProof.url} download={orderProof.name} className="mt-3 inline-block text-sm text-purple-300 underline">下载视频</a>
-        </> : <img className="max-h-[70dvh] w-full object-contain" src={orderProof.url} alt="订单凭证" />)}
+          <video controls playsInline preload="metadata" aria-label={tx('申诉视频')} src={orderProof.url} className="max-h-[65dvh] w-full rounded-lg bg-black" />
+          <a href={orderProof.url} download={orderProof.name} className="mt-3 inline-block text-sm text-purple-300 underline">{tx('下载视频')}</a>
+        </> : <img className="max-h-[70dvh] w-full object-contain" src={orderProof.url} alt={tx('订单凭证')} />)}
       </dialog>
       <aside className="hidden md:flex w-60 shrink-0 flex-col border-r border-white/10 bg-[#1a0b2e]/95 backdrop-blur-md">
         <div className="h-16 flex items-center px-5 border-b border-white/10">
@@ -937,6 +907,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
             <span className="hidden sm:inline text-[10px] text-gray-500 max-w-[200px] truncate" title={status}>
               {status}
             </span>
+            <AdminLanguagePicker className="rounded-xl border border-white/15 bg-[#130d1c] px-2 py-1.5 text-xs text-gray-100" />
             <button type="button" className="p-2 rounded-xl text-gray-400 hover:bg-white/10 hover:text-white transition-colors" aria-label={t('admin.shell.notifications')}>
               <Bell className="w-4 h-4" />
             </button>
@@ -1021,7 +992,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
           {activeNav === 'users' && (
             <section className={cardClass}>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-lg font-bold">用户列表</h3>
+                <h3 className="text-lg font-bold">{tx('用户列表')}</h3>
                 {allows(access, ROLE_ASSIGN_ACCESS) && <GrantAdmin token={token} locale={locale} onGranted={grant =>
                   setOpsUsers(rows => rows.map(row => row.id === grant.id ? { ...row, ...grant, role: 'ADMIN' } : row))
                 } />}
@@ -1029,7 +1000,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
               <div className="flex flex-wrap gap-2 mb-3">
                 <input
                   className={inputClass}
-                  placeholder={fullRecords ? '搜索 ID / 用户名 / 邮箱' : '搜索 ID / 用户名'}
+                  placeholder={fullRecords ? tx('搜索 ID / 用户名 / 邮箱') : tx('搜索 ID / 用户名')}
                   value={userListQ}
                   onChange={e => setUserListQ(e.target.value)}
                 />
@@ -1040,16 +1011,16 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                   onChange={e => setUserListStatus(e.target.value)}
                 >
                   <option className={optionClass} value="">
-                    全部状态
+                    {tx('全部状态')}
                   </option>
                   <option className={optionClass} value="ACTIVE">
-                    正常
+                    {tx('正常')}
                   </option>
                   <option className={optionClass} value="FROZEN">
-                    已冻结
+                    {tx('已冻结')}
                   </option>
                   <option className={optionClass} value="RISK_HOLD">
-                    风控中
+                    {tx('风控中')}
                   </option>
                 </select>}
               </div>
@@ -1057,13 +1028,13 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                 <table className="w-full border-collapse text-xs">
                   <thead>
                     <tr>
-                      <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">用户</th>
-                      {fullRecords && <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">状态</th>}
-                      {fullRecords && <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">金币</th>}
-                      {fullRecords && <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">钻石</th>}
-                      {fullRecords && <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">累充 USD</th>}
-                      {fullRecords && <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">陪玩</th>}
-                      <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">操作</th>
+                      <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">{tx('用户')}</th>
+                      {fullRecords && <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">{tx('状态')}</th>}
+                      {fullRecords && <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">{tx('金币')}</th>}
+                      {fullRecords && <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">{tx('钻石')}</th>}
+                      {fullRecords && <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">{tx('累充 USD')}</th>}
+                      {fullRecords && <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">{tx('陪玩')}</th>}
+                      <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">{tx('操作')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1080,13 +1051,13 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                           <p>{u.coins}</p>
                           {(u.recoverableDebt ?? 0) > 0 && (
                             <p className="mt-1 inline-flex rounded-md border border-rose-400/40 bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
-                              金币欠额 {u.recoverableDebt}
+                              {tx('金币欠额 {n}', { n: u.recoverableDebt })}
                             </p>
                           )}
                         </td>
                         <td className="border-b border-white/5 py-2 px-2">{u.diamonds}</td>
                         <td className="border-b border-white/5 py-2 px-2">${Number(u.lifetimeRechargeUsd || 0).toFixed(2)}</td>
-                        <td className="border-b border-white/5 py-2 px-2">{u.isCompanion ? '是' : '否'}</td>
+                        <td className="border-b border-white/5 py-2 px-2">{u.isCompanion ? tx('是') : tx('否')}</td>
                         </>}
                         <td className="border-b border-white/5 py-2 px-2">
                           <button
@@ -1096,10 +1067,10 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                               adminApi
                                 .getOperationsUser(token!, u.id)
                                 .then(setUserDetail)
-                                .catch((e: Error) => setStatus(e.message || t('admin.status.operationFailed')))
+                                .catch((e: Error) => setStatus(failText(e, t('admin.status.operationFailed'))))
                             }
                           >
-                            详情
+                            {tx('详情')}
                           </button>
                         </td>
                       </tr>
@@ -1115,7 +1086,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                     <p className="text-[10px] text-gray-500">{u.id}</p>
                     {(u.recoverableDebt ?? 0) > 0 && (
                       <p className="inline-flex rounded-md border border-rose-400/40 bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
-                        金币欠额 {u.recoverableDebt}
+                        {tx('金币欠额 {n}', { n: u.recoverableDebt })}
                       </p>
                     )}
                     <button
@@ -1125,10 +1096,10 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                         adminApi
                           .getOperationsUser(token!, u.id)
                           .then(setUserDetail)
-                          .catch((e: Error) => setStatus(e.message || t('admin.status.operationFailed')))
+                          .catch((e: Error) => setStatus(failText(e, t('admin.status.operationFailed'))))
                       }
                     >
-                      详情
+                      {tx('详情')}
                     </button>
                   </div>
                 ))}
@@ -1148,10 +1119,10 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
 
           {activeNav === 'data' && (
             <section className={cardClass}>
-              <h3 className="text-lg font-bold mb-3">数据报表</h3>
+              <h3 className="text-lg font-bold mb-3">{tx('数据报表')}</h3>
               <div className="flex flex-wrap gap-2 mb-3 items-end">
                 <label className="text-[10px] text-gray-500">
-                  开始
+                  {tx('开始')}
                   <input
                     type="datetime-local"
                     className={`${inputClass} block mt-1`}
@@ -1160,7 +1131,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                   />
                 </label>
                 <label className="text-[10px] text-gray-500">
-                  结束
+                  {tx('结束')}
                   <input
                     type="datetime-local"
                     className={`${inputClass} block mt-1`}
@@ -1178,7 +1149,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                     className={dataTab === key ? primaryBtnClass : subtleBtnClass}
                     onClick={() => setDataTab(key)}
                   >
-                    {label}
+                    {tx(label)}
                   </button>
                 ))}
               </div>
@@ -1188,8 +1159,8 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                     .filter(([k, v]) => k !== 'range' && typeof v !== 'object')
                     .map(([k, v]) => (
                       <div key={k} className="bg-black/20 border border-white/10 rounded-2xl p-3">
-                        <p className="text-[10px] text-gray-500 font-bold">{toDisplayLabel(k)}</p>
-                        <p className="text-lg font-black text-white mt-1">{formatMetricValue(k, v)}</p>
+                        <p className="text-[10px] text-gray-500 font-bold">{dashboardMetricLabel(dash, k)}</p>
+                        <p className="text-lg font-black text-white mt-1">{dashboardMetricValue(dash, k, v)}</p>
                       </div>
                     ))}
                 </div>
@@ -1199,11 +1170,11 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                   <table className="w-full">
                     <thead>
                       <tr className="text-left text-gray-400 border-b border-white/10">
-                        <th className="p-2">时间</th>
-                        <th className="p-2">用户</th>
-                        <th className="p-2">金额 USD</th>
-                        <th className="p-2">金币</th>
-                        <th className="p-2">状态</th>
+                        <th className="p-2">{tx('时间')}</th>
+                        <th className="p-2">{tx('用户')}</th>
+                        <th className="p-2">{tx('金额 USD')}</th>
+                        <th className="p-2">{tx('金币')}</th>
+                        <th className="p-2">{tx('状态')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1225,11 +1196,11 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                   <table className="w-full">
                     <thead>
                       <tr className="text-left text-gray-400 border-b border-white/10">
-                        <th className="p-2">订单</th>
-                        <th className="p-2">买家</th>
-                        <th className="p-2">陪玩</th>
-                        <th className="p-2">金额</th>
-                        <th className="p-2">状态</th>
+                        <th className="p-2">{tx('订单')}</th>
+                        <th className="p-2">{tx('买家')}</th>
+                        <th className="p-2">{tx('陪玩')}</th>
+                        <th className="p-2">{tx('金额')}</th>
+                        <th className="p-2">{tx('状态')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1251,10 +1222,10 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                   <table className="w-full">
                     <thead>
                       <tr className="text-left text-gray-400 border-b border-white/10">
-                        <th className="p-2">时间</th>
-                        <th className="p-2">用户</th>
-                        <th className="p-2">钻石</th>
-                        <th className="p-2">状态</th>
+                        <th className="p-2">{tx('时间')}</th>
+                        <th className="p-2">{tx('用户')}</th>
+                        <th className="p-2">{tx('钻石')}</th>
+                        <th className="p-2">{tx('状态')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1275,11 +1246,11 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                   <table className="w-full">
                     <thead>
                       <tr className="text-left text-gray-400 border-b border-white/10">
-                        <th className="p-2">陪玩</th>
-                        <th className="p-2">完成单</th>
-                        <th className="p-2">争议</th>
-                        <th className="p-2">评分</th>
-                        <th className="p-2">收入金币</th>
+                        <th className="p-2">{tx('陪玩')}</th>
+                        <th className="p-2">{tx('完成单')}</th>
+                        <th className="p-2">{tx('争议')}</th>
+                        <th className="p-2">{tx('评分')}</th>
+                        <th className="p-2">{tx('收入金币')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1306,7 +1277,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                     <li key={i} className="rounded-xl border border-white/10 bg-black/20 p-3">
                       <p className="font-bold text-white">{row.username || row.recharge?.userId}</p>
                       <p className="text-gray-400">{row.triggerReason}</p>
-                      <p className="text-gray-500">累充 USD {Number(row.lifetimeRechargeUsd || 0).toFixed(2)}</p>
+                      <p className="text-gray-500">{tx('累充 USD')} {Number(row.lifetimeRechargeUsd || 0).toFixed(2)}</p>
                     </li>
                   ))}
                 </ul>
@@ -1317,38 +1288,38 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
           {activeModule && renderModuleSection(activeModule)}
           {activeNav === 'risks' && (() => {
             const deletionPhaseLabel = (phase: string) =>
-              phase === 'REQUEST' ? '申请阶段' : phase === 'EXECUTION' ? '执行阶段' : phase;
+              phase === 'REQUEST' ? tx('申请阶段') : phase === 'EXECUTION' ? tx('执行阶段') : phase;
             const deletionReasonLabel = (code: string) => ({
-              DELETION_ASSETS_CHANGED: '申请后资产有变动',
-              DELETION_BALANCE_CHANGED: '钻石余额已变动',
-              DELETION_PENDING_ORDER: '存在未完成或未结算订单',
-              DELETION_PENDING_WITHDRAWAL: '存在待处理提现申请',
-              DELETION_PENDING_PAYMENT: '存在待确认充值支付',
-              DELETION_PENDING_REGION_CHANGE: '存在待审核改区申请',
-              DELETION_HELD_FUNDS: '存在冻结订单资金',
-              DELETION_BLOCKED_BY_DEBT: '存在未结清待追偿欠额',
-              DELETION_INVALID_FUNDS: '账户余额异常或存在未还欠额',
-              DELETION_MANUAL_REVIEW_REQUIRED: '需人工复核',
-              DELETION_RECONCILIATION_REQUIRED: '需先完成资产对账',
+              DELETION_ASSETS_CHANGED: tx('申请后资产有变动'),
+              DELETION_BALANCE_CHANGED: tx('钻石余额已变动'),
+              DELETION_PENDING_ORDER: tx('存在未完成或未结算订单'),
+              DELETION_PENDING_WITHDRAWAL: tx('存在待处理提现申请'),
+              DELETION_PENDING_PAYMENT: tx('存在待确认充值支付'),
+              DELETION_PENDING_REGION_CHANGE: tx('存在待审核改区申请'),
+              DELETION_HELD_FUNDS: tx('存在冻结订单资金'),
+              DELETION_BLOCKED_BY_DEBT: tx('存在未结清待追偿欠额'),
+              DELETION_INVALID_FUNDS: tx('账户余额异常或存在未还欠额'),
+              DELETION_MANUAL_REVIEW_REQUIRED: tx('需人工复核'),
+              DELETION_RECONCILIATION_REQUIRED: tx('需先完成资产对账'),
             } as Record<string, string>)[code] ?? code;
             const accountStatusLabel = (st: string) =>
-              st === 'ACTIVE' ? '正常' : st === 'FROZEN' ? '已冻结' : st === 'RISK_HOLD' ? '风控限制' : st;
+              st === 'ACTIVE' ? tx('正常') : st === 'FROZEN' ? tx('已冻结') : st === 'RISK_HOLD' ? tx('风控限制') : st;
             const formatSigned = (diff: number) => (diff > 0 ? `+${diff}` : `${diff}`);
             return (
-              <section className={cardClass} aria-label="账号注销冲突审核队列">
+              <section className={cardClass} aria-label={tx('账号注销冲突审核队列')}>
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <div>
-                    <h3 className="text-lg font-bold">账号注销冲突审核队列</h3>
+                    <h3 className="text-lg font-bold">{tx('账号注销冲突审核队列')}</h3>
                     <p className="text-xs text-gray-400">
-                      当注销申请或到期执行期间余额或订单状态发生变动时，请先核对资产快照差异；执行阶段冲突须先完成对账使当前资产与用户确认快照一致，方可重试注销。
+                      {tx('当注销申请或到期执行期间余额或订单状态发生变动时，请先核对资产快照差异；执行阶段冲突须先完成对账使当前资产与用户确认快照一致，方可重试注销。')}
                     </p>
                   </div>
-                  <button className={subtleBtnClass} onClick={() => run('刷新注销冲突队列', () => loadAll(token!), false)}>
-                    刷新队列
+                  <button className={subtleBtnClass} onClick={() => run(tx('刷新注销冲突队列'), () => loadAll(token!), false)}>
+                    {tx('刷新队列')}
                   </button>
                 </div>
                 {deletionConflicts.length === 0 ? (
-                  <p className="text-sm text-gray-400">当前没有待处理的账号注销冲突。</p>
+                  <p className="text-sm text-gray-400">{tx('当前没有待处理的账号注销冲突。')}</p>
                 ) : (
                   <div className="space-y-3">
                     {deletionConflicts.map(item => {
@@ -1356,17 +1327,17 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                       if (item.confirmedSnapshot) {
                         const coinDiff = item.currentSnapshot.coins - item.confirmedSnapshot.coins;
                         const diamondsDiff = item.currentSnapshot.diamonds - item.confirmedSnapshot.diamonds;
-                        if (coinDiff !== 0) diffs.push(`金币 ${formatSigned(coinDiff)}`);
-                        if (diamondsDiff !== 0) diffs.push(`钻石 ${formatSigned(diamondsDiff)}`);
+                        if (coinDiff !== 0) diffs.push(`${tx('金币')} ${formatSigned(coinDiff)}`);
+                        if (diamondsDiff !== 0) diffs.push(`${tx('钻石')} ${formatSigned(diamondsDiff)}`);
                       }
                       return (
                         <div key={item.userId} className="rounded-2xl border border-amber-400/25 bg-black/25 p-4 space-y-3">
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <div className="space-y-1">
-                              <p className="text-sm font-bold text-white">用户 ID：{item.userId}</p>
+                              <p className="text-sm font-bold text-white">{tx('用户 ID：{id}', { id: item.userId })}</p>
                               <p className="text-xs text-amber-300">
-                                阶段：{deletionPhaseLabel(item.phase)} · 原因：{deletionReasonLabel(item.reason)} · 账号状态：{accountStatusLabel(item.accountStatus)}
-                                {item.blocker ? ` · 阻塞项：${deletionReasonLabel(item.blocker)}` : ''}
+                                {tx('阶段：{phase} · 原因：{reason} · 账号状态：{status}', { phase: deletionPhaseLabel(item.phase), reason: deletionReasonLabel(item.reason), status: accountStatusLabel(item.accountStatus) })}
+                                {item.blocker ? ' · ' + tx('阻塞项：{reason}', { reason: deletionReasonLabel(item.blocker) }) : ''}
                               </p>
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
@@ -1374,81 +1345,81 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                                 type="button"
                                 className={subtleBtnClass}
                                 onClick={() =>
-                                  run(`核对用户资产 (${item.userId})`, async () => {
+                                  run(`${tx('核对用户资产')} (${item.userId})`, async () => {
                                     const detail = await adminApi.getOperationsUser(token!, item.userId);
                                     setUserDetail(detail);
                                   })
                                 }
                               >
-                                核对用户资产
+                                {tx('核对用户资产')}
                               </button>
                               <button
                                 type="button"
                                 className={subtleBtnClass}
                                 onClick={() => setActiveNav('finance')}
                               >
-                                前往财务对账
+                                {tx('前往财务对账')}
                               </button>
                               {item.blocker === 'DELETION_PENDING_ORDER' && (
                                 <button type="button" className={subtleBtnClass} onClick={() => setActiveNav('orders')}>
-                                  查看订单
+                                  {tx('查看订单')}
                                 </button>
                               )}
                               {item.blocker === 'DELETION_PENDING_REGION_CHANGE' && (
                                 <button type="button" className={subtleBtnClass} onClick={() => setActiveNav('dashboard')}>
-                                  前往改区审核
+                                  {tx('前往改区审核')}
                                 </button>
                               )}
                               {item.reconciliationRequired && (
                                 <button
                                   type="button"
                                   className={subtleBtnClass}
-                                  onClick={() => run('重新核验注销快照', () => loadAll(token!), false)}
+                                  onClick={() => run(tx('重新核验注销快照'), () => loadAll(token!), false)}
                                 >
-                                  重新核验
+                                  {tx('重新核验')}
                                 </button>
                               )}
                               <button
                                 type="button"
                                 disabled={item.reconciliationRequired}
-                                title={item.reconciliationRequired ? '请先核对用户资产并完成对账，待实时快照与确认快照一致后方可重试' : undefined}
+                                title={item.reconciliationRequired ? tx('请先核对用户资产并完成对账，待实时快照与确认快照一致后方可重试') : undefined}
                                 className={`${primaryBtnClass} disabled:opacity-45 disabled:cursor-not-allowed`}
                                 onClick={() =>
-                                  run(`复核并重试注销 (${item.userId})`, () =>
+                                  run(`${tx('复核并重试注销')} (${item.userId})`, () =>
                                     adminApi.retryDeletionConflict(token!, item.userId, item.observedRevision)
                                   )
                                 }
                               >
-                                {item.reconciliationRequired ? '待对账后重试' : '复核并重试注销'}
+                                {item.reconciliationRequired ? tx('待对账后重试') : tx('复核并重试注销')}
                               </button>
                             </div>
                           </div>
                           {item.reconciliationRequired && (
                             <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-100 space-y-1">
                               <p className="font-bold text-amber-200">
-                                下一步处理指引
-                                {diffs.length > 0 ? `（资产差异：${diffs.join('、')}）` : ''}
+                                {tx('下一步处理指引')}
+                                {diffs.length > 0 ? ' ' + tx('（资产差异：{diffs}）', { diffs: diffs.join(' · ') }) : ''}
                               </p>
                               <p className="text-amber-100/90 leading-relaxed">
-                                请先点击「核对用户资产」排查钱包流水、充值或订单变动，或前往「财务对账」完成对账并处理阻塞项；待当前实时快照与用户确认快照恢复一致后，点击「重新核验」即可启用「复核并重试注销」。
+                                {tx('请先点击「核对用户资产」排查钱包流水、充值或订单变动，或前往「财务对账」完成对账并处理阻塞项；待当前实时快照与用户确认快照恢复一致后，点击「重新核验」即可启用「复核并重试注销」。')}
                               </p>
                             </div>
                           )}
                           <div className="grid gap-3 md:grid-cols-2 text-xs">
                             <div className="rounded-xl border border-white/10 bg-white/5 p-3 space-y-1">
-                              <p className="font-bold text-gray-300">用户确认快照</p>
+                              <p className="font-bold text-gray-300">{tx('用户确认快照')}</p>
                               {item.confirmedSnapshot ? (
                                 <p className="text-gray-200">
-                                  金币：{item.confirmedSnapshot.coins} · 钻石：{item.confirmedSnapshot.diamonds}
+                                  {tx('金币：{coins} · 钻石：{diamonds}', { coins: item.confirmedSnapshot.coins, diamonds: item.confirmedSnapshot.diamonds })}
                                 </p>
                               ) : (
-                                <p className="text-gray-400">无（申请阶段冲突，尚未进入冷静期）</p>
+                                <p className="text-gray-400">{tx('无（申请阶段冲突，尚未进入冷静期）')}</p>
                               )}
                             </div>
                             <div className="rounded-xl border border-white/10 bg-white/5 p-3 space-y-1">
-                              <p className="font-bold text-gray-300">当前实时快照</p>
+                              <p className="font-bold text-gray-300">{tx('当前实时快照')}</p>
                               <p className="text-gray-200">
-                                金币：{item.currentSnapshot.coins} · 钻石：{item.currentSnapshot.diamonds}
+                                {tx('金币：{coins} · 钻石：{diamonds}', { coins: item.currentSnapshot.coins, diamonds: item.currentSnapshot.diamonds })}
                               </p>
                             </div>
                           </div>
@@ -1466,15 +1437,15 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
 
           {activeNav === 'companions' && (
             <section className={cardClass}>
-              <h3 className="text-lg font-bold mb-2">陪玩服务与定价</h3>
-              <p className="text-[10px] text-gray-500 mb-3">填写陪玩档案 ID，可更新小时价或服务列表（JSON 数组）。</p>
+              <h3 className="text-lg font-bold mb-2">{tx('陪玩服务与定价')}</h3>
+              <p className="text-[10px] text-gray-500 mb-3">{tx('填写陪玩档案 ID，可更新小时价或服务列表（JSON 数组）。')}</p>
               <div className="grid gap-2 md:grid-cols-2">
-                <input className={inputClass} placeholder="陪玩档案 ID (cp_...)" value={companionEditId} onChange={e => setCompanionEditId(e.target.value)} />
-                <input className={inputClass} placeholder="小时价（数字）" value={companionHourly} onChange={e => setCompanionHourly(e.target.value)} />
+                <input className={inputClass} placeholder={tx('陪玩档案 ID (cp_...)')} value={companionEditId} onChange={e => setCompanionEditId(e.target.value)} />
+                <input className={inputClass} placeholder={tx('小时价（数字）')} value={companionHourly} onChange={e => setCompanionHourly(e.target.value)} />
               </div>
               <textarea
                 className={`${inputClass} w-full mt-2 min-h-[100px] font-mono`}
-                placeholder='服务 JSON，例：[{"id":"svc1","name":"排位","unitPrice":50,"unit":"小时"}]'
+                placeholder={tx('服务 JSON，例：{example}', { example: '[{"id":"svc1","name":"Rank","unitPrice":50,"unit":"hour"}]' })}
                 value={companionServicesJson}
                 onChange={e => setCompanionServicesJson(e.target.value)}
               />
@@ -1497,22 +1468,22 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                   );
                 }}
               >
-                保存
+                {tx('保存')}
               </button>
             </section>
           )}
 
-          {activeNav === 'finance' && !permissions.includes('FINANCE_RECON') && <p role="alert">无财务查询权限</p>}
+          {activeNav === 'finance' && !permissions.includes('FINANCE_RECON') && <p role="alert">{tx('无财务查询权限')}</p>}
           {activeNav === 'finance' && permissions.includes('FINANCE_RECON') && (
             <section className={cardClass}>
               <AssetLedgerPanel key={regionFilter} token={token} />
-              <h3 className="text-lg font-bold mb-3">财务对账（近 30 天）</h3>
-              <p className="mb-3 text-xs text-gray-400">全平台汇总，不随上方用户筛选变化。充值仅计当前成功的充值单，订单按完成时间统计，退款含商店退款通知。欠额为当前快照。</p>
+              <h3 className="text-lg font-bold mb-3">{tx('财务对账（近 30 天）')}</h3>
+              <p className="mb-3 text-xs text-gray-400">{tx('全平台汇总，不随上方用户筛选变化。充值仅计当前成功的充值单，订单按完成时间统计，退款含商店退款通知。欠额为当前快照。')}</p>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 {Object.entries(finance?.summary || {}).map(([key, value]) => (
                   <div key={key} className="bg-black/20 border border-white/10 rounded-2xl p-3">
-                    <p className="text-[10px] text-gray-500 font-bold leading-tight">{toDisplayLabel(key)}</p>
-                    <p className="text-lg font-black text-white mt-1">{formatMetricValue(key, value)}</p>
+                    <p className="text-[10px] text-gray-500 font-bold leading-tight">{dashboardMetricLabel(dash, key)}</p>
+                    <p className="text-lg font-black text-white mt-1">{dashboardMetricValue(dash, key, value)}</p>
                   </div>
                 ))}
               </div>
@@ -1525,17 +1496,17 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
 
           {activeNav === 'audit' && (
             <section className={cardClass}>
-              <h3 className="text-lg font-bold mb-3">不可篡改审计日志</h3>
+              <h3 className="text-lg font-bold mb-3">{tx('不可篡改审计日志')}</h3>
               <div className="flex gap-2 mb-3 flex-wrap">
                 <input
                   className={inputClass}
-                  placeholder="操作类型"
+                  placeholder={tx('操作类型')}
                   value={auditFilter.action}
                   onChange={e => setAuditFilter(prev => ({ ...prev, action: e.target.value }))}
                 />
                 <input
                   className={inputClass}
-                  placeholder="操作者用户 ID"
+                  placeholder={tx('操作者用户 ID')}
                   value={auditFilter.actorUserId}
                   onChange={e => setAuditFilter(prev => ({ ...prev, actorUserId: e.target.value }))}
                 />
@@ -1546,16 +1517,16 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                   onChange={e => setAuditFilter(prev => ({ ...prev, sortDir: e.target.value as 'asc' | 'desc' }))}
                 >
                   <option className={optionClass} value="desc">
-                    最新优先
+                    {tx('最新优先')}
                   </option>
                   <option className={optionClass} value="asc">
-                    最早优先
+                    {tx('最早优先')}
                   </option>
                 </select>
                 <button className={primaryBtnClass} onClick={() => run(t('admin.ops.filterAuditLogs'), () => loadAll(token, { key: 'audit', page: 1 }), false)}>
-                  应用
+                  {tx('应用')}
                 </button>
-                {pager('audit', '上一批', '下一批', t('admin.nav.audit'))}
+                {pager('audit', tx('上一批'), tx('下一批'), t('admin.nav.audit'))}
                 {allows(access, AUDIT_EXPORT_ACCESS) && <button
                   data-audit-export
                   className={subtleBtnClass}
@@ -1574,7 +1545,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                     })
                   }
                 >
-                  导出 CSV
+                  {tx('导出 CSV')}
                 </button>}
               </div>
               <ul className="space-y-1">
@@ -1584,15 +1555,14 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                   </li>
                 ))}
               </ul>
-              <h4 className="mt-4 mb-2 text-sm font-bold">操作者汇总（近 30 天）</h4>
+              <h4 className="mt-4 mb-2 text-sm font-bold">{tx('操作者汇总（近 30 天）')}</h4>
               <ul className="space-y-1">
                 {(auditReport?.actors || []).slice(0, 10).map((actor: any) => (
                   <li
                     className="text-xs text-gray-300 p-3 rounded-lg hover:bg-white/5 transition-colors border border-white/5"
                     key={actor.actorUserId}
                   >
-                    <span className="font-bold text-white">{actor.actorUserId}</span> · 操作次数 {actor.actionCount} · 最近{' '}
-                    {formatMaybeTimestamp(actor.lastActionAt)}
+                    <span className="font-bold text-white">{actor.actorUserId}</span> · {tx('操作次数 {n} · 最近 {time}', { n: actor.actionCount, time: formatMaybeTimestamp(actor.lastActionAt) })}
                   </li>
                 ))}
               </ul>
@@ -1608,19 +1578,19 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
           >
             <div className={`${cardClass} max-w-2xl w-full max-h-[90vh] overflow-y-auto space-y-4`}>
               <div className="flex justify-between items-start gap-2">
-                <h3 className="text-lg font-bold">用户详情</h3>
+                <h3 className="text-lg font-bold">{tx('用户详情')}</h3>
                 <button type="button" className={subtleBtnClass} onClick={() => setUserDetail(null)}>
-                  关闭
+                  {tx('关闭')}
                 </button>
               </div>
               {(() => {
                 const pack = userDetail as any;
                 const u = pack.user;
-                if (!u) return <p className="text-sm text-gray-400">无数据</p>;
+                if (!u) return <p className="text-sm text-gray-400">{tx('无数据')}</p>;
                 // The trimmed record is a nickname and an ID; nothing else is drawn for it.
                 if (!fullRecords) return (
                   <div data-user-brief className="grid grid-cols-2 gap-2 text-xs text-gray-300">
-                    <p><span className="text-gray-500">用户名</span> {u.username}</p>
+                    <p><span className="text-gray-500">{tx('用户名')}</span> <bdi>{u.username}</bdi></p>
                     <p><span className="text-gray-500">ID</span> <bdi dir="ltr">{u.id}</bdi></p>
                   </div>
                 );
@@ -1628,34 +1598,34 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                   <>
                     <div className="grid grid-cols-2 gap-2 text-xs text-gray-300">
                       <p>
-                        <span className="text-gray-500">用户名</span> {u.username}
+                        <span className="text-gray-500">{tx('用户名')}</span> <bdi>{u.username}</bdi>
                       </p>
                       <p>
                         <span className="text-gray-500">ID</span> <bdi dir="ltr">{u.id}</bdi>
                       </p>
                       <p>
-                        <span className="text-gray-500">邮箱</span> {u.email}
+                        <span className="text-gray-500">{tx('邮箱')}</span> {u.email}
                       </p>
                       <p>
-                        <span className="text-gray-500">角色</span> {u.role}
+                        <span className="text-gray-500">{tx('角色')}</span> {u.role === 'ADMIN' ? tx('管理员') : u.role === 'PLAYER' ? tx('陪玩') : tx('用户')}
                       </p>
                       <p>
-                        <span className="text-gray-500">状态</span> {renderCellValue(u.accountStatus)}
+                        <span className="text-gray-500">{tx('状态')}</span> {renderCellValue(u.accountStatus)}
                       </p>
                       <p>
-                        <span className="text-gray-500">金币</span> {pack.wallet?.balance}
+                        <span className="text-gray-500">{tx('金币')}</span> {pack.wallet?.balance}
                       </p>
                       <p>
-                        <span className="text-gray-500">钻石</span> {pack.diamondWallet?.balance}
+                        <span className="text-gray-500">{tx('钻石')}</span> {pack.diamondWallet?.balance}
                       </p>
                       <p>
-                        <span className="text-gray-500">累充 USD</span> {Number(pack.lifetimeRechargeUsd || 0).toFixed(2)}
+                        <span className="text-gray-500">{tx('累充 USD')}</span> {Number(pack.lifetimeRechargeUsd || 0).toFixed(2)}
                       </p>
                     </div>
                     {(pack.wallet?.recoverableDebt ?? 0) > 0 && (
                       <div className="rounded-xl border border-rose-400/40 bg-rose-500/15 p-3 text-xs text-rose-200" role="status">
-                        <p className="font-bold">金币欠额 {pack.wallet.recoverableDebt}</p>
-                        <p className="mt-1 text-[11px]">欠额补足前禁止一切消费</p>
+                        <p className="font-bold">{tx('金币欠额 {n}', { n: pack.wallet.recoverableDebt })}</p>
+                        <p className="mt-1 text-[11px]">{tx('欠额补足前禁止一切消费')}</p>
                       </div>
                     )}
                     {/* Another admin's role. Never the signed-in admin's own, and only after a confirmation. */}
@@ -1687,11 +1657,11 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                       </div>}
                     </div>}
                     {allows(access, USER_FORM_ACCESS.walletAdjust) && <div data-user-form="walletAdjust" className="border-t border-white/10 pt-3 space-y-2">
-                      <p className="text-sm font-bold text-white">资产调账</p>
-                      <input className={inputClass} placeholder="原因（必填）" value={walletReason} onChange={e => setWalletReason(e.target.value)} />
+                      <p className="text-sm font-bold text-white">{tx('资产调账')}</p>
+                      <input className={inputClass} placeholder={tx('原因（必填）')} value={walletReason} onChange={e => setWalletReason(e.target.value)} />
                       <div className="flex flex-wrap gap-2">
-                        <input className={inputClass} placeholder="金币增减" value={walletCoin} onChange={e => setWalletCoin(e.target.value)} />
-                        <input className={inputClass} placeholder="钻石增减" value={walletDiamond} onChange={e => setWalletDiamond(e.target.value)} />
+                        <input className={inputClass} placeholder={tx('金币增减')} value={walletCoin} onChange={e => setWalletCoin(e.target.value)} />
+                        <input className={inputClass} placeholder={tx('钻石增减')} value={walletDiamond} onChange={e => setWalletDiamond(e.target.value)} />
                       </div>
                       <button
                         type="button"
@@ -1708,23 +1678,23 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                             await adminApi.adjustUserWallet(token, u.id, {
                               coinDelta: cd,
                               diamondDelta: dd,
-                              reason: walletReason || '后台调账'
+                              reason: walletReason || tx('后台调账')
                             });
                             setUserDetail(await adminApi.getOperationsUser(token, u.id));
                             setStatus(t('admin.status.adjustDone'));
                           } catch (e: any) {
-                            setStatus(e?.message || t('admin.status.adjustFailed'));
+                            setStatus(failText(e, t('admin.status.adjustFailed')));
                           }
                         }}
                       >
-                        提交调账
+                        {tx('提交调账')}
                       </button>
                     </div>}
                     {allows(access, USER_FORM_ACCESS.voucher) && <div data-user-form="voucher" className="border-t border-white/10 pt-3 space-y-2">
-                      <p className="text-sm font-bold text-white">代金券（加金币）</p>
+                      <p className="text-sm font-bold text-white">{tx('代金券（加金币）')}</p>
                       <div className="flex flex-wrap gap-2">
-                        <input className={inputClass} placeholder="金币数量" value={voucherCoinsIn} onChange={e => setVoucherCoinsIn(e.target.value)} />
-                        <input className={inputClass} placeholder="券码/备注" value={voucherCodeIn} onChange={e => setVoucherCodeIn(e.target.value)} />
+                        <input className={inputClass} placeholder={tx('金币数量')} value={voucherCoinsIn} onChange={e => setVoucherCoinsIn(e.target.value)} />
+                        <input className={inputClass} placeholder={tx('券码/备注')} value={voucherCodeIn} onChange={e => setVoucherCodeIn(e.target.value)} />
                       </div>
                       <button
                         type="button"
@@ -1739,15 +1709,15 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                             setUserDetail(await adminApi.getOperationsUser(token, u.id));
                             setStatus(t('admin.status.voucherIssued'));
                           } catch (e: any) {
-                            setStatus(e?.message || t('admin.status.voucherIssueFailed'));
+                            setStatus(failText(e, t('admin.status.voucherIssueFailed')));
                           }
                         }}
                       >
-                        发放
+                        {tx('发放')}
                       </button>
                     </div>}
                     {allows(access, USER_FORM_ACCESS.accountStatus) && <div data-user-form="accountStatus" className="border-t border-white/10 pt-3 space-y-2">
-                      <p className="text-sm font-bold text-white">账号状态</p>
+                      <p className="text-sm font-bold text-white">{tx('账号状态')}</p>
                       <select
                         className={selectClass}
                         style={selectDropdownArrowStyle}
@@ -1755,13 +1725,13 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                         onChange={e => setAcctStatusPick(e.target.value)}
                       >
                         <option className={optionClass} value="ACTIVE">
-                          正常
+                          {tx('正常')}
                         </option>
                         <option className={optionClass} value="FROZEN">
-                          冻结
+                          {tx('冻结')}
                         </option>
                         <option className={optionClass} value="RISK_HOLD">
-                          风控中
+                          {tx('风控中')}
                         </option>
                       </select>
                       <button
@@ -1774,15 +1744,15 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                             setUserDetail(await adminApi.getOperationsUser(token, u.id));
                             setStatus(t('admin.status.accountStatusUpdated'));
                           } catch (e: any) {
-                            setStatus(e?.message || t('admin.status.updateFailed'));
+                            setStatus(failText(e, t('admin.status.updateFailed')));
                           }
                         }}
                       >
-                        保存状态
+                        {tx('保存状态')}
                       </button>
                     </div>}
                     {allows(access, USER_FORM_ACCESS.profile) && <div data-user-form="profile" className="border-t border-white/10 pt-3 space-y-2">
-                      <p className="text-sm font-bold text-white">资料</p>
+                      <p className="text-sm font-bold text-white">{tx('资料')}</p>
                       <input className={inputClass} value={profileNameIn} onChange={e => setProfileNameIn(e.target.value)} />
                       <button
                         type="button"
@@ -1794,16 +1764,17 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                             setUserDetail(await adminApi.getOperationsUser(token, u.id));
                             setStatus(t('admin.status.profileUpdated'));
                           } catch (e: any) {
-                            setStatus(e?.message || t('admin.status.updateFailed'));
+                            setStatus(failText(e, t('admin.status.updateFailed')));
                           }
                         }}
                       >
-                        保存用户名
+                        {tx('保存用户名')}
                       </button>
                     </div>}
                     <div className="border-t border-white/10 pt-3">
-                      <p className="text-sm font-bold text-white mb-2">最近流水（最多 200 条）</p>
-                      <ul className="text-[10px] text-gray-400 space-y-1 max-h-40 overflow-y-auto font-mono">
+                      <p className="text-sm font-bold text-white mb-2">{tx('最近流水（最多 200 条）')}</p>
+                      {/* Stored ledger lines, shown as written. */}
+                      <ul data-stored-text dir="ltr" className="text-[10px] text-gray-400 space-y-1 max-h-40 overflow-y-auto font-mono">
                         {(pack.transactions || []).slice(0, 40).map((t: any) => (
                           <li key={t.id}>
                             {formatMaybeTimestamp(t.timestamp)} · {t.type} · {t.amount} · {t.description}
