@@ -1,4 +1,5 @@
 import { AGENCY_ERROR_CODES, AGENCY_NAME_MAX, AGENCY_NAME_MIN, PLAYER_APPLICATION_ERROR_CODES, type AgencyEntry, type AgencyField } from '@shared/agency';
+import { CONTENT_WORDLIST_BLOCKED_CODE } from '@shared/moderation';
 import { AgencyApiError } from '../../services/agencyApi';
 import { intlLocale } from '../../i18n/format';
 import type { Locale } from '../../i18n/locale';
@@ -120,6 +121,10 @@ export function classifyAgencyFailure(error: unknown): AgencyFailure {
   const code = error instanceof AgencyApiError ? error.code : '';
   if (status === 401 || status === 403) return { kind: 'forbidden', message: 'agency.error.forbidden' };
   if (status === 409) return { kind: 'conflict', message: Object.hasOwn(conflictCopy, code) ? conflictCopy[code] : 'agency.error.conflict' };
+  // Refused for its wording: said under the name or the introduction, whichever was named.
+  if (code === CONTENT_WORDLIST_BLOCKED_CODE && error instanceof AgencyApiError && (error.field === 'name' || error.field === 'intro')) {
+    return { kind: 'field', field: error.field, message: error.field === 'name' ? 'agency.error.wordlistName' : 'agency.error.wordlistIntro' };
+  }
   // Older official routes answer 400 for the same validation failures (joint note §5.2).
   if ((status === 422 || status === 400) && error instanceof AgencyApiError && error.field && Object.hasOwn(fieldCopy, error.field)) {
     const message = fieldCopy[error.field];

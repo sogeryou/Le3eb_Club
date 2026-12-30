@@ -4,9 +4,7 @@
  * every chosen image kept so the corrected text can be sent again. English, Arabic (right to left)
  * and Turkish at phone width.
  *
- * Everything runs against a disposable server loaded with made-up test words, except the service
- * form, which answers with a stubbed refusal: the server does not filter service names and
- * descriptions.
+ * Everything runs against a disposable server loaded with made-up test words.
  *
  * WORDLIST_SHOTS=<dir> also writes screenshots there.
  */
@@ -87,11 +85,6 @@ async function expectUnder(page: Page, field: Locator, alert: Locator, text: str
   expect(message!.y - (input!.y + input!.height), 'message is next to the field').toBeLessThan(48);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 }
-
-const refusal = (field: string) => ({
-  status: 422, contentType: 'application/json',
-  body: JSON.stringify({ error: { code: 'CONTENT_WORDLIST_BLOCKED', message: 'Content contains prohibited language', details: { field } } }),
-});
 
 for (const locale of LOCALES) {
   const s = (text: string, arabic?: string) => sourceCopy(locale, text, arabic);
@@ -320,6 +313,15 @@ for (const locale of LOCALES) {
       await expect(caption).toHaveValue(`Rank ${BAD[locale]} partner`);
       await expect(intro).toHaveValue('Calm PUBG player, good at rotations.');
       await shot(page, 'player-cover-caption', locale);
+      // Play style, typed freely, is said under its own field too.
+      await caption.fill('Rank push partner');
+      const style = form.locator('input[id$="style"]');
+      await style.fill(BAD[locale]);
+      await submit.click();
+      await expect(introAlert).toHaveCount(1, { timeout: 20_000 });
+      await expectUnder(page, style, introAlert, m['player.error.wordlist'], locale);
+      await expect(caption).toHaveValue('Rank push partner');
+      await shot(page, 'player-style', locale);
 
       // --- Service editing: name and description ---
       await page.goto(app.origin);
@@ -330,23 +332,56 @@ for (const locale of LOCALES) {
       const edit = page.locator('[data-player-service-form="edit"]');
       const name = edit.getByLabel(m['player.apply.serviceName']);
       const description = edit.getByLabel(m['player.apply.serviceDescription']);
-      await name.fill('Ranked duo session');
+      await name.fill(`Ranked ${BAD[locale]} duo`);
       await description.fill('One hour of ranked duo with voice callouts.');
-      let serviceField = 'name';
-      await page.route('**/api/player/services/**', route => route.request().method() === 'PATCH' ? route.fulfill(refusal(serviceField)) : route.continue());
       const saveService = edit.getByRole('button', { name: m['player.service.save'] });
       await saveService.click();
       const serviceAlert = edit.getByRole('alert').filter({ hasText: m['player.error.wordlist'] });
       await expectUnder(page, name, serviceAlert, m['player.error.wordlist'], locale);
+      await expect(name).toHaveValue(`Ranked ${BAD[locale]} duo`);
       await expect(description).toHaveValue('One hour of ranked duo with voice callouts.');
       await shot(page, 'service-name', locale);
       await name.fill('Ranked duo');
       await expect(serviceAlert).toHaveCount(0);
-      serviceField = 'description';
+      await description.fill(`One hour of ${BAD[locale]} with voice callouts.`);
       await saveService.click();
       await expectUnder(page, description, serviceAlert, m['player.error.wordlist'], locale);
       await expect(name).toHaveValue('Ranked duo');
+      await expect(description).toHaveValue(`One hour of ${BAD[locale]} with voice callouts.`);
       await shot(page, 'service-description', locale);
+    } finally { await context.close(); }
+  });
+
+  test(`agency form: a refused name or introduction is said under that field and the cover stays (${locale})`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const token = await signIn('fc');
+    const { context, page } = await phone(browser, locale, token);
+    try {
+      await page.getByRole('button', { name: m['nav.me'], exact: true }).first().click();
+      await page.getByRole('button', { name: m['agency.center'], exact: true }).click();
+      await page.getByRole('button', { name: m['agency.create'], exact: true }).click();
+      const name = page.getByLabel(m['agency.form.name'], { exact: true });
+      const intro = page.getByLabel(m['agency.form.intro'], { exact: true });
+      await name.fill(`${BAD[locale]} club`);
+      await intro.fill('A calm home for evening squads.');
+      await page.getByLabel(m['agency.form.cover'], { exact: true }).setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: sampleCoverPng });
+      await expect(page.getByText(m['agency.form.coverChange'])).toBeVisible();
+      const submit = page.getByRole('button', { name: m['agency.create.submit'], exact: true });
+      await submit.click();
+      await expectUnder(page, name, page.getByRole('alert').filter({ hasText: m['agency.error.wordlistName'] }), m['agency.error.wordlistName'], locale);
+      await expect(name).toHaveValue(`${BAD[locale]} club`);
+      await expect(intro).toHaveValue('A calm home for evening squads.');
+      await expect(page.getByText(m['agency.form.coverChange'])).toBeVisible();
+      await shot(page, 'agency-name', locale);
+      await name.fill('Evening Squads');
+      await expect(page.getByRole('alert').filter({ hasText: m['agency.error.wordlistName'] })).toHaveCount(0);
+      await intro.fill(`A calm home for ${BAD[locale]} squads.`);
+      await submit.click();
+      await expectUnder(page, intro, page.getByRole('alert').filter({ hasText: m['agency.error.wordlistIntro'] }), m['agency.error.wordlistIntro'], locale);
+      await expect(name).toHaveValue('Evening Squads');
+      await expect(intro).toHaveValue(`A calm home for ${BAD[locale]} squads.`);
+      await expect(page.getByText(m['agency.form.coverChange'])).toBeVisible();
+      await shot(page, 'agency-intro', locale);
     } finally { await context.close(); }
   });
 }

@@ -58,9 +58,9 @@ export interface ModerationCopy {
   };
 }
 
-// The image limit in each language's own digits: 3 / ٣ / 3.
+// Numbers are written with the digits 0-9 in every language, Arabic included.
 const maxImages = String(REPORT_MAX_ATTACHMENTS);
-const maxImagesAr = new Intl.NumberFormat('ar-EG').format(REPORT_MAX_ATTACHMENTS);
+const maxImagesAr = maxImages;
 
 const copies: Record<Locale, ModerationCopy> = {
   en: {
@@ -161,9 +161,9 @@ const copies: Record<Locale, ModerationCopy> = {
     appealCancel: 'إلغاء',
     evidenceTitle: 'صور الإثبات (اختياري)',
     evidenceAdd: 'إضافة صورة',
-    evidenceHint: `حتى ${maxImagesAr} صور بصيغة JPEG أو PNG أو WebP، وبحد أقصى ٥ ميغابايت لكل صورة.`,
+    evidenceHint: `حتى ${maxImagesAr} صور بصيغة JPEG أو PNG أو WebP، وبحد أقصى 5 ميغابايت لكل صورة.`,
     evidenceUploading: 'جارٍ رفع الصورة…',
-    evidenceInvalidType: `اختر صور JPEG أو PNG أو WebP بحد أقصى ٥ ميغابايت لكل صورة (${maxImagesAr} صور كحد أقصى).`,
+    evidenceInvalidType: `اختر صور JPEG أو PNG أو WebP بحد أقصى 5 ميغابايت لكل صورة (${maxImagesAr} صور كحد أقصى).`,
     evidenceUploadError: 'تعذّر رفع الصورة. حاول مجددًا.',
     evidenceRejected: `تعذّر إرفاق هذه الصور. احذفها وأضف ${maxImagesAr} صور كحد أقصى من جديد.`,
     evidenceRemove: index => `إزالة الصورة ${index}`,

@@ -245,11 +245,11 @@ export function PlayerGameApplyPage() {
         <GroupLabel>{t('player.apply.service')}</GroupLabel>
         <div className="space-y-4 px-4">
           <Field id={ids + 'sname'} label={t('player.apply.serviceName')} error={errorFor('serviceName')}>
-            <input id={ids + 'sname'} ref={ref('serviceName')} dir="auto" maxLength={PLAYER_SERVICE_NAME_MAX} value={form.service.name}
+            <input id={ids + 'sname'} ref={ref('serviceName')} aria-invalid={Boolean(errorFor('serviceName')) || undefined} dir="auto" maxLength={PLAYER_SERVICE_NAME_MAX} value={form.service.name}
               onChange={event => update(f => ({ ...f, service: { ...f.service, name: event.target.value } }), 'serviceName')} className={agencyUi.field} />
           </Field>
           <Field id={ids + 'sdesc'} label={t('player.apply.serviceDescription')} error={errorFor('serviceDescription')}>
-            <textarea id={ids + 'sdesc'} ref={ref('serviceDescription')} dir="auto" rows={3} maxLength={PLAYER_SERVICE_DESC_MAX} value={form.service.description}
+            <textarea id={ids + 'sdesc'} ref={ref('serviceDescription')} aria-invalid={Boolean(errorFor('serviceDescription')) || undefined} dir="auto" rows={3} maxLength={PLAYER_SERVICE_DESC_MAX} value={form.service.description}
               onChange={event => update(f => ({ ...f, service: { ...f.service, description: event.target.value } }), 'serviceDescription')} className={`${agencyUi.field} resize-none`} />
           </Field>
           <div className="grid grid-cols-2 gap-3">

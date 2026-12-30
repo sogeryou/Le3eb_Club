@@ -12,7 +12,7 @@ import {
   normalizeTurkishText,
   rejectIfWordlistBlocked,
 } from '../../backend/domain/contentWordlist.js';
-import { CONTENT_WORDLIST_BLOCKED_CODE } from '../../shared/moderation.js';
+import { CONTENT_WORDLIST_BLOCKED_CODE, contentWordlistFields } from '../../shared/moderation.js';
 
 // Strictly synthetic placeholder terms only (this repository is public).
 const FAKE_WORDLIST = {
@@ -209,10 +209,133 @@ describe('contentWordlist config loading and warnings', () => {
   });
 });
 
+describe('contentWordlist startup in production and elsewhere', () => {
+  const dirs: string[] = [];
+  afterEach(() => { while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true }); });
+  const file = (content: string) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'le3eb-wordlist-unit-'));
+    dirs.push(dir);
+    const filePath = path.join(dir, 'wordlist.json');
+    writeFileSync(filePath, content, 'utf8');
+    return filePath;
+  };
+  const missing = path.join(tmpdir(), 'non-existent-le3eb-wordlist-67890.json');
+  const broken = () => file('{ "en": ["badword_en_test" ');
+  const wrongShape = () => file(JSON.stringify({ en: [{ word: 'badword_en_test' }], ar: [], tr: [] }));
+
+  it('stops startup in production when the configured file is missing or malformed, and says why', () => {
+    const log = { info: vi.fn(), warn: vi.fn() };
+    for (const [target, reason] of [[missing, /not found/], [broken(), /Invalid JSON/], [wrongShape(), /schema/]] as const) {
+      let thrown: unknown;
+      try {
+        loadContentWordlistFromEnv(target, log, { production: true });
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(ContentWordlistConfigError);
+      expect(String(thrown)).toMatch(reason);
+      expect(String(thrown)).toContain('CONTENT_WORDLIST_PATH');
+      expect(String(thrown)).toContain(target);
+      expect(String(thrown)).not.toContain('badword_en_test');
+    }
+  });
+
+  it('only warns outside production for the same problems, and when the variable is unset anywhere', () => {
+    for (const [target, event] of [[missing, 'content_wordlist_missing'], [broken(), 'content_wordlist_invalid'], [wrongShape(), 'content_wordlist_invalid']] as const) {
+      const log = { info: vi.fn(), warn: vi.fn() };
+      const filter = loadContentWordlistFromEnv(target, log, { production: false });
+      expect(filter.stats.total).toBe(0);
+      expect(log.warn).toHaveBeenCalledWith(expect.objectContaining({ event }), expect.any(String));
+      expect(JSON.stringify(log.warn.mock.calls)).not.toContain('badword_en_test');
+    }
+    const log = { info: vi.fn(), warn: vi.fn() };
+    expect(loadContentWordlistFromEnv('  ', log, { production: true }).stats.total).toBe(0);
+    expect(log.warn).toHaveBeenCalledWith(expect.objectContaining({ event: 'content_wordlist_disabled' }), expect.any(String));
+  });
+
+  it('loads a file that mixes plain terms and marked terms', () => {
+    const log = { info: vi.fn(), warn: vi.fn() };
+    const filter = loadContentWordlistFromEnv(
+      file(JSON.stringify({ version: 2, en: ['flam', { term: 'zorkblat', inflect: true }], ar: [], tr: [{ term: 'yasakifade' }] })),
+      log, { production: true });
+    expect(filter.stats).toMatchObject({ en: 2, tr: 1, total: 3 });
+    expect(filter.isBlocked('two zorkblats')).toBe(true);
+  });
+});
+
+describe('contentWordlist prefixes and endings', () => {
+  const filter = createContentWordlistFilter({
+    en: ['flam', { term: 'zorkblat', inflect: true }, { term: 'zib', inflect: true }, { term: 'mock phrase', inflect: true }],
+    ar: ['ممنوعتجريبي', 'زرك', 'عبارة وهمية'],
+    tr: [{ term: 'yasakifade', inflect: true }, { term: 'denemezik', inflect: true }, { term: 'zık', inflect: true }, 'yasaklıtest'],
+  });
+  const blocked = (text: string) => filter.isBlocked(text);
+
+  it('recognises the Arabic article and conjunction prefixes', () => {
+    for (const prefix of ['ال', 'وال', 'بال', 'فال', 'كال', 'لل', 'ولل', 'وبال']) {
+      expect(blocked(`هذا ${prefix}ممنوعتجريبي هنا`), prefix).toBe(true);
+      expect(blocked(`${prefix}زرك`), prefix).toBe(true);
+    }
+    expect(blocked('وممنوعتجريبي')).toBe(true);
+    expect(blocked('فممنوعتجريبي')).toBe(true);
+    expect(blocked('الْمَمْنُوعتَجْرِيبِي')).toBe(true);
+    expect(blocked('هذه العبارة الوهمية')).toBe(true);
+  });
+
+  it('does not treat a bare conjunction before a three-letter term, or other leading letters, as a prefix', () => {
+    expect(blocked('وزرك')).toBe(false);
+    expect(blocked('مزرك')).toBe(false);
+    expect(blocked('سممنوعتجريبي')).toBe(false);
+    expect(blocked('ممنوعتجريبيات')).toBe(false);
+  });
+
+  it('recognises Turkish plural and person endings on marked terms only', () => {
+    for (const word of ['yasakifadeler', 'yasakifadesin', 'yasakifadelerimiz', 'yasakifadesiniz', 'denemezikler', 'denemezikim', 'DENEMEZİKLER']) {
+      expect(blocked(`bu ${word} burada`), word).toBe(true);
+    }
+    expect(blocked('yasaklıtestler')).toBe(false);
+    expect(blocked('yasakifadeci')).toBe(false);
+    expect(blocked('önyasakifade')).toBe(false);
+  });
+
+  it('recognises English plurals on marked terms only', () => {
+    expect(blocked('two zorkblats')).toBe(true);
+    expect(blocked('many ZORKBLATES')).toBe(true);
+    expect(blocked('a mock phrases list')).toBe(true);
+    expect(blocked('two flams')).toBe(false);
+    expect(blocked('zorkblating')).toBe(false);
+    expect(blocked('mocks phrase')).toBe(false);
+  });
+
+  it('never expands a short term, even when it is marked', () => {
+    expect(blocked('zib')).toBe(true);
+    expect(blocked('zibs')).toBe(false);
+    expect(blocked('zık')).toBe(true);
+    expect(blocked('zıklar')).toBe(false);
+  });
+});
+
+describe('rejectIfWordlistBlocked on edits', () => {
+  const filter = createContentWordlistFilter(FAKE_WORDLIST);
+  const res = {} as unknown as import('express').Response;
+
+  it('skips text the request leaves as it was, and still checks text it changes', () => {
+    const sendError = vi.fn();
+    const ctx = { contentWordlist: filter, sendError };
+    expect(rejectIfWordlistBlocked(ctx, res, 'bio', 'old flam bio', 'old flam bio')).toBe(false);
+    expect(rejectIfWordlistBlocked(ctx, res, 'bio', ' old flam bio ', 'old flam bio')).toBe(false);
+    expect(sendError).not.toHaveBeenCalled();
+    expect(rejectIfWordlistBlocked(ctx, res, 'bio', 'new flam bio', 'old flam bio')).toBe(true);
+    expect(rejectIfWordlistBlocked(ctx, res, 'bio', 'new flam bio', undefined)).toBe(true);
+    expect(rejectIfWordlistBlocked(ctx, res, 'bio', 'new flam bio', null)).toBe(true);
+    expect(sendError).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe('rejectIfWordlistBlocked field contract', () => {
   const filter = createContentWordlistFilter(FAKE_WORDLIST);
 
-  it.each(['content', 'username', 'bio', 'intro', 'introduction', 'coverIntro', 'nickname', 'style'] as const)(
+  it.each(contentWordlistFields)(
     'rejects blocked text with 422 CONTENT_WORDLIST_BLOCKED and details.field=%s without leaking matched term',
     field => {
       const sendError = vi.fn();

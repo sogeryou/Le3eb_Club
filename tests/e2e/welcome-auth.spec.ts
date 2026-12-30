@@ -198,7 +198,7 @@ test('Arabic profile leaves room for the long region label on a narrow phone', a
     await page.getByRole('button', { name: 'تحقّق', exact: true }).click();
     const region = page.getByRole('combobox', { name: /البلد/ });
     const nickname = page.getByRole('textbox', { name: 'الاسم المستعار' });
-    await expect(nickname).toHaveAttribute('placeholder', 'من ٢ إلى ٢٤ حرفًا');
+    await expect(nickname).toHaveAttribute('placeholder', 'من 2 إلى 24 حرفًا');
     await expect(nickname).toHaveCSS('text-align', 'right');
     await region.selectOption('AE');
     await page.evaluate(() => document.fonts.ready);

@@ -132,7 +132,7 @@ export function PersonalProfileEditor({ profile, busy, onSave, onBack, onPlaylin
             <input dir="auto" className={field + ' h-[50px]'} name="nickname" autoComplete="nickname" disabled={busy} value={username}
               onChange={event => setDraft(current => ({ ...current, username: event.target.value }))}
               maxLength={128} aria-invalid={!valid || nicknameBlocked} aria-describedby={!valid || nicknameBlocked ? 'profile-nickname-error' : undefined} />
-            {!valid && <span className="block pt-1.5 text-sm text-rose-300" id="profile-nickname-error">{localizeStatic("Enter a valid nickname (2–24 characters).", "أدخل اسمًا مستعارًا صالحًا من ٢ إلى ٢٤ حرفًا.")}</span>}
+            {!valid && <span className="block pt-1.5 text-sm text-rose-300" id="profile-nickname-error">{localizeStatic("Enter a valid nickname (2–24 characters).", "أدخل اسمًا مستعارًا صالحًا من 2 إلى 24 حرفًا.")}</span>}
             {valid && nicknameBlocked && <span role="alert" className="block pt-1.5 text-sm text-rose-300" id="profile-nickname-error">{wordlistMessage(locale, 'username')}</span>}
           </label>
 

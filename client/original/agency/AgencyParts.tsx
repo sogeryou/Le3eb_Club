@@ -344,8 +344,8 @@ export function AgencyProfileForm({ initial, restrictedCover = false, busy, subm
       <textarea id={ids + 'intro'} ref={introField} dir="auto" rows={4} maxLength={AGENCY_INTRO_MAX} value={intro} disabled={busy}
         aria-invalid={Boolean(errors.intro)} aria-describedby={errors.intro ? ids + 'intro-error' : undefined}
         onChange={event => { setIntro(event.target.value); setErrors(previous => ({ ...previous, intro: undefined })); }} className={`${agencyUi.field} resize-none`} />
-      <p dir="ltr" className="text-end text-xs tabular-nums text-ink-3">{intro.length} / {AGENCY_INTRO_MAX}</p>
       {errors.intro && <p id={ids + 'intro-error'} role="alert" className={agencyUi.error}>{errors.intro}</p>}
+      <p dir="ltr" className="text-end text-xs tabular-nums text-ink-3">{intro.length} / {AGENCY_INTRO_MAX}</p>
     </div>
 
     <SheetAction type="submit" disabled={disabled}>{busy ? t('agency.submitting') : submitLabel}</SheetAction>

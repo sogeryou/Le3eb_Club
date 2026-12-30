@@ -127,3 +127,12 @@ describe('player copy', () => {
     }
   });
 });
+
+describe('a refusal for wording in the application form', () => {
+  it('is said under play style and under the first service name and description', () => {
+    const refusedAt = (field: string) => classifyPlayerFailure(new AgencyApiError(422, 'CONTENT_WORDLIST_BLOCKED', field as never));
+    expect(refusedAt('style')).toEqual({ kind: 'field', field: 'style', message: 'player.error.wordlist' });
+    expect(refusedAt('name')).toEqual({ kind: 'field', field: 'serviceName', message: 'player.error.wordlist' });
+    expect(refusedAt('description')).toEqual({ kind: 'field', field: 'serviceDescription', message: 'player.error.wordlist' });
+  });
+});

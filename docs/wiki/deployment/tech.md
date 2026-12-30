@@ -71,6 +71,7 @@ flowchart LR
 | --- | --- |
 | `NODE_ENV` / `PORT` / `LOG_LEVEL` | 运行模式 / 端口 / 日志级别 |
 | `SERVE_CLIENT` | 是否托管前端（API-only 测试用 `false`） |
+| `CONTENT_WORDLIST_PATH` | 三语内容词表文件路径（文件不进仓库）。配置后生产环境文件缺失或格式错误会启动失败；未配置则不过滤。见 `docs/content-wordlist.md` |
 | `CORS_ALLOWLIST` / `RATE_LIMIT_PER_MINUTE` | 允许来源 / 每 IP 每分钟请求上限 |
 | `JWT_SECRET` / `JWT_ACCESS_TTL_SEC` / `JWT_REFRESH_TTL_SEC` | 会话签名与有效期 |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ALLOW_DEMO_SEED` | 首位管理员引导 / 演示数据开关 |

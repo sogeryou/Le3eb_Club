@@ -106,8 +106,8 @@ describe('content wordlist blocking integration', () => {
     }
 
     expect(app.state().communityPosts.length).toBe(postsBefore);
-    const dirsAfter = existsSync(communityImgDir) ? readdirSync(communityImgDir) : [];
-    expect(dirsAfter).toEqual(dirsBefore);
+    // The upload folder of a refused post is removed right after the answer is sent, so give it a moment.
+    await expect.poll(() => existsSync(communityImgDir) ? readdirSync(communityImgDir) : [], { timeout: 5000 }).toEqual(dirsBefore);
 
     // Normal trilingual post succeeds
     const okRes = await api(
