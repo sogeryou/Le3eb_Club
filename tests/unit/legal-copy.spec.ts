@@ -31,16 +31,16 @@ describe('legal copy', () => {
 
 describe('owner-confirmed legal decisions', () => {
   const policy = {
-    en: { law: /Singapore/, courts: /courts of Singapore/, month: /one month/, floor: /US\$100/, injury: /death or personal injury/, fraud: /fraud/, deletion: /30 days/, security: /1 year/, finance: /5 years/, settings: /Settings/, unavailable: /not available in this version/ },
-    ar: { law: /قوانين سنغافورة/, courts: /محاكم سنغافورة/, month: /الشهر الواحد/, floor: /100 دولار أمريكي/, injury: /الوفاة أو الإصابة الشخصية/, fraud: /الاحتيال/, deletion: /30 يوماً/, security: /سنة واحدة/, finance: /5 سنوات/, settings: /الإعدادات/, unavailable: /غير متاح في هذا الإصدار/ },
-    tr: { law: /Singapur hukukuna/, courts: /Singapur mahkemeleri/, month: /bir ay/, floor: /100 ABD doları/, injury: /ölüm veya bedensel yaralanma/, fraud: /dolandırıcılık/, deletion: /30 gün/, security: /1 yıl/, finance: /5 yıl/, settings: /Ayarlar/, unavailable: /bu sürümde kullanılamaz/ },
+    en: { law: /Singapore/, courts: /courts of Singapore/, month: /one month/, floor: /US\$100/, injury: /death or personal injury/, fraud: /fraud/, deletion: /30 days/, security: /1 year/, finance: /5 years/, settings: /Settings/, entry: /Settings > Delete account/ },
+    ar: { law: /قوانين سنغافورة/, courts: /محاكم سنغافورة/, month: /الشهر الواحد/, floor: /100 دولار أمريكي/, injury: /الوفاة أو الإصابة الشخصية/, fraud: /الاحتيال/, deletion: /30 يوماً/, security: /سنة واحدة/, finance: /5 سنوات/, settings: /الإعدادات/, entry: /«الإعدادات» ثم «حذف الحساب»/ },
+    tr: { law: /Singapur hukukuna/, courts: /Singapur mahkemeleri/, month: /bir ay/, floor: /100 ABD doları/, injury: /ölüm veya bedensel yaralanma/, fraud: /dolandırıcılık/, deletion: /30 gün/, security: /1 yıl/, finance: /5 yıl/, settings: /Ayarlar/, entry: /Ayarlar > Hesabı sil/ },
   };
   for (const lang of languages) {
-    it(`${lang} preserves the Singapore law, liability carve-outs, retention and deletion launch dependency`, () => {
+    it(`${lang} preserves the Singapore law, liability carve-outs, retention and the in-app deletion entry`, () => {
       const copy = legalCopy[lang]; const requirements = policy[lang];
       const privacy = JSON.stringify(copy.privacySections); const terms = JSON.stringify(copy.termsSections);
       for (const key of ['law', 'courts', 'month', 'floor', 'injury', 'fraud'] as const) expect(terms).toMatch(requirements[key]);
-      for (const key of ['deletion', 'security', 'finance', 'settings', 'unavailable'] as const) expect(privacy).toMatch(requirements[key]);
+      for (const key of ['deletion', 'security', 'finance', 'settings', 'entry'] as const) expect(privacy).toMatch(requirements[key]);
       expect(terms).not.toMatch(/12 months|12 ay|الاثني عشر/);
     });
   }
@@ -69,9 +69,9 @@ it('keeps the liability floor comparison and mandatory rights in every language'
 
 it('describes removal of the departing user’s posts, comments, reviews and chat bodies plus a deletion notice in both privacy and terms', () => {
   const cases = {
-    en: ['posts, comments and reviews you published', 'chat messages you sent', 'deletion notice', 'not available in this version'],
-    ar: ['نصوص المنشورات والتعليقات والتقييمات التي نشرتها', 'نصوص رسائل الدردشة التي أرسلتها', 'إشعاراً بالحذف', 'غير متاح في هذا الإصدار'],
-    tr: ['yayımladığınız gönderilerin, yorumların ve değerlendirmelerin metinleri', 'sizin gönderdiğiniz sohbet mesajlarının metinleri', 'silinme bildirimi', 'bu sürümde kullanılamaz'],
+    en: ['posts, comments and reviews you published', 'chat messages you sent', 'deletion notice', 'Settings > Delete account'],
+    ar: ['نصوص المنشورات والتعليقات والتقييمات التي نشرتها', 'نصوص رسائل الدردشة التي أرسلتها', 'إشعاراً بالحذف', '«الإعدادات» ثم «حذف الحساب»'],
+    tr: ['yayımladığınız gönderilerin, yorumların ve değerlendirmelerin metinleri', 'sizin gönderdiğiniz sohbet mesajlarının metinleri', 'silinme bildirimi', 'Ayarlar > Hesabı sil'],
   };
   for (const lang of languages) {
     for (const kind of ['privacySections', 'termsSections'] as const) {
