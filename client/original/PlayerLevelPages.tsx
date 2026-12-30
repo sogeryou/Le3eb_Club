@@ -15,7 +15,6 @@ const levelNames = [
 ] as const;
 const COMPANION_LEVELS = LEVEL_TIERS.map(tier => ({
   level: tier.level, name: levelNames[tier.level - 1][0], nameAr: levelNames[tier.level - 1][1], minPoints: tier.scoreMin, decayRate: tier.decayPct,
-  price: `$${tier.minRateUsd}–${tier.maxRateUsd}`,
 }));
 
 type TaskProgress = {
@@ -35,7 +34,7 @@ type TaskProgress = {
 
 const pts = (copy: PlayerCopy) => copy('pts', 'نقطة');
 const lv = (copy: PlayerCopy) => copy('LV.', 'LV.');
-/** Prices and scores keep their left-to-right order inside Arabic text. */
+/** Scores keep their left-to-right order inside Arabic text. */
 const Ltr = ({ children }: { children: ReactNode }) => <bdi dir="ltr">{children}</bdi>;
 
 const sheetButton = 'h-12 flex-1 rounded-[14px] px-3 text-[15px] font-bold transition-transform active:scale-[0.97]';
@@ -70,7 +69,7 @@ function Dialog({ label, onClose, children, layer = 'z-[100]', narrow = false }:
   );
 }
 
-/** Level, points, price and exposure for every tier; the player's own tier is highlighted. */
+/** Level, points and exposure for every tier; the player's own tier is highlighted. */
 function TierTable({ ranking }: { ranking?: PlayerRanking | null }) {
   const copy = usePlayerCopy();
   const heading = 'px-1 py-2 text-start font-semibold text-ink-3';
@@ -80,7 +79,6 @@ function TierTable({ ranking }: { ranking?: PlayerRanking | null }) {
         <tr>
           <th className={heading}>{copy('Level', 'المستوى')}</th>
           <th className={heading}>{copy('Points', 'النقاط')}</th>
-          <th className={heading}>{copy('Price', 'السعر')}</th>
           <th className={heading}>{copy('Exposure', 'الظهور')}</th>
         </tr>
       </thead>
@@ -97,7 +95,6 @@ function TierTable({ ranking }: { ranking?: PlayerRanking | null }) {
                 </span>
               </td>
               <td className="px-1 py-2.5"><Ltr>{l.minPoints}+</Ltr></td>
-              <td className="px-1 py-2.5"><Ltr>{l.price}</Ltr></td>
               <td className="px-1 py-2.5">—</td>
             </tr>
           );
@@ -253,12 +250,11 @@ export const MetricHelpModal = ({
   );
 };
 
-function CurrentBenefits({ ranking, price }: { ranking?: PlayerRanking | null; price?: string }) {
+function CurrentBenefits({ ranking }: { ranking?: PlayerRanking | null }) {
   const copy = usePlayerCopy();
   return <>
     <GroupLabel>{copy('Current Benefits', 'المزايا الحالية')}{ranking && <> <Ltr>({lv(copy)}{ranking.level})</Ltr></>}</GroupLabel>
     <KeyValues>
-      <KeyValue label={copy('Pricing Range', 'نطاق السعر')} value={price ? <Ltr>{price}</Ltr> : '—'} />
       <KeyValue label={copy('Exposure', 'الظهور')} value="—" />
     </KeyValues>
   </>;
@@ -357,7 +353,7 @@ export const CompanionLevelDashboard = ({
         </div>
       </div>
 
-      <CurrentBenefits ranking={ranking} price={currentLevelInfo?.price} />
+      <CurrentBenefits ranking={ranking} />
 
       <GroupLabel>{copy('Points Breakdown', 'تفاصيل النقاط')}</GroupLabel>
       <KeyValues>
@@ -527,7 +523,7 @@ export const LevelBenefits = ({
     <motion.div className="min-h-screen bg-canvas pb-20">
       <PageHeader title={copy('Level Benefits', 'مزايا المستوى')} onBack={onBack} sticky />
 
-      <CurrentBenefits ranking={ranking} price={currentLevelInfo?.price} />
+      <CurrentBenefits ranking={ranking} />
 
       {/* Next level */}
       <GroupLabel>{copy('Unlock Next Level', 'افتح المستوى التالي')}</GroupLabel>
@@ -537,7 +533,6 @@ export const LevelBenefits = ({
           title={<><Ltr>{lv(copy)}{nextLevelInfo.level}</Ltr> {copy(nextLevelInfo.name, nextLevelInfo.nameAr)}</>}
           description={<>{nextLevelInfo.minPoints - ranking.score} {copy('pts to unlock', 'نقطة للفتح')}</>} />
         <KeyValues>
-          <KeyValue label={copy('Pricing Range', 'نطاق السعر')} value={<Ltr>{nextLevelInfo.price}</Ltr>} />
           <KeyValue label={copy('Exposure', 'الظهور')} value="—" />
         </KeyValues>
       </> : ranking?.level === 6 ? (
@@ -551,9 +546,6 @@ export const LevelBenefits = ({
 
       <GroupLabel>{copy('Tier Comparison', 'مقارنة المستويات')}</GroupLabel>
       <TierTable ranking={ranking} />
-
-      <GroupLabel>{copy('Earnings Estimator', 'حاسبة الأرباح')}</GroupLabel>
-      <p className="px-4 text-ink-2">—</p>
     </motion.div>
   );
 };

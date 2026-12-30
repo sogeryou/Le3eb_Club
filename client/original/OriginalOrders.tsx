@@ -54,6 +54,8 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
  const [search,setSearch]=useState(''),[query,setQuery]=useState(''),[expanded,setExpanded]=useState(false),[showDates,setShowDates]=useState(false),[dates,setDates]=useState({ start: '', end: '' });
  const [reviewOrder,setReviewOrder]=useState<BusinessOrder|null>(null),[rating,setRating]=useState(5),[content,setContent]=useState('');
  const [reviewError, setReviewError] = useState('');
+ // Whether this reader's reviews have been read: the order page offers a review only once it knows there is none.
+ const [reviewsLoaded, setReviewsLoaded] = useState(false);
  const [cancelId, setCancelId] = useState<string>();
  const [declineId, setDeclineId] = useState<string>();
  const lock=useRef(false);
@@ -98,7 +100,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
  }, []);
 
  useEffect(()=>{
-  let active=true;setOrders([]);setReviews([]);setLoading(true);setError('');setNextCursor(null);setMoreFailed(false);
+  let active=true;setOrders([]);setReviews([]);setReviewsLoaded(false);setLoading(true);setError('');setNextCursor(null);setMoreFailed(false);
   listed.current = { rows: [], nextCursor: null };
   if(!authToken){setLoading(false);return;}
   if(detail&&!selectedId){setLoading(false);return;}
@@ -123,7 +125,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
    ? businessApi.getOrder(authToken, selectedId!).then(order => ({ items: [order], nextCursor: null }))
    : businessApi.listOrderPage(authToken, { ...filter, limit: pageSize });
   Promise.all([first(),detail ? businessApi.listReviews(authToken) : Promise.resolve([])])
-   .then(([page,feedback])=>{if(active){show(page.items, page.nextCursor);setReviews(feedback);}})
+   .then(([page,feedback])=>{if(active){show(page.items, page.nextCursor);setReviews(feedback);setReviewsLoaded(detail);}})
    .catch((error: Error)=>{if(active)setError(detail && ['ORDER_NOT_FOUND', 'ORDER_FORBIDDEN'].includes(error.message) ? orderUnavailable : loadFailed);})
    .finally(()=>{if(active)setLoading(false);});
   // Keeps what is on screen current: the order, or every row read so far (up to the server's page limit).
@@ -254,7 +256,9 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
   onDismiss={() => setDeclineId(undefined)}
   onConfirm={() => { setDeclineId(undefined); if (declining) void changeOrder(declining, 'reject'); }} />;
 
- // Rating opens over the order as a sheet once the buyer has confirmed completion.
+ // Rating opens over the order as a sheet once the buyer has confirmed completion,
+ // and again from the completed order for a buyer who skipped it.
+ const rate = (order: BusinessOrder) => { setRating(5); setContent(''); setReviewError(''); setReviewOrder(order); };
  const dismissReview = () => { if (!busy) setReviewOrder(null); };
  const reviewSheet = <BottomSheet open={!!reviewOrder} onClose={dismissReview} initialFocus="sheet" dir={ar ? 'rtl' : 'ltr'}
   title={localizeStatic("Rate this service", "تقييم الخدمة")}>
@@ -269,7 +273,9 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
      setReviews(rows => [...rows, review]);
      setReviewOrder(null);
     } catch (failure) {
-     setReviewError(restrictionMessage(displayLocale, failure) ?? localizeStatic("Could not submit your review. Try again.", "تعذر إرسال التقييم. حاول مجدداً."));
+     // Already reviewed elsewhere: read the order again so the page shows that review.
+     if ((failure as Error).message === 'REVIEW_ALREADY_EXISTS') { setReviewOrder(null); setRevision(value => value + 1); }
+     else setReviewError(restrictionMessage(displayLocale, failure) ?? localizeStatic("Could not submit your review. Try again.", "تعذر إرسال التقييم. حاول مجدداً."));
     } finally { lock.current = false; setBusy(false); }
    }}>
     <div className="flex items-center gap-3">
@@ -387,11 +393,12 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
        orderRevision.current += 1;
        applyUpdate(updated);
        void fetchWallet(); void fetchTransactions();
-       if (buyerView && updated.status === 'COMPLETED' && !selectedReview) {
-        setRating(5); setContent(''); setReviewError('');
-        setReviewOrder(updated);
-       }
+       if (buyerView && updated.status === 'COMPLETED' && !selectedReview) rate(updated);
       }} />}
+
+     {buyerView && selected.status === 'COMPLETED' && reviewsLoaded && !selectedReview && <div className={orderActionBar}>
+      <button type="button" aria-haspopup="dialog" disabled={busy} onClick={() => rate(selected)} className={primary}>{localizeStatic("Rate this service", "تقييم الخدمة")}</button>
+     </div>}
 
      {selected.status === 'CREATED' && mine(selected) && <div className={orderActionBar}><div className={orderActionButtons}>
       <button disabled={busy} type="button" className={primary} onClick={() => void changeOrder(selected, 'accept')}>{localizeStatic("Accept", "قبول")}</button>

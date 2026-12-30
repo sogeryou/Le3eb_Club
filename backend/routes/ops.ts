@@ -1,4 +1,5 @@
 import { adminRegionMatches } from "../domain/regionScope.js";
+import { NotificationPreferencesUpdateSchema, notificationPreferences } from '../../shared/notificationPreferences.js';
 import { findModerationTarget } from "../domain/moderation.js";
 import type { ModerationTakedownReasonCode, ModerationTargetType } from "../../shared/moderation.js";
 import type express from 'express';
@@ -42,7 +43,8 @@ export type CouponTemplate = {
 export type CouponGrant = {
   id: string;
   templateId: string;
-  userId: string;
+  /** Absent once the retention period of a closed account has passed: the row then only counts towards the issued total. */
+  userId?: string;
   status: 'ACTIVE' | 'USED' | 'EXPIRED';
   issuedAt: number;
   expiresAt: number;
@@ -167,7 +169,8 @@ type OpsCtx = {
   ) => unknown;
   authMiddleware: express.RequestHandler;
   requireAdmin: (permission?: string) => express.RequestHandler;
-  getUserById: (id: string) => { id: string; role?: string; region?: import('../../shared/regions.js').Region; deletion?: unknown } | undefined;
+  getUserById: (id: string) => { id: string; username?: string; role?: string; region?: import('../../shared/regions.js').Region; deletion?: unknown;
+    notificationPreferences?: import('../../shared/notificationPreferences.js').StoredNotificationPreferences } | undefined;
   couponTemplates: CouponTemplate[];
   couponGrants: CouponGrant[];
   deviceBans: DeviceBan[];
@@ -541,6 +544,27 @@ export function registerOpsRoutes(app: express.Application, ctx: OpsCtx) {
     return text ? text.slice(0, 80) : undefined;
   };
 
+  // Settings > Notifications. Stored on the account, so every device reads the same switches.
+  const preferencesPath = '/api/notifications/preferences';
+  app.get(preferencesPath, ctx.authMiddleware, (req, res) => {
+    const user = ctx.getUserById((req as express.Request & { authUserId?: string }).authUserId!);
+    if (!user) return ctx.sendError(res, 404, 'USER_NOT_FOUND', 'User not found');
+    res.set('Cache-Control', 'private, no-store').json(notificationPreferences(user.notificationPreferences));
+  });
+  app.put(preferencesPath, ctx.authMiddleware, (req, res) => {
+    const user = ctx.getUserById((req as express.Request & { authUserId?: string }).authUserId!);
+    if (!user) return ctx.sendError(res, 404, 'USER_NOT_FOUND', 'User not found');
+    const input = NotificationPreferencesUpdateSchema.safeParse(req.body);
+    if (!input.success) return ctx.sendError(res, 422, 'NOTIFICATION_PREFERENCES_INVALID', 'Invalid notification preferences');
+    const previous = user.notificationPreferences;
+    user.notificationPreferences = { ...previous, ...input.data };
+    try { ctx.persistState(); } catch {
+      user.notificationPreferences = previous;
+      return ctx.sendError(res, 503, 'NOTIFICATION_PREFERENCES_UNAVAILABLE', 'Cannot save notification preferences');
+    }
+    res.set('Cache-Control', 'private, no-store').json(notificationPreferences(user.notificationPreferences));
+  });
+
   app.get('/api/notifications/system', ctx.authMiddleware, (req, res) => {
     const userId = (req as express.Request & { authUserId?: string }).authUserId!;
     const list = ctx.systemNotifications
@@ -585,7 +609,12 @@ export function registerOpsRoutes(app: express.Application, ctx: OpsCtx) {
 
   // --- Admin Support Ticket Routes ---
 
-  app.get('/api/admin/tickets', ctx.authMiddleware, ctx.requireAdmin(), (req, res) => {
+  const adminTicket = (ticket: SupportTicket) => ({
+    ...serializeTicket(ticket, 'admin'),
+    username: ctx.getUserById(ticket.userId)?.username ?? null,
+  });
+
+  app.get('/api/admin/tickets', ctx.authMiddleware, ctx.requireAdmin('TICKET_MANAGE'), (req, res) => {
     const status = typeof req.query.status === 'string' ? req.query.status : '';
     if (status && !['OPEN', 'ASSIGNED', 'RESOLVED'].includes(status)) {
       return ctx.sendError(res, 400, 'TICKET_STATUS_INVALID', 'Invalid status filter');
@@ -593,17 +622,17 @@ export function registerOpsRoutes(app: express.Application, ctx: OpsCtx) {
     const rows = ctx.tickets
       .filter(t => adminRegionMatches(req, ctx.getUserById(t.userId)?.region) && (!status || t.status === status))
       .sort((a, b) => ticketUpdatedAt(b) - ticketUpdatedAt(a) || b.id.localeCompare(a.id))
-      .map(t => serializeTicket(t, 'admin'));
+      .map(t => adminTicket(t));
     res.set('Cache-Control', 'private, no-store').json(rows);
   });
 
-  app.get('/api/admin/tickets/:id', ctx.authMiddleware, ctx.requireAdmin(), (req, res) => {
+  app.get('/api/admin/tickets/:id', ctx.authMiddleware, ctx.requireAdmin('TICKET_MANAGE'), (req, res) => {
     const ticket = ctx.tickets.find(t => t.id === req.params.id);
     if (!ticket) return ctx.sendError(res, 404, 'TICKET_NOT_FOUND', 'Ticket not found');
-    res.set('Cache-Control', 'private, no-store').json(serializeTicket(ticket, 'admin'));
+    res.set('Cache-Control', 'private, no-store').json(adminTicket(ticket));
   });
 
-  app.post('/api/admin/tickets/:id/assign', ctx.authMiddleware, ctx.requireAdmin(), (req, res) => {
+  app.post('/api/admin/tickets/:id/assign', ctx.authMiddleware, ctx.requireAdmin('TICKET_MANAGE'), (req, res) => {
     const parsed = TicketAssignSchema.safeParse(req.body ?? {});
     if (!parsed.success) return ctx.sendError(res, 400, 'VALIDATION_ERROR', 'Invalid assign payload');
     const ticket = ctx.tickets.find(t => t.id === req.params.id);
@@ -633,10 +662,10 @@ export function registerOpsRoutes(app: express.Application, ctx: OpsCtx) {
       }
       throw error;
     }
-    res.set('Cache-Control', 'private, no-store').json(serializeTicket(ticket, 'admin'));
+    res.set('Cache-Control', 'private, no-store').json(adminTicket(ticket));
   });
 
-  app.post('/api/admin/tickets/:id/reply', ctx.authMiddleware, ctx.requireAdmin(), zValidate(TicketReplySchema), async (req, res) => {
+  app.post('/api/admin/tickets/:id/reply', ctx.authMiddleware, ctx.requireAdmin('TICKET_MANAGE'), zValidate(TicketReplySchema), async (req, res) => {
     const ticket = ctx.tickets.find(t => t.id === req.params.id);
     if (!ticket) return ctx.sendError(res, 404, 'TICKET_NOT_FOUND', 'Ticket not found');
     if (ticket.status === 'RESOLVED') {
@@ -682,10 +711,10 @@ export function registerOpsRoutes(app: express.Application, ctx: OpsCtx) {
       }
       throw error;
     }
-    res.set('Cache-Control', 'private, no-store').status(201).json(serializeTicket(ticket, 'admin'));
+    res.set('Cache-Control', 'private, no-store').status(201).json(adminTicket(ticket));
   });
 
-  app.post('/api/admin/tickets/:id/resolve', ctx.authMiddleware, ctx.requireAdmin(), async (req, res) => {
+  app.post('/api/admin/tickets/:id/resolve', ctx.authMiddleware, ctx.requireAdmin('TICKET_MANAGE'), async (req, res) => {
     const parsed = TicketResolveSchema.safeParse(req.body ?? {});
     if (!parsed.success) return ctx.sendError(res, 400, 'VALIDATION_ERROR', 'Invalid resolve payload');
     const ticket = ctx.tickets.find(t => t.id === req.params.id);
@@ -740,10 +769,10 @@ export function registerOpsRoutes(app: express.Application, ctx: OpsCtx) {
       }
       throw error;
     }
-    res.set('Cache-Control', 'private, no-store').json(serializeTicket(ticket, 'admin'));
+    res.set('Cache-Control', 'private, no-store').json(adminTicket(ticket));
   });
 
-  app.get('/api/admin/tickets/:id/attachments/:attachmentId', ctx.authMiddleware, ctx.requireAdmin(), async (req, res) => {
+  app.get('/api/admin/tickets/:id/attachments/:attachmentId', ctx.authMiddleware, ctx.requireAdmin('TICKET_MANAGE'), async (req, res) => {
     const ticket = ctx.tickets.find(t => t.id === req.params.id);
     if (!ticket) return ctx.sendError(res, 404, 'TICKET_NOT_FOUND', 'Ticket not found');
     await serveTicketAttachment(ticket, req.params.attachmentId, res);

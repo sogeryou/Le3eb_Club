@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { AppEnv } from '../config/env.js';
 import type { ICache } from '../cache/redis.js';
 import type { PersistedState } from './types.js';
+import { inboxNotificationMuted } from '../../shared/notificationPreferences.js';
 
 type Device = NonNullable<PersistedState['pushDevices']>[number];
 type Provider = Device['provider'];
@@ -30,6 +31,7 @@ export function createDevicePush(state: PersistedState, cache: () => ICache, sen
   };
   // Write the binding and the business event before any external delivery. Never replay historical rows.
   let last = state.systemNotifications?.[0]?.id;
+  let lastAt = state.systemNotifications?.[0]?.timestamp ?? 0;
   const deliver = async (d: Device) => {
     const token = await cache().get(key(d.id));
     if (token && hash(token) === d.tokenHash && devices().includes(d) && active(d)) await send?.(d.provider, token);
@@ -41,13 +43,18 @@ export function createDevicePush(state: PersistedState, cache: () => ICache, sen
     try { persist(); } catch (error) { state.pushDevices = before; throw error; }
     expired.forEach(d => void forget(d.id));
     const list = state.systemNotifications ?? [];
-    const previous = last;
+    const previous = last, previousAt = lastAt;
     last = list[0]?.id;
+    lastAt = Math.max(previousAt, list[0]?.timestamp ?? 0);
     if (!send || previous === last) return;
+    // When the newest row was removed rather than added, the marker is gone: fall back to its time so old rows are not sent again.
+    const removed = previous !== undefined && !list.some(item => item.id === previous);
     const recipients = new Set<string>();
     for (const item of list) {
-      if (item.id === previous) break;
-      recipients.add(item.recipientId);
+      if (item.id === previous || (removed && item.timestamp <= previousAt)) break;
+      // A switched-off category sends no push; the inbox row is kept. Rows no switch governs always send.
+      const preferences = state.users.find(u => u.id === item.recipientId)?.notificationPreferences;
+      if (!inboxNotificationMuted(preferences, item)) recipients.add(item.recipientId);
     }
     for (const device of devices()) {
       if (recipients.has(device.userId)) void deliver(device).catch(() => { /* best effort, no provider details in logs */ });

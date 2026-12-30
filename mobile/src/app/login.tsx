@@ -12,8 +12,9 @@ import { useApp } from '../providers/app-provider';
 import { api } from '../lib/runtime';
 import { providerLogin } from '../lib/auth';
 import { openWebPath } from '../lib/web-links';
-import { formatDate } from '../lib/locale';
+import { inlineTime } from '../lib/locale';
 import { deletionDeadline, loginDestination } from '../lib/login-result';
+import { accountDeletionCopy } from '../../../shared/accountDeletionCopy';
 import { buildMobileRegionSignals } from '../lib/region-signals';
 import type { AuthSession, WelcomeResult } from '../../../shared/contracts';
 import type { MobileMessageKey } from '../../../shared/mobileMessages';
@@ -40,6 +41,8 @@ export default function Login() {
   const [pending, setPending] = useState<Extract<WelcomeResult, { ticket: string }>>();
   const [deletion, setDeletion] = useState(false);
   const [deletionExecuteAfter, setDeletionExecuteAfter] = useState<number>();
+  const [cancelToken, setCancelToken] = useState<string | null>(null);
+  const [cancelled, setCancelled] = useState(false);
   const [sent, setSent] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -58,6 +61,7 @@ export default function Login() {
     if (destination === 'web') {
       setPending(undefined); setCode(''); setSent(false); setError(undefined);
       setDeletion(true); setDeletionExecuteAfter(deletionDeadline(result));
+      setCancelToken(result.kind === 'deletion' ? result.cancellationToken : null); setCancelled(false);
       return;
     }
     if (destination === 'blocked') {
@@ -76,10 +80,13 @@ export default function Login() {
   return <SafeAreaView edges={['top', 'bottom']} style={styles.page}><Header back /><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}><ScrollView testID="login-screen" contentContainerStyle={[styles.content, { gap: 18 }]} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
     <View style={{ paddingVertical: 20, gap: 12 }}><Copy style={{ color: colors.accent, fontSize: 12, letterSpacing: 2 }}>LE3EB CLUB</Copy><Copy style={styles.title}>{t(profile ? 'mobile.profileTitle' : 'auth.modalLogin')}</Copy><Copy style={styles.muted}>{t(profile ? 'mobile.profileHint' : 'auth.modalContinueHint')}</Copy></View>
     {deletion ? <View testID="login-deletion" style={{ gap: 18 }}>
-      <Copy accessibilityRole="alert">{t('mobile.deletion')}</Copy>
-      {deletionExecuteAfter !== undefined && <Copy style={styles.muted}>{t('mobile.deletionDeadline')}: {formatDate(locale, deletionExecuteAfter)}</Copy>}
-      <Action testID="login-web-cancel" label={t('mobile.openWeb')} onPress={() => { void run(() => openWebPath('/')); }} />
-      <Action label={t('mobile.cancel')} secondary onPress={() => { setDeletion(false); setDeletionExecuteAfter(undefined); setError(undefined); }} />
+      <Copy testID={cancelled ? 'login-deletion-cancelled' : undefined} accessibilityRole="alert">{cancelled ? accountDeletionCopy(locale).cancelled : t('mobile.deletion')}</Copy>
+      {!cancelled && deletionExecuteAfter !== undefined && <Copy style={styles.muted}>{t('mobile.deletionDeadline')}: {inlineTime(deletionExecuteAfter)}</Copy>}
+      {!cancelled && cancelToken && <Action testID="login-deletion-cancel" label={accountDeletionCopy(locale).cancel} disabled={busy} onPress={() => { void run(async () => {
+        await api.request('/api/account/deletion/cancel', { method: 'POST', body: {}, public: true, proof: cancelToken });
+        setCancelled(true); setCancelToken(null);
+      }); }} />}
+      <Action testID="login-deletion-back" label={t(cancelled ? 'mobile.login' : 'mobile.cancel')} secondary onPress={() => { setDeletion(false); setDeletionExecuteAfter(undefined); setCancelled(false); setError(undefined); }} />
     </View> : profile ? <>
       {field(username, setUsername, 'auth.usernamePlaceholder')}
       {field(country, value => setCountry(value.toUpperCase()), 'mobile.country')}

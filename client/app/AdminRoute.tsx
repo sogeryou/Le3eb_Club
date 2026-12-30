@@ -106,6 +106,7 @@ export function AdminRoute() {
         token={authToken!}
         adminEmail={authUser!.email}
         permissions={authUser!.permissions ?? []}
+        roleTemplate={authUser!.adminRoleTemplate}
         onLogout={handleLogout}
       />
       {toastMessage && <AppToast message={toastMessage} placement="bottom-6" />}
