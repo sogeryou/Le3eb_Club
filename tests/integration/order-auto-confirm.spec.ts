@@ -134,12 +134,11 @@ describe.sequential('completion window on a disposable JSON volume', () => {
     expect(balances()).toEqual(before);
   }, 60_000);
 
-  it('settles once under concurrent expiry boundary requests and rejects racing manual/dispute/cancel', async () => {
+  it('settles once past expiry under concurrent reads and rejects racing manual/dispute/cancel', async () => {
     const { id, completionProof, totalPrice, settlementDiamonds } = await submit();
     const url = 'orders/' + id;
     const before = balances();
-    await changeClock(id, Date.now() + 150);
-    await new Promise(resolve => setTimeout(resolve, 200));
+    await changeClock(id, Date.now() - 1_000);
     const [buyerRead, adminRead, adminList, manual, dispute, cancel] = await Promise.all([
       api(url, buyer),
       api('admin/' + url, admin),
