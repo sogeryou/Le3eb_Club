@@ -1,4 +1,5 @@
 import { AssetLedgerPanel } from './AssetLedgerPanel';
+import { GrantAdmin } from './GrantAdmin';
 import { CompanionRegionControl } from "./CompanionRegionControl";
 import { setAdminRegionFilter } from "./services/adminApi";
 import { useRegionCopy } from "../client/components/RegionChangePanel";
@@ -1019,7 +1020,12 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
 
           {activeNav === 'users' && (
             <section className={cardClass}>
-              <h3 className="text-lg font-bold mb-3">用户列表</h3>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-lg font-bold">用户列表</h3>
+                {allows(access, ROLE_ASSIGN_ACCESS) && <GrantAdmin token={token} locale={locale} onGranted={grant =>
+                  setOpsUsers(rows => rows.map(row => row.id === grant.id ? { ...row, ...grant, role: 'ADMIN' } : row))
+                } />}
+              </div>
               <div className="flex flex-wrap gap-2 mb-3">
                 <input
                   className={inputClass}
@@ -1065,6 +1071,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                       <tr key={u.id} data-user-row={u.id} className="hover:bg-white/5">
                         <td className="border-b border-white/5 py-2 px-2">
                           <p className="font-bold text-white">{u.username}</p>
+                          {u.adminRoleTemplate && <p className="text-purple-300">{dash.roles[u.adminRoleTemplate]}</p>}
                           <p className="text-[10px] text-gray-500">{u.id}</p>
                         </td>
                         {fullRecords && <>
@@ -1104,6 +1111,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                 {opsUsers.map((u: any) => (
                   <div key={u.id} className="rounded-2xl border border-white/10 bg-black/20 p-3 space-y-2">
                     <p className="font-bold">{u.username}</p>
+                    {u.adminRoleTemplate && <p className="text-purple-300">{dash.roles[u.adminRoleTemplate]}</p>}
                     <p className="text-[10px] text-gray-500">{u.id}</p>
                     {(u.recoverableDebt ?? 0) > 0 && (
                       <p className="inline-flex rounded-md border border-rose-400/40 bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
@@ -1668,6 +1676,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                             if (!token) return;
                             try {
                               await adminApi.updateAdminRoleTemplate(token, u.id, roleChoice as Parameters<typeof adminApi.updateAdminRoleTemplate>[2]);
+                              setOpsUsers(rows => rows.map(row => row.id === u.id ? { ...row, adminRoleTemplate: roleChoice } : row));
                               setStatus(dash.assign.done);
                               setRoleChoice('');
                             } catch { setStatus(dash.assign.failed); }

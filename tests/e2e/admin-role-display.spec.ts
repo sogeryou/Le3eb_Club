@@ -255,6 +255,7 @@ test('each admin role is shown only the pages, tabs, fields and forms it can use
 
       // Users: the columns and the detail hold only what this role is sent.
       await nav.getByRole('button', { name: label.users, exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Add admin', exact: true })).toHaveCount(role === 'SUPER_ADMIN' ? 1 : 0);
       const table = page.getByRole('main').locator('table:visible');
       const brief = role === 'CONTENT_ADMIN';
       await expect(table.locator('th')).toHaveText(brief ? ['用户', '操作'] : ['用户', '状态', '金币', '钻石', '累充 USD', '陪玩', '操作']);

@@ -216,6 +216,7 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext, pu
     if (!user || user.deletion?.anonymizedAt || !hasUserPassword(user)) {
       return failLogin();
     }
+    const version = user.authVersion;
     const verified = await verifyPasswordArgon(body.password, user.passwordHash);
     if (!verified.valid) {
       return failLogin();
@@ -224,11 +225,14 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext, pu
       return ctx.sendError(res, 403, 'AUTH_ACCOUNT_UNAVAILABLE', 'Account unavailable');
     }
     await clearPasswordFailures('login', email);
+    if (version !== user.authVersion) return ctx.sendError(res, 409, 'AUTH_ACCOUNT_CHANGED', 'Sign in again');
     if (user.deletion || user.accountStatus === 'FROZEN' || user.accountStatus === 'RISK_HOLD') {
       return res.json(await issueSessionForUser(user));
     }
     if (verified.needsRehash) {
-      user.passwordHash = await hashPasswordArgon(body.password);
+      const upgraded = await hashPasswordArgon(body.password);
+      if (version !== user.authVersion) return ctx.sendError(res, 409, 'AUTH_ACCOUNT_CHANGED', 'Sign in again');
+      user.passwordHash = upgraded;
     }
     if (body.deviceId) user.deviceId = body.deviceId;
     const loginAt = Date.now();
@@ -396,10 +400,14 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext, pu
       return ctx.sendError(res, 422, 'AUTH_PASSWORD_WEAK', 'Password must be 8-20 characters and include at least one letter and one number');
     }
     const now = Date.now();
-    user.passwordHash = await hashPasswordArgon(body.newPassword);
+    const version = user.authVersion;
+    const passwordHash = await hashPasswordArgon(body.newPassword);
+    if (version !== user.authVersion) return ctx.sendError(res, 409, 'AUTH_ACCOUNT_CHANGED', 'Sign in again');
+    user.passwordHash = passwordHash;
     delete user.password;
     user.passwordUpdatedAt = now;
     await revokeAllUserSessions(user, authReq.authJti);
+    if (version !== user.authVersion) return ctx.sendError(res, 409, 'AUTH_ACCOUNT_CHANGED', 'Sign in again');
     ctx.appendAuditLog(user.id, 'AUTH_PASSWORD_SET', 'user', user.id, { tokenEpoch: user.tokenEpoch });
     const session = await issueSessionForUser(user);
     if ('kind' in session) {
@@ -426,6 +434,7 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext, pu
     if (!hasUserPassword(user)) {
       return ctx.sendError(res, 409, 'AUTH_PASSWORD_NOT_SET', 'No password is set for this account');
     }
+    const version = user.authVersion;
     const lockout = await checkPasswordLockout('change', user.id);
     if (lockout.locked) {
       res.set('Retry-After', String(lockout.retryAfterSec));
@@ -456,10 +465,13 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext, pu
       return ctx.sendError(res, 422, 'AUTH_PASSWORD_UNCHANGED', 'New password must be different from the current password');
     }
     const now = Date.now();
-    user.passwordHash = await hashPasswordArgon(body.newPassword);
+    const passwordHash = await hashPasswordArgon(body.newPassword);
+    if (version !== user.authVersion) return ctx.sendError(res, 409, 'AUTH_ACCOUNT_CHANGED', 'Sign in again');
+    user.passwordHash = passwordHash;
     delete user.password;
     user.passwordUpdatedAt = now;
     await revokeAllUserSessions(user, authReq.authJti);
+    if (version !== user.authVersion) return ctx.sendError(res, 409, 'AUTH_ACCOUNT_CHANGED', 'Sign in again');
     ctx.appendAuditLog(user.id, 'AUTH_PASSWORD_CHANGED', 'user', user.id, { tokenEpoch: user.tokenEpoch });
     const session = await issueSessionForUser(user);
     if ('kind' in session) {
@@ -489,7 +501,10 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext, pu
       return ctx.sendError(res, 401, 'AUTH_EMAIL_CODE_INVALID', 'Invalid or expired verification code');
     }
     const now = Date.now();
-    user.passwordHash = await hashPasswordArgon(body.newPassword);
+    const version = user.authVersion;
+    const passwordHash = await hashPasswordArgon(body.newPassword);
+    if (version !== user.authVersion) return ctx.sendError(res, 409, 'AUTH_ACCOUNT_CHANGED', 'Sign in again');
+    user.passwordHash = passwordHash;
     delete user.password;
     user.passwordUpdatedAt = now;
     user.emailVerifiedAt = user.emailVerifiedAt || now;

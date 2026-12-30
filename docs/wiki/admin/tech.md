@@ -39,6 +39,8 @@ flowchart LR
 | --- | --- | --- | --- | --- |
 | GET | `/api/admin/dashboard` | 指标 + 最近 30 条审计 | ADMIN | — |
 | GET | `/api/admin/role-templates` | 角色模板 | ADMIN | — |
+| POST | `/api/admin/users/admin-candidate` | 按完整邮箱查找可开通账号，仅返回 ID、昵称和邮箱 | SUPER_ADMIN | 邮箱未验证或未设密码时返回 409 |
+| POST | `/api/admin/users/:id/grant-admin` | 按 ID、邮箱、角色首次开通 | SUPER_ADMIN | 参数无效 400，账号已开通或状态不符 409，保存失败 503 |
 | POST | `/api/admin/users/:id/role-template` | 改管理员模板 | ADMIN（仅 SUPER_ADMIN 生效） | 403 `ADMIN_SUPER_ADMIN_ONLY`/`ADMIN_SELF_ROLE_CHANGE`；400 `ADMIN_ROLE_TEMPLATE_INVALID` |
 | GET | `/api/admin/finance/reconciliation` | 对账汇总（含 `debtUsers`、`totalDebtCoins`） | `FINANCE_RECON` | — |
 | GET | `/api/admin/audit-logs`、`/report`、`/export` | 审计查询 / 报表 / 导出 | ADMIN | — |
@@ -74,6 +76,7 @@ flowchart LR
 
 - `backend/domain/types.ts`：`AdminPermission`（`REGION_REVIEW`、`BANNER_MANAGE`、`COMPANION_REVIEW`、`ORDER_OPERATE`、`REVIEW_MODERATE`、`RISK_REVIEW`、`FINANCE_RECON`、`RECHARGE_MANUAL`）、`AdminRoleTemplate`、`ROLE_TEMPLATES`、`AccountStatus`、`BanModuleKey`、`WithdrawalRequest`。
 - 用户字段 `role: 'ADMIN'`、`adminRoleTemplate`、`permissions`。
+- 首次开通只接受普通账号。确认时重查邮箱、ID 和状态，服务器根据四种业务模板生成权限，提升 `authVersion`，清除旧会话并记录 `ADMIN_ACCOUNT_GRANTED`。保存失败时回滚本次变更。回归测试见 `tests/integration/admin-grant.spec.ts` 和 `tests/e2e/admin-grant.spec.ts`。
 - 审计：`auditLogs`（哈希链，`appendAuditLog`）；风控 `riskEvents`。
 - 迁移：JSON v12 给 SUPER_ADMIN/CONTENT_ADMIN 补 `BANNER_MANAGE`，v13 给 SUPER_ADMIN 补 `REGION_REVIEW`（`backend/state/jsonState.ts`）。
 - Prisma 镜像模型：`AuditLog`、`RiskEvent`、`WithdrawalRequest`、`ModerationReport`、`ModerationAppeal`、`CouponTemplate`、`CouponGrant`、`DeviceBan`、`SupportTicket`、`HomeBanner`。
@@ -84,6 +87,7 @@ flowchart LR
 | --- | --- |
 | 管理员 / 权限点校验 | `backend/server.ts`:`requireAdmin` |
 | 角色模板只能超级管理员改、不能改自己 | `backend/routes/adminAccess.ts`（`/api/admin/users/:id/role-template`） |
+| 首次开通业务角色 | `admin/GrantAdmin.tsx`、`shared/adminAccounts.ts`、`backend/routes/adminAccess.ts` |
 | 列表按区筛选 | `backend/domain/regionScope.ts`:`adminRegionMatches` |
 | 注销账号禁止加钱 / 改资料 | `backend/routes/adminOperations.ts`（wallet-adjust、voucher、account-status、profile） |
 | 注销冲突不能直接结案 | `backend/routes/adminReview.ts`（risk-events resolve） |
@@ -119,9 +123,7 @@ flowchart LR
 ## 已知限制 / 待确认
 
 - 「完整后台以后统一做」（主人定）：现工作台为拼装式单文件（约 1800 行）。
-- 有接口无界面：工单、内容下架 / 恢复、申诉、商店退款登记（`adminApi.recordStoreRefund` 已封装未使用）、手动充值、chargeback、优惠券、设备封禁。
-- `AdminWorkbench` 工作台的角色模板下拉调用 `updateAdminRoleTemplate(dashboard.me.id)`，后端拒绝自改 → 必然 403。
+- 工单由 `TICKET_MANAGE` 权限控制。客服只能处理工单，不能浏览用户列表、审计日志和财务页面。
 - 大部分后台正文中文硬编码，仅 `admin.*` 键与区相关组件三语；`RegionManager` 卡片四语（多一份中文，见 `admin/regionTransferCopy.ts`）。
 - 举报界面只传 `status`/`note`，未用 `action: TAKEDOWN`。
-- `/api/admin/operations/users*` 只要求 ADMIN 角色，任何管理员都能看全部用户（含邮箱、欠款），是否需收紧：待确认。
-- 工单接口用 `requireAdmin()`（任意管理员），是否需细分权限：待确认。
+- 内容管理员在用户列表和详情中只能看到昵称和 ID。

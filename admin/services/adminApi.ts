@@ -4,6 +4,7 @@ import type { ModerationAppealView, ModerationTakedownReasonCode, ReportAttachme
 import type { SupportTicketView, TicketStatus } from '@shared/tickets';
 import type { RefundTraceResult } from '../../backend/domain/assetLedger';
 import type { AdminRoleTemplate } from '../../backend/domain/types';
+import type { AdminCandidate, BusinessRole } from '@shared/adminAccounts';
 
 let adminRegionFilter = "";
 export function setAdminRegionFilter(region: string) { adminRegionFilter = region; }
@@ -154,6 +155,13 @@ export const adminApi = {
   },
   roleTemplates(token: string) {
     return request<Record<string, string[]>>('/api/admin/role-templates', 'GET', token);
+  },
+  findAdminCandidate(token: string, email: string) {
+    return request<AdminCandidate>('/api/admin/users/admin-candidate', 'POST', token, { email });
+  },
+  grantAdmin(token: string, user: AdminCandidate, roleTemplate: BusinessRole) {
+    return request<{ id: string; adminRoleTemplate: BusinessRole }>(
+      `/api/admin/users/${encodeURIComponent(user.id)}/grant-admin`, 'POST', token, { email: user.email, roleTemplate });
   },
   updateAdminRoleTemplate(token: string, userId: string, roleTemplate: AdminRoleTemplate) {
     return request(`/api/admin/users/${userId}/role-template`, 'POST', token, { roleTemplate });

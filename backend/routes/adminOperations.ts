@@ -63,6 +63,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     username: u.username,
     email: u.email,
     role: u.role,
+    adminRoleTemplate: u.adminRoleTemplate,
     region: u.region ?? null,
     nationality: u.nationality ?? null,
     gender: u.gender ?? 'U',

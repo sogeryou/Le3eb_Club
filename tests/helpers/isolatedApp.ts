@@ -1,5 +1,5 @@
 import { once } from 'node:events';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createServer } from 'node:net';
@@ -20,7 +20,8 @@ export async function isolatedApp(options: {
   if (options.restoreFrom && options.seeded !== false) {
     throw new Error('A restored fixture must start without seed data.');
   }
-  const root = mkdtempSync(path.join(tmpdir(), 'le3eb-card7-'));
+  const windows = process.platform === 'win32';
+  const root = mkdtempSync(path.join(windows ? realpathSync.native(tmpdir()) : tmpdir(), 'le3eb-card7-'));
   const source = process.cwd();
   for (const name of ['backend', 'shared', 'client', 'admin', 'scripts']) {
     cpSync(path.join(source, name), path.join(root, name), {
@@ -31,7 +32,7 @@ export async function isolatedApp(options: {
   for (const name of ['package.json', 'tsconfig.json', 'tsconfig.server.json', 'vite.config.ts']) {
     cpSync(path.join(source, name), path.join(root, name));
   }
-  symlinkSync(path.join(source, 'node_modules'), path.join(root, 'node_modules'), 'dir');
+  symlinkSync(path.join(source, 'node_modules'), path.join(root, 'node_modules'), windows ? 'junction' : 'dir');
   const env: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: 'test', STORAGE_BACKEND: 'json', PAYMENT_PROVIDER: 'sandbox', SETTLEMENT_CRON_DISABLED: 'true', DISABLE_HMR: 'true',
     JWT_SECRET: 'local-card7-only-secret-for-disposable-tests-2026',
     // Per-app Vite cache inside the disposable copy; see cacheDir in vite.config.ts.
@@ -103,7 +104,7 @@ export async function isolatedApp(options: {
   // Starts the server process on the fixed port and waits for /healthz.
   const launch = async () => {
     // Own process group, so stop() also ends helpers the server starts (Vite's esbuild).
-    child = spawn(process.execPath, ['--import', 'tsx', 'backend/server.ts'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+    child = spawn(process.execPath, ['--import', 'tsx', 'backend/server.ts'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'], detached: !windows, windowsHide: true });
     child.stdout!.on('data', chunk => { log = (log + chunk).slice(-20_000); });
     child.stderr!.on('data', chunk => { log = (log + chunk).slice(-20_000); });
     for (let tries = 0; tries < Math.ceil((options.startupTimeoutMs ?? 15000) / 100); tries++) {
@@ -114,6 +115,11 @@ export async function isolatedApp(options: {
     return false;
   };
   const signalGroup = (signal: NodeJS.Signals) => {
+    // Negative process group IDs are POSIX-only.
+    if (windows) {
+      if (isRunning()) child.kill(signal);
+      return;
+    }
     try { process.kill(-child.pid!, signal); } catch { /* group already gone */ }
   };
   const kill = async () => {

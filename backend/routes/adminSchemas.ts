@@ -1,5 +1,6 @@
 import type express from 'express';
 import { z } from 'zod';
+import { businessRoles } from '../../shared/adminAccounts.js';
 import { profileCountries } from '../../shared/personalProfile.js';
 import { isValidNickname, normalizeNickname } from '../../shared/registration.js';
 import { MODERATION_REASON_MAX_LENGTH, moderationTakedownReasonCodes } from '../../shared/moderation.js';
@@ -12,7 +13,11 @@ import type { SendError } from '../app/context.js';
 const note = z.string().max(1000);
 const banModuleKeys = ['ORDER', 'ACCEPT_ORDER', 'RECHARGE', 'WITHDRAW', 'PRIVATE_CHAT', 'GROUP_CHAT', 'POST'] as const;
 
+const adminCandidate = z.object({ email: z.string().trim().email().max(254) }).strict();
+
 export const adminBodies = {
+  adminCandidate,
+  grantAdmin: adminCandidate.extend({ roleTemplate: z.enum(businessRoles) }),
   companionReview: z.object({
     action: z.enum(['APPROVE', 'REJECT']),
     reason: z.string().max(1000).optional(),

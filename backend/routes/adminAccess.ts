@@ -5,6 +5,8 @@ import type { AppContext } from '../app/context.js';
 import { cursorPaginate, parseSortDir, sortByKey } from './listQuery.js';
 import { ROLE_TEMPLATES, type AdminRoleTemplate } from '../domain/types.js';
 import { sealedAuditIds } from '../domain/accountRetention.js';
+import { normalizeAuthEmail } from '../auth/emailCode.js';
+import { adminBodies, parseAdminBody } from './adminSchemas.js';
 
 /** Admin dashboard, role templates, audit logs and finance reconciliation. */
 export function registerAdminAccessRoutes(app: express.Application, ctx: AppContext) {
@@ -72,6 +74,62 @@ export function registerAdminAccessRoutes(app: express.Application, ctx: AppCont
   });
   app.get('/api/admin/role-templates', authMiddleware, requireAdmin(), (req, res) => {
     res.json(ROLE_TEMPLATES);
+  });
+  // Recheck the exact mailbox and current account state at confirmation, even for direct API calls.
+  function candidate(email: string, actorId: string, res: express.Response) {
+    const mailbox = normalizeAuthEmail(email);
+    const matches = users.filter(u => normalizeAuthEmail(u.email) === mailbox);
+    const user = matches[0];
+    if (!user) return void sendError(res, 404, 'ADMIN_USER_NOT_FOUND', 'User not found');
+    if (user.id === actorId) return void sendError(res, 403, 'ADMIN_SELF_ROLE_CHANGE', 'Cannot grant access to yourself');
+    if (user.role === 'ADMIN') return void sendError(res, 409, 'ADMIN_ALREADY_GRANTED', 'Already an admin');
+    if (matches.length !== 1 || user.role !== 'USER' || user.deletion || user.deletionReview ||
+        (user.accountStatus ?? 'ACTIVE') !== 'ACTIVE') {
+      return void sendError(res, 409, 'ADMIN_ACCOUNT_UNAVAILABLE', 'An active ordinary account is required');
+    }
+    if (!user.emailVerifiedAt) return void sendError(res, 409, 'ADMIN_VERIFY_EMAIL', 'Verify the email first');
+    if (!user.passwordHash?.trim()) return void sendError(res, 409, 'ADMIN_SET_PASSWORD', 'Set a password first');
+    return user;
+  }
+  app.post('/api/admin/users/admin-candidate', authMiddleware, requireAdmin(), superOnly, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const body = parseAdminBody(adminBodies.adminCandidate, req, res, sendError, 'ADMIN_EMAIL_INVALID', 'Invalid email');
+    if (!body) return;
+    const user = candidate(body.email, authUserOf(req)!.id, res);
+    if (!user) return;
+    res.json({ id: user.id, username: user.username, email: user.email });
+  });
+  app.post('/api/admin/users/:id/grant-admin', authMiddleware, requireAdmin(), superOnly, (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const body = parseAdminBody(adminBodies.grantAdmin, req, res, sendError, 'ADMIN_GRANT_INVALID', 'Invalid email or role');
+    if (!body) return;
+    const actor = authUserOf(req)!;
+    const user = candidate(body.email, actor.id, res);
+    if (!user) return;
+    if (user.id !== req.params.id) return sendError(res, 409, 'ADMIN_ACCOUNT_CHANGED', 'Look up the account again');
+    // A signed-in customer must not inherit staff access on any existing device.
+    const previous = { ...user };
+    const sessions = Object.entries(ctx.sessions).filter(([, session]) => session.userId === user.id);
+    const logCount = auditLogs.length;
+    try {
+      user.authVersion = (user.authVersion ?? 0) + 1;
+      for (const [key] of sessions) delete ctx.sessions[key];
+      user.role = 'ADMIN';
+      user.adminRoleTemplate = body.roleTemplate;
+      user.permissions = [...ROLE_TEMPLATES[body.roleTemplate]];
+      appendAuditLog(actor.id, 'ADMIN_ACCOUNT_GRANTED', 'user', user.id, { roleTemplate: body.roleTemplate });
+      persistState();
+    } catch {
+      // Do not leave live staff access behind after a failed write.
+      delete user.adminRoleTemplate;
+      delete user.permissions;
+      delete user.authVersion;
+      Object.assign(user, previous);
+      Object.assign(ctx.sessions, Object.fromEntries(sessions));
+      auditLogs.splice(0, auditLogs.length - logCount);
+      return sendError(res, 503, 'ADMIN_GRANT_FAILED', 'Could not save admin access');
+    }
+    res.json({ id: user.id, adminRoleTemplate: user.adminRoleTemplate });
   });
   app.post('/api/admin/users/:id/role-template', authMiddleware, requireAdmin(), superOnly, (req, res) => {
     const user = users.find(item => item.id === req.params.id);
