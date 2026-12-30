@@ -4,6 +4,7 @@ import type express from 'express';
 import type { AppContext } from '../app/context.js';
 import { cursorPaginate, parseSortDir, sortByKey } from './listQuery.js';
 import { ROLE_TEMPLATES, type AdminRoleTemplate } from '../domain/types.js';
+import { sealedAuditIds } from '../domain/accountRetention.js';
 
 /** Admin dashboard, role templates, audit logs and finance reconciliation. */
 export function registerAdminAccessRoutes(app: express.Application, ctx: AppContext) {
@@ -35,6 +36,12 @@ export function registerAdminAccessRoutes(app: express.Application, ctx: AppCont
     }
     next();
   };
+  // Entries sealed by the retention purge (closed accounts, older than a year) are for the highest admin role only.
+  const readableAudit = (req: express.Request) => {
+    if ((req as express.Request & { authUser?: { adminRoleTemplate?: string } }).authUser?.adminRoleTemplate === 'SUPER_ADMIN') return auditLogs;
+    const sealed = sealedAuditIds(ctx);
+    return sealed.size ? auditLogs.filter(log => !sealed.has(log.id)) : auditLogs;
+  };
 
   app.get('/api/admin/dashboard', authMiddleware, requireAdmin(), (req, res) => {
     const me = authUserOf(req)!;
@@ -60,7 +67,7 @@ export function registerAdminAccessRoutes(app: express.Application, ctx: AppCont
         openRiskEvents: openRisks.length,
         rechargePending: rechargePending.length
       },
-      latestAuditLogs: auditLogs.slice(0, 30)
+      latestAuditLogs: readableAudit(req).slice(0, 30)
     });
   });
   app.get('/api/admin/role-templates', authMiddleware, requireAdmin(), (req, res) => {
@@ -119,7 +126,7 @@ export function registerAdminAccessRoutes(app: express.Application, ctx: AppCont
     const end = Number(req.query.end || Date.now());
     const sortBy = String(req.query.sortBy || 'timestamp') as 'timestamp' | 'action' | 'actorUserId' | 'targetType' | 'id';
     const sortDir = parseSortDir(req.query.sortDir);
-    const filtered = auditLogs.filter(log => {
+    const filtered = readableAudit(req).filter(log => {
       const matchAction = !action || log.action === action;
       const matchActor = !actorUserId || log.actorUserId === actorUserId;
       const matchTime = log.timestamp >= start && log.timestamp <= end;
@@ -131,7 +138,7 @@ export function registerAdminAccessRoutes(app: express.Application, ctx: AppCont
   app.get('/api/admin/audit-logs/report', authMiddleware, requireAdmin(), (req, res) => {
     const start = Number(req.query.start || 0);
     const end = Number(req.query.end || Date.now());
-    const scoped = auditLogs.filter(log => log.timestamp >= start && log.timestamp <= end);
+    const scoped = readableAudit(req).filter(log => log.timestamp >= start && log.timestamp <= end);
     const actorMap: Record<string, { actorUserId: string; actionCount: number; lastActionAt: number; actionTypes: Record<string, number> }> = {};
     scoped.forEach(log => {
       if (!actorMap[log.actorUserId]) {
@@ -151,7 +158,7 @@ export function registerAdminAccessRoutes(app: express.Application, ctx: AppCont
   app.get('/api/admin/audit-logs/export', authMiddleware, requireAdmin(), superOnly, (req, res) => {
     const start = Number(req.query.start || 0);
     const end = Number(req.query.end || Date.now());
-    const filtered = auditLogs.filter(log => log.timestamp >= start && log.timestamp <= end);
+    const filtered = readableAudit(req).filter(log => log.timestamp >= start && log.timestamp <= end);
     const rows = [
       'id,actorUserId,action,targetType,targetId,timestamp,prevHash,hash',
       ...filtered.map(log =>

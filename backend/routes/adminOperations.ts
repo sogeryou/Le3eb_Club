@@ -1,3 +1,4 @@
+import { registerAdminModerationContent } from './adminModerationContent.js';
 import { adminRegionMatches } from "../domain/regionScope.js";
 import {
   applyContentRestore,
@@ -326,6 +327,8 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
       },
     };
   };
+
+  registerAdminModerationContent(app, ctx);
 
   app.get('/api/admin/operations/reports', authMiddleware, requireAdmin('REVIEW_MODERATE'), (req, res) => {
     const status = String(req.query.status || '');

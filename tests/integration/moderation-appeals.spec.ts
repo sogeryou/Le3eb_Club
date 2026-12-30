@@ -24,6 +24,8 @@ describe.sequential('content moderation takedown, appeals, and private report at
     const storagePath = path.join(fx.app.root, 'backend/data/storage.json');
     const diskState = JSON.parse(readFileSync(storagePath, 'utf8'));
     const contentAdmin = diskState.users.find((u: { id: string }) => u.id === 'local_content_admin');
+    // Place the moderator outside the author's region.
+    Object.assign(contentAdmin, { country: 'TR', region: 'tr' });
     diskState.users.push({
       ...contentAdmin,
       id: 'local_finance_admin',
@@ -97,6 +99,10 @@ describe.sequential('content moderation takedown, appeals, and private report at
       ['POST', '/api/admin/moderation/posts/missing/comments/c1/takedown', { reasonCode: 'SPAM' }],
       ['POST', '/api/admin/moderation/posts/missing/comments/c1/restore', {}],
       ['GET', '/api/admin/moderation/appeals'],
+      ['GET', '/api/admin/operations/reports/missing/content'],
+      ['GET', '/api/admin/operations/reports/missing/content/images/0'],
+      ['GET', '/api/admin/moderation/appeals/missing/content'],
+      ['GET', '/api/admin/moderation/appeals/missing/content/images/0'],
       ['POST', '/api/admin/moderation/appeals/missing/decision', { decision: 'REJECT' }],
       ['GET', '/api/admin/operations/reports/missing/attachments/att1'],
     ];
@@ -105,6 +111,56 @@ describe.sequential('content moderation takedown, appeals, and private report at
       expect((await api(url, undefined, method, body)).status, `${method} ${url} unauth`).toBe(401);
       expect((await api(url, authorToken, method, body)).status, `${method} ${url} normal user`).toBe(403);
       expect((await api(url, financeAdminToken, method, body)).status, `${method} ${url} finance admin`).toBe(403);
+    }
+  });
+
+  it('scopes cross-region reads and private images to the current report or appeal target', async () => {
+    const post = await createPost(authorToken, 'Cross-region review', true);
+    const publicPath = '/api/community/posts/' + post.id;
+    expect((await api(publicPath, contentAdminToken)).status).toBe(404);
+    expect((await api(post.images[0], contentAdminToken)).status).toBe(404);
+    const report = await (await api(publicPath + '/report', reporterToken, 'POST', { reason: 'SPAM' })).json();
+    const detail = '/api/admin/operations/reports/' + report.id + '/content';
+    const image = detail + '/images/0';
+    const active = await api(detail, contentAdminToken);
+    expect(active.headers.get('cache-control')).toBe('private, no-store');
+    expect(await active.json()).toEqual({
+      targetType: 'COMMUNITY_POST', targetId: post.id, postId: post.id,
+      authorUserId: post.userId, authorUsername: '[LOCAL] Buyer 1',
+      content: post.content, timestamp: expect.any(Number), targetModerationStatus: 'ACTIVE', images: [image],
+    });
+    for (const url of [detail, image]) {
+      expect((await api(url + '?region=tr', contentAdminToken)).status).toBe(404);
+      expect((await api(url.replace(report.id, post.id), contentAdminToken)).status).toBe(404);
+      expect((await api(url.replace(report.id, 'fx_report'), contentAdminToken)).status).toBe(404);
+    }
+    for (const index of ['01', '-1', '1', '0.0']) {
+      expect((await api(detail + '/images/' + index, contentAdminToken)).status).toBe(404);
+    }
+    expect((await api('/api/admin/moderation/posts/' + post.id + '/takedown', contentAdminToken, 'POST', {
+      reasonCode: 'SPAM',
+    })).status).toBe(200);
+    const appeal = await (await api('/api/community/appeals', authorToken, 'POST', {
+      targetType: 'COMMUNITY_POST', targetId: post.id, reason: 'Review this image again',
+    })).json();
+    const appealPath = '/api/admin/moderation/appeals/' + appeal.id + '/content';
+    for (const url of [detail, appealPath]) {
+      const photo = url + '/images/0';
+      expect(await (await api(url, contentAdminToken)).json()).toMatchObject({
+        content: post.content, targetModerationStatus: 'TAKEN_DOWN', images: [photo],
+      });
+      const response = await api(photo, contentAdminToken);
+      expect(response.headers.get('content-type')).toBe('image/jpeg');
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(Buffer.compare(Buffer.from(await response.arrayBuffer()), readFileSync('client/public/game-pubg.jpg'))).toBe(0);
+      expect((await api(photo, reporterToken)).status).toBe(403);
+    }
+    expect((await api(publicPath, authorToken, 'DELETE')).status).toBe(204);
+    for (const url of [detail, image, appealPath, appealPath + '/images/0']) {
+      const response = await api(url, contentAdminToken);
+      expect(response.status).toBe(404);
+      expect(await response.text()).toContain('MODERATION_CONTENT_UNAVAILABLE');
     }
   });
 
@@ -388,13 +444,17 @@ describe.sequential('content moderation takedown, appeals, and private report at
   });
 
   it('handles comment takedown, author appeal, non-leakage on parent comment with replies, and direct restore', async () => {
-    const post = await createPost(authorToken, 'Parent post for comment moderation');
+    const post = await createPost(authorToken, 'Parent post for comment moderation', true);
     const c1Res = await api(`/api/community/posts/${post.id}/comments`, authorToken, 'POST', {
       clientId: randomUUID(),
       content: 'Author comment to moderate',
     });
     expect(c1Res.status).toBe(201);
     const commentId = (await c1Res.json()).commentsList[0].id as string;
+
+    const commentPath = '/api/community/posts/' + post.id + '/comments/' + commentId;
+    const report = await (await api(commentPath + '/report', reporterToken, 'POST', { reason: 'SPAM' })).json();
+    const reportPath = '/api/admin/operations/reports/' + report.id + '/content';
 
     // Reporter replies to the comment
     const replyRes = await api(`/api/community/posts/${post.id}/comments`, reporterToken, 'POST', {
@@ -439,6 +499,17 @@ describe.sequential('content moderation takedown, appeals, and private report at
     expect(commentAppealRes.status).toBe(201);
     const commentAppeal = await commentAppealRes.json() as { id: string };
 
+    const appealPath = '/api/admin/moderation/appeals/' + commentAppeal.id + '/content';
+    for (const url of [reportPath, appealPath]) {
+      expect(await (await api(url, contentAdminToken)).json()).toEqual({
+        targetType: 'COMMUNITY_COMMENT', targetId: commentId, postId: post.id,
+        authorUserId: post.userId, authorUsername: '[LOCAL] Buyer 1',
+        content: 'Author comment to moderate', timestamp: expect.any(Number),
+        targetModerationStatus: 'TAKEN_DOWN', images: [],
+      });
+      expect((await api(url + '/images/0', contentAdminToken)).status).toBe(404);
+    }
+
     // Direct restore auto-approves the pending appeal and restores comment visibility
     const restoreRes = await api(`/api/admin/moderation/posts/${post.id}/comments/${commentId}/restore`, contentAdminToken, 'POST', {
       note: 'Restored directly',
@@ -459,6 +530,9 @@ describe.sequential('content moderation takedown, appeals, and private report at
     expect(restoredComment.deleted).toBeUndefined();
     expect(fx.audit('CONTENT_TAKEDOWN', commentId)).toBeTruthy();
     expect(fx.audit('CONTENT_RESTORE', commentId)).toBeTruthy();
+    expect((await api(commentPath, authorToken, 'DELETE')).status).toBe(200);
+    expect((await api(reportPath, contentAdminToken)).status).toBe(404);
+    expect((await api(appealPath, contentAdminToken)).status).toBe(404);
   });
 
   it('preserves strict compatibility with PR #46 accountDeletedAt across takedown and restore', async () => {
@@ -510,6 +584,7 @@ describe.sequential('content moderation takedown, appeals, and private report at
   }, 30_000); // Includes a full disposable server restart.
 
   it('blocks appeal APPROVE_RESTORE when the author account was deleted after submitting the appeal', async () => {
+    const active = await createPost(authorToken, 'Unrelated post', true);
     const post = await createPost(authorToken, 'Content appealed before account deletion');
 
     const td = await api(`/api/admin/moderation/posts/${post.id}/takedown`, contentAdminToken, 'POST', {
@@ -533,8 +608,21 @@ describe.sequential('content moderation takedown, appeals, and private report at
     storedPost.content = '';
     storedPost.imageMimes = [];
     storedPost.accountDeletedAt = Date.now() - 1000;
+    // Retain cases whose targets have been purged or no longer match their original association.
+    const original = diskState.moderationAppeals.find((a: { id: string }) => a.id === appeal.id);
+    diskState.moderationAppeals.push(
+      { ...original, id: 'purged', targetId: 'gone', postId: 'gone' },
+      { ...original, id: 'wrong-parent', targetId: active.id },
+      { ...original, id: 'wrong-author', targetId: active.id, postId: active.id, authorUserId: 'local_buyer_2' },
+    );
     writeFileSync(storagePath, JSON.stringify(diskState, null, 2));
     await fx.app.restart();
+
+    for (const id of [appeal.id, 'purged', 'wrong-parent', 'wrong-author']) {
+      const contentPath = '/api/admin/moderation/appeals/' + id + '/content';
+      expect((await api(contentPath, contentAdminToken)).status).toBe(404);
+      expect((await api(contentPath + '/images/0', contentAdminToken)).status).toBe(404);
+    }
 
     // Admin cannot APPROVE_RESTORE an appeal for content whose author account was deleted
     const approveRes = await api(`/api/admin/moderation/appeals/${appeal.id}/decision`, contentAdminToken, 'POST', {

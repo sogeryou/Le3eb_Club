@@ -3,10 +3,14 @@ import type { AuthSession, AuthUser } from '../../../shared/contracts';
 export interface CredentialStore { get(): Promise<string | null>; set(value: string): Promise<void>; remove(): Promise<void> }
 type Pair = { token: string; refreshToken: string };
 /** `upload` sends raw bytes (an order's completion screenshot) instead of a JSON body. */
-type RequestOptions = { method?: string; body?: unknown; signal?: AbortSignal; upload?: { data: Blob | ArrayBuffer; type: string } };
+/** `form` sends multipart fields and files (an order dispute); the platform sets its own boundary. */
+/** `headers` adds request headers such as the Idempotency-Key of a diamond request. */
+type RequestOptions = { method?: string; body?: unknown; signal?: AbortSignal; upload?: { data: Blob | ArrayBuffer; type: string }; form?: FormData; headers?: Record<string, string> };
 export class MobileApiError extends Error {
   constructor(readonly code: string, readonly status = 0) { super(code); }
 }
+/** 401 answers about what the user typed (a wrong password or email code), not about the session: no refresh, no sign-out. */
+const answersTheForm = new Set(['AUTH_CURRENT_PASSWORD_INVALID', 'AUTH_EMAIL_CODE_INVALID', 'AUTH_PROOF_EXPIRED']);
 function pair(value: unknown): Pair | null {
   if (!value || typeof value !== 'object') return null;
   const v = value as Partial<Pair>;
@@ -59,6 +63,12 @@ export class MobileClient {
     this.user = session.user;
     this.emit();
   }
+  /** Shows a saved profile change (nickname, photo) without a new sign-in. */
+  patchUser(changes: Partial<Pick<AuthUser, 'username' | 'avatarUrl' | 'hasPassword'>>) {
+    if (!this.user) return;
+    this.user = { ...this.user, ...changes };
+    this.emit();
+  }
   private async clear() {
     this.version++;
     this.credentials = null;
@@ -75,13 +85,13 @@ export class MobileClient {
   authHeaders(): Record<string, string> { return this.credentials ? { Authorization: 'Bearer ' + this.credentials.token } : {}; }
   private async raw<T>(path: string, options: RequestOptions, token?: string): Promise<T> {
     if (!path.startsWith('/api/') || path.startsWith('//')) throw new MobileApiError('API_INVALID_PATH');
-    if (options.upload && options.body !== undefined) throw new MobileApiError('API_UPLOAD_INVALID');
+    if ((options.upload || options.form) && options.body !== undefined) throw new MobileApiError('API_UPLOAD_INVALID');
     let response: Response;
     try {
       response = await this.fetcher(this.origin + path, { method: options.method ?? 'GET',
-        headers: { Accept: 'application/json', ...(options.upload ? { 'Content-Type': options.upload.type } : options.body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
-        body: options.upload ? options.upload.data : options.body === undefined ? undefined : JSON.stringify(options.body),
-        signal: options.signal ?? AbortSignal.timeout(options.upload ? 60000 : 15000) });
+        headers: { ...options.headers, Accept: 'application/json', ...(options.upload ? { 'Content-Type': options.upload.type } : options.form || options.body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+        body: options.upload ? options.upload.data : options.form ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
+        signal: options.signal ?? AbortSignal.timeout(options.upload || options.form ? 60000 : 15000) });
     } catch { throw new MobileApiError('API_NETWORK'); }
     let data: unknown;
     try { if (!response.headers.get('content-type')?.includes('application/json')) throw new Error(); data = await response.json(); }
@@ -117,7 +127,7 @@ export class MobileClient {
     const version = this.version;
     try { return await this.raw<T>(path, options, token); }
     catch (error) {
-      if (options.public || !(error instanceof MobileApiError) || error.status !== 401 || !token || version !== this.version) throw error;
+      if (options.public || !(error instanceof MobileApiError) || error.status !== 401 || answersTheForm.has(error.code) || !token || version !== this.version) throw error;
       if (token === this.credentials?.token) await this.refresh();
       if (version !== this.version || !this.credentials) throw new MobileApiError('AUTH_SESSION_EXPIRED', 401);
       try { return await this.raw<T>(path, options, this.credentials.token); }

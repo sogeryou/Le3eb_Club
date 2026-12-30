@@ -28,7 +28,7 @@ export default function OrderConfirm() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const requestId = useMemo(() => Crypto.randomUUID(), [service?.id, quantity]);
   const total = service ? orderTotal(service.unitPrice, quantity) : 0;
-  const coins = (value: number) => formatNumber(locale, value) + ' ' + t('mobile.coins');
+  const coins = (value: number) => formatNumber(locale, value) + ' ' + t(value === 1 ? 'mobile.coin' : 'mobile.coins');
   const place = async () => {
     if (!service || !companion.data || busy) return;
     setBusy(true); setError(undefined);

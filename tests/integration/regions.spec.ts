@@ -55,7 +55,7 @@ describe.sequential('regions: isolated server contract and asset transactions', 
           code = entry ? JSON.parse(entry).code : '';
         } catch { /* wait for log flush */ }
         return code;
-      }).toMatch(/^\d{6}$/);
+      }, { timeout: 5000 }).toMatch(/^\d{6}$/);
       return code;
     };
 

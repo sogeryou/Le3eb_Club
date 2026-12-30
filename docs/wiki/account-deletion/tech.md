@@ -1,6 +1,6 @@
 # 账号注销 · 技术文档
 
-> 最后核对：单余额与运营转区分支（2026-12-14，待审核）
+> 最后核对：到期清除（2026-12-30，待审核）
 
 ## 欠款与客服入口
 
@@ -52,7 +52,7 @@ flowchart LR
 
 ## 数据结构
 
-- `user.deletion`（`backend/domain/types.ts`）：`requestId`、`requestedAt`、`executeAfter`、`confirmedDiamonds`、`assetSnapshot{coins, diamonds, revision}`、`communityMediaIds`、`anonymizedAt`、`retentionReviewRequired`、`avatarCleanupPending`、`forfeited`。
+- `user.deletion`（`backend/domain/types.ts`）：`requestId`、`requestedAt`、`executeAfter`、`confirmedDiamonds`、`assetSnapshot{coins, diamonds, revision}`、`communityMediaIds`、`anonymizedAt`、`retentionReviewRequired`、`avatarCleanupPending`、`forfeited`、`retention`（到期清除的记录，见「到期清除」）。
 - `user.deletionReview`：`phase: REQUEST | EXECUTION`、`reason`、`expectedRevision`、`observedRevision`、`createdAt`、`riskEventId`、`requestId?`。
 - 内容标记：消息 `deletedAt`（正文置空）；动态 / 评论 / 评价 `accountDeletedAt`。社区接口把带 `accountDeletedAt` 的帖子和评论直接过滤（列表不返回、详情 404、评论不计数、不留 tombstone），见 `backend/routes/community.ts` 的 `visiblePost` / `visibleComment` / `describe`。
 - 流水类型 `ACCOUNT_FORFEIT`（每个非零币种一条，id `forfeit_<requestId>_<COIN|DIAMOND>`）；风险事件类型 `ACCOUNT_DELETION_CONFLICT`。
@@ -79,9 +79,39 @@ flowchart LR
 | 生命周期审计 | `backend/domain/lifecycleAudit.ts`:`appendLifecycleAudit` |
 | 业务不可用判断 | `accountDeletion.ts`:`unavailableForBusiness` |
 
+## 到期清除
+
+规则和对照表见[到期清除说明](../../account-deletion-retention.md)。
+
+- 领域：`backend/domain/accountRetention.ts`。`RETENTION_CATEGORIES` 是登记表，每类数据一项：`id`、`tier`（`PROFILE_30D` / `SECURITY_1Y` / `FINANCIAL_5Y` / `RETAINED` / `UNASSIGNED`）、`action`（`DELETE` / `DEIDENTIFY` / `SEAL` / `KEEP` / `TBD`）、`status`（`ACTIVE` / `RETAINED` / `PENDING_INTEGRATION`）、`anchor`、`plan()`。`plan()` 返回到期条数、等别人的条数、需人工处理的条数、可选的删文件步骤和同步的状态修改步骤。
+- 文件：`backend/storage/retentionFiles.ts`（本地目录和对象存储的计数、删除；运行汇总文件 `retention-runs.json`；最旧快照天数）。
+- 路由：`backend/routes/accountRetention.ts`。定时器在 `backend/server.ts`（启动时一次，之后每 24 小时）。
+- 账号上的记录：`user.deletion.retention`（`hold`、`retain`、`profileFilesPurgedAt`、`uploadLeftoversPurgedAt`、`deviceBanKeys`、`sealedAuditIds`）。存在已有的 `deletion` JSON 字段里，不升数据版本号。优惠券去标识把 `CouponGrant.userId` 改为可空，迁移 `prisma/migrations/20261230090000_coupon_grant_optional_user`；`scripts/pg-snapshot-schema.ts` 已重新生成。
+- 设备封禁：注销生效时如果该设备有封禁，`executeDue` 在 `deletion.retention.deviceBanKeys` 里留一个单向哈希，用来在到期后找到并删除它。到期日是注销生效日和封禁创建日里较晚的一天加 1 年；多个已注销账号留有同一个哈希时按最晚的生效日算，一轮里只计一次。封禁删除时所有账号上的哈希一并去掉，封禁的审计日志同时封存。
+- 审计封存：封存的日志编号记在 `deletion.retention.sealedAuditIds`，日志行本身不改。`backend/routes/adminAccess.ts` 的审计列表、报表、导出和后台首页对非超级管理员（`adminRoleTemplate !== 'SUPER_ADMIN'`）过滤这些编号。
+- 审计动作：`ACCOUNT_RETENTION_PURGED`、`ACCOUNT_RETENTION_HELD`、`ACCOUNT_RETENTION_RETAIN_SET`、`ACCOUNT_RETENTION_RETAIN_CLEARED`。
+
+| 方法 | 路径 | 作用 | 鉴权 | 主要错误码 |
+| --- | --- | --- | --- | --- |
+| GET | `/api/admin/account-deletion/retention` | 返回 `enabled`、`categories[]`（`id`、`tier`、`action`、`status`、`anchor`）、`holds[]`（`userId`、`reasons[]`、`since`、`retain`）、`runs[]`（最近 20 条汇总） | `RISK_REVIEW` | — |
+| POST | `/api/admin/account-deletion/retention/preview` | 立即预演一轮，只统计不清除，返回汇总并记入 `runs` | `RISK_REVIEW` | 409 `RETENTION_RUN_IN_PROGRESS` |
+| PUT | `/api/admin/account-deletion/retention/holds/:userId` | `{retain:true, reasonCode, note?}` 标保留；`{retain:false}` 取消。`reasonCode` 为 `LEGAL` / `DISPUTE` / `INVESTIGATION` / `OTHER`，`note` 最长 200 字 | `RISK_REVIEW` | 422 `RETENTION_HOLD_INVALID`；404 `RETENTION_ACCOUNT_NOT_FOUND`；503 `RETENTION_SAVE_FAILED` |
+
+没有「立即清除」的接口：清除只在定时运行里发生，而且只在开关打开时。
+
+汇总字段：`id`、`mode`（`DRY_RUN` / `PURGE`）、`trigger`（`TIMER` / `ADMIN`）、`startedAt`、`finishedAt`、`accountsScanned`、`accountsHeld`、`accountsPurged`、`accountsFailed`、`accountsInvalidDates`、`clockGuard`（`null` / `BACKWARD` / `JUMP`）、`holds{原因: 数量}`、`oldestSnapshotDays`、`categories{编号: {tier, action, status, dueAccounts, dueItems, heldItems, deferredItems, reviewItems, purgedItems, failedAccounts}}`。`dueItems` 不含被暂缓的账号，它们的条数在 `heldItems`；`deferredItems` 是等另一个仍有效账号的条数；`reviewItems` 是需人工处理的条数（满 1 年仍未结的工单、举报、申诉，日期不可用的记录，附件地址不属于本人的记录）。
+
+暂缓原因：`OPEN_DISPUTE`、`UNSETTLED_ORDER`、`OUTSTANDING_DEBT`、`UNPAID_WITHDRAWAL`、`PENDING_PAYMENT`、`HELD_FUNDS`、`OPEN_RISK_EVENT`、`OPEN_REPORT`、`ADMIN_RETAIN`、`INVALID_DATES`。
+
+推送：`backend/domain/devicePush.ts` 的 `save()` 以最新一条系统通知为标记判断有没有新通知。标记被删除（例如清除收件箱）时改按时间判断，不再把旧通知重发一遍。
+
+测试：`tests/unit/account-retention.spec.ts`（各期限边界前后、暂缓、重跑、中断、金额和账本不变、单账号出错不中断、日期不可用、时钟保护、设备封禁起算、审计封存范围）、`tests/unit/account-retention-copy.spec.ts`（三语期限一致）、`tests/integration/account-retention.spec.ts`（开关默认关、接口、权限、封存日志可见范围、文件清除）。全部使用模拟数据。
+
 ## 配置与环境变量
 
-本模块没有专用变量。依赖：`JWT_SECRET`（签受限 token）、`RESEND_API_KEY`、`AUTH_EMAIL_FROM`（发验证码邮件，`backend/auth/emailCode.ts`）、`S3_*`（头像 / 媒体清理）、`STORAGE_DATA_DIR`、`STORAGE_SNAPSHOT_KEEP`（快照保留份数，快照里可能含注销前原文）。
+`ACCOUNT_RETENTION_PURGE_ENABLED`（默认 `false`）：到期清除的开关。关着时每天只做预演。
+
+其余依赖：`JWT_SECRET`（签受限 token）、`RESEND_API_KEY`、`AUTH_EMAIL_FROM`（发验证码邮件，`backend/auth/emailCode.ts`）、`S3_*`（头像 / 媒体清理）、`STORAGE_DATA_DIR`、`STORAGE_SNAPSHOT_KEEP`（快照保留份数，快照里可能含注销前原文）。
 
 ## 测试
 
@@ -103,6 +133,6 @@ flowchart LR
 ## 已知限制 / 待确认
 
 - 单写进程 JSON；`atomic` 对整个 state 做 `structuredClone`，数据量大时的性能：待确认。
-- `retentionReviewRequired` 永远为 true，系统不宣称「已完全删除」；工单、举报、订单争议文字、旧审计哈希链、JSON 快照、S3 历史版本 / CDN、PG 镜像、外部备份不在自动清理范围。
+- `retentionReviewRequired` 永远为 true，系统不宣称「已完全删除」。工单、举报、订单争议文字、审计日志现在由到期清除按期限处理（见上）；JSON 快照、S3 历史版本 / CDN、PG 镜像、外部备份仍不在自动清理范围。
 - 发码限流器与验证码存储是进程内（`localAuthRateLimiter`、`localVerificationCodeStore`），重启后清空。
 - App 端注销界面未实现。App 第一阶段（PR #44，已在 main）对 `kind: 'deletion'` 只展示 `executeAfter` 并用 `mobile/src/lib/web-links.ts:openWebPath('/')` 打开网站首页（`mobile/src/lib/login-result.ts:loginDestination` → `'web'`），`deletion-request` → `'blocked'`；不保存 `cancellationToken` / `deletionToken`，不调用 `/api/account/deletion/*`。`/api/auth/welcome/email` 对注销中 / 冻结账号会先删除随请求带来的 `googleTicket` / `appleTicket` 再返回受限结果，不绑定新身份。到期执行的 tombstone 会清掉 `googleSubject` 与 `appleSubject`（`backend/domain/accountDeletion.ts` 重建用户对象）。
