@@ -36,6 +36,9 @@ test('checkout confirms the hold before submitting, retries safely, and returns 
       await route.abort();
     });
     await page.goto(app.origin);
+    await page.getByLabel('All games', { exact: true }).selectOption({ label: 'PUBG Mobile' });
+    await page.getByLabel('Sort by', { exact: true }).selectOption('orders');
+    await expect(page.getByRole('heading', { name: '[LOCAL] FC Player', exact: true })).toHaveCount(0);
     await page.getByRole('heading', { name: '[LOCAL] PUBG Player', exact: true }).first().click();
     await page.getByRole('button', { name: 'Play', exact: true }).click();
     const balance = () => page.request.get(app.origin + '/api/wallet/balance', { headers }).then(result => result.json());
@@ -177,4 +180,40 @@ test('Arabic checkout and wallet filters fit a narrow screen and settled income 
     await playerContext.close();
     await app.stop();
   }
+});
+
+test('an offline player cannot be booked, and no online players leaves a refresh action', async ({ page }, info) => {
+  const app = await isolatedApp({ client: true });
+  const signIn = async (name: string) => {
+    const res = await page.request.post(app.origin + '/api/auth/login', {
+      data: { email: name + '@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD },
+    });
+    return { Authorization: 'Bearer ' + (await res.json()).token };
+  };
+  try {
+    const buyer = await signIn('buyer1');
+    await page.addInitScript(({ key, value }) => {
+      localStorage.setItem(key, value);
+      localStorage.setItem('le3eb_locale', 'en');
+    }, { key: BUSINESS_TOKEN_KEY, value: buyer.Authorization.slice(7) });
+    await page.goto(app.origin);
+    await page.getByLabel('Sort by', { exact: true }).selectOption('rating');
+    await expect(page.getByRole('heading', { name: '[LOCAL] PUBG Player', exact: true })).toBeVisible();
+    await page.screenshot({ path: info.outputPath('online.png'), fullPage: true });
+    for (const name of ['pubg', 'fc', 'freefire']) {
+      const response = await page.request.patch(app.origin + '/api/companions/local_cp_' + name + '/availability', {
+        headers: await signIn(name), data: { availability: 'OFFLINE' },
+      });
+      expect(response.ok()).toBeTruthy();
+    }
+    const order = await page.request.post(app.origin + '/api/orders', {
+      headers: { ...buyer, 'Idempotency-Key': 'offline-order-check' }, data: { companionId: 'local_cp_pubg', quantity: 1 },
+    });
+    expect(order.status()).toBe(409);
+    expect(JSON.stringify(await order.json())).toContain('ORDER_COMPANION_UNAVAILABLE');
+    await page.reload();
+    await expect(page.getByText('No companions online for this selection.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Refresh', exact: true }).first()).toBeVisible();
+    expect(app.state().orders).toHaveLength(0);
+  } finally { await app.stop(); }
 });

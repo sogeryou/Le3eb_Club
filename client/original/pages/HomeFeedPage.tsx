@@ -1,3 +1,5 @@
+import { onlineCopy, sortedDirectory, type DirectorySort } from '@shared/onlineDirectory';
+import { useApp } from '../../app/AppContext';
 import { useSourceCopy } from '../../i18n/sourceCopy';
 
 
@@ -44,6 +46,13 @@ export function HomeFeedPage() {
     bookableHomeCompanions,
     t,
   } = usePresentation();
+  const { locale, discoveryStatus, reloadDiscovery } = useApp();
+  const copy = onlineCopy[locale];
+  const [gameFilter, setGameFilter] = React.useState('');
+  const [sort, setSort] = React.useState<DirectorySort>('default');
+  const games = [...new Set(bookableHomeCompanions.map(row => row.game))];
+  const visible = sortedDirectory(bookableHomeCompanions.filter(row => !gameFilter || row.game === gameFilter),
+    sort, row => Number(row.orderCount));
   const openAllGames = () => {
     setSelectedCategory('GAMES');
     navigateTo('CATEGORY_SERVICES');
@@ -96,11 +105,29 @@ export function HomeFeedPage() {
                 </div>
               </section>
 
-              {bookableHomeCompanions.length > 0 && (
+              {discoveryStatus === 'ready' && (
                 <section>
                   <h3 className="pb-1 text-[17px] font-bold tracking-tight">{localizeStatic("Available Companions", "رفقاء متاحون")}</h3>
+                  <div className="my-2 flex gap-2 text-sm">
+                    <select aria-label={copy.game} value={gameFilter} onChange={event => setGameFilter(event.target.value)}
+                      className="min-h-11 min-w-0 flex-1 rounded-xl bg-surface-1 px-3 text-ink">
+                      <option value="">{copy.game}</option>
+                      {gameFilter && !games.includes(gameFilter) && <option value={gameFilter}>{gameFilter}</option>}
+                      {games.map(game => <option value={game} key={game}>{game}</option>)}
+                    </select>
+                    <select aria-label={copy.sort} value={sort} onChange={event => setSort(event.target.value as DirectorySort)}
+                      className="min-h-11 min-w-0 flex-1 rounded-xl bg-surface-1 px-3 text-ink">
+                      {(['default', 'rating', 'orders'] as const).map(key => <option key={key} value={key}>{copy[key]}</option>)}
+                    </select>
+                  </div>
+                  {!visible.length && <div role="status" className="py-6 text-center text-sm text-ink-2">
+                    <p>{copy.empty}</p>
+                    <button type="button" className="min-h-11 font-semibold text-brand-ink" onClick={() => gameFilter ? setGameFilter('') : void reloadDiscovery()}>
+                      {gameFilter ? copy.reset : copy.retry}
+                    </button>
+                  </div>}
                   <div className="divide-y divide-line">
-                    {bookableHomeCompanions.map((epal, index) => {
+                    {visible.map((epal, index) => {
                       const placement = { companionId: epal.id, position: index + 1, surface: 'home' as const };
                       return (
                         <HomeExposureCard key={epal.id} companionId={epal.id} position={placement.position} observe={homeExposure.observeImpression}>

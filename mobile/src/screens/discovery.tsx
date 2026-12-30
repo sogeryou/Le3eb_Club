@@ -3,7 +3,8 @@ import { FlatList, Pressable, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { CompanionCard, Copy, Header, Row, Status, styles, colors } from '../components/ui';
+import { onlineCopy, sortedDirectory, type DirectorySort } from '../../../shared/onlineDirectory';
+import { Segments, CompanionCard, Copy, Header, Row, Status, styles, colors } from '../components/ui';
 import { useApp } from '../providers/app-provider';
 import { useResource } from '../lib/use-resource';
 import { assetUrl } from '../lib/runtime';
@@ -16,14 +17,19 @@ export default function Discovery({ explore = false, gameId }: { explore?: boole
   // Signed in, the server lists the user's own region; these are the companions they can order from.
   const auth = Boolean(user);
   const games = useResource<DirectoryGame[]>('/api/games', { auth });
-  const companions = useResource<PublicCompanion[]>('/api/companions', { auth });
+  const home = !explore && !gameId;
+  const companions = useResource<PublicCompanion[]>(home ? '/api/companions?available=true' : '/api/companions', { auth });
+  const [sort, setSort] = useState<DirectorySort>('default');
+  const copy = onlineCopy[locale];
   const rankings = useResource<{ companionId: string }[]>('/api/companions/rankings?limit=6', { auth });
   const [filter, setFilter] = useState<string>();
   const [search, setSearch] = useState('');
   const selectedGame = games.data?.find(game => game.id === gameId);
   const query = localeLower(locale, search.trim());
-  const list = (companions.data ?? []).filter(companion => (!(gameId ?? filter) || companion.gameId === (gameId ?? filter)) &&
-    (!query || localeLower(locale, companion.displayName + ' ' + companion.gameName).includes(query)));
+  const list = sortedDirectory((companions.data ?? []).filter(companion =>
+    (!home || (companion.availability === 'ONLINE' && (!user || companion.userId !== user.id))) &&
+    (!(gameId ?? filter) || companion.gameId === (gameId ?? filter)) &&
+    (!query || localeLower(locale, companion.displayName + ' ' + companion.gameName).includes(query))), sort, item => item.completedOrderCount);
   const recommended = (rankings.data ?? []).flatMap(rank => {
     const companion = list.find(candidate => candidate.id === rank.companionId);
     return companion ? [companion] : [];
@@ -49,10 +55,17 @@ export default function Discovery({ explore = false, gameId }: { explore?: boole
           <Status loading={rankings.loading && !rankings.data} error={rankings.error} retry={rankings.retry} empty={!rankings.loading && !recommended.length} />
           {recommended.length > 0 && <FlatList horizontal showsHorizontalScrollIndicator={false} data={recommended} keyExtractor={item => item.id} contentContainerStyle={{ gap: 12 }} renderItem={({ item }) => <CompanionCard companion={item} compact />} />}
         </>}
-        <Row style={{ justifyContent: 'space-between' }}><Copy style={styles.section}>{t('home.moreEPals')}</Copy><Copy style={{ color: colors.muted }}>{formatNumber(locale, list.length)}</Copy></Row>
+        <Row style={{ justifyContent: 'space-between' }}><Copy style={styles.section}>{home ? copy.title : t('home.moreEPals')}</Copy><Copy style={{ color: colors.muted }}>{formatNumber(locale, list.length)}</Copy></Row>
+        {home && <Segments<DirectorySort> value={sort} onChange={setSort}
+          options={['default', 'rating', 'orders'].map(key => [key as DirectorySort, copy[key as DirectorySort]] as const)} />}
         <Status loading={initialLoading} error={games.error || companions.error} retry={retry} />
       </View>}
-      ListEmptyComponent={!initialLoading && !companions.error ? <Status empty /> : undefined}
+      ListEmptyComponent={!initialLoading && !companions.error ? home ? <View style={{ gap: 8 }}>
+        <Copy style={styles.muted}>{copy.empty}</Copy>
+        <Pressable accessibilityRole="button" style={{ paddingVertical: 14 }} onPress={() => {
+          if (filter || search) { setFilter(undefined); setSearch(''); } else retry();
+        }}><Copy style={{ color: colors.accent }}>{filter || search ? copy.reset : copy.retry}</Copy></Pressable>
+      </View> : <Status empty /> : undefined}
       renderItem={({ item }) => <CompanionCard companion={item} />} />
   </SafeAreaView>;
 }

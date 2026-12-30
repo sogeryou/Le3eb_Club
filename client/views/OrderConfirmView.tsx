@@ -162,7 +162,7 @@ const {
         setSubmitError(localizeStatic("You need {0} more coins to confirm this order.", "تحتاج إلى {0} عملة إضافية لتأكيد الطلب.", {0: shortfall}));
       } else if (restrictionMessage(locale, error)) {
         setSubmitError(restrictionMessage(locale, error)!);
-      } else if (error instanceof ApiResponseError && error.message === 'ORDER_RELATION_UNAVAILABLE') {
+      } else if (error instanceof ApiResponseError && ['ORDER_RELATION_UNAVAILABLE', 'ORDER_COMPANION_UNAVAILABLE', 'ORDER_SERVICE_UNAVAILABLE'].includes(error.message)) {
         setSubmitError(localizeStatic("This companion is unavailable for new orders.", "هذا الرفيق غير متاح للطلبات الجديدة."));
       } else {
         setSubmitError(localizeStatic("Could not create the order. Check your balance and companion availability before retrying.", "تعذر إنشاء الطلب. تحقق من الرصيد وتوفر الرفيق وحاول مجدداً."));

@@ -107,3 +107,5 @@ sequenceDiagram
   - 录音上传：先把录音转成 WAV（PCM 16 位单声道，8–48 kHz，5–30 秒，不超过 3 MB），`POST /api/uploads/signed`（`purpose: "player_voice"`，`mime: "audio/wav"`），按返回地址 PUT，再把返回的 `key` 放进申请的 `presentation.voiceGreeting = { audioKey, durationSec }`。
   - 试听自己待审的录音：`GET /api/player/me/voice/:key`（带登录头）。
   - 服务端只收 WAV。iOS 可以直接录 LPCM；Android 自带录音器不出 WAV，需要能录 PCM 的库，或以后在服务端加 AAC 支持。
+
+工作统计由 GET /api/player/me/work-stats 返回，后端根据登录身份和订单入账流水计算。移动端与网页使用 shared/playerWork.ts 中的汇总方法及 shared/onlineDirectory.ts 的排序方法。首页请求在线列表时排除本人，浏览页保留原范围。

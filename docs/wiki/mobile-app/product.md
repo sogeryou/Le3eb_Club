@@ -84,3 +84,9 @@
 - [部署与运维](../deployment/product.md) · [数据存储](../data-storage/product.md)
 - [多语言](../i18n/product.md) · [个人资料](../profile/product.md) · [法律页](../legal/product.md) · [钱包](../wallet/product.md)
 - [第一阶段验收报告](../../testing/mobile-phase-1/REPORT.md) · [第一阶段计划](../../superpowers/plans/2026-12-11-mobile-phase-1.md) · App README：仓库 `mobile/README.md`
+
+## 在线列表与工作统计
+
+首页只列可接单的在线陪玩，支持按游戏筛选和按评分、订单数排序。无结果时可清除筛选或刷新。确认订单时服务端再次检查在线状态。
+
+陪玩中心展示本人今天、近 7 天和近 30 天的接单、完单、服务时长、局数和实际到账钻石。按利雅得日历日统计，订单收入按钱包入账时间计算，不含礼物。可进入订单及钱包明细核对。
