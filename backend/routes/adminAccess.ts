@@ -52,7 +52,7 @@ export function registerAdminAccessRoutes(app: express.Application, ctx: AppCont
           companionsPending: companions.filter(c => c.status === 'PENDING' || c.status === 'PENDING_REVIEW').length,
           reviewsRejected: reviews.filter(review => review.status === 'REJECTED').length,
         },
-        latestAuditLogs: auditLogs.slice(0, 30).map(log => logView(req, log)),
+        latestAuditLogs: readableAudit(req).slice(0, 30).map(log => logView(req, log)),
       });
     }
     const openRisks = riskEvents.filter(event => event.status === 'OPEN');
