@@ -38,7 +38,7 @@ import {
 import { HomeBannerManager } from './HomeBannerManager';
 import { PlayerApplicationReview } from './PlayerApplicationReview';
 import { PLAYER_APPLICATION_ERROR_CODES } from '../shared/playerApplications';
-import { DATA_TAB_ACCESS, USER_FORM_ACCESS, allows, canOpenNav, isNavId, type NavId } from './access';
+import { AUDIT_EXPORT_ACCESS, DATA_TAB_ACCESS, ROLE_ASSIGN_ACCESS, USER_FORM_ACCESS, allows, canOpenNav, isNavId, seesFullRecords, type NavId } from './access';
 import { adminApi, type PagedResult } from './services/adminApi';
 import { RefundsPanel } from './RefundsPanel';
 import { useI18n } from '../client/i18n/I18nProvider';
@@ -55,6 +55,8 @@ type AdminWorkbenchProps = {
   permissions: string[];
   /** The signed-in admin's role, known at sign-in; pages for the super admin alone depend on it. */
   roleTemplate?: string;
+  /** The signed-in admin's own user ID. */
+  adminId?: string;
   onLogout: () => void | Promise<void>;
 };
 
@@ -114,6 +116,16 @@ const MODULES: SchemaModule[] = [
     actions: [{ label: '标记已处理', action: 'RESOLVE' }]
   }
 ];
+
+const DATA_TABS = [
+  ['overview', '大盘'],
+  ['recharges', '充值'],
+  ['orders', '订单'],
+  ['withdrawals', '提现'],
+  ['companions', '陪玩'],
+  ['recharge_risk', '充值风控'],
+] as const;
+type DataTab = typeof DATA_TABS[number][0];
 
 const PAGED_LISTS = ['companions', 'orders', 'reviews', 'risks', 'audit'] as const;
 type PagedList = typeof PAGED_LISTS[number];
@@ -312,7 +324,7 @@ function renderRecordTitle(module: SchemaModule, record: any): string {
   return record.id;
 }
 
-export default function AdminWorkbench({ token, adminEmail, permissions, roleTemplate, onLogout }: AdminWorkbenchProps) {
+export default function AdminWorkbench({ token, adminEmail, permissions, roleTemplate, adminId, onLogout }: AdminWorkbenchProps) {
   void ADMIN_I18N_PREP_NOTE;
   const { t, locale } = useI18n();
   const dash = dashboardCopy[locale];
@@ -353,7 +365,8 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
   // admin may open it; otherwise nothing of the page is drawn or loaded.
   const [requestedNav, setRequestedNav] = useState<NavId>(() => {
     const asked = typeof window === 'undefined' ? '' : window.location.hash.slice(1);
-    return isNavId(asked) ? asked : 'dashboard';
+    // Without an address, the first page this admin has: the dashboard, or tickets for support.
+    return isNavId(asked) ? asked : NAV_ITEMS.find(item => canOpenNav({ permissions, roleTemplate }, item.id))?.id ?? 'dashboard';
   });
   const setActiveNav = (id: NavId) => {
     setRequestedNav(id);
@@ -366,6 +379,8 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
   }, []);
   const access = { permissions, roleTemplate: roleTemplate ?? dashboard?.me?.adminRoleTemplate };
   const isSuperAdmin = allows(access, 'SUPER_ADMIN');
+  const fullRecords = seesFullRecords(access);
+  const myId = adminId ?? dashboard?.me?.id;
   const navItems = NAV_ITEMS.filter(item => canOpenNav(access, item.id));
   const denied = !canOpenNav(access, requestedNav);
   const activeNav: NavId | 'denied' = denied ? 'denied' : requestedNav;
@@ -375,9 +390,13 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
   const [userListQ, setUserListQ] = useState('');
   const [userListStatus, setUserListStatus] = useState('');
   const [userDetail, setUserDetail] = useState<any | null>(null);
+  const [roleChoice, setRoleChoice] = useState('');
+  const [roleConfirm, setRoleConfirm] = useState(false);
+  useEffect(() => { setRoleChoice(''); setRoleConfirm(false); }, [userDetail?.user?.id]);
 
 
-  const [dataTab, setDataTab] = useState<'overview' | 'recharges' | 'orders' | 'withdrawals' | 'companions' | 'recharge_risk'>('overview');
+  const [dataTab, setDataTab] = useState<DataTab>(() =>
+    DATA_TABS.find(([key]) => allows({ permissions, roleTemplate }, DATA_TAB_ACCESS[key]))?.[0] ?? 'overview');
   const [dataRange, setDataRange] = useState(() => {
     const end = Date.now();
     const start = end - 30 * 24 * 60 * 60 * 1000;
@@ -436,6 +455,8 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
   }));
 
   const loadAll = async (authToken: string, go?: { key: PagedList; page: number } | 'first', retried = false): Promise<void> => {
+    // Support works tickets only; none of the console's own data is asked for.
+    if (!allows(access, 'STAFF')) return;
     const now = Date.now();
     const start = now - 30 * 24 * 60 * 60 * 1000;
     const pages: Record<PagedList, number> = go === 'first' ? { ...FIRST_PAGES } : go ? { ...pageOf.current, [go.key]: Math.max(1, go.page) } : { ...pageOf.current };
@@ -717,7 +738,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
             </div>
             <div className="flex flex-wrap gap-1 pt-1">
               {module.key === 'companions' && <div className="flex w-full gap-2 items-start">
-                <ResilientImage kind="avatar" src={record.avatarUrl} className="w-10 h-10 rounded object-cover" />
+                {record.avatarUrl !== undefined && <ResilientImage kind="avatar" src={record.avatarUrl} className="w-10 h-10 rounded object-cover" />}
                 <p className="whitespace-pre-wrap break-all">{record.intro}</p>
               </div>}
               {module.key === 'companions' && gameResolution(record)}
@@ -787,7 +808,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
               <tr key={record.id} data-admin-row={record.id} className="hover:bg-white/5 transition-colors">
                 {module.columns.map(col => (
                   <td key={`${record.id}-${col.key}`} className="border-b border-white/5 py-2 px-3 text-gray-200">
-                    {module.key === 'companions' && col.key === 'displayName' &&
+                    {module.key === 'companions' && col.key === 'displayName' && record.avatarUrl !== undefined &&
                       <ResilientImage kind="avatar" src={record.avatarUrl} className="inline-block w-9 h-9 rounded me-2 object-cover" />}
                     {renderCellValue(record[col.key])}
                   </td>
@@ -973,11 +994,11 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
               <div className="flex flex-wrap gap-2 mb-3">
                 <input
                   className={inputClass}
-                  placeholder="搜索 ID / 用户名 / 邮箱"
+                  placeholder={fullRecords ? '搜索 ID / 用户名 / 邮箱' : '搜索 ID / 用户名'}
                   value={userListQ}
                   onChange={e => setUserListQ(e.target.value)}
                 />
-                <select
+                {fullRecords && <select
                   className={selectClass}
                   style={selectDropdownArrowStyle}
                   value={userListStatus}
@@ -995,28 +1016,29 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                   <option className={optionClass} value="RISK_HOLD">
                     风控中
                   </option>
-                </select>
+                </select>}
               </div>
               <div className="hidden md:block overflow-x-auto rounded-2xl border border-white/10 bg-black/20">
                 <table className="w-full border-collapse text-xs">
                   <thead>
                     <tr>
                       <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">用户</th>
-                      <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">状态</th>
-                      <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">金币</th>
-                      <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">钻石</th>
-                      <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">累充 USD</th>
-                      <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">陪玩</th>
+                      {fullRecords && <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">状态</th>}
+                      {fullRecords && <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">金币</th>}
+                      {fullRecords && <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">钻石</th>}
+                      {fullRecords && <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">累充 USD</th>}
+                      {fullRecords && <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">陪玩</th>}
                       <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">操作</th>
                     </tr>
                   </thead>
                   <tbody>
                     {opsUsers.map((u: any) => (
-                      <tr key={u.id} className="hover:bg-white/5">
+                      <tr key={u.id} data-user-row={u.id} className="hover:bg-white/5">
                         <td className="border-b border-white/5 py-2 px-2">
                           <p className="font-bold text-white">{u.username}</p>
                           <p className="text-[10px] text-gray-500">{u.id}</p>
                         </td>
+                        {fullRecords && <>
                         <td className="border-b border-white/5 py-2 px-2">{renderCellValue(u.accountStatus)}</td>
                         <td className="border-b border-white/5 py-2 px-2">
                           <p>{u.coins}</p>
@@ -1029,6 +1051,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                         <td className="border-b border-white/5 py-2 px-2">{u.diamonds}</td>
                         <td className="border-b border-white/5 py-2 px-2">${Number(u.lifetimeRechargeUsd || 0).toFixed(2)}</td>
                         <td className="border-b border-white/5 py-2 px-2">{u.isCompanion ? '是' : '否'}</td>
+                        </>}
                         <td className="border-b border-white/5 py-2 px-2">
                           <button
                             type="button"
@@ -1084,7 +1107,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
           {activeNav === 'reports' && token && permissions.includes('REVIEW_MODERATE') && (
             <ModerationPanel token={token} regionFilter={regionFilter} />
           )}
-          {activeNav === 'tickets' && token && <TicketsPanel token={token} adminId={dashboard?.me?.id} regionFilter={regionFilter} />}
+          {activeNav === 'tickets' && token && <TicketsPanel token={token} adminId={adminId ?? dashboard?.me?.id} regionFilter={regionFilter} />}
 
           {activeNav === 'data' && (
             <section className={cardClass}>
@@ -1110,16 +1133,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                 </label>
               </div>
               <div className="flex flex-wrap gap-2 mb-4">
-                {(
-                  [
-                    ['overview', '大盘'],
-                    ['recharges', '充值'],
-                    ['orders', '订单'],
-                    ['withdrawals', '提现'],
-                    ['companions', '陪玩'],
-                    ['recharge_risk', '充值风控']
-                  ] as const
-                ).filter(([key]) => allows(access, DATA_TAB_ACCESS[key])).map(([key, label]) => (
+                {DATA_TABS.filter(([key]) => allows(access, DATA_TAB_ACCESS[key])).map(([key, label]) => (
                   <button
                     key={key}
                     type="button"
@@ -1505,7 +1519,8 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                   应用
                 </button>
                 {pager('audit', '上一批', '下一批', t('admin.nav.audit'))}
-                <button
+                {allows(access, AUDIT_EXPORT_ACCESS) && <button
+                  data-audit-export
                   className={subtleBtnClass}
                   onClick={() =>
                     run(t('admin.ops.exportAuditCsv'), async () => {
@@ -1523,12 +1538,12 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                   }
                 >
                   导出 CSV
-                </button>
+                </button>}
               </div>
               <ul className="space-y-1">
                 {auditLogs.slice(0, 20).map(log => (
                   <li data-admin-row={log.id} className="text-xs text-gray-300 p-2 rounded-lg hover:bg-white/5 transition-colors font-mono" key={log.id}>
-                    {formatMaybeTimestamp(log.timestamp)} · {log.action} · {log.targetType}:{log.targetId} · {log.hash.slice(0, 12)}…
+                    {formatMaybeTimestamp(log.timestamp)} · {log.action} · {log.targetType}{log.targetId ? `:${log.targetId}` : ''}{log.hash ? ` · ${log.hash.slice(0, 12)}…` : ''}
                   </li>
                 ))}
               </ul>
@@ -1565,11 +1580,21 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                 const pack = userDetail as any;
                 const u = pack.user;
                 if (!u) return <p className="text-sm text-gray-400">无数据</p>;
+                // The trimmed record is a nickname and an ID; nothing else is drawn for it.
+                if (!fullRecords) return (
+                  <div data-user-brief className="grid grid-cols-2 gap-2 text-xs text-gray-300">
+                    <p><span className="text-gray-500">用户名</span> {u.username}</p>
+                    <p><span className="text-gray-500">ID</span> <bdi dir="ltr">{u.id}</bdi></p>
+                  </div>
+                );
                 return (
                   <>
                     <div className="grid grid-cols-2 gap-2 text-xs text-gray-300">
                       <p>
                         <span className="text-gray-500">用户名</span> {u.username}
+                      </p>
+                      <p>
+                        <span className="text-gray-500">ID</span> <bdi dir="ltr">{u.id}</bdi>
                       </p>
                       <p>
                         <span className="text-gray-500">邮箱</span> {u.email}
@@ -1596,6 +1621,33 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                         <p className="mt-1 text-[11px]">欠额补足前禁止一切消费</p>
                       </div>
                     )}
+                    {/* Another admin's role. Never the signed-in admin's own, and only after a confirmation. */}
+                    {allows(access, ROLE_ASSIGN_ACCESS) && u.role === 'ADMIN' && u.id !== myId && <div data-role-assign className="border-t border-white/10 pt-3 space-y-2">
+                      <p className="text-sm font-bold text-white">{dash.assign.title}</p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select aria-label={dash.assign.title} className={selectClass} style={selectDropdownArrowStyle} value={roleChoice}
+                          onChange={e => { setRoleChoice(e.target.value); setRoleConfirm(false); }}>
+                          <option className={optionClass} value="">{dash.assign.choose}</option>
+                          {Object.keys(roleTemplates).map(key => <option className={optionClass} key={key} value={key}>{dash.roles[key] ?? key}</option>)}
+                        </select>
+                        <button type="button" className={primaryBtnClass} disabled={!roleChoice || roleConfirm} onClick={() => setRoleConfirm(true)}>{dash.assign.change}</button>
+                      </div>
+                      {roleConfirm && roleChoice && <div data-role-confirm className="rounded-xl border border-purple-400/40 bg-purple-500/10 p-3 space-y-2">
+                        <p className="text-xs text-gray-200">{dash.assign.confirm.replace('{name}', '\u2068' + u.username + '\u2069').replace('{role}', dash.roles[roleChoice] ?? roleChoice)}</p>
+                        <div className="flex gap-2">
+                          <button type="button" className={primaryBtnClass} onClick={async () => {
+                            if (!token) return;
+                            try {
+                              await adminApi.updateAdminRoleTemplate(token, u.id, roleChoice as Parameters<typeof adminApi.updateAdminRoleTemplate>[2]);
+                              setStatus(dash.assign.done);
+                              setRoleChoice('');
+                            } catch { setStatus(dash.assign.failed); }
+                            setRoleConfirm(false);
+                          }}>{dash.assign.yes}</button>
+                          <button type="button" className={subtleBtnClass} onClick={() => setRoleConfirm(false)}>{dash.assign.no}</button>
+                        </div>
+                      </div>}
+                    </div>}
                     {allows(access, USER_FORM_ACCESS.walletAdjust) && <div data-user-form="walletAdjust" className="border-t border-white/10 pt-3 space-y-2">
                       <p className="text-sm font-bold text-white">资产调账</p>
                       <input className={inputClass} placeholder="原因（必填）" value={walletReason} onChange={e => setWalletReason(e.target.value)} />

@@ -3,6 +3,7 @@ import { apiUrl, readJsonResponse } from '@shared/apiClient';
 import type { ModerationAppealView, ModerationTakedownReasonCode, ReportAttachmentView } from '@shared/moderation';
 import type { SupportTicketView, TicketStatus } from '@shared/tickets';
 import type { RefundTraceResult } from '../../backend/domain/assetLedger';
+import type { AdminRoleTemplate } from '../../backend/domain/types';
 
 let adminRegionFilter = "";
 export function setAdminRegionFilter(region: string) { adminRegionFilter = region; }
@@ -147,7 +148,7 @@ export const adminApi = {
   roleTemplates(token: string) {
     return request<Record<string, string[]>>('/api/admin/role-templates', 'GET', token);
   },
-  updateAdminRoleTemplate(token: string, userId: string, roleTemplate: 'SUPER_ADMIN' | 'FINANCE_ADMIN' | 'RISK_ADMIN' | 'CONTENT_ADMIN') {
+  updateAdminRoleTemplate(token: string, userId: string, roleTemplate: AdminRoleTemplate) {
     return request(`/api/admin/users/${userId}/role-template`, 'POST', token, { roleTemplate });
   },
   listCompanions(token: string, params?: ListQuery) {
