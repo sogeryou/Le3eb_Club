@@ -98,7 +98,7 @@ export function orderErrorKey(error: unknown): MobileMessageKey {
   if (/ORDER_SELF_BOOKING/.test(code)) return 'mobile.selfOrder';
   if (/ORDER_ALREADY_IN_PROGRESS/.test(code)) return 'mobile.ongoingOrder';
   if (/CHAT_PEER_NOT_FOUND|CHAT_SELF_NOT_ALLOWED|CHAT_ACTION_BLOCKED|CHAT_REGION_UNAVAILABLE/.test(code)) return 'mobile.chatUnavailable';
-  if (/ORDER_COMPANION|ORDER_SERVICE_UNAVAILABLE|ORDER_RELATION_UNAVAILABLE|ORDER_GAME_REQUIRES_REVIEW|PRICE_OUT_OF_LEVEL_BAND|COMPANION_NOT_FOUND|CHAT_COMPANION_NOT_APPROVED/.test(code)) return 'mobile.companionUnavailable';
+  if (/ORDER_COMPANION|ORDER_SERVICE_UNAVAILABLE|ORDER_RELATION_UNAVAILABLE|ORDER_GAME_REQUIRES_REVIEW|COMPANION_NOT_FOUND|CHAT_COMPANION_NOT_APPROVED/.test(code)) return 'mobile.companionUnavailable';
   if (/ORDER_INVALID_TRANSITION|ORDER_PROOF_REVIEW_REQUIRED|ORDER_SETTLEMENT_CLOSED|REVIEW_ALREADY_EXISTS/.test(code)) return 'mobile.orderChanged';
   if (/ORDER_DISPUTE_ATTACHMENTS_INVALID/.test(code)) return 'mobile.disputeLimits';
   if (/ORDER_PROOF_INVALID|API_UPLOAD_INVALID/.test(code)) return 'mobile.proofInvalid';
