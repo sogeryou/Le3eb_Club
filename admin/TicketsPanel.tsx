@@ -31,6 +31,11 @@ function Attachments({ items, token, copy }: { items: TicketAttachmentView[]; to
  * Support tickets for any admin: a list by status, the full thread with its images, assign to
  * yourself, reply, and resolve. Resolving cannot be undone, so it asks first.
  */
+/** Who filed the ticket: nickname and ID, or the ID alone when the account has no nickname to show. */
+const ticketUser = (c: { user: string; userNamed: string }, row: { userId: string; username?: string | null }) =>
+  row.username ? fill(c.userNamed, { name: '\u2068' + row.username + '\u2069', id: '\u2068' + row.userId + '\u2069' })
+    : fill(c.user, { id: '\u2068' + row.userId + '\u2069' });
+
 export function TicketsPanel({ token, adminId, regionFilter }: { token: string; adminId?: string; regionFilter?: string }) {
   const { locale } = useI18n();
   const copy = supportCopy[locale];
@@ -114,7 +119,7 @@ export function TicketsPanel({ token, adminId, regionFilter }: { token: string; 
                       <span className={`shrink-0 text-[13px] font-semibold ${tone[row.status]}`}>{c.status[row.status]}</span>
                     </span>
                     <span className="block truncate text-[13px] text-ink-2">
-                      {fill(c.user, { id: '\u2068' + row.userId + '\u2069' })} · {fill(c.updated, { time: time(row.updatedAt) })}
+                      {ticketUser(c, row)} · {fill(c.updated, { time: time(row.updatedAt) })}
                     </span>
                   </button>
                 </li>)}
@@ -126,7 +131,7 @@ export function TicketsPanel({ token, adminId, regionFilter }: { token: string; 
                 <div>
                   <h3 dir="auto" className="break-words text-base font-bold">{subject(open.subject)}</h3>
                   <p className="text-[13px] text-ink-2">
-                    {fill(c.user, { id: '\u2068' + open.userId + '\u2069' })} · {fill(c.created, { time: time(open.createdAt) })}
+                    {ticketUser(c, open)} · {fill(c.created, { time: time(open.createdAt) })}
                     {open.resolvedAt ? <> · {fill(c.resolvedAt, { time: time(open.resolvedAt) })}</> : null}
                   </p>
                   <p className="text-[13px] text-ink-2">
