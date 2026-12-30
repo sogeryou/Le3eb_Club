@@ -53,7 +53,7 @@ flowchart LR
 | POST | `/api/recharge/verify` | 校验收据并入账 | 登录（本人） | 402 `PAYMENT_NOT_VERIFIED`、409 `RECHARGE_TRANSACTION_USED`、409 `RECHARGE_VERIFICATION_BUSY`、409 `RECHARGE_ORDER_CLOSED`、503 `LEGACY_RECHARGE_REQUIRES_RECONCILIATION` |
 | GET | `/api/wallet/balance` | 余额 + 欠款 + 冻结 | 登录 | — |
 | GET | `/api/wallet/transactions` | 本人流水（隐藏 `ORDER_HOLD` 等内部项） | 登录 | — |
-| POST | `/api/wallet/withdraw-requests` | 提现申请 | 登录 | 恒 503 `WITHDRAWAL_WORKFLOW_UNAVAILABLE` |
+| POST | `/api/wallet/withdraw-requests` | 提现申请 | 登录 | 提交时冻结，见[人工登记](manual-payout.md) |
 | POST | `/api/admin/recharge/manual` | 人工通过/拒绝挂起充值 | `RECHARGE_MANUAL` | 409 `DELETION_FUNDS_FROZEN`、400 `RECHARGE_ORDER_STATE_INVALID` |
 | POST | `/api/recharge/chargeback` | 拒付：先追偿，缺口记欠款 | `RECHARGE_MANUAL` | 404 `RECHARGE_SUCCESS_ORDER_NOT_FOUND`、409 `DELETION_FUNDS_FROZEN` |
 | POST | `/api/admin/finance/store-refunds` | [商店全额退款追偿](../../refund-recovery.md)（须 fullRefund=true） | `FINANCE_RECON` | 422 `STORE_REFUND_INVALID`、404 `STORE_REFUND_ORDER_NOT_FOUND`、409 `STORE_REFUND_*` |
@@ -61,7 +61,7 @@ flowchart LR
 | POST | `/api/admin/operations/users/:id/wallet-adjust` | 调金币/钻石 | `RECHARGE_MANUAL` | 409 `DELETION_FUNDS_FROZEN`、400 `ADMIN_WALLET_DELTA_INVALID`、400 `WALLET_ADJUST_FAILED` |
 | POST | `/api/admin/operations/users/:id/voucher` | 发代金券（先还欠款） | `RECHARGE_MANUAL` | 400 `ADMIN_VOUCHER_COINS_INVALID` |
 | GET | `/api/admin/operations/withdrawals` | 提现列表（按区） | `FINANCE_RECON` | — |
-| POST | `/api/admin/operations/withdrawals/:id/review` | 审核历史提现，通过时扣钻石 | `FINANCE_RECON` | 400 `WITHDRAWAL_NOT_PENDING`、400 `WALLET_INSUFFICIENT_DIAMONDS` |
+| POST | `/api/admin/operations/withdrawals/:id/review` | 审核提现，通过时保留冻结，见[人工登记](manual-payout.md) | `FINANCE_RECON` | 400 `WITHDRAWAL_NOT_PENDING`、400 `WALLET_INSUFFICIENT_DIAMONDS` |
 
 路由文件：`backend/routes/finance.ts`、`backend/routes/adminOperations.ts`、`backend/routes/adminAccess.ts`。
 
@@ -83,7 +83,7 @@ flowchart LR
 | 调钻石（正写 `INCOME`、负写 `WITHDRAW`） | `backend/server.ts`：`adjustDiamondDelta` |
 | 封禁/风控/注销拦截 | `backend/server.ts`：`getBanError`（`RISK_HOLD` 只拦充值/提现） |
 | 汇率配置与校验 | `backend/policy/moneyConfig.ts`：`makeMoneyConfig`、`quoteRecharge`、`buildRechargePackages`、`validatePackages` |
-| 提现报价（未接流程） | `backend/policy/money.ts`：`computeWithdraw` |
+| 提现报价 | `backend/policy/money.ts`：`computeWithdraw` |
 | 收据校验（商店校验器恒拒） | `backend/payments/verifier.ts`：`SandboxVerifier`、`AppStoreVerifier`、`PlayBillingVerifier`、`verifyPaymentIdempotent` |
 | 人工打款占位 | `backend/payments/payout.ts`：`ManualPayoutChannel`、`manualPayoutMarkPaid` |
 | [商店全额退款追偿](../../refund-recovery.md)（须 fullRefund=true） | `backend/domain/storeRefund.ts`：`recordStoreRefund` |
