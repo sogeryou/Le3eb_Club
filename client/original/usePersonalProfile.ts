@@ -5,13 +5,18 @@ import { playStyleLimit, type PersonalProfile, type PlaylinkFields, type Profile
 import { useApp } from '../app/AppContext';
 import { personalProfileApi } from '../services/personalProfileApi';
 import { useActiveSessionGuard } from './useActiveSessionGuard';
+import { CONTENT_WORDLIST_BLOCKED_CODE } from '@shared/moderation';
+import { wordlistBlock, wordlistMessage } from '../i18n/wordlistCopy';
 
 /** How saving the profile went. After a failure `code` is the server's error code, empty when nothing was sent. */
-export type ProfileSaveResult = { ok: boolean; code?: string };
+/** `field` is the field the server named when it refused the wording (CONTENT_WORDLIST_BLOCKED). */
+export type ProfileSaveResult = { ok: boolean; code?: string; field?: string };
 
 export function usePersonalProfile() {
  const localizeStatic = useSourceCopy();
-  const { authToken, authUser, currentView, setAuthUser, setSelectedEPal, notify } = useApp();
+  const { authToken, authUser, currentView, setAuthUser, setSelectedEPal, notify, locale } = useApp();
+  // The field named by the last refused save, for the page that shows the message next to it.
+  const refusedField = useRef<string | undefined>(undefined);
   const [profile, setProfile] = useState<PersonalProfile | null>(null);
   const [failed, setFailed] = useState(false);
   const [busyToken, setBusyToken] = useState<string | null>(null);
@@ -42,6 +47,7 @@ export function usePersonalProfile() {
   async function write(action: (token: string, previous: PersonalProfile) => Promise<PersonalProfile>, shownByCaller: readonly string[] = []) {
     if (!authToken || !current || lock.current === authToken) return '';
     lock.current = authToken;
+    refusedField.current = undefined;
     setBusyToken(authToken);
     const stillCurrent = captureSession();
     try {
@@ -56,7 +62,12 @@ export function usePersonalProfile() {
       return null;
     } catch (error) {
       const code = (error as Error).message;
-      if (stillCurrent() && !shownByCaller.includes(code)) {
+      const blocked = wordlistBlock(error);
+      refusedField.current = blocked?.field;
+      // A refused wording is said next to its field; without a field the page can place, it is a toast.
+      const placed = blocked?.field !== undefined && shownByCaller.includes(CONTENT_WORDLIST_BLOCKED_CODE + ':' + blocked.field);
+      if (stillCurrent() && blocked && !placed) notify(wordlistMessage(locale, 'any'));
+      else if (stillCurrent() && !blocked && !shownByCaller.includes(code)) {
         notify(code === 'PLAYLINK_STYLE_INVALID'
           ? localizeStatic("Play style can be up to {limit} characters.", "أسلوب اللعب لا يتجاوز {limit} حرفًا.", { limit: playStyleLimit })
           : localizeStatic("Could not save your changes. Try again.", "تعذر حفظ التغييرات. حاول مجددًا."));
@@ -77,11 +88,15 @@ export function usePersonalProfile() {
     reload: () => setRetry(value => value + 1),
     save: async (changes: ProfileChanges): Promise<ProfileSaveResult> => {
       // A refused date of birth is explained beside the birthday field, not in a toast.
-      const code = await write(token => personalProfileApi.save(token, changes), ['PROFILE_BIRTHDATE_INVALID']);
-      return code === null ? { ok: true } : { ok: false, code };
+      const code = await write(token => personalProfileApi.save(token, changes),
+        ['PROFILE_BIRTHDATE_INVALID', CONTENT_WORDLIST_BLOCKED_CODE + ':username', CONTENT_WORDLIST_BLOCKED_CODE + ':bio']);
+      return code === null ? { ok: true } : { ok: false, code, field: refusedField.current };
     },
-    savePlaylink: async (gameId: string, fields: PlaylinkFields) =>
-      await write(token => personalProfileApi.savePlaylink(token, gameId, fields)) === null,
+    savePlaylink: async (gameId: string, fields: PlaylinkFields): Promise<ProfileSaveResult> => {
+      const code = await write(token => personalProfileApi.savePlaylink(token, gameId, fields),
+        [CONTENT_WORDLIST_BLOCKED_CODE + ':nickname', CONTENT_WORDLIST_BLOCKED_CODE + ':style']);
+      return code === null ? { ok: true } : { ok: false, code, field: refusedField.current };
+    },
     removePlaylink: async (gameId: string) => await write(async (token, previous) => {
       await personalProfileApi.removePlaylink(token, gameId);
       return { ...previous, playlinks: previous.playlinks.filter(card => card.id !== gameId) };
