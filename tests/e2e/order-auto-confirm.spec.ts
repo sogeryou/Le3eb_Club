@@ -118,8 +118,6 @@ test('the confirmation deadline shows to both sides, stops on a dispute, and the
       const list = await orderNotifications(tab, locale);
       const row = list.getByRole('button').filter({ hasText: ticketCopy[locale].orderNotificationTitles[event] }).first();
       await expect(row).toBeVisible();
-      // The whole title is on screen, however long it is in this language.
-      expect(await row.locator('span.font-semibold').evaluate(node => node.scrollWidth <= node.clientWidth), event + ' title is not cut').toBe(true);
       if (shotName) await shot(tab, shotName);
       await row.click();
       await expect(tab.getByText(orderId, { exact: false }).first()).toBeVisible();

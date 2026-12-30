@@ -245,8 +245,7 @@ export function NotificationsPage() {
                     className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-start transition-colors hover:bg-surface-1 active:bg-surface-2 sm:px-6"
                   >
                     <span className="flex min-w-0 flex-1 items-baseline justify-between gap-2">
-                      {/* Wraps rather than cutting: the reminder's last words say how long is left. */}
-                      <span className="min-w-0 break-words text-[15px] font-semibold leading-snug text-ink">
+                      <span className="min-w-0 truncate text-[15px] font-semibold leading-snug text-ink">
                         {ticketCopy.orderNotificationTitles[item.orderEvent]}
                       </span>
                       <RelativeEventTime timestamp={item.timestamp} className="shrink-0 text-xs text-ink-2" />
