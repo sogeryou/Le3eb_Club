@@ -1,3 +1,4 @@
+import { payoutEnv, confirmedPayout } from '../helpers/payoutFixture.js';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -17,7 +18,7 @@ describe.sequential('diamond finance', () => {
   const call = async (url: string, token: string, body?: object, key: string = randomUUID(), method = body ? 'POST' : 'GET') => {
     const response = await fetch(app.origin + url, { method, headers: {
       Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'Idempotency-Key': key,
-    }, body: body && JSON.stringify(body) });
+    }, body: body && JSON.stringify(url === withdraw ? { ...confirmedPayout, ...body } : body) });
     return { status: response.status, body: await response.json().catch(() => null) };
   };
   const credit = (id: string, diamondDelta: number) =>
@@ -30,7 +31,7 @@ describe.sequential('diamond finance', () => {
     call(settings, token, { expectedVersion: version, rules, reason: 'New terms' }, randomUUID(), 'PATCH');
   const balance = () => app.state().diamondWallets.local_buyer_1;
   beforeAll(async () => {
-    app = await isolatedApp({ seeded: true });
+    app = await isolatedApp({ env: payoutEnv, seeded: true });
     [admin, buyer, other, content] = await Promise.all(['admin', 'buyer1', 'buyer2', 'content-admin'].map(async name =>
       (await call('/api/auth/login', '', { email: name + '@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD })).body.token));
     expect((await credit('local_buyer_1', 12000)).status).toBe(200);
@@ -198,7 +199,7 @@ describe.sequential('diamond finance', () => {
     try { expect((await confirmPaid(approved.id, receipt)).status).toBe(500); }
     finally { rmSync(file, { recursive: true }); renameSync(file + '.held', file); }
     const results = await Promise.all([confirmPaid(approved.id, receipt), confirmPaid(approved.id, receipt)]);
-    for (const result of results) expect(result).toMatchObject({ status: 200, body: { ...receipt, paidBy: 'local_admin', status: 'PAID' } });
+    for (const result of results) expect(result).toMatchObject({ status: 200, body: { ...receipt, orderRef: '***', paidBy: 'local_admin', status: 'PAID' } });
     expect((await confirmPaid(approved.id, { ...receipt, orderRef: 'other' })).status).toBe(409);
     expect((await call(queue + '/' + approved.id + '/confirm-return', admin, {
       orderRef: proof.orderRef, confirmation: 'RETURNED', reason: 'Too late',
@@ -299,7 +300,7 @@ describe.sequential('manual transfer outcomes', () => {
   const call = async (url: string, token: string, body?: object, key: string = randomUUID(), method = body ? 'POST' : 'GET') => {
     const response = await fetch(app.origin + url, { method, headers: {
       Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'Idempotency-Key': key,
-    }, body: body && JSON.stringify(body) });
+    }, body: body && JSON.stringify(url === withdraw ? { ...confirmedPayout, ...body } : body) });
     return { status: response.status, body: await response.json().catch(() => null) };
   };
   const credit = (id: string, diamondDelta: number) =>
@@ -309,7 +310,7 @@ describe.sequential('manual transfer outcomes', () => {
     call(queue + '/' + id + '/review', token, { decision, note });
   const balance = () => app.state().diamondWallets.local_buyer_1;
   beforeAll(async () => {
-    app = await isolatedApp({ seeded: true, startupTimeoutMs: 50000 });
+    app = await isolatedApp({ env: payoutEnv, seeded: true, startupTimeoutMs: 50000 });
     [admin, buyer, , content] = await Promise.all(['admin', 'buyer1', 'buyer2', 'content-admin'].map(async name =>
       (await call('/api/auth/login', '', { email: name + '@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD })).body.token));
     expect((await credit('local_buyer_1', 12000)).status).toBe(200);
@@ -378,7 +379,7 @@ describe.sequential('manual transfer outcomes', () => {
     expect((await op(pending, 'mark-paid', { ...sent, paidAt: Date.now() })).status).toBe(409);
     const orderRef = 'chain-44';
     expect((await op(pending, 'mark-paid', { orderRef, paidAt: Date.now() })).status).toBe(200);
-    const results = await Promise.all([op(pending, 'confirm-paid', { orderRef, confirmation: 'CHAIN_SUCCESS' }),
+    const results = await Promise.all([op(pending, 'confirm-paid', { orderRef, confirmation: 'RECEIVED' }),
       op(pending, 'confirm-return', { ...returned, orderRef })]);
     expect(results.map(r => r.status).sort()).toEqual([200, 409]);
     const last = fourth.body.id;

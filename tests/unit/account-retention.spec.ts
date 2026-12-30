@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { payoutEnv } from '../helpers/payoutFixture.js';
+import { fingerprints } from '../../backend/domain/payoutAccount.js';
+import { beforeEach, afterEach, vi, describe, expect, it } from 'vitest';
 import { migrateStateToV16, verifyLedgerInvariants } from '../../backend/domain/assetLedger.js';
 import { validateAgencyState } from '../../backend/domain/agencies.js';
 import { defaultState } from '../../backend/state/jsonState.js';
@@ -10,6 +12,8 @@ import {
 import type { PersistedState } from '../../backend/domain/types.js';
 
 const REQUESTED = 1_000_000;
+beforeEach(() => { vi.stubEnv('PAYOUT_KEYRING', payoutEnv.PAYOUT_KEYRING); });
+afterEach(() => { vi.unstubAllEnvs(); });
 const CLOSED = REQUESTED + COOLING_MS;
 const DAY = 86_400_000;
 
@@ -187,8 +191,8 @@ describe('retention registry', () => {
       expect(['ACTIVE', 'RETAINED', 'PENDING_INTEGRATION']).toContain(category.status);
     }
     const byId = (id: string) => RETENTION_CATEGORIES.find(category => category.id === id);
-    expect(byId('payout-account-saved')?.status).toBe('PENDING_INTEGRATION');
-    expect(byId('payout-account-withdrawal-snapshot')?.status).toBe('PENDING_INTEGRATION');
+    expect(byId('payout-account-saved')?.status).toBe('ACTIVE');
+    expect(byId('payout-account-withdrawal-snapshot')?.status).toBe('ACTIVE');
     expect(byId('content-placeholders')?.status).toBe('RETAINED');
     expect(byId('account-tombstone')?.status).toBe('RETAINED');
     expect(byId('finance-ledger')?.status).toBe('RETAINED');
@@ -430,8 +434,8 @@ describe('5 years: transaction and financial records', () => {
     expect(JSON.stringify(state.assetLedgerEntries)).toBe(ledger);
     expect(state.rechargeOrders[0]).not.toHaveProperty('riskReason');
     expect(state.withdrawalRequests[0]).not.toHaveProperty('adminNote');
-    // The payout reference stays: it stops the same payout from being recorded twice.
-    expect(state.withdrawalRequests[0].orderRef).toBe('ref-1');
+    expect(state.withdrawalRequests[0].orderRef).toBeUndefined();
+    expect(state.withdrawalRequests[0].orderRefFingerprint).toBe(fingerprints('ref-1')[0]);
     const bought = state.orders.find(o => o.id === 'o-buy')!, sold = state.orders.find(o => o.id === 'o-sell')!;
     expect(bought).not.toHaveProperty('createRequestId');
     expect(bought).not.toHaveProperty('createRequestSignature');
@@ -802,4 +806,30 @@ describe('what the summary tells the owner', () => {
     expect(JSON.stringify(state.couponGrants.filter(c => c.id !== 'cg-peer'))).not.toContain('"u"');
     expect((await retention.run({ now: CLOSED + FINANCIAL_MS + 1, trigger: 'TIMER' })).categories['finance-coupons'].dueItems).toBe(0);
   });
+});
+
+it('uses separate request and effective closure anchors, defers open transfers and keeps keyed duplicate protection', async () => {
+  const { state, retention } = fixture();
+  state.savedPayoutAccounts = [{ id: 'u', userId: 'u', envelope: 'opaque' }];
+  const w = state.withdrawalRequests[0];
+  w.accountSnapshot = 'opaque-snapshot';
+  const run = (now: number) => retention.run({ now, trigger: 'TIMER' });
+  await run(REQUESTED + PROFILE_MS - 1);
+  expect(state.savedPayoutAccounts).toHaveLength(1);
+  await run(REQUESTED + PROFILE_MS);
+  expect(state.savedPayoutAccounts).toHaveLength(0);
+  await run(CLOSED + FINANCIAL_MS - 1);
+  expect(w.accountSnapshot).toBeDefined();
+  w.status = 'IN_TRANSIT';
+  await run(CLOSED + FINANCIAL_MS);
+  expect(w.orderRef).toBe('ref-1');
+  expect(w.accountSnapshot).toBeDefined();
+  w.status = 'PAID';
+  await run(CLOSED + FINANCIAL_MS + 1);
+  expect(w.accountSnapshot).toBeUndefined();
+  expect(w.orderRef).toBeUndefined();
+  expect(w.orderRefFingerprint).toBe(fingerprints('ref-1')[0]);
+  const after = { ...w };
+  await run(CLOSED + FINANCIAL_MS + 2);
+  expect(w).toEqual(after);
 });

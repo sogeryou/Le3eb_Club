@@ -92,6 +92,7 @@ export const defaultState = (): PersistedState => ({
   riskEvents: [],
   auditLogs: [],
   diamondPolicies: [],
+  savedPayoutAccounts: [],
   withdrawalRequests: [],
   moderationReports: [],
   moderationAppeals: [],

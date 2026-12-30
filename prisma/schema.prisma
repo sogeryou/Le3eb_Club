@@ -1328,6 +1328,12 @@ model DiamondPolicy {
   createdAt Float
 }
 
+model SavedPayoutAccount {
+  id       String @id
+  userId   String
+  envelope String
+}
+
 model WithdrawalRequest {
   id            String                  @id
   userId        String
@@ -1346,6 +1352,8 @@ model WithdrawalRequest {
   reviewedBy    String?
   adminNote     String?
   orderRef      String?
+  accountSnapshot String?
+  sealedReference String?
   sentAt                Float?
   sentBy                String?
   orderRefFingerprint   String?

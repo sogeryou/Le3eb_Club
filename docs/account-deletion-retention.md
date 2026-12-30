@@ -62,7 +62,7 @@
 | --- | --- | --- | --- |
 | `finance-wallet-transactions` | 钱包流水 | `walletTransactions[]` | 说明文字换成固定占位 |
 | `finance-recharges` | 充值单 | `rechargeOrders[]` | 清空风控原因 |
-| `finance-withdrawals` | 提现单 | `withdrawalRequests[]` | 清空后台备注。打款参考号保留，用于防止同一笔打款重复登记 |
+| `finance-withdrawals` | 提现单 | `withdrawalRequests[]` | 清空后台备注。打款参考号按下表清除并保留查重指纹 |
 | `finance-orders` | 本人下的订单 | `orders[]` | 清空下单请求号和签名 |
 | `finance-order-evidence` | 本人写的争议理由和异常说明、本人上传的争议附件、本人提交的完成证明图 | `orders[]`、订单证据目录 | 删除文字和文件。争议开启时原文会抄进订单的风险事件说明里，这份抄件同时换成固定占位。对方写的和传的不动 |
 | `finance-coupons` | 发给该账号的优惠券 | `couponGrants[]` | 去标识：去掉账号编号和订单编号，未使用的改为已过期。行留下，模板的已发数量不变。去掉后这张券不能再被使用，也没有其他字段能对应到人 |
@@ -75,15 +75,15 @@
 | `account-tombstone` | 账号空壳行 | 只有随机编号、注册时间、区、注销记录 |
 | `finance-ledger` | 资产账本、批次、分配边、欠款、余额 | 账本只追加、不可改，本功能不碰 |
 
-### 待接
+### 提现账户（期限待主人确认）
 
-| 编号 | 数据 | 状态 |
+| 编号 | 数据 | 处理 |
 | --- | --- | --- |
-| `payout-account-saved` | 用户记住的提现收款账户 | 登记位已留，等字段确定后填期限和动作 |
-| `payout-account-withdrawal-snapshot` | 提现单里保存的收款账户快照 | 同上 |
-| `payout-reference-fingerprint` | 提现单的打款参考号（以后可能是链上交易号，能查到收款地址） | 5 年到期后改存不可逆指纹，查重改为比指纹。涉及提现代码，等提现收款账户合入后一起做 |
+| `payout-account-saved` | 常用账户密文 | 申请注销 30 天后删除 |
+| `payout-account-withdrawal-snapshot` | 随单快照 | 注销生效 1826 天后删除 |
+| `payout-reference-fingerprint` | 打款参考号 | 注销生效 1826 天后清原号，长期保留带密钥指纹查重 |
 
-接入方法：在 `RETENTION_CATEGORIES` 里把对应行的 `plan` 填上（数出到期条数、给出清除动作），`status` 改为 `ACTIVE`。预演、暂缓、重跑、汇总都自动覆盖。
+详见[账户与密钥](wiki/wallet/payout-accounts.md)。沿用原清除开关、暂缓和预演。
 
 ## 暂缓
 

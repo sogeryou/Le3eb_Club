@@ -1,3 +1,4 @@
+import { snapshot } from './payoutAccount.js';
 import { createHash } from 'node:crypto';
 import type { AppContext } from '../app/context.js';
 import type { WithdrawalRequest } from './types.js';
@@ -49,7 +50,9 @@ export function hasOpenHold(ctx: AppContext, row: WithdrawalRequest) {
 }
 
 export function withdrawalView(w: WithdrawalRequest) {
+  const account = snapshot(w);
   return {
+    payoutMethod: account?.method, checkEmail: w.status === 'IN_TRANSIT' && account?.method === 'WISE' || undefined,
     id: w.id, diamondAmount: w.diamondAmount, payoutUsd: w.payoutUsd, feeUsd: w.feeUsd,
     status: w.status, createdAt: w.createdAt, reviewedAt: w.reviewedAt, sentAt: w.sentAt,
     failedAt: w.failedAt, cancelledAt: w.cancelledAt, paidAt: w.paidAt,

@@ -1,3 +1,4 @@
+import { payoutEnv, confirmedPayout } from '../helpers/payoutFixture.js';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { isolatedApp } from '../helpers/isolatedApp';
@@ -16,7 +17,7 @@ let app: Awaited<ReturnType<typeof isolatedApp>>;
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(async () => {
   test.setTimeout(120_000);
-  app = await isolatedApp({ client: true, startupTimeoutMs: 60_000, env: { JWT_ACCESS_TTL_SEC: String(TTL_SEC) } });
+  app = await isolatedApp({ client: true, startupTimeoutMs: 60_000, env: { ...payoutEnv, JWT_ACCESS_TTL_SEC: String(TTL_SEC) } });
 });
 test.afterAll(async () => { await app?.stop(); });
 test.beforeEach(() => { test.setTimeout(120_000); });
@@ -334,7 +335,7 @@ test('an order, a gift, an exchange and a withdrawal that meet 401 are resent on
     { path: '/api/orders', key: null, body: { companionId: 'local_cp_pubg', quantity: 1, requestId: orderId } },
     { path: '/api/gifts/send', key: null, body: { requestId: giftId, companionId: 'local_cp_fc', giftId: gift.id, quantity: 1, unitPrice: gift.price ?? gift.unitPrice ?? gift.coins } },
     { path: '/api/wallet/exchange', key: run + '-exchange', body: { diamondAmount: 500, policyId: policy } },
-    { path: '/api/wallet/withdraw-requests', key: run + '-withdraw', body: { diamondAmount: 3000, policyId: policy, channel: 'manual' } },
+    { path: '/api/wallet/withdraw-requests', key: run + '-withdraw', body: { ...confirmedPayout, diamondAmount: 3000, policyId: policy, channel: 'manual' } },
   ];
   // Let the access token expire without a refresh, so each write really meets a 401 first.
   let hold = true;

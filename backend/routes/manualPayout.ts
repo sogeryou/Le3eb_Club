@@ -1,3 +1,4 @@
+import { binding, enabled, fingerprints, masked, referenceOf, seal, snapshot } from '../domain/payoutAccount.js';
 import { randomUUID } from 'node:crypto';
 import type express from 'express';
 import { z } from 'zod';
@@ -29,13 +30,26 @@ export function registerManualPayout(app: express.Application, ctx: AppContext, 
       const parsed = actions[action].safeParse(req.body ?? {});
       if (!parsed.success) return sendError(res, 422, 'WITHDRAWAL_RECEIPT_REQUIRED', 'Check the transfer details and confirmation');
       const data = parsed.data;
-      const reply = () => res.json({ ...row, ...payoutAlerts(ctx, row, now) });
+      const reply = () => res.json({ ...masked(row), ...payoutAlerts(ctx, row, now) });
       const conflict = () => sendError(res, 409, 'WITHDRAWAL_NOT_APPROVED', 'Refresh the withdrawal status');
       const reconcile = () => sendError(res, 409, 'WITHDRAWAL_RECONCILIATION_REQUIRED', 'Verify the withdrawal history');
       const sent = 'sentAt' in data ? data : undefined;
       const confirmation = 'confirmation' in data ? data.confirmation : undefined;
       const failure = 'reason' in data ? data.reason : undefined;
-      const matching = 'orderRef' in data && row.orderRef === data.orderRef;
+      const unavailable = () => sendError(res, 503, 'PAYOUT_DATA_UNAVAILABLE', 'Account or reference unavailable');
+      const account = snapshot(row);
+      if (action !== 'fail-unsent' && action !== 'confirm-return' && !account) {
+        return sendError(res, 409, 'PAYOUT_ACCOUNT_REQUIRED', 'Account missing or unavailable');
+      }
+      if (action === 'payout-check' && account && !enabled(account)) {
+        return sendError(res, 409, 'PAYOUT_METHOD_DISABLED', 'Method unavailable');
+      }
+      if (action === 'confirm-paid' && confirmation !== (account?.method === 'USDT' ? 'CHAIN_SUCCESS' : 'RECEIVED')) {
+        return sendError(res, 422, 'WITHDRAWAL_RECEIPT_INVALID', 'Check receipt confirmation');
+      }
+      let original: string | undefined;
+      try { original = referenceOf(row); } catch { return unavailable(); }
+      const matching = 'orderRef' in data && original === data.orderRef;
       if (sent && matching && row.sentAt === sent.sentAt && row.status === 'IN_TRANSIT') return reply();
       if (row.status === 'PAID' && matching && confirmation && confirmation === row.confirmation) return reply();
       if (failure && failure === row.adminNote && (
@@ -47,9 +61,12 @@ export function registerManualPayout(app: express.Application, ctx: AppContext, 
       if (row.paidAt !== undefined || row.paidBy !== undefined || row.confirmation !== undefined ||
           row.failedAt !== undefined || row.failedBy !== undefined || !hasOpenHold(ctx, row)) return reconcile();
       if (inTransit) {
-        if (!matching || !row.orderRef || !row.sentAt || row.sentAt < row.reviewedAt || row.sentAt > now || !row.sentBy ||
-            row.sentBy === row.userId || row.orderRefFingerprint !== payoutFingerprint(row.orderRef)) return reconcile();
-      } else if (row.orderRef !== undefined || row.orderRefFingerprint !== undefined || row.sentAt !== undefined || row.sentBy !== undefined) {
+        if (!matching || !original || !row.sentAt || row.sentAt < row.reviewedAt || row.sentAt > now || !row.sentBy ||
+            row.sentBy === row.userId) return reconcile();
+        try {
+          if (row.orderRefFingerprint !== payoutFingerprint(original) && !fingerprints(original).includes(row.orderRefFingerprint ?? '')) return reconcile();
+        } catch { return unavailable(); }
+      } else if (row.sealedReference !== undefined || row.orderRef !== undefined || row.orderRefFingerprint !== undefined || row.sentAt !== undefined || row.sentBy !== undefined) {
         return reconcile();
       }
       const debt = ledger.readUserAccounts(row.userId).recoverableDebt;
@@ -63,11 +80,19 @@ export function registerManualPayout(app: express.Application, ctx: AppContext, 
           }
         } else {
           if (sent.sentAt < row.reviewedAt || sent.sentAt > now) return sendError(res, 422, 'WITHDRAWAL_RECEIPT_INVALID', 'Invalid transfer time');
-          const fingerprint = payoutFingerprint(sent.orderRef);
-          if (withdrawalRequests.some(w => w.orderRefFingerprint === fingerprint || (w.orderRef && payoutFingerprint(w.orderRef) === fingerprint))) {
-            return sendError(res, 409, 'WITHDRAWAL_REFERENCE_USED', 'Transfer reference already recorded');
-          }
-          Object.assign(row, sent, { status: 'IN_TRANSIT', sentBy: actorId, orderRefFingerprint: fingerprint });
+          try {
+            const candidates = fingerprints(sent.orderRef);
+            const legacy = payoutFingerprint(sent.orderRef);
+            for (const prior of withdrawalRequests) {
+              const fp = prior.orderRefFingerprint;
+              if (fp?.includes(':') && !candidates.some(c => c.split(':')[0] === fp.split(':')[0])) return unavailable();
+              if ((fp && (candidates.includes(fp) || fp === legacy)) || prior.orderRef?.trim() === sent.orderRef) {
+                return sendError(res, 409, 'WITHDRAWAL_REFERENCE_USED', 'Transfer reference already recorded');
+              }
+            }
+            const sealedReference = seal(sent.orderRef, 'ref:' + binding(row));
+            Object.assign(row, { sentAt: sent.sentAt, status: 'IN_TRANSIT', sentBy: actorId, sealedReference, orderRefFingerprint: candidates[0] });
+          } catch { return unavailable(); }
         }
         const count = ctx.auditLogs.length;
         try {

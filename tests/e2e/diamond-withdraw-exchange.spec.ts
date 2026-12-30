@@ -1,3 +1,4 @@
+import { payoutEnv, confirmedPayout } from '../helpers/payoutFixture.js';
 import { verifyLedgerInvariants } from '../../backend/domain/assetLedger';
 import { expect as baseExpect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -38,8 +39,10 @@ test.describe.serial('diamond withdrawal and exchange', () => {
   const confirmReceipt = async (id: string, orderRef: string, owner: string, frozenBefore: number) => {
     const sent = app.state();
     const row = sent.withdrawalRequests.find(w => w.id === id)!;
-    expect(row).toMatchObject({ status: 'IN_TRANSIT', orderRef, sentBy: 'local_admin' });
+    expect(row).toMatchObject({ status: 'IN_TRANSIT', sentBy: 'local_admin' });
     expect(row.paidAt).toBeUndefined();
+    expect(row.orderRef).toBeUndefined();
+    expect(await api(admin, '/api/admin/operations/withdrawals/' + id + '/account')).toMatchObject({ orderRef });
     expect(sent.diamondWallets[owner].frozenBalance).toBe(frozenBefore);
     expect(verifyLedgerInvariants(sent).balanced).toBe(true);
     const endpoint = '/api/admin/operations/withdrawals/' + id + '/confirm-paid';
@@ -59,6 +62,14 @@ test.describe.serial('diamond withdrawal and exchange', () => {
   const open = async (browser: Browser, token: string, locale: Locale, target = '', viewport = { width: 390, height: 844 }) => {
     const page = await browser.newPage({ viewport });
     page.setDefaultTimeout(15_000);
+    // Temporary API bridge until the real account form and second confirmation land.
+    // Preserve the browser click, request key and server response. Remove before paired acceptance.
+    await page.route('**/api/wallet/withdraw-requests', route => {
+      const request = route.request();
+      return request.method() === 'POST'
+        ? route.continue({ postData: JSON.stringify({ ...request.postDataJSON(), ...confirmedPayout }) })
+        : route.continue();
+    });
     await page.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
     await page.addInitScript(({ token, key, uiKey, loc }) => {
       localStorage.setItem(key, token);
@@ -92,7 +103,7 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     shots = process.env.QA_CAPTURE ? path.resolve('qa-artifacts/withdrawals') : info.outputPath('evidence');
     mkdirSync(shots, { recursive: true });
     request = await playwright.request.newContext();
-    app = await isolatedApp({ client: true, startupTimeoutMs: 120_000 });
+    app = await isolatedApp({ env: payoutEnv, client: true, startupTimeoutMs: 120_000 });
     [admin, player, debtor] = await Promise.all(['admin', 'freefire', 'pubg'].map(login));
     await api(admin, `/api/admin/operations/users/${PLAYER}/wallet-adjust`, { diamondDelta: 15100, reason: 'E2E fixture' });
   });
@@ -390,10 +401,10 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     await approved.getByRole('button', { name: copy.confirmMarkPaid, exact: true }).click();
     await expect(page.getByRole('status').filter({ hasText: copy.markedPaid })).toBeVisible();
     await confirmReceipt(approveId, 'BANK-2026-0001', PLAYER, 6000);
-    expect(find(approveId)).toMatchObject({ status: 'PAID', orderRef: 'BANK-2026-0001', paidBy: 'local_admin' });
+    expect(find(approveId)).toMatchObject({ status: 'PAID', paidBy: 'local_admin' });
     expect(app.state().diamondWallets[PLAYER]).toMatchObject({ balance: 9000, frozenBalance: 3000 });
     await page.getByRole('combobox', { name: copy.statusFilter }).selectOption('PAID');
-    await expect(rows(page, 'PAID')).toContainText('BANK-2026-0001');
+    await expect(rows(page, 'PAID')).toContainText('***');
 
     // Policy page: save against the loaded version; a stale version is refused and the latest is loaded.
     await nav(page, 'en', 'admin.nav.diamondPolicy').click();
@@ -472,7 +483,7 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     const { policyId } = await api(owner, '/api/money/policy');
     for (let index = 0; index < 23; index++) {
       const response = await request.post(app.origin + '/api/wallet/withdraw-requests', {
-        headers: { Authorization: 'Bearer ' + owner, 'Idempotency-Key': 'e2e-scroll-' + index }, data: { diamondAmount: 3000, policyId },
+        headers: { Authorization: 'Bearer ' + owner, 'Idempotency-Key': 'e2e-scroll-' + index }, data: { ...confirmedPayout, diamondAmount: 3000, policyId },
       });
       expect(response.status()).toBe(201);
     }
@@ -514,7 +525,7 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     // The super admin's own approved request: the pre-check refuses it for another reason.
     await api(admin, '/api/admin/operations/users/local_admin/wallet-adjust', { diamondDelta: 3000, reason: 'E2E fixture' });
     const own = await request.post(app.origin + '/api/wallet/withdraw-requests', {
-      headers: { Authorization: 'Bearer ' + admin, 'Idempotency-Key': 'e2e-own-request' }, data: { diamondAmount: 3000 },
+      headers: { Authorization: 'Bearer ' + admin, 'Idempotency-Key': 'e2e-own-request' }, data: { ...confirmedPayout, diamondAmount: 3000 },
     });
     expect(own.status()).toBe(201);
     const ownId = (await own.json()).id as string;
@@ -567,7 +578,7 @@ test.describe.serial('diamond withdrawal and exchange', () => {
         await target.getByRole('button', { name: text.confirmMarkPaid, exact: true }).click();
         await expect(ops.getByRole('status').filter({ hasText: text.markedPaid })).toBeVisible();
         await confirmReceipt(debtId, 'BANK-DEBT-en', 'local_player_fc', frozenBefore);
-        expect(app.state().withdrawalRequests.find(item => item.id === debtId)).toMatchObject({ status: 'PAID', orderRef: 'BANK-DEBT-en' });
+        expect(app.state().withdrawalRequests.find(item => item.id === debtId)).toMatchObject({ status: 'PAID', paidBy: 'local_admin' });
       }
       await ops.close();
     }

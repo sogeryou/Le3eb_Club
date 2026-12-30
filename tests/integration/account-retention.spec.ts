@@ -63,7 +63,7 @@ it('only counts by default: the start-up run and an admin preview leave data and
   const view = await (await call('/api/admin/account-deletion/retention', admin.token)).json();
   expect(view.enabled).toBe(false);
   expect(view.holds).toEqual([]);
-  expect(view.categories.find((c: { id: string }) => c.id === 'payout-account-saved').status).toBe('PENDING_INTEGRATION');
+  expect(view.categories.find((c: { id: string }) => c.id === 'payout-account-saved').status).toBe('ACTIVE');
   expect(view.categories.find((c: { id: string }) => c.id === 'profile-identity')).toEqual(
     { id: 'profile-identity', tier: 'PROFILE_30D', action: 'DELETE', status: 'ACTIVE', anchor: 'REQUESTED' });
 
