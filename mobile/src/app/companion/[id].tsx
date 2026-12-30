@@ -15,7 +15,7 @@ import fadeCover from '../../../assets/art/fade-cover.svg';
 import type { ProfilePerson, RelationshipAction, RelationshipSnapshot } from '../../../../shared/social';
 import type { ConversationSummary } from '../../../../shared/directMessages';
 import type { MobileMessageKey } from '../../../../shared/mobileMessages';
-import { formatDate, formatNumber, formatOrderTime } from '../../lib/locale';
+import { formatDate, formatNumber, formatOrderTime, userText } from '../../lib/locale';
 import type { DirectoryGame, PublicCompanion } from '../../../../shared/contracts';
 import type { Post } from '../../../../shared/types';
 
@@ -101,7 +101,7 @@ export default function CompanionDetail() {
         <Row style={{ minHeight: 32 }}><Copy selectable style={{ fontSize: 13, color: colors.muted, writingDirection: 'ltr' }}>{t('v4.idLabel')} {companion.id.slice(0, 8)}</Copy></Row>
         <Row style={{ gap: 16, marginVertical: -6 }}>{count(person.data?.followers, t('v4.profileFollowers'))}{count(person.data?.following, t('v4.profileFollowing'))}</Row>
         <Row style={{ marginTop: 6, gap: 6 }}>{statusTag}<Copy style={{ fontSize: 13, color: colors.muted }}>{t(companion.availability === 'ONLINE' ? 'mobile.online' : companion.availability === 'BUSY' ? 'mobile.busy' : 'mobile.offline')}</Copy></Row>
-        {person.data?.bio ? <Copy style={{ marginTop: 10, marginBottom: 4, lineHeight: 21 }}>{person.data.bio}</Copy> : null}
+        {person.data?.bio ? <Copy style={{ marginTop: 10, marginBottom: 4, lineHeight: 21 }}>{userText(person.data.bio)}</Copy> : null}
         {notice && <Copy accessibilityRole="alert" style={{ marginTop: 8, color: colors.danger }}>{t(notice)}</Copy>}
       </View>
       <View style={{ marginTop: 8, paddingHorizontal: 16 }}><Segments value={tab} onChange={setTab} options={tabs} /></View>
@@ -116,7 +116,7 @@ export default function CompanionDetail() {
                 <Copy style={{ fontSize: 13 }}>{formatNumber(locale, companion.completedOrderCount)} {t('v4.ordersCount')}</Copy><Copy style={{ fontSize: 13 }}>·</Copy>{price(item.unitPrice, item.unit, 13, colors.text)}</Row></View></View>} />
         {services.length > 1 && <Row style={{ justifyContent: 'center', gap: 6, paddingTop: 10 }}>{services.map((item, index) => <View key={item.id} style={{ height: 6, width: index === active ? 18 : 6, borderRadius: 3, backgroundColor: index === active ? colors.brand : colors.surface3 }} />)}</Row>}
         <View style={{ paddingHorizontal: 16 }}>
-          {companion.intro ? <Copy style={{ marginTop: 12, lineHeight: 21 }}>{companion.intro}</Copy> : null}
+          {companion.intro ? <Copy style={{ marginTop: 12, lineHeight: 21 }}>{userText(companion.intro)}</Copy> : null}
           {(more ? details : details.slice(0, 2)).map(([key, value], index) => <View key={key}>{index > 0 && <View style={styles.divider} />}<Row style={{ justifyContent: 'space-between', gap: 12, paddingVertical: 10 }}><Copy style={{ fontSize: 14, color: colors.muted }}>{t(key)}</Copy><Copy style={{ flexShrink: 1, fontSize: 14 }}>{value}</Copy></Row></View>)}
           {details.length > 2 && <Pressable accessibilityRole="button" onPress={() => setMore(!more)} style={{ minHeight: 44, justifyContent: 'center' }}><Copy style={{ fontSize: 14, fontWeight: '600', color: colors.accent }}>{t(more ? 'v4.viewLess' : 'v4.viewMore')}</Copy></Pressable>}
           <Copy style={{ paddingTop: 16, paddingBottom: 4, fontSize: 13, fontWeight: '600', color: colors.muted }}>{t('v4.serviceTypes')}</Copy>
