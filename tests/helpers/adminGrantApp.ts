@@ -12,11 +12,18 @@ export async function adminGrantApp(client = false) {
     const state = JSON.parse(readFileSync(file, 'utf8'));
     const buyer = state.users.find((user: { id: string }) => user.id === 'local_buyer_1');
     buyer.emailVerifiedAt = Date.now();
-    for (const name of ['finance', 'risk', 'content', 'passwordless', 'closing']) {
+    for (const name of ['finance', 'risk', 'content', 'passwordless', 'closing', 'member', 'owner']) {
       state.users.push({ ...buyer, id: name, email: name + '@local.le3eb.invalid', username: name,
+        ...(name === 'owner' && { accountStatus: 'FROZEN' }),
         ...(name === 'passwordless' && { passwordHash: '' }),
         ...(name === 'closing' && { deletionReview: { phase: 'REQUEST', createdAt: Date.now() } }) });
     }
+    const now = Date.now();
+    state.agencies = [{ id: 'legacy', publicId: '111114', ownerId: 'owner', status: 'ACTIVE',
+      region: buyer.region, profile: { name: 'Legacy club', intro: '' }, createdAt: now, version: 1 }];
+    state.agencyMemberships = ['owner', 'member'].map(userId => ({
+      id: 'membership-' + userId, agencyId: 'legacy', userId, joinedAt: now,
+    }));
     writeFileSync(file, JSON.stringify(state));
     return await isolatedApp({ seeded: false, restoreFrom: file, client, startupTimeoutMs: 60000 });
   } finally {

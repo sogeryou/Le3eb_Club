@@ -58,6 +58,12 @@ describe.sequential('first admin grant', () => {
     expect((await call(status, owner, { accountStatus: 'ACTIVE' })).status).toBe(200);
   });
 
+  it('keeps a legacy member ineligible while their guild owner is frozen', async () => {
+    const email = 'member@local.le3eb.invalid';
+    expect((await call(find, owner, { email })).status).toBe(409);
+    expect((await call('/api/admin/users/member/grant-admin', owner, { ...body, email })).status).toBe(409);
+  });
+
   it('grants once, logs the action and requires a fresh password login before handling tickets', async () => {
     const old = await login(email);
     const ticket = await call('/api/tickets', (await login('buyer2@local.le3eb.invalid')).token,

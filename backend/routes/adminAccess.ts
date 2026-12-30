@@ -83,7 +83,9 @@ export function registerAdminAccessRoutes(app: express.Application, ctx: AppCont
     if (!user) return void sendError(res, 404, 'ADMIN_USER_NOT_FOUND', 'User not found');
     if (user.id === actorId) return void sendError(res, 403, 'ADMIN_SELF_ROLE_CHANGE', 'Cannot grant access to yourself');
     if (user.role === 'ADMIN') return void sendError(res, 409, 'ADMIN_ALREADY_GRANTED', 'Already an admin');
-    if (matches.length !== 1 || user.role !== 'USER' || user.deletion || user.deletionReview ||
+    // An unavailable owner does not end a member's affiliation.
+    const affiliated = ctx.agencyState.agencyMemberships?.some(m => m.userId === user.id && m.leftAt == null);
+    if (matches.length !== 1 || affiliated || user.role !== 'USER' || user.deletion || user.deletionReview ||
         (user.accountStatus ?? 'ACTIVE') !== 'ACTIVE') {
       return void sendError(res, 409, 'ADMIN_ACCOUNT_UNAVAILABLE', 'An active ordinary account is required');
     }
