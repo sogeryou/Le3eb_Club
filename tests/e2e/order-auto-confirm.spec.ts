@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect as baseExpect, test, type Browser, type Page } from '@playwright/test';
+import { zhMessages } from '../../admin/zhMessages';
 import { messages } from '../../client/i18n/messages';
 import { sourceCopy } from '../../client/i18n/sourceCopy';
 import { ticketCopy } from '../../client/original/ticketCopy';
@@ -170,13 +171,19 @@ test('the confirmation deadline shows to both sides, stops on a dispute, and the
     await desk.addInitScript(({ value, key, uiKey }) => {
       localStorage.setItem(key, value);
       localStorage.setItem('le3eb_locale', 'en');
+      localStorage.setItem('le3eb_admin_locale', 'zh');
       sessionStorage.setItem(uiKey, '1');
     }, { value: admin, key: BUSINESS_TOKEN_KEY, uiKey: BUSINESS_UI_AUTH_KEY });
     const back = await desk.newPage();
-    const adminTime = (at: number) => new Date(at).toLocaleString('zh-CN', { timeZone: zone });
+    // The console writes every time as 2026/12/13 21:04, kept left to right.
+    const adminTime = (at: number) => {
+      const part = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+        .formatToParts(new Date(at)).map(item => [item.type, item.value]));
+      return `\u2066${part.year}/${part.month}/${part.day} ${part.hour}:${part.minute}\u2069`;
+    };
     async function adminOrders() {
       await back.goto(app.origin + '/admin');
-      await back.getByRole('navigation').getByRole('button', { name: messages.en['admin.nav.orders'], exact: true }).click();
+      await back.getByRole('navigation').getByRole('button', { name: zhMessages['admin.nav.orders']!, exact: true }).click();
       await expect(back.locator(`[data-admin-row="${order.id}"]:visible`)).toBeVisible();
     }
     async function adminDetail() {
