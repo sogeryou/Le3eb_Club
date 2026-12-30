@@ -1553,7 +1553,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                 // The trimmed record is a nickname and an ID; nothing else is drawn for it.
                 if (!fullRecords) return (
                   <div data-user-brief className="grid grid-cols-2 gap-2 text-xs text-gray-300">
-                    <p><span className="text-gray-500">{tx('用户名')}</span> {u.username}</p>
+                    <p><span className="text-gray-500">{tx('用户名')}</span> <bdi>{u.username}</bdi></p>
                     <p><span className="text-gray-500">ID</span> <bdi dir="ltr">{u.id}</bdi></p>
                   </div>
                 );
@@ -1561,7 +1561,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                   <>
                     <div className="grid grid-cols-2 gap-2 text-xs text-gray-300">
                       <p>
-                        <span className="text-gray-500">{tx('用户名')}</span> {u.username}
+                        <span className="text-gray-500">{tx('用户名')}</span> <bdi>{u.username}</bdi>
                       </p>
                       <p>
                         <span className="text-gray-500">ID</span> <bdi dir="ltr">{u.id}</bdi>
