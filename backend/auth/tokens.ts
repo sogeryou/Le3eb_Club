@@ -33,6 +33,22 @@ export async function verifyAccessToken(token: string): Promise<AccessPayload | 
   }
 }
 
+/** Whose access token this is, even after it expired. The signature must still be ours. */
+export function accessTokenSubject(token: string): string | null {
+  try {
+    const payload = jwt.verify(token, SECRET, { ignoreExpiration: true }) as Partial<AccessPayload> & { scope?: unknown };
+    return typeof payload.sub === 'string' && payload.sub && payload.jti && !('scope' in payload) ? payload.sub : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whose refresh token this is, without spending it. */
+export async function refreshTokenUser(token: string): Promise<string | null> {
+  if (!token) return null;
+  return parseStoredRefresh(await getCache().get(`rt:${token}`) ?? '')?.userId ?? null;
+}
+
 export async function revokeAccessToken(jti: string) {
   await getCache().setex(`revoked:${jti}`, env.JWT_ACCESS_TTL_SEC, '1');
 }
@@ -64,9 +80,9 @@ export async function rotateRefreshToken(
   expectedStateForUser?: (userId: string) => number | { authVersion?: number; epoch: number } | null,
 ) {
   if (!token) return null;
-  const raw = await getCache().get(`rt:${token}`);
+  // Read and delete in one step, so simultaneous requests cannot all spend the same token.
+  const raw = await getCache().take(`rt:${token}`);
   if (!raw) return null;
-  await getCache().del(`rt:${token}`);
   const stored = parseStoredRefresh(raw);
   if (!stored) return null;
   let nextAuthVersion = stored.authVersion;

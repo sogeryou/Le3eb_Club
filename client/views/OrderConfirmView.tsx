@@ -150,6 +150,11 @@ const {
         void fetchWallet();
         return;
       }
+      if (error instanceof ApiResponseError && error.message === 'ORDER_ALREADY_IN_PROGRESS') {
+        confirmation.current?.close();
+        setShowOngoingOrderWarning(true);
+        return;
+      }
       const shortfall = error instanceof ApiResponseError && error.message === 'WALLET_INSUFFICIENT_BALANCE'
         ? error.details?.shortfallCoins : undefined;
       if (typeof shortfall === 'number') {
