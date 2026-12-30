@@ -349,6 +349,13 @@ export const businessApi = {
   sendGreeting(token: string, userId: string, textId: GreetingTextId) {
     return request<{ conversationId: string; limit: number; remaining: number }>('/api/greetings', 'POST', { userId, textId }, token);
   },
+  /** The signed-in companion's own level; buyers and unapproved applicants get COMPANION_LEVEL_FORBIDDEN. */
+  getCompanionLevel(token: string) {
+    return request<import('../../backend/domain/companionLevelService').CompanionLevelSummaryResponse>('/api/companions/me/level', 'GET', undefined, token);
+  },
+  getCompanionTasks(token: string) {
+    return request<import('../../backend/domain/companionLevelService').CompanionTaskProgressResponse>('/api/companions/me/tasks', 'GET', undefined, token);
+  },
   getGreetingSettings(token: string) {
     return request<GreetingSettings>('/api/greetings/settings', 'GET', undefined, token);
   },

@@ -1209,6 +1209,7 @@ model CompanionSettlementRun {
   skippedCount    Float
   totalCompanions Float
   lastError       String?
+  failures        Json?
 }
 
 model CompanionLevelConfig {

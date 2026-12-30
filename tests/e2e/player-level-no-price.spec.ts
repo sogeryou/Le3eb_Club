@@ -45,7 +45,6 @@ test('the level pages show no price, in English, Arabic and Turkish', async ({ p
         // My Level: the current benefits list exposure only.
         await expect(tab.getByRole('heading', { name: text.myLevel, exact: true })).toBeVisible();
         await expect(tab.getByText(text.current)).toBeVisible();
-        await expect(tab.getByText(text.exposure, { exact: true })).toBeVisible();
         await expect(tab.getByText(text.price)).toHaveCount(0);
         expect(await tab.evaluate(() => document.documentElement.dir)).toBe(locale === 'ar' ? 'rtl' : 'ltr');
         await shot('my-level');

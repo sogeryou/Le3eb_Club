@@ -35,7 +35,7 @@ import { metricsMiddleware, register as metricsRegister, withdrawPendingCount } 
 import { metricsAccess } from './observability/metricsAccess.js';
 import { resolveObjectStore } from './storage/objectStore.js';
 import { createReadinessHandler } from './observability/readiness.js';
-import { createSettlementCoordinator, startSettlementCron } from './jobs/settlementCron.js';
+import { catchUpInSteps, createSettlementCoordinator, startSettlementCron } from './jobs/settlementCron.js';
 import {
   registerOpsRoutes,
   type CouponTemplate,
@@ -508,7 +508,15 @@ async function startServer() {
   registerAccountRetention(app, appContext, accountRetention, () => retentionRuns.read<RetentionRunSummary>());
   const orderFunding = createOrderFunding(appContext);
   registerBusinessRoutes(app, appContext, orderFunding);
-  registerCompanionLevelRoutes(app, appContext, companionLevelService);
+  const settlementCoordinator = createSettlementCoordinator(catchUpInSteps(companionLevelService), {
+    // Something is left when a week is still unsettled or a settled week still owes a companion.
+    hasPendingWork: () => {
+      const status = companionLevelService.getSettlementStatus();
+      return status.pendingWeeks.length > 0 || status.pendingCompanions > 0;
+    },
+    autoRetry: env.SETTLEMENT_CRON_DISABLED !== 'true',
+  });
+  registerCompanionLevelRoutes(app, appContext, companionLevelService, settlementCoordinator);
   registerAgencyRoutes(app, appContext, agencies);
   registerPlayerApplicationRoutes(app, appContext);
   registerPlayerServiceRoutes(app, appContext);
@@ -560,10 +568,6 @@ async function startServer() {
       logger.error({ err }, 'settlement_launch_config_init_failed');
     }
   }
-
-  const settlementCoordinator = createSettlementCoordinator(
-    nowMs => companionLevelService.catchUpSettlements(nowMs),
-  );
 
   if (env.SETTLEMENT_CRON_DISABLED !== 'true') {
     void settlementCoordinator.runStartupSafe();
