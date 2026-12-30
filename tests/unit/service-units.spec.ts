@@ -96,6 +96,7 @@ describe('order service window', () => {
     expect(funding.complete(ctx.orders.find(row => row.id === 'proof')!, 'seller', 7_000, 'admin')).toMatchObject({ completedAt: 7_000, serviceEndedAt: 5_000 });
 
     expect(funding.complete(inService(funding, 'direct'), 'seller', 8_000)).toMatchObject({ status: 'COMPLETED', serviceEndedAt: 8_000 });
+    expect(funding.disputeService(inService(funding, 'in-service-dispute'), 'Issue mid-match', [], 8_500)).toMatchObject({ status: 'DISPUTED', serviceEndedAt: 8_500, serviceDisputedAt: 8_500 });
     expect(funding.cancel(inService(funding, 'stopped'), 'COMPANION_STOPPED', 9_000)).toMatchObject({ status: 'CANCELLED', serviceEndedAt: 9_000 });
     expect(funding.cancel(inService(funding, 'operator'), 'ADMIN_CANCELLED', 10_000, 'admin')).toMatchObject({ serviceEndedAt: 10_000 });
   });

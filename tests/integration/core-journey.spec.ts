@@ -274,7 +274,7 @@ describe.sequential('card 7: isolated core journey', () => {
 
   it('locks disputes for operations and returns a stopped service only once', async () => {
     const path = await startTestOrder();
-    expect((await call('POST', `${path}/dispute`, buyer, { reason: 'Before proof' })).status).toBe(409);
+    expect((await call('POST', `${path}/dispute`, buyer, { reason: 'Before proof' })).status).toBe(400);
     expect((await submitProof(path, player)).ok).toBe(true);
     expect((await call('POST', `${path}/dispute`, player, { reason: 'Wrong role' })).status).toBe(403);
     const sendDispute = (reason: string, media?: Uint8Array<ArrayBuffer>, type = 'video/mp4') => {

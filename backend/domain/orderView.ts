@@ -11,7 +11,7 @@ export const orderStatuses = ['CREATED', 'ACCEPTED', 'IN_SERVICE', 'AWAITING_COM
 export function serviceEndedAt(order: OrderEntity): number | null {
   if (order.serviceEndedAt !== undefined) return order.serviceEndedAt;
   if (order.startedAt === undefined) return null;
-  return order.completionProof?.submittedAt ?? order.completedAt ?? order.cancelledAt ?? null;
+  return order.completionProof?.submittedAt ?? order.serviceDisputedAt ?? order.completedAt ?? order.cancelledAt ?? null;
 }
 
 /** Fields every order response carries: the canonical pricing unit and the service window. */

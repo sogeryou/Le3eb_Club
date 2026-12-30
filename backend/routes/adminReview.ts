@@ -315,9 +315,9 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
       return sendError(res, 400, 'ADMIN_ACTION_REQUIRED', 'Use FORCE_CANCEL, RESOLVE_DISPUTE or SETTLE_DISPUTE');
     }
     if (action === 'SETTLE_DISPUTE') {
-      if (order.status !== 'DISPUTED' || order.serviceDisputedAt === undefined || !order.completionProof ||
+      if (order.status !== 'DISPUTED' || order.serviceDisputedAt === undefined || order.startException !== undefined ||
         order.fundingStatus !== 'HELD' || order.settlementDone) {
-        return sendError(res, 409, 'ORDER_DISPUTE_NOT_SETTLEABLE', 'Only held service disputes with completion proof can be settled');
+        return sendError(res, 409, 'ORDER_DISPUTE_NOT_SETTLEABLE', 'Only held service disputes can be settled');
       }
       const companion = companions.find(item => item.id === order.companionId);
       if (!companion) return sendError(res, 409, 'ORDER_RECIPIENT_UNAVAILABLE', 'The order recipient is unavailable');

@@ -156,11 +156,13 @@ describe('completion deadlines', () => {
   it('rejects re-disputing an already disputed order and stops the countdown cleanly', () => {
     const { ctx, funding, waiting, deadline } = pending();
     const disputed = funding.disputeService(waiting, 'mismatch', [], deadline - hour - 10);
+    expect(disputed.autoConfirmAt).toBeUndefined();
     expect(() => funding.disputeService(disputed, 'again', [], deadline - hour)).toThrow('ORDER_INVALID_TRANSITION');
     funding.expireDue(deadline - hour);
     funding.expireDue(deadline);
     funding.expireDue(deadline + hour);
     expect(ctx.orders[0]).toMatchObject({ status: 'DISPUTED', fundingStatus: 'HELD' });
+    expect(ctx.orders[0].autoConfirmAt).toBeUndefined();
     expect(ctx.orders[0].settlementDone).toBeFalsy();
     expect(ctx.systemNotifications?.filter(n => n.orderEvent === 'COMPLETION_REMINDER' || n.orderEvent === 'COMPLETED')).toEqual([]);
     expect(ctx.diamondWallets.seller).toBeUndefined();
@@ -179,5 +181,125 @@ describe('completion deadlines', () => {
     expect(ctx.wallets.buyer.balance).toBe(79);
     expect(ctx.walletTransactions.filter(row => row.type === 'ORDER_PAY')).toHaveLength(1);
     expect(ctx.ledger.verifyInvariants().balanced).toBe(true);
+  });
+});
+
+describe('in-service disputes', () => {
+  const proof = { id: 'proof-1', submittedAt: 20_000, mime: 'image/png' as const };
+  const attachment = [{ id: 'att-1', name: 'evidence.png', mime: 'image/png' as const }];
+
+  function startedFixture() {
+    const { ctx, funding } = fixture();
+    for (const id of ['buyer', 'seller']) {
+      ctx.users.push({ id, username: id, role: 'USER', createdAt: 1, email: id + '@example.invalid', passwordHash: '' });
+    }
+    ctx.companions.push({
+      id: 'companion', userId: 'seller', gameName: 'PUBG Mobile', intro: '', hourlyRate: 7,
+      status: 'APPROVED', availability: 'ONLINE', createdAt: 1, updatedAt: 1,
+    });
+    const held = funding.reserve({ ...order, settlementDiamonds: 16 });
+    const accepted = funding.accept(held, 2_000);
+    const inService = funding.confirmStart(funding.confirmStart(accepted, 'buyer', 3_000), 'companion', 4_000);
+    return { ctx, funding, inService };
+  }
+
+  const recipients = (ctx: ReturnType<typeof startedFixture>['ctx'], event: string) =>
+    ctx.systemNotifications?.filter(n => n.orderId === order.id && n.orderEvent === event).map(n => n.recipientId).sort() ?? [];
+
+  it('disputes an IN_SERVICE order, keeps funds held, notifies both parties once, and blocks non-admin transitions', () => {
+    const { ctx, funding, inService } = startedFixture();
+    const disputed = funding.disputeService(inService, 'Companion went AFK', attachment, 15_000);
+    expect(disputed).toMatchObject({
+      status: 'DISPUTED',
+      fundingStatus: 'HELD',
+      disputeReason: 'Companion went AFK',
+      disputeAttachments: attachment,
+      serviceDisputedAt: 15_000,
+      serviceEndedAt: 15_000,
+    });
+    expect(disputed.autoConfirmAt).toBeUndefined();
+    expect(disputed.completionProof).toBeUndefined();
+    expect(ctx.wallets.buyer.balance).toBe(79);
+    expect(frozenCoinsFor(ctx.orders, 'buyer')).toBe(21);
+    expect(ctx.diamondWallets.seller).toBeUndefined();
+    expect(ctx.createRiskEvent).toHaveBeenCalledTimes(1);
+    expect(recipients(ctx, 'DISPUTED')).toEqual(['buyer', 'seller']);
+
+    expect(() => funding.disputeService(disputed, 'Duplicate', attachment, 16_000)).toThrow('ORDER_INVALID_TRANSITION');
+    expect(() => funding.submitCompletion(disputed, proof)).toThrow('ORDER_INVALID_TRANSITION');
+    expect(() => funding.cancel(disputed, 'COMPANION_STOPPED', 16_000)).toThrow('ORDER_INVALID_TRANSITION');
+    expect(() => funding.complete(disputed, 'seller', 16_000)).toThrow('ORDER_INVALID_TRANSITION');
+    funding.expireDue(15_000 + 48 * 3_600_000);
+
+    expect(ctx.orders[0]).toMatchObject({ status: 'DISPUTED', fundingStatus: 'HELD' });
+    expect(recipients(ctx, 'DISPUTED')).toEqual(['buyer', 'seller']);
+    expect(recipients(ctx, 'COMPLETION_REMINDER')).toEqual([]);
+    expect(recipients(ctx, 'COMPLETED')).toEqual([]);
+    expect(ctx.ledger.verifyInvariants().balanced).toBe(true);
+  });
+
+  it('rejects disputing CREATED or ACCEPTED orders with zero side effects', () => {
+    const { ctx, funding } = fixture();
+    const held = funding.reserve(order);
+    expect(() => funding.disputeService(held, 'Too early', attachment, 2_000)).toThrow('ORDER_INVALID_TRANSITION');
+    const accepted = funding.accept(held, 2_000);
+    expect(() => funding.disputeService(accepted, 'Still too early', attachment, 3_000)).toThrow('ORDER_INVALID_TRANSITION');
+    expect(ctx.createRiskEvent).not.toHaveBeenCalled();
+    expect(ctx.orders[0].status).toBe('ACCEPTED');
+  });
+
+  it('rolls back order, risk event, and notifications if persisting an IN_SERVICE dispute fails', () => {
+    const { ctx, funding, inService } = startedFixture();
+    ctx.createRiskEvent.mockImplementation((type, relatedEntityId, severity, description) => {
+      ctx.riskEvents.unshift({ id: 'r1', type, relatedEntityId, severity, status: 'OPEN', description, createdAt: 15_000 });
+    });
+    const beforeNotifications = ctx.systemNotifications?.length ?? 0;
+    ctx.persistState.mockImplementationOnce(() => { throw new Error('disk full'); });
+    expect(() => funding.disputeService(inService, 'Interrupted', attachment, 15_000)).toThrow('disk full');
+    expect(ctx.orders[0]).toMatchObject({ status: 'IN_SERVICE', fundingStatus: 'HELD' });
+    expect(ctx.orders[0].serviceEndedAt).toBeUndefined();
+    expect(ctx.orders[0].serviceDisputedAt).toBeUndefined();
+    expect(ctx.riskEvents).toHaveLength(0);
+    expect(ctx.systemNotifications).toHaveLength(beforeNotifications);
+  });
+
+  it.each(['dispute', 'proof', 'abort', 'manual', 'adminCancel'])('rejects stale IN_SERVICE actions after %s wins', winner => {
+    const { ctx, funding, inService } = startedFixture();
+    const actions = {
+      dispute: () => funding.disputeService(inService, 'AFK', attachment, 15_000),
+      proof: () => funding.submitCompletion(inService, proof),
+      abort: () => funding.cancel(inService, 'COMPANION_STOPPED', 15_000),
+      manual: () => funding.complete(inService, 'seller', 15_000),
+      adminCancel: () => funding.cancel(inService, 'ADMIN_CANCELLED', 15_000, 'admin'),
+    };
+    actions[winner as keyof typeof actions]();
+    for (const action of Object.values(actions)) expect(action).toThrow('ORDER_INVALID_TRANSITION');
+    expect(ctx.ledger.verifyInvariants().balanced).toBe(true);
+  });
+
+  it('supports both admin rulings (full refund and full payout) from an IN_SERVICE dispute with balanced ledger and notifications', () => {
+    const refund = startedFixture();
+    const disputedForRefund = refund.funding.disputeService(refund.inService, 'No show', attachment, 15_000);
+    const refunded = refund.funding.cancel(disputedForRefund, 'ADMIN_CANCELLED', 16_000, 'admin');
+    expect(refunded).toMatchObject({ status: 'CANCELLED', fundingStatus: 'RELEASED', cancellationReason: 'ADMIN_CANCELLED', serviceEndedAt: 15_000 });
+    expect(refund.ctx.wallets.buyer.balance).toBe(100);
+    expect(frozenCoinsFor(refund.ctx.orders, 'buyer')).toBe(0);
+    expect(refund.ctx.diamondWallets.seller).toBeUndefined();
+    expect(recipients(refund.ctx, 'DISPUTED')).toEqual(['buyer', 'seller']);
+    expect(recipients(refund.ctx, 'CANCELLED')).toEqual(['buyer', 'seller']);
+    expect(() => refund.funding.complete(refunded, 'seller', 17_000, 'admin')).toThrow('ORDER_INVALID_TRANSITION');
+    expect(refund.ctx.ledger.verifyInvariants().balanced).toBe(true);
+
+    const payout = startedFixture();
+    const disputedForPayout = payout.funding.disputeService(payout.inService, 'Claimed issue', attachment, 15_000);
+    const paid = payout.funding.complete(disputedForPayout, 'seller', 16_000, 'admin');
+    expect(paid).toMatchObject({ status: 'COMPLETED', fundingStatus: 'SPENT', settlementDone: true, serviceEndedAt: 15_000, completedAt: 16_000 });
+    expect(payout.ctx.wallets.buyer.balance).toBe(79);
+    expect(frozenCoinsFor(payout.ctx.orders, 'buyer')).toBe(0);
+    expect(payout.ctx.diamondWallets.seller.balance).toBe(16);
+    expect(recipients(payout.ctx, 'DISPUTED')).toEqual(['buyer', 'seller']);
+    expect(recipients(payout.ctx, 'COMPLETED')).toEqual(['buyer', 'seller']);
+    expect(() => payout.funding.cancel(paid, 'ADMIN_CANCELLED', 17_000, 'admin')).toThrow('ORDER_INVALID_TRANSITION');
+    expect(payout.ctx.ledger.verifyInvariants().balanced).toBe(true);
   });
 });
