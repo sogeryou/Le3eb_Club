@@ -47,7 +47,7 @@ Sources: backend/domain/types.ts, backend/routes/ops.ts, shared/regions.ts, shar
 | riskEvents | RiskEvent | id | id, type, relatedEntityId, severity, status, description, createdAt, resolvedAt, resolvedBy |
 | auditLogs | AuditLog | id | id, actorUserId, action, targetType, targetId, metadata, timestamp, prevHash, hash |
 | diamondPolicies | DiamondPolicy | id | id, version, rules, actorId, createdAt |
-| withdrawalRequests | WithdrawalRequest | id | id, userId, diamondAmount, feeUsd, payoutUsd, channel, status, rules, policyId, paidAt, paidBy, cancelledAt, createdAt, reviewedAt, reviewedBy, adminNote, orderRef |
+| withdrawalRequests | WithdrawalRequest | id | id, userId, diamondAmount, feeUsd, payoutUsd, channel, status, rules, policyId, paidAt, paidBy, cancelledAt, createdAt, reviewedAt, reviewedBy, adminNote, orderRef, sentAt, sentBy, orderRefFingerprint, failedAt, failedBy, confirmation |
 | moderationReports | ModerationReport | id | id, reporterUserId, targetType, targetId, targetPostId, reason, status, createdAt, resolutionNote, actionTaken, resolvedBy, resolvedAt, attachments |
 | moderationAppeals | ModerationAppeal | id | id, targetType, targetId, postId, authorUserId, reason, status, createdAt, reviewedAt, reviewedBy, reviewNote, takedownAt |
 | couponTemplates | CouponTemplate | id | id, name, type, value, minSpend, validityDays, maxIssue, scope, createdAt |
