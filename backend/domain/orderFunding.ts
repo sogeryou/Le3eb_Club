@@ -3,6 +3,8 @@ import type { AppContext } from '../app/context.js';
 import type { CouponGrant } from '../routes/ops.js';
 import type { OrderEntity } from './types.js';
 
+export const COMPLETION_WINDOW_MS = 24 * 60 * 60_000;
+const REMINDER_WINDOW_MS = 60 * 60_000;
 export const ACCEPT_ORDER_WINDOW_MS = 15 * 60_000;
 const START_CONFIRMATION_WINDOW_MS = 15 * 60_000;
 type OrderParty = 'buyer' | 'companion';
@@ -23,6 +25,7 @@ export function stageOrderNotifications(ctx: FundingContext, order: OrderEntity,
   const list = ctx.systemNotifications;
   if (!list) return;
   const event = previous?.status !== order.status ? order.status
+    : order.completionReminderSentAt !== previous.completionReminderSentAt ? 'COMPLETION_REMINDER'
     : order.buyerStartConfirmedAt !== previous.buyerStartConfirmedAt ? 'BUYER_READY'
     : order.companionStartConfirmedAt !== previous.companionStartConfirmedAt ? 'COMPANION_READY' : undefined;
   if (!event) return;
@@ -32,12 +35,18 @@ export function stageOrderNotifications(ctx: FundingContext, order: OrderEntity,
     if (!recipientId || !ctx.users?.some(u => u.id === recipientId && !u.deletion)) continue;
     if (list.some(n => n.recipientId === recipientId && n.orderId === order.id && n.orderEvent === event)) continue;
     list.unshift({ id: randomUUID(), recipientId, kind: 'ORDER_CHANGED', orderId: order.id,
-      orderEvent: event, timestamp: order.updatedAt ?? order.createdAt });
+      orderEvent: event, timestamp: event === 'COMPLETION_REMINDER' ? order.completionReminderSentAt! : order.updatedAt ?? order.createdAt });
   }
   return () => list.splice(0, list.length - before);
 }
 
-export function createOrderFunding(ctx: FundingContext) {
+export function createOrderFunding(ctx: FundingContext, onConfirmationFailure?: (orderId: string, code: string) => void) {
+  function requireCurrent(order: OrderEntity) {
+    if (!ctx.orders.includes(order) || order.settlementDone || order.status === 'COMPLETED' || order.status === 'CANCELLED') {
+      throw Error('ORDER_INVALID_TRANSITION');
+    }
+  }
+
   function commit(
     order: OrderEntity,
     movement: 'ORDER_HOLD' | 'ORDER_RELEASE' | 'ORDER_PAY' | null,
@@ -134,23 +143,28 @@ export function createOrderFunding(ctx: FundingContext) {
   }
 
   function submitCompletion(order: OrderEntity, proof: NonNullable<OrderEntity['completionProof']>) {
-    return commit({ ...order, status: 'AWAITING_COMPLETION', completionProof: proof, updatedAt: proof.submittedAt }, null);
+    return commit({ ...order, status: 'AWAITING_COMPLETION', completionProof: proof,
+      autoConfirmAt: proof.submittedAt + COMPLETION_WINDOW_MS, updatedAt: proof.submittedAt }, null);
   }
 
   function disputeService(order: OrderEntity, reason: string, attachments: OrderEntity['disputeAttachments'] = [], now = Date.now()) {
+    requireCurrent(order);
     return moveToReview({ ...order, disputeReason: reason, disputeAttachments: attachments, serviceDisputedAt: now, updatedAt: now }, `Service dispute: ${reason}`);
   }
 
-  function cancel(order: OrderEntity, reason: NonNullable<OrderEntity['cancellationReason']>, now = Date.now(), adminId?: string) {
+  function cancel(order: OrderEntity, reason: NonNullable<OrderEntity['cancellationReason']>, now = Date.now(), adminId?: string,
+    startTimedOutFor = order.startTimedOutFor) {
+    requireCurrent(order);
     const held = order.fundingStatus === 'HELD';
     return commit({
-      ...order, status: 'CANCELLED', cancelledAt: now, updatedAt: now, cancellationReason: reason,
+      ...order, ...(startTimedOutFor ? { startTimedOutFor } : {}), status: 'CANCELLED', cancelledAt: now, updatedAt: now, cancellationReason: reason,
       ...(held ? { fundingStatus: 'RELEASED' as const } : {}),
     }, held ? 'ORDER_RELEASE' : null,
     undefined, undefined, adminId);
   }
 
   function complete(order: OrderEntity, recipient: string, now = Date.now(), adminId?: string) {
+    requireCurrent(order);
     const held = order.fundingStatus === 'HELD';
     return commit({
       ...order, status: 'COMPLETED', completedAt: now, updatedAt: now, settlementDone: true,
@@ -160,19 +174,70 @@ export function createOrderFunding(ctx: FundingContext) {
     { recipient, amount: order.settlementDiamonds ?? order.totalPrice }, undefined, adminId);
   }
 
+  // Manual confirmation and the timer must use the same eligibility and ledger path.
+  function completionCheck(order: OrderEntity) {
+    const recipient = ctx.companions?.find(c => c.id === order.companionId)?.userId;
+    if (!recipient) return { code: 'ORDER_COMPANION_UNAVAILABLE', message: 'Companion unavailable for settlement' };
+    if (order.settlementDone || (order.fundingStatus && order.fundingStatus !== 'HELD')) {
+      return { code: 'ORDER_SETTLEMENT_CLOSED', message: 'Order settlement is closed' };
+    }
+    if (!order.fundingStatus) {
+      const debt = ctx.wallets[order.userId]?.recoverableDebt ?? 0;
+      if (debt > 0) return { code: 'WALLET_DEBT_BLOCKED', message: 'Spending is blocked until the refund debt is repaid',
+        details: { recoverableDebt: debt, availableCoins: 0 } };
+      if ((ctx.wallets[order.userId]?.balance ?? 0) < order.totalPrice) {
+        return { code: 'WALLET_INSUFFICIENT_BALANCE', message: 'Insufficient balance for a legacy order' };
+      }
+    }
+    return { recipient };
+  }
+
+  function processConfirmation(order: OrderEntity, now: number) {
+    if (!order.completionProof || !Number.isSafeInteger(order.completionProof.submittedAt) ||
+        order.autoConfirmAt === undefined || !Number.isSafeInteger(order.autoConfirmAt) ||
+        order.autoConfirmAt < order.completionProof.submittedAt + COMPLETION_WINDOW_MS) {
+      return onConfirmationFailure?.(order.id, 'ORDER_CONFIRMATION_DATA_INVALID');
+    }
+    if (now >= order.autoConfirmAt) {
+      const check = completionCheck(order);
+      if (check.code) return onConfirmationFailure?.(order.id, check.code);
+      complete(order, check.recipient, now);
+    } else if (now >= order.autoConfirmAt - REMINDER_WINDOW_MS && order.completionReminderSentAt === undefined) {
+      commit({ ...order, completionReminderSentAt: now }, null);
+    }
+  }
+
+  function refreshConfirmation(order: OrderEntity, now: number) {
+    if (order.status !== 'AWAITING_COMPLETION') return;
+    try { processConfirmation(order, now); }
+    catch (error) {
+      if (!onConfirmationFailure) throw error;
+      // One failed transaction must not starve unrelated deadlines. Retry next sweep.
+      onConfirmationFailure(order.id, 'ORDER_CONFIRMATION_WRITE_FAILED');
+    }
+  }
+
   function expireDue(now = Date.now(), userId?: string) {
     for (const order of ctx.orders) {
       if (userId && order.userId !== userId) continue;
+      refreshConfirmation(order, now);
       if (order.status === 'CREATED' && order.fundingStatus === 'HELD' && order.acceptBy !== undefined && order.acceptBy <= now) {
         cancel(order, 'ACCEPT_TIMEOUT', now);
       }
       if (order.status === 'ACCEPTED' && startConfirmationDeadline(order) <= now) {
         const startTimedOutFor = order.buyerStartConfirmedAt !== undefined ? 'companion'
           : order.companionStartConfirmedAt !== undefined ? 'buyer' : 'both';
-        cancel({ ...order, startTimedOutFor }, 'START_TIMEOUT', now);
+        cancel(order, 'START_TIMEOUT', now, undefined, startTimedOutFor);
       }
     }
   }
 
-  return { reserve, accept, confirmStart, reportStartIssue, submitCompletion, disputeService, cancel, complete, expireDue };
+  function currentOrder(id: string, now: number) {
+    const index = ctx.orders.findIndex(order => order.id === id);
+    if (index < 0) return undefined;
+    refreshConfirmation(ctx.orders[index], now);
+    return ctx.orders[index];
+  }
+
+  return { currentOrder, reserve, accept, confirmStart, reportStartIssue, submitCompletion, disputeService, cancel, complete, completionCheck, expireDue };
 }

@@ -87,3 +87,69 @@ describe('order coin holds', () => {
     expect(ctx.walletTransactions.map(entry => entry.type)).toEqual(['ORDER_HOLD']);
   });
 });
+
+describe('completion deadlines', () => {
+  const hour = 3_600_000;
+  const proof = { id: 'proof', submittedAt: 10_000, mime: 'image/png' as const };
+  function pending() {
+    const { ctx, funding } = fixture();
+    for (const id of ['buyer', 'seller']) ctx.users.push({ id, username: id, role: 'USER', createdAt: 1, email: id + '@example.invalid', passwordHash: '' });
+    ctx.companions.push({ id: 'companion', userId: 'seller', gameName: 'PUBG Mobile', intro: '', hourlyRate: 7,
+      status: 'APPROVED', availability: 'ONLINE', createdAt: 1, updatedAt: 1 });
+    const held = funding.reserve({ ...order, settlementDiamonds: 16 });
+    held.status = 'IN_SERVICE';
+    const waiting = funding.submitCompletion(held, proof);
+    return { ctx, funding, waiting, deadline: proof.submittedAt + 24 * hour };
+  }
+
+  it('notifies both once, then posts exactly the same movements as manual confirmation', () => {
+    const { ctx, funding, deadline, waiting } = pending();
+    expect(waiting.autoConfirmAt).toBe(deadline);
+    const recipients = (event: string) => ctx.systemNotifications?.filter(n => n.orderEvent === event).map(n => n.recipientId).sort();
+    funding.expireDue(deadline - hour - 1);
+    expect(recipients('COMPLETION_REMINDER')).toEqual([]);
+    funding.expireDue(deadline - hour);
+    createOrderFunding(ctx).expireDue(deadline - 1);
+    expect(recipients('COMPLETION_REMINDER')).toEqual(['buyer', 'seller']);
+    expect(ctx.orders[0]).toMatchObject({ status: 'AWAITING_COMPLETION', completionReminderSentAt: deadline - hour });
+    funding.expireDue(deadline);
+    createOrderFunding(ctx).expireDue(deadline + hour);
+    expect(recipients('COMPLETED')).toEqual(['buyer', 'seller']);
+    const manual = pending();
+    manual.funding.complete(manual.waiting, 'seller', deadline);
+    const movements = (state: typeof ctx) => state.assetLedgerEntries?.map(({ category, deltas, userId, referenceId }) =>
+      ({ category, deltas, userId, referenceId }));
+    expect(movements(ctx)).toEqual(movements(manual.ctx));
+    expect(ctx.diamondWallets.seller.balance).toBe(16);
+    expect(ctx.ledger.verifyInvariants().balanced).toBe(true);
+  });
+
+  it('rolls back notices, funds and timing markers together and retries after failed saves', () => {
+    const { ctx, funding, deadline } = pending();
+    for (const time of [deadline - hour, deadline]) {
+      const before = JSON.stringify([ctx.orders, ctx.systemNotifications, ctx.walletTransactions, ctx.assetLedgerEntries, ctx.diamondWallets]);
+      ctx.persistState.mockImplementationOnce(() => { throw Error('interrupted'); });
+      expect(() => funding.expireDue(time)).toThrow('interrupted');
+      expect(JSON.stringify([ctx.orders, ctx.systemNotifications, ctx.walletTransactions, ctx.assetLedgerEntries, ctx.diamondWallets])).toBe(before);
+      createOrderFunding(ctx).expireDue(time);
+    }
+    expect(ctx.ledger.verifyInvariants().balanced).toBe(true);
+    expect(ctx.walletTransactions.filter(row => row.type === 'ORDER_PAY')).toHaveLength(1);
+  });
+
+  it.each(['dispute', 'cancel', 'manual', 'auto'])('rejects stale competing actions after %s wins', winner => {
+    const { ctx, funding, waiting, deadline } = pending();
+    const actions = {
+      dispute: () => funding.disputeService(waiting, 'check', [], deadline - 1),
+      cancel: () => funding.cancel(waiting, 'ADMIN_CANCELLED', deadline - 1, 'admin'),
+      manual: () => funding.complete(waiting, 'seller', deadline - 1),
+      auto: () => funding.expireDue(deadline),
+    };
+    actions[winner as keyof typeof actions]();
+    for (const action of [actions.dispute, actions.cancel, actions.manual]) expect(action).toThrow('ORDER_INVALID_TRANSITION');
+    actions.auto();
+    expect(ctx.orders[0]).toMatchObject({ status: winner === 'dispute' ? 'DISPUTED' : winner === 'cancel' ? 'CANCELLED' : 'COMPLETED' });
+    expect(ctx.walletTransactions.filter(row => ['ORDER_PAY', 'ORDER_RELEASE'].includes(row.type))).toHaveLength(winner === 'dispute' ? 0 : 1);
+    expect(ctx.ledger.verifyInvariants().balanced).toBe(true);
+  });
+});

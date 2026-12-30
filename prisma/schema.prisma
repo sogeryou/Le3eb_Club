@@ -85,6 +85,7 @@ enum SystemNotificationOrderEvent {
   COMPANION_READY
   IN_SERVICE
   AWAITING_COMPLETION
+  COMPLETION_REMINDER
   COMPLETED
   CANCELLED
   DISPUTED
@@ -1138,6 +1139,8 @@ model Order {
   disputeReason             String?
   serviceDisputedAt         Float?
   disputeAttachments        Json?
+  autoConfirmAt             Float?
+  completionReminderSentAt  Float?
   completionProof           Json?
   settlementDone            Boolean?
   fundingStatus             OrderFundingStatus?

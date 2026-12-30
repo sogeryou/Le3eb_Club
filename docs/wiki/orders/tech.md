@@ -17,7 +17,7 @@ stateDiagram-v2
   IN_SERVICE --> AWAITING_COMPLETION: submit-completion (截图)
   IN_SERVICE --> COMPLETED: 买家 complete
   IN_SERVICE --> CANCELLED: abort (COMPANION_STOPPED)
-  AWAITING_COMPLETION --> COMPLETED: 买家 complete(proofId)
+  AWAITING_COMPLETION --> COMPLETED: 买家 complete(proofId) 或到期自动确认
   AWAITING_COMPLETION --> DISPUTED: dispute (1-3 附件)
   DISPUTED --> CANCELLED: 后台 FORCE_CANCEL (ADMIN_CANCELLED)
   DISPUTED --> COMPLETED: 后台 SETTLE_DISPUTE
@@ -135,7 +135,7 @@ stateDiagram-v2
 
 ## 已知限制 / 待确认
 
-- `AWAITING_COMPLETION` 无超时自动确认——是否要自动确认、多久，待确认。
+- `AWAITING_COMPLETION` 按[完成确认期限](auto-confirm.md)处理。
 - 价格区间按 `LEVEL_TIERS` 的美元区间（5–60）校验，而 `unitPrice` 同时被当作金币价算 `totalPrice`——单位是否一致待确认。
 - `POST /api/reviews` 未校验 `rating` 在 1–5（`Number(rating || 5)`）。
 - `ORDER_HOLD` + `ORDER_PAY` 双记负数导致流水求和双扣；账本卡 1 修。

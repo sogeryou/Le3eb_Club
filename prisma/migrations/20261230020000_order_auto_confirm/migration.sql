@@ -1,0 +1,3 @@
+ALTER TABLE "Order" ADD COLUMN "autoConfirmAt" DOUBLE PRECISION,
+                    ADD COLUMN "completionReminderSentAt" DOUBLE PRECISION;
+ALTER TYPE "SystemNotificationOrderEvent" ADD VALUE 'COMPLETION_REMINDER' BEFORE 'COMPLETED';

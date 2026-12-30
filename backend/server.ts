@@ -472,7 +472,9 @@ async function startServer() {
   registerAuthRoutes(app, appContext, push);
   const accountDeletion = createAccountDeletion(state, persistState);
   registerAccountDeletion(app, appContext, accountDeletion);
-  const orderFunding = createOrderFunding(appContext);
+  const orderFunding = createOrderFunding(appContext, (orderId, code) => {
+    logger.error({ orderId, code }, 'order_confirmation_deferred');
+  });
   registerBusinessRoutes(app, appContext, orderFunding);
   registerAgencyRoutes(app, appContext, agencies);
   registerPlayerApplicationRoutes(app, appContext);

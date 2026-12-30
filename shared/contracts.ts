@@ -56,6 +56,8 @@ export interface OrderServiceFields {
   /** Both parties confirmed the start. Null until then. */
   serviceStartedAt: number | null;
   /** The order left "in service" (proof handed in, completed, stopped or cancelled). Null until then. */
+  autoConfirmAt?: number;
+  completionReminderSentAt?: number;
   serviceEndedAt: number | null;
   /** Which side of the order the signed-in user is on. */
   viewerRole: 'buyer' | 'companion';

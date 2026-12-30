@@ -52,7 +52,7 @@ it('explains the status for each side, including why an order was cancelled', ()
 it('has a translation in all three languages for every status, reason, event and notification', () => {
   const keys: string[] = [...orderStatuses.map(status => 'mobile.status.' + status), ...cancellationReasons.map(reason => 'mobile.cancelled.' + reason),
     ...['PLACED', 'ACCEPTED', 'STARTED', 'PROOF_SUBMITTED', 'DISPUTED', 'COMPLETED', 'CANCELLED', 'DECLINED', 'STOPPED'].map(kind => 'mobile.event.' + kind),
-    ...['CREATED', 'ACCEPTED', 'BUYER_READY', 'COMPANION_READY', 'IN_SERVICE', 'AWAITING_COMPLETION', 'COMPLETED', 'CANCELLED', 'DISPUTED'].map(event => 'mobile.notify.' + event)];
+    ...['CREATED', 'ACCEPTED', 'BUYER_READY', 'COMPANION_READY', 'IN_SERVICE', 'AWAITING_COMPLETION', 'COMPLETION_REMINDER', 'COMPLETED', 'CANCELLED', 'DISPUTED'].map(event => 'mobile.notify.' + event)];
   for (const locale of ['en', 'ar', 'tr'] as const) for (const key of keys) expect(mobileDictionary[locale][key as MobileMessageKey], locale + ' ' + key).toBeTruthy();
 });
 it('mirrors the server total and quantity limits', () => {

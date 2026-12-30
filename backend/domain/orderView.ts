@@ -20,5 +20,7 @@ export function orderServiceFields(order: OrderEntity): Omit<OrderServiceFields,
     serviceUnit: normalizeServiceUnit(order.serviceUnit),
     serviceStartedAt: order.startedAt ?? null,
     serviceEndedAt: serviceEndedAt(order),
+    ...(order.autoConfirmAt !== undefined ? { autoConfirmAt: order.autoConfirmAt } : {}),
+    ...(order.completionReminderSentAt !== undefined ? { completionReminderSentAt: order.completionReminderSentAt } : {}),
   };
 }
