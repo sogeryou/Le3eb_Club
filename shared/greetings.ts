@@ -4,6 +4,8 @@ export type GreetingTextId = (typeof GREETING_TEXT_IDS)[number];
 
 /** People one companion can greet in a day; a day runs midnight to midnight in Riyadh. */
 export const GREETING_DAILY_LIMIT = 10;
+/** Greetings one new user can receive in a day, from all companions together; same Riyadh day. */
+export const GREETING_DAILY_RECEIVE_LIMIT = 5;
 /** A user counts as new for this long after signing up. */
 export const NEW_USER_DAYS = 7;
 export const NEW_USER_WINDOW_MS = NEW_USER_DAYS * 24 * 60 * 60 * 1000;

@@ -5,7 +5,7 @@ import type { AppContext } from '../../backend/app/context.js';
 import { registerGreetingRoutes } from '../../backend/routes/greetings.js';
 import { defaultState } from '../../backend/state/jsonState.js';
 import { validateSnapshot } from '../../scripts/pg-import.js';
-import { GREETING_DAILY_LIMIT, greetingText, GREETING_TEXT_IDS, riyadhDay } from '../../shared/greetings.js';
+import { GREETING_DAILY_LIMIT, GREETING_DAILY_RECEIVE_LIMIT, greetingText, GREETING_TEXT_IDS, riyadhDay } from '../../shared/greetings.js';
 
 const DAY = 86_400_000;
 // 2026-12-30 20:00 UTC is 23:00 in Riyadh: one hour before the Riyadh day ends.
@@ -176,4 +176,54 @@ it('lets a person turn greetings off and on for their own account', async () => 
   expect((await f.greet('fresh')).status).toBe(404);
   expect((await f.call('PUT', '/api/greetings/settings', 'fresh', { allowGreetings: true })).body).toEqual({ allowGreetings: true });
   expect((await f.list()).users).toHaveLength(1);
+});
+
+it('gives one new user at most five greetings a day from all companions, also under simultaneous requests', async () => {
+  const f = fixture();
+  f.user('fresh');
+  f.user('other');
+  for (let index = 0; index < 8; index += 1) {
+    f.user('c' + index, { role: 'PLAYER', createdAt: f.now() - 90 * DAY });
+    f.state.companions.push({ id: 'cp-c' + index, userId: 'c' + index, status: 'APPROVED' } as (typeof f.state.companions)[number]);
+  }
+  const answers = await Promise.all(Array.from({ length: 7 }, (_, index) => f.greet('fresh', 'c' + index)));
+  expect(answers.filter(answer => answer.status === 201)).toHaveLength(GREETING_DAILY_RECEIVE_LIMIT);
+  expect(answers.filter(answer => answer.status !== 201).map(answer => [answer.status, answer.body.error.code]))
+    .toEqual(Array(2).fill([404, 'GREETING_USER_UNAVAILABLE']));
+  expect(f.greetings.filter(row => row.recipientId === 'fresh')).toHaveLength(GREETING_DAILY_RECEIVE_LIMIT);
+  // Full for today: gone from every list, the other new user stays.
+  expect((await f.list('c7')).users.map(user => user.id)).toEqual(['other']);
+  expect((await f.greet('fresh', 'c7')).status).toBe(404);
+
+  // Back on the list at midnight in Riyadh, for a companion who has not greeted them yet.
+  f.tick(59 * 60_000);
+  expect((await f.list('c7')).users.map(user => user.id)).toEqual(['other']);
+  f.tick(60_000);
+  expect((await f.list('c7')).users.map(user => user.id).sort()).toEqual(['fresh', 'other']);
+  expect((await f.list('c0')).users.map(user => user.id)).toEqual(['other']);
+  expect((await f.greet('fresh', 'c7')).status).toBe(201);
+});
+
+it('lists ordinary users only, newest first, and fills the list from further back as people are greeted', async () => {
+  const f = fixture();
+  f.user('admin', { role: 'ADMIN' });
+  f.user('newCompanion', { role: 'PLAYER' });
+  f.state.companions.push({ id: 'cp-new', userId: 'newCompanion', status: 'APPROVED' } as (typeof f.state.companions)[number]);
+  f.user('applicant', { role: 'PLAYER', createdAt: f.now() - 5 * DAY });
+  f.state.companions.push({ id: 'cp-app', userId: 'applicant', status: 'PENDING_REVIEW' } as (typeof f.state.companions)[number]);
+  for (let index = 0; index < 52; index += 1) f.user('u' + String(index).padStart(2, '0'), { createdAt: f.now() - DAY - index * 60_000 });
+  const first = (await f.list()).users.map(user => user.id);
+  expect(first).toHaveLength(50);
+  expect(first.slice(0, 3)).toEqual(['u00', 'u01', 'u02']);
+  expect(first).not.toContain('admin');
+  expect(first).not.toContain('newCompanion');
+  expect((await f.greet('newCompanion')).status).toBe(404);
+  expect((await f.greet('admin')).status).toBe(404);
+
+  expect((await f.greet('u00')).status).toBe(201);
+  const second = (await f.list()).users.map(user => user.id);
+  expect(second).toHaveLength(50);
+  expect(second[0]).toBe('u01');
+  expect(second).not.toContain('u00');
+  expect(second.at(-1)).toBe('u50');
 });

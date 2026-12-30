@@ -5,7 +5,7 @@ import type { AppContext } from '../app/context.js';
 import type { PersistedState } from '../domain/types.js';
 import { sameRegion } from '../domain/regions.js';
 import {
-  GREETING_DAILY_LIMIT, GREETING_TEXT_IDS, NEW_USER_LIST_LIMIT, NEW_USER_WINDOW_MS, greetingText, riyadhDay,
+  GREETING_DAILY_LIMIT, GREETING_DAILY_RECEIVE_LIMIT, GREETING_TEXT_IDS, NEW_USER_LIST_LIMIT, NEW_USER_WINDOW_MS, greetingText, riyadhDay,
   type GreetingSettings, type NewUserList,
 } from '../../shared/greetings.js';
 import { ensureDirectConversation } from './conversations.js';
@@ -55,11 +55,16 @@ export function registerGreetingRoutes(app: Application, ctx: AppContext, greeti
     if (target.role === 'ADMIN' || target.deletion || target.greetingsOff) return false;
     if (target.accountStatus && target.accountStatus !== 'ACTIVE') return false;
     if (getBanError(target, 'PRIVATE_CHAT')) return false;
+    // Ordinary users only: an approved companion is not offered to other companions.
+    if (ctx.companions.some(companion => companion.userId === targetId && companion.status === 'APPROVED')) return false;
     if (!(target.createdAt > now - NEW_USER_WINDOW_MS) || target.createdAt > now) return false;
     if (!sameRegion(viewer, target) || ctx.social.blocked(viewerId, targetId)) return false;
     // One greeting per person, ever; and nobody the companion already talks to.
     if (greetings.some(row => row.senderId === viewerId && row.recipientId === targetId)) return false;
-    return !ctx.conversations.some(c => c.participants.includes(viewerId) && c.participants.includes(targetId));
+    if (ctx.conversations.some(c => c.participants.includes(viewerId) && c.participants.includes(targetId))) return false;
+    // A person who already received the day's share of greetings is left alone until the next Riyadh day.
+    const day = riyadhDay(now);
+    return greetings.filter(row => row.recipientId === targetId && row.day === day).length < GREETING_DAILY_RECEIVE_LIMIT;
   };
   const sentToday = (userId: string, now: number) => {
     const day = riyadhDay(now);

@@ -77,8 +77,8 @@ export function NewUsersPage({ onBack }: { onBack: () => void }) {
         <fieldset>
           <legend className="pb-1.5 text-[13px] font-semibold text-ink-2">{copy.choose}</legend>
           {GREETING_TEXT_IDS.map(id => <label key={id}
-            className="flex min-h-[54px] cursor-pointer items-center gap-3 border-b border-line py-2.5 last:border-b-0 focus-within:outline-2 focus-within:outline-brand-ink">
-            <input type="radio" name="greeting" value={id} checked={textId === id} disabled={busy} onChange={() => setTextId(id)} className="size-5 shrink-0 accent-brand" />
+            className="flex min-h-[54px] cursor-pointer items-center gap-3 border-b border-line py-2.5 last:border-b-0">
+            <input type="radio" name="greeting" value={id} checked={textId === id} disabled={busy} onChange={() => setTextId(id)} className="size-5 shrink-0 rounded-full accent-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink" />
             <span className="min-w-0 text-[15px] text-ink">{greetingText(locale, id)}</span>
           </label>)}
         </fieldset>
