@@ -3,6 +3,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { loadEnv } from '../config/env.js';
 import { AVATAR_MAX_BYTES, imageMime, matchesAvatarMime } from './avatarUpload.js';
 
+const ACCOUNT_FOLDER = /^uploads\/[a-zA-Z0-9_-]+\/[a-z_]+\/$/;
 const IMAGE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const VIDEO_MIME = new Set(['video/mp4']);
 
@@ -103,8 +104,36 @@ export class S3ObjectStore implements IObjectStore {
 
   async deleteAccountAvatars(userId: string, retained = new Set<string>()) {
     if (!/^[a-zA-Z0-9_-]+$/.test(userId)) throw Error('Invalid avatar owner');
-    for (const folder of ['avatars', 'agency_cover', 'player_cover', 'player_game_screenshot']) {
+    for (const folder of ['avatars', 'agency_cover', 'player_cover', 'player_game_screenshot', 'player_voice']) {
       await this.deleteAccountImages(`uploads/${userId}/${folder}/`, retained);
+    }
+  }
+
+  /** Retention purge: one folder of one account, for example `uploads/<id>/tickets/`. */
+  async deleteAccountFolder(prefix: string, retained = new Set<string>()) {
+    if (!ACCOUNT_FOLDER.test(prefix)) throw Error('Invalid account folder');
+    await this.deleteAccountImages(prefix, retained);
+  }
+
+  async countAccountFolder(prefix: string, retained = new Set<string>()) {
+    if (!ACCOUNT_FOLDER.test(prefix)) throw Error('Invalid account folder');
+    let total = 0, startAfter: string | undefined;
+    for (let batch = 0; batch < 10; batch++) {
+      const listed = await this.client.send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: prefix, MaxKeys: 1000, StartAfter: startAfter }),
+        { abortSignal: AbortSignal.timeout(10_000) });
+      total += (listed.Contents ?? []).filter(object => object.Key?.startsWith(prefix) && !retained.has(object.Key)).length;
+      if (!listed.IsTruncated) return total;
+      startAfter = listed.Contents?.at(-1)?.Key;
+    }
+    return total;
+  }
+
+  /** Deleting a key that is already gone succeeds, so a repeated purge is safe. */
+  async deleteObjects(keys: string[]) {
+    for (let i = 0; i < keys.length; i += 1000) {
+      const result = await this.client.send(new DeleteObjectsCommand({ Bucket: this.bucket,
+        Delete: { Objects: keys.slice(i, i + 1000).map(Key => ({ Key })) } }), { abortSignal: AbortSignal.timeout(10_000) });
+      if (result.Errors?.length) throw Error('Object cleanup incomplete');
     }
   }
 

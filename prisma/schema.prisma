@@ -279,6 +279,7 @@ enum UserAdminRoleTemplate {
   FINANCE_ADMIN
   RISK_ADMIN
   CONTENT_ADMIN
+  SUPPORT_ADMIN
 }
 
 enum UserGender {
@@ -1284,14 +1285,14 @@ model CouponTemplate {
 model CouponGrant {
   id         String            @id
   templateId String
-  userId     String
+  userId     String?
   status     CouponGrantStatus
   issuedAt   Float
   expiresAt  Float
   usedAt     Float?
   orderId    String?
   template   CouponTemplate    @relation("CouponGranttemplateId", fields: [templateId], references: [id], onDelete: Restrict)
-  user       User              @relation("CouponGrantuserId", fields: [userId], references: [id], onDelete: Restrict)
+  user       User?             @relation("CouponGrantuserId", fields: [userId], references: [id], onDelete: Restrict)
   order      Order?            @relation("CouponGrantorderId", fields: [orderId], references: [id], onDelete: Restrict)
 
   @@index([templateId])

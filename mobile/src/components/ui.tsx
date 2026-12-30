@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type TextProps, type TextStyle, type ViewProps } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps, type TextProps, type TextStyle, type ViewProps } from 'react-native';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useApp } from '../providers/app-provider';
@@ -60,10 +60,11 @@ export function Avatar({ uri, size = 44 }: { uri?: string | null; size?: number 
 }
 /** Two or three plain text tabs with an underline; no pills or badges. */
 export function Segments<T extends string>({ value, options, onChange }: { value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void }) {
-  return <Row accessibilityRole="tablist" style={{ gap: 22, borderBottomWidth: 1, borderBottomColor: colors.border }}>{options.map(([key, label]) =>
+  // Scrolls sideways so a long set of labels (four Turkish tabs) is never cut off at the screen edge.
+  return <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" style={{ flexGrow: 0, borderBottomWidth: 1, borderBottomColor: colors.border }} contentContainerStyle={{ gap: 22 }}>{options.map(([key, label]) =>
     <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: value === key }} accessibilityLabel={label} testID={'segment-' + key} onPress={() => onChange(key)}
       style={{ paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: value === key ? colors.brand : 'transparent', marginBottom: -1 }}>
-      <Copy style={{ fontWeight: '700', color: value === key ? colors.text : colors.muted }}>{label}</Copy></Pressable>)}</Row>;
+      <Copy style={{ fontWeight: '700', color: value === key ? colors.text : colors.muted }}>{label}</Copy></Pressable>)}</ScrollView>;
 }
 /** A label and its value on one line. */
 /** `ltr` keeps a value such as an order time in left-to-right order inside Arabic text. */
@@ -88,6 +89,17 @@ export function CompanionCard({ companion, compact = false }: { companion: Publi
     <Copy numberOfLines={2} style={[styles.muted, { marginTop: 14, minHeight: 36 }]}>{companion.intro}</Copy>
     <Row style={{ justifyContent: 'space-between', marginTop: 14 }}><Copy style={{ color: companion.rating === null ? colors.muted : colors.gold, fontSize: 12 }}>{companion.rating === null ? t('mobile.unrated') : '★ ' + formatNumber(locale, companion.rating)}</Copy><Copy style={{ fontWeight: '700' }}>{formatNumber(locale, companion.hourlyRate)} <Copy style={styles.muted}>/ {t('mobile.hour')}</Copy></Copy></Row>
   </Pressable>;
+}
+/** A question with its two answers, shown in place instead of a dialog. */
+export function Ask({ text, note, yes, no, onYes, onNo, busy, danger, id = 'confirm' }: { text: string; note?: string; yes: string; no: string; onYes: () => void; onNo: () => void; busy: boolean; danger?: boolean; id?: string }) {
+  return <View style={{ gap: 10, paddingVertical: 8 }}><Copy accessibilityRole="alert">{text}</Copy>{note ? <Copy style={styles.muted}>{note}</Copy> : null}
+    <Row style={{ gap: 10 }}><View style={{ flex: 1 }}><Action testID={id + '-no'} label={no} secondary disabled={busy} onPress={onNo} /></View>
+      <View style={{ flex: 1 }}><Action testID={id + '-yes'} label={yes} secondary={danger} danger={danger} disabled={busy} onPress={onYes} /></View></Row></View>;
+}
+/** A text action inside a row. */
+export function TextLink({ label, onPress, testID, danger, disabled }: { label: string; onPress: () => void; testID: string; danger?: boolean; disabled?: boolean }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} testID={testID} disabled={disabled} onPress={onPress} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 4, opacity: disabled ? 0.4 : 1 }}>
+    <Copy style={{ color: danger ? colors.danger : colors.accent, fontWeight: '600', fontSize: 14 }}>{label}</Copy></Pressable>;
 }
 export const styles = StyleSheet.create({
   text: { color: colors.text, fontSize: 15 }, row: { flexDirection: 'row', alignItems: 'center' },
