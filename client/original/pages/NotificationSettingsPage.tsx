@@ -61,10 +61,6 @@ export function NotificationSettingsPage() {
                     );
                   })}
                 </FlatRows>
-                <p className="px-4 pt-3 text-[13px] leading-relaxed text-ink-2">
-                  {localizeStatic("Account security, bans, review results, refunds, withdrawals and support replies are always sent.",
-                    "إشعارات أمان الحساب والحظر ونتائج المراجعة والاسترداد والسحب وردود الدعم تُرسل دائمًا.")}
-                </p>
               </SettingsSubPage>
             </motion.div>
   );

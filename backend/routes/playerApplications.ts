@@ -18,6 +18,7 @@ import { mimeFor, ownedImage, readPlayerImage } from '../storage/playerImages.js
 import { ownedVoice, readVoice } from '../storage/playerVoice.js';
 import { releaseVoices, voiceIsPublic } from '../domain/voiceGreeting.js';
 import { applicationVoicePath, VOICE_MIME, voiceKeyOwner } from '../../shared/voiceGreeting.js';
+import { rejectIfWordlistBlocked } from '../domain/contentWordlist.js';
 import { playerWrites } from './playerWrites.js';
 
 const actor = (req: express.Request) => (req as express.Request & { authUserId: string }).authUserId;
@@ -235,6 +236,17 @@ export function registerPlayerApplicationRoutes(app: express.Application, ctx: A
       if (!policy || policy.gameId !== form.gameId) return fail(res, E.GAME_NOT_FOUND);
       const issue = validateForm(form, policy);
       if (issue) return fail(res, issue.code, issue.field, issue.message);
+      // An edit is compared with the approved profile: text it leaves as it was is not checked again.
+      const live = form.type === 'EDIT_GAME_PROFILE'
+        ? ctx.companionGames.find(g => g.userId === id && g.gameId === form.gameId && g.status === 'APPROVED')
+        : undefined;
+      if (rejectIfWordlistBlocked(ctx, res, 'style', form.gameDetails.style, live?.style)) return;
+      if (rejectIfWordlistBlocked(ctx, res, 'introduction', form.gameDetails.introduction, live?.introduction)) return;
+      if (rejectIfWordlistBlocked(ctx, res, 'coverIntro', form.presentation.coverIntro, live?.coverIntro)) return;
+      for (const service of form.services ?? []) {
+        if (rejectIfWordlistBlocked(ctx, res, 'name', service.name)) return;
+        if (rejectIfWordlistBlocked(ctx, res, 'description', service.description)) return;
+      }
       if (!validCover || (reused && source()?.coverImageKey !== cover)) return fail(res, E.ATTACHMENT_INVALID, 'coverImage');
       if (!validScreens) return fail(res, E.ATTACHMENT_INVALID, 'screenshot');
       if (p.voiceGreeting && !voice) return fail(res, E.ATTACHMENT_INVALID, 'voiceGreeting');

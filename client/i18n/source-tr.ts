@@ -146,7 +146,6 @@ export const TR_SOURCE_LABELS: Record<string, string> = {
   "Application submitted for review.": "Başvuru incelemeye gönderildi.",
   "Report submitted for review.": "Şikâyet incelemeye gönderildi.",
   "Could not save your changes. Try again.": "Değişiklikleriniz kaydedilemedi. Tekrar deneyin.",
-  "Account security, bans, review results, refunds, withdrawals and support replies are always sent.": "Hesap güvenliği, yasaklama, inceleme sonuçları, iadeler, para çekme ve destek yanıtları her zaman gönderilir.",
   "{0} coins": "{0} jeton",
   "{0} unread": "{0} okunmamış mesaj",
   "Confirming spends {0} coins and closes the order.": "Onayladığınızda {0} jeton harcanır ve sipariş kapatılır.",
