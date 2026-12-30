@@ -37,6 +37,7 @@ import { disputeAttachmentMime } from '../storage/disputeAttachment.js';
 import { disputeAttachmentLimit, disputeAttachmentSizes, maxDisputeVideoMb, maxDisputeVideoSize, type DisputeAttachmentMime } from '../../shared/disputeAttachments.js';
 
 import { reviewFeedbackLimit } from '../../shared/reviews.js';
+import { rejectIfWordlistBlocked } from '../domain/contentWordlist.js';
 import { normalizeServiceUnit, type ServiceUnit } from '../../shared/serviceUnits.js';
 import { orderServiceFields, orderStatuses } from '../domain/orderView.js';
 
@@ -148,6 +149,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
         });
       }
     }
+    if (rejectIfWordlistBlocked(ctx, res, 'intro', intro)) return;
     if (existing) {
       // An omitted unit keeps the saved one. A changed unit changes what the price buys, so it is reviewed like a price change.
       const serviceUnit = requestedUnit ?? companionServiceUnit(existing);

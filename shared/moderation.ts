@@ -4,7 +4,16 @@ export const APPEAL_REASON_MAX_LENGTH = 1000;
 export const MODERATION_REASON_MAX_LENGTH = 500;
 
 export const CONTENT_WORDLIST_BLOCKED_CODE = 'CONTENT_WORDLIST_BLOCKED' as const;
-export const contentWordlistFields = ['content', 'username', 'bio'] as const;
+export const contentWordlistFields = [
+  'content',
+  'username',
+  'bio',
+  'intro',
+  'introduction',
+  'coverIntro',
+  'nickname',
+  'style',
+] as const;
 export type ContentWordlistField = typeof contentWordlistFields[number];
 
 export const reportAttachmentMimes = ['image/jpeg', 'image/png', 'image/webp'] as const;

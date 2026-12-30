@@ -10,7 +10,9 @@ import {
   normalizeArabicText,
   normalizeStandardText,
   normalizeTurkishText,
+  rejectIfWordlistBlocked,
 } from '../../backend/domain/contentWordlist.js';
+import { CONTENT_WORDLIST_BLOCKED_CODE } from '../../shared/moderation.js';
 
 // Strictly synthetic placeholder terms only (this repository is public).
 const FAKE_WORDLIST = {
@@ -205,4 +207,30 @@ describe('contentWordlist config loading and warnings', () => {
       expect(String(error)).not.toContain('badword_en_test');
     }
   });
+});
+
+describe('rejectIfWordlistBlocked field contract', () => {
+  const filter = createContentWordlistFilter(FAKE_WORDLIST);
+
+  it.each(['content', 'username', 'bio', 'intro', 'introduction', 'coverIntro', 'nickname', 'style'] as const)(
+    'rejects blocked text with 422 CONTENT_WORDLIST_BLOCKED and details.field=%s without leaking matched term',
+    field => {
+      const sendError = vi.fn();
+      const ctx = { contentWordlist: filter, sendError };
+      const res = {} as unknown as import('express').Response;
+
+      expect(rejectIfWordlistBlocked(ctx, res, field, 'Clean friendly text')).toBe(false);
+      expect(sendError).not.toHaveBeenCalled();
+
+      expect(rejectIfWordlistBlocked(ctx, res, field, 'Contains badword_en_test here')).toBe(true);
+      expect(sendError).toHaveBeenCalledWith(
+        res,
+        422,
+        CONTENT_WORDLIST_BLOCKED_CODE,
+        'Content contains prohibited language',
+        { field },
+      );
+      expect(JSON.stringify(sendError.mock.calls)).not.toContain('badword_en_test');
+    },
+  );
 });

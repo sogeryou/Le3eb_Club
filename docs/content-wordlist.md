@@ -73,20 +73,26 @@ The matched term, rule, and language are **never** included in the API response 
 | Community Comment (create) | `POST /api/community/posts/:id/comments` | `content` | `content` |
 | User Nickname (profile update) | `PATCH /api/profile/me` | `username` | `username` |
 | User Bio (profile update) | `PATCH /api/profile/me` | `bio` | `bio` |
+| Playlink Nickname (create/update) | `PUT /api/profile/me/playlinks/:gameId` | `nickname` | `nickname` |
+| Playlink Style (create/update) | `PUT /api/profile/me/playlinks/:gameId` | `style` | `style` |
+| Companion Application / Live Profile Edit (submit) | `POST /api/player/applications` (`FIRST_PLAYER`, `ADD_GAME`, `EDIT_GAME_PROFILE`) | `gameDetails.introduction` | `introduction` |
+| Companion Application / Live Profile Edit (submit) | `POST /api/player/applications` (`FIRST_PLAYER`, `ADD_GAME`, `EDIT_GAME_PROFILE`) | `presentation.coverIntro` | `coverIntro` |
+| Companion Apply (direct/legacy submit) | `POST /api/companions/apply` | `intro` | `intro` |
 | User Nickname (onboarding) | `POST /api/auth/welcome/complete` | `username` | `username` |
 | User Nickname (dev/test registration) | `POST /api/auth/register` | `username` | `username` |
 | User Nickname (email-code signup) | `POST /api/auth/email-code/login` (new user) | `username` | `username` |
 
 Notes:
 - Community posts are immutable after creation (`PATCH /api/community/posts/:id` returns `405 COMMUNITY_POST_IMMUTABLE`), and comments have no edit endpoint.
-- On `PATCH /api/profile/me`, validation is atomic: if either `username` or `bio` is blocked, no profile fields are updated. Unmodified fields are not retroactively scanned.
+- On `PATCH /api/profile/me` and `PUT /api/profile/me/playlinks/:gameId`, validation is atomic: if either checked field is blocked, no changes are persisted. Unmodified fields are not retroactively scanned.
+- **Draft saves are NOT blocked**: `PUT /api/player/drafts/:draftId` allows users to save in-progress drafts freely; wordlist checks run only when submitting via `POST /api/player/applications` (leaving the draft intact if rejected).
 
 ### Explicitly Out of Scope
 
+- **Draft Saves**: `PUT /api/player/drafts/:draftId` is intentionally unblocked so users can save work in progress before submission.
 - **Private Chat (`IM`)**: `/api/conversations/:id/messages` is intentionally not filtered by this wordlist.
 - **Order Reviews**: `/api/reviews` retains its existing moderation flow untouched.
-- **Existing Stored Content**: Stored posts, comments, nicknames, and bios are never retroactively scanned or altered.
-- **Distinct Profile / Companion Fields**: Companion application introductions (`intro`, `coverIntro`) and per-game Playlink fields (`playlinks[].nickname`, `playlinks[].style`) are separate surfaces and are currently unchanged.
+- **Existing Stored Content**: Stored posts, comments, nicknames, bios, playlinks, and approved companion profiles are never retroactively scanned or altered.
 
 ## Normalization & Matching Rules
 
