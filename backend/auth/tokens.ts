@@ -101,6 +101,14 @@ export async function rotateRefreshToken(
     }
   }
   const issued = await issueRefreshToken(stored.userId, nextAuthVersion, nextEpoch);
+  // Remember what replaced the spent token for a while, so a sign-out that still carries the spent
+  // one (it left the client just before the renewal was answered) ends its replacement too.
+  await getCache().setex(`rtnext:${token}`, SUCCESSOR_TTL_SEC, JSON.stringify({ userId: stored.userId, next: issued.refreshToken }));
+  // The sign-out may have been handled between the two steps above: it left a mark on the spent token.
+  if (await getCache().get(`rtended:${token}`)) {
+    await endRefreshSession(issued.refreshToken);
+    return null;
+  }
   return { userId: stored.userId, authVersion: nextAuthVersion, epoch: nextEpoch, ...issued };
 }
 
@@ -129,4 +137,29 @@ export function verifyDeletionRequestToken(token: string): { sub: string; authVe
 
 export async function revokeRefreshToken(token: string) {
   await getCache().del(`rt:${token}`);
+}
+
+const SUCCESSOR_TTL_SEC = 3600;
+const parseSuccessor = (raw: string | null): { userId: string; next: string } | null => {
+  try {
+    const value = JSON.parse(raw ?? '') as { userId?: unknown; next?: unknown };
+    return typeof value.userId === 'string' && typeof value.next === 'string' ? { userId: value.userId, next: value.next } : null;
+  } catch { return null; }
+};
+
+/** Whose session a refresh token belongs to, also when it has just been renewed into another one. */
+export async function refreshSessionUser(token: string): Promise<string | null> {
+  if (!token) return null;
+  return await refreshTokenUser(token) ?? parseSuccessor(await getCache().get(`rtnext:${token}`))?.userId ?? null;
+}
+
+/** Ends a refresh token and everything it was renewed into since. */
+export async function endRefreshSession(token: string) {
+  let current = token;
+  for (let hops = 0; current && hops < 50; hops++) {
+    // Marked first, so a renewal of this token that is under way right now ends its own result.
+    await getCache().setex(`rtended:${current}`, SUCCESSOR_TTL_SEC, '1');
+    await getCache().del(`rt:${current}`);
+    current = parseSuccessor(await getCache().get(`rtnext:${current}`))?.next ?? '';
+  }
 }

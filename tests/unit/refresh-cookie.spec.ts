@@ -6,10 +6,8 @@ const cookieCall = async (env: Record<string, string>) => {
   for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
   const mod = await import('../../backend/auth/refreshCookie.js');
   const cookie = vi.fn();
-  const clearCookie = vi.fn();
   mod.setRefreshCookie({ cookie } as unknown as Response, 'r'.repeat(43));
-  mod.clearRefreshCookie({ clearCookie } as unknown as Response);
-  return { mod, set: cookie.mock.calls[0], cleared: clearCookie.mock.calls[0] };
+  return { mod, set: cookie.mock.calls[0] };
 };
 
 describe('refresh cookie', () => {
@@ -20,7 +18,8 @@ describe('refresh cookie', () => {
       ADMIN_PASSWORD: 'not-a-real-password', ALLOW_DEMO_SEED: 'false', JWT_REFRESH_TTL_SEC: '2592000' });
     expect(production.set).toEqual(['le3eb_rt', 'r'.repeat(43),
       { httpOnly: true, sameSite: 'strict', secure: true, path: '/api/auth', maxAge: 2592000 * 1000 }]);
-    expect(production.cleared).toEqual(['le3eb_rt', { httpOnly: true, sameSite: 'strict', secure: true, path: '/api/auth' }]);
+    // Only answers that issue a session write the cookie; nothing clears it.
+    expect(Object.keys(production.mod)).not.toContain('clearRefreshCookie');
     // Plain http on a developer's machine: a Secure cookie would never be sent back.
     const local = await cookieCall({ NODE_ENV: 'development' });
     expect(local.set[2]).toMatchObject({ httpOnly: true, sameSite: 'strict', secure: false, path: '/api/auth' });

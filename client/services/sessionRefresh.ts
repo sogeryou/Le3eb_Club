@@ -33,6 +33,9 @@ export type SessionEvent =
 const LOCK_NAME = 'le3eb-session-refresh';
 const LEASE_KEY = 'le3eb_session_refresh_lease';
 const LEASE_MS = 10_000;
+const REFRESH_TIMEOUT_MS = 10_000;
+/** How long a sign-in waits for a renewal that is under way before it goes ahead regardless. */
+const SIGN_IN_WAIT_MS = 12_000;
 /** A token another tab stored counts as fresh while it has more than this left. */
 const FRESH_MS = 5_000;
 
@@ -155,12 +158,17 @@ async function requestRefresh(stale: string | null, locked: boolean, current: ()
   if (before === 'ended') return { status: 'invalid' };
   if (before === 'replaced') return { status: 'replaced' };
   let response: Response;
+  // A renewal that hangs is given up, so it cannot hold up the next one or a sign-in for long.
+  const giveUp = new AbortController();
+  const timer = setTimeout(() => giveUp.abort(), REFRESH_TIMEOUT_MS);
   try {
     response = await nativeFetch(apiUrl('/api/auth/refresh'), {
-      method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: '{}', signal: giveUp.signal,
     });
   } catch {
     return { status: 'unavailable' };
+  } finally {
+    clearTimeout(timer);
   }
   if (response.status === 401) {
     // Without cross-tab locking two tabs can race for the single-use refresh token. The loser
@@ -260,6 +268,33 @@ export const sessionEnded = () => lastOutcome === 'invalid';
 /** Whether the most recent refresh attempt found the browser signed in as another account. */
 export const sessionReplaced = () => lastOutcome === 'replaced';
 
+/**
+ * Requests that can issue a session (sign-in, registration, password reset) take their turn with
+ * renewals, in this tab and across tabs. Both kinds of answer write the session cookie, and the
+ * browser keeps whichever arrives last: without the ordering, the answer to a renewal of an
+ * earlier session could arrive after a new sign-in and replace its cookie.
+ */
+async function inTurn<T>(run: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  if (!locks?.request) return run();
+  const giveUp = new AbortController();
+  const timer = setTimeout(() => giveUp.abort(), SIGN_IN_WAIT_MS);
+  let started = false;
+  try {
+    return await locks.request(LOCK_NAME, { signal: giveUp.signal }, () => {
+      started = true;
+      clearTimeout(timer);
+      return run();
+    }) as T;
+  } catch (error) {
+    // Only giving up the wait falls back to going ahead; a failure of the request itself is passed on.
+    if (started) throw error;
+    return run();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const bearer = (headers: Headers) => {
   const value = headers.get('Authorization') ?? '';
   return value.startsWith('Bearer ') ? value.slice(7) : '';
@@ -311,7 +346,11 @@ export function installSessionFetch() {
     };
     const current = storedToken();
     const isSession = Boolean(used) && (used === current || replaced.has(used));
-    if (!isSession || path === '/api/auth/refresh' || path === '/api/auth/logout') return original(input, base);
+    if (path === '/api/auth/refresh' || path === '/api/auth/logout') return original(input, base);
+    if (!isSession) {
+      const issuing = path.startsWith('/api/auth/') && (base.method ?? 'GET').toUpperCase() === 'POST';
+      return issuing ? inTurn(() => original(input, base)) : original(input, base);
+    }
     const startedIn = generation;
     const original401 = used;
     // A request still holding a token this tab replaced goes out with the current one, for the same account only.

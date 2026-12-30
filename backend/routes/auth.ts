@@ -20,7 +20,8 @@ import {
   revokeRefreshToken,
   rotateRefreshToken,
   accessTokenSubject,
-  refreshTokenUser,
+  refreshSessionUser,
+  endRefreshSession,
   signAccessToken,
   signCancellationToken,
   signDeletionRequestToken,
@@ -44,7 +45,7 @@ import { isDeviceBanned } from './ops.js';
 import { installationId, registration, removal, type createDevicePush } from '../domain/devicePush.js';
 import { registerLoginMethods } from './loginMethods.js';
 import { registerWelcomeAuth } from './welcomeAuth.js';
-import { clearRefreshCookie, isBrowserRequest, originAllowed, readRefreshCookie, webRefreshCookie } from '../auth/refreshCookie.js';
+import { originAllowed, readRefreshCookie, webRefreshCookie } from '../auth/refreshCookie.js';
 
 type AuthReq = express.Request & { authUserId?: string; authJti?: string };
 
@@ -502,21 +503,19 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext, pu
       return ctx.sendError(res, 403, 'AUTH_REFRESH_ORIGIN_REJECTED', 'Refresh is not allowed from this origin');
     }
     const refreshToken = bodyToken || cookieToken;
-    // Any 401 below ends this browser's session, so its cookie goes too.
-    const fromBrowser = isBrowserRequest(req);
+    // A refusal leaves the cookie alone: the answer may reach the browser after a later sign-in,
+    // and the refused cookie is useless anyway.
     const rotated = await rotateRefreshToken(refreshToken, userId => {
       const candidate = ctx.getUserById(userId);
       if (!candidate || candidate.deletion || candidate.accountStatus === 'FROZEN' || candidate.accountStatus === 'RISK_HOLD') return null;
       return { authVersion: candidate.authVersion ?? 0, epoch: candidate.tokenEpoch ?? 0 };
     });
     if (!rotated) {
-      if (fromBrowser) clearRefreshCookie(res);
       return ctx.sendError(res, 401, 'AUTH_REFRESH_INVALID', 'Invalid refresh token');
     }
     const user = ctx.getUserById(rotated.userId);
     if (!user) {
       await revokeRefreshToken(rotated.refreshToken);
-      if (fromBrowser) clearRefreshCookie(res);
       return ctx.sendError(res, 401, 'AUTH_USER_NOT_FOUND', 'User not found');
     }
     if (
@@ -527,7 +526,6 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext, pu
       || (user.tokenEpoch ?? 0) !== rotated.epoch
     ) {
       await revokeRefreshToken(rotated.refreshToken);
-      if (fromBrowser) clearRefreshCookie(res);
       return ctx.sendError(res, 401, 'AUTH_REFRESH_INVALID', 'Invalid refresh token');
     }
     const access = signAccessToken(user.id, user.role as 'USER' | 'PLAYER' | 'ADMIN', user.authVersion ?? 0, user.tokenEpoch ?? 0);
@@ -537,19 +535,14 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext, pu
   // Runs before the access-token check: signing out must end the browser's refresh token even when
   // the access token has already expired. The cookie is only ended for the account that is signing
   // out: a tab still showing an earlier account must not end the session another tab started since.
+  // The session is ended on the server only. The answer does not touch the cookie, because it can
+  // reach the browser after a later sign-in and the server cannot tell which cookie is there by then.
   app.post('/api/auth/logout', async (req, res, next) => {
     const cookieToken = readRefreshCookie(req);
     if (cookieToken) {
       const raw = req.headers.authorization || '';
       const subject = raw.startsWith('Bearer ') ? accessTokenSubject(raw.slice(7)) : null;
-      const owner = await refreshTokenUser(cookieToken);
-      if (subject && owner === subject) {
-        await revokeRefreshToken(cookieToken);
-        clearRefreshCookie(res);
-      } else if (owner === null) {
-        // Already spent or expired: nothing to protect, drop the dead cookie.
-        clearRefreshCookie(res);
-      }
+      if (subject && await refreshSessionUser(cookieToken) === subject) await endRefreshSession(cookieToken);
     }
     next();
   });
@@ -564,7 +557,10 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext, pu
       ctx.persistState();
     }
     const refreshToken = String(req.body?.refreshToken || '');
-    if (refreshToken) await revokeRefreshToken(refreshToken);
+    if (refreshToken) {
+      if (await refreshSessionUser(refreshToken) === (req as AuthReq).authUserId) await endRefreshSession(refreshToken);
+      else await revokeRefreshToken(refreshToken);
+    }
     // Older clients cannot identify the installation. Fail closed for that account.
     const installation = installationId.safeParse(req.body?.installationId);
     push.remove((req as AuthReq).authUserId!, ctx.persistState, installation.success ? { installationId: installation.data } : undefined);
