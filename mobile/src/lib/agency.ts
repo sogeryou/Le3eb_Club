@@ -66,3 +66,8 @@ export function leaveLine(request: AgencyLeaveRequest): AgencyMessageKey {
   if (request.status === 'PLATFORM_REJECTED') return 'agency.leave.platformRejectedLine';
   return request.escalation === 'APPEAL' ? 'agency.leave.platformAfterAppeal' : request.escalation === 'OWNER_TIMEOUT' ? 'agency.leave.platformAfterTimeout' : 'agency.leave.platformAfterOwner';
 }
+
+/** What the owner sends to change the agency profile. Without a new cover the current one is kept. */
+export function agencyProfileInput(name: string, intro: string, coverKey?: string) {
+  return { name: name.trim(), intro: intro.trim(), ...(coverKey ? { coverKey } : {}) };
+}

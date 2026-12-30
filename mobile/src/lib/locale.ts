@@ -54,3 +54,6 @@ export function formatDuration(locale: MobileLocale, value: number, unit: Durati
   const tail = value % 100;
   return count + ' ' + (tail >= 3 && tail <= 10 ? words[2] : words[3]);
 }
+
+/** Text a user wrote, shown in its own direction line by line, so Latin text keeps its punctuation in place inside an Arabic screen. */
+export const userText = (value: string) => value.split('\n').map(line => '\u2068' + line + '\u2069').join('\n');
