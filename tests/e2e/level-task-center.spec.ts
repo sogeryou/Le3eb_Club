@@ -1,3 +1,4 @@
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect as baseExpect, test, type Browser, type Page } from '@playwright/test';
 import { BUSINESS_TOKEN_KEY } from '../../client/router/routes';
@@ -173,8 +174,8 @@ test('level, benefits and task pages show the companion\'s real numbers in three
       await tabPage.context().close();
     }
 
-    // A settled level. The disposable app has no finished week to settle, so the answer of the level
-    // request is replaced by the same answer with a settled level in it; everything else is the real app.
+    // A level in the middle of the table, with a streak and deductions: the answer of the level request is
+    // replaced by the same answer with those numbers in it. The test below settles a real week instead.
     for (const locale of ['en', 'ar', 'tr'] as const) {
       const text = copy[locale];
       const tabPage = await tab(companion, locale);
@@ -215,6 +216,120 @@ test('level, benefits and task pages show the companion\'s real numbers in three
     }
   } finally {
     await Promise.all(contexts.map(context => context.close().catch(() => {})));
+    await app.stop();
+  }
+});
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+/**
+ * Moves every stored date one week back, which is the same as the clock having moved one week on:
+ * what the companion did through the app a moment ago now lies in a week that has ended.
+ */
+function oneWeekBack(value: unknown, now: number): unknown {
+  const day = (text: string) => new Date(Date.parse(text + 'T00:00:00Z') - WEEK_MS).toISOString().slice(0, 10);
+  if (typeof value === 'number') return Math.abs(value - now) < 60 * 24 * 60 * 60 * 1000 ? value - WEEK_MS : value;
+  if (typeof value === 'string') return value.replace(/\b20\d\d-\d\d-\d\d\b(?!T)/g, day);
+  if (Array.isArray(value)) return value.map(item => oneWeekBack(item, now));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [oneWeekBack(key, now), oneWeekBack(item, now)]));
+  return value;
+}
+
+test('a week that has ended is settled by the server, and the level pages show its result', async ({ page, browser }, info) => {
+  test.setTimeout(420_000);
+  const app = await isolatedApp({ client: true, startupTimeoutMs: 90_000 });
+  const evidence = process.env.QA_CAPTURE ? path.resolve('qa-artifacts/level-task-center') : info.outputPath('evidence');
+  try {
+    const login = async (email: string, password = LOCAL_SEED_PASSWORD) => {
+      const result = await page.request.post(app.origin + '/api/auth/login', { data: { email, password } });
+      expect(result.ok(), email).toBeTruthy();
+      return { Authorization: 'Bearer ' + (await result.json()).token };
+    };
+    const read = async (url: string, headers: Record<string, string>) => (await page.request.get(app.origin + url, { headers })).json();
+    const post = async (url: string, headers: Record<string, string>, data?: unknown) => {
+      const response = await page.request.post(app.origin + url, { headers, data });
+      expect(response.ok(), url + ' ' + response.status()).toBeTruthy();
+      return response.json();
+    };
+
+    // This week, through the app: the companion opens the level page (a login day) and a new user answers a greeting.
+    let companion = await login('pubg@local.le3eb.invalid');
+    const fresh = { email: `level-settled-${Date.now()}@local.invalid`, password: 'local-level-test-only' };
+    expect((await page.request.post(app.origin + '/api/auth/register', { data: { nationality: 'SA', username: 'Settled Newcomer', ...fresh } })).status()).toBe(201);
+    const newcomer = await login(fresh.email, fresh.password);
+    const target = (await read('/api/greetings/new-users', companion)).users.find((user: { name: string }) => user.name === 'Settled Newcomer');
+    const greeting = await post('/api/greetings', companion, { userId: target.id, textId: 'welcome' });
+    await post(`/api/conversations/${greeting.conversationId}/messages`, newcomer, { content: 'Hello!' });
+    const live = await read('/api/companions/me/level', companion);
+    expect(live).toMatchObject({ isRanked: false, latestBreakdown: null, currentWeek: { earned: { activity: 8, service: 0 } } });
+
+    // A week passes. Nothing can be settled before that: the admin request finds no finished week.
+    const admin = await login('admin@local.le3eb.invalid');
+    expect(await post('/api/admin/companion-levels/settle', admin, {})).toMatchObject({ totalCompanions: 0 });
+    await app.restart({}, () => {
+      const file = path.join(app.root, 'backend/data/storage.json');
+      writeFileSync(file, JSON.stringify(oneWeekBack(JSON.parse(readFileSync(file, 'utf8')), Date.now())));
+    });
+
+    // The server settles the finished week itself, through the admin request operations would use.
+    const run = await post('/api/admin/companion-levels/settle', await login('admin@local.le3eb.invalid'), {});
+    expect(run).toMatchObject({ status: 'COMPLETED', alreadyCompleted: false });
+    expect(run.processedCount).toBeGreaterThan(0);
+    // A second request settles nothing again.
+    expect(await post('/api/admin/companion-levels/settle', await login('admin@local.le3eb.invalid'), {})).toMatchObject({ alreadyCompleted: true, processedCount: 0 });
+
+    companion = await login('pubg@local.le3eb.invalid');
+    const settled = await read('/api/companions/me/level', companion);
+    expect(settled).toMatchObject({ isRanked: true, level: 1, score: 8, lastSettledWeekKey: run.weekKey,
+      exposure: { multiplier: 1, isUnrankedDefault: false },
+      latestBreakdown: { activity: 8, service: 0, decay: 0, penalty: 0, scoreDelta: 8, tasks: { login: 3, greet: 5 } } });
+    // The new week starts from nothing: last week's greeting is not counted twice.
+    expect((await read('/api/companions/me/tasks', companion)).tasks.find((task: { id: string }) => task.id === 'greet')).toMatchObject({ currentValue: 0, earnedPts: 0 });
+
+    for (const locale of ['en', 'ar', 'tr'] as const) {
+      const text = copy[locale];
+      const context = await browser.newContext({ viewport: { width: 375, height: 812 } });
+      try {
+        await context.addInitScript(({ token, storageKey, locale }) => {
+          localStorage.setItem(storageKey, token);
+          localStorage.setItem('le3eb_locale', locale);
+        }, { token: companion.Authorization.slice('Bearer '.length), storageKey: BUSINESS_TOKEN_KEY, locale });
+        const tabPage = await context.newPage();
+        tabPage.setDefaultTimeout(15_000);
+        const shot = async (name: string) => {
+          await tabPage.evaluate(() => window.scrollTo(0, 0));
+          expect(await tabPage.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+          await tabPage.screenshot({ path: path.join(evidence, `${name}-${locale}.png`), animations: 'disabled', fullPage: true });
+        };
+        await tabPage.goto(app.origin);
+        await tabPage.getByRole('button', { name: text.me, exact: true }).click();
+        await tabPage.getByRole('button', { name: text.playerCenter }).click();
+        const card = tabPage.getByRole('button', { name: text.playerLevel });
+        await expect(card).toContainText(/(LV|SV)\.\s*1/);
+        await card.click();
+        await expect(tabPage.getByRole('heading', { name: text.myLevel, exact: true })).toBeVisible();
+        await expect(tabPage.getByText(/^(LV|SV)\.1$/)).toBeVisible();
+        await expect(tabPage.getByText(text.first)).toHaveCount(0);
+        await expect(tabPage.getByText('—', { exact: true })).toHaveCount(0);
+        await expect(tabPage.getByText('×1.00')).toBeVisible();
+        const now = await read('/api/companions/me/level', companion);
+        await expect(tabPage.getByText(new RegExp(`^${now.nextLevel.pointsRemaining} `))).toBeVisible();
+        await expect(tabPage.getByText(String(now.currentWeek.estimate.projectedScore), { exact: true }).first()).toBeVisible();
+        // Last settlement: +8 activity, +0 service, no decay, no penalty, +8 in total.
+        const last = tabPage.locator('h2', { hasText: /Last Settlement|آخر تسوية|Son Hesaplama/ }).locator('xpath=following-sibling::*[1]');
+        await expect(last).toContainText('+8');
+        await expect(last.getByText('+8', { exact: true })).toHaveCount(2);
+        await expect(last.getByText('+0', { exact: true })).toHaveCount(1);
+        await expect(last.getByText('-0', { exact: true })).toHaveCount(2);
+        await shot('my-level-real-settlement');
+
+        await tabPage.getByRole('button', { name: text.benefits, exact: true }).click();
+        await expect(tabPage.getByRole('row').nth(1)).toHaveAttribute('aria-current', 'true');
+        await expect(tabPage.getByText('×1.05')).toHaveCount(2);
+        await expect(tabPage.getByText(text.first)).toHaveCount(0);
+        await shot('level-benefits-real-settlement');
+      } finally { await context.close(); }
+    }
+  } finally {
     await app.stop();
   }
 });
