@@ -87,7 +87,7 @@ stateDiagram-v2
 - 以上两个新字段都是可选字段，JSON 存储不升版本；Prisma 迁移 `20261215090000_service_unit_and_service_end` 只加 `Companion.serviceUnit`、`Order.serviceEndedAt` 两个可空列。
 - `shared/schemas.ts`：`CreateOrderSchema`（`quantity` 1–100、`requestId` 8–80 位）、`ReportStartIssueSchema`（reason ≤500）。
 - `shared/reviews.ts`：`reviewFeedbackLimit = 500`。`shared/disputeAttachments.ts`：最多 3 个，图片 5MB，视频 200MB。
-- 凭证文件存本地目录 `backend/data/order-proofs/`（权限 0600），不在对象存储。
+- 凭证文件存数据目录下的 `order-proofs/`（数据目录由 `STORAGE_DATA_DIR` 指定，未设置时为 `backend/data/`；权限 0600），不在对象存储。
 - Prisma：`Order`、`Review`、`RiskEvent`；枚举 `OrderStatus`、`OrderFundingStatus`、`OrderCancellationReason`、`OrderStartTimedOutFor`、`ReviewStatus`。迁移：`prisma/migrations/20261128101326_initial_v11`、`20261211002000_current_json_compatibility`。
 
 ## 关键流程与规则在代码里的位置
@@ -97,7 +97,7 @@ stateDiagram-v2
 | 冻结 / 退回 / 结算 / 超时 | `backend/domain/orderFunding.ts`：`reserve`、`cancel`、`complete`、`expireDue`、`commit`；`ACCEPT_ORDER_WINDOW_MS`、`START_CONFIRMATION_WINDOW_MS`（各 15 分钟） |
 | 欠款禁下单 | `backend/routes/business.ts` `POST /api/orders` + `orderFunding.reserve` 抛 `WALLET_DEBT_BLOCKED` |
 | 同区限制 | `backend/domain/regionScope.ts`：`companionRegion`、`viewerRegion` |
-| 价格区间 | `backend/policy/leveling.ts`：`levelFromHourlyRate`、`assertRateInLevelBand` |
+| 价格范围 | `backend/domain/companionProfile.ts`：按游戏、按计价单位的范围（默认 5–60 金币）。等级不限制价格；`backend/policy/leveling.ts` 的 `rankingGroupFromPrice` 只用于推荐排行分组 |
 | 结算钻石 | `business.ts`：`settlementDiamonds = floor(totalPrice × orderDiamondsPerCoin)` |
 | 状态与权限校验 | `business.ts`：`actionOrder()` |
 | 计价单位 | `shared/serviceUnits.ts`；`backend/domain/publicCompanion.ts`：`companionServiceUnit`、`bookableServices`；下单快照在 `business.ts` `POST /api/orders`。陪玩修改服务时，已配置的第一个服务（基础价）的单价和单位随之同步 |
@@ -106,6 +106,24 @@ stateDiagram-v2
 | 评价敏感词 | `business.ts`：`MODERATION_BLOCKLIST` |
 | 争议开风控事件 | `orderFunding.moveToReview` → `createRiskEvent('ORDER_DISPUTE')` |
 | 陪玩排序 / 等级周结算 | `backend/algo/m6Exposure.ts`、`backend/algo/m5LevelEngine.ts`、`backend/jobs/settlementCron.ts` |
+
+## 语音问候
+
+- 合同：`shared/voiceGreeting.ts`（格式、时长、大小、路径、`inspectVoice` 真实内容检查、`encodeVoiceWav`）。表单字段 `presentation.voiceGreeting = { audioKey, durationSec }`，可为 `null`。
+- 格式：WAV，PCM 16 位单声道，8–48 kHz（网页端固定转成 16 kHz，30 秒不到 1 MB，上限 3 MB）。选它的理由：所有浏览器包括 iPhone Safari 都能播；浏览器录出来的格式不通用（Chrome/Firefox 是 WebM/Opus，Safari 是 MP4/AAC）；服务端能直接从字节算出真实时长，不需要转码，也不用信客户端。
+- 上传：`POST /api/uploads/signed`，`purpose: "player_voice"`，`mime: "audio/wav"`；本地走 `/api/uploads/dev-put`（写入前就做同样的内容检查）。
+- 存储位置：对象存储 `uploads/<userId>/player_voice/<32 位十六进制>.wav`（私有桶）；开发存储 `<DATA_DIR>/player-images/uploads/<userId>/player_voice/`。代码在 `backend/storage/playerVoice.ts`。
+- 提交时（`POST /api/player/applications`）服务端读回文件，检查真实格式、大小、时长，并用算出来的时长覆盖客户端报的；不是本人的 key 或检查不过返回 422 `PLAYER_ATTACHMENT_INVALID`，`field: voiceGreeting`。
+- 读取：
+  - `GET /api/player/voice/:key`：已通过的录音，不需要登录。条件在 `voiceIsPublic`（陪玩已通过且未暂停、账号未注销未冻结、该游戏为 APPROVED 且当前就是这条）。
+  - `GET /api/player/applications/:applicationId/voice`：申请里的录音。本人随时；审核人只在待审期间。
+  - `GET /api/player/me/voice/:key`：本人自己的（草稿、待审、已通过）。
+  - 三个接口都支持 `Range`（Safari 播放前会先发范围请求），都是 `Cache-Control: private, no-store`，下架后立即失效。
+- 对外数据：`GET /api/companions`、`/api/companions/:id` 的 `voice`（整个陪玩用）和 `games[].voice`（每个游戏），值为 `{ url, durationSec }` 或 `null`。
+- 删除规则在 `backend/domain/voiceGreeting.ts`：文件一旦没有草稿、待审申请、已通过游戏引用就删；从没提交过的上传在该账号下次申请上传地址时清掉（存满一天后）。
+- 前端：`client/voice/`（`voicePlayer.ts` 全页唯一播放器，`VoiceKey.tsx` 播放键和审核页试听，`VoiceGreetingField.tsx` 录音，`voiceAudio.ts` 解码转 WAV）。
+- 数据：`storage.json` 的 schema 版本没变（仍是 17），`voiceGreeting` 多了可选的 `audioKey`；Prisma 里该列本来就是 Json，没有新迁移。`scripts/pg-snapshot-schema.ts` 已重新生成。
+- 测试：`tests/unit/voice-greeting.spec.ts`、`tests/integration/voice-greeting.spec.ts`、`tests/e2e/voice-greeting.spec.ts`（真实点击；用 Chromium 的假麦克风设备录音）。
 
 ## 配置与环境变量
 
@@ -136,12 +154,11 @@ stateDiagram-v2
 ## 已知限制 / 待确认
 
 - `AWAITING_COMPLETION` 无超时自动确认——是否要自动确认、多久，待确认。
-- 价格区间按 `LEVEL_TIERS` 的美元区间（5–60）校验，而 `unitPrice` 同时被当作金币价算 `totalPrice`——单位是否一致待确认。
 - `POST /api/reviews` 未校验 `rating` 在 1–5（`Number(rating || 5)`）。
 - `ORDER_HOLD` + `ORDER_PAY` 双记负数导致流水求和双扣；账本卡 1 修。
-- 凭证目录固定为 `backend/data/order-proofs/`，不随 `STORAGE_DATA_DIR` 变化——部署卷是否覆盖待确认。
+- 新凭证写在数据目录下；改过数据目录之前留在 `backend/data/order-proofs/` 的文件仍会被读到，不会被移动或删除（见 `backend/storage/localFiles.ts`）。
 - `RESOLVE_DISPUTE` 只处理无冻结的历史争议单。
 - 优惠券逻辑仍在下单接口里，但功能已暂停（主人定）；前端不传 `couponGrantId`。
-- 按局收费沿用按小时的等级价格区间（字段名仍叫 `hourlyRate`）和数量上限 100——是否单独定区间待确认。
+- 按局收费的价格范围按游戏和计价单位配置（字段名仍叫 `hourlyRate`），数量上限 100。
 - `settlementCron` 调用时传空统计，周结算实际未生效。
-- 语音问候没有任何存储：`POST /api/companions/apply` 只收 `gameName`、`intro`、`hourlyRate`、`serviceLanguage`、`serviceUnit`；`companions[]` 没有语音字段；上传接口（`/api/uploads/*`）只有头像、举报证据、工单附件三种用途，都不收音频；前端申请页的 `voiceUrl` 恒为空串，录音按钮接的是「暂不可用」。所以陪玩列表、排行、主页接口都不返回语音地址。要做需要：录音上传接口（格式、时长、大小上限）、存储位置、是否过审后才公开、公开读取方式——待确认。
+- 语音问候：iPhone Safari 真机没验证；没有后台单独下架一条录音的接口；注销后的对象存储文件由注销清除任务删（见「语音问候」）。

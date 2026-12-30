@@ -8,6 +8,8 @@ import {
 } from '../shared/playerApplications';
 import { gameFields, gameLabel } from '../shared/gameOptions';
 import { PrivateImage } from '../client/components/PrivateImage';
+import { VoiceClip } from '../client/voice/VoiceKey';
+import { stopVoice } from '../client/voice/voicePlayer';
 import { useRegionCopy } from '../client/components/RegionChangePanel';
 import { useI18n } from '../client/i18n/I18nProvider';
 import { localizeServiceUnit } from '../client/i18n/serviceUnit';
@@ -65,6 +67,7 @@ export function PlayerApplicationReview({ token }: { token: string }) {
   }, [token]);
 
   const select = (applicationId: string) => {
+    stopVoice();
     setSelected(applicationId);
     setMessage(null);
     setConfirming(null);
@@ -172,6 +175,12 @@ export function PlayerApplicationReview({ token }: { token: string }) {
           <div className="flex items-start gap-3">
             <PrivateImage src={d.presentation.coverUrl} token={token} alt={t('player.apply.coverImage')} className="h-32 w-24 shrink-0 rounded-xl bg-black/30 object-cover" />
             <p className="break-words" dir="auto">{d.presentation.coverIntro}</p>
+          </div>
+          <div data-admin-player-voice>
+            <p className="text-gray-400">{t('voice.review')}</p>
+            {d.presentation.voiceGreeting
+              ? <VoiceClip key={d.applicationId + ':' + d.version} tone="admin" src={d.presentation.voiceGreeting.accessPath} token={token} durationSec={d.presentation.voiceGreeting.durationSec} />
+              : <p>{t('voice.reviewNone')}</p>}
           </div>
           {d.services.map((service, index) => <p key={index} className="rounded-xl bg-white/5 p-3">
             <bdi className="font-bold">{service.name}</bdi> · {service.unitPrice} / {localizeServiceUnit(service.unit, locale)}

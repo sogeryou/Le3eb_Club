@@ -160,7 +160,8 @@ export function MePage() {
 
                 <FlatRows className="mt-3.5">
                   <MeRow icon={GearIcon} label="Settings" onClick={() => navigateTo('SETTINGS')} />
-                  <MeRow icon={UserPlus} label="New Users" onClick={() => navigateTo('NEW_USERS')} />
+                  {/* Only approved companions greet new users; the server refuses everyone else. */}
+                  {userRole === 'PLAYER' && <MeRow icon={UserPlus} label="New Users" onClick={() => navigateTo('NEW_USERS')} />}
                   <MeRow icon={Ban} tone="text-red-400" label="Blacklist" onClick={() => navigateTo('SETTINGS_BLACKLIST')} />
                   {/* The report list needs a session, like the rows around it: a guest gets the sign-in prompt. */}
                   <MeRow icon={Flag} label="My reports"
