@@ -137,7 +137,6 @@ stateDiagram-v2
 
 - `AWAITING_COMPLETION` 无超时自动确认——是否要自动确认、多久，待确认。
 - 价格区间按 `LEVEL_TIERS` 的美元区间（5–60）校验，而 `unitPrice` 同时被当作金币价算 `totalPrice`——单位是否一致待确认。
-- `POST /api/reviews` 未校验 `rating` 在 1–5（`Number(rating || 5)`）。
 - `ORDER_HOLD` + `ORDER_PAY` 双记负数导致流水求和双扣；账本卡 1 修。
 - 凭证目录固定为 `backend/data/order-proofs/`，不随 `STORAGE_DATA_DIR` 变化——部署卷是否覆盖待确认。
 - `RESOLVE_DISPUTE` 只处理无冻结的历史争议单。

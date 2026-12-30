@@ -44,7 +44,7 @@ flowchart LR
 | GET | `/api/tickets/:id/attachments/:attachmentId` | 读附件（`private, no-store`、`nosniff`） | 登录 + 本人 | `TICKET_ATTACHMENT_NOT_FOUND` |
 | GET | `/api/notifications/system` | 我的系统通知 | 登录 | — |
 | PUT | `/api/notifications/system/read` | `{id?}` 单条或全部已读 | 登录 | `NOTIFICATION_INVALID` 400、`NOTIFICATION_NOT_FOUND` 404 |
-| GET | `/api/admin/tickets?status=&region=` | 后台列表（`region` 可为 `ar/tr/en/unplaced`） | 管理员（`requireAdmin()` 不限具体权限） | `TICKET_STATUS_INVALID` |
+| GET | `/api/admin/tickets?status=&region=` | 后台列表（`region` 可为 `ar/tr/en/unplaced`） | 管理员 | `TICKET_STATUS_INVALID` |
 | GET | `/api/admin/tickets/:id` | 后台详情 | 管理员 | `TICKET_NOT_FOUND` |
 | POST | `/api/admin/tickets/:id/assign` | `{assignee?}` 分配（默认自己） | 管理员 | `TICKET_ALREADY_RESOLVED`、`VALIDATION_ERROR` |
 | POST | `/api/admin/tickets/:id/reply` | 客服回复；OPEN 自动转 ASSIGNED；发 `TICKET_REPLY` 通知 | 管理员 | `TICKET_ALREADY_RESOLVED` + 附件错误码 |
@@ -98,8 +98,7 @@ flowchart LR
 ## 已知限制 / 待确认
 
 - 后台没有工单 UI（`admin/` 下无 tickets 页面，`admin/services/adminApi.ts` 也没有工单方法）。
-- 后台工单接口只要求「是管理员」，不区分具体权限（`requireAdmin()` 无参数）—— 待确认是否需要专门的客服权限。
 - 用户追加回复不通知客服；客服侧没有未读/待办提醒。
 - 系统通知无轮询：仅在切换页面时重新拉取。
-- `subject` 字段名义上允许 200 字自由文本，前端只提交类型代码；后端未校验必须是 `TICKET_CATEGORIES` 之一。
+- `subject` 字段名义上允许 200 字自由文本，前端只提交类型代码。
 - 注销中/已注销用户是否还能提交工单、注销后工单如何保留 —— 代码未做限制，待确认（见[账号注销](../account-deletion/product.md)）。

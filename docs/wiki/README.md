@@ -1,6 +1,6 @@
 # Le3eb 项目 Wiki
 
-> 最后核对：PR #54（基于 main 724f773，2026-12-13）
+> 最后核对：按代码现状核对（main 8359258，2026-12-29）、PR #54（基于 main 724f773，2026-12-13）
 
 这里是 Le3eb 每个板块的说明书。每个板块都有两份文档：
 
@@ -17,16 +17,16 @@
 | 个人资料 | 资料编辑、头像、陪玩公开主页、设置页 | 已上线代码 | [产品](profile/product.md) | [技术](profile/tech.md) |
 | 落区与多区隔离 | 阿语区、土耳其语区、英语国际区，以及改区 | 已上线代码 | [产品](regions/product.md) | [技术](regions/tech.md) |
 | 多语言与 RTL | 阿语、英语、土耳其语，从右到左排版 | 已上线代码 | [产品](i18n/product.md) | [技术](i18n/tech.md) |
-| 钱包 | 金币、钻石、充值、欠款 | 已上线代码（真实充值未开） | [产品](wallet/product.md) | [技术](wallet/tech.md) |
+| 钱包 | 金币、钻石、充值、提现、兑换、欠款 | 已上线代码（真实充值未开） | [产品](wallet/product.md) | [技术](wallet/tech.md) |
 | 陪玩与订单 | 下单、接单、完成、评价、争议 | 已上线代码 | [产品](orders/product.md) | [技术](orders/tech.md) |
-| 退款追偿与资产账本 | 金币流向可追溯、欠款自动还 | 开发中 | [产品](asset-ledger/product.md) | [技术](asset-ledger/tech.md) |
-| 礼物 | 聊天和陪玩主页送礼 | 卡 E 已实现，待验收 | [产品](gifts/product.md) | [技术](gifts/tech.md) |
+| 退款追偿与资产账本 | 金币流向可追溯、欠款自动还 | 已上线代码 | [产品](asset-ledger/product.md) | [技术](asset-ledger/tech.md) |
+| 礼物 | 聊天和陪玩主页送礼 | 已上线代码 | [产品](gifts/product.md) | [技术](gifts/tech.md) |
 | 社区与关系 | 动态、首页 Banner、关注和拉黑、游戏目录 | 已上线代码 | [产品](community/product.md) | [技术](community/tech.md) |
 | 聊天 | 私信和会话列表 | 已上线代码 | [产品](chat/product.md) | [技术](chat/tech.md) |
 | 客服工单与站内通知 | 提交反馈、客服回复、通知中心 | 已上线代码 | [产品](support-tickets/product.md) | [技术](support-tickets/tech.md) |
 | 内容审核、下架、申诉与举报 | 举报、下架、作者申诉 | 已上线代码 | [产品](moderation/product.md) | [技术](moderation/tech.md) |
 | 账号注销 | 7 天冷静期、撤销、到期执行 | 已上线代码 | [产品](account-deletion/product.md) | [技术](account-deletion/tech.md) |
-| 公会中心 | 创建和加入公会、成员、会长审核、邀请、退出 | A 期前端已做并对齐接口约定，后端未做，未合入 | [产品](agency/product.md) | [技术](agency/tech.md) |
+| 公会中心 | 创建和加入公会、成员、会长审核、邀请、退出 | 已上线代码（A 期：成员与审核；分成未做） | [产品](agency/product.md) | [技术](agency/tech.md) |
 | 后台管理 | 现有后台页面和接口 | 部分完成，完整后台以后统一做 | [产品](admin/product.md) | [技术](admin/tech.md) |
 | App | iOS 和安卓（Expo React Native） | 第一阶段已合入，内购待做 | [产品](mobile-app/product.md) | [技术](mobile-app/tech.md) |
 | 数据存储 | JSON 主存储、Postgres 核对、迁移、备份、对象存储 | 已上线代码 | [产品](data-storage/product.md) | [技术](data-storage/tech.md) |

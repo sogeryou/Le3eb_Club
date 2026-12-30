@@ -1,6 +1,6 @@
 # 公会中心 · 技术说明
 
-> 最后核对：分支 feat/agency-center-ui（2026-12-18，前端；样式已改为原型 v4，接口对齐后端卡 1–7 的实现，未合入）
+> 最后核对：按代码现状核对（main 8359258，2026-12-29）。公会中心已通过 PR #106 合入 main。
 
 这里写的是网页前端。后端在 `backend/routes/agencies.ts`、`backend/routes/playerApplications.ts`（卡 1–7），前端这条分支没有改动 `backend/`、`prisma/`、钱包和订单。
 
@@ -113,7 +113,7 @@
 
 ## 已知限制和待确认
 
-- 后端问题（2026-12-18 发现，待后端修）：`GET /api/agencies/me/invitations` 永远返回 403。原因是 `backend/routes/agencies.ts` 里 `/api/agencies/:agencyId/invitations` 注册在它前面，`me` 被当成了公会 ID。修好之前被邀请的用户看不到也接受不了邀请；页面此时显示「没有权限」。真实后端的走查因此改用「申请加入」进公会，邀请列表页只在替身后端下验证过。
+- `GET /api/agencies/me/invitations` 曾因路由注册顺序返回 403（2026-12-18 发现），已修：`backend/routes/agencies.ts` 现在先注册 `/me` 路径，被邀请的用户可以查看和接受邀请。
 - 422 的 `error.details.field` 在约定里是任意字符串。页面上没有对应输入项的字段（比如 `leaveCooldownDays`、`commissionRate`）按普通失败提示。
 - 申诉只发 `expectedVersion`，没有填写申诉说明的界面（约定里 `note` 是可选的）。
 - 约定里有但页面没显示的字段：`region`、`appealNote`、`previousProfile`。

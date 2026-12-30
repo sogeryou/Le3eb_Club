@@ -175,7 +175,7 @@ flowchart LR
 - 页面脚本虽然读不到 refresh token，但只要页面开着，脚本仍能调用 `/api/auth/refresh` 换新的 access token；httpOnly Cookie 防的是令牌被带走后长期使用，不防页面内的脚本注入。
 - 改用 Cookie 之前签发给网页、从未被保存的 refresh token 仍留在缓存里直到 30 天过期或账号 `tokenEpoch` 变化；它们没有被任何客户端持有。
 - 网页端登出只撤销本浏览器的 refresh token，不影响同账号在其他设备的会话；改密码、冻结、申请注销会让该账号所有 refresh token 失效。
-- 验证码存在进程内存：重启丢失、多实例不共享；`checkLoginAttempt` 为空实现（验证码登录不限流，只靠单码 5 次上限）。
+- 验证码存在进程内存：重启丢失、多实例不共享。
 - 发码接口接受 `register` 用途，但兑换时只认 `login` / `reset_password`，`register` 码实际无法使用，待确认是否清理。
 - Google 校验依赖 `googleIdentity.ts` 的 RS256 公钥缓存；同邮箱关联线上未逐项复现（见计划文档验收记录）。
 - `LinkedAccountsPage` 的绑定 / 解绑为旧展示层演示，未接后端，是否下线待确认。

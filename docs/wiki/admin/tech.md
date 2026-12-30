@@ -123,5 +123,3 @@ flowchart LR
 - `AdminWorkbench` 工作台的角色模板下拉调用 `updateAdminRoleTemplate(dashboard.me.id)`，后端拒绝自改 → 必然 403。
 - 大部分后台正文中文硬编码，仅 `admin.*` 键与区相关组件三语；`RegionManager` 卡片四语（多一份中文，见 `admin/regionTransferCopy.ts`）。
 - 举报界面只传 `status`/`note`，未用 `action: TAKEDOWN`。
-- `/api/admin/operations/users*` 只要求 ADMIN 角色，任何管理员都能看全部用户（含邮箱、欠款），是否需收紧：待确认。
-- 工单接口用 `requireAdmin()`（任意管理员），是否需细分权限：待确认。
