@@ -42,7 +42,8 @@ export type CouponTemplate = {
 export type CouponGrant = {
   id: string;
   templateId: string;
-  userId: string;
+  /** Absent once the retention period of a closed account has passed: the row then only counts towards the issued total. */
+  userId?: string;
   status: 'ACTIVE' | 'USED' | 'EXPIRED';
   issuedAt: number;
   expiresAt: number;

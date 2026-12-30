@@ -61,6 +61,9 @@ import { registerAuthRoutes } from './routes/auth.js';
 import { createAccountDeletion } from './domain/accountDeletion.js';
 import { registerAccountDeletion } from './routes/accountDeletion.js';
 import { purgeAccountAvatars } from './storage/accountAvatars.js';
+import { createAccountRetention, type RetentionRunSummary } from './domain/accountRetention.js';
+import { registerAccountRetention } from './routes/accountRetention.js';
+import { createRetentionFiles, createRetentionRunLog, oldestSnapshotDays } from './storage/retentionFiles.js';
 import { registerBusinessRoutes } from './routes/business.js';
 import { playerMembership, type AgencyState } from './domain/agencies.js';
 import { sweepLeaves } from './domain/agencyLeave.js';
@@ -472,6 +475,16 @@ async function startServer() {
   registerAuthRoutes(app, appContext, push);
   const accountDeletion = createAccountDeletion(state, persistState);
   registerAccountDeletion(app, appContext, accountDeletion);
+  const retentionRuns = createRetentionRunLog(path.join(DATA_DIR, 'retention-runs.json'));
+  const accountRetention = createAccountRetention(state, persistState, {
+    enabled: () => env.ACCOUNT_RETENTION_PURGE_ENABLED === 'true',
+    files: createRetentionFiles(),
+    recordRun: summary => retentionRuns.append(summary),
+    oldestSnapshotDays: now => oldestSnapshotDays(path.join(DATA_DIR, 'snapshots'), now),
+    lastTrustedRunAt: async () => (await retentionRuns.read<RetentionRunSummary>())
+      .find(run => !run.clockGuard || run.trigger === 'ADMIN')?.startedAt ?? null,
+  });
+  registerAccountRetention(app, appContext, accountRetention, () => retentionRuns.read<RetentionRunSummary>());
   const orderFunding = createOrderFunding(appContext);
   registerBusinessRoutes(app, appContext, orderFunding);
   registerAgencyRoutes(app, appContext, agencies);
@@ -591,6 +604,17 @@ async function startServer() {
   const deletionTimer = setInterval(executeAccountDeletions, 60_000);
   deletionTimer.unref();
 
+  // At start and once a day. Counts only unless ACCOUNT_RETENTION_PURGE_ENABLED is on.
+  const runAccountRetention = () => {
+    void accountRetention.run({ trigger: 'TIMER' })
+      .then(summary => logger.info({ mode: summary.mode, held: summary.accountsHeld, purged: summary.accountsPurged,
+        failed: summary.accountsFailed, invalidDates: summary.accountsInvalidDates, clockGuard: summary.clockGuard }, 'account_retention_run'))
+      .catch(error => logger.error({ reason: error instanceof Error ? error.message : 'unknown' }, 'account_retention_run_failed'));
+  };
+  runAccountRetention();
+  const retentionTimer = setInterval(runAccountRetention, 24 * 3600_000);
+  retentionTimer.unref();
+
   // One snapshot per UTC day, checked hourly so a long-running process still rotates.
   const takeSnapshot = () => {
     try {
@@ -610,6 +634,7 @@ async function startServer() {
     clearInterval(snapshotTimer);
     clearInterval(leaveTimer);
     clearInterval(deletionTimer);
+    clearInterval(retentionTimer);
     logger.info({ signal }, 'shutdown_started');
     shuttingDown = true;
     server.close(async () => {

@@ -47,6 +47,8 @@ const RawEnvSchema = z.object({
   // Read directly by state/jsonState.ts at import time; listed here so it is validated and documented.
   STORAGE_DATA_DIR: z.string().min(1).optional(),
   STORAGE_SNAPSHOT_KEEP: z.coerce.number().int().min(1).default(14),
+  // Off: the daily retention run only counts. On: it removes closed accounts' data that is past its period.
+  ACCOUNT_RETENTION_PURGE_ENABLED: z.enum(['true', 'false']).default('false'),
 });
 
 export type AppEnv = z.infer<typeof RawEnvSchema>;
