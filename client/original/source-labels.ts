@@ -7,7 +7,7 @@ export const AR_SOURCE_LABELS: Record<string, string> = {
   'Nickname': 'الاسم المستعار', 'Gender': 'الجنس', 'Female': 'أنثى', 'Male': 'ذكر',
   'Birthday': 'تاريخ الميلاد', 'Country / Region': 'البلد أو المنطقة', 'Bio': 'نبذة عنك',
   'Saving…': 'جارٍ الحفظ…', 'Discard': 'تجاهل', 'Discard unsaved changes?': 'هل تريد تجاهل التغييرات غير المحفوظة؟',
-  'Enter a valid nickname (2–24 characters).': 'أدخل اسمًا مستعارًا صالحًا من 2 إلى 24 حرفًا.',
+  'Enter a valid nickname (2–24 characters).': 'أدخل اسمًا مستعارًا صالحًا من ٢ إلى ٢٤ حرفًا.',
   'Could not load your profile.': 'تعذر تحميل ملفك الشخصي.', 'Loading profile…': 'جارٍ تحميل الملف الشخصي…',
   'Profile': 'الملف الشخصي', 'This account is unavailable.': 'هذا الحساب غير متاح.',
   'Retry': 'إعادة المحاولة', 'Playlinks': 'روابط اللعب', 'Manage Playlinks': 'إدارة روابط اللعب',

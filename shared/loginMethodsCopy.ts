@@ -108,7 +108,7 @@ const copies: Record<Locale, LoginMethodsCopy> = {
     stepTitle: { link_google: 'ربط Google', link_email: 'تفعيل الدخول بالبريد الإلكتروني', unlink_google: 'إلغاء ربط Google' },
     chooseGoogle: email => `اختر حساب Google الذي يستخدم ${ltr(email)}.`,
     googleUnavailable: 'تسجيل الدخول عبر Google غير متاح حاليًا. حاول لاحقًا.',
-    codeSent: email => `أرسلنا رمزًا من 6 أرقام إلى ${ltr(email)}.`,
+    codeSent: email => `أرسلنا رمزًا من ٦ أرقام إلى ${ltr(email)}.`,
     codeLabel: 'رمز التحقق',
     resend: 'إعادة إرسال الرمز',
     resendIn: seconds => `إعادة الإرسال بعد ${seconds} ث`,

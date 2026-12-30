@@ -40,7 +40,7 @@ export const communityCopy = {
     placeholder: 'شارك لقطة مميزة أو ابدأ نقاشًا…',
     addImages: 'أضف صورًا',
     removeImage: (index: number) => `إزالة الصورة ${index}`,
-    imageError: 'استخدم JPEG أو PNG أو WebP. الحد 9 صور، 5 ميغابايت للصورة و30 ميغابايت إجمالًا.',
+    imageError: 'استخدم JPEG أو PNG أو WebP. الحد ٩ صور، ٥ ميغابايت للصورة و٣٠ ميغابايت إجمالًا.',
     publish: 'نشر', publishing: 'جارٍ النشر…', publishError: 'تعذّر النشر. حاول مجددًا.',
     addComment: 'اكتب تعليقًا…', loading: 'جارٍ التحميل…', loadError: 'تعذّر تحميل المنشورات.', commentsLoadError: 'تعذّر تحميل التعليقات.', retry: 'إعادة المحاولة', likeError: 'تعذّر تحديث الإعجاب. حاول مجددًا.',
     post: 'المنشور', comments: 'التعليقات', noComments: 'لا توجد تعليقات بعد',
