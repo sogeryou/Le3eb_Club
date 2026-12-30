@@ -104,7 +104,7 @@ export default function OrderDetail() {
   const extraLabel: Record<OrderExtra, MobileMessageKey> = { 'report-start-issue': 'mobile.startIssue', abort: 'mobile.stopService', dispute: 'mobile.dispute' };
   const deadline = order ? orderDeadline(order) : undefined;
   const actions = order ? orderActions(order) : [];
-  const coins = (value: number) => formatNumber(locale, value) + ' ' + t('mobile.coins');
+  const coins = (value: number) => formatNumber(locale, value) + ' ' + t(value === 1 ? 'mobile.coin' : 'mobile.coins');
   const stars = (value: number, onPress?: (value: number) => void) => <Row accessibilityLabel={formatNumber(locale, value) + ' ' + t('mobile.stars')} style={{ gap: 4 }}>{[1, 2, 3, 4, 5].map(star =>
     <Pressable key={star} accessibilityRole="button" accessibilityLabel={formatNumber(locale, star) + ' ' + t('mobile.stars')} testID={'star-' + star} disabled={!onPress} onPress={() => onPress?.(star)} style={{ minWidth: 40, minHeight: 44, justifyContent: 'center' }}>
       <Copy style={{ fontSize: 28, color: star <= value ? colors.gold : colors.border }}>★</Copy></Pressable>)}</Row>;
