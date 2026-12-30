@@ -35,6 +35,10 @@ stateDiagram-v2
 
 ## 后端接口
 
+### 写入前内容词表拦截（三语）
+
+在社区发帖、评论、昵称、简介、Playlink（`nickname`/`style`）陪玩申请与资料提交（`intro`/`introduction`/`coverIntro`/`style` 及随申请提交的服务 `name`/`description`）、服务新增与编辑（`name`/`description`）以及公会创建与资料修改（`name`/`intro`）的写入入口（`POST /api/community/posts`、`POST /api/community/posts/:id/comments`、`PATCH /api/profile/me`、`PUT /api/profile/me/playlinks/:gameId`、`POST /api/player/applications`、`POST /api/companions/apply`、`POST /api/auth/welcome/complete`、`POST /api/auth/register`、`POST /api/auth/email-code/login`），提交文本经三语词表（`en`/`ar`/`tr`）归一化匹配拦截：命中返回 HTTP `422`、固定错误码 `CONTENT_WORDLIST_BLOCKED` 与 `error.details.field`（`content` / `username` / `bio` / `nickname` / `style` / `intro` / `introduction` / `coverIntro` / `name` / `description`），响应中不回显命中词，且在写盘/扣票/发通知前原子拒绝。草稿保存（`PUT /api/player/drafts/:draftId`）、私信与存量内容不受影响；订单评价（`POST /api/reviews`，`content`）同样拦截，被拦时不产生评价记录；编辑时只检查本次改动的字段，原样送回的旧内容不再检查。配置格式与归一化规则见 [docs/content-wordlist.md](../../../docs/content-wordlist.md)。
+
 | 方法 | 路径 | 作用 | 鉴权 | 主要错误码 |
 | --- | --- | --- | --- | --- |
 | POST | `/api/uploads/signed` | `{purpose:'report_attachment', mime}` 取证据图上传地址 | 登录 | `UPLOAD_MIME_INVALID`、`REPORT_STORAGE_UNAVAILABLE` 503 |
@@ -86,6 +90,7 @@ stateDiagram-v2
 
 ## 配置与环境变量
 
+- `CONTENT_WORDLIST_PATH`：外部三语内容词表 JSON 文件路径（不提交到仓库）。配置后即启用过滤：生产环境下文件不存在或语法/结构错误时启动失败并说明原因，本地和测试环境只打警告并放行；未配置或词表为空时打警告并放行。上线前用 `pnpm run wordlist:check <文件>` 检查词表。详见 [docs/content-wordlist.md](../../../docs/content-wordlist.md)。
 - `S3_ENDPOINT`、`S3_REGION`、`S3_BUCKET`、`S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY`、`S3_FORCE_PATH_STYLE`：对象存储连接。
 - `S3_BUCKET_VISIBILITY` 需为 `private` 且不设 `S3_PUBLIC_BASE_URL`，证据图存储才可用（`reportPrivateS3Enabled`）。
 - `NODE_ENV`、`STAGING_MODE`：非生产或预发时允许本地磁盘存储（`reportLocalEnabled`）。
@@ -93,8 +98,8 @@ stateDiagram-v2
 
 ## 测试
 
-- 单元：`tests/unit/moderation.spec.ts`（附件 key、文件名清洗、下架状态与注销兼容）
-- 集成：`tests/integration/moderation-appeals.spec.ts`、`tests/integration/s3-report-attachments.spec.ts`、`tests/integration/admin-operations.spec.ts`
+- 单元：`tests/unit/moderation.spec.ts`（附件 key、文件名清洗、下架状态与注销兼容）、`tests/unit/content-wordlist.spec.ts`（三语归一化、防绕过、误杀反例与配置校验）
+- 集成：`tests/integration/moderation-appeals.spec.ts`、`tests/integration/content-wordlist.spec.ts`、`tests/integration/s3-report-attachments.spec.ts`、`tests/integration/admin-operations.spec.ts`
 - e2e：`tests/e2e/moderation-appeals.spec.ts`（作者从通知中心进入被下架帖子、申诉，驳回和通过的结果通知，三语）
 - 集成：`tests/integration/moderation-appeals.spec.ts` 也断言三种通知各发一条、摘要实时读取、已注销账号不收通知
 - 界面简化截图：`docs/testing/ui-simplify/`（第 13、14 条）

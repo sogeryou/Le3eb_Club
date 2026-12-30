@@ -7,6 +7,7 @@ import { storageConnectSources } from './config/storageCsp.js';
 import { S3Client } from '@aws-sdk/client-s3';
 import { createSnapshotBackup, validateBackupConfig } from './storage/snapshotBackup.js';
 import { createSocialState } from './domain/social.js';
+import { loadContentWordlistFromEnv } from './domain/contentWordlist.js';
 import { registerRelationshipRoutes } from './routes/relationships.js';
 import express from 'express';
 import crypto from 'crypto';
@@ -91,6 +92,8 @@ const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
 async function startServer() {
   const env = loadEnv();
+  // In production a configured wordlist that cannot be loaded stops startup; elsewhere it is only a warning.
+  const contentWordlist = loadContentWordlistFromEnv(env.CONTENT_WORDLIST_PATH, logger, { production: IS_PRODUCTION });
   const pgProbe = createPgProbe(env.DATABASE_URL);
   const RECHARGE_PACKAGES = buildRechargePackages(moneyConfig);
   validatePackages(RECHARGE_PACKAGES, moneyConfig);
@@ -403,12 +406,18 @@ async function startServer() {
   };
   const requireAdmin = (permission?: AdminPermission): express.RequestHandler => {
     return (req, res, next) => {
-      const user = (req as any).authUser as { role?: UserRole; permissions?: AdminPermission[]; id?: string } | null;
+      const user = (req as express.Request & { authUser?: (typeof users)[number] }).authUser;
       if (!user || user.role !== 'ADMIN') {
         return sendError(res, 403, 'AUTH_ADMIN_ONLY', 'Admin only');
       }
-      if (permission && !(user.permissions || []).includes(permission)) {
-        return sendError(res, 403, 'AUTH_PERMISSION_DENIED', `Permission denied: ${permission}`, { permission });
+      const role = user.adminRoleTemplate;
+      // Template is a ceiling, never a substitute for the stored grants. Existing
+      // super admins predate the ticket grant and retain access without a migration.
+      if (permission === 'TICKET_MANAGE' && role === 'SUPER_ADMIN') return next();
+      if (!role || !Object.hasOwn(ROLE_TEMPLATES, role) ||
+          (role === 'SUPPORT_ADMIN' && permission !== 'TICKET_MANAGE') ||
+          (permission && (!ROLE_TEMPLATES[role].includes(permission) || !user.permissions?.includes(permission)))) {
+        return sendError(res, 403, 'AUTH_PERMISSION_DENIED', `Permission denied: ${permission ?? 'admin access'}`, { permission });
       }
       next();
     };
@@ -421,6 +430,7 @@ async function startServer() {
     diamondPolicies: state.diamondPolicies ??= [],
     regionRequests: state.regionRequests!,
     social: createSocialState(state, persistState),
+    contentWordlist,
     conversations: state.conversations,
     rechargePackages: RECHARGE_PACKAGES,
     rechargeOrders,

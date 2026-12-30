@@ -15,6 +15,7 @@ import {
   type ApplicationRow, type DraftRow,
 } from '../domain/playerApplications.js';
 import { mimeFor, ownedImage, readPlayerImage } from '../storage/playerImages.js';
+import { rejectIfWordlistBlocked } from '../domain/contentWordlist.js';
 import { playerWrites } from './playerWrites.js';
 
 const actor = (req: express.Request) => (req as express.Request & { authUserId: string }).authUserId;
@@ -29,7 +30,7 @@ function summary(ctx: AppContext, row: ApplicationRow, viewer: string) {
   return {
     applicationId: row.id, version: row.version, type: row.form.type, status: row.status,
     gameId: row.form.gameId, gameName: row.gameName, submittedAt: row.submittedAt,
-    applicant: { userId: row.userId, nickname: user?.username || 'Deleted user', avatarUrl: user?.avatarUrl ?? null },
+    applicant: { userId: row.userId, nickname: user?.username || 'Deleted user', avatarUrl: ctx.getUserById(viewer)?.adminRoleTemplate === 'CONTENT_ADMIN' ? null : user?.avatarUrl ?? null },
     membershipId: row.membershipId ?? null, decision: row.decision ?? null,
     allowedActions: pending(row) && reviewSource(ctx, viewer, row) ? ['APPROVE', 'REJECT'] as const : [],
   };
@@ -37,6 +38,7 @@ function summary(ctx: AppContext, row: ApplicationRow, viewer: string) {
 
 function detail(ctx: AppContext, row: ApplicationRow, viewer: string): PlayerApplicationDetail {
   const { screenshotKeys = [], ...gameDetails } = row.form.gameDetails;
+  if (ctx.getUserById(viewer)?.adminRoleTemplate === 'CONTENT_ADMIN') delete gameDetails.gameAccountId;
   const presentation = row.form.presentation;
   const own = viewer === row.userId;
   const base = summary(ctx, row, viewer);
@@ -182,6 +184,17 @@ export function registerPlayerApplicationRoutes(app: express.Application, ctx: A
       if (!policy || policy.gameId !== form.gameId) return fail(res, E.GAME_NOT_FOUND);
       const issue = validateForm(form, policy);
       if (issue) return fail(res, issue.code, issue.field, issue.message);
+      // An edit is compared with the approved profile: text it leaves as it was is not checked again.
+      const live = form.type === 'EDIT_GAME_PROFILE'
+        ? ctx.companionGames.find(g => g.userId === id && g.gameId === form.gameId && g.status === 'APPROVED')
+        : undefined;
+      if (rejectIfWordlistBlocked(ctx, res, 'style', form.gameDetails.style, live?.style)) return;
+      if (rejectIfWordlistBlocked(ctx, res, 'introduction', form.gameDetails.introduction, live?.introduction)) return;
+      if (rejectIfWordlistBlocked(ctx, res, 'coverIntro', form.presentation.coverIntro, live?.coverIntro)) return;
+      for (const service of form.services ?? []) {
+        if (rejectIfWordlistBlocked(ctx, res, 'name', service.name)) return;
+        if (rejectIfWordlistBlocked(ctx, res, 'description', service.description)) return;
+      }
       if (!validCover || (reused && source()?.coverImageKey !== cover)) return fail(res, E.ATTACHMENT_INVALID, 'coverImage');
       if (!validScreens) return fail(res, E.ATTACHMENT_INVALID, 'screenshot');
       p.coverImageKey = cover;
