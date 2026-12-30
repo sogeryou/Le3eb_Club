@@ -98,7 +98,7 @@ export default function CompanionDetail() {
             <Copy style={{ fontSize: 14, fontWeight: '700', color: '#FFFFFF' }}>{t(state.following ? 'v4.following' : state.followsMe ? 'mobile.followBack' : 'mobile.follow')}</Copy></Pressable> : null}
         </Row>
         <Copy accessibilityRole="header" style={{ marginTop: 10, fontSize: 22, fontWeight: '800', lineHeight: 28, letterSpacing: -0.55 }}>{companion.displayName}</Copy>
-        <Row style={{ minHeight: 32 }}><Copy selectable style={{ fontSize: 13, color: colors.muted, writingDirection: 'ltr' }}>{t('v4.id')} {(companion.userId ?? companion.id).slice(0, 8)}</Copy></Row>
+        <Row style={{ minHeight: 32 }}><Copy selectable style={{ fontSize: 13, color: colors.muted, writingDirection: 'ltr' }}>{t('v4.id')} {companion.id.slice(0, 8)}</Copy></Row>
         <Row style={{ gap: 16, marginVertical: -6 }}>{count(person.data?.followers, t('v4.profileFollowers'))}{count(person.data?.following, t('v4.profileFollowing'))}</Row>
         <Row style={{ marginTop: 6, gap: 6 }}>{statusTag}<Copy style={{ fontSize: 13, color: colors.muted }}>{t(companion.availability === 'ONLINE' ? 'mobile.online' : companion.availability === 'BUSY' ? 'mobile.busy' : 'mobile.offline')}</Copy></Row>
         {person.data?.bio ? <Copy style={{ marginTop: 10, marginBottom: 4, lineHeight: 21 }}>{person.data.bio}</Copy> : null}

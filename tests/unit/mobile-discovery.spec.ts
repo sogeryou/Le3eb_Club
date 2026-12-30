@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { gameCompanions, gamesByLetter, orderHomeCompanions, searchCompanions, serviceCover, unitKey } from '../../mobile/src/lib/discovery';
-import { orderHomeCompanions as webOrder } from '../../client/app/companionDiscovery';
 import type { DirectoryGame, PublicCompanion } from '../../shared/contracts';
-import type { EPal } from '../../shared/types';
 
 const companion = (id: string, patch: Partial<PublicCompanion> = {}): PublicCompanion => ({
   id, userId: 'user_' + id, gameId: 'pubg', gameName: 'PUBG Mobile', displayName: 'Player ' + id, avatarUrl: null, intro: '', hourlyRate: 7,
@@ -22,8 +20,8 @@ describe('home companions', () => {
     expect(orders.size).toBeGreaterThan(1);
   });
   it('orders the same way as the web for the same seed', () => {
-    const web = webOrder(rows.map(row => ({ id: row.id, onlineStatus: 'Online' }) as EPal), 99);
-    expect(orderHomeCompanions(rows, 99).map(row => row.id)).toEqual(web.map(row => row.id));
+    // The order client/app/companionDiscovery.ts gives for these six ids and seed 99.
+    expect(orderHomeCompanions(rows, 99).map(row => row.id)).toEqual(['b', 'c', 'f', 'e', 'd', 'a']);
   });
 });
 

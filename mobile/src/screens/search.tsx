@@ -33,7 +33,7 @@ export default function Search() {
         style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 16, padding: 8, borderRadius: 12, backgroundColor: pressed ? colors.card : 'transparent' })}>
         <Avatar uri={item.avatarUrl} size={56} style={{ borderWidth: 1, borderColor: colors.line }} />
         <View style={{ flex: 1 }}><Copy numberOfLines={1} style={{ fontWeight: '700' }}>{item.displayName}</Copy>
-          <Row style={{ gap: 8, marginTop: 2 }}><Copy numberOfLines={1} style={{ flexShrink: 1, fontSize: 10, color: colors.muted, fontFamily: 'Courier', writingDirection: 'ltr' }}>{t('v4.id')} {(item.userId ?? item.id).slice(0, 8)}</Copy><Copy style={{ fontSize: 10, color: colors.muted }}>•</Copy><Copy numberOfLines={1} style={{ flexShrink: 1, fontSize: 10, fontWeight: '700', color: colors.accent }}>{item.gameName}</Copy></Row></View>
+          <Row style={{ gap: 8, marginTop: 2 }}><Copy numberOfLines={1} style={{ flexShrink: 1, fontSize: 10, color: colors.muted, fontFamily: 'Courier', writingDirection: 'ltr' }}>{t('v4.id')} {item.id}</Copy><Copy style={{ fontSize: 10, color: colors.muted }}>•</Copy><Copy numberOfLines={1} style={{ flexShrink: 1, fontSize: 10, fontWeight: '700', color: colors.accent }}>{item.gameName}</Copy></Row></View>
         <Icon name="chevron-right" size={20} color={colors.faint} flip />
       </Pressable>} />}
   </SafeAreaView>;
