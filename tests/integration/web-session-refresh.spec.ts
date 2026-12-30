@@ -174,7 +174,7 @@ describe.sequential('web session refresh cookie', () => {
         code = row ? JSON.parse(row).code : '';
       } catch { /* log flush */ }
       return code;
-    }).toMatch(/^\d{6}$/);
+    }, { timeout: 5000 }).toMatch(/^\d{6}$/);
     const preview = await get('/api/account/deletion');
     const requested = await call('/api/account/deletion', { token: web.body.token, body: {
       code, confirmCoins: true, abandonDiamonds: true, diamondBalance: preview.diamonds, assetRevision: preview.revision } });

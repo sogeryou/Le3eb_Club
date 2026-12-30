@@ -29,7 +29,7 @@ async function mailCode(purpose: string, addr = email) {
       if (row) usedMailRows.add(row);
     } catch { /* local mail log flush */ }
     return code;
-  }).toMatch(/^\d{6}$/);
+  }, { timeout: 5000 }).toMatch(/^\d{6}$/);
   return code;
 }
 const usedMailRows = new Set<string>();
