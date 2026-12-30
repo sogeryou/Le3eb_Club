@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useI18n } from '../client/i18n/I18nProvider';
-import { formatCurrency, formatNumber } from '../client/i18n/format';
+import { adminMoney, adminNumber, adminTime } from './format';
+import { useAdminLocale } from './adminLocale';
 import { formatOrderTime } from '../client/lib/orderTime';
 import { adminApi, type AdminWithdrawal } from './services/adminApi';
 import { payoutConfirmCopy, type PayoutConfirmCopy } from './payoutConfirmCopy';
@@ -19,7 +20,7 @@ const statusTone: Record<AdminWithdrawal['status'], string> = {
 };
 
 /** App time, 2026/12/13 21:04 in every language, kept left to right inside a right-to-left sentence. */
-const appTime = (value: number) => '\u2066' + formatOrderTime(value) + '\u2069';
+const appTime = adminTime;
 
 /** `datetime-local` value for a moment, in the operator's own time zone. */
 function localInputValue(time: number) {
@@ -35,7 +36,7 @@ function localInputValue(time: number) {
  * Those three are not offered on the admin's own request. No money moves from here.
  */
 export function WithdrawalsPanel({ token, superAdmin, adminId, regionFilter }: { token: string; superAdmin: boolean; adminId?: string; regionFilter?: string }) {
-  const { locale } = useI18n();
+  const { locale } = useAdminLocale();
   const copy = withdrawalCopy[locale];
   const after = payoutConfirmCopy[locale];
   const statusText = (key: AdminWithdrawal['status']) => key === 'IN_TRANSIT' || key === 'FAILED_NOT_SENT' || key === 'FAILED_RETURNED' ? after.status[key] : copy.status[key];
@@ -95,12 +96,12 @@ export function WithdrawalsPanel({ token, superAdmin, adminId, regionFilter }: {
   };
   const needle = search.trim().toLowerCase();
   const visible = needle ? rows.filter(row => [row.username, row.userId, row.id].some(value => value?.toLowerCase().includes(needle))) : rows;
-  const money = (value: number) => formatCurrency(value, 'USD', locale);
+  const money = (value: number) => adminMoney(value, 'USD', locale);
   const time = appTime;
   // Bidi isolates keep a Latin name or a dollar amount in place inside an Arabic sentence.
   const isolate = (value: string) => '\u2068' + value + '\u2069';
   const summaryOf = (row: AdminWithdrawal) => ({
-    user: isolate(row.username || row.userId), n: formatNumber(row.diamondAmount, locale), usd: isolate(money(row.payoutUsd)),
+    user: isolate(row.username || row.userId), n: adminNumber(row.diamondAmount), usd: isolate(money(row.payoutUsd)),
   });
 
   return (
@@ -117,7 +118,7 @@ export function WithdrawalsPanel({ token, superAdmin, adminId, regionFilter }: {
       </div>
       <p className="pb-2 text-[13px] text-ink-2">{copy.searchHint}</p>
       {alerts && <p data-payout-alerts className={`pb-2 text-[13px] ${alerts.overdue || alerts.review ? 'font-semibold text-warn' : 'text-ink-2'}`}>
-        {fill(after.counts, { overdue: formatNumber(alerts.overdue, locale), review: formatNumber(alerts.review, locale) })}</p>}
+        {fill(after.counts, { overdue: adminNumber(alerts.overdue), review: adminNumber(alerts.review) })}</p>}
 
       <p role="status" className={`min-h-5 pb-2 text-sm ${notice?.tone === 'bad' ? 'text-bad' : 'text-ok'}`}>{notice?.text}</p>
 
@@ -141,7 +142,7 @@ export function WithdrawalsPanel({ token, superAdmin, adminId, regionFilter }: {
                     <span className={`text-[13px] font-semibold ${statusTone[row.status]}`}>{statusText(row.status)}</span>
                   </p>
                   <p className="text-[15px]">
-                    {fill(copy.diamonds, { n: formatNumber(row.diamondAmount, locale) })}
+                    {fill(copy.diamonds, { n: adminNumber(row.diamondAmount) })}
                     {' · '}<bdi>{fill(copy.payout, { usd: money(row.payoutUsd) })}</bdi>
                     {row.feeUsd > 0 && <>{' · '}<bdi>{fill(copy.fee, { usd: money(row.feeUsd) })}</bdi></>}
                   </p>
@@ -154,7 +155,7 @@ export function WithdrawalsPanel({ token, superAdmin, adminId, regionFilter }: {
                   )}
                   {row.status === 'IN_TRANSIT' && <>
                     {row.sentAt !== undefined && <p className="text-[13px] text-ink-2 [overflow-wrap:anywhere]">{fill(after.sentLine, { time: time(row.sentAt), ref: row.orderRef ?? '—' })}</p>}
-                    <p data-still-frozen className="text-[13px] text-warn">{fill(after.frozenLine, { n: formatNumber(row.diamondAmount, locale) })}</p>
+                    <p data-still-frozen className="text-[13px] text-warn">{fill(after.frozenLine, { n: adminNumber(row.diamondAmount) })}</p>
                     {row.overdue && <p data-overdue className="text-[13px] font-semibold text-bad">{after.overdue}</p>}
                     {row.manualReview && <p data-manual-review className="text-[13px] font-semibold text-warn">{after.manualReview}</p>}
                   </>}
@@ -210,10 +211,10 @@ export function WithdrawalsPanel({ token, superAdmin, adminId, regionFilter }: {
                     onSubmit={({ how }) => void act(row.id, after.arrived, () => adminApi.withdrawalConfirmPaid(token, row.id, { orderRef: row.orderRef!, confirmation: how }), after.errors)} />
                 ) : open.mode === 'giveBack' && row.status === 'IN_TRANSIT' ? (
                   <AfterSendForm key="giveBack" mode="giveBack" copy={copy} after={after} busy={busy === row.id} recordedRef={row.orderRef} summary={fill(after.giveBackConfirm, summaryOf(row))} onCancel={() => setOpen(null)}
-                    onSubmit={({ reason, orderRef }) => void act(row.id, fill(after.returned, { n: formatNumber(row.diamondAmount, locale) }), () => adminApi.withdrawalConfirmReturn(token, row.id, { orderRef, reason }), after.errors)} />
+                    onSubmit={({ reason, orderRef }) => void act(row.id, fill(after.returned, { n: adminNumber(row.diamondAmount) }), () => adminApi.withdrawalConfirmReturn(token, row.id, { orderRef, reason }), after.errors)} />
                 ) : open.mode === 'unsent' && row.status === 'APPROVED' ? (
                   <AfterSendForm key="unsent" mode="unsent" copy={copy} after={after} busy={busy === row.id} summary={fill(after.unsentConfirm, summaryOf(row))} onCancel={() => setOpen(null)}
-                    onSubmit={({ reason }) => void act(row.id, fill(after.returned, { n: formatNumber(row.diamondAmount, locale) }), () => adminApi.withdrawalFailUnsent(token, row.id, { reason }), after.errors)} />
+                    onSubmit={({ reason }) => void act(row.id, fill(after.returned, { n: adminNumber(row.diamondAmount) }), () => adminApi.withdrawalFailUnsent(token, row.id, { reason }), after.errors)} />
                 ) : null
               )}
             </li>
@@ -222,7 +223,7 @@ export function WithdrawalsPanel({ token, superAdmin, adminId, regionFilter }: {
       )}
 
       <div className="flex items-center justify-between gap-3 pt-3">
-        <p className="text-[13px] text-ink-2">{fill(copy.pageOf, { page: formatNumber(page, locale), total: formatNumber(total, locale) })}</p>
+        <p className="text-[13px] text-ink-2">{fill(copy.pageOf, { page: adminNumber(page), total: adminNumber(total) })}</p>
         <div className="flex gap-2">
           <button type="button" className={quiet} disabled={page <= 1 || state === 'loading'} onClick={() => setPage(page - 1)}>{copy.previous}</button>
           <button type="button" className={quiet} disabled={page * PAGE_SIZE >= total || state === 'loading'} onClick={() => setPage(page + 1)}>{copy.next}</button>
@@ -314,7 +315,7 @@ function PayoutForm({ copy, token, row, summary, busy, onSubmit, onCancel }: {
   copy: WithdrawalCopy; token: string; row: AdminWithdrawal; summary: string; busy: boolean;
   onSubmit: (receipt: { orderRef: string; paidAt: number }) => void; onCancel: () => void;
 }) {
-  const { locale } = useI18n();
+  const { locale } = useAdminLocale();
   const [check, setCheck] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
   const [checking, setChecking] = useState(false);
   const [orderRef, setOrderRef] = useState('');
@@ -338,7 +339,7 @@ function PayoutForm({ copy, token, row, summary, busy, onSubmit, onCancel }: {
     setAlreadySent(false);
     try {
       const result = await adminApi.withdrawalPayoutCheck(token, row.id);
-      setCheck({ tone: 'ok', text: fill(copy.precheckOk, { usd: formatCurrency(result.payoutUsd, 'USD', locale), time: appTime(result.checkedAt) }) });
+      setCheck({ tone: 'ok', text: fill(copy.precheckOk, { usd: adminMoney(result.payoutUsd, 'USD', locale), time: appTime(result.checkedAt) }) });
       setDebtBlocked(false);
     } catch (error) {
       setCheck({ tone: 'bad', text: withdrawalErrorText(copy, error) });

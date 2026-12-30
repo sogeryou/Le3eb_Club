@@ -102,7 +102,7 @@ test('real debt, ticket entry, automatic repayments and finance review', async (
     await page.close();
     const ops = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await ops.addInitScript(({ key, uiKey, admin }) => {
-      localStorage.setItem(key, admin); sessionStorage.setItem(uiKey, '1'); localStorage.setItem('le3eb_locale', 'zh-CN');
+      localStorage.setItem(key, admin); sessionStorage.setItem(uiKey, '1'); localStorage.setItem('le3eb_admin_locale', 'zh');
     }, { key: BUSINESS_TOKEN_KEY, uiKey: BUSINESS_UI_AUTH_KEY, admin });
     const reconciliation = ops.waitForResponse(r => r.url().includes('/api/admin/finance/reconciliation?') && r.ok());
     await ops.goto(app.origin + '/admin');
@@ -135,7 +135,7 @@ test('real debt, ticket entry, automatic repayments and finance review', async (
     await ops.getByPlaceholder('用户 ID', { exact: true }).fill('local_buyer_1');
     await search();
     await expect(ops.getByText('账本核对一致')).toBeVisible();
-    await expect(ops.getByText('商店退款通知总额(金币)', { exact: true })).toBeVisible();
+    await expect(ops.getByText('商店退款通知总额（金币）', { exact: true })).toBeVisible();
     await expect(ops.getByText('160 钻石', { exact: true })).toBeVisible();
     await capture(ops, 'admin-user-ledger-zh');
     await ops.getByRole('button', { name: '待追偿欠额' }).click();

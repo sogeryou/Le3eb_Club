@@ -262,7 +262,7 @@ test('renders three-language deletion notices for posts, comments, reviews and t
     try {
       await adminPage.addInitScript(({ token, key, uiKey }) => {
         localStorage.setItem(key, token);
-        localStorage.setItem('le3eb_locale', 'zh-CN');
+        localStorage.setItem('le3eb_admin_locale', 'zh');
         sessionStorage.setItem(uiKey, '1');
       }, { token: adminFresh.token, key: BUSINESS_TOKEN_KEY, uiKey: BUSINESS_UI_AUTH_KEY });
       await adminPage.goto(app.origin + '/admin');
