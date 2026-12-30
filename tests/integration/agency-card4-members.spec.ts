@@ -49,7 +49,8 @@ describe.sequential('Card 4 • agency applications, membership and private acce
     call('DELETE', root + '/' + firstId + '/members/' + membershipId, token);
 
   beforeAll(async () => {
-    app = await isolatedApp({ seeded: true });
+    // Existing self-service installations retain their application workflow during migration.
+    app = await isolatedApp({ env: { AGENCY_CREATION_POLICY: 'self-service' }, seeded: true });
     // Simulate the pre-Card-4 snapshot without touching shared or production state.
     await fixture(s => {
       delete s.agencies; delete s.agencyApplications; delete s.agencyMemberships;

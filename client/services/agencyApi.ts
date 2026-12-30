@@ -268,6 +268,8 @@ function adminPath(name: AdminRouteName, agencyId?: string, search: Record<strin
  * the version the admin was looking at and a required reason; each write has its own idempotency key.
  */
 export const agencyAdminApi = {
+  provision: (token: string, input: { ownerId: string; name: string; intro: string }) =>
+    call<AdminAgencySummary>(token, 'POST', adminPath('provision'), input),
   agencies: (token: string, options: { q?: string; status?: string; cursor?: string } = {}) =>
     call<AgencyPage<AdminAgencySummary>>(token, 'GET', adminPath('listAgencies', undefined, options)),
   members: (token: string, agencyId: string, cursor?: string) =>

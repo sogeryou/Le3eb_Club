@@ -25,7 +25,8 @@ let app: Awaited<ReturnType<typeof isolatedApp>>;
 
 test.beforeAll(async () => {
   test.setTimeout(180_000);
-  app = await isolatedApp({ client: true, startupTimeoutMs: 120_000 });
+  // Existing self-service installations retain their application workflow during migration.
+  app = await isolatedApp({ env: { AGENCY_CREATION_POLICY: 'self-service' }, client: true, startupTimeoutMs: 120_000 });
 });
 test.afterAll(async () => { await app?.stop(); });
 

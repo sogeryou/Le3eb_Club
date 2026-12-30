@@ -52,7 +52,7 @@ const DECISION_ERRORS: Record<string, AgencyMessageKey> = {
 
 /** One request in any queue, reduced to what the list and the confirmation need. */
 type Row = {
-  id: string; version: number; status: string; canDecide: boolean; submittedAt: number;
+  id: string; version: number; status: string; canDecide: boolean; canApprove?: boolean; submittedAt: number;
   applicant: { userId?: string; nickname?: string; region?: string | null }; agencyName: string;
   /** Approving needs a written reason too (platform ruling after an owner timeout or an appeal). */
   approveNeedsReason: boolean;
@@ -101,7 +101,7 @@ export function AgencyReviews({ token }: { token: string }) {
 
   const line = (text: string) => <p dir="auto" className="whitespace-pre-wrap break-words text-gray-300">{text}</p>;
   const rows: Row[] = queue === 'CREATE' ? creations.items.map(item => ({
-    id: item.applicationId, version: item.version, status: item.status, canDecide: item.status === 'PENDING_REVIEW',
+    id: item.applicationId, version: item.version, status: item.status, canDecide: item.status === 'PENDING_REVIEW', canApprove: item.canApprove,
     submittedAt: item.submittedAt, applicant: item.applicant, agencyName: item.profile.name, approveNeedsReason: false,
     approveTitle: 'agency.adminReview.approveCreate', approveBody: 'agency.adminReview.approveCreateBody', decision: item.decision,
     body: <ProfileCard profile={item.profile} token={token} />,
@@ -205,9 +205,9 @@ export function AgencyReviews({ token }: { token: string }) {
             </p>
           </div>
           {row.canDecide && <div className="flex shrink-0 gap-2">
-            <button type="button" disabled={busy || Boolean(pending)} data-admin-review-approve
+            {row.canApprove !== false && <button type="button" disabled={busy || Boolean(pending)} data-admin-review-approve
               onClick={() => { setPending({ row, action: 'APPROVE' }); setMessage(null); }}
-              className={`${button} bg-brand text-white hover:opacity-90`}>{t('agency.review.approve')}</button>
+              className={`${button} bg-brand text-white hover:opacity-90`}>{t('agency.review.approve')}</button>}
             <button type="button" disabled={busy || Boolean(pending)} data-admin-review-reject
               onClick={() => { setPending({ row, action: 'REJECT' }); setMessage(null); }}
               className={`${button} bg-white/10 hover:bg-white/20`}>{t('agency.review.reject')}</button>

@@ -16,7 +16,7 @@ import {
 } from '../../shared/agency.js';
 import type { AppContext } from '../app/context.js';
 import {
-  activeMembership, admit, AgencyError, allocatePublicId, available, invitePending, joinPending, removeMember,
+  agencyAccess, selfServiceAgencies, activeMembership, admit, AgencyError, allocatePublicId, available, invitePending, joinPending, removeMember,
   requireEligible, validateAgencyState, type AgencyApplicationRow, type AgencyRow, type AgencyState, type InvitationRow, type ProfileChangeRow,
 } from '../domain/agencies.js';
 import { agencyViews, profileChangeView } from '../domain/agencyViews.js';
@@ -104,7 +104,8 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
         delete row.membershipId;
       }
       Object.assign(state, next);
-      ctx.appendAuditLog(id, action, 'agency', target, { status: body.status, version: body.version, ...leadership });
+      ctx.appendAuditLog(id, action, 'agency', target, { status: body.status, version: body.version, ...leadership,
+        ...(action === 'AGENCY_PROVISIONED' ? { ownerId: next.agencies[0].ownerId } : {}) });
       ctx.persistState();
     } catch (e) {
       for (const { row, agencyId, membershipId } of detached) Object.assign(row, { agencyId, membershipId });
@@ -144,8 +145,17 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
     res.set('X-Content-Type-Options', 'nosniff').type(file.mime).send(file.bytes);
   }));
 
-  app.get(R.entry.path, auth, handle((req, res) => res.json(agencyViews(ctx, state, actor(req), Date.now()).entry())));
-  app.get(R.search.path, auth, handle((req, res) => {
+  // Cover images remain readable. Every other client agency route needs live membership privileges.
+  app.use('/api/agencies', auth, (req, res, next) => {
+    const account = user(actor(req));
+    if (!available(account) || !agencyAccess(state, account)) {
+      return ctx.sendError(res, 403, E.FORBIDDEN, 'Player or agency owner required');
+    }
+    next();
+  });
+
+  app.get(R.entry.path, handle((req, res) => res.json(agencyViews(ctx, state, actor(req), Date.now()).entry())));
+  app.get(R.search.path, handle((req, res) => {
     const id = actor(req);
     const region = user(id)?.region;
     if (!region) throw new AgencyError(E.REGION_UNPLACED);
@@ -154,7 +164,7 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
       (a.publicId === q || a.ownerId === q || a.profile.name.toLowerCase().includes(q.toLowerCase())));
     res.json(page(req, rows, agencyViews(ctx, state, id, Date.now()).searchResult));
   }));
-  app.get(R.myApplications.path, auth, handle((req, res) => {
+  app.get(R.myApplications.path, handle((req, res) => {
     const id = actor(req);
     res.json(page(req, state.agencyApplications.filter(r => r.userId === id), agencyViews(ctx, state, id, Date.now()).application));
   }));
@@ -166,6 +176,26 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
       applicant: { ...view.person(applicant), region: user(applicant)?.region ?? null },
     };
   }
+
+  const provisionInput = AgencyProfileInputSchema.omit({ coverKey: true }).extend({
+    ownerId: z.string().trim().min(1).max(128),
+  }).strict();
+  app.post(Admin.provision.path, auth, handle((req, res) => {
+    const id = actor(req);
+    if (!superAdmin(id)) throw forbidden();
+    const { ownerId, name, intro } = provisionInput.parse(req.body);
+    if (rejectIfWordlistBlocked(ctx, res, 'name', name) || rejectIfWordlistBlocked(ctx, res, 'intro', intro)) return;
+    write(req, res, 'AGENCY_PROVISIONED', (s, now) => {
+      const appointed = user(ownerId);
+      if (!available(appointed) || appointed.deletionReview || appointed.role === 'ADMIN') throw invalid('ownerId');
+      const region = requireEligible(s, appointed, now);
+      const agency: AgencyRow = { id: randomUUID(), publicId: allocatePublicId(s), ownerId,
+        status: 'ACTIVE', region, profile: { name, intro }, version: 1, createdAt: now };
+      admit(s, agency, appointed, now);
+      s.agencies.unshift(agency);
+      return { target: agency.id, status: 201, body: { ...agencyViews(ctx, s, id, now).summary(agency), version: agency.version } };
+    });
+  }));
 
   app.get(Admin.listAgencies.path, auth, handle((req, res) => {
     if (!superAdmin(actor(req))) throw forbidden();
@@ -210,10 +240,11 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
     if (!superAdmin(actor(req))) throw forbidden();
     const view = agencyViews(ctx, state, actor(req), Date.now());
     const rows = state.agencyApplications.filter(r => r.type === 'CREATE_AGENCY' && (!req.query.status || r.status === req.query.status));
-    res.json(page(req, rows, r => ({ ...view.creation(r), ...adminFields(view, r.agencyId, r.userId, r.profile!.name) })));
+    res.json(page(req, rows, r => ({ ...view.creation(r), canApprove: selfServiceAgencies, ...adminFields(view, r.agencyId, r.userId, r.profile!.name) })));
   }));
 
   const creation = (resubmit: boolean) => handle(async (req, res) => {
+    if (!selfServiceAgencies) throw forbidden();
     const id = actor(req);
     const profile = AgencyProfileInputSchema.parse(req.body);
     const update = resubmit ? AgencyResubmitCreationInputSchema.parse(req.body) : undefined;
@@ -243,13 +274,14 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
       return { target: row.id, body: agencyViews(ctx, s, id, now).creation(row), status: update ? 200 : 201 };
     });
   });
-  app.post(R.submitCreation.path, auth, creation(false));
-  app.put(R.resubmitCreation.path, auth, creation(true));
+  app.post(R.submitCreation.path, creation(false));
+  app.put(R.resubmitCreation.path, creation(true));
 
   app.post(Admin.decideCreateApplication.path, auth, handle((req, res) => {
     const id = actor(req);
     if (!superAdmin(id)) throw forbidden();
     const input = AgencyDecisionInputSchema.parse(req.body);
+    if (!selfServiceAgencies && input.action === 'APPROVE') throw forbidden();
     write(req, res, 'AGENCY_CREATION_DECISION', (s, now) => {
       const row = s.agencyApplications.find(r => r.type === 'CREATE_AGENCY' && r.id === req.params.applicationId);
       if (!row) throw new AgencyError(E.APPLICATION_NOT_FOUND, 404);
@@ -273,7 +305,7 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
     });
   }));
 
-  app.post(R.applyToJoin.path, auth, handle((req, res) => {
+  app.post(R.applyToJoin.path, handle((req, res) => {
     const id = actor(req);
     write(req, res, 'AGENCY_APPLY_JOIN', (s, now) => {
       const view = agencyViews(ctx, s, id, now);
@@ -303,8 +335,8 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
       return { target: row.id, body: agencyViews(ctx, s, id, now).application(row) };
     });
   });
-  app.post(R.withdrawCreation.path, auth, withdraw('CREATE_AGENCY'));
-  app.post(R.withdrawJoinRequest.path, auth, withdraw('JOIN_AGENCY'));
+  app.post(R.withdrawCreation.path, withdraw('CREATE_AGENCY'));
+  app.post(R.withdrawJoinRequest.path, withdraw('JOIN_AGENCY'));
 
   const config = (s: AgencyState) => ({
     leaveCooldownDays: cooldownDays(s), updatedAt: s.agencyCooldowns[0]?.updatedAt ?? 0,
@@ -328,7 +360,7 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
     });
   }));
 
-  app.post(R.requestLeave.path, auth, handle((req, res) => {
+  app.post(R.requestLeave.path, handle((req, res) => {
     const id = actor(req);
     const input = AgencyLeaveCreateInputSchema.parse(req.body);
     write(req, res, 'AGENCY_LEAVE_REQUEST', (s, now) => {
@@ -362,7 +394,7 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
       ...(platform ? adminFields(view, item.member.agencyId, item.member.userId) : {}),
     })));
   });
-  app.get(R.leaveRequests.path, auth, leaveQueue(false));
+  app.get(R.leaveRequests.path, leaveQueue(false));
   app.get(Admin.listLeaveRequests.path, auth, leaveQueue(true));
 
   const leaveAction = (action: 'withdraw' | 'appeal' | 'owner' | 'platform') => handle((req, res) => {
@@ -430,9 +462,9 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
       return { target: row.id, body: view.leave(member, row, action === 'owner' || action === 'platform' ? action : 'member') };
     });
   });
-  app.post(R.withdrawLeave.path, auth, leaveAction('withdraw'));
-  app.post(R.appealLeave.path, auth, leaveAction('appeal'));
-  app.post(R.decideLeaveRequest.path, auth, leaveAction('owner'));
+  app.post(R.withdrawLeave.path, leaveAction('withdraw'));
+  app.post(R.appealLeave.path, leaveAction('appeal'));
+  app.post(R.decideLeaveRequest.path, leaveAction('owner'));
   app.post(Admin.decideLeaveRequest.path, auth, leaveAction('platform'));
 
   const joinQueue = (platform: boolean) => handle((req, res) => {
@@ -451,16 +483,16 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
       ...view.application(row), ...(platform ? adminFields(view, row.agencyId, row.userId) : {}),
       applicant: { ...view.person(row.userId), platformRole: view.platformRole(row.userId),
         ...(platform ? { region: user(row.userId)?.region ?? null } : {}) },
-      allowedActions: joinPending(row, now) && row.userId !== id ? ['APPROVE', 'REJECT'] : [],
+      allowedActions: (!platform || selfServiceAgencies) && joinPending(row, now) && row.userId !== id ? ['APPROVE', 'REJECT'] : [],
     })));
   });
-  app.get(R.joinRequests.path, auth, joinQueue(false));
+  app.get(R.joinRequests.path, joinQueue(false));
   app.get(Admin.listJoinRequests.path, auth, joinQueue(true));
 
   const decideJoin = (platform: boolean) => handle((req, res) => {
     const id = actor(req);
     const { applicationId } = req.params;
-    if (platform && !superAdmin(id)) throw forbidden();
+    if (platform && (!selfServiceAgencies || !superAdmin(id))) throw forbidden();
     const original = state.agencyApplications.find(r => r.type === 'JOIN_AGENCY' && r.id === applicationId);
     if (!original) throw new AgencyError(E.APPLICATION_NOT_FOUND, 404);
     if (original.userId === id) throw new AgencyError(E.SELF_REVIEW_FORBIDDEN, 403);
@@ -481,16 +513,17 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
       // Mark this request first so admit only closes competing intents.
       row.status = input.action === 'APPROVE' ? 'APPROVED' : 'REJECTED';
       if (input.action === 'APPROVE') {
+        if (!selfServiceAgencies && user(row.userId)?.role !== 'PLAYER') throw forbidden();
         if (agency.region !== row.region) throw new AgencyError(E.REGION_MISMATCH);
         admit(s, agency, user(row.userId)!, now);
       }
       return { target: row.id, body: view.application(row) };
     });
   });
-  app.post(R.decideJoinRequest.path, auth, decideJoin(false));
+  app.post(R.decideJoinRequest.path, decideJoin(false));
   app.post(Admin.decideJoinRequest.path, auth, decideJoin(true));
 
-  app.post(R.submitProfileChange.path, auth, handle(async (req, res) => {
+  app.post(R.submitProfileChange.path, handle(async (req, res) => {
     const id = actor(req);
     const { agencyId } = req.params;
     owner(id, agencyId);
@@ -578,23 +611,23 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
     res.json(page(req, rows, agencyViews(ctx, state, id, Date.now()).invitation));
   });
   // Register the literal /me path before :agencyId can capture it.
-  app.get(R.myInvitations.path, auth, listInvitations(false));
-  app.get(R.invitations.path, auth, listInvitations(true));
+  app.get(R.myInvitations.path, listInvitations(false));
+  app.get(R.invitations.path, listInvitations(true));
 
   function invitee(s: AgencyState, id: string, agency: AgencyRow, now: number) {
     const target = user(id);
-    if (!available(target) || target.region !== agency.region) throw new AgencyError(E.INVITEE_NOT_FOUND, 404);
+    if (!available(target) || (!selfServiceAgencies && target.role !== 'PLAYER') || target.region !== agency.region) throw new AgencyError(E.INVITEE_NOT_FOUND, 404);
     requireEligible(s, target, now, agency.region);
     return target;
   }
-  app.get(R.findInvitee.path, auth, handle((req, res) => {
+  app.get(R.findInvitee.path, handle((req, res) => {
     const id = actor(req);
     owner(id, req.params.agencyId);
     const view = agencyViews(ctx, state, id, Date.now());
     const target = invitee(state, req.params.userId, view.getAgency(req.params.agencyId), Date.now());
     res.json(view.person(target.id));
   }));
-  app.post(R.invite.path, auth, handle((req, res) => {
+  app.post(R.invite.path, handle((req, res) => {
     const id = actor(req);
     const { agencyId } = req.params;
     owner(id, agencyId);
@@ -639,10 +672,10 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
       return { target: row.id, body: view.invitation(row) };
     });
   });
-  app.post(R.revokeInvitation.path, auth, respond(true));
-  app.post(R.respondToInvitation.path, auth, respond(false));
+  app.post(R.revokeInvitation.path, respond(true));
+  app.post(R.respondToInvitation.path, respond(false));
 
-  app.get(R.members.path, auth, handle((req, res) => {
+  app.get(R.members.path, handle((req, res) => {
     const id = actor(req);
     const { agencyId } = req.params;
     if (activeMembership(state, id)?.agencyId !== agencyId) throw forbidden();
@@ -659,7 +692,7 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
     res.json(page(req, rows, view.member));
   }));
 
-  app.delete(R.removeMember.path, auth, handle((req, res) => {
+  app.delete(R.removeMember.path, handle((req, res) => {
     const id = actor(req);
     const { agencyId, membershipId } = req.params;
     owner(id, agencyId);

@@ -68,7 +68,7 @@ import { createAccountRetention, type RetentionRunSummary } from './domain/accou
 import { registerAccountRetention } from './routes/accountRetention.js';
 import { createRetentionFiles, createRetentionRunLog, oldestSnapshotDays } from './storage/retentionFiles.js';
 import { registerBusinessRoutes } from './routes/business.js';
-import { playerMembership, type AgencyState } from './domain/agencies.js';
+import { agencyAccess, playerMembership, type AgencyState } from './domain/agencies.js';
 import { sweepLeaves } from './domain/agencyLeave.js';
 import { registerAgencyRoutes } from './routes/agencies.js';
 import { PLAYER_APPLICATION_API_ROUTES } from '../shared/playerApplications.js';
@@ -308,6 +308,7 @@ async function startServer() {
           avatarUrl: user.avatarUrl ?? null,
           email: user.email,
           role: user.role,
+          agencyAccess: agencyAccess(agencies, user),
           adminRoleTemplate: user.adminRoleTemplate,
           permissions: user.permissions || [],
           hasPassword: Boolean(user.passwordHash && user.passwordHash.trim()),

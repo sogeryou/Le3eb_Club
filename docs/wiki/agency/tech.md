@@ -122,3 +122,7 @@
 - 注销页从设置页进入时沿用设置页的滚动位置，这是原有行为，没有改。
 
 [产品说明](product.md)
+
+## 平台建会
+
+默认使用平台建会模式。POST /api/admin/agencies 要求超级管理员及 Idempotency-Key，参数为 ownerId、name、intro。使用原公会成员约束、分区、冷却期和审计事务。后台记录 AGENCY_PROVISIONED 及会长 ID。账号的 agencyAccess 用于端内入口，后端每次请求独立检查身份。迁移中的旧安装可显式设置 AGENCY_CREATION_POLICY=self-service 保留原申请流程。旧版回归测试显式使用该配置。默认规则由 platform-agencies 和 platform-guilds 测试覆盖。

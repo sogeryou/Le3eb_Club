@@ -7,6 +7,17 @@ import { useAdminLocale, type AdminLocale } from './adminLocale';
  * marks a value filled in at the call. A text that is not a key does not compile.
  */
 const dict = {
+  '平台创建公会': ['Create guild', 'إنشاء نقابة', 'Lonca oluştur'],
+  '公会名称': ['Guild name', 'اسم النقابة', 'Lonca adı'],
+  '公会简介': ['Guild description', 'وصف النقابة', 'Lonca açıklaması'],
+  '指定会长的用户 ID': ['Owner user ID', 'معرّف الرئيس', 'Başkan kullanıcı kimliği'],
+  '核对会长': ['Review owner', 'مراجعة الرئيس', 'Başkanı kontrol et'],
+  '确认创建并任命会长': ['Create and appoint owner', 'إنشاء وتعيين الرئيس', 'Oluştur ve başkanı ata'],
+  '重新填写': ['Edit details', 'تعديل التفاصيل', 'Bilgileri düzenle'],
+  '公会将使用会长所在分区。': ['The guild will use the owner’s region.', 'ستتبع النقابة منطقة الرئيس.', 'Lonca başkanın bölgesinde oluşturulur.'],
+  '请选择正常、已分区且未加入公会的非管理员账号。': ['Choose an active non-admin with a region and no guild.', 'اختر حسابًا نشطًا غير إداري له منطقة ولا ينتمي لنقابة.', 'Bölgesi olan, loncası olmayan etkin bir yönetici dışı hesap seçin.'],
+  '公会已创建': ['Guild created', 'تم إنشاء النقابة', 'Lonca oluşturuldu'],
+  '创建失败，请核对会长资格、名称及简介后重试。': ['Check owner eligibility, name and description, then retry.', 'تحقق من أهلية الرئيس والاسم والوصف ثم أعد المحاولة.', 'Başkan uygunluğunu, adı ve açıklamayı kontrol edip tekrar deneyin.'],
   // Review modules
   '陪玩审核': ['Companion Review', 'مراجعة الرفقاء', 'Oyun arkadaşı incelemesi'],
   '陪玩': ['Companion', 'الرفيق', 'Oyun arkadaşı'],

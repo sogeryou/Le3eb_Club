@@ -1,3 +1,4 @@
+import { ProvisionAgency } from './ProvisionAgency';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   AGENCY_ERROR_CODES as E,
@@ -142,6 +143,12 @@ export function AgencyManagement({ token }: { token: string }) {
 
   return <section data-admin-agencies className="grid gap-4 text-xs lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
     <div className={`${panel} space-y-3`}>
+      <ProvisionAgency token={token} onCreated={agency => {
+        setQuery(agency.publicId);
+        setSearch({ q: agency.publicId, status: 'ACTIVE' });
+        choose(agency);
+        setRevision(value => value + 1);
+      }} />
       <form onSubmit={submitSearch} className="flex flex-wrap items-center gap-2">
         <input type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label={t('agency.admin.search')}
           placeholder={t('agency.admin.search')} className={`${field} min-w-0 flex-1`} />

@@ -101,7 +101,7 @@ export default function OriginalPresentation() {
     backLabel,
     pageDirection,
     toastMessage,
-    currentView,
+    currentView: requestedView,
     selectedGame,
     setSelectedGame,
     selectedEPal,
@@ -153,6 +153,9 @@ export default function OriginalPresentation() {
     systemNotifications,
     authToken,
   } = model;
+  const currentView = requestedView.startsWith('AGENCY_') &&
+    ((!model.authUser?.agencyAccess && model.authUser?.role !== 'PLAYER') ||
+      (requestedView === 'AGENCY_CREATE' && model.authUser?.agencyAccess !== 'LEGACY')) ? 'ME' : requestedView;
   const notificationPreferences = useNotificationPreferences(authToken);
 return (
     <PresentationContext.Provider value={model}>

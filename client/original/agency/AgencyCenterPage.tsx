@@ -40,7 +40,7 @@ export function AgencyCenterPage() {
 
 function NonMemberHome({ entry, reload }: { entry: AgencyEntry; reload: () => void }) {
   const { t } = useI18n();
-  const { navigateTo } = useApp();
+  const { navigateTo, authUser } = useApp();
   const now = useNow();
   const state = nonMemberState(entry, now);
   const invitations = entry.pendingInvitations;
@@ -53,7 +53,7 @@ function NonMemberHome({ entry, reload }: { entry: AgencyEntry; reload: () => vo
         trailing={<RowEnd><bdi className="font-bold tabular-nums text-brand-ink">{invitations.count}</bdi></RowEnd>} />
     </div>}
     <div className="space-y-2.5 px-4 pt-3">
-      <SheetAction disabled={!state.canCreate} onClick={() => navigateTo('AGENCY_CREATE')}>{t('agency.create')}</SheetAction>
+      {authUser?.agencyAccess === 'LEGACY' && <SheetAction disabled={!state.canCreate} onClick={() => navigateTo('AGENCY_CREATE')}>{t('agency.create')}</SheetAction>}
       {/* Without a region there is no agency to search: the server refuses with AGENCY_REGION_UNPLACED. */}
       <SheetAction tone="secondary" disabled={state.blockedBy === 'REGION_UNPLACED'} onClick={() => navigateTo('AGENCY_JOIN')}>{t('agency.join')}</SheetAction>
       {state.blockedBy === 'CREATION_PENDING' && <p className={agencyUi.note}>{t('agency.blocked.creationPending')}</p>}

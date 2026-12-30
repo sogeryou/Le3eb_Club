@@ -45,7 +45,8 @@ describe.sequential('Card 7 • administration and private system notifications'
   const join = () => root + '/' + agencyId + '/join-requests';
   const review = (id: string, platform = false) => (platform ? adminRoot : root) + '/join-requests/' + id + '/decision';
   beforeAll(async () => {
-    app = await isolatedApp({ seeded: true });
+    // Existing self-service installations retain their application workflow during migration.
+    app = await isolatedApp({ env: { AGENCY_CREATION_POLICY: 'self-service' }, seeded: true });
     [admin, owner, buyer, second, content, other, third] = await Promise.all(
       ['admin', 'pubg', 'buyer1', 'fc', 'content-admin', 'buyer2', 'freefire'].map(async name =>
         (await call('POST', '/api/auth/login', undefined, { email: name + '@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD })).body.token));

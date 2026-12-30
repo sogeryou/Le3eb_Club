@@ -461,6 +461,7 @@ export const AgencyCreateApplicationSchema = AgencyApplicationBaseSchema.extend(
 export type AgencyCreateApplication = z.infer<typeof AgencyCreateApplicationSchema>;
 
 export const AdminAgencyCreateApplicationSchema = AgencyCreateApplicationSchema.extend({
+  canApprove: z.boolean().optional(),
   agencyId: z.string().nullable().optional(), agencyName: z.string().optional(), ownerUserId: z.string().nullable().optional(),
   applicant: AgencyPersonSchema.extend({ region: RegionSchema.nullable().optional() }),
 });
@@ -832,6 +833,7 @@ export const AGENCY_API_ROUTES = {
  */
 export const ADMIN_AGENCY_API_ROUTES = {
   listMembers: { method: 'GET', path: '/api/admin/agencies/:agencyId/members', requiresIdempotencyKey: false },
+  provision: { method: 'POST', path: '/api/admin/agencies', requiresIdempotencyKey: true },
   listAgencies: { method: 'GET', path: '/api/admin/agencies', requiresIdempotencyKey: false },
   listCreateApplications: { method: 'GET', path: '/api/admin/agencies/create-applications', requiresIdempotencyKey: false },
   decideCreateApplication: {

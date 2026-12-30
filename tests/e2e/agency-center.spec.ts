@@ -36,7 +36,8 @@ let token = '';
 
 test.beforeAll(async ({ request }) => {
   test.setTimeout(180_000);
-  app = await isolatedApp({ client: true, startupTimeoutMs: 120_000 });
+  // Existing self-service installations retain their application workflow during migration.
+  app = await isolatedApp({ env: { AGENCY_CREATION_POLICY: 'self-service' }, client: true, startupTimeoutMs: 120_000 });
   token = (await (await request.post(app.origin + '/api/auth/login', {
     data: { email: 'buyer1@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD },
   })).json()).token as string;

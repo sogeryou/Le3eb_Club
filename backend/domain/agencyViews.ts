@@ -1,3 +1,4 @@
+import { selfServiceAgencies } from './agencies.js';
 import { cooldownDays, deadline, effectiveLeave, independentLeaveReviewer, openLeave, type LeaveRow } from './agencyLeave.js';
 import {
   AGENCY_ERROR_CODES as E, type AgencyLeaveRequest,
@@ -58,7 +59,7 @@ export function agencyViews(ctx: AppContext, state: AgencyState, viewer: string,
     type: 'CREATE_AGENCY', applicationId: r.id, submittedAt: r.submittedAt, region: r.region,
     version: r.version, status: r.status, profile: publicProfile(r.profile!), decision: r.decision ?? null,
     allowedActions: viewer !== r.userId ? [] : r.status === 'PENDING_REVIEW' ? ['WITHDRAW'] :
-      r.status === 'REJECTED' && eligible ? ['RESUBMIT'] : [],
+      selfServiceAgencies && r.status === 'REJECTED' && eligible ? ['RESUBMIT'] : [],
   });
   const application = (r: AgencyApplicationRow): AgencyMyApplication => {
     if (r.type === 'CREATE_AGENCY') return creation(r);
@@ -114,7 +115,7 @@ export function agencyViews(ctx: AppContext, state: AgencyState, viewer: string,
     return {
       role: !a ? 'NONE' : a.ownerId === viewer ? 'OWNER' : 'MEMBER',
       region: user.region ?? null, cooldownUntil: cooldown, leaveCooldownDays: cooldownDays(state),
-      allowedActions: eligible ? ['CREATE_AGENCY', 'APPLY_JOIN', 'ACCEPT_INVITATION'] :
+      allowedActions: eligible ? (selfServiceAgencies ? ['CREATE_AGENCY', 'APPLY_JOIN', 'ACCEPT_INVITATION'] : ['APPLY_JOIN', 'ACCEPT_INVITATION']) :
         a && a.ownerId !== viewer && (!latestLeave || !openLeave(latestLeave)) ? ['REQUEST_LEAVE'] : [],
       agency: a ? summary(a) : null, membership: current ? {
         membershipId: current.id, agencyId: current.agencyId, joinedAt: current.joinedAt,

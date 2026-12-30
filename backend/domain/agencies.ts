@@ -50,6 +50,16 @@ export class AgencyError extends Error {
   }
 }
 
+/** Platform provisioning is the default. Existing installations may retain their application workflow during migration. */
+export const selfServiceAgencies = process.env.AGENCY_CREATION_POLICY === 'self-service';
+
+export function agencyAccess(state: AgencyState, user: { id: string; role: string }) {
+  if (selfServiceAgencies) return 'LEGACY' as const;
+  if (user.role === 'ADMIN') return undefined;
+  if (state.agencies.some(a => a.status === 'ACTIVE' && a.ownerId === user.id)) return 'OWNER' as const;
+  return user.role === 'PLAYER' ? 'PLAYER' as const : undefined;
+}
+
 export function activeMembership(state: AgencyState, userId: string) {
   return state.agencyMemberships.find(m => m.userId === userId && m.leftAt == null);
 }

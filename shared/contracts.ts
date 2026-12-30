@@ -6,6 +6,7 @@ export interface AuthUser {
   avatarUrl?: string | null;
   email: string;
   role: 'USER' | 'PLAYER' | 'ADMIN';
+  agencyAccess?: 'PLAYER' | 'OWNER' | 'LEGACY';
   adminRoleTemplate?: string;
   permissions?: string[];
   hasPassword?: boolean;

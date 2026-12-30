@@ -32,7 +32,7 @@ export default function Me() {
     <View>
       {user && <>{link(t(user.role === 'PLAYER' ? 'mobile.assets' : 'mobile.wallet'), 'me-wallet', () => router.push('/wallet'))}<View style={styles.divider} /></>}
       {user && <>{link(t('mobile.myOrders'), 'me-orders', () => router.push(orders('buyer')))}<View style={styles.divider} /></>}
-      {user && <>{link(agencyText(locale, 'agency.center'), 'me-agency', () => router.push('/agency'))}<View style={styles.divider} /></>}
+      {(user?.role === 'PLAYER' || user?.agencyAccess) && <>{link(agencyText(locale, 'agency.center'), 'me-agency', () => router.push('/agency'))}<View style={styles.divider} /></>}
       {user && user.role !== 'ADMIN' && <>{link(t(user.role === 'PLAYER' ? 'mobile.playerCenter' : 'mobile.becomePlayer'), 'me-player', () => router.push('/player'))}<View style={styles.divider} /></>}
       {user?.role === 'PLAYER' && <>{link(t('mobile.roleReceived') + ' · ' + t('mobile.tabOrders'), 'me-received-orders', () => router.push(orders('companion')))}<View style={styles.divider} /></>}
       {user && <>{link(t('mobile.community'), 'me-community', () => router.push('/community'))}<View style={styles.divider} /></>}

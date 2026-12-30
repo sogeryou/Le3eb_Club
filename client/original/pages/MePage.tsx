@@ -154,8 +154,7 @@ export function MePage() {
                   {userRole === 'PLAYER'
                     ? <MeRow icon={BarChart3} label="Player Center" onClick={() => navigateTo('PLAYER_CENTER')} />
                     : <MeRow icon={Zap} tone="text-brand-ink" label="Become a Player" detail="Earn Diamonds Now" onClick={() => navigateTo('APPLY_PLAYER')} />}
-                  {/* Agency Center sits beside Player Center and is open to every signed-in user. */}
-                  <MeRow icon={Users} label={t('agency.center')} onClick={() => navigateTo('AGENCY_CENTER')} />
+                  {(authUser?.agencyAccess || userRole === 'PLAYER') && <MeRow icon={Users} label={t('agency.center')} onClick={() => navigateTo('AGENCY_CENTER')} />}
                 </FlatRows>
 
                 <FlatRows className="mt-3.5">

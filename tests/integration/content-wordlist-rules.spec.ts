@@ -52,7 +52,8 @@ describe.sequential('content wordlist: service, application and agency text; cha
     dir = mkdtempSync(path.join(tmpdir(), 'le3eb-wordlist-rules-'));
     const file = path.join(dir, 'wordlist.json');
     writeFileSync(file, JSON.stringify(WORDLIST), 'utf8');
-    app = await isolatedApp({ seeded: true, env: { CONTENT_WORDLIST_PATH: file } });
+    // Existing self-service installations retain their application workflow during migration.
+    app = await isolatedApp({ seeded: true, env: { AGENCY_CREATION_POLICY: 'self-service', CONTENT_WORDLIST_PATH: file } });
     [admin, player, buyer, other] = await Promise.all(['admin', 'pubg', 'buyer1', 'buyer2'].map(async name =>
       (await call('POST', '/api/auth/login', undefined, { email: name + '@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD })).body.token));
   }, 90_000);
