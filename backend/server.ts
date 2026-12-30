@@ -7,6 +7,7 @@ import { storageConnectSources } from './config/storageCsp.js';
 import { S3Client } from '@aws-sdk/client-s3';
 import { createSnapshotBackup, validateBackupConfig } from './storage/snapshotBackup.js';
 import { createSocialState } from './domain/social.js';
+import { loadContentWordlistFromEnv } from './domain/contentWordlist.js';
 import { registerRelationshipRoutes } from './routes/relationships.js';
 import express from 'express';
 import crypto from 'crypto';
@@ -91,6 +92,8 @@ const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
 async function startServer() {
   const env = loadEnv();
+  // In production a configured wordlist that cannot be loaded stops startup; elsewhere it is only a warning.
+  const contentWordlist = loadContentWordlistFromEnv(env.CONTENT_WORDLIST_PATH, logger, { production: IS_PRODUCTION });
   const pgProbe = createPgProbe(env.DATABASE_URL);
   const RECHARGE_PACKAGES = buildRechargePackages(moneyConfig);
   validatePackages(RECHARGE_PACKAGES, moneyConfig);
@@ -427,6 +430,7 @@ async function startServer() {
     diamondPolicies: state.diamondPolicies ??= [],
     regionRequests: state.regionRequests!,
     social: createSocialState(state, persistState),
+    contentWordlist,
     conversations: state.conversations,
     rechargePackages: RECHARGE_PACKAGES,
     rechargeOrders,

@@ -14,6 +14,7 @@ import { AvatarCropDialog } from './AvatarCropDialog';
 import { GoogleEntry } from './GoogleEntry';
 import { clearWelcomeNotice, readWelcomeNotice, type WelcomeNotice } from '../../app/welcomeNotice';
 import { welcomeCopy } from './welcomeCopy';
+import { wordlistBlock, wordlistMessage } from '../../i18n/wordlistCopy';
 import './welcomeAuth.css';
 import { AccountDeletion, DeletionCancellation } from '../AccountDeletion';
 import type { DeletionLogin, DeletionRequestLogin } from '../../services/businessApi';
@@ -95,6 +96,9 @@ export function WelcomeAuth() {
     return () => URL.revokeObjectURL(url);
   }, [photo]);
 
+  // The nickname the server refused for its wording; said under the nickname box until it changes.
+  const [blockedNickname, setBlockedNickname] = useState<string | null>(null);
+  const nicknameBlocked = blockedNickname !== null && blockedNickname === username;
   const setError = (label: ErrorLabel | null, retryAfterSec?: number) => {
     setErrorState(label ? { label, retryAfterSec } : null);
   };
@@ -118,6 +122,8 @@ export function WelcomeAuth() {
     setError(null);
     try { await action(); } catch (reason) {
       const codeKey = reason instanceof Error ? reason.message : '';
+      // Everything typed and the chosen photo stay; the same ticket is used again once the nickname changes.
+      if (screen === 'profile' && wordlistBlock(reason)?.field === 'username') { setBlockedNickname(username); return; }
       const label = errorCopy[codeKey] ?? 'failed';
       const retryAfterSec = reason instanceof ApiResponseError && typeof reason.details?.retryAfterSec === 'number'
         ? reason.details.retryAfterSec
@@ -510,8 +516,9 @@ export function WelcomeAuth() {
           </div>
           <label>{copy.nickname}
             <input className="laeeb-nickname" value={username} onChange={event => setUsername(event.target.value)} autoComplete="nickname"
-              maxLength={128} dir="auto" placeholder={copy.nicknameHint} aria-describedby="wa-nickname-rule"
-              aria-invalid={username.length > 0 && !isValidNickname(username)} required />
+              maxLength={128} dir="auto" placeholder={copy.nicknameHint} aria-describedby={nicknameBlocked ? 'wa-nickname-rule wa-nickname-error' : 'wa-nickname-rule'}
+              aria-invalid={nicknameBlocked || (username.length > 0 && !isValidNickname(username))} required />
+            {nicknameBlocked && <span id="wa-nickname-error" className="wa-error wa-field-error" role="alert">{wordlistMessage(language, 'username')}</span>}
             <span id="wa-nickname-rule" className="wa-hint">{copy.nicknameRule}</span>
           </label>
             <label>{copy.gender} <span className="wa-required">*</span>
