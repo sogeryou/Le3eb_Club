@@ -204,6 +204,7 @@ describe.sequential('web session refresh cookie', () => {
     const get = (url: string) => fetch(app.origin + url, { headers: { Authorization: 'Bearer ' + web.body.token } }).then(r => r.json());
     expect((await call('/api/account/deletion/code', { token: web.body.token })).status).toBe(200);
     let code = '';
+    // The code is read from the log file, which is flushed a moment after the request is answered.
     await expect.poll(() => {
       try {
         const row = readFileSync(path.join(app.root, 'logs/dev.log'), 'utf8').split('\n').reverse()
@@ -211,7 +212,7 @@ describe.sequential('web session refresh cookie', () => {
         code = row ? JSON.parse(row).code : '';
       } catch { /* log flush */ }
       return code;
-    }).toMatch(/^\d{6}$/);
+    }, { timeout: 10_000 }).toMatch(/^\d{6}$/);
     const preview = await get('/api/account/deletion');
     const requested = await call('/api/account/deletion', { token: web.body.token, body: {
       code, confirmCoins: true, abandonDiamonds: true, diamondBalance: preview.diamonds, assetRevision: preview.revision } });
