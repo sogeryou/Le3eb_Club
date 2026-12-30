@@ -117,7 +117,7 @@ function ServiceRow({ service, last, game, asking, setAsking, busy, run }: { ser
   const path = '/api/player/services/' + encodeURIComponent(service.serviceId);
   return <View testID={'service-' + service.serviceId} style={{ paddingVertical: 8, gap: 2 }}>
     <Row style={{ justifyContent: 'space-between', gap: 12 }}><Copy numberOfLines={1} style={{ fontWeight: '600', flexShrink: 1 }}>{service.name}</Copy>
-      <Copy style={{ fontWeight: '700' }}>{formatNumber(locale, service.unitPrice)} {t('mobile.coins')} / {t(unitKey(service.unit))}</Copy></Row>
+      <Copy style={{ fontWeight: '700' }}>{formatNumber(locale, service.unitPrice)} {t(service.unitPrice === 1 ? 'mobile.coin' : 'mobile.coins')} / {t(unitKey(service.unit))}</Copy></Row>
     <Copy numberOfLines={2} style={styles.muted}>{service.description}</Copy>
     {!service.listed && <Copy style={{ color: colors.gold, fontSize: 13, fontWeight: '600' }}>{p('player.service.paused')}</Copy>}
     {asking === service.serviceId ? <Ask id="service-delete" text={last ? p('player.service.deleteLastTitle') : p('player.service.deleteConfirm')} note={last ? p('player.service.deleteLastConfirm', { game }) : undefined}
