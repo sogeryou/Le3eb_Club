@@ -25,8 +25,8 @@ export const EPalCard: React.FC<{
   onPlayToggle?: (e: React.MouseEvent) => void;
   badgeText?: string;
   orderLabel?: string;
-}> = ({ epal, onProfileClick, onOrderClick, isPlaying, onPlayToggle, badgeText, orderLabel }) => {
-  const voice = useVoiceKey(epal.voiceUrl, isPlaying, onPlayToggle);
+}> = ({ epal, onProfileClick, onOrderClick, badgeText, orderLabel }) => {
+  const voice = useVoiceKey(epal.voiceUrl);
   return (
   <GlassCard className="relative p-4 flex items-center gap-4 hover:bg-surface-1 transition-all group border-line">
     {/* Column 1: Avatar */}
@@ -42,12 +42,12 @@ export const EPalCard: React.FC<{
           referrerPolicy="no-referrer"
         />
       </div>
-      {/* Play Button Overlay */}
-      <button
+      {/* Play Button Overlay: only with an approved recording */}
+      {epal.voiceUrl && <button
         {...voice.marks}
         onClick={(e) => {
           e.stopPropagation();
-          voice.toggle(e);
+          voice.toggle();
         }}
         className={`absolute -bottom-1 -right-1 w-7 h-7 rounded-full flex items-center justify-center shadow-xl active:scale-90 transition-all border z-10 bg-brand border-brand/50 text-white`}
       >
@@ -56,7 +56,7 @@ export const EPalCard: React.FC<{
         ) : (
           <Play className="w-3 h-3 fill-current ml-0.5" />
         )}
-      </button>
+      </button>}
     </div>
 
     {/* Column 2: Player Info */}
@@ -117,9 +117,11 @@ type CompanionRowProps = {
 };
 
 /** Voice-preview key on the avatar corner: a 44px touch target around a small round button. */
-function VoiceKey({ isPlaying, onPlayToggle, corner, url }: Pick<CompanionRowProps, 'isPlaying' | 'onPlayToggle'> & { corner: string; url?: string }) {
+function VoiceKey({ corner, url }: { corner: string; url?: string }) {
   const copy = useSourceCopy();
-  const voice = useVoiceKey(url, isPlaying, onPlayToggle);
+  const voice = useVoiceKey(url);
+  // Shown only when the companion has an approved recording.
+  if (!url) return null;
   return (
     <button
       type="button"
@@ -127,7 +129,7 @@ function VoiceKey({ isPlaying, onPlayToggle, corner, url }: Pick<CompanionRowPro
       {...voice.marks}
       onClick={(e) => {
         e.stopPropagation();
-        voice.toggle(e);
+        voice.toggle();
       }}
       className={`absolute ${corner} grid size-11 place-items-center`}
     >
@@ -146,12 +148,12 @@ const rating = (value: number) => <LocalizedNumber value={value} options={{ mini
  * The rating appears once there is a review. Names and games take their own text direction (dir="auto"),
  * so an overlong Latin name on an Arabic page loses its end to the ellipsis, not its beginning.
  */
-export const CompanionRow: React.FC<CompanionRowProps & { game?: string; orders?: boolean }> = ({ epal, onProfileClick, onOrderClick, isPlaying, onPlayToggle, orderLabel, game, orders }) => (
+export const CompanionRow: React.FC<CompanionRowProps & { game?: string; orders?: boolean }> = ({ epal, onProfileClick, onOrderClick, orderLabel, game, orders }) => (
   <div data-companion-row={epal.id} className="flex min-h-[4.5rem] cursor-pointer items-center gap-3 py-2.5" onClick={onProfileClick}>
     <div className="relative shrink-0">
       <ResilientImage kind="avatar" src={epal.avatarUrl} alt={epal.name}
         className="size-[52px] rounded-full object-cover" referrerPolicy="no-referrer" />
-      <VoiceKey url={epal.voiceUrl} isPlaying={isPlaying} onPlayToggle={onPlayToggle} corner="-bottom-3.5 -end-3.5" />
+      <VoiceKey url={epal.voiceUrl} corner="-bottom-3.5 -end-3.5" />
     </div>
     <div className="min-w-0 flex-1">
       <h4 className="truncate text-base font-semibold leading-snug text-ink">
@@ -189,13 +191,13 @@ export const CompanionRow: React.FC<CompanionRowProps & { game?: string; orders?
  * scales or shifts when the row is pressed. A name too long for the space beside the
  * price key (wider in Arabic and Turkish) runs onto a second line before it is cut.
  */
-export const GameCompanionRow: React.FC<CompanionRowProps & { detail?: string; voiceUrl?: string }> = ({ epal, onProfileClick, onOrderClick, isPlaying, onPlayToggle, orderLabel, detail, voiceUrl }) => {
+export const GameCompanionRow: React.FC<CompanionRowProps & { detail?: string; voiceUrl?: string }> = ({ epal, onProfileClick, onOrderClick, orderLabel, detail, voiceUrl }) => {
   return (
     <div data-companion-row={epal.id} className="flex cursor-pointer items-center gap-3 py-4" onClick={onProfileClick}>
       <div className="relative shrink-0">
         <ResilientImage kind="avatar" src={epal.avatarUrl} alt={epal.name}
           className="size-[72px] rounded-2xl object-cover" referrerPolicy="no-referrer" />
-        <VoiceKey url={voiceUrl} isPlaying={isPlaying} onPlayToggle={onPlayToggle} corner="-bottom-3 -end-3" />
+        <VoiceKey url={voiceUrl} corner="-bottom-3 -end-3" />
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-baseline gap-1.5">
@@ -242,8 +244,8 @@ export const LegendEPalCard: React.FC<{
   onPlayToggle?: (e: React.MouseEvent) => void;
   className?: string;
   variant?: 'overlay' | 'stacked';
-}> = ({ epal, onProfileClick, isPlaying, onPlayToggle, className = "", variant = 'overlay' }) => {
-  const voice = useVoiceKey(epal.voiceUrl, isPlaying, onPlayToggle);
+}> = ({ epal, onProfileClick, className = "", variant = 'overlay' }) => {
+  const voice = useVoiceKey(epal.voiceUrl);
   const displayTags = epal.tags.slice(0, 2);
   const remainingCount = epal.tags.length - 2;
 
@@ -275,13 +277,13 @@ export const LegendEPalCard: React.FC<{
       </div>
 
       {/* Play Button for Overlay Variant */}
-      {variant === 'overlay' && (
+      {variant === 'overlay' && epal.voiceUrl && (
         <div className="absolute right-0 z-10 top-0">
           <button
             {...voice.marks}
             onClick={(e) => {
               e.stopPropagation();
-              voice.toggle(e);
+              voice.toggle();
             }}
             className="w-8 h-8 bg-brand border border-brand/50 rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-all text-white"
           >
@@ -307,12 +309,12 @@ export const LegendEPalCard: React.FC<{
             referrerPolicy="no-referrer"
           />
           {/* Play Button inside avatar for stacked variant */}
-          <div className="absolute bottom-3 right-3 z-20">
+          {epal.voiceUrl && <div className="absolute bottom-3 right-3 z-20">
             <button
               {...voice.marks}
               onClick={(e) => {
                 e.stopPropagation();
-                voice.toggle(e);
+                voice.toggle();
               }}
               className="w-8 h-8 bg-brand border border-brand/50 rounded-full flex items-center justify-center shadow-lg active:scale-90 transition-all text-white"
             >
@@ -322,7 +324,7 @@ export const LegendEPalCard: React.FC<{
                 <Play className="w-3.5 h-3.5 fill-current" />
               )}
             </button>
-          </div>
+          </div>}
         </div>
         <div className="px-1">
           <InfoContent />
