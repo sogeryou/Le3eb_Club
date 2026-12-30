@@ -11,7 +11,7 @@ export async function purgeAccountAvatars(userId: string, postIds: string[] = []
   const images = path.join(DATA_DIR, 'player-images', 'uploads', userId);
   if (!retained.size) await rm(images, { recursive: true, force: true });
   else {
-    for (const folder of ['player_cover', 'player_game_screenshot']) {
+    for (const folder of ['player_cover', 'player_game_screenshot', 'player_voice']) {
       await rm(path.join(images, folder), { recursive: true, force: true });
     }
     const covers = path.join(images, 'agency_cover');

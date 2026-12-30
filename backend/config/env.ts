@@ -48,6 +48,8 @@ const RawEnvSchema = z.object({
   STORAGE_DATA_DIR: z.string().min(1).optional(),
   STORAGE_SNAPSHOT_KEEP: z.coerce.number().int().min(1).default(14),
   CONTENT_WORDLIST_PATH: z.string().min(1).optional(),
+  // Off: the daily retention run only counts. On: it removes closed accounts' data that is past its period.
+  ACCOUNT_RETENTION_PURGE_ENABLED: z.enum(['true', 'false']).default('false'),
 });
 
 export type AppEnv = z.infer<typeof RawEnvSchema>;
