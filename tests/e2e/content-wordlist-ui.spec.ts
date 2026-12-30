@@ -4,9 +4,9 @@
  * every chosen image kept so the corrected text can be sent again. English, Arabic (right to left)
  * and Turkish at phone width.
  *
- * Posts, comments, the profile and registration run against a disposable server loaded with
- * made-up test words. The playlink, player application and service forms answer with a stubbed
- * refusal: the server does not filter those fields yet.
+ * Everything runs against a disposable server loaded with made-up test words, except the service
+ * form, which answers with a stubbed refusal: the server does not filter service names and
+ * descriptions.
  *
  * WORDLIST_SHOTS=<dir> also writes screenshots there.
  */
@@ -78,7 +78,7 @@ async function shot(page: Page, name: string, locale: Locale) {
 
 /** The message sits right under its field, names no word, reads in the page direction and does not widen the page. */
 async function expectUnder(page: Page, field: Locator, alert: Locator, text: string, locale: Locale) {
-  await expect(alert).toHaveText(text);
+  await expect(alert).toHaveText(text, { timeout: 20_000 });
   for (const word of Object.values(BAD)) await expect(alert).not.toContainText(word);
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   await expect(alert).toHaveCSS('direction', locale === 'ar' ? 'rtl' : 'ltr');
@@ -242,7 +242,7 @@ for (const locale of LOCALES) {
     } finally { await context.close(); }
   });
 
-  test(`playlink, player application and service forms place a refusal under the named field (${locale})`, async ({ browser }) => {
+  test(`playlink, player application and service forms say a refusal under the named field (${locale})`, async ({ browser }) => {
     test.setTimeout(120_000);
     const token = await signIn('pubg');
     const { context, page } = await phone(browser, locale, token);
@@ -257,26 +257,24 @@ for (const locale of LOCALES) {
       await page.getByRole('button', { name: 'PUBG Mobile', exact: true }).click();
       const linkName = page.locator('#playlink-nickname');
       const linkStyle = page.locator('#playlink-style');
-      await linkName.fill('SamiPUBG');
+      await linkName.fill(`Sami ${BAD[locale]}`);
       await linkStyle.fill('Sniper');
       const saveLink = page.getByRole('button', { name: s('Save', 'حفظ'), exact: true });
-      let named = 'nickname';
-      await page.route('**/api/profile/me/playlinks/**', route => route.request().method() === 'PUT' ? route.fulfill(refusal(named)) : route.continue());
       await saveLink.click();
       await expectUnder(page, linkName, page.locator('#playlink-nickname-error'), wordlistMessage(locale, 'field'), locale);
-      await expect(linkName).toHaveValue('SamiPUBG');
+      await expect(linkName).toHaveValue(`Sami ${BAD[locale]}`);
       await expect(linkStyle).toHaveValue('Sniper');
       await shot(page, 'playlink-nickname', locale);
       await linkName.fill('SamiPUBG2');
       await expect(page.locator('#playlink-nickname-error')).toHaveCount(0);
-      named = 'style';
+      await linkStyle.fill(BAD[locale]);
       await saveLink.click();
       await expect(page.locator('#playlink-style-error')).toHaveText(wordlistMessage(locale, 'field'));
       await expect(linkStyle).toHaveAttribute('aria-invalid', 'true');
       await expect(linkName).toHaveValue('SamiPUBG2');
       await shot(page, 'playlink-style', locale);
-      await page.unroute('**/api/profile/me/playlinks/**');
-      // With the refusal gone the same form saves.
+      await expect(linkStyle).toHaveValue(BAD[locale]);
+      // With the wording changed the same form saves.
       await linkStyle.fill('Support');
       await expect(page.locator('#playlink-style-error')).toHaveCount(0);
       await saveLink.click();
@@ -292,7 +290,7 @@ for (const locale of LOCALES) {
       const form = page.locator('[data-player-apply="pubg"]');
       const intro = form.getByLabel(m['player.apply.intro']);
       const caption = form.getByLabel(m['player.apply.coverIntro']);
-      await intro.fill('Calm PUBG player, good at rotations and callouts.');
+      await intro.fill(`Calm PUBG player, ${BAD[locale]} rotations and callouts.`);
       for (const select of await form.locator('select').all()) {
         if (await select.inputValue()) continue;
         await select.selectOption((await select.locator('option').nth(1).getAttribute('value'))!);
@@ -303,26 +301,25 @@ for (const locale of LOCALES) {
       await caption.fill('Rank push partner');
       const rules = form.getByRole('checkbox');
       if (await rules.count() && !(await rules.first().isChecked())) await rules.first().check();
-      let field = 'intro';
-      await page.route('**/api/player/applications', route => route.request().method() === 'POST' ? route.fulfill(refusal(field)) : route.continue());
       const submit = form.getByRole('button', { name: m['player.apply.submit'] });
       await submit.click();
       const introAlert = form.getByRole('alert').filter({ hasText: m['player.error.wordlist'] });
-      await expect(introAlert).toHaveCount(1);
+      // Submitting saves the draft first, so the answer can take a few seconds on a busy machine.
+      await expect(introAlert).toHaveCount(1, { timeout: 20_000 });
       await expectUnder(page, intro, introAlert, m['player.error.wordlist'], locale);
-      await expect(intro).toHaveValue('Calm PUBG player, good at rotations and callouts.');
+      await expect(intro).toHaveValue(`Calm PUBG player, ${BAD[locale]} rotations and callouts.`);
       await expect(caption).toHaveValue('Rank push partner');
       await expect(form.locator('img[src^="blob:"], img[src*="/api/player/"]').first()).toBeVisible();
       await shot(page, 'player-intro', locale);
       await intro.fill('Calm PUBG player, good at rotations.');
       await expect(introAlert).toHaveCount(0);
-      field = 'coverIntro';
+      await caption.fill(`Rank ${BAD[locale]} partner`);
       await submit.click();
-      await expect(introAlert).toHaveCount(1);
+      await expect(introAlert).toHaveCount(1, { timeout: 20_000 });
       await expectUnder(page, caption, introAlert, m['player.error.wordlist'], locale);
-      await expect(caption).toHaveValue('Rank push partner');
+      await expect(caption).toHaveValue(`Rank ${BAD[locale]} partner`);
+      await expect(intro).toHaveValue('Calm PUBG player, good at rotations.');
       await shot(page, 'player-cover-caption', locale);
-      await page.unroute('**/api/player/applications');
 
       // --- Service editing: name and description ---
       await page.goto(app.origin);
