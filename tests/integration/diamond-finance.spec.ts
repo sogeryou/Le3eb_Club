@@ -38,6 +38,7 @@ describe.sequential('diamond finance', () => {
   }, 60000);
   afterAll(async () => { await app?.stop(); });
 
+
   it('holds once and rejects missing keys, changed payloads and unauthorized decisions', async () => {
     expect((await call(withdraw, buyer, { diamondAmount: 3000 }, '')).status).toBe(422);
     expect((await call(withdraw, buyer, { diamondAmount: 3000, channel: 'bank' })).status).toBe(422);
@@ -161,18 +162,19 @@ describe.sequential('diamond finance', () => {
   }, 30000);
 
   const payoutCheck = (id: string, token = admin) => call(queue + '/' + id + '/payout-check', token, {});
+  const markSent = (id: string, proof: object, token = admin) => call(queue + '/' + id + '/mark-sent', token, proof);
   const markPaid = (id: string, proof: object, token = admin) => call(queue + '/' + id + '/mark-paid', token, proof);
   it('checks debt at each pre-payment stage but records a completed transfer once and repays via exchange', async () => {
     const approved = app.state().withdrawalRequests.find((w: { status: string }) => w.status === 'APPROVED');
     const pending = (await submit('retry-later')).body;
     expect((await payoutCheck(approved.id)).body).toMatchObject({ manualOnly: true, payoutUsd: 20 });
-    const proof = { paidAt: Date.now(), orderRef: 'fixture-receipt-1' };
+    const proof = { sentAt: Date.now(), orderRef: 'fixture-receipt-1' };
     expect((await payoutCheck(approved.id, content)).status).toBe(403);
-    expect((await markPaid(approved.id, proof, content)).status).toBe(403);
-    expect((await markPaid(approved.id, proof, buyer)).status).toBe(403);
-    expect((await markPaid(approved.id, {})).status).toBe(422);
-    expect((await markPaid(approved.id, { ...proof, paidAt: approved.reviewedAt - 1 })).status).toBe(422);
-    expect((await markPaid(pending.id, proof)).status).toBe(409);
+    expect((await markSent(approved.id, proof, content)).status).toBe(403);
+    expect((await markSent(approved.id, proof, buyer)).status).toBe(403);
+    expect((await markSent(approved.id, {})).status).toBe(422);
+    expect((await markSent(approved.id, { ...proof, sentAt: approved.reviewedAt - 1 })).status).toBe(422);
+    expect((await markSent(pending.id, proof)).status).toBe(409);
 
     // A chargeback after the operator paid, before the receipt was recorded.
     const policy = (await call('/api/money/policy', buyer)).body;
@@ -187,14 +189,21 @@ describe.sequential('diamond finance', () => {
     }
     expect(app.state().withdrawalRequests).toEqual(before.withdrawalRequests);
     expect(balance()).toEqual(before.diamondWallets.local_buyer_1);
+    const receipt = { confirmation: 'RECEIVED', orderRef: proof.orderRef };
+    expect((await markPaid(approved.id, receipt)).status).toBe(409);
+    expect((await markSent(approved.id, proof)).body).toMatchObject({ status: 'IN_TRANSIT', manualReview: true });
+    expect(balance()).toEqual(before.diamondWallets.local_buyer_1);
     const file = path.join(app.root, 'backend/data/storage.json');
     renameSync(file, file + '.held');
     mkdirSync(file);
-    try { expect((await markPaid(approved.id, proof)).status).toBe(500); }
+    try { expect((await markPaid(approved.id, receipt)).status).toBe(500); }
     finally { rmSync(file, { recursive: true }); renameSync(file + '.held', file); }
-    const results = await Promise.all([markPaid(approved.id, proof), markPaid(approved.id, proof)]);
-    for (const result of results) expect(result).toMatchObject({ status: 200, body: { ...proof, paidBy: 'local_admin', status: 'PAID' } });
-    expect((await markPaid(approved.id, { ...proof, orderRef: 'other' })).status).toBe(409);
+    const results = await Promise.all([markPaid(approved.id, receipt), markPaid(approved.id, receipt)]);
+    for (const result of results) expect(result).toMatchObject({ status: 200, body: { ...receipt, paidBy: 'local_admin', status: 'PAID' } });
+    expect((await markPaid(approved.id, { ...receipt, orderRef: 'other' })).status).toBe(409);
+    expect((await call(queue + '/' + approved.id + '/confirm-return', admin, {
+      orderRef: proof.orderRef, confirmation: 'RETURNED', reason: 'Too late',
+    })).status).toBe(409);
     expect((await cancel(approved.id)).status).toBe(409);
     expect((await review(approved.id, 'REJECT', 'Late')).status).toBe(400);
     expect(balance()).toMatchObject({ balance: 6000, frozenBalance: 3000 });
@@ -207,9 +216,9 @@ describe.sequential('diamond finance', () => {
     const next = await submit();
     expect(next.status).toBe(201);
     expect((await review(next.body.id, 'APPROVE', '', content)).status).toBe(200);
-    expect((await markPaid(next.body.id, { ...proof, paidAt: Date.now() })).body.error.code).toBe('WITHDRAWAL_REFERENCE_USED');
+    expect((await markSent(next.body.id, { ...proof, sentAt: Date.now() })).body.error.code).toBe('WITHDRAWAL_REFERENCE_USED');
     await app.restart();
-    expect((await markPaid(approved.id, proof)).body.status).toBe('PAID');
+    expect((await markPaid(approved.id, receipt)).body.status).toBe('PAID');
     const state = app.state();
     expect(state.auditLogs.filter((a: { action: string }) => a.action === 'WITHDRAW_PAID')).toHaveLength(1);
     expect(state.assetLedgerEntries.filter((e: { category: string }) => e.category === 'WITHDRAW_SETTLE')).toHaveLength(1);
@@ -224,6 +233,9 @@ describe.sequential('diamond finance', () => {
     expect(max.status).toBe(201);
     expect((await review(max.body.id, 'APPROVE', '', content)).status).toBe(200);
     expect((await payoutCheck(max.body.id)).body.error.code).toBe('WITHDRAWAL_SELF_PAYMENT');
+    for (const action of ['mark-sent', 'confirm-return', 'fail-unsent']) {
+      expect((await call(queue + '/' + max.body.id + '/' + action, admin, {})).body.error.code).toBe('WITHDRAWAL_SELF_PAYMENT');
+    }
     expect((await markPaid(max.body.id, { orderRef: 'self', paidAt: Date.now() })).status).toBe(403);
     await app.restart({}, () => {
       const state = app.state();
@@ -235,7 +247,7 @@ describe.sequential('diamond finance', () => {
     const before = app.state();
     const legacy = before.withdrawalRequests.find((w: { rules?: object }) => !w.rules);
     expect((await payoutCheck(legacy.id)).status).toBe(409);
-    expect((await markPaid(legacy.id, { orderRef: 'legacy', paidAt: Date.now() })).body.error.code).toBe('WITHDRAWAL_RECONCILIATION_REQUIRED');
+    expect((await markSent(legacy.id, { orderRef: 'legacy', sentAt: Date.now() })).body.error.code).toBe('WITHDRAWAL_RECONCILIATION_REQUIRED');
     expect(app.state().assetLedgerEntries).toEqual(before.assetLedgerEntries);
     expect(balance()).toEqual(before.diamondWallets.local_buyer_1);
   }, 30000);
@@ -277,4 +289,117 @@ describe.sequential('diamond finance', () => {
       expect((await call(withdraw + '?' + query, other)).status).toBe(400);
     }
   }, 30000);
+});
+
+describe.sequential('manual transfer outcomes', () => {
+  let app: IsolatedApp;
+  let admin: string, buyer: string, content: string;
+  const exchange = '/api/wallet/exchange';
+  const withdraw = '/api/wallet/withdraw-requests';
+  const queue = '/api/admin/operations/withdrawals';
+  const call = async (url: string, token: string, body?: object, key: string = randomUUID(), method = body ? 'POST' : 'GET') => {
+    const response = await fetch(app.origin + url, { method, headers: {
+      Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'Idempotency-Key': key,
+    }, body: body && JSON.stringify(body) });
+    return { status: response.status, body: await response.json().catch(() => null) };
+  };
+  const credit = (id: string, diamondDelta: number) =>
+    call('/api/admin/operations/users/' + id + '/wallet-adjust', admin, { diamondDelta, reason: 'Isolated fixture' });
+  const submit = (key?: string) => call(withdraw, buyer, { diamondAmount: 3000, channel: 'manual' }, key);
+  const review = (id: string, decision: string, note?: string, token = admin) =>
+    call(queue + '/' + id + '/review', token, { decision, note });
+  const balance = () => app.state().diamondWallets.local_buyer_1;
+  beforeAll(async () => {
+    app = await isolatedApp({ seeded: true, startupTimeoutMs: 50000 });
+    [admin, buyer, , content] = await Promise.all(['admin', 'buyer1', 'buyer2', 'content-admin'].map(async name =>
+      (await call('/api/auth/login', '', { email: name + '@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD })).body.token));
+    expect((await credit('local_buyer_1', 12000)).status).toBe(200);
+    expect((await credit('local_buyer_2', 100)).status).toBe(200);
+  }, 90000);
+  afterAll(async () => { await app?.stop(); });
+
+
+  it('serializes evidence, outcome and return, persists notices once and restricts new payments', async () => {
+    const first = (await submit()).body.id;
+    const second = (await submit()).body.id;
+    const pending = (await submit()).body.id;
+    const op = (id: string, action: string, body: object, token = admin) => call(queue + '/' + id + '/' + action, token, body);
+    const unsent = { confirmation: 'NOT_SENT', reason: 'Not transferred' };
+    const returned = { confirmation: 'RETURNED', orderRef: 'demo-42', reason: 'Transfer returned' };
+    for (const id of [first, second]) expect((await review(id, 'APPROVE')).status).toBe(200);
+    const sent = { orderRef: returned.orderRef, sentAt: Date.now() };
+    expect((await op(first, 'fail-unsent', { ...unsent, reason: ' ' })).status).toBe(422);
+    expect((await op(first, 'fail-unsent', unsent, content)).status).toBe(403);
+    expect((await op(first, 'fail-unsent', unsent, '')).status).toBe(401);
+    expect((await op(first, 'confirm-return', returned)).status).toBe(409);
+    expect((await op(first, 'fail-unsent', unsent)).body.status).toBe('FAILED_NOT_SENT');
+    expect((await op(first, 'mark-sent', sent)).status).toBe(409);
+    const fourth = await submit();
+    expect(fourth.status).toBe(201);
+    expect((await submit()).status).toBe(409);
+    expect((await op(second, 'mark-sent', { ...sent, sentAt: Date.now() + 60000 })).status).toBe(422);
+    const restrict = async (accountStatus: string) => call('/api/admin/operations/users/local_buyer_1/account-status', admin, { accountStatus });
+    expect((await restrict('RISK_HOLD')).status).toBe(200);
+    expect((await review(pending, 'APPROVE')).status).toBe(403);
+    expect((await op(second, 'payout-check', {})).status).toBe(403);
+    for (const r of await Promise.all([op(second, 'mark-sent', sent), op(second, 'mark-sent', sent)])) {
+      expect(r.body).toMatchObject({ status: 'IN_TRANSIT', manualReview: true, overdue: false });
+    }
+    expect((await op(second, 'fail-unsent', unsent)).status).toBe(409);
+    expect((await op(second, 'confirm-return', { ...returned, orderRef: 'wrong' })).status).toBe(409);
+    expect((await op(second, 'confirm-return', { ...returned, reason: '' })).status).toBe(422);
+    expect((await op(second, 'confirm-return', returned, content)).status).toBe(403);
+    expect((await call(queue + '?status=PENDING', admin)).body.manualReviewCount).toBe(1);
+    expect(balance().frozenBalance).toBe(9000);
+    await app.restart();
+    const file = path.join(app.root, 'backend/data/storage.json');
+    renameSync(file, file + '.held');
+    mkdirSync(file);
+    try { expect((await op(second, 'confirm-return', returned)).status).toBe(500); }
+    finally { rmSync(file, { recursive: true }); renameSync(file + '.held', file); }
+    expect((await op(second, 'confirm-return', returned)).body.status).toBe('FAILED_RETURNED');
+    expect(balance()).toMatchObject({ balance: 6000, frozenBalance: 6000 });
+    const session = await call('/api/auth/login', '', { email: 'buyer1@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD });
+    expect(session.body).toMatchObject({ kind: 'deletion-request', accountStatus: 'RISK_HOLD' });
+    expect(session.body.token).toBeUndefined();
+    expect((await call(exchange, buyer, { diamondAmount: 100 })).status).toBe(401);
+    expect((await submit()).status).toBe(401);
+    expect((await call('/api/orders', buyer, { companionId: 'local_cp_pubg', quantity: 1 })).status).toBe(401);
+    expect((await restrict('ACTIVE')).status).toBe(200);
+    await app.restart();
+    expect((await op(second, 'confirm-return', returned)).body.status).toBe('FAILED_RETURNED');
+    expect(app.state().systemNotifications.filter(n => n.kind === 'WITHDRAWAL_FAILED')).toHaveLength(2);
+    expect((await op(first, 'fail-unsent', unsent)).body.status).toBe('FAILED_NOT_SENT');
+    const fresh = await call('/api/auth/login', '', { email: 'buyer1@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD });
+    const history = await call(withdraw, fresh.body.token);
+    const failed = history.body.items.find(r => r.id === second);
+    expect(failed).toMatchObject({ status: 'FAILED_RETURNED', adminNote: returned.reason });
+    expect(failed.orderRef).toBeUndefined();
+    expect(failed.orderRefFingerprint).toBeUndefined();
+    expect((await review(pending, 'APPROVE')).status).toBe(200);
+    expect((await op(pending, 'mark-sent', { ...sent, sentAt: Date.now() })).status).toBe(409);
+    const orderRef = 'chain-44';
+    expect((await op(pending, 'mark-sent', { orderRef, sentAt: Date.now() })).status).toBe(200);
+    const results = await Promise.all([op(pending, 'mark-paid', { orderRef, confirmation: 'CHAIN_SUCCESS' }),
+      op(pending, 'confirm-return', { ...returned, orderRef })]);
+    expect(results.map(r => r.status).sort()).toEqual([200, 409]);
+    const last = fourth.body.id;
+    expect((await review(last, 'APPROVE')).status).toBe(200);
+    const race = await Promise.all([op(last, 'mark-sent', { orderRef: 'race-45', sentAt: Date.now() }),
+      op(last, 'fail-unsent', { ...unsent, reason: 'Cancelled before sending' })]);
+    expect(race.map(r => r.status).sort()).toEqual([200, 409]);
+    const state = app.state();
+    expect(state.assetLedgerEntries.filter(e => e.referenceId === last && e.category === 'WITHDRAW_RELEASE'))
+      .toHaveLength(race[0].status === 200 ? 0 : 1);
+    for (const id of [first, second, pending]) {
+      expect(state.assetLedgerEntries.filter(e => e.referenceId === id && ['WITHDRAW_SETTLE','WITHDRAW_RELEASE'].includes(e.category))).toHaveLength(1);
+    }
+    expect(state.auditLogs.filter(a => a.action === 'WITHDRAW_SENT' && a.targetId === second)).toHaveLength(1);
+    expect(state.systemNotifications.filter(n => n.kind === 'WITHDRAWAL_FAILED' && n.preview === unsent.reason)).toHaveLength(1);
+    expect(state.systemNotifications.filter(n => n.kind === 'WITHDRAWAL_FAILED' && n.preview === returned.reason).length)
+      .toBe(results[1].status === 200 ? 2 : 1);
+    expect(verifyLedgerInvariants(state).balanced).toBe(true);
+    expect(() => validateSnapshot(state)).not.toThrow();
+  }, 150000);
+
 });

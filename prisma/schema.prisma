@@ -46,6 +46,7 @@ enum PushDeviceProvider {
 }
 
 enum SystemNotificationKind {
+  WITHDRAWAL_FAILED
   TICKET_REPLY
   TICKET_RESOLVED
   CONTENT_REMOVED
@@ -465,6 +466,9 @@ enum AuditLogTargetType {
 }
 
 enum WithdrawalRequestStatus {
+  IN_TRANSIT
+  FAILED_NOT_SENT
+  FAILED_RETURNED
   PENDING
   APPROVED
   REJECTED
@@ -1227,6 +1231,12 @@ model WithdrawalRequest {
   reviewedBy    String?
   adminNote     String?
   orderRef      String?
+  sentAt                Float?
+  sentBy                String?
+  orderRefFingerprint   String?
+  failedAt              Float?
+  failedBy              String?
+  confirmation          String?
   user          User                    @relation("WithdrawalRequestuserId", fields: [userId], references: [id], onDelete: Restrict)
 
   @@index([userId])
