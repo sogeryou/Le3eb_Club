@@ -2,6 +2,7 @@ import React from 'react';
 import { View } from 'react-native';
 import { Tabs } from 'expo-router';
 import { Image } from 'expo-image';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../../providers/app-provider';
 import { colors } from '../../components/ui';
 import home from '../../../assets/tabs/home.svg';
@@ -21,9 +22,10 @@ const icon = (name: keyof typeof icons) => function TabIcon({ focused }: { focus
 };
 export default function TabLayout() {
   const { t } = useApp();
+  const insets = useSafeAreaInsets();
   const tab = (label: string, name: keyof typeof icons, testID: string) => ({ title: label, tabBarAccessibilityLabel: label, tabBarIcon: icon(name), tabBarButtonTestID: testID });
   return <Tabs screenOptions={{ headerShown: false, tabBarShowLabel: false, tabBarActiveTintColor: colors.text, tabBarInactiveTintColor: colors.faint,
-    tabBarStyle: { backgroundColor: colors.bg, borderTopColor: colors.line, borderTopWidth: 1, elevation: 0 }, tabBarItemStyle: { height: 60 }, tabBarIconStyle: { width: 52, height: 60 },
+    tabBarStyle: { backgroundColor: colors.bg, borderTopColor: colors.line, borderTopWidth: 1, elevation: 0, height: 61 + insets.bottom }, tabBarItemStyle: { height: 60 }, tabBarIconStyle: { width: 52, height: 60 },
     sceneStyle: { backgroundColor: colors.bg } }}>
     <Tabs.Screen name="index" options={tab(t('mobile.home'), 'home', 'tab-home')} />
     <Tabs.Screen name="community" options={tab(t('mobile.community'), 'globe', 'tab-community')} />

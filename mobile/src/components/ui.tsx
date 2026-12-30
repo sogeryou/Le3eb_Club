@@ -125,7 +125,7 @@ export function ListRow({ icon, iconColor, label, detail, value, onPress, testID
 export function Sheet({ open, title, onClose, children, testID }: { open: boolean; title?: string; onClose: () => void; children: React.ReactNode; testID?: string }) {
   const { rtl } = useApp();
   const insets = useSafeAreaInsets();
-  return <Modal visible={open} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
+  return <Modal visible={open} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
     <View style={{ flex: 1, justifyContent: 'flex-end', direction: rtl ? 'rtl' : 'ltr' }}>
       <Pressable accessibilityLabel="" style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]} onPress={onClose} />
       <View testID={testID} accessibilityViewIsModal style={{ maxHeight: '88%', backgroundColor: colors.sheet, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 18 + insets.bottom }}>
@@ -140,7 +140,7 @@ export function Confirm({ open, title, text, yes, no, onYes, onNo, busy, danger,
   const { rtl } = useApp();
   const key = (label: string, tone: string, ink: string, onPress: () => void, testID: string) => <Pressable accessibilityRole="button" accessibilityLabel={label} testID={testID} disabled={busy} onPress={onPress}
     style={({ pressed }) => ({ flex: 1, minHeight: 48, borderRadius: 14, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: tone, opacity: busy ? 0.35 : pressed ? 0.7 : 1 })}><Copy style={{ fontWeight: '700', color: ink, textAlign: 'center' }}>{label}</Copy></Pressable>;
-  return <Modal visible={open} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onNo}>
+  return <Modal visible={open} transparent animationType="fade" statusBarTranslucent onRequestClose={onNo}>
     <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 24, backgroundColor: colors.scrim, direction: rtl ? 'rtl' : 'ltr' }}>
       <View accessibilityViewIsModal style={{ backgroundColor: colors.sheet, borderRadius: 20, paddingHorizontal: 18, paddingTop: 22, paddingBottom: 16 }}>
         <Copy accessibilityRole="alert" style={{ fontSize: 18, fontWeight: '700' }}>{title}</Copy>

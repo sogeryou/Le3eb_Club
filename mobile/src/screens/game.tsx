@@ -47,7 +47,7 @@ export default function Game({ gameId }: { gameId: string }) {
           <Copy style={{ fontWeight: '700', color: colors.muted, textAlign: 'center' }}>{t(filtered ? 'v4.noCompanionsFiltered' : 'v4.noCompanionsGame')}</Copy>
           {filtered && <Pressable accessibilityRole="button" testID="game-filter-clear" onPress={() => setFilter(noFilter)} style={{ minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' }}><Copy style={{ fontSize: 14, fontWeight: '700', color: colors.accent }}>{t('v4.resetFilters')}</Copy></Pressable>}</View>}
       renderItem={({ item }) => <GameCompanionRow companion={item} />} />
-    <Modal visible={open} animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setOpen(false)}>
+    <Modal visible={open} animationType="slide" statusBarTranslucent onRequestClose={() => setOpen(false)}>
       <View testID="game-filter-page" style={[styles.page, { paddingTop: insets.top, direction: rtl ? 'rtl' : 'ltr' }]}>
         <Row style={{ height: 52, paddingHorizontal: 4, gap: 6 }}><IconButton name="arrow-left" flip label={t('mobile.back')} testID="filter-back" onPress={() => setOpen(false)} />
           <Copy accessibilityRole="header" numberOfLines={1} style={{ flex: 1, fontSize: 18, fontWeight: '700' }}>{t('v4.filters')}</Copy></Row>
