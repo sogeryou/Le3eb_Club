@@ -27,4 +27,5 @@ BEGIN
 END $$;
 ALTER TABLE "WithdrawalRequest" DROP COLUMN "sentAt", DROP COLUMN "sentBy", DROP COLUMN "orderRefFingerprint",
   DROP COLUMN "failedAt", DROP COLUMN "failedBy", DROP COLUMN confirmation;
+DROP TYPE "WithdrawalRequestConfirmation";
 COMMIT;
