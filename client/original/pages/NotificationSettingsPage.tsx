@@ -9,7 +9,7 @@ import { FlatRows, SettingsSubPage, flatRowClass } from '../presentationPrimitiv
 import { usePresentation } from '../presentationModel';
 
 const switches: { key: NotificationCategory; label: string }[] = [
-  { key: 'message', label: 'Message Messages' },
+  { key: 'message', label: 'Chat Messages' },
   { key: 'order', label: 'Order Messages' },
   { key: 'system', label: 'System Messages' },
   { key: 'post', label: 'Post Messages' },

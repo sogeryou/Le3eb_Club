@@ -50,7 +50,7 @@ export function ImView() {
     return () => { active = false; clearTimeout(timer); };
   }, [authToken, revision]);
   const now = new Date();
-  // With Message Messages switched off the conversations stay as they are, without the dots.
+  // With Chat Messages switched off the conversations stay as they are, without the dots.
   const preferences = useNotificationPreferences(authToken);
   // A dot on Messages for unread messages; a dot on Orders for a customer order waiting to be accepted.
   const activity = localizeStatic("New activity", "نشاط جديد");

@@ -7,7 +7,7 @@ import { isolatedApp } from '../helpers/isolatedApp';
 const expect = baseExpect.configure({ timeout: 15_000 });
 const copy = {
   en: { me: 'Me', settings: 'Settings', notifications: 'Notifications', messages: 'Messages',
-    switches: ['Message Messages', 'Order Messages', 'System Messages', 'Post Messages'],
+    switches: ['Chat Messages', 'Order Messages', 'System Messages', 'Post Messages'],
     always: 'Account security, bans, review results, refunds, withdrawals and support replies are always sent.',
     failed: 'Could not save your changes. Try again.' },
   ar: { me: 'أنا', settings: 'الإعدادات', notifications: 'الإشعارات', messages: 'الرسائل',
@@ -120,6 +120,17 @@ test('notification switches save to the account, recover from a failed save and 
       await settings.context().close();
     }
 
+    /** The underline slides to the tab that was just selected; wait until it rests inside that tab. */
+    async function underlineSettled(target: Page, locale: keyof typeof copy) {
+      const pressed = target.getByRole('group', { name: copy[locale].notifications }).locator('button[aria-pressed="true"]');
+      await expect(pressed).toHaveCount(1);
+      await expect.poll(async () => {
+        const button = await pressed.boundingBox();
+        const line = await pressed.locator('span.bg-brand').boundingBox();
+        return !!button && !!line && Math.abs(line.x - button.x) < 1 && Math.abs(line.width - button.width) < 1;
+      }).toBe(true);
+    }
+
     // Dots. Orders and messages arrive while both switches are off: the rows are there, the dots are not.
     await save({ ...allOn, order: false, message: false });
     const policy = await (await page.request.get(app.origin + '/api/money/policy')).json();
@@ -141,12 +152,24 @@ test('notification switches save to the account, recover from a failed save and 
     await shot(quiet, 'messages-quiet-en');
     await bell.click();
     await quiet.getByRole('button', { name: 'Order', exact: true }).click();
+    await underlineSettled(quiet, 'en');
     // Order placed and Accepted are both listed.
     await expect(quiet.locator('section ul > li')).toHaveCount(2);
     await expect(quiet.getByLabel('Unread', { exact: true })).toHaveCount(0);
     // Neither on the rows nor on the tab.
     await expect(quiet.locator('span.bg-red-500')).toHaveCount(0);
     await shot(quiet, 'notifications-order-quiet-en');
+    // The underline sits under the selected tab in the other two languages as well, right to left included.
+    for (const locale of ['ar', 'tr'] as const) {
+      const other = await tab(buyer, locale);
+      await other.getByRole('button', { name: copy[locale].messages, exact: true }).click();
+      await other.getByRole('button', { name: copy[locale].notifications, exact: true }).click();
+      await other.getByRole('group', { name: copy[locale].notifications }).getByRole('button').first().click();
+      await underlineSettled(other, locale);
+      await expect(other.locator('section ul > li')).toHaveCount(2);
+      await shot(other, 'notifications-order-quiet-' + locale);
+      await other.context().close();
+    }
 
     // Switched back on, the same unread rows show their dots again.
     await save(allOn);
