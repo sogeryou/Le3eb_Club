@@ -329,7 +329,7 @@ describe.skipIf(!process.env.PG_IMPORT_TEST_URL)('isolated PG import transaction
         totalCompanions: 1,
       });
       state.companionLevelConfigs!.push({
-        id: 'default',
+        id: 'pg-lvl-config',
         launchedAt: 1797000000000,
         createdAt: 1797000000000,
         updatedAt: 1797000000000,
