@@ -722,14 +722,15 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     });
 
   app.post('/api/orders/:id/complete', authMiddleware, (req, res) => {
-    const order = actionOrder(req, res, waitingForCompletion, 'buyer');
+    const now = Date.now();
+    const order = actionOrder(req, res, waitingForCompletion, 'buyer', now);
     if (!order) return;
     if (order.status === 'AWAITING_COMPLETION' && (!order.completionProof || req.body?.proofId !== order.completionProof.id)) {
       return sendError(res, 409, 'ORDER_PROOF_REVIEW_REQUIRED', 'Review the submitted screenshot before confirming');
     }
     const check = funding.completionCheck(order);
     if (check.code) return sendError(res, 409, check.code, check.message, check.details);
-    sendOrder(req, res, funding.complete(order, check.recipient));
+    sendOrder(req, res, funding.complete(order, check.recipient, now));
   });
 
   app.post('/api/orders/:id/cancel', authMiddleware, (req, res) => {
@@ -811,7 +812,8 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       if (!buyer || buyer.deletion || buyer.accountStatus === 'FROZEN' || buyer.accountStatus === 'RISK_HOLD') {
         return sendError(res, 403, 'ORDER_FORBIDDEN', 'Forbidden');
       }
-      const order = actionOrder(req, res, ['AWAITING_COMPLETION'], 'buyer');
+      const now = Date.now();
+      const order = actionOrder(req, res, ['AWAITING_COMPLETION'], 'buyer', now);
       if (!order) return;
       for (const attachment of attachments) {
         const path = join(proofDirectory, attachment.metadata.id);
@@ -819,7 +821,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
         saved.push(path);
         chmodSync(path, 0o600);
       }
-      disputed = funding.disputeService(order, parsed.data.reason, attachments.map(file => file.metadata));
+      disputed = funding.disputeService(order, parsed.data.reason, attachments.map(file => file.metadata), now);
     } catch (error) {
       for (const path of saved) rmSync(path, { force: true });
       return next(error);

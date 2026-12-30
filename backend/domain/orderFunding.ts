@@ -149,6 +149,7 @@ export function createOrderFunding(ctx: FundingContext, onConfirmationFailure?: 
 
   function disputeService(order: OrderEntity, reason: string, attachments: OrderEntity['disputeAttachments'] = [], now = Date.now()) {
     requireCurrent(order);
+    if (order.status !== 'AWAITING_COMPLETION') throw Error('ORDER_INVALID_TRANSITION');
     return moveToReview({ ...order, disputeReason: reason, disputeAttachments: attachments, serviceDisputedAt: now, updatedAt: now }, `Service dispute: ${reason}`);
   }
 

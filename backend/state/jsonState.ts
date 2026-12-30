@@ -432,7 +432,9 @@ export const loadState = (): PersistedState => {
   const now = Date.now();
   for (const order of migrated.orders) {
     if (order.status === 'AWAITING_COMPLETION' && order.autoConfirmAt === undefined) {
-      order.autoConfirmAt = now + COMPLETION_WINDOW_MS;
+      const base = order.completionProof && Number.isSafeInteger(order.completionProof.submittedAt)
+        ? Math.max(now, order.completionProof.submittedAt) : now;
+      order.autoConfirmAt = base + COMPLETION_WINDOW_MS;
     }
   }
   saveState(migrated);

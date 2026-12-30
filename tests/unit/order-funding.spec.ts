@@ -152,4 +152,32 @@ describe('completion deadlines', () => {
     expect(ctx.walletTransactions.filter(row => ['ORDER_PAY', 'ORDER_RELEASE'].includes(row.type))).toHaveLength(winner === 'dispute' ? 0 : 1);
     expect(ctx.ledger.verifyInvariants().balanced).toBe(true);
   });
+
+  it('rejects re-disputing an already disputed order and stops the countdown cleanly', () => {
+    const { ctx, funding, waiting, deadline } = pending();
+    const disputed = funding.disputeService(waiting, 'mismatch', [], deadline - hour - 10);
+    expect(() => funding.disputeService(disputed, 'again', [], deadline - hour)).toThrow('ORDER_INVALID_TRANSITION');
+    funding.expireDue(deadline - hour);
+    funding.expireDue(deadline);
+    funding.expireDue(deadline + hour);
+    expect(ctx.orders[0]).toMatchObject({ status: 'DISPUTED', fundingStatus: 'HELD' });
+    expect(ctx.orders[0].settlementDone).toBeFalsy();
+    expect(ctx.systemNotifications?.filter(n => n.orderEvent === 'COMPLETION_REMINDER' || n.orderEvent === 'COMPLETED')).toEqual([]);
+    expect(ctx.diamondWallets.seller).toBeUndefined();
+    expect(ctx.ledger.verifyInvariants().balanced).toBe(true);
+  });
+
+  it('does not pause the completion countdown while the buyer account is frozen', () => {
+    const { ctx, funding, deadline } = pending();
+    ctx.users.find(u => u.id === 'buyer')!.accountStatus = 'FROZEN';
+    funding.expireDue(deadline - hour);
+    expect(ctx.orders[0].completionReminderSentAt).toBe(deadline - hour);
+    funding.expireDue(deadline);
+    createOrderFunding(ctx).expireDue(deadline + hour);
+    expect(ctx.orders[0]).toMatchObject({ status: 'COMPLETED', fundingStatus: 'SPENT', settlementDone: true });
+    expect(ctx.diamondWallets.seller.balance).toBe(16);
+    expect(ctx.wallets.buyer.balance).toBe(79);
+    expect(ctx.walletTransactions.filter(row => row.type === 'ORDER_PAY')).toHaveLength(1);
+    expect(ctx.ledger.verifyInvariants().balanced).toBe(true);
+  });
 });

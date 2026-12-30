@@ -58,6 +58,24 @@ describe.sequential('completion window on a disposable JSON volume', () => {
   const events = (id: string, event: string) => app.state().systemNotifications
     .filter((n: { orderId: string; orderEvent: string }) => n.orderId === id && n.orderEvent === event)
     .map((n: { recipientId: string }) => n.recipientId).sort();
+  const sendDispute = async (id: string, token = buyer, reason = 'Match incomplete') => {
+    const evidence = new FormData();
+    evidence.set('reason', reason);
+    evidence.append('attachments', new Blob([new Uint8Array(image)], { type: 'image/png' }), 'proof.png');
+    const response = await fetch(app.origin + '/api/orders/' + id + '/dispute', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: evidence,
+    });
+    return { status: response.status, body: await response.json() };
+  };
+  const balances = () => {
+    const state = app.state();
+    return {
+      buyerAvailable: state.wallets.local_buyer_1?.availableCoins ?? state.wallets.local_buyer_1?.balance ?? 0,
+      buyerFrozen: state.wallets.local_buyer_1?.frozenCoins ?? 0,
+      sellerDiamonds: state.diamondWallets.local_player_pubg?.balance ?? 0,
+      balanced: verifyLedgerInvariants(state).balanced,
+    };
+  };
 
   it('preserves the first rollout deadline and permits staff cancellation while the buyer is frozen', async () => {
     const { id } = await submit();
@@ -80,25 +98,84 @@ describe.sequential('completion window on a disposable JSON volume', () => {
     buyer = await login('buyer1');
   }, 60_000);
 
-  it('serializes simultaneous confirmation retries and staff cancellation', async () => {
+  it('serializes simultaneous confirmation retries, dispute and staff cancellation', async () => {
     const { id, completionProof } = await submit();
     const url = 'orders/' + id;
     const responses = await Promise.all([
       api(url + '/complete', buyer, { proofId: completionProof.id }),
       api('admin/' + url + '/action', admin, { action: 'FORCE_CANCEL' }),
+      sendDispute(id),
       api(url + '/complete', buyer, { proofId: completionProof.id }),
     ]);
-    expect(responses.map(r => r.status).sort()).toEqual([200, 409, 409]);
+    expect(responses.map(r => r.status).sort()).toEqual([200, 409, 409, 409]);
     const state = app.state();
+    const order = state.orders.find((o: { id: string }) => o.id === id);
     const movements = state.walletTransactions.filter((tx: { referenceId: string; type: string }) =>
       tx.referenceId === id && ['ORDER_PAY', 'ORDER_RELEASE'].includes(tx.type));
-    expect(movements).toHaveLength(1);
+    expect(movements).toHaveLength(order.status === 'DISPUTED' ? 0 : 1);
     expect(verifyLedgerInvariants(state).balanced).toBe(true);
   });
 
-  it('catches up once across downtime without unfreezing the buyer', async () => {
-    const { id, completionProof } = await submit();
+  it('stops the countdown cleanly once the buyer disputes before expiry', async () => {
+    const { id } = await submit();
+    const before = balances();
+    const disputed = await sendDispute(id, buyer, 'Service stopped early');
+    expect(disputed.status).toBe(200);
+    expect(disputed.body).toMatchObject({ status: 'DISPUTED', fundingStatus: 'HELD' });
+    await changeClock(id, Date.now() - 1_000);
+    expect((await api('orders/' + id, buyer)).body).toMatchObject({ status: 'DISPUTED', fundingStatus: 'HELD' });
+    expect((await api('admin/orders/' + id, admin)).body).toMatchObject({ status: 'DISPUTED', fundingStatus: 'HELD' });
+    expect(events(id, 'COMPLETION_REMINDER')).toEqual([]);
+    expect(events(id, 'COMPLETED')).toEqual([]);
+    const state = app.state();
+    const settled = state.walletTransactions.filter((tx: { referenceId: string; type: string }) =>
+      tx.referenceId === id && ['ORDER_PAY', 'INCOME', 'ORDER_RELEASE'].includes(tx.type));
+    expect(settled).toHaveLength(0);
+    expect(balances()).toEqual(before);
+  }, 60_000);
+
+  it('settles once under concurrent expiry boundary requests and rejects racing manual/dispute/cancel', async () => {
+    const { id, completionProof, totalPrice, settlementDiamonds } = await submit();
     const url = 'orders/' + id;
+    const before = balances();
+    await changeClock(id, Date.now() + 150);
+    await new Promise(resolve => setTimeout(resolve, 200));
+    const [buyerRead, adminRead, adminList, manual, dispute, cancel] = await Promise.all([
+      api(url, buyer),
+      api('admin/' + url, admin),
+      api('admin/orders?status=AWAITING_COMPLETION', admin),
+      api(url + '/complete', buyer, { proofId: completionProof.id }),
+      sendDispute(id, buyer, 'Late dispute'),
+      api('admin/' + url + '/action', admin, { action: 'FORCE_CANCEL' }),
+    ]);
+    expect(buyerRead.status).toBe(200);
+    expect(buyerRead.body).toMatchObject({ status: 'COMPLETED', fundingStatus: 'SPENT', settlementDone: true });
+    expect(adminRead.status).toBe(200);
+    expect(adminRead.body).toMatchObject({ status: 'COMPLETED', fundingStatus: 'SPENT', settlementDone: true });
+    expect(adminList.status).toBe(200);
+    expect(adminList.body.items.some((item: { id: string }) => item.id === id)).toBe(false);
+    expect(manual.status).toBe(409);
+    expect(dispute.status).toBe(409);
+    expect(cancel.status).toBe(409);
+    const afterExpiry = balances();
+    expect(afterExpiry).toEqual({
+      buyerAvailable: before.buyerAvailable,
+      buyerFrozen: before.buyerFrozen - totalPrice,
+      sellerDiamonds: before.sellerDiamonds + settlementDiamonds,
+      balanced: true,
+    });
+    await app.restart();
+    expect((await api(url, player)).body).toMatchObject({ status: 'COMPLETED', fundingStatus: 'SPENT', settlementDone: true });
+    expect(balances()).toEqual(afterExpiry);
+    const state = app.state();
+    const movements = state.walletTransactions.filter((tx: { referenceId: string }) => tx.referenceId === id);
+    for (const type of ['ORDER_PAY', 'INCOME']) expect(movements.filter((tx: { type: string }) => tx.type === type)).toHaveLength(1);
+  }, 90_000);
+
+  it('catches up once across downtime without unfreezing the buyer or double-crediting on restart', async () => {
+    const { id, completionProof, totalPrice, settlementDiamonds } = await submit();
+    const url = 'orders/' + id;
+    const before = balances();
     await freeze('FROZEN');
     await changeClock(id, Date.now() + 1_800_000);
     const parties = ['local_buyer_1', 'local_player_pubg'];
@@ -107,12 +184,24 @@ describe.sequential('completion window on a disposable JSON volume', () => {
     expect((await api(url, player)).body).toMatchObject({ status: 'COMPLETED', fundingStatus: 'SPENT' });
     expect((await api('admin/' + url + '/action', admin, { action: 'FORCE_CANCEL' })).status).toBe(409);
     expect((await api(url + '/complete', buyer, { proofId: completionProof.id })).status).toBe(401);
+    const afterSettlement = balances();
+    expect(afterSettlement).toEqual({
+      buyerAvailable: before.buyerAvailable,
+      buyerFrozen: before.buyerFrozen - totalPrice,
+      sellerDiamonds: before.sellerDiamonds + settlementDiamonds,
+      balanced: true,
+    });
+    expect(app.state().users.find((u: { id: string }) => u.id === 'local_buyer_1')?.accountStatus).toBe('FROZEN');
     await app.restart();
+    expect((await api(url, player)).body).toMatchObject({ status: 'COMPLETED', fundingStatus: 'SPENT' });
+    expect(balances()).toEqual(afterSettlement);
     expect(events(id, 'COMPLETION_REMINDER')).toEqual(parties);
     expect(events(id, 'COMPLETED')).toEqual(parties);
     const state = app.state();
     const movements = state.walletTransactions.filter((tx: { referenceId: string }) => tx.referenceId === id);
     for (const type of ['ORDER_PAY', 'INCOME']) expect(movements.filter((tx: { type: string }) => tx.type === type)).toHaveLength(1);
     expect(verifyLedgerInvariants(state).balanced).toBe(true);
+    await freeze('ACTIVE');
+    buyer = await login('buyer1');
   }, 90_000);
 });
