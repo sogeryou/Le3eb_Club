@@ -64,6 +64,8 @@ it('mirrors the server total and quantity limits', () => {
 it('maps server error codes to a message the user can act on', () => {
   expect(orderErrorKey(new Error('WALLET_INSUFFICIENT_BALANCE'))).toBe('mobile.insufficient');
   expect(orderErrorKey(new Error('ORDER_COMPANION_UNAVAILABLE'))).toBe('mobile.companionUnavailable');
+  // A review refused for its wording has no message of its own in the App yet: it shows the general one.
+  expect(orderErrorKey(new Error('CONTENT_WORDLIST_BLOCKED'))).toBe('mobile.error');
   expect(orderErrorKey(new Error('ORDER_INVALID_TRANSITION'))).toBe('mobile.orderChanged');
   expect(orderErrorKey(new Error('ORDER_PROOF_INVALID'))).toBe('mobile.proofInvalid');
   expect(orderErrorKey(new Error('ORDER_ACTION_BLOCKED'))).toBe('mobile.actionBlocked');

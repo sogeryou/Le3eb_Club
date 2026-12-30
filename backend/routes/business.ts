@@ -853,8 +853,8 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       return sendError(res, 400, 'REVIEW_FEEDBACK_INVALID', `Enter feedback of up to ${reviewFeedbackLimit} characters`);
     }
     const feedback = content.trim();
-    // Review text is not checked against the content wordlist. To turn that on, add:
-    //   if (rejectIfWordlistBlocked(ctx, res, 'content', feedback)) return;
+    // Refused wording leaves no review behind: the buyer can correct the text and send it again.
+    if (rejectIfWordlistBlocked(ctx, res, 'content', feedback)) return;
     const lower = feedback.toLowerCase();
     const blocked = MODERATION_BLOCKLIST.find(keyword => lower.includes(keyword));
     const review = {

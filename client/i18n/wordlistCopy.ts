@@ -3,7 +3,7 @@ import { CONTENT_WORDLIST_BLOCKED_CODE } from '@shared/moderation';
 import type { Locale } from './locale';
 
 /** Which text the reader has to change. `field` is any other single input; `any` is when the server named none. */
-export type WordlistItem = 'post' | 'comment' | 'username' | 'bio' | 'field' | 'any';
+export type WordlistItem = 'post' | 'comment' | 'review' | 'username' | 'bio' | 'field' | 'any';
 
 const COPY: Record<WordlistItem, Record<Locale, string>> = {
   post: {
@@ -15,6 +15,11 @@ const COPY: Record<WordlistItem, Record<Locale, string>> = {
     en: 'Your comment contains words that aren’t allowed. Edit it and send again.',
     ar: 'يحتوي تعليقك على كلمات غير مسموح بها. عدّله ثم أرسله مجددًا.',
     tr: 'Yorumunuzda izin verilmeyen kelimeler var. Düzenleyip yeniden gönderin.',
+  },
+  review: {
+    en: 'Your review contains words that aren’t allowed. Edit it and submit again.',
+    ar: 'يحتوي تقييمك على كلمات غير مسموح بها. عدّله ثم أرسله مجددًا.',
+    tr: 'Değerlendirmenizde izin verilmeyen kelimeler var. Düzenleyip yeniden gönderin.',
   },
   username: {
     en: 'This nickname contains words that aren’t allowed. Choose a different one.',

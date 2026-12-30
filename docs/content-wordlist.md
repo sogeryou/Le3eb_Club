@@ -103,6 +103,7 @@ The matched term, rule, and language are **never** included in the API response 
 | Player Service (edit) | `PATCH /api/player/services/:serviceId` | `name`, `description` | `name`, `description` |
 | Agency (create / resubmit) | `POST /api/agencies/applications`, `PUT /api/agencies/applications/:applicationId` | `name`, `intro` | `name`, `intro` |
 | Agency (profile change) | `POST /api/agencies/:agencyId/profile-changes` | `name`, `intro` | `name`, `intro` |
+| Order Review (written at completion or later) | `POST /api/reviews` | `content` | `content` |
 | Companion Apply (direct/legacy submit) | `POST /api/companions/apply` | `intro` | `intro` |
 | User Nickname (onboarding) | `POST /api/auth/welcome/complete` | `username` | `username` |
 | User Nickname (dev/test registration) | `POST /api/auth/register` | `username` | `username` |
@@ -112,14 +113,14 @@ Notes:
 - Community posts are immutable after creation (`PATCH /api/community/posts/:id` returns `405 COMMUNITY_POST_IMMUTABLE`), and comments have no edit endpoint.
 - On `PATCH /api/profile/me` and `PUT /api/profile/me/playlinks/:gameId`, validation is atomic: if either checked field is blocked, no changes are persisted.
 - **Only text the request changes is checked.** On every edit route (profile, playlink, service, agency profile change, `EDIT_GAME_PROFILE`, legacy apply) a field sent back with its saved value is skipped, so text saved under an earlier wordlist never blocks an edit to something else. New submissions (`FIRST_PLAYER`, `ADD_GAME`, agency creation and resubmission, registration) check every listed field.
-- To cover another field, add its name to `contentWordlistFields` in `shared/moderation.ts` and call `rejectIfWordlistBlocked(ctx, res, field, text, savedValue?)` after validation and before any write. `POST /api/reviews` carries a comment at the place such a call would go.
+- To cover another field, add its name to `contentWordlistFields` in `shared/moderation.ts` and call `rejectIfWordlistBlocked(ctx, res, field, text, savedValue?)` after validation and before any write.
+- **Order reviews**: a refused review creates no review record, so the buyer can correct the text and submit again for the same order; the rating is not stored either. The older keyword handling on `/api/reviews` still applies to text that passes.
 - **Draft saves are NOT blocked**: `PUT /api/player/drafts/:draftId` allows users to save in-progress drafts freely; wordlist checks run only when submitting via `POST /api/player/applications` (leaving the draft intact if rejected).
 
 ### Explicitly Out of Scope
 
 - **Draft Saves**: `PUT /api/player/drafts/:draftId` is intentionally unblocked so users can save work in progress before submission.
 - **Private Chat (`IM`)**: `/api/conversations/:id/messages` is intentionally not filtered by this wordlist.
-- **Order Reviews**: `/api/reviews` retains its existing moderation flow untouched.
 - **Existing Stored Content**: Stored posts, comments, nicknames, bios, playlinks, and approved companion profiles are never retroactively scanned or altered.
 
 ## Normalization & Matching Rules
