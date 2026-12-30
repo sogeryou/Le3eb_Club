@@ -13,6 +13,7 @@ import { DEFAULT_REGISTRATION_AVATAR, REGISTRATION_AVATAR_LIMIT, isAdultBirthDat
 import type { AppContext } from '../app/context.js';
 import { CountrySchema, RegistrationCountrySchema, RegionSignalsSchema } from '../../shared/regions.js';
 import { ipSignal, observeAtLogin, parseClientSignals, placeAtRegistration, placementSignals, registrationOriginCountry } from '../domain/regions.js';
+import { rejectIfWordlistBlocked } from '../domain/contentWordlist.js';
 
 type User = AppContext['users'][number];
 export type Proof = { authVersion?: number; mailboxVerified?: boolean; id: string; email: string; subject?: string; appleSubject?: string; userId?: string; kind?: 'profile' | 'confirm-google' | 'confirm-apple' };
@@ -196,6 +197,7 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
     if (!avatarUrl) return bad(res, 422, 'AUTH_AVATAR_REQUIRED');
     const { username, birthDate, gender, deviceId } = parsed.data;
     if (!username) return bad(res, 422, 'AUTH_PROFILE_INVALID');
+    if (rejectIfWordlistBlocked(ctx, res, 'username', username)) return;
     if (!(await cache().del(proofKey(ticket)))) return bad(res, 401, 'AUTH_PROOF_EXPIRED');
     if (findEmail(proof.email) || (proof.subject && findGoogle(proof.subject)) || (proof.appleSubject && findApple(proof.appleSubject))) return bad(res, 409, 'AUTH_ACCOUNT_CHANGED');
     const now = Date.now();

@@ -37,7 +37,7 @@
 | `GET /api/agencies/search?q=&cursor=` | 按公会 ID、名称、会长公开 ID 搜索（`q` 最长 64） |
 | `GET /api/agencies/me/applications`、`GET /api/agencies/me/invitations` | 我的申请记录、我收到的邀请（邀请列表包含已答复和已过期的） |
 | `GET /api/agencies/covers/:key` | 封面图片，见下面「封面」 |
-| `POST /api/agencies/applications`、`PUT …/:id`、`POST …/:id/withdraw` | 创建公会申请：提交、被拒后重提、撤回 |
+| `POST /api/agencies/applications`、`PUT …/:id`、`POST …/:id/withdraw` | 创建公会申请：提交、被拒后重提、撤回。名称与简介经内容词表检查，命中返回 422 `CONTENT_WORDLIST_BLOCKED`（`details.field`: `name` 或 `intro`） |
 | `POST /api/agencies/:id/join-requests`、`POST /api/agencies/join-requests/:id/withdraw` | 申请加入、撤回 |
 | `POST /api/agencies/invitations/:id/respond` | 接受或拒绝邀请 |
 | `GET /api/agencies/:id/members?q&filter&cursor`、`DELETE …/members/:membershipId` | 成员列表、移除成员 |
@@ -47,7 +47,7 @@
 | `POST /api/agencies/join-requests/:id/decision`、`POST /api/player/applications/:id/decision`、`POST /api/agencies/leave-requests/:id/decision` | 会长通过或拒绝（拒绝带原因） |
 | `GET/POST /api/agencies/:id/invitations`、`GET /api/agencies/:id/invitees/:userId` | 已发邀请、发邀请、发之前按公开用户 ID 查人 |
 | `POST /api/agencies/invitations/:id/revoke` | 会长撤销还没答复的邀请 |
-| `POST /api/agencies/:id/profile-changes` | 编辑公会资料，提交审核 |
+| `POST /api/agencies/:id/profile-changes` | 编辑公会资料，提交审核。只检查本次改动的名称或简介，命中返回 422 `CONTENT_WORDLIST_BLOCKED`（`details.field`: `name` 或 `intro`） |
 
 写请求都带 `Idempotency-Key`；带版本的对象提交时带 `expectedVersion`。会长审核陪玩申请用的是和运营后台共用的那个接口，回应是 `PlayerApplicationDecisionResponse`。移除成员的回应是这条成员关系（200），前端不依赖它的内容。
 
