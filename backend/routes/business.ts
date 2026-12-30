@@ -11,7 +11,7 @@ import { rankCompanions } from '../algo/m6Exposure.js';
 import type { AppContext } from '../app/context.js';
 import { zValidate } from '../middleware/validate.js';
 import { levelFromHourlyRate } from '../policy/leveling.js';
-import type { CouponGrant } from './ops.js';
+import { COUPON_FEATURE_UNAVAILABLE, hasCouponOrderParameter } from './ops.js';
 import { bookableServices, companionServiceUnit, publicCompanion } from '../domain/publicCompanion.js';
 import { authUserOf, companionRegion, viewerRegion } from '../domain/regionScope.js';
 import { moneyConfig, moneySnapshot } from '../policy/moneyConfig.js';
@@ -71,8 +71,6 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     exposureImpressions24h,
     exposureClicks24h,
     exposureLogs,
-    couponTemplates,
-    couponGrants,
     diamondWallets,
     persistState,
     sendError,
@@ -387,6 +385,14 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     const body = (req as express.Request & { validatedBody: {
       companionId: string; serviceId?: string; serviceName?: string; quantity: number; couponGrantId?: string; requestId?: string;
     } }).validatedBody;
+    if (body.couponGrantId || hasCouponOrderParameter(req.body)) {
+      return sendError(
+        res,
+        COUPON_FEATURE_UNAVAILABLE.status,
+        COUPON_FEATURE_UNAVAILABLE.code,
+        COUPON_FEATURE_UNAVAILABLE.message,
+      );
+    }
     const signature = JSON.stringify([body.companionId, body.serviceName ?? null, body.quantity, body.couponGrantId ?? null,
       ...(body.serviceId ? [body.serviceId] : [])]);
     funding.expireDue(Date.now(), userId);
@@ -492,20 +498,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     }
 
     const qty = body.quantity;
-    let totalPrice = unitPrice * qty;
-    let couponGrant: CouponGrant | undefined;
-    if (body.couponGrantId) {
-      couponGrant = couponGrants.find(g => g.id === body.couponGrantId && g.userId === userId);
-      if (!couponGrant || couponGrant.status !== 'ACTIVE' || couponGrant.expiresAt < Date.now()) {
-        return sendError(res, 400, 'COUPON_INVALID', 'Coupon grant invalid');
-      }
-      const tpl = couponTemplates.find(t => t.id === couponGrant!.templateId);
-      if (!tpl) return sendError(res, 400, 'COUPON_TEMPLATE_MISSING', 'Coupon template missing');
-      if (totalPrice < tpl.minSpend) return sendError(res, 400, 'COUPON_MIN_SPEND', 'Order below coupon minimum');
-      const discount = tpl.type === 'FIXED' ? tpl.value : Math.min(totalPrice, totalPrice * (tpl.value / 100));
-      totalPrice = Math.max(0, Math.round((totalPrice - discount) * 100) / 100);
-    }
-    totalPrice = new Decimal(totalPrice).floor().toNumber();
+    const totalPrice = new Decimal(unitPrice * qty).floor().toNumber();
     const debt = ctx.wallets[userId]?.recoverableDebt ?? 0;
     if (debt > 0) {
       return sendError(res, 409, 'WALLET_DEBT_BLOCKED', 'Spending is blocked until the refund debt is repaid', {
@@ -546,7 +539,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     const { created } = ensureDirectConversation(ctx.conversations, userId, companion.userId, now);
     let reserved: OrderEntity;
     try {
-      reserved = funding.reserve(order, couponGrant);
+      reserved = funding.reserve(order);
     } catch (error) {
       if (created) ctx.conversations.pop();
       throw error;

@@ -1,0 +1,361 @@
+import { randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { verifyLedgerInvariants } from '../../backend/domain/assetLedger.js';
+import { COUPON_FEATURE_UNAVAILABLE, type CouponGrant, type CouponTemplate } from '../../backend/routes/ops.js';
+import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local.js';
+import { isolatedApp } from '../helpers/isolatedApp.js';
+
+describe.sequential('disabled coupon backend endpoints (money-critical)', () => {
+  let app: Awaited<ReturnType<typeof isolatedApp>>;
+  let adminToken: string;
+  let contentAdminToken: string;
+  let buyerToken: string;
+
+  const companionId = 'local_cp_pubg';
+  const buyerId = 'local_buyer_1';
+  const historicalTemplate: CouponTemplate = {
+    id: 'ct_hist_existing',
+    name: 'Legacy Launch Discount',
+    type: 'FIXED',
+    value: 5,
+    minSpend: 10,
+    validityDays: 30,
+    maxIssue: 50,
+    scope: 'ALL',
+    createdAt: 1_700_000_000_000,
+  };
+  const historicalActiveGrant: CouponGrant = {
+    id: 'cg_hist_active',
+    templateId: historicalTemplate.id,
+    userId: buyerId,
+    status: 'ACTIVE',
+    issuedAt: 1_700_000_000_100,
+    expiresAt: Date.now() + 30 * 86_400_000,
+  };
+  const historicalUsedGrant: CouponGrant = {
+    id: 'cg_hist_used',
+    templateId: historicalTemplate.id,
+    userId: buyerId,
+    status: 'USED',
+    issuedAt: 1_700_000_000_100,
+    expiresAt: 1_702_592_000_100,
+    usedAt: 1_700_000_050_000,
+    orderId: 'ord_hist_with_coupon',
+  };
+  const historicalCouponOrder = {
+    id: 'ord_hist_with_coupon',
+    userId: buyerId,
+    companionId,
+    gameId: 'pubg',
+    serviceName: 'PUBG Mobile',
+    gameName: 'PUBG Mobile',
+    serviceUnit: 'hour',
+    quantity: 1,
+    unitPrice: 15,
+    totalPrice: 10,
+    settlementDiamonds: 10,
+    status: 'COMPLETED' as const,
+    fundingStatus: 'SPENT' as const,
+    createdAt: 1_700_000_050_000,
+    acceptedAt: 1_700_000_060_000,
+    startedAt: 1_700_000_070_000,
+    completedAt: 1_700_000_100_000,
+    updatedAt: 1_700_000_100_000,
+  };
+
+  const call = async (method: string, path: string, token?: string, data?: object) => {
+    const res = await fetch(app.origin + path, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      ...(data !== undefined ? { body: JSON.stringify(data) } : {}),
+    });
+    const text = await res.text();
+    let body: unknown = text;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      // Non-JSON response (e.g., unregistered route 404).
+    }
+    return { status: res.status, body: body as Record<string, unknown> };
+  };
+
+  const login = async (email: string) => {
+    const res = await call('POST', '/api/auth/login', undefined, { email, password: LOCAL_SEED_PASSWORD });
+    expect(res.status).toBe(200);
+    return String(res.body.token);
+  };
+
+  const moneySnapshot = async () => {
+    const state = app.state();
+    return {
+      balance: (await call('GET', '/api/wallet/balance', buyerToken)).body,
+      orders: state.orders,
+      couponTemplates: state.couponTemplates,
+      couponGrants: state.couponGrants,
+      walletTransactions: state.walletTransactions,
+      assetLedgerEntries: state.assetLedgerEntries,
+      assetLots: state.assetLots,
+      assetAllocationEdges: state.assetAllocationEdges,
+    };
+  };
+
+  beforeAll(async () => {
+    app = await isolatedApp();
+    // Seed historical coupon templates, grants, and a completed coupon order without altering schemaVersion.
+    await app.restart({}, () => {
+      const state = app.state();
+      state.couponTemplates.push(historicalTemplate);
+      state.couponGrants.push(historicalActiveGrant, historicalUsedGrant);
+      state.orders.push(historicalCouponOrder);
+      writeFileSync(join(app.root, 'backend/data/storage.json'), JSON.stringify(state));
+    });
+
+    [adminToken, contentAdminToken, buyerToken] = await Promise.all([
+      login('admin@local.le3eb.invalid'),
+      login('content-admin@local.le3eb.invalid'),
+      login('buyer1@local.le3eb.invalid'),
+    ]);
+
+    // Fund buyer1 via sandbox recharge so normal orders can succeed and balance invariants are exercised.
+    const policyId = (await call('GET', '/api/money/policy', buyerToken)).body.policyId as string;
+    const recharge = await call('POST', '/api/recharge/create', buyerToken, {
+      policyId,
+      packageId: 'usd_10',
+      paymentMethod: 'GOOGLE_PAY',
+    });
+    expect(recharge.status).toBe(200);
+    const verified = await call('POST', '/api/recharge/verify', buyerToken, {
+      orderId: recharge.body.id,
+      transactionId: `tx_coupon_test_${randomUUID()}`,
+      receipt: 'sandbox-ok',
+      status: 'SUCCESS',
+    });
+    expect(verified.status).toBe(200);
+  }, 60_000);
+
+  afterAll(async () => {
+    await app?.stop();
+  }, 10_000);
+
+  it('keeps auth boundaries intact and allows read-only historical inspection', async () => {
+    expect((await call('GET', '/api/admin/coupon-templates')).status).toBe(401);
+    expect((await call('POST', '/api/admin/coupon-templates', undefined, { name: 'NoAuth' })).status).toBe(401);
+    expect((await call('POST', '/api/admin/coupon-grants', undefined, { templateId: historicalTemplate.id, userId: buyerId })).status).toBe(401);
+
+    expect((await call('POST', '/api/admin/coupon-templates', buyerToken, { name: 'Buyer' })).status).toBe(403);
+    expect((await call('POST', '/api/admin/coupon-grants', contentAdminToken, { templateId: historicalTemplate.id, userId: buyerId })).status).toBe(403);
+
+    // Read-only admin template listing still works for historical inspection.
+    const templates = await call('GET', '/api/admin/coupon-templates', adminToken);
+    expect(templates.status).toBe(200);
+    expect(templates.body).toEqual([historicalTemplate]);
+
+    // Historical order that used a coupon remains readable and completely unaltered.
+    const orderDetail = await call('GET', `/api/orders/${historicalCouponOrder.id}`, buyerToken);
+    expect(orderDetail.status).toBe(200);
+    expect(orderDetail.body).toMatchObject({
+      id: historicalCouponOrder.id,
+      unitPrice: 15,
+      totalPrice: 10,
+      status: 'COMPLETED',
+    });
+    const orderList = await call('GET', '/api/orders', buyerToken);
+    expect(orderList.status).toBe(200);
+    const items = orderList.body as unknown as Array<{ id: string; totalPrice: number }>;
+    expect(items.find(item => item.id === historicalCouponOrder.id)).toMatchObject({
+      id: historicalCouponOrder.id,
+      totalPrice: 10,
+    });
+  });
+
+  it('rejects duplicate issue, claim-probe, and coupon-order requests with zero side effects', async () => {
+    const before = await moneySnapshot();
+
+    const templateBody = {
+      name: 'Disabled Template',
+      type: 'FIXED',
+      value: 5,
+      minSpend: 10,
+      validityDays: 14,
+      maxIssue: 10,
+      scope: 'ALL',
+    };
+    const grantBody = { templateId: historicalTemplate.id, userId: buyerId };
+    const sharedRequestId = `req_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
+
+    const issueResults = await Promise.all([
+      call('POST', '/api/admin/coupon-templates', adminToken, templateBody),
+      call('POST', '/api/admin/coupon-templates', adminToken, templateBody),
+      call('POST', '/api/admin/coupon-grants', adminToken, grantBody),
+      call('POST', '/api/admin/coupon-grants', adminToken, grantBody),
+    ]);
+    for (const result of issueResults) {
+      expect(result.status).toBe(COUPON_FEATURE_UNAVAILABLE.status);
+      expect(result.body.error).toEqual({
+        code: COUPON_FEATURE_UNAVAILABLE.code,
+        message: COUPON_FEATURE_UNAVAILABLE.message,
+      });
+    }
+
+    // Verify no user claim/redeem route exists or mutates state.
+    for (const path of ['/api/coupons/claim', '/api/coupons/redeem', '/api/coupons']) {
+      const probe = await call('POST', path, buyerToken, { templateId: historicalTemplate.id });
+      expect(probe.status).toBe(404);
+    }
+
+    // Duplicate and variant coupon-on-order attempts must all fail cleanly with 503 and 0 coins frozen.
+    const orderAttempts = [
+      await call('POST', '/api/orders', buyerToken, {
+        companionId,
+        quantity: 1,
+        couponGrantId: historicalActiveGrant.id,
+        requestId: sharedRequestId,
+      }),
+      await call('POST', '/api/orders', buyerToken, {
+        companionId,
+        quantity: 1,
+        couponGrantId: historicalActiveGrant.id,
+        requestId: sharedRequestId,
+      }),
+      await call('POST', '/api/orders', buyerToken, {
+        companionId,
+        quantity: 1,
+        couponGrantId: 'cg_nonexistent',
+      }),
+      await call('POST', '/api/orders', buyerToken, {
+        companionId,
+        quantity: 1,
+        couponId: historicalTemplate.id,
+      }),
+      await call('POST', '/api/orders', buyerToken, {
+        companionId,
+        quantity: 1,
+        couponCode: 'PROMO50',
+      }),
+    ];
+    for (const attempt of orderAttempts) {
+      expect(attempt.status).toBe(COUPON_FEATURE_UNAVAILABLE.status);
+      expect(attempt.body.error).toEqual({
+        code: COUPON_FEATURE_UNAVAILABLE.code,
+        message: COUPON_FEATURE_UNAVAILABLE.message,
+      });
+    }
+
+    expect(await moneySnapshot()).toEqual(before);
+    expect((await call('GET', '/api/admin/finance/invariants/check', adminToken)).body.balanced).toBe(true);
+    expect(verifyLedgerInvariants(app.state()).violations).toEqual([]);
+  });
+
+  it('handles concurrent coupon orders vs a normal order without freezing coins for rejected coupon orders', async () => {
+    const balanceBefore = (await call('GET', '/api/wallet/balance', buyerToken)).body as {
+      balance: number;
+      frozenCoins: number;
+    };
+    const grantsBefore = structuredClone(app.state().couponGrants);
+
+    const [couponRes1, couponRes2, normalRes, couponRes3] = await Promise.all([
+      call('POST', '/api/orders', buyerToken, {
+        companionId,
+        quantity: 1,
+        couponGrantId: historicalActiveGrant.id,
+        requestId: `req_c1_${randomUUID().replace(/-/g, '').slice(0, 12)}`,
+      }),
+      call('POST', '/api/orders', buyerToken, {
+        companionId,
+        quantity: 1,
+        couponGrantId: 'cg_race_fake',
+        requestId: `req_c2_${randomUUID().replace(/-/g, '').slice(0, 12)}`,
+      }),
+      call('POST', '/api/orders', buyerToken, {
+        companionId,
+        quantity: 1,
+        requestId: `req_ok_${randomUUID().replace(/-/g, '').slice(0, 12)}`,
+      }),
+      call('POST', '/api/orders', buyerToken, {
+        companionId,
+        quantity: 1,
+        couponCode: 'RACE10',
+      }),
+    ]);
+
+    for (const rejected of [couponRes1, couponRes2, couponRes3]) {
+      expect(rejected.status).toBe(COUPON_FEATURE_UNAVAILABLE.status);
+      expect(rejected.body.error).toEqual({
+        code: COUPON_FEATURE_UNAVAILABLE.code,
+        message: COUPON_FEATURE_UNAVAILABLE.message,
+      });
+    }
+
+    expect(normalRes.status).toBe(201);
+    const createdOrder = normalRes.body as { id: string; unitPrice: number; totalPrice: number };
+    expect(createdOrder.totalPrice).toBe(createdOrder.unitPrice);
+
+    const balanceAfter = (await call('GET', '/api/wallet/balance', buyerToken)).body as {
+      balance: number;
+      frozenCoins: number;
+    };
+    expect(balanceAfter.frozenCoins).toBe(createdOrder.totalPrice);
+    expect(balanceAfter.balance).toBe(balanceBefore.balance - createdOrder.totalPrice);
+    expect(app.state().couponGrants).toEqual(grantsBefore);
+    expect((await call('GET', '/api/admin/finance/invariants/check', adminToken)).body.balanced).toBe(true);
+
+    // Cancel the normal order cleanly so the wallet returns to its pre-order balance.
+    expect((await call('POST', `/api/orders/${createdOrder.id}/cancel`, buyerToken, {})).status).toBe(200);
+    const balanceRestored = (await call('GET', '/api/wallet/balance', buyerToken)).body as {
+      balance: number;
+      frozenCoins: number;
+    };
+    expect(balanceRestored.balance).toBe(balanceBefore.balance);
+    expect(balanceRestored.frozenCoins).toBe(0);
+    expect((await call('GET', '/api/admin/finance/invariants/check', adminToken)).body.balanced).toBe(true);
+  });
+
+  it('preserves historical coupon data, orders, and balanced ledger across server restart', async () => {
+    const beforeState = app.state();
+    const beforeTemplates = structuredClone(beforeState.couponTemplates);
+    const beforeGrants = structuredClone(beforeState.couponGrants);
+    const beforeHistOrder = structuredClone(
+      beforeState.orders.find((o: { id: string }) => o.id === historicalCouponOrder.id),
+    );
+    const beforeBalance = (await call('GET', '/api/wallet/balance', buyerToken)).body;
+
+    expect((await call('GET', '/api/admin/finance/invariants/check', adminToken)).body.balanced).toBe(true);
+
+    await app.restart();
+
+    const afterState = app.state();
+    expect(afterState.couponTemplates).toEqual(beforeTemplates);
+    expect(afterState.couponGrants).toEqual(beforeGrants);
+    expect(afterState.orders.find((o: { id: string }) => o.id === historicalCouponOrder.id)).toEqual(beforeHistOrder);
+    expect((await call('GET', '/api/wallet/balance', buyerToken)).body).toEqual(beforeBalance);
+
+    // Historical reads and ledger invariants remain healthy after restart.
+    expect((await call('GET', '/api/admin/coupon-templates', adminToken)).body).toEqual(beforeTemplates);
+    const histOrderAfter = await call('GET', `/api/orders/${historicalCouponOrder.id}`, buyerToken);
+    expect(histOrderAfter.status).toBe(200);
+    expect(histOrderAfter.body).toMatchObject({ id: historicalCouponOrder.id, totalPrice: 10, status: 'COMPLETED' });
+
+    const invariantsAfter = await call('GET', '/api/admin/finance/invariants/check', adminToken);
+    expect(invariantsAfter.status).toBe(200);
+    expect(invariantsAfter.body.balanced).toBe(true);
+    expect(verifyLedgerInvariants(afterState).violations).toEqual([]);
+
+    // Mutation endpoints remain disabled after restart.
+    expect((await call('POST', '/api/admin/coupon-templates', adminToken, { name: 'AfterRestart' })).status).toBe(
+      COUPON_FEATURE_UNAVAILABLE.status,
+    );
+    expect((await call('POST', '/api/admin/coupon-grants', adminToken, { templateId: historicalTemplate.id, userId: buyerId })).status).toBe(
+      COUPON_FEATURE_UNAVAILABLE.status,
+    );
+    expect((await call('POST', '/api/orders', buyerToken, {
+      companionId,
+      quantity: 1,
+      couponGrantId: historicalActiveGrant.id,
+    })).status).toBe(COUPON_FEATURE_UNAVAILABLE.status);
+  }, 60_000);
+});
