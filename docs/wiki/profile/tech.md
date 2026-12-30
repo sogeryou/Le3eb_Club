@@ -47,7 +47,7 @@ flowchart LR
 | 方法 | 路径 | 作用 | 鉴权 | 主要错误码 |
 | --- | --- | --- | --- | --- |
 | GET | `/api/profile/me` | 读本人资料（含生日、性别、国家） | `authMiddleware` | 403 `PROFILE_UNAVAILABLE` |
-| PATCH | `/api/profile/me` | 改 `username` / `bio` / `country` / `birthDate`（`YYYY-MM-DD`，不早于 `1900-01-01`，须满 18 岁；类型不对、超长、格式不对都返回 `PROFILE_BIRTHDATE_INVALID`；strict，多余字段拒绝） | 同上 | 422 `PROFILE_INVALID`，422 `PROFILE_BIRTHDATE_INVALID`，503 `PROFILE_SAVE_FAILED` |
+| PATCH | `/api/profile/me` | 改 `username` / `bio` / `country` / `birthDate`（`YYYY-MM-DD`，不早于 `1900-01-01`，须满 18 岁；类型不对、超长、格式不对都返回 `PROFILE_BIRTHDATE_INVALID`；strict，多余字段拒绝） | 同上 | 422 `PROFILE_INVALID`，422 `PROFILE_BIRTHDATE_INVALID`，422 `CONTENT_WORDLIST_BLOCKED`（`details.field`: `username` 或 `bio`），503 `PROFILE_SAVE_FAILED` |
 | PUT | `/api/profile/me/playlinks/:gameId` | 新建或覆盖某游戏名片，置顶；`style` 为自由文本 | 同上 | 422 `PLAYLINK_INVALID`，422 `PLAYLINK_STYLE_INVALID`（清理后超过 20 个字符），503 `PROFILE_SAVE_FAILED` |
 | DELETE | `/api/profile/me/playlinks/:gameId` | 删除名片（不存在也返回 204） | 同上 | 503 `PROFILE_SAVE_FAILED` |
 | GET | `/api/community/people/:id` | 公开主页数据：id、name、avatarUrl、companionId、bio、playlinks、粉丝/关注数 | `authMiddleware` | 404 `RELATIONSHIP_UNAVAILABLE` |

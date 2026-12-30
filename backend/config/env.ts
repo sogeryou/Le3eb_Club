@@ -47,6 +47,7 @@ const RawEnvSchema = z.object({
   // Read directly by state/jsonState.ts at import time; listed here so it is validated and documented.
   STORAGE_DATA_DIR: z.string().min(1).optional(),
   STORAGE_SNAPSHOT_KEEP: z.coerce.number().int().min(1).default(14),
+  CONTENT_WORDLIST_PATH: z.string().min(1).optional(),
 });
 
 export type AppEnv = z.infer<typeof RawEnvSchema>;

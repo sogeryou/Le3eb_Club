@@ -31,6 +31,7 @@ import type { AppContext } from '../app/context.js';
 import type { StoredCommunityComment, StoredCommunityPost } from '../domain/types.js';
 import { imageMime } from '../storage/avatarUpload.js';
 import { viewerRegion } from '../domain/regionScope.js';
+import { rejectIfWordlistBlocked } from '../domain/contentWordlist.js';
 
 const root = fileURLToPath(new URL('../data/community/', import.meta.url));
 const path = '/api/community/posts';
@@ -288,6 +289,7 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
       const existing = posts.find(post => post.userId === userId(req) && post.clientId === data.data.clientId);
       if (existing?.deletedAt) return sendError(res, 410, 'COMMUNITY_DELETED', 'This post was deleted');
       if (existing) return res.json(describe(existing, userId(req), true));
+      if (rejectIfWordlistBlocked(ctx, res, 'content', data.data.content)) return;
       if (Object.keys(files).some(key => key !== 'images')) {
         return sendError(res, 400, 'COMMUNITY_IMAGE_INVALID', 'Invalid image attachment');
       }
@@ -368,6 +370,7 @@ export function registerCommunityRoutes(app: express.Application, ctx: AppContex
     if (replyToId && (!target || target.accountDeletedAt || isContentTakenDown(target))) {
       return sendError(res, 404, 'COMMUNITY_COMMENT_NOT_FOUND', 'Comment not found');
     }
+    if (rejectIfWordlistBlocked(ctx, res, 'content', content)) return;
     const comment: StoredCommunityComment = {
       id: randomUUID(), clientId, content, userId: viewer, timestamp: Date.now(),
       ...(target ? { threadId: target.threadId ?? target.id, replyToId: target.id, replyToUserId: target.userId } : {}),
