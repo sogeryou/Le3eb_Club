@@ -35,7 +35,9 @@ export function HomeFeedPage() {
   const localizeStatic = useSourceCopy();
   const {
     setSelectedCategory,
+    playingEPalId,
     navigateTo,
+    handlePlayToggle,
     GAMES,
     homeExposure,
     homeOrderSeed,
@@ -113,6 +115,8 @@ export function HomeFeedPage() {
                               navigateTo('ORDER_CONFIRM', { epal });
                             }}
                             orderLabel={localizeStatic("Book {0}", "احجز مع {0}", {0: epal.name})}
+                            isPlaying={playingEPalId === epal.id}
+                            onPlayToggle={(event) => handlePlayToggle(epal.id, event)}
                             game={epal.game}
                           />
                         </HomeExposureCard>

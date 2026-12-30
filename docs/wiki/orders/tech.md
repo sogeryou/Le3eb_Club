@@ -121,7 +121,7 @@ stateDiagram-v2
   - 三个接口都支持 `Range`（Safari 播放前会先发范围请求），都是 `Cache-Control: private, no-store`，下架后立即失效。
 - 对外数据：`GET /api/companions`、`/api/companions/:id` 的 `voice`（整个陪玩用）和 `games[].voice`（每个游戏），值为 `{ url, durationSec }` 或 `null`。
 - 删除规则在 `backend/domain/voiceGreeting.ts`：文件一旦没有草稿、待审申请、已通过游戏引用就删；从没提交过的上传在该账号下次申请上传地址时清掉（存满一天后）。
-- 前端：`client/voice/`（`voicePlayer.ts` 全页唯一播放器，`VoiceKey.tsx` 播放键和审核页试听，`VoiceGreetingField.tsx` 录音，`voiceAudio.ts` 解码转 WAV）。
+- 前端：`client/voice/`（`voicePlayer.ts` 全页唯一播放器，`useVoiceKey` 给页面原有的播放键接上试听，`VoiceKey.tsx` 是表单和审核页的试听条，`VoiceGreetingField.tsx` 录音，`voiceAudio.ts` 解码转 WAV）。
 - 数据：`storage.json` 的 schema 版本没变（仍是 17），`voiceGreeting` 多了可选的 `audioKey`；Prisma 里该列本来就是 Json，没有新迁移。`scripts/pg-snapshot-schema.ts` 已重新生成。
 - 测试：`tests/unit/voice-greeting.spec.ts`、`tests/integration/voice-greeting.spec.ts`、`tests/e2e/voice-greeting.spec.ts`（真实点击；用 Chromium 的假麦克风设备录音）。
 

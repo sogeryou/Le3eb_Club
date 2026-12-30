@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react';
 import { create } from 'zustand';
 import { apiUrl } from '@shared/apiClient';
 
@@ -63,6 +64,19 @@ export function toggleVoice(id: string, url: string) {
 /** What one play key shows. */
 export function useVoiceStatus(id: string | null | undefined): VoiceStatus {
   return useVoicePlayer(state => (id && state.id === id ? state.status : 'idle'));
+}
+
+/**
+ * For the play keys the screens already had before recordings existed. The key keeps its place and look;
+ * with an approved recording the tap plays it, and without one the tap does what it did before.
+ */
+export function useVoiceKey(url: string | null | undefined, wasPlaying?: boolean, before?: (event: MouseEvent) => void) {
+  const status = useVoiceStatus(url);
+  return {
+    playing: url ? status === 'loading' || status === 'playing' : Boolean(wasPlaying),
+    marks: { 'data-voice-key': url ? 'ready' : 'none', 'data-voice-state': status },
+    toggle: (event: MouseEvent) => { if (url) toggleVoice(url, url); else before?.(event); },
+  };
 }
 
 if (typeof document !== 'undefined') {

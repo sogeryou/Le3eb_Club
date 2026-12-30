@@ -176,7 +176,7 @@ test('a player records a greeting, the platform listens and approves, a buyer pl
   await expect(player.page.locator('[data-player-game="pubg"]')).toContainText(m['player.games.editPending']);
   await player.context.close();
 
-  // A buyer before approval: the pending greeting has no play key anywhere.
+  // A buyer before approval: the pending greeting cannot be played anywhere. The keys themselves are the ones the screens always had.
   const buyer = await phone(browser, buyerToken, 'en', false);
   const home = buyer.page;
   await home.goto(app.origin);
@@ -184,9 +184,13 @@ test('a player records a greeting, the platform listens and approves, a buyer pl
   const fcRow = home.locator('[data-companion-row="local_cp_fc"]');
   const ffRow = home.locator('[data-companion-row="local_cp_freefire"]');
   await expect(pubgRow).toBeVisible();
-  await expect(pubgRow.locator('[data-voice-key]')).toHaveCount(0);
-  await expect(fcRow.locator('[data-voice-key]')).toHaveCount(1);
-  await expect(ffRow.locator('[data-voice-key]')).toHaveCount(0);
+  await expect(pubgRow.locator('[data-voice-key]')).toHaveAttribute('data-voice-key', 'none');
+  await expect(fcRow.locator('[data-voice-key]')).toHaveAttribute('data-voice-key', 'ready');
+  await expect(ffRow.locator('[data-voice-key]')).toHaveAttribute('data-voice-key', 'none');
+  // Without a recording the key answers as it did before, and does not open the profile.
+  await ffRow.locator('[data-voice-key]').click();
+  await expect(home.getByText('This feature is not available yet. No changes were saved.')).toBeVisible();
+  await expect(home.locator('[data-service-cards]')).toHaveCount(0);
 
   // The platform: listen on the review page, then approve.
   const adminContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -218,7 +222,7 @@ test('a player records a greeting, the platform listens and approves, a buyer pl
   await home.reload();
   const pubgKey = pubgRow.locator('[data-voice-key]');
   const fcKey = fcRow.locator('[data-voice-key]');
-  await expect(pubgKey).toHaveCount(1);
+  await expect(pubgKey).toHaveAttribute('data-voice-key', 'ready');
   await state(pubgKey, 'idle');
   await buyer.shoot('04-home-voice-keys');
   await pubgKey.click();
@@ -241,11 +245,11 @@ test('a player records a greeting, the platform listens and approves, a buyer pl
   await state(pubgKey, 'playing');
   await state(pubgKey, 'idle', 20_000);
 
-  // A load that fails is shown on the key, and a second tap retries it.
+  // A load that fails is said in the usual toast, and a second tap retries it.
   await home.route('**/api/player/voice/**', route => route.abort());
   await pubgKey.click();
   await state(pubgKey, 'error');
-  await expect(pubgKey).toHaveAccessibleName(m['voice.failed']);
+  await expect(home.getByText(m['voice.failed'])).toBeVisible();
   await buyer.shoot('06-home-voice-failed');
   await home.unroute('**/api/player/voice/**');
   await pubgKey.click();
@@ -255,7 +259,7 @@ test('a player records a greeting, the platform listens and approves, a buyer pl
   await pubgRow.locator('h4').click();
   const cards = home.locator('[data-service-cards]');
   await expect(cards).toBeVisible();
-  const cardKey = cards.locator('[data-voice-key]').first();
+  const cardKey = cards.locator('[data-voice-key="ready"]').first();
   await state(cardKey, 'idle');
   await cardKey.click();
   await state(cardKey, 'playing');
@@ -329,7 +333,7 @@ test('without microphone access the form says so and a file can still be chosen;
   await expect(buyer.page.locator('html')).toHaveAttribute('dir', 'rtl');
   const row = buyer.page.locator('[data-companion-row="local_cp_fc"]');
   const key = row.locator('[data-voice-key]');
-  await expect(key).toHaveAccessibleName(m['voice.play']);
+  await expect(key).toHaveAttribute('data-voice-key', 'ready');
   const [avatar, dot] = await Promise.all([row.locator('img').first().boundingBox(), key.locator('span').first().boundingBox()]);
   // Right to left: the trailing corner of the avatar is its left edge.
   expect(dot!.x + dot!.width / 2).toBeLessThan(avatar!.x + avatar!.width / 2);
