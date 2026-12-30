@@ -25,6 +25,7 @@ export type AccountStatus = 'ACTIVE' | 'FROZEN' | 'RISK_HOLD';
 export type BanModuleKey = 'ORDER' | 'ACCEPT_ORDER' | 'RECHARGE' | 'WITHDRAW' | 'PRIVATE_CHAT' | 'GROUP_CHAT' | 'POST';
 export type AdminPermission =
   | "REGION_REVIEW"
+  | 'TICKET_MANAGE'
   | 'BANNER_MANAGE'
   | 'COMPANION_REVIEW'
   | 'ORDER_OPERATE'
@@ -32,10 +33,11 @@ export type AdminPermission =
   | 'RISK_REVIEW'
   | 'FINANCE_RECON'
   | 'RECHARGE_MANUAL';
-export type AdminRoleTemplate = 'SUPER_ADMIN' | 'FINANCE_ADMIN' | 'RISK_ADMIN' | 'CONTENT_ADMIN';
+export type AdminRoleTemplate = 'SUPER_ADMIN' | 'FINANCE_ADMIN' | 'RISK_ADMIN' | 'CONTENT_ADMIN' | 'SUPPORT_ADMIN';
 
 export const ROLE_TEMPLATES: Record<AdminRoleTemplate, AdminPermission[]> = {
-  SUPER_ADMIN: ["REGION_REVIEW", 'BANNER_MANAGE', 'COMPANION_REVIEW', 'ORDER_OPERATE', 'REVIEW_MODERATE', 'RISK_REVIEW', 'FINANCE_RECON', 'RECHARGE_MANUAL'],
+  SUPPORT_ADMIN: ['TICKET_MANAGE'],
+  SUPER_ADMIN: ['TICKET_MANAGE', "REGION_REVIEW", 'BANNER_MANAGE', 'COMPANION_REVIEW', 'ORDER_OPERATE', 'REVIEW_MODERATE', 'RISK_REVIEW', 'FINANCE_RECON', 'RECHARGE_MANUAL'],
   FINANCE_ADMIN: ['FINANCE_RECON', 'RECHARGE_MANUAL'],
   RISK_ADMIN: ['RISK_REVIEW', 'ORDER_OPERATE'],
   CONTENT_ADMIN: ['BANNER_MANAGE', 'COMPANION_REVIEW', 'REVIEW_MODERATE']
@@ -286,6 +288,15 @@ export type PersistedState = {
       retentionReviewRequired?: boolean;
       avatarCleanupPending?: boolean;
       forfeited?: { purchasedCoins: number; giftedCoins: number; diamonds: number } | { coins: number; diamonds: number };
+      /** Retention purge bookkeeping after the account is closed. Holds no profile data. */
+      retention?: {
+        hold?: { reasons: string[]; since: number };
+        retain?: { reasonCode: 'LEGAL' | 'DISPUTE' | 'INVESTIGATION' | 'OTHER'; note?: string; setBy: string; setAt: number };
+        profileFilesPurgedAt?: number;
+        uploadLeftoversPurgedAt?: number;
+        deviceBanKeys?: string[];
+        sealedAuditIds?: string[];
+      };
     };
     avatarUrl?: string;
     email: string;

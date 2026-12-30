@@ -79,8 +79,9 @@ export function AssetLedgerPanel({ token }: { token: string }) {
       {d.repayments.map(r => <p key={r.edgeId} className="mt-3 text-gray-300">{date(r.createdAt)} · {r.sourceRechargeOrderId ?? '已购余额返还或调账'} · 抵扣 {r.amount}</p>)}
     </details>)}
     {(ledger || debts) && <div className="flex items-center gap-3">共 {total} 条
-      {page > 1 && <button className={input} onClick={() => void query(page - 1)}>上一页</button>}
-      {page * 20 < total && <button className={input} onClick={() => void query(page + 1)}>下一页</button>}</div>}
+      <button type="button" className={`${input} disabled:cursor-not-allowed disabled:opacity-40`} disabled={busy || page <= 1} onClick={() => void query(page - 1)}>上一页</button>
+      <span dir="ltr" className="tabular-nums text-gray-400">{page} / {Math.max(1, Math.ceil(total / 20))}</span>
+      <button type="button" className={`${input} disabled:cursor-not-allowed disabled:opacity-40`} disabled={busy || page * 20 >= total} onClick={() => void query(page + 1)}>下一页</button></div>}
     {trace && <div className="space-y-3 rounded-xl bg-white/5 p-5">
       <h4 className="font-bold">充值单 {trace.recharge.rechargeOrderId} · {trace.recharge.userId} · {trace.recharge.coins} 金币</h4>
       <p>原批次收回 {trace.refundSummary.reclaimedFromOriginLot} · 其他批次收回 {trace.refundSummary.reclaimedFromOtherLots} · 产生欠额 {trace.refundSummary.debtCreated} · 剩余欠额 {trace.refundSummary.debtRemaining}</p>

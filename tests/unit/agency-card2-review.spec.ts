@@ -29,7 +29,7 @@ function fixture() {
   };
   const users = ['buyer', 'owner', 'newOwner', 'admin', 'noPermission'].map(id => ({
     id, username: id, role: ['admin', 'noPermission'].includes(id) ? 'ADMIN' : 'USER',
-    permissions: id === 'admin' ? ['COMPANION_REVIEW'] : [], region: 'en',
+    adminRoleTemplate: 'CONTENT_ADMIN', permissions: id === 'admin' ? ['COMPANION_REVIEW'] : [], region: 'en',
   }));
   const ctx = {
     playerApplications: [row], playerDrafts: [], playerIdempotencyRecords: [],
