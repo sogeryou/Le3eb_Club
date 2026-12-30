@@ -195,11 +195,13 @@ test('reports show their evidence and content; takedown, restore, appeals and ti
   await expect(notice(en.moderation.done.restored)).toBeVisible();
   expect(await visibleTo(reporter, fair.id)).toBe(200);
 
-  // --- Tickets (any admin) -----------------------------------------------------------------------
+  // --- Tickets (super admin) -----------------------------------------------------------------------
   const ticketImage = await upload(request, reporter, 'ticket_attachment');
   const ticket = await api(request, 'POST', '/api/tickets', reporter, { subject: 'RECHARGE', body: 'My coins did not arrive.', attachments: [{ key: ticketImage, name: 'receipt.jpg' }] });
-  await nav('admin.nav.tickets').click();
-  const tickets = page.locator('[data-admin-tickets]');
+  await context.close();
+  const support = await openAdmin(browser, admin, 'en');
+  await support.nav('admin.nav.tickets').click();
+  const tickets = support.page.locator('[data-admin-tickets]');
   const said = (text: string) => tickets.getByRole('status').filter({ hasText: text });
   await expect(tickets.locator('[data-ticket]')).toHaveCount(1);
   await expect(tickets.locator('[data-ticket]')).toContainText(ticketCopy.en.categories.RECHARGE);
@@ -210,7 +212,7 @@ test('reports show their evidence and content; takedown, restore, appeals and ti
   await expect(ticketDetail).toContainText(en.tickets.unassigned);
   await ticketDetail.getByRole('button', { name: en.tickets.assignMe, exact: true }).click();
   await expect(said(en.tickets.assigned)).toBeVisible();
-  await expect(ticketDetail).toContainText('local_content_admin');
+  await expect(ticketDetail).toContainText('local_admin');
   await expect(ticketDetail.getByRole('button', { name: en.tickets.assignMe, exact: true })).toHaveCount(0);
   const send = ticketDetail.getByRole('button', { name: en.tickets.send, exact: true });
   await expect(send).toBeDisabled();
@@ -218,12 +220,12 @@ test('reports show their evidence and content; takedown, restore, appeals and ti
   await send.click();
   await expect(said(en.tickets.sent)).toBeVisible();
   await expect(ticketDetail.locator('[data-ticket-thread] li')).toHaveCount(1);
-  await shoot(page, 'en-05-ticket-thread');
+  await shoot(support.page, 'en-05-ticket-thread');
   await ticketDetail.getByRole('button', { name: en.tickets.resolve, exact: true }).click();
   const resolve = ticketDetail.locator('[data-ticket-resolve]');
   await expect(resolve).toContainText(en.tickets.resolveBody);
   await resolve.getByRole('textbox').fill('Closing this, thanks.');
-  await shoot(page, 'en-06-ticket-resolve-confirm');
+  await shoot(support.page, 'en-06-ticket-resolve-confirm');
   expect((await api(request, 'GET', `/api/tickets/${ticket.id}`, reporter)).status).toBe('ASSIGNED');
   await resolve.getByRole('button', { name: en.confirm, exact: true }).click();
   await expect(said(en.tickets.resolved)).toBeVisible();
@@ -233,14 +235,14 @@ test('reports show their evidence and content; takedown, restore, appeals and ti
   expect(seen.responses.map((row: { body: string }) => row.body)).toEqual(['We found the payment and added the coins.', 'Closing this, thanks.']);
   await tickets.getByRole('combobox', { name: en.statusFilter }).selectOption('OPEN');
   await expect(tickets.getByText(en.tickets.empty)).toBeVisible();
-  await context.close();
+  await support.context.close();
 
   // --- Arabic, right to left ----------------------------------------------------------------------
   const late = await createPost(author, 'منشور للمراجعة باللغة العربية', true);
   const lateEvidence = await upload(request, reporter, 'report_attachment');
   await api(request, 'POST', `/api/community/posts/${late.id}/report`, reporter, { reason: 'INAPPROPRIATE', details: 'محتوى غير مناسب', attachments: [{ key: lateEvidence }] });
   await api(request, 'POST', '/api/tickets', reporter, { subject: 'ORDER', body: 'لم يبدأ الطلب بعد.' });
-  const arabic = await openAdmin(browser, moderator, 'ar');
+  const arabic = await openAdmin(browser, admin, 'ar');
   await expect(arabic.page.locator('html')).toHaveAttribute('dir', 'rtl');
   await arabic.nav('admin.nav.reports').click();
   const arPanel = arabic.page.locator('[data-admin-moderation]');
@@ -262,15 +264,12 @@ test('reports show their evidence and content; takedown, restore, appeals and ti
   await expect(arTickets).not.toContainText(/Support tickets|Assign to me|Send reply|Resolve|Open|User /);
   await arabic.context.close();
 
-  // --- Without REVIEW_MODERATE the report page is not offered; tickets still are ------------------
+  // --- Without REVIEW_MODERATE the report page is not offered ------------------
   await api(request, 'POST', '/api/admin/users/local_content_admin/role-template', admin, { roleTemplate: 'FINANCE_ADMIN' });
   const finance = await signIn(request, 'content-admin');
   const limited = await openAdmin(browser, finance, 'en');
-  await expect(limited.nav('admin.nav.tickets')).toBeVisible();
   await expect(limited.nav('admin.nav.reports')).toHaveCount(0);
-  await limited.nav('admin.nav.tickets').click();
-  await expect(limited.page.locator('[data-admin-tickets] [data-ticket]')).toHaveCount(2);
-  for (const url of ['/api/admin/operations/reports', '/api/admin/moderation/appeals']) {
+  for (const url of ['/api/admin/tickets', '/api/admin/operations/reports', '/api/admin/moderation/appeals']) {
     expect((await request.get(app.origin + url, { headers: { Authorization: 'Bearer ' + finance } })).status()).toBe(403);
   }
   await limited.context.close();
