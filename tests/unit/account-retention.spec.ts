@@ -563,6 +563,18 @@ describe('repeat and interrupted runs', () => {
     expect(verifyLedgerInvariants(state).balanced).toBe(true);
   });
 
+  it('stops removing files as soon as an administrator marks the account to be kept', async () => {
+    const { state, retention, io } = fixture();
+    const purge = io.files.purgeProfileFiles;
+    // The mark arrives while the first class of files is being removed.
+    io.files.purgeProfileFiles = async (id, retained) => { await purge(id, retained); retention.setRetain('u', { reasonCode: 'LEGAL' }, 'admin', 5); };
+    const summary = await retention.run({ now, trigger: 'TIMER' });
+    expect(summary).toMatchObject({ accountsHeld: 1, accountsPurged: 0, holds: { ADMIN_RETAIN: 1 } });
+    expect(io.deleted).toEqual([]);
+    expect(ids(state.tickets)).toContain('tk-u');
+    expect(state.orders.find(o => o.id === 'o-sell')?.completionProof?.id).toBe('proof-u');
+  });
+
   it('rejects a second run while one is in progress', async () => {
     const { retention } = fixture();
     const first = retention.run({ now, trigger: 'TIMER' });

@@ -83,11 +83,11 @@ flowchart LR
 
 规则和对照表见[到期清除说明](../../account-deletion-retention.md)。
 
-- 领域：`backend/domain/accountRetention.ts`。`RETENTION_CATEGORIES` 是登记表，每类数据一项：`id`、`tier`（`PROFILE_30D` / `SECURITY_1Y` / `FINANCIAL_5Y` / `RETAINED` / `UNASSIGNED`）、`action`（`DELETE` / `DEIDENTIFY` / `SEAL` / `KEEP` / `TBD`）、`status`（`ACTIVE` / `RETAINED` / `PENDING_INTEGRATION`）、`anchor`、`plan()`。`plan()` 返回到期条数、暂缓条数、可选的删文件步骤和同步的状态修改步骤。
+- 领域：`backend/domain/accountRetention.ts`。`RETENTION_CATEGORIES` 是登记表，每类数据一项：`id`、`tier`（`PROFILE_30D` / `SECURITY_1Y` / `FINANCIAL_5Y` / `RETAINED` / `UNASSIGNED`）、`action`（`DELETE` / `DEIDENTIFY` / `SEAL` / `KEEP` / `TBD`）、`status`（`ACTIVE` / `RETAINED` / `PENDING_INTEGRATION`）、`anchor`、`plan()`。`plan()` 返回到期条数、等别人的条数、需人工处理的条数、可选的删文件步骤和同步的状态修改步骤。
 - 文件：`backend/storage/retentionFiles.ts`（本地目录和对象存储的计数、删除；运行汇总文件 `retention-runs.json`；最旧快照天数）。
 - 路由：`backend/routes/accountRetention.ts`。定时器在 `backend/server.ts`（启动时一次，之后每 24 小时）。
-- 账号上的记录：`user.deletion.retention`（`hold`、`retain`、`profileFilesPurgedAt`、`uploadLeftoversPurgedAt`、`deviceBanKeys`、`sealedAuditIds`）。存在已有的 `deletion` JSON 字段里，不升数据版本号，没有新的数据库迁移；`scripts/pg-snapshot-schema.ts` 已重新生成。
-- 设备封禁：注销生效时如果该设备有封禁，`executeDue` 在 `deletion.retention.deviceBanKeys` 里留一个单向哈希，用来在封禁满 1 年后找到并删除它；封禁删除时哈希一并去掉。
+- 账号上的记录：`user.deletion.retention`（`hold`、`retain`、`profileFilesPurgedAt`、`uploadLeftoversPurgedAt`、`deviceBanKeys`、`sealedAuditIds`）。存在已有的 `deletion` JSON 字段里，不升数据版本号。优惠券去标识把 `CouponGrant.userId` 改为可空，迁移 `prisma/migrations/20261230090000_coupon_grant_optional_user`；`scripts/pg-snapshot-schema.ts` 已重新生成。
+- 设备封禁：注销生效时如果该设备有封禁，`executeDue` 在 `deletion.retention.deviceBanKeys` 里留一个单向哈希，用来在到期后找到并删除它。到期日是注销生效日和封禁创建日里较晚的一天加 1 年；多个已注销账号留有同一个哈希时按最晚的生效日算，一轮里只计一次。封禁删除时所有账号上的哈希一并去掉，封禁的审计日志同时封存。
 - 审计封存：封存的日志编号记在 `deletion.retention.sealedAuditIds`，日志行本身不改。`backend/routes/adminAccess.ts` 的审计列表、报表、导出和后台首页对非超级管理员（`adminRoleTemplate !== 'SUPER_ADMIN'`）过滤这些编号。
 - 审计动作：`ACCOUNT_RETENTION_PURGED`、`ACCOUNT_RETENTION_HELD`、`ACCOUNT_RETENTION_RETAIN_SET`、`ACCOUNT_RETENTION_RETAIN_CLEARED`。
 
@@ -99,9 +99,13 @@ flowchart LR
 
 没有「立即清除」的接口：清除只在定时运行里发生，而且只在开关打开时。
 
-汇总字段：`id`、`mode`（`DRY_RUN` / `PURGE`）、`trigger`（`TIMER` / `ADMIN`）、`startedAt`、`finishedAt`、`accountsScanned`、`accountsHeld`、`accountsPurged`、`accountsFailed`、`holds{原因: 数量}`、`oldestSnapshotDays`、`categories{编号: {tier, action, status, dueAccounts, dueItems, deferredItems, purgedItems, failedAccounts}}`。
+汇总字段：`id`、`mode`（`DRY_RUN` / `PURGE`）、`trigger`（`TIMER` / `ADMIN`）、`startedAt`、`finishedAt`、`accountsScanned`、`accountsHeld`、`accountsPurged`、`accountsFailed`、`accountsInvalidDates`、`clockGuard`（`null` / `BACKWARD` / `JUMP`）、`holds{原因: 数量}`、`oldestSnapshotDays`、`categories{编号: {tier, action, status, dueAccounts, dueItems, heldItems, deferredItems, reviewItems, purgedItems, failedAccounts}}`。`dueItems` 不含被暂缓的账号，它们的条数在 `heldItems`；`deferredItems` 是等另一个仍有效账号的条数；`reviewItems` 是需人工处理的条数（满 1 年仍未结的工单、举报、申诉，日期不可用的记录，附件地址不属于本人的记录）。
 
-测试：`tests/unit/account-retention.spec.ts`（各期限边界前后、暂缓、重跑、中断、金额和账本不变）、`tests/unit/account-retention-copy.spec.ts`（三语期限一致）、`tests/integration/account-retention.spec.ts`（开关默认关、接口、权限、封存日志可见范围、文件清除）。全部使用模拟数据。
+暂缓原因：`OPEN_DISPUTE`、`UNSETTLED_ORDER`、`OUTSTANDING_DEBT`、`UNPAID_WITHDRAWAL`、`PENDING_PAYMENT`、`HELD_FUNDS`、`OPEN_RISK_EVENT`、`OPEN_REPORT`、`ADMIN_RETAIN`、`INVALID_DATES`。
+
+推送：`backend/domain/devicePush.ts` 的 `save()` 以最新一条系统通知为标记判断有没有新通知。标记被删除（例如清除收件箱）时改按时间判断，不再把旧通知重发一遍。
+
+测试：`tests/unit/account-retention.spec.ts`（各期限边界前后、暂缓、重跑、中断、金额和账本不变、单账号出错不中断、日期不可用、时钟保护、设备封禁起算、审计封存范围）、`tests/unit/account-retention-copy.spec.ts`（三语期限一致）、`tests/integration/account-retention.spec.ts`（开关默认关、接口、权限、封存日志可见范围、文件清除）。全部使用模拟数据。
 
 ## 配置与环境变量
 

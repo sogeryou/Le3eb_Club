@@ -9,7 +9,7 @@ import { isValidReportAttachmentKey, reportAttachmentDirectory } from './reportA
 import { isValidTicketAttachmentKey, ticketAttachmentDirectory } from './ticketAttachment.js';
 
 const SAFE_ID = /^[a-zA-Z0-9_-]+$/;
-const PROFILE_FOLDERS = ['avatars', 'agency_cover', 'player_cover', 'player_game_screenshot'];
+const PROFILE_FOLDERS = ['avatars', 'agency_cover', 'player_cover', 'player_game_screenshot', 'player_voice'];
 const proofDirectory = fileURLToPath(new URL('../data/order-proofs/', import.meta.url));
 const avatarDirectory = (userId: string) => fileURLToPath(new URL(`../data/avatars/uploads/${userId}/avatars/`, import.meta.url));
 

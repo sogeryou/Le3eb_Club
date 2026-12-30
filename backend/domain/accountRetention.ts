@@ -648,15 +648,15 @@ export function createAccountRetention(state: PersistedState, persist: () => voi
     if (scope.held) return noteHeld(summary, user, reasons, now);
     if (summary.mode !== 'PURGE') return;
 
-    // A retain mark or a new dispute may have arrived while files were being counted.
-    const late = retentionHoldReasons(state, user);
-    if (late.length) return noteHeld(summary, user, late, now);
-
     let failed = false;
     const ready: typeof plans = [];
     for (const entry of plans) {
       const { category, plan } = entry;
       if (category.status !== 'ACTIVE' || !plan.apply || !(plan.items > 0 || plan.force)) continue;
+      // A retain mark or a new dispute may arrive while files are counted or removed: look again before each
+      // class of files, so at most the class in progress is affected.
+      const late = retentionHoldReasons(state, user);
+      if (late.length) return noteHeld(summary, user, late, now);
       try { await plan.before?.(); ready.push(entry); }
       catch (error) {
         failed = true;
