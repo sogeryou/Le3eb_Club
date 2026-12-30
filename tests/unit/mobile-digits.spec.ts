@@ -26,3 +26,9 @@ describe('digits are 0–9 in every language', () => {
     expect(latinDigits('٣٬٠٠٠٫٥٠ ۱۲')).toBe('3,000.50 12');
   });
 });
+
+it('isolates each line of user text', async () => {
+  const { userText } = await import('../../mobile/src/lib/locale');
+  expect(userText('Count me in.')).toBe('\u2068Count me in.\u2069');
+  expect(userText('a\nb')).toBe('\u2068a\u2069\n\u2068b\u2069');
+});

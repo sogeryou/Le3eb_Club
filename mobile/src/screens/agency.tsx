@@ -7,7 +7,11 @@ import { useApp } from '../providers/app-provider';
 import { useResource } from '../lib/use-resource';
 import { formatDuration, formatNumber, inlineTime } from '../lib/locale';
 import { agencyPage, agencyWrite } from '../lib/agency-api';
-import { agencyErrorKey, agencyText, applicationStatusKey, formatRemaining, invitationStatusKey, leaveLine, leaveReasonKey, leaveStatusKey, nonMemberState,
+import { Image } from 'expo-image';
+import { api } from '../lib/runtime';
+import { pickImage } from '../lib/pick-image';
+import { signedUpload } from '../lib/uploads';
+import { agencyErrorKey, agencyProfileInput, agencyText, applicationStatusKey, formatRemaining, invitationStatusKey, leaveLine, leaveReasonKey, leaveStatusKey, nonMemberState,
   type AgencyMessageKey } from '../lib/agency';
 import type { AgencyEntry, AgencyInvitation, AgencyJoinRequest, AgencyLeaveRequest, AgencyMember, AgencyMemberFilter, AgencyMyApplication, AgencyPerson, AgencyPlayerApplication,
   AgencySearchResult } from '../../../shared/agency';
@@ -32,6 +36,10 @@ function useWrite(after: () => void) {
 }
 function Notice({ value }: { value?: { text: string; failed: boolean } }) {
   return value ? <Copy accessibilityRole="alert" testID="agency-notice" style={{ color: value.failed ? colors.gold : colors.text }}>{value.text}</Copy> : null;
+}
+/** These pages are opened from the agency home with its id; without one (a bare link) there is nothing to load, so go to the home. */
+function useAgencyId(id: string | undefined) {
+  useEffect(() => { if (!id) router.replace('/agency'); }, [id]);
 }
 /** A page of a cursor list; `more` appends the next page. */
 function usePages<T>(path: string | null, search: Record<string, string | undefined>, id: (item: T) => string) {
@@ -194,6 +202,10 @@ function Inside({ entry, reload, locale }: { entry: AgencyEntry; reload: () => v
     <View>
       <NavRow testID="agency-members" label={a('agency.members')} value={n(agency.memberCount)} href={{ pathname: '/agency/members', params: { agencyId: agency.id, owner: owner ? '1' : '' } }} />
       {owner && entry.owner && <>
+        <View style={styles.divider} />{entry.owner.profileChange?.status === 'PENDING_REVIEW'
+          ? <Row testID="agency-edit-pending" style={{ justifyContent: 'space-between', minHeight: 54, gap: 12 }}><Copy style={{ fontSize: 16 }}>{a('agency.edit')}</Copy><Copy style={{ color: colors.gold }}>{a('agency.edit.pending')}</Copy></Row>
+          : <NavRow testID="agency-edit" label={a('agency.edit')} href={{ pathname: '/agency/edit', params: { agencyId: agency.id, name: agency.name, intro: agency.intro ?? '', hasCover: agency.coverUrl ? '1' : '' } }} />}
+        {entry.owner.profileChange?.status === 'REJECTED' && <Copy testID="agency-edit-rejected" style={[styles.muted, { fontSize: 13, paddingBottom: 10 }]}>{a('agency.edit.rejectedLine')}</Copy>}
         <View style={styles.divider} /><NavRow testID="agency-review-join" label={a('agency.review.tabJoin')} value={n(entry.owner.pending.joinRequests)} href={{ pathname: '/agency/review', params: { agencyId: agency.id, tab: 'join' } }} />
         <View style={styles.divider} /><NavRow testID="agency-review-player" label={a('agency.review.tabPlayer')} value={n(entry.owner.pending.playerApplications)} href={{ pathname: '/agency/review', params: { agencyId: agency.id, tab: 'player' } }} />
         <View style={styles.divider} /><NavRow testID="agency-review-leave" label={a('agency.review.tabLeave')} value={n(entry.owner.pending.leaveRequests)} href={{ pathname: '/agency/review', params: { agencyId: agency.id, tab: 'leave' } }} />
@@ -247,6 +259,7 @@ export function AgencyJoin() {
 const memberFilters = [['ALL', 'agency.members.all'], ['PLAYERS', 'agency.members.players'], ['USERS', 'agency.members.users']] as const;
 export function AgencyMembers() {
   const params = useLocalSearchParams<{ agencyId?: string; owner?: string }>();
+  useAgencyId(params.agencyId);
   const a = useAgencyCopy();
   const [filter, setFilter] = useState<AgencyMemberFilter>('ALL');
   const [text, setText] = useState('');
@@ -273,6 +286,7 @@ export function AgencyMembers() {
 const leaveReasons = ['NO_TIME', 'JOIN_ANOTHER', 'MANAGEMENT', 'OTHER'] as const;
 export function AgencyLeave() {
   const params = useLocalSearchParams<{ agencyId?: string; days?: string }>();
+  useAgencyId(params.agencyId);
   const { locale } = useApp();
   const a = useAgencyCopy();
   const [reason, setReason] = useState<typeof leaveReasons[number]>();
@@ -306,6 +320,7 @@ type ReviewTab = 'join' | 'player' | 'leave';
 type ReviewItem = { id: string; version: number; person: AgencyPerson; detail: string; canDecide: boolean };
 export function AgencyReview() {
   const params = useLocalSearchParams<{ agencyId?: string; tab?: string }>();
+  useAgencyId(params.agencyId);
   const a = useAgencyCopy();
   const [tab, setTab] = useState<ReviewTab>(params.tab === 'player' || params.tab === 'leave' ? params.tab : 'join');
   const base = '/api/agencies/' + encodeURIComponent(params.agencyId ?? '');
@@ -353,6 +368,7 @@ export function AgencyReview() {
 
 export function AgencyInvite() {
   const params = useLocalSearchParams<{ agencyId?: string }>();
+  useAgencyId(params.agencyId);
   const a = useAgencyCopy();
   const base = '/api/agencies/' + encodeURIComponent(params.agencyId ?? '');
   const list = usePages<AgencyInvitation>(params.agencyId ? base + '/invitations' : null, {}, item => item.invitationId);
@@ -401,5 +417,47 @@ export function AgencyCreate() {
       <Input testID="agency-form-intro" accessibilityLabel={a('agency.form.intro')} value={intro} onChangeText={setIntro} maxLength={300} multiline style={{ minHeight: 110, textAlignVertical: 'top' }} /></View>
     <Notice value={write.notice} />
     <Action testID="agency-form-submit" label={write.busy ? a('agency.submitting') : a('agency.create.submit')} disabled={!valid || write.busy} onPress={() => { void submit(); }} />
+  </Screen>;
+}
+
+/** The owner edits the agency name, introduction and cover. The change goes to platform review; the current profile stays until then. */
+export function AgencyEdit() {
+  const params = useLocalSearchParams<{ agencyId: string; name?: string; intro?: string; hasCover?: string }>();
+  useAgencyId(params.agencyId);
+  const a = useAgencyCopy();
+  const [name, setName] = useState(params.name ?? '');
+  const [intro, setIntro] = useState(params.intro ?? '');
+  const [cover, setCover] = useState<{ uri: string; key: string }>();
+  const [uploading, setUploading] = useState(false);
+  const [coverFailed, setCoverFailed] = useState<AgencyMessageKey>();
+  const write = useWrite(() => undefined);
+  const valid = name.trim().length >= 2 && name.trim().length <= 30;
+  const pick = async () => {
+    const image = await pickImage().catch(() => null);
+    if (!image || uploading) return;
+    setUploading(true); setCoverFailed(undefined);
+    try { setCover({ uri: image.uri, key: await signedUpload(api, 'agency_cover', image) }); }
+    catch (failure) { setCoverFailed(failure instanceof Error && failure.message === 'UPLOAD_INVALID' ? 'agency.error.fieldCover' : 'agency.form.coverFailed'); }
+    finally { setUploading(false); }
+  };
+  const submit = async () => {
+    if (!valid || uploading) return;
+    const sent = await write.run(() => agencyWrite('POST', '/api/agencies/' + encodeURIComponent(params.agencyId) + '/profile-changes',
+      agencyProfileInput(name, intro, cover?.key)), 'agency.edit.submitted');
+    if (sent) { if (router.canGoBack()) router.back(); else router.replace('/agency'); }
+  };
+  return <Screen title={a('agency.edit')}>
+    <Copy style={styles.muted}>{a('agency.edit.pendingNote')}</Copy>
+    <View style={{ gap: 8 }}><Section>{a('agency.form.cover')}</Section>
+      {cover && <Image source={{ uri: cover.uri }} contentFit="cover" style={{ width: 96, height: 96, borderRadius: 16, backgroundColor: colors.border }} />}
+      <TextLink testID="agency-form-cover" label={a(uploading ? 'agency.form.coverUploading' : cover || params.hasCover ? 'agency.form.coverChange' : 'agency.form.coverUpload')} disabled={uploading || write.busy} onPress={() => { void pick(); }} />
+      {coverFailed && <Copy accessibilityRole="alert" style={{ color: colors.gold, fontSize: 13 }}>{a(coverFailed)}</Copy>}</View>
+    <View style={{ gap: 8 }}><Section>{a('agency.form.name')}</Section>
+      <Input testID="agency-form-name" accessibilityLabel={a('agency.form.name')} value={name} onChangeText={setName} maxLength={30} />
+      {name.length > 0 && !valid && <Copy style={{ color: colors.gold, fontSize: 13 }}>{a('agency.error.fieldName')}</Copy>}</View>
+    <View style={{ gap: 8 }}><Section>{a('agency.form.intro')}</Section>
+      <Input testID="agency-form-intro" accessibilityLabel={a('agency.form.intro')} value={intro} onChangeText={setIntro} maxLength={300} multiline style={{ minHeight: 110, textAlignVertical: 'top' }} /></View>
+    <Notice value={write.notice} />
+    <Action testID="agency-edit-submit" label={write.busy ? a('agency.submitting') : a('agency.edit.submit')} disabled={!valid || write.busy || uploading} onPress={() => { void submit(); }} />
   </Screen>;
 }

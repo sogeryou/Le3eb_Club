@@ -28,7 +28,7 @@ flowchart LR
 | --- | --- | --- | --- | --- |
 | GET | `/healthz` | 存活：`{ ok, t }` | 公开（测试站也豁免） | — |
 | GET | `/ready` | 就绪：并行探测 Redis、对象存储（`s3: null` 未配置 / `false` 不可用）、Postgres（配置了才要求），返回 `storage: "json"`；每项最长 3 秒 | 公开；测试站需门禁 Cookie | 503（含关停中 `shuttingDown`） |
-| GET | `/metrics` | Prometheus 指标 | 未鉴权；测试站需门禁 Cookie | — |
+| GET | `/metrics` | Prometheus 指标 | `Authorization: Bearer <METRICS_TOKEN>`；未配置令牌时生产环境 401、开发环境不限（`backend/observability/metricsAccess.ts`）；测试站另需门禁 Cookie | 401 METRICS_UNAUTHORIZED |
 
 `/healthz`、`/ready`、`/metrics` 不计入限流（`server.ts:111`）。
 
@@ -86,6 +86,7 @@ flowchart LR
 | `REGION_IP_COUNTRY_HEADER` / `REGION_IP_ANONYMIZED_HEADER` / `REGION_TRUSTED_PROXY_IPS` | 落区用 IP 国家头与可信代理 |
 | `SETTLEMENT_CRON_DISABLED` / `SETTLEMENT_TZ` / `SETTLEMENT_WEEKDAY` / `SETTLEMENT_HOUR` / `SETTLEMENT_MINUTE` | 周结算 |
 | `SENTRY_DSN` | 错误上报 |
+| `METRICS_TOKEN` | 读取 `/metrics` 的 Bearer 令牌（至少 24 位）。未设置时生产环境一律 401，开发和测试环境不限 |
 | `VITE_LEGAL_EFFECTIVE_DATE` | 构建期：法律生效日期 |
 | `SMOKE_BASE_URL` | 冒烟脚本目标地址 |
 
@@ -109,7 +110,6 @@ flowchart LR
 - Railway 平台实际报告 RAILPACK 构建，与 `railway.toml` 的 `Dockerfile.staging` 不一致（来源 `docs/postgres-phase-1-followup.md`），以哪个为准待确认。
 - 正式环境（Railway 项目、卷、变量）尚未建立；正式域名 le3eb.club 待 Cloudflare 购买。
 - `RELEASE.md` 的 canary 放量、`release.sh`/`rollback.sh` 面向自建 Docker 主机，Railway 上的实际发版/回滚做法待确认。
-- 生产 `/metrics` 无鉴权，是否需要限制待确认。
 - RUNBOOK 的告警阈值为建议值，未接入告警系统；Sentry 线上是否配置待确认。
 - 部署探针仍为 `/healthz`，是否切到 `/ready` 待决定。
 - Railway 当前套餐无卷备份计划（测试站 2026-12-03 核对）。

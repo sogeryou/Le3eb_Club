@@ -74,7 +74,8 @@ import { CommunityGamePicker } from './CommunityGamePicker';
 
 import { ImView } from '../views/ImView';
 import { ImDetailView } from '../views/ImDetailView';
-import { CompanionLevelDashboard, TaskCenter, LevelBenefits, DecayExplainerModal, IncomeReview, CustomerReview, IcebreakerPoolView } from './SupportingPages';
+import { NewUsersPage } from './pages/NewUsersPage';
+import { CompanionLevelDashboard, TaskCenter, LevelBenefits, DecayExplainerModal, IncomeReview, CustomerReview } from './SupportingPages';
 import React from 'react';
 import { Search, ArrowLeft, Users, Bell } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -359,7 +360,7 @@ return (
             <motion.div
               key="new_users-view"
             >
-              <IcebreakerPoolView onBack={handleBack} />
+              <NewUsersPage onBack={handleBack} />
             </motion.div>
           )}
 

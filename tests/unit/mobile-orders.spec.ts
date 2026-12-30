@@ -1,5 +1,5 @@
-import { expect, it, vi } from 'vitest';
-import { cancellationReasons, clampQuantity, mergeOrderPages, orderActions, orderDeadline, orderErrorKey, orderHint, orderStatuses, orderTotal, reachedStep, unitKey, waitingForPeer, type MobileOrder } from '../../mobile/src/lib/orders.js';
+import { describe, expect, it, vi } from 'vitest';
+import { cancellationReasons, clampQuantity, mergeOrderPages, orderActions, orderDeadline, orderErrorKey, orderHint, orderStatuses, orderTotal, reachedStep, reviewView, unitKey, waitingForPeer, type MobileOrder } from '../../mobile/src/lib/orders.js';
 import { orderStatuses as serverStatuses } from '../../backend/domain/orderView.js';
 import { MobileClient } from '../../mobile/src/lib/client.js';
 import { mobileDictionary, type MobileMessageKey } from '../../shared/mobileMessages.js';
@@ -67,6 +67,9 @@ it('maps server error codes to a message the user can act on', () => {
   expect(orderErrorKey(new Error('ORDER_INVALID_TRANSITION'))).toBe('mobile.orderChanged');
   expect(orderErrorKey(new Error('ORDER_PROOF_INVALID'))).toBe('mobile.proofInvalid');
   expect(orderErrorKey(new Error('ORDER_ACTION_BLOCKED'))).toBe('mobile.actionBlocked');
+  expect(orderErrorKey(new Error('ORDER_ALREADY_IN_PROGRESS'))).toBe('mobile.ongoingOrder');
+  expect(orderErrorKey(new Error('CHAT_REGION_UNAVAILABLE'))).toBe('mobile.chatUnavailable');
+  expect(orderErrorKey(new Error('CHAT_ACTION_BLOCKED'))).toBe('mobile.chatUnavailable');
   expect(orderErrorKey(new Error('API_NETWORK'))).toBe('mobile.error');
 });
 it('does not list an order twice when it moves between pages', () => {
@@ -87,4 +90,50 @@ it('uploads the completion screenshot as raw bytes with its image type and the s
   expect(new Headers(upload.init.headers).get('Authorization')).toBe('Bearer t');
   expect(client.authHeaders()).toEqual({ Authorization: 'Bearer t' });
   await expect(client.request('/api/orders/ord_1/submit-completion', { method: 'POST', body: {}, upload: { data, type: 'image/png' } })).rejects.toThrow('API_UPLOAD_INVALID');
+});
+
+describe('order after-sales', () => {
+  it('offers only what the backend accepts from this side in this status', async () => {
+    const { orderExtras, extraReady } = await import('../../mobile/src/lib/orders');
+    const order = (status: string, viewerRole: string, more = {}) => ({ status, viewerRole, ...more }) as never;
+    expect(orderExtras(order('ACCEPTED', 'buyer'))).toEqual(['report-start-issue']);
+    expect(orderExtras(order('ACCEPTED', 'companion'))).toEqual(['report-start-issue']);
+    expect(orderExtras(order('ACCEPTED', 'buyer', { startException: { reportedBy: 'buyer', reason: 'x', reportedAt: 1 } }))).toEqual([]);
+    expect(orderExtras(order('IN_SERVICE', 'companion'))).toEqual(['abort']);
+    // A buyer's appeal during the service is not offered: that rule is still undecided.
+    expect(orderExtras(order('IN_SERVICE', 'buyer'))).toEqual([]);
+    expect(orderExtras(order('AWAITING_COMPLETION', 'buyer'))).toEqual(['dispute']);
+    expect(orderExtras(order('AWAITING_COMPLETION', 'companion'))).toEqual([]);
+    for (const status of ['CREATED', 'COMPLETED', 'CANCELLED', 'DISPUTED']) expect(orderExtras(order(status, 'buyer'))).toEqual([]);
+    expect(extraReady('abort', '', 0)).toBe(true);
+    expect(extraReady('report-start-issue', ' ', 0)).toBe(false);
+    expect(extraReady('report-start-issue', 'late', 0)).toBe(true);
+    expect(extraReady('dispute', 'bad', 0)).toBe(false);
+    expect(extraReady('dispute', 'bad', 3)).toBe(true);
+    expect(extraReady('dispute', 'x'.repeat(501), 1)).toBe(false);
+  });
+});
+
+describe('review after completion can be skipped and left later', () => {
+  it('offers the review only to the buyer of a completed order that has none', () => {
+    const done = order({ status: 'COMPLETED' });
+    expect(reviewView(done, undefined, false)).toBe('none'); // reviews not read yet
+    expect(reviewView(done, null, false)).toBe('offer');
+    expect(reviewView(done, null, true)).toBe('form');
+    expect(reviewView(done, { id: 'r1' }, true)).toBe('shown');
+    expect(reviewView(order({ status: 'COMPLETED', viewerRole: 'companion' }), null, true)).toBe('none');
+    expect(reviewView(order({ status: 'AWAITING_COMPLETION' }), null, true)).toBe('none');
+  });
+  it('uses the website wording in all three languages', async () => {
+    const { TR_SOURCE_LABELS } = await import('../../client/i18n/source-tr.js');
+    const pairs: [MobileMessageKey, string, string][] = [['mobile.rate', 'Rate this service', 'تقييم الخدمة'], ['mobile.skip', 'Skip', 'تخطّي'],
+      ['mobile.submitRating', 'Submit Review', 'إرسال التقييم'], ['mobile.feedback', 'Your feedback', 'تعليقك'],
+      ['mobile.reviewFailed', 'Could not submit your review. Try again.', 'تعذر إرسال التقييم. حاول مجدداً.']];
+    for (const [key, en, ar] of pairs) {
+      expect(mobileDictionary.en[key]).toBe(en);
+      expect(mobileDictionary.ar[key]).toBe(ar);
+      expect(mobileDictionary.tr[key]).toBe(TR_SOURCE_LABELS[en]);
+    }
+    expect(orderErrorKey(new Error('REVIEW_ALREADY_EXISTS'))).toBe('mobile.orderChanged');
+  });
 });

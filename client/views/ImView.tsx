@@ -1,3 +1,4 @@
+import { greetingText } from '@shared/greetings';
 import { useNotificationPreferences } from '../stores/notificationPreferences';
 import { giftText } from '../components/giftCopy';
 import { intlLocale } from '../i18n/format';
@@ -93,7 +94,7 @@ export function ImView() {
               </time>}
             </span>
             <span className={`mt-px block truncate text-start text-[14.5px] ${unread ? 'font-semibold text-ink' : 'text-ink-2'}`} dir="auto">
-              {row.lastMessage?.deletedAt ? accountDeletionCopy(locale).deletedMessage : row.lastMessage?.gift ? giftText(row.lastMessage.gift, locale) : row.lastMessage?.content ?? localizeStatic('New conversation', 'محادثة جديدة')}
+              {row.lastMessage?.deletedAt ? accountDeletionCopy(locale).deletedMessage : row.lastMessage?.gift ? giftText(row.lastMessage.gift, locale) : row.lastMessage?.greeting ? greetingText(locale, row.lastMessage.greeting.textId) : row.lastMessage?.content ?? localizeStatic('New conversation', 'محادثة جديدة')}
             </span>
           </span>
           {unread && preferences.message && <span className="size-2 shrink-0 rounded-full bg-brand" role="img"

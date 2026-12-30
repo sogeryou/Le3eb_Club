@@ -87,7 +87,7 @@ stateDiagram-v2
 - 以上两个新字段都是可选字段，JSON 存储不升版本；Prisma 迁移 `20261215090000_service_unit_and_service_end` 只加 `Companion.serviceUnit`、`Order.serviceEndedAt` 两个可空列。
 - `shared/schemas.ts`：`CreateOrderSchema`（`quantity` 1–100、`requestId` 8–80 位）、`ReportStartIssueSchema`（reason ≤500）。
 - `shared/reviews.ts`：`reviewFeedbackLimit = 500`。`shared/disputeAttachments.ts`：最多 3 个，图片 5MB，视频 200MB。
-- 凭证文件存本地目录 `backend/data/order-proofs/`（权限 0600），不在对象存储。
+- 凭证文件存数据目录下的 `order-proofs/`（数据目录由 `STORAGE_DATA_DIR` 指定，未设置时为 `backend/data/`；权限 0600），不在对象存储。
 - Prisma：`Order`、`Review`、`RiskEvent`；枚举 `OrderStatus`、`OrderFundingStatus`、`OrderCancellationReason`、`OrderStartTimedOutFor`、`ReviewStatus`。迁移：`prisma/migrations/20261128101326_initial_v11`、`20261211002000_current_json_compatibility`。
 
 ## 关键流程与规则在代码里的位置
@@ -97,7 +97,7 @@ stateDiagram-v2
 | 冻结 / 退回 / 结算 / 超时 | `backend/domain/orderFunding.ts`：`reserve`、`cancel`、`complete`、`expireDue`、`commit`；`ACCEPT_ORDER_WINDOW_MS`、`START_CONFIRMATION_WINDOW_MS`（各 15 分钟） |
 | 欠款禁下单 | `backend/routes/business.ts` `POST /api/orders` + `orderFunding.reserve` 抛 `WALLET_DEBT_BLOCKED` |
 | 同区限制 | `backend/domain/regionScope.ts`：`companionRegion`、`viewerRegion` |
-| 价格区间 | `backend/policy/leveling.ts`：`levelFromHourlyRate`、`assertRateInLevelBand` |
+| 价格范围 | `backend/domain/companionProfile.ts`：按游戏、按计价单位的范围（默认 5–60 金币）。等级不限制价格；`backend/policy/leveling.ts` 的 `rankingGroupFromPrice` 只用于推荐排行分组 |
 | 结算钻石 | `business.ts`：`settlementDiamonds = floor(totalPrice × orderDiamondsPerCoin)` |
 | 状态与权限校验 | `business.ts`：`actionOrder()` |
 | 计价单位 | `shared/serviceUnits.ts`；`backend/domain/publicCompanion.ts`：`companionServiceUnit`、`bookableServices`；下单快照在 `business.ts` `POST /api/orders`。陪玩修改服务时，已配置的第一个服务（基础价）的单价和单位随之同步 |
@@ -136,12 +136,11 @@ stateDiagram-v2
 ## 已知限制 / 待确认
 
 - `AWAITING_COMPLETION` 无超时自动确认——是否要自动确认、多久，待确认。
-- 价格区间按 `LEVEL_TIERS` 的美元区间（5–60）校验，而 `unitPrice` 同时被当作金币价算 `totalPrice`——单位是否一致待确认。
 - `POST /api/reviews` 未校验 `rating` 在 1–5（`Number(rating || 5)`）。
 - `ORDER_HOLD` + `ORDER_PAY` 双记负数导致流水求和双扣；账本卡 1 修。
-- 凭证目录固定为 `backend/data/order-proofs/`，不随 `STORAGE_DATA_DIR` 变化——部署卷是否覆盖待确认。
+- 新凭证写在数据目录下；改过数据目录之前留在 `backend/data/order-proofs/` 的文件仍会被读到，不会被移动或删除（见 `backend/storage/localFiles.ts`）。
 - `RESOLVE_DISPUTE` 只处理无冻结的历史争议单。
 - 优惠券逻辑仍在下单接口里，但功能已暂停（主人定）；前端不传 `couponGrantId`。
-- 按局收费沿用按小时的等级价格区间（字段名仍叫 `hourlyRate`）和数量上限 100——是否单独定区间待确认。
+- 按局收费的价格范围按游戏和计价单位配置（字段名仍叫 `hourlyRate`），数量上限 100。
 - `settlementCron` 调用时传空统计，周结算实际未生效。
 - 语音问候没有任何存储：`POST /api/companions/apply` 只收 `gameName`、`intro`、`hourlyRate`、`serviceLanguage`、`serviceUnit`；`companions[]` 没有语音字段；上传接口（`/api/uploads/*`）只有头像、举报证据、工单附件三种用途，都不收音频；前端申请页的 `voiceUrl` 恒为空串，录音按钮接的是「暂不可用」。所以陪玩列表、排行、主页接口都不返回语音地址。要做需要：录音上传接口（格式、时长、大小上限）、存储位置、是否过审后才公开、公开读取方式——待确认。

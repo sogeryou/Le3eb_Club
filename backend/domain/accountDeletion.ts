@@ -30,6 +30,18 @@ function restore(target: object, snapshot: object) {
   if (Array.isArray(target) && Array.isArray(snapshot)) target.length = snapshot.length;
 }
 
+/** All-or-nothing state change: one persist on success, in-place rollback on failure. */
+export function createAtomic(state: PersistedState, persist: () => void) {
+  return <T>(action: () => T) => {
+    const snapshot = structuredClone(state);
+    try { const result = action(); persist(); return result; }
+    catch (error) { restore(state, snapshot); throw error; }
+  };
+}
+
+/** One-way reference to a banned device, kept so the ban can be expired after the account is closed. */
+export const deviceBanKey = (deviceId: string) => createHash('sha256').update('device-ban:' + deviceId).digest('hex');
+
 export function createAccountDeletion(state: PersistedState, persist: () => void) {
   const userFor = (id: string) => {
     const user = state.users.find(row => row.id === id);
@@ -89,11 +101,7 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
       .some(value => !Number.isFinite(value) || value < 0)) throw Error('DELETION_INVALID_FUNDS');
     return balances;
   };
-  const atomic = <T>(action: () => T) => {
-    const snapshot = structuredClone(state);
-    try { const result = action(); persist(); return result; }
-    catch (error) { restore(state, snapshot); throw error; }
-  };
+  const atomic = createAtomic(state, persist);
   const audit = (id: string, action: string, requestId: string, now: number) => {
     appendLifecycleAudit(state, id, action, 'user', id, { requestId }, now);
   };
@@ -174,6 +182,10 @@ export function createAccountDeletion(state: PersistedState, persist: () => void
         // Structured identity is removed; chat free text and external replicas need separately approved handling.
         deletion.retentionReviewRequired = true;
         deletion.avatarCleanupPending = true;
+        // The device ID is removed below; keep only a one-way reference while a ban on it exists.
+        if (user.deviceId && state.deviceBans.some(ban => ban.deviceId === user.deviceId)) {
+          deletion.retention = { ...deletion.retention, deviceBanKeys: [deviceBanKey(user.deviceId)] };
+        }
         const tombstone: UserEntity = { id: user.id, username: 'Deleted account', email: `deleted-${randomUUID()}@deleted.invalid`,
           passwordHash: '', role: 'USER', createdAt: user.createdAt, accountStatus: 'FROZEN', authVersion: user.authVersion,
           ...(user.tokenEpoch !== undefined ? { tokenEpoch: user.tokenEpoch } : {}),
