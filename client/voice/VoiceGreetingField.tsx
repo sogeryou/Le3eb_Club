@@ -59,10 +59,10 @@ export function VoiceGreetingField({ value, token, required, replacing, disabled
 
   const settle = (next: typeof phase) => { if (alive.current) { setPhase(next); onBusy(next !== 'idle'); } };
 
-  const accept = async (source: Blob) => {
+  const accept = async (source: Blob, picked = false) => {
     if (!token) return;
     settle('preparing');
-    const prepared = await prepareVoice(source);
+    const prepared = await prepareVoice(source, picked);
     if (!alive.current) return;
     if ('problem' in prepared) { setProblem(problems[prepared.problem]); settle('idle'); return; }
     settle('uploading');
@@ -112,7 +112,7 @@ export function VoiceGreetingField({ value, token, required, replacing, disabled
     if (!file || phase !== 'idle' || disabled) return;
     stopVoice();
     setProblem(null);
-    void accept(file);
+    void accept(file, true);
   };
 
   const limits = { min: VOICE_MIN_SECONDS, max: VOICE_MAX_SECONDS };

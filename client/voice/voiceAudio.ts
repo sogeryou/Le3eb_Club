@@ -18,15 +18,31 @@ function decode(context: AudioContext, data: ArrayBuffer) {
   });
 }
 
+/** The length the file's own header states, or 0 when the browser cannot tell quickly. */
+function statedSeconds(source: Blob) {
+  return new Promise<number>(resolve => {
+    const url = URL.createObjectURL(source);
+    const probe = new Audio();
+    const done = (seconds: number) => { window.clearTimeout(timer); probe.removeAttribute('src'); URL.revokeObjectURL(url); resolve(Number.isFinite(seconds) ? seconds : 0); };
+    const timer = window.setTimeout(() => done(0), 3000);
+    probe.preload = 'metadata';
+    probe.addEventListener('loadedmetadata', () => done(probe.duration), { once: true });
+    probe.addEventListener('error', () => done(0), { once: true });
+    probe.src = url;
+  });
+}
+
 /**
  * Turns a recording or a picked audio file into the one stored format (16 kHz mono 16-bit WAV).
  * The browser decodes whatever it can play itself; the result is checked for 5–30 seconds here and
  * again by the server from the stored bytes. A recording stopped by the 30-second limit may run a
  * few milliseconds over, so up to half a second extra is trimmed instead of refused.
  */
-export async function prepareVoice(source: Blob): Promise<PreparedVoice | { problem: VoiceProblem }> {
+export async function prepareVoice(source: Blob, picked = false): Promise<PreparedVoice | { problem: VoiceProblem }> {
   if (!source.size) return { problem: 'unreadable' };
   if (source.size > VOICE_SOURCE_MAX_BYTES) return { problem: 'tooLarge' };
+  // A picked file may be a whole song: ask the player for its length before decoding it into memory.
+  if (picked && (await statedSeconds(source)) > VOICE_MAX_SECONDS + 0.5) return { problem: 'tooLong' };
   const Context = audioContextClass();
   if (!Context) return { problem: 'unreadable' };
   const context = new Context();

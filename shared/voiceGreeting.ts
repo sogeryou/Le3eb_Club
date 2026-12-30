@@ -22,7 +22,7 @@ export const VOICE_MAX_SAMPLE_RATE = 48000;
 /** 30 s of 48 kHz mono 16-bit PCM plus headers. The web client's own files stay under 1 MB. */
 export const VOICE_MAX_BYTES = 3 * 1024 * 1024;
 /** A picked source file is decoded in the browser; anything larger is refused before decoding. */
-export const VOICE_SOURCE_MAX_BYTES = 20 * 1024 * 1024;
+export const VOICE_SOURCE_MAX_BYTES = 10 * 1024 * 1024;
 
 const KEY = /^uploads\/([a-zA-Z0-9_-]+)\/player_voice\/[a-f0-9]{32}\.wav$/;
 
