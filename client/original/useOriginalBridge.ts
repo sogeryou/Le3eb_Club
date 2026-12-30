@@ -102,7 +102,7 @@ export function useOriginalBridge() {
     userProfile, userCoins: walletDisplayState(app.wallet).available, userDiamonds: dashboard?.diamondWallet.balance ?? 0, cacheSize: '—',
     playerServices, setPlayerServices: unavailable,
     notifications: [] as Notification[], setNotifications: unavailable,
-    playerRanking: null, getLevelBenefits: (..._args: unknown[]) => ({ priceRange: [0, Number.MAX_SAFE_INTEGER], exposure: 'Unavailable' }), getLevelConfig: () => null,
+    playerRanking: null, getLevelBenefits: (..._args: unknown[]) => ({ exposure: 'Unavailable' }), getLevelConfig: () => null,
     setPlayerRanking: unavailable, processWeeklyUpdate: unavailable, handleExchangeDiamonds: unavailable, handleWithdrawDiamonds: unavailable,
     handleStartBind: unavailable, handleSendCode: unavailable, handleVerifyBind: unavailable, handleUnbind: unavailable,
     handleUpdatePassword: unavailable, handleCreatePost: unavailable, handleBlockUser: (id: string) => app.changeRelationship(id, app.blockedUsers.has(id) ? "unblock" : "block"), handleReportSubmit,
