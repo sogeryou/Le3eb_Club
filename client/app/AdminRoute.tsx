@@ -14,6 +14,7 @@ export function AdminRoute() {
 function AdminRouteBody() {
   const { t } = useI18n();
   const {
+    t: appT,
     isAuthenticated,
     authUser,
     authToken,
@@ -94,7 +95,7 @@ function AdminRouteBody() {
           authCodeSending={authCodeSending}
           authUsername={authUsername}
           setAuthUsername={setAuthUsername}
-          authStatus={authStatus}
+          authStatus={authStatus === appT('admin.login.viaUserAppHint') ? '' : authStatus /* the opening hint is shown in the console's language through hintKey */}
           onSendEmailCode={handleSendAuthEmailCode}
           onSubmit={handleAuthSubmit}
           t={t}
