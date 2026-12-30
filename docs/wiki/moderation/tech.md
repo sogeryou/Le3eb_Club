@@ -37,7 +37,7 @@ stateDiagram-v2
 
 ### 写入前内容词表拦截（三语）
 
-在社区发帖、评论、昵称、简介的写入入口（`POST /api/community/posts`、`POST /api/community/posts/:id/comments`、`PATCH /api/profile/me`、`POST /api/auth/welcome/complete`、`POST /api/auth/register`、`POST /api/auth/email-code/login`），提交文本经三语词表（`en`/`ar`/`tr`）归一化匹配拦截：命中返回 HTTP `422`、固定错误码 `CONTENT_WORDLIST_BLOCKED` 与 `error.details.field`（`content` / `username` / `bio`），响应中不回显命中词，且在写盘/扣票/发通知前原子拒绝。私信、订单评价与存量内容不受影响。配置格式与归一化规则见 [docs/content-wordlist.md](../../../docs/content-wordlist.md)。
+在社区发帖、评论、昵称、简介、Playlink（`nickname`/`style`）以及陪玩申请与资料提交（`intro`/`introduction`/`coverIntro`）的写入入口（`POST /api/community/posts`、`POST /api/community/posts/:id/comments`、`PATCH /api/profile/me`、`PUT /api/profile/me/playlinks/:gameId`、`POST /api/player/applications`、`POST /api/companions/apply`、`POST /api/auth/welcome/complete`、`POST /api/auth/register`、`POST /api/auth/email-code/login`），提交文本经三语词表（`en`/`ar`/`tr`）归一化匹配拦截：命中返回 HTTP `422`、固定错误码 `CONTENT_WORDLIST_BLOCKED` 与 `error.details.field`（`content` / `username` / `bio` / `nickname` / `style` / `intro` / `introduction` / `coverIntro`），响应中不回显命中词，且在写盘/扣票/发通知前原子拒绝。草稿保存（`PUT /api/player/drafts/:draftId`）、私信、订单评价与存量内容不受影响。配置格式与归一化规则见 [docs/content-wordlist.md](../../../docs/content-wordlist.md)。
 
 | 方法 | 路径 | 作用 | 鉴权 | 主要错误码 |
 | --- | --- | --- | --- | --- |

@@ -118,6 +118,8 @@ export function registerPersonalProfileRoutes(app: Application, ctx: AppContext)
     if (Object.keys(options).length !== Object.keys(submitted).length) {
       return ctx.sendError(res, 422, 'PLAYLINK_INVALID', 'Invalid options for this game');
     }
+    if (rejectIfWordlistBlocked(ctx, res, 'nickname', nickname)) return;
+    if (rejectIfWordlistBlocked(ctx, res, 'style', style)) return;
     const playlink = { id: game.id, gameName: game.name, posterUrl: game.imageUrl, nickname, ...options };
     const playlinks = [playlink, ...(user.playlinks ?? []).filter(row => row.id !== game.id)];
     if (save(user, { playlinks }, res)) res.json(personalProfile(ctx, user));

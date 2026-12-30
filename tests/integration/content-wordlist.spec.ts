@@ -200,6 +200,215 @@ describe('content wordlist blocking integration', () => {
     });
   });
 
+  it('blocks playlinks nickname and style atomically on PUT /api/profile/me/playlinks/:gameId', async () => {
+    const playlinkPath = '/api/profile/me/playlinks/pubg';
+    const before = await (await api(app.origin, '/api/profile/me', buyer1Token)).json();
+
+    // Blocked nickname with clean style -> rejected with details.field=nickname, no mutation
+    const badNick = await api(app.origin, playlinkPath, buyer1Token, 'PUT', {
+      nickname: 'Pro_flaaaam',
+      style: 'Calm duo',
+    });
+    assertBlocked(badNick.status, await badNick.json(), 'nickname', ['flam', 'flaaaam']);
+    expect((await (await api(app.origin, '/api/profile/me', buyer1Token)).json()).playlinks).toEqual(before.playlinks);
+
+    // Blocked style (EN/AR/TR) with clean nickname -> rejected with details.field=style, no mutation
+    for (const [style, term] of [
+      ['f.l.a.m duo', 'flam'],
+      ['مـمـنـوعـتـجـريـبـي', 'ممنوعتجريبي'],
+      ['YASAKİFADE', 'yasakifade'],
+    ] as const) {
+      const badStyle = await api(app.origin, playlinkPath, buyer1Token, 'PUT', {
+        nickname: 'SquadOne',
+        style,
+      });
+      assertBlocked(badStyle.status, await badStyle.json(), 'style', [term, style]);
+    }
+    expect((await (await api(app.origin, '/api/profile/me', buyer1Token)).json()).playlinks).toEqual(before.playlinks);
+
+    // Clean playlink nickname + style succeeds
+    const good = await api(app.origin, playlinkPath, buyer1Token, 'PUT', {
+      nickname: 'SquadOne',
+      style: 'Sıkı takım',
+    });
+    expect(good.status).toBe(200);
+    expect((await good.json()).playlinks[0]).toMatchObject({
+      id: 'pubg',
+      nickname: 'SquadOne',
+      style: 'Sıkı takım',
+    });
+  });
+
+  it('allows draft saves with blocked terms, but blocks companion application/edit intro and coverIntro on submission', async () => {
+    const withIdempotency = (endpoint: string, token: string, method: string, body?: object, key = randomUUID()) =>
+      fetch(app.origin + endpoint, {
+        method,
+        headers: {
+          Authorization: 'Bearer ' + token,
+          'Content-Type': 'application/json',
+          'Idempotency-Key': key,
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+
+    const uploadPlayerImage = async (token: string, purpose: 'player_cover' | 'player_game_screenshot') => {
+      const signed = await (await api(app.origin, '/api/uploads/signed', token, 'POST', { purpose, mime: 'image/png' })).json();
+      const putRes = await fetch(app.origin + signed.url, {
+        method: 'PUT',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'image/png' },
+        body: Buffer.from('89504e470d0a1a0a', 'hex'),
+      });
+      expect(putRes.status).toBe(204);
+      return signed.key as string;
+    };
+
+    // 1. Legacy POST /api/companions/apply blocks intro atomically without creating companion record
+    const companionsBefore = app.state().companions.length;
+    const legacyBad = await api(app.origin, '/api/companions/apply', buyer2Token, 'POST', {
+      gameName: 'PUBG Mobile',
+      intro: 'Experienced coach with badword_en_test inside',
+      hourlyRate: 10,
+    });
+    assertBlocked(legacyBad.status, await legacyBad.json(), 'intro', ['badword_en_test']);
+    expect(app.state().companions.length).toBe(companionsBefore);
+
+    // Clean legacy apply succeeds
+    const legacyOk = await api(app.origin, '/api/companions/apply', buyer2Token, 'POST', {
+      gameName: 'PUBG Mobile',
+      intro: 'Friendly duo partner for ranked matches',
+      hourlyRate: 10,
+    });
+    expect(legacyOk.status).toBe(201);
+    expect(app.state().companions.length).toBe(companionsBefore + 1);
+
+    // 2. Structured application flow (FIRST_PLAYER for buyer1): draft saves MUST NOT be blocked
+    const policy = await (await api(app.origin, '/api/player/games/ludo/policy', buyer1Token)).json();
+    const screenshotKey = await uploadPlayerImage(buyer1Token, 'player_game_screenshot');
+    const coverImageKey = await uploadPlayerImage(buyer1Token, 'player_cover');
+
+    const draftPayload = {
+      type: 'FIRST_PLAYER',
+      gameId: 'ludo',
+      step: 3,
+      gameDetails: {
+        gameAccountId: 'NovaLudo',
+        style: 'Calm',
+        introduction: 'Draft intro temporarily has كَلِمَةُ إِخْتِبَار text',
+        screenshotKeys: [screenshotKey],
+      },
+      presentation: {
+        coverIntro: 'Draft cover with YASAKİFADE',
+        coverImageKey,
+      },
+      services: [{ name: 'Duo Match', description: 'Fun matches together', unitPrice: 10, unit: 'match' }],
+    };
+
+    const draftSaveRes = await withIdempotency('/api/player/drafts/wl-draft-1', buyer1Token, 'PUT', draftPayload);
+    expect(draftSaveRes.status).toBe(200);
+    const savedDraft = await draftSaveRes.json();
+    expect(savedDraft.version).toBe(1);
+
+    // Submitting with blocked introduction -> 422 field=introduction, draft preserved, no application created
+    const appsBefore = app.state().playerApplications.length;
+    const submitBase = {
+      type: 'FIRST_PLAYER',
+      gameId: 'ludo',
+      draftId: 'wl-draft-1',
+      draftVersion: savedDraft.version,
+      policyVersion: policy.policyVersion,
+      rulesVersion: 'v1',
+      rulesAccepted: true,
+      gameDetails: draftPayload.gameDetails,
+      presentation: { coverIntro: 'Clean cover introduction', coverImageKey },
+      services: draftPayload.services,
+    };
+
+    const badIntroSubmit = await withIdempotency('/api/player/applications', buyer1Token, 'POST', submitBase);
+    assertBlocked(badIntroSubmit.status, await badIntroSubmit.json(), 'introduction', ['كلمة_اختبار']);
+    expect(app.state().playerApplications.length).toBe(appsBefore);
+    expect((await api(app.origin, '/api/player/drafts/wl-draft-1', buyer1Token)).status).toBe(200);
+
+    // Submitting with clean introduction + blocked coverIntro -> 422 field=coverIntro, draft preserved
+    const badCoverSubmit = await withIdempotency('/api/player/applications', buyer1Token, 'POST', {
+      ...submitBase,
+      gameDetails: { ...submitBase.gameDetails, introduction: 'Friendly experienced Ludo teammate' },
+      presentation: { coverIntro: 'Welcome YASAKİFADE players', coverImageKey },
+    });
+    assertBlocked(badCoverSubmit.status, await badCoverSubmit.json(), 'coverIntro', ['yasakifade', 'YASAKİFADE']);
+    expect(app.state().playerApplications.length).toBe(appsBefore);
+    expect((await api(app.origin, '/api/player/drafts/wl-draft-1', buyer1Token)).status).toBe(200);
+
+    // Clean submission succeeds (201)
+    const okSubmit = await withIdempotency('/api/player/applications', buyer1Token, 'POST', {
+      ...submitBase,
+      gameDetails: { ...submitBase.gameDetails, introduction: 'Friendly experienced Ludo teammate' },
+      presentation: { coverIntro: 'Clean welcoming cover caption', coverImageKey },
+    });
+    expect(okSubmit.status).toBe(201);
+    expect(app.state().playerApplications.length).toBe(appsBefore + 1);
+
+    // 3. Approved companion live profile edit (EDIT_GAME_PROFILE): draft allowed, submission blocked on intro & coverIntro
+    const pubgPolicy = await (await api(app.origin, '/api/player/games/pubg/policy', companionToken)).json();
+    const pubgChoices = Object.fromEntries(
+      (pubgPolicy.fields as Array<{ field: string; visible: boolean; options?: string[] }>)
+        .filter(f => f.visible && f.options?.length)
+        .map(f => [f.field, f.options![0]]),
+    );
+    const editShot = await uploadPlayerImage(companionToken, 'player_game_screenshot');
+    const editCover = await uploadPlayerImage(companionToken, 'player_cover');
+    const editDraftPayload = {
+      type: 'EDIT_GAME_PROFILE',
+      gameId: 'pubg',
+      step: 2,
+      gameDetails: {
+        gameAccountId: 'PubgAce',
+        ...pubgChoices,
+        style: 'Friendly',
+        introduction: 'Draft edit with f.l.a.m text',
+        screenshotKeys: [editShot],
+      },
+      presentation: {
+        coverIntro: 'Draft edit cover with badword_en_test',
+        coverImageKey: editCover,
+      },
+    };
+    const editDraftRes = await withIdempotency('/api/player/drafts/wl-edit-1', companionToken, 'PUT', editDraftPayload);
+    expect(editDraftRes.status).toBe(200);
+    const editDraft = await editDraftRes.json();
+
+    const editAppsBefore = app.state().playerApplications.length;
+    const editSubmitBase = {
+      type: 'EDIT_GAME_PROFILE',
+      gameId: 'pubg',
+      draftId: 'wl-edit-1',
+      draftVersion: editDraft.version,
+      policyVersion: pubgPolicy.policyVersion,
+      rulesVersion: 'v1',
+      rulesAccepted: true,
+      gameDetails: editDraftPayload.gameDetails,
+      presentation: { coverIntro: 'Clean cover for edit', coverImageKey: editCover },
+    };
+
+    const badEditIntro = await withIdempotency('/api/player/applications', companionToken, 'POST', editSubmitBase);
+    assertBlocked(badEditIntro.status, await badEditIntro.json(), 'introduction', ['flam', 'f.l.a.m']);
+    expect(app.state().playerApplications.length).toBe(editAppsBefore);
+
+    const badEditCover = await withIdempotency('/api/player/applications', companionToken, 'POST', {
+      ...editSubmitBase,
+      gameDetails: { ...editSubmitBase.gameDetails, introduction: 'Clean updated squad introduction' },
+      presentation: { coverIntro: 'Updated cover badword_en_test', coverImageKey: editCover },
+    });
+    assertBlocked(badEditCover.status, await badEditCover.json(), 'coverIntro', ['badword_en_test']);
+    expect(app.state().playerApplications.length).toBe(editAppsBefore);
+
+    const okEditSubmit = await withIdempotency('/api/player/applications', companionToken, 'POST', {
+      ...editSubmitBase,
+      gameDetails: { ...editSubmitBase.gameDetails, introduction: 'Clean updated squad introduction' },
+      presentation: { coverIntro: 'Clean updated cover caption', coverImageKey: editCover },
+    });
+    expect(okEditSubmit.status).toBe(201);
+  }, 30_000);
+
   it('blocks nickname on /api/auth/register, /api/auth/email-code/login, and /api/auth/welcome/complete without consuming tickets or codes', async () => {
     const usersBefore = app.state().users.length;
 
