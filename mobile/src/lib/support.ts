@@ -1,6 +1,7 @@
 import { ticketCopy, type TicketCopy } from '../../../shared/ticketCopy';
 import { agencyAr, agencyEn, agencyTr } from '../../../shared/agencyMessages';
 import type { InboxNotification } from '../../../shared/tickets';
+import { moderationCopy } from '../../../shared/moderationCopy';
 import { MobileApiError } from './client';
 import type { MobileLocale } from './locale';
 import type { MobileMessageKey } from '../../../shared/mobileMessages';
@@ -31,12 +32,18 @@ export function reportProblemKey(error: unknown): MobileMessageKey {
 }
 
 type Notice = Exclude<InboxNotification, { kind: 'ORDER_CHANGED' }>;
-export type NoticeView = { title: string; preview?: string; open?: { pathname: '/support/[id]'; params: { id: string } } | '/player' | '/agency' };
+export type NoticeView = { title: string; preview?: string; open?: { pathname: '/support/[id]'; params: { id: string } } | { pathname: '/community/[id]'; params: { id: string } } | '/player' | '/agency' };
 /** How one system notice reads and where it leads. A kind this app has no words for is left out. */
 export function noticeView(locale: MobileLocale, item: Notice): NoticeView | null {
   const copy = ticketCopy[locale];
   if (Object.hasOwn(copy.systemNotificationTitles, item.kind)) {
     const title = copy.systemNotificationTitles[item.kind as keyof TicketCopy['systemNotificationTitles']];
+    if (item.content) {
+      // Removal and appeal results open the author's own content, where they can appeal.
+      const moderation = moderationCopy(locale);
+      const reason = item.kind === 'CONTENT_REMOVED' && item.content.reasonCode ? `${moderation.reasonLabel}: ${moderation.takedownReasons[item.content.reasonCode]}` : '';
+      return { title, preview: [reason, item.content.excerpt].filter(Boolean).join(' · ') || undefined, open: { pathname: '/community/[id]', params: { id: item.content.postId } } };
+    }
     return { title, preview: item.preview, ...(item.ticketId ? { open: { pathname: '/support/[id]' as const, params: { id: item.ticketId } } } : {}) };
   }
   const key = 'agency.notice.' + item.kind;
