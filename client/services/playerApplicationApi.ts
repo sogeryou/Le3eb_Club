@@ -20,6 +20,7 @@ import {
   type PlayerServiceItem,
   type PlayerServicePatchInput,
   type PlayerUploadPurpose,
+  type PlayerVoiceRemovalResponse,
 } from '@shared/playerApplications';
 import { VOICE_MAX_BYTES, VOICE_MIME, VOICE_UPLOAD_PURPOSE } from '@shared/voiceGreeting';
 import { AgencyApiError, call } from './agencyApi';
@@ -92,6 +93,9 @@ export const playerApplicationApi = {
     send<PlayerApplicationDetail>(token, 'getApplication', { params: { applicationId } }),
   decide: (token: string, applicationId: string, decision: PlayerApplicationDecisionInput) =>
     send<PlayerApplicationDecisionResponse>(token, 'decideApplication', { params: { applicationId }, body: decision }),
+  /** Platform only: take the approved recording of this application off its game. */
+  removeVoice: (token: string, applicationId: string, reason: string) =>
+    send<PlayerVoiceRemovalResponse>(token, 'adminRemoveVoice', { params: { applicationId }, body: { reason } }),
   /** The player's own services, per approved game. Every write carries its own idempotency key. */
   createService: (token: string, gameId: string, input: PlayerServiceCreateInput) =>
     send<PlayerServiceCreateResponse>(token, 'createService', { params: { gameId }, body: input }),
