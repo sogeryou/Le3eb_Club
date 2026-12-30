@@ -330,7 +330,13 @@ export type CompanionSettlementRunEntity = {
   processedCount: number;
   skippedCount: number;
   totalCompanions: number;
+  /** Why the week as a whole stopped. The kind of failure only: no names, e-mails or message content. */
   lastError?: string;
+  /**
+   * Companions the week was settled without, each still owed this week. An entry leaves the list
+   * when that companion's week is settled; until then none of their later weeks are settled.
+   */
+  failures?: Array<{ companionId: string; error: string; failedAt: number }>;
 };
 
 export type CompanionLevelConfigEntity = {

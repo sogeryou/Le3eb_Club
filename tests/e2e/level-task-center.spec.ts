@@ -4,6 +4,7 @@ import { expect as baseExpect, test, type Browser, type Page } from '@playwright
 import { BUSINESS_TOKEN_KEY } from '../../client/router/routes';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
 import { isolatedApp } from '../helpers/isolatedApp';
+import { oneWeekBack } from '../helpers/oneWeekBack';
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 const copy = {
@@ -219,20 +220,6 @@ test('level, benefits and task pages show the companion\'s real numbers in three
     await app.stop();
   }
 });
-
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-/**
- * Moves every stored date one week back, which is the same as the clock having moved one week on:
- * what the companion did through the app a moment ago now lies in a week that has ended.
- */
-function oneWeekBack(value: unknown, now: number): unknown {
-  const day = (text: string) => new Date(Date.parse(text + 'T00:00:00Z') - WEEK_MS).toISOString().slice(0, 10);
-  if (typeof value === 'number') return Math.abs(value - now) < 60 * 24 * 60 * 60 * 1000 ? value - WEEK_MS : value;
-  if (typeof value === 'string') return value.replace(/\b20\d\d-\d\d-\d\d\b(?!T)/g, day);
-  if (Array.isArray(value)) return value.map(item => oneWeekBack(item, now));
-  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [oneWeekBack(key, now), oneWeekBack(item, now)]));
-  return value;
-}
 
 test('a week that has ended is settled by the server, and the level pages show its result', async ({ page, browser }, info) => {
   test.setTimeout(420_000);

@@ -5,7 +5,7 @@ import { useRegionCopy } from "../client/components/RegionChangePanel";
 import { RegionManager } from "./RegionManager";
 import { ModerationPanel } from "./ModerationPanel";
 import { TicketsPanel } from "./TicketsPanel";
-import { dashboardCopy, dashboardMetricLabel, dashboardMetricValue } from "./dashboardCopy";
+import { dashboardCopy, dashboardMetricLabel, dashboardMetricValue, riyadhTime } from "./dashboardCopy";
 import { AgencyManagement } from "./AgencyManagement";
 import { AgencyReviews } from "./AgencyReviews";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -323,6 +323,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
   const [regionFilter, setRegionFilter] = useState("");
   const [status, setStatus] = useState(t('admin.status.ready'));
   const [dashboard, setDashboard] = useState<any>(null);
+  const [settlement, setSettlement] = useState<import('./services/adminApi').SettlementStatusView | null>(null);
   const [companions, setCompanions] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
   const [orderProof, setOrderProof] = useState<{ url: string; isVideo: boolean; name: string }>();
@@ -435,6 +436,8 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
       adminApi.auditLogReport(authToken, start, now)
     ]);
     const templates = await adminApi.roleTemplates(authToken);
+    // Shown to admins who review companions; a failed read hides the row rather than the dashboard.
+    setSettlement(permissions.includes('COMPANION_REVIEW') ? await adminApi.settlementStatus(authToken).catch(() => null) : null);
     setDashboard(d);
     setCompanions(c.items || []);
     setOrders(o.items || []);
@@ -923,6 +926,32 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                   </div>
                 ))}
               </div>
+              {settlement && permissions.includes('COMPANION_REVIEW') && (() => {
+                const copy = dash.settlement;
+                const fill = (text: string, values: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''));
+                const failed = settlement.failedWeeks[0];
+                const waiting = settlement.pendingWeeks.length > 0 || settlement.pendingCompanions > 0;
+                const details = [
+                  settlement.lastCompletedWeekKey ? fill(copy.last, { week: settlement.lastCompletedWeekKey }) : copy.none,
+                  ...(settlement.pendingWeeks.length > 0 ? [fill(copy.waitingWeeks, { n: settlement.pendingWeeks.length })] : []),
+                  ...(settlement.pendingCompanions > 0 ? [fill(copy.waitingCompanions, { n: settlement.pendingCompanions })] : []),
+                  settlement.nextRetryAt ? fill(copy.retryAt, { time: riyadhTime(settlement.nextRetryAt) }) : fill(copy.next, { time: riyadhTime(settlement.nextSettlementAt) }),
+                ];
+                // Quiet while all is well; a failed week is the one thing on this row that asks for attention.
+                return failed ? (
+                  <div role="alert" data-settlement="failed" className="mb-4 rounded-2xl border border-red-500/50 bg-red-500/10 p-3">
+                    <p className="text-sm font-bold text-red-300">{fill(copy.failed, { week: failed.weekKey })}</p>
+                    {failed.lastError && <p className="mt-1 break-words text-xs text-red-200"><bdi>{fill(copy.reason, { reason: failed.lastError })}</bdi></p>}
+                    <p className="mt-1 text-xs text-gray-300">{details.join(' · ')}</p>
+                    <button type="button" className={`${subtleBtnClass} mt-2`} onClick={() => run(copy.retry, () => adminApi.retrySettlement(token))}>{copy.retry}</button>
+                  </div>
+                ) : (
+                  <p data-settlement={waiting ? 'waiting' : 'ok'} className={`mb-4 text-xs ${waiting ? 'text-amber-300' : 'text-gray-500'}`}>
+                    <span className="font-bold">{copy.title}</span> · {details.join(' · ')}
+                    {waiting && <button type="button" className="ms-2 underline" onClick={() => run(copy.retry, () => adminApi.retrySettlement(token))}>{copy.retry}</button>}
+                  </p>
+                );
+              })()}
               <div className="flex flex-wrap gap-2 items-center">
                 <span className="text-sm text-gray-300">{dash.roleTemplate}</span>
                 <select
