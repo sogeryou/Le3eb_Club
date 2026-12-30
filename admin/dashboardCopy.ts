@@ -1,4 +1,4 @@
-import type { Locale } from '../client/i18n/locale';
+import type { AdminLocale } from './adminLocale';
 
 /** Copy for the admin dashboard's key metrics block. */
 const en = {
@@ -139,7 +139,53 @@ const tr: typeof en = {
   },
 };
 
-export const dashboardCopy = { en, ar, tr } satisfies Record<Locale, typeof en>;
+const zh: typeof en = {
+  title: '关键指标',
+  roleTemplate: '管理员角色',
+  coins: '{n} 金币',
+  diamonds: '{n} 钻石',
+  roles: {
+    SUPER_ADMIN: '超级管理员',
+    FINANCE_ADMIN: '财务管理员',
+    RISK_ADMIN: '风控管理员',
+    CONTENT_ADMIN: '内容管理员',
+    SUPPORT_ADMIN: '客服',
+  },
+  assign: {
+    title: '管理员角色',
+    choose: '选择角色',
+    change: '更改角色',
+    confirm: '把 {name} 的角色改为{role}？这会替换该账号现有的权限。',
+    yes: '确认',
+    no: '取消',
+    done: '角色已更改。',
+    failed: '角色更改失败。',
+  },
+  metrics: {
+    companionsPending: '待审核陪玩',
+    ordersDisputed: '争议订单',
+    reviewsRejected: '驳回评价',
+    openRiskEvents: '未处理风控',
+    rechargePending: '待处理充值',
+    totalRechargeUsd: '充值总额（USD）',
+    totalOrderCoins: '订单总额（金币）',
+    totalRefundCoins: '退款总额（金币）',
+    totalStoreRefundCoins: '商店退款通知总额（金币）',
+    totalIncomeCoins: '收入总额（钻石）',
+    rechargeUserCount: '充值人数',
+    orderPlacerCount: '下单人数',
+    completedOrderCount: '完成订单数',
+    completedOrderCoins: '完成订单金币',
+    giftCoins: '送礼金币',
+    diamondIncomeApprox: '钻石收入（近似）',
+    platformCoins: '平台金币余额',
+    platformDiamonds: '平台钻石余额',
+    debtUsers: '欠额用户数',
+    totalDebtCoins: '欠额总额（金币）',
+  },
+};
+
+export const dashboardCopy = { zh, en, ar, tr } satisfies Record<AdminLocale, typeof en>;
 export type DashboardCopy = typeof en;
 
 export function dashboardMetricLabel(copy: DashboardCopy, key: string): string {

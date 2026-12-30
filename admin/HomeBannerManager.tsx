@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ImagePlus } from 'lucide-react';
 import { bannerCategories, bannerImageTypes, bannerMaxBytes, type AdminBanner, type BannerSettings, type BannerTarget } from '@shared/homeBanners';
 import { GAME_CATALOG } from '@shared/games';
-import { useI18n } from '../client/i18n/I18nProvider';
+import { useAdminLocale } from './adminLocale';
 import { businessApi, type PublicCompanion } from '../client/services/businessApi';
 import { adminApi } from './services/adminApi';
 
@@ -40,6 +40,17 @@ const labels = {
     targets: { none: 'عرض فقط', game: 'تفاصيل اللعبة', companion: 'ملف الرفيق', category: 'فئة الخدمة' },
     categories: ['المفضلة', 'الألعاب', 'الترفيه'],
   },
+  tr: {
+    add: 'Yeni banner', edit: 'Düzenle', save: 'Bannerı kaydet', cancel: 'İptal', load: 'Bannerlar yükleniyor…', none: 'Henüz banner yok.',
+    publish: 'Yayınla', unpublish: 'Yayından kaldır', draft: 'Taslak', live: 'Yayında', scheduled: 'Planlandı', expired: 'Gösterim bitti',
+    title: 'Görsel açıklaması', order: 'Gösterim sırası', target: 'Tıklama hedefi', start: 'Başlangıç zamanı', end: 'Bitiş zamanı',
+    preview: 'Mobil önizleme', image: 'Banner görseli', imageHint: 'JPEG, PNG veya WebP, en fazla 5 MB. Önemli içeriği ortaya yakın tutun.',
+    select: 'Bir hedef seçin', retry: 'Tekrar dene', error: 'Bannerlar güncellenemedi. Tekrar deneyin.',
+    change: 'Bu banner değişti. Kaydetmeden önce yeniden yükleyin.', dates: 'Bitiş zamanı başlangıçtan sonra olmalı.',
+    invalid: 'Banner ayarlarını ve hedefi kontrol edin.', badImage: '5 MB’a kadar geçerli bir JPEG, PNG veya WebP görseli seçin.',
+    targets: { none: 'Yalnızca gösterim', game: 'Oyun ayrıntıları', companion: 'Oyun arkadaşı profili', category: 'Hizmet kategorisi' },
+    categories: ['Favoriler', 'Oyunlar', 'Sohbet'],
+  },
 };
 
 const button = 'rounded-lg border border-white/10 px-3 py-2 text-sm font-semibold hover:bg-white/10 disabled:opacity-50';
@@ -56,8 +67,8 @@ function dateInput(timestamp: number | null) {
 }
 
 export function HomeBannerManager({ token }: { token: string }) {
-  const { locale } = useI18n();
-  const copy = labels[locale === 'ar' ? 'ar' : 'en'];
+  const { locale } = useAdminLocale();
+  const copy = labels[locale];
   const [rows, setRows] = useState<AdminBanner[] | null>(null);
   const [reload, setReload] = useState(0);
   const [failure, setFailure] = useState('');
@@ -164,7 +175,7 @@ export function HomeBannerManager({ token }: { token: string }) {
       {edit && <form className={`${panel} space-y-4`} onSubmit={submit}>
         <fieldset disabled={busy} className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div className="grid content-start gap-3 sm:grid-cols-2">
-            <label className="text-sm">{locale === 'ar' ? 'المنطقة' : locale === 'tr' ? 'Bölge' : 'Region'}<select className={input} value={form.region} onChange={event => setForm({ ...form, region: event.target.value as 'ar' | 'tr' | 'en' })}>{['ar', 'tr', 'en'].map(r => <option key={r}>{r}</option>)}</select></label>
+            <label className="text-sm">{locale === 'ar' ? 'المنطقة' : locale === 'tr' ? 'Bölge' : locale === 'zh' ? '区域' : 'Region'}<select className={input} value={form.region} onChange={event => setForm({ ...form, region: event.target.value as 'ar' | 'tr' | 'en' })}>{['ar', 'tr', 'en'].map(r => <option key={r}>{r}</option>)}</select></label>
             <label className="text-sm sm:col-span-2">{copy.title}
               <input className={input} required maxLength={120} value={form.title} onChange={event => setForm({ ...form, title: event.target.value })} />
             </label>

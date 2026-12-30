@@ -9,9 +9,12 @@ type I18nContextValue = {
   t: (key: MessageKey, vars?: Record<string, string | number>) => string;
   supportedLocales: readonly Locale[];
   getLocaleLabel: (value: Locale) => string;
+  /** A screen with its own language list (the admin console) names the page language here; null hands it back. */
+  setPageLanguage: (page: PageLanguage | null) => void;
 };
+export type PageLanguage = { lang: string; rtl: boolean };
 
-const I18nContext = createContext<I18nContextValue | null>(null);
+export const I18nContext = createContext<I18nContextValue | null>(null);
 
 const STORAGE_KEY = 'le3eb_locale';
 
@@ -29,10 +32,16 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     return resolveInitialLocale(saved, browserLanguage);
   });
 
+  const [page, setPageLanguage] = useState<PageLanguage | null>(null);
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    document.documentElement.lang = locale;
-    document.documentElement.dir = RTL_LOCALES.has(locale) ? 'rtl' : 'ltr';
+    document.documentElement.lang = page?.lang ?? locale;
+    document.documentElement.dir = (page ? page.rtl : RTL_LOCALES.has(locale)) ? 'rtl' : 'ltr';
+  }, [locale, page]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
     try { window.localStorage.setItem(STORAGE_KEY, locale); } catch { /* Keep the accessible picker usable without persistence. */ }
   }, [locale]);
 
@@ -44,7 +53,8 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
       isRtl: RTL_LOCALES.has(locale),
       t: (key, vars) => applyVars(dict[key] ?? messages.en[key], vars),
       supportedLocales: SUPPORTED_LOCALES,
-      getLocaleLabel: (value: Locale) => LOCALE_LABELS[value]
+      getLocaleLabel: (value: Locale) => LOCALE_LABELS[value],
+      setPageLanguage,
     };
   }, [locale]);
 

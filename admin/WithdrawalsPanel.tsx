@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
 import { useI18n } from '../client/i18n/I18nProvider';
-import { formatCurrency, formatNumber } from '../client/i18n/format';
+import { adminMoney, adminNumber, adminTime } from './format';
+import { useAdminLocale } from './adminLocale';
 import { formatOrderTime } from '../client/lib/orderTime';
 import { adminApi, type AdminWithdrawal } from './services/adminApi';
 import { fill, withdrawalCopy, withdrawalErrorText, type WithdrawalCopy } from './withdrawalCopy';
@@ -17,7 +18,7 @@ const statusTone: Record<AdminWithdrawal['status'], string> = {
 };
 
 /** App time, 2026/12/13 21:04 in every language, kept left to right inside a right-to-left sentence. */
-const appTime = (value: number) => '\u2066' + formatOrderTime(value) + '\u2069';
+const appTime = adminTime;
 
 /** `datetime-local` value for a moment, in the operator's own time zone. */
 function localInputValue(time: number) {
@@ -31,7 +32,7 @@ function localInputValue(time: number) {
  * No money moves from here.
  */
 export function WithdrawalsPanel({ token, superAdmin, regionFilter }: { token: string; superAdmin: boolean; regionFilter?: string }) {
-  const { locale } = useI18n();
+  const { locale } = useAdminLocale();
   const copy = withdrawalCopy[locale];
   const [status, setStatus] = useState<string>('PENDING');
   const [search, setSearch] = useState('');
@@ -76,12 +77,12 @@ export function WithdrawalsPanel({ token, superAdmin, regionFilter }: { token: s
 
   const needle = search.trim().toLowerCase();
   const visible = needle ? rows.filter(row => [row.username, row.userId, row.id].some(value => value?.toLowerCase().includes(needle))) : rows;
-  const money = (value: number) => formatCurrency(value, 'USD', locale);
+  const money = (value: number) => adminMoney(value, 'USD', locale);
   const time = appTime;
   // Bidi isolates keep a Latin name or a dollar amount in place inside an Arabic sentence.
   const isolate = (value: string) => '\u2068' + value + '\u2069';
   const summaryOf = (row: AdminWithdrawal) => ({
-    user: isolate(row.username || row.userId), n: formatNumber(row.diamondAmount, locale), usd: isolate(money(row.payoutUsd)),
+    user: isolate(row.username || row.userId), n: adminNumber(row.diamondAmount), usd: isolate(money(row.payoutUsd)),
   });
 
   return (
@@ -120,7 +121,7 @@ export function WithdrawalsPanel({ token, superAdmin, regionFilter }: { token: s
                     <span className={`text-[13px] font-semibold ${statusTone[row.status]}`}>{copy.status[row.status]}</span>
                   </p>
                   <p className="text-[15px]">
-                    {fill(copy.diamonds, { n: formatNumber(row.diamondAmount, locale) })}
+                    {fill(copy.diamonds, { n: adminNumber(row.diamondAmount) })}
                     {' · '}<bdi>{fill(copy.payout, { usd: money(row.payoutUsd) })}</bdi>
                     {row.feeUsd > 0 && <>{' · '}<bdi>{fill(copy.fee, { usd: money(row.feeUsd) })}</bdi></>}
                   </p>
@@ -176,7 +177,7 @@ export function WithdrawalsPanel({ token, superAdmin, regionFilter }: { token: s
       )}
 
       <div className="flex items-center justify-between gap-3 pt-3">
-        <p className="text-[13px] text-ink-2">{fill(copy.pageOf, { page: formatNumber(page, locale), total: formatNumber(total, locale) })}</p>
+        <p className="text-[13px] text-ink-2">{fill(copy.pageOf, { page: adminNumber(page), total: adminNumber(total) })}</p>
         <div className="flex gap-2">
           <button type="button" className={quiet} disabled={page <= 1 || state === 'loading'} onClick={() => setPage(page - 1)}>{copy.previous}</button>
           <button type="button" className={quiet} disabled={page * PAGE_SIZE >= total || state === 'loading'} onClick={() => setPage(page + 1)}>{copy.next}</button>
@@ -209,7 +210,7 @@ function PayoutForm({ copy, token, row, summary, busy, onSubmit, onCancel }: {
   copy: WithdrawalCopy; token: string; row: AdminWithdrawal; summary: string; busy: boolean;
   onSubmit: (receipt: { orderRef: string; paidAt: number }) => void; onCancel: () => void;
 }) {
-  const { locale } = useI18n();
+  const { locale } = useAdminLocale();
   const [check, setCheck] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
   const [checking, setChecking] = useState(false);
   const [orderRef, setOrderRef] = useState('');
@@ -233,7 +234,7 @@ function PayoutForm({ copy, token, row, summary, busy, onSubmit, onCancel }: {
     setAlreadySent(false);
     try {
       const result = await adminApi.withdrawalPayoutCheck(token, row.id);
-      setCheck({ tone: 'ok', text: fill(copy.precheckOk, { usd: formatCurrency(result.payoutUsd, 'USD', locale), time: appTime(result.checkedAt) }) });
+      setCheck({ tone: 'ok', text: fill(copy.precheckOk, { usd: adminMoney(result.payoutUsd, 'USD', locale), time: appTime(result.checkedAt) }) });
       setDebtBlocked(false);
     } catch (error) {
       setCheck({ tone: 'bad', text: withdrawalErrorText(copy, error) });
