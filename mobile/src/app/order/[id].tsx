@@ -4,14 +4,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { Action, Avatar, Copy, Input, Line, PageHeader, Row, SignInPrompt, Status, styles, colors } from '../../components/ui';
+import { Action, Avatar, Copy, Input, Line, PageHeader, Row, SignInPrompt, Status, TextLink, styles, colors } from '../../components/ui';
 import { useApp } from '../../providers/app-provider';
 import { api } from '../../lib/runtime';
 import { formatNumber, formatOrderTime, formatTime } from '../../lib/locale';
-import { orderActions, orderDeadline, orderErrorKey, orderHint, orderIsLive, orderSteps, reachedStep, unitKey, type MobileOrder, type OrderAction } from '../../lib/orders';
+import { afterSalesLimits, extraReady, orderActions, orderDeadline, orderErrorKey, orderExtras, orderHint, orderIsLive, orderSteps, reachedStep, unitKey, type MobileOrder, type OrderAction, type OrderExtra } from '../../lib/orders';
 import type { MobileMessageKey } from '../../../../shared/mobileMessages';
 import type { ConversationSummary } from '../../../../shared/directMessages';
 import { reviewFeedbackLimit } from '../../../../shared/reviews';
+import { pickImage } from '../../lib/pick-image';
+import type { PickedImage } from '../../lib/uploads';
 
 type Review = { id: string; orderId: string; userId: string; rating: number; content: string };
 const actionLabel: Record<OrderAction, MobileMessageKey> = { accept: 'mobile.accept', reject: 'mobile.decline', start: 'mobile.startService',
@@ -27,6 +29,9 @@ export default function OrderDetail() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MobileMessageKey>();
   const [confirming, setConfirming] = useState<OrderAction>();
+  const [extra, setExtra] = useState<OrderExtra>();
+  const [reason, setReason] = useState('');
+  const [files, setFiles] = useState<PickedImage[]>([]);
   const [review, setReview] = useState<Review | null>();
   const [rating, setRating] = useState(5);
   const [feedback, setFeedback] = useState('');
@@ -52,7 +57,7 @@ export default function OrderDetail() {
   const run = async (work: () => Promise<void>) => {
     if (busy) return;
     setBusy(true); setError(undefined); setConfirming(undefined);
-    try { await work(); } catch (failure) { setError(orderErrorKey(failure)); await load(); } finally { setBusy(false); }
+    try { await work(); setExtra(undefined); setReason(''); setFiles([]); } catch (failure) { setError(orderErrorKey(failure)); await load(); } finally { setBusy(false); }
   };
   const accept = (next: MobileOrder) => { latest.current = next; setOrder(next); };
   const act = (action: OrderAction) => run(async () => {
@@ -81,6 +86,22 @@ export default function OrderDetail() {
   const step = order ? reachedStep(order) : 0;
   const serviceStart = order?.serviceStartedAt ?? order?.startedAt;
   const stopped = order?.status === 'CANCELLED' || order?.status === 'DISPUTED';
+  const openExtra = (next?: OrderExtra) => { setExtra(next); setReason(''); setFiles([]); setError(undefined); };
+  const addFile = async () => {
+    if (files.length >= afterSalesLimits.files) return;
+    try { const image = await pickImage(); if (image) setFiles(current => [...current, image].slice(0, afterSalesLimits.files)); } catch { setError('mobile.disputeLimits'); }
+  };
+  const sendExtra = (kind: OrderExtra) => run(async () => {
+    if (kind === 'dispute') {
+      const form = new FormData();
+      form.append('reason', reason.trim());
+      // React Native sends a file part from its uri; the server reads the real type from the bytes.
+      files.forEach((file, index) => form.append('attachments', { uri: file.uri, type: file.type, name: 'evidence-' + (index + 1) + '.' + (file.type.split('/')[1] ?? 'jpg').replace('jpeg', 'jpg') } as unknown as Blob));
+      accept(await api.request<MobileOrder>(path + '/dispute', { method: 'POST', form }));
+    } else accept(await api.request<MobileOrder>(path + '/' + kind, { method: 'POST', body: kind === 'abort' ? {} : { reason: reason.trim() } }));
+  });
+  const extras = order ? orderExtras(order) : [];
+  const extraLabel: Record<OrderExtra, MobileMessageKey> = { 'report-start-issue': 'mobile.startIssue', abort: 'mobile.stopService', dispute: 'mobile.dispute' };
   const deadline = order ? orderDeadline(order) : undefined;
   const actions = order ? orderActions(order) : [];
   const coins = (value: number) => formatNumber(locale, value) + ' ' + t('mobile.coins');
@@ -115,6 +136,11 @@ export default function OrderDetail() {
           {order.serviceEndedAt ? <Line label={t('mobile.serviceEnd')} value={formatOrderTime(order.serviceEndedAt)} ltr /> : null}
           <Line label={t('mobile.orderId')} value={order.id.slice(-12)} />
         </View>
+        {order.startException && <View testID="order-start-issue" style={{ gap: 4 }}><Copy style={styles.muted}>{t('mobile.startIssueReported')} · {t(order.startException.reportedBy === 'buyer' ? 'mobile.buyer' : 'mobile.companion')}</Copy><Copy>{order.startException.reason}</Copy></View>}
+        {order.disputeReason && !order.startException ? <View testID="order-dispute-reason" style={{ gap: 4 }}><Copy style={styles.muted}>{t('mobile.disputeReasonShown')}</Copy><Copy>{order.disputeReason}</Copy>
+          <Row style={{ flexWrap: 'wrap', gap: 10 }}>{order.disputeAttachments?.map(file => file.mime.startsWith('image/')
+            ? <Image key={file.id} accessibilityLabel={file.name} source={{ uri: api.origin + path + '/dispute-attachments/' + encodeURIComponent(file.id), headers: api.authHeaders() }} contentFit="cover" style={{ width: 96, height: 96, borderRadius: 12, backgroundColor: colors.card }} />
+            : <Copy key={file.id} style={styles.muted}>{file.name}</Copy>)}</Row></View> : null}
         {order.completionProof && order.status !== 'CANCELLED' && <View style={{ gap: 10 }}><Copy style={styles.muted}>{t('mobile.proof')}</Copy>
           <Image testID="order-proof" accessibilityLabel={t('mobile.proof')} source={{ uri: api.origin + path + '/completion-proof?v=' + order.completionProof.id, headers: api.authHeaders() }} contentFit="contain" style={{ width: '100%', height: 220, borderRadius: 14, backgroundColor: colors.card }} /></View>}
         {order.status === 'IN_SERVICE' && order.viewerRole === 'companion' && <Copy style={styles.muted}>{t('mobile.proofHint')}</Copy>}
@@ -125,14 +151,28 @@ export default function OrderDetail() {
               <Action testID="review-submit" label={t('mobile.submitRating')} disabled={busy || !feedback.trim()} onPress={() => { void submitReview(); }} /></View>}</>}
       </>}
     </ScrollView>
-    {order && (actions.length > 0 || error) && <View style={{ paddingHorizontal: 22, paddingVertical: 12, gap: 10 }}>
+    {order && (actions.length > 0 || extras.length > 0 || error) && <View style={{ paddingHorizontal: 22, paddingVertical: 12, gap: 10 }}>
       {error && <Copy accessibilityRole="alert" testID="order-error" style={{ color: colors.danger }}>{t(error)}</Copy>}
-      {confirming ? <><Copy accessibilityRole="alert">{t('mobile.cancelConfirm')}</Copy>
+      {extra && extras.includes(extra) ? <View testID={'order-extra-' + extra} style={{ gap: 10 }}>
+        <Copy style={{ fontWeight: '700', fontSize: 16 }}>{t(extraLabel[extra])}</Copy>
+        <Copy style={styles.muted}>{extra === 'abort' ? t('mobile.stopNote').replace('{coins}', formatNumber(locale, order.totalPrice)) : t(extra === 'dispute' ? 'mobile.disputeNote' : 'mobile.startIssueNote')}</Copy>
+        {extra !== 'abort' && <Input testID="order-extra-reason" accessibilityLabel={t(extra === 'dispute' ? 'mobile.disputeReason' : 'mobile.startIssueReason')} placeholder={t(extra === 'dispute' ? 'mobile.disputeReason' : 'mobile.startIssueReason')}
+          value={reason} onChangeText={setReason} maxLength={afterSalesLimits.reasonMax} multiline style={{ minHeight: 84, textAlignVertical: 'top' }} />}
+        {extra === 'dispute' && <View style={{ gap: 6 }}>
+          {files.length > 0 && <Row style={{ flexWrap: 'wrap', gap: 10 }}>{files.map((file, index) => <View key={file.uri} style={{ alignItems: 'center' }}>
+            <Image testID={'dispute-file-' + index} source={{ uri: file.uri }} style={{ width: 64, height: 64, borderRadius: 10, backgroundColor: colors.card }} />
+            <TextLink testID={'dispute-file-remove-' + index} danger label="✕" onPress={() => setFiles(current => current.filter(other => other !== file))} /></View>)}</Row>}
+          {files.length < afterSalesLimits.files && <View style={{ alignItems: 'flex-start' }}><TextLink testID="dispute-add-file" label={t('mobile.disputeFiles')} disabled={busy} onPress={() => { void addFile(); }} /></View>}
+          <Copy style={styles.muted}>{t('mobile.disputeLimits')}</Copy></View>}
+        <Row style={{ gap: 10 }}><View style={{ flex: 1 }}><Action testID="order-extra-back" label={t('mobile.back')} secondary disabled={busy} onPress={() => openExtra()} /></View>
+          <View style={{ flex: 1 }}><Action testID="order-extra-confirm" label={t('mobile.confirm')} secondary={extra !== 'report-start-issue'} danger={extra !== 'report-start-issue'} disabled={busy || !extraReady(extra, reason, files.length)} onPress={() => { void sendExtra(extra); }} /></View></Row>
+      </View> : confirming ? <><Copy accessibilityRole="alert">{t('mobile.cancelConfirm')}</Copy>
         <Row style={{ gap: 10 }}><View style={{ flex: 1 }}><Action testID="order-keep" label={t('mobile.keep')} secondary onPress={() => setConfirming(undefined)} /></View>
           <View style={{ flex: 1 }}><Action testID="order-confirm-stop" label={t(actionLabel[confirming])} secondary danger disabled={busy} onPress={() => { void act(confirming); }} /></View></Row></>
         : actions.map(action => { const stop = action === 'cancel' || action === 'reject'; return <Action key={action} testID={'order-' + action}
           label={t(action === 'start' && order.viewerRole === 'buyer' ? 'mobile.ready' : actionLabel[action])} secondary={stop} danger={stop} disabled={busy}
           onPress={() => { if (stop) setConfirming(action); else void act(action); }} />; })}
+      {!confirming && !(extra && extras.includes(extra)) && extras.map(kind => <View key={kind} style={{ alignItems: 'center' }}><TextLink testID={'order-' + kind} danger={kind !== 'report-start-issue'} label={t(extraLabel[kind])} disabled={busy} onPress={() => openExtra(kind)} /></View>)}
     </View>}</>}
   </SafeAreaView>;
 }
