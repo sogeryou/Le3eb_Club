@@ -2,17 +2,17 @@
   "prev": { "level": 2, "score": 120, "consecutiveL1Weeks": 0, "noOrderWeeks": 0, "suspended": false, "justLeveledUpLastWeek": false },
   "stats": {
     "loginDays": 5,
-    "posts": 3,
-    "greetings": 10,
-    "responseRatePct": 90,
-    "acceptanceRatePct": 85,
+    "postDays": 3,
+    "greetingsReplied": 10,
+    "replyTimelyCount": 9,
+    "replyTotalCount": 10,
+    "acceptTimelyCount": 8,
+    "acceptTotalCount": 10,
     "newUsersServed": 2,
     "repeatUsersServed": 1,
-    "ratingAvg": 4.5,
-    "giftIncomeUsd": 20,
-    "totalIncomeUsd": 100,
-    "badReviewCount": 0,
-    "violationCount": 0
+    "totalStars": 50,
+    "qualifyingOrderDiamonds": 200,
+    "qualifyingOrderCount": 3
   },
-  "expected": { "scoreMin": 0, "activityScoreMin": 1, "penaltyPoints": 0 }
+  "expected": { "scoreMin": 200, "activityScoreMin": 135, "penaltyPoints": 0, "decayPoints": 4, "weeklyBonusDiamonds": 0 }
 }
