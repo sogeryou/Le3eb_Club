@@ -8,7 +8,6 @@ import { useApp } from '../../app/AppContext';
 import { greetingCopy } from '../../lib/greetingCopy';
 import { businessApi } from '../../services/businessApi';
 import { SourceLabel } from '../SourceLabel';
-import { loginMethodsCopy } from '../loginMethodsCopy';
 import { usePresentation } from '../presentationModel';
 import { FlatRows, flatRowClass } from '../presentationPrimitives';
 
@@ -68,7 +67,7 @@ export function SettingsPage() {
                 {row(<SourceLabel text={"Edit Profile"} />, () => navigateTo('SETTINGS_EDIT_PROFILE'))}
                 {row(<SourceLabel text={authUser?.hasPassword ? 'Change Password' : 'Set Password'} />, () => navigateTo('SETTINGS_CHANGE_PASSWORD'))}
                 {/* Administrators manage their sign-in elsewhere; the endpoints refuse them. */}
-                {authUser?.role !== 'ADMIN' && row(loginMethodsCopy(locale).title, () => navigateTo('SETTINGS_LOGIN_METHODS'))}
+                {authUser?.role !== 'ADMIN' && row(<SourceLabel text={"Linked Accounts"} />, () => navigateTo('SETTINGS_LOGIN_METHODS'))}
               </FlatRows>
               {sectionLabel('General')}
               <FlatRows>

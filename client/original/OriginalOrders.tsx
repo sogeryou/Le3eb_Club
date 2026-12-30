@@ -436,9 +436,9 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
   {!embedded && <PageHeader sticky title={localizeStatic("Purchase History", "سجل المشتريات")} onBack={app.handleBack} end={<>
    <button type="button" aria-label={localizeStatic("Search orders", "بحث الطلبات")} aria-expanded={expanded}
     onClick={() => { setExpanded(value => !value); setSearch(''); }}
-    className="grid size-11 place-items-center rounded-full text-ink hover:bg-surface-2"><Search className="size-5" aria-hidden="true" /></button>
+    className="grid size-11 place-items-center rounded-full text-ink hover:bg-surface-2"><Search className="size-[18px]" aria-hidden="true" /></button>
    <button type="button" aria-label={localizeStatic("Filter dates", "تصفية التاريخ")} aria-haspopup="dialog" onClick={() => setShowDates(true)}
-    className={`grid size-11 place-items-center rounded-full hover:bg-surface-2 ${dates.start || dates.end ? 'text-brand-ink' : 'text-ink'}`}><Calendar className="size-5" aria-hidden="true" /></button>
+    className={`grid size-11 place-items-center rounded-full hover:bg-surface-2 ${dates.start || dates.end ? 'text-brand-ink' : 'text-ink'}`}><Calendar className="size-[18px]" aria-hidden="true" /></button>
   </>} />}
   <div className={embedded ? 'pt-2' : 'px-4 pb-6'}>
    {expanded && !embedded && <input autoFocus aria-label={localizeStatic("Search orders", "بحث الطلبات")} value={search} onChange={event=>setSearch(event.target.value)}
@@ -464,11 +464,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
      <button type="button" onClick={() => open(order)}
       className="flex min-h-16 w-full items-center gap-2 py-2.5 text-start focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-brand-ink">
       <span className="min-w-0 flex-1">
-       <span className="flex min-w-0 items-baseline gap-1.5">
-        <bdi className="min-w-0 truncate text-[15px] font-semibold">{order.serviceName}</bdi>
-        {/* What was ordered: so many hours, or so many matches. */}
-        <bdi className="shrink-0 text-[13px] text-ink-2">{serviceQuantity(order.quantity, order.serviceUnit, displayLocale)}</bdi>
-       </span>
+       <span className="block truncate text-[15px] font-semibold"><bdi>{order.serviceName}</bdi></span>
        <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[13px] text-ink-2">
         {ownerView === 'customer' && order.peer?.username && <><bdi className="laeeb-nickname min-w-0 truncate">{order.peer.username}</bdi><span aria-hidden="true">·</span></>}
         <bdi dir="ltr" className="shrink-0">{formatOrderTime(order.createdAt)}</bdi>

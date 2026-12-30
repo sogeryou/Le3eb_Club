@@ -158,7 +158,7 @@ export function NotificationsPage() {
     SOCIAL: socialUnread && preferences.post,
     SYSTEM: systemRows.some(dotted),
   };
-  const emptyLine = 'px-7 py-14 text-center text-sm text-ink-2';
+  const emptyLine = 'px-[30px] py-14 text-center font-bold text-ink';
   // Failed and first-load states are shared by the Order and System tabs, which read the same inbox.
   const inboxState = systemNotificationsFailed ? (
     <div role="alert" className="space-y-2 px-4 py-6 text-center text-sm text-ink-2">

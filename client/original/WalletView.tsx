@@ -131,11 +131,11 @@ export const WalletView = ({
           <>
             <button aria-label={label('Transaction type')} aria-haspopup="dialog" onClick={() => setShowTypeMenu(true)}
               className={`${iconButton} ${typeFilter !== 'ALL' ? 'text-brand-ink' : 'text-ink'}`}>
-              <Filter className="size-5" />
+              <Filter className="size-[18px]" />
             </button>
             <button aria-label={label('Date Range')} aria-haspopup="dialog" onClick={() => setShowDatePicker(true)}
               className={`${iconButton} ${startDate || endDate ? 'text-brand-ink' : 'text-ink'}`}>
-              <Calendar className="size-5" />
+              <Calendar className="size-[18px]" />
             </button>
             {showTypeMenu && <OptionSheet label={label('Transaction type')} hideLabel closeLabel={label('Close', 'إغلاق')}
               options={typeOptions.map(type => ({ id: type.id, label: label(type.label) }))} selected={typeFilter}

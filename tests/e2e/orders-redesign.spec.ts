@@ -155,8 +155,8 @@ test('orders and messages follow the v4 layout in English, Arabic and Turkish', 
         await expect(buyerPage.getByText('Pending', { exact: true })).toHaveCount(0);
       }
       for (const time of await buyerPage.locator('article bdi[dir="ltr"]').allTextContents()) expect(time).toMatch(orderTime);
-      // Each row says how much was ordered, in the unit of the service: one hour here.
-      await expect(buyerPage.locator('article').filter({ hasText: hourCopy[locale] })).toHaveCount(3);
+      // A row is the service and its time; how much was ordered is on the order page (Quantity, below).
+      await expect(buyerPage.locator('article').filter({ hasText: hourCopy[locale] })).toHaveCount(0);
       await shot(buyerPage, 'orders-tab-' + locale);
 
       // Order page: who, progress, details from Order ID down to the three times, screenshot last, actions pinned.
