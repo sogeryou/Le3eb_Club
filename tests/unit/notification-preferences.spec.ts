@@ -32,7 +32,7 @@ it('never lets a switch silence decisions, moderation, support replies, refunds 
   const quiet = [...AGENCY_NOTIFICATION_KINDS, ...PLAYER_APPLICATION_NOTIFICATION_KINDS].filter(kind => !always.includes(kind));
   expect(quiet).toHaveLength(6);
   for (const kind of quiet) expect(inboxNotificationCategory({ kind }), kind).toBe('system');
-  for (const orderEvent of ['CREATED', 'ACCEPTED', 'BUYER_READY', 'COMPANION_READY', 'IN_SERVICE', 'AWAITING_COMPLETION', 'COMPLETED']) {
+  for (const orderEvent of ['CREATED', 'ACCEPTED', 'BUYER_READY', 'COMPANION_READY', 'IN_SERVICE', 'AWAITING_COMPLETION', 'COMPLETION_REMINDER', 'COMPLETED']) {
     expect(inboxNotificationCategory({ kind: 'ORDER_CHANGED', orderEvent })).toBe('order');
   }
   expect(inboxNotificationMuted({ order: false }, { kind: 'ORDER_CHANGED', orderEvent: 'ACCEPTED' })).toBe(true);

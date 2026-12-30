@@ -118,7 +118,7 @@ const schema = snapshotSchema.extend({
     agency: AgencyNotificationPayloadSchema.optional(),
     playerApplication: z.object({ applicationId: z.string(), version: z.number().int().positive(),
       agencyId: z.string().optional(), dedupeKey: z.string() }).strict().optional(),
-    orderId: z.string().optional(), orderEvent: z.enum(['CREATED', 'ACCEPTED', 'BUYER_READY', 'COMPANION_READY', 'IN_SERVICE', 'AWAITING_COMPLETION', 'COMPLETED', 'CANCELLED', 'DISPUTED']).optional(),
+    orderId: z.string().optional(), orderEvent: z.enum(['CREATED', 'ACCEPTED', 'BUYER_READY', 'COMPANION_READY', 'IN_SERVICE', 'AWAITING_COMPLETION', 'COMPLETION_REMINDER', 'COMPLETED', 'CANCELLED', 'DISPUTED']).optional(),
     ticketId: z.string().optional(), ticketSubject: z.string().optional(), preview: z.string().optional(),
     targetType: z.enum(['COMMUNITY_POST', 'COMMUNITY_COMMENT']).optional(), targetId: z.string().optional(),
     postId: z.string().optional(), reasonCode: z.enum(moderationTakedownReasonCodes).optional(),

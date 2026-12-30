@@ -508,7 +508,9 @@ async function startServer() {
       .find(run => !run.clockGuard || run.trigger === 'ADMIN')?.startedAt ?? null,
   });
   registerAccountRetention(app, appContext, accountRetention, () => retentionRuns.read<RetentionRunSummary>());
-  const orderFunding = createOrderFunding(appContext);
+  const orderFunding = createOrderFunding(appContext, (orderId, code) => {
+    logger.error({ orderId, code }, 'order_confirmation_deferred');
+  });
   registerBusinessRoutes(app, appContext, orderFunding);
   const settlementCoordinator = createSettlementCoordinator(catchUpInSteps(companionLevelService), {
     // Something is left when a week is still unsettled or a settled week still owes a companion.
