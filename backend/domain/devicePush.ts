@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { AppEnv } from '../config/env.js';
 import type { ICache } from '../cache/redis.js';
 import type { PersistedState } from './types.js';
+import { inboxNotificationMuted } from '../../shared/notificationPreferences.js';
 
 type Device = NonNullable<PersistedState['pushDevices']>[number];
 type Provider = Device['provider'];
@@ -51,7 +52,9 @@ export function createDevicePush(state: PersistedState, cache: () => ICache, sen
     const recipients = new Set<string>();
     for (const item of list) {
       if (item.id === previous || (removed && item.timestamp <= previousAt)) break;
-      recipients.add(item.recipientId);
+      // A switched-off category sends no push; the inbox row is kept. Rows no switch governs always send.
+      const preferences = state.users.find(u => u.id === item.recipientId)?.notificationPreferences;
+      if (!inboxNotificationMuted(preferences, item)) recipients.add(item.recipientId);
     }
     for (const device of devices()) {
       if (recipients.has(device.userId)) void deliver(device).catch(() => { /* best effort, no provider details in logs */ });
