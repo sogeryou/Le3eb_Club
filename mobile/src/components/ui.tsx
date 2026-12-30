@@ -149,6 +149,15 @@ export function Confirm({ open, title, text, yes, no, onYes, onNo, busy, danger,
       </View></View></Modal>;
 }
 /** Shown in place of personal screens while signed out. */
+/** The design's short notice: a white pill with dark text above the bottom bar; it goes away by itself after two seconds. */
+export function Toast({ text, onDone, tabs, testID = 'toast' }: { text?: string; onDone: () => void; /** on a tab page the tab bar already sits below */ tabs?: boolean; testID?: string }) {
+  const insets = useSafeAreaInsets();
+  React.useEffect(() => { if (!text) return; const timer = setTimeout(onDone, 2000); return () => clearTimeout(timer); }, [text, onDone]);
+  if (!text) return null;
+  return <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: tabs ? 22 : 82 + insets.bottom, alignItems: 'center', paddingHorizontal: 25 }}>
+    <View testID={testID} accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ maxWidth: 340, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 22, backgroundColor: colors.text }}>
+      <Copy style={{ fontSize: 14, fontWeight: '600', color: colors.bg, textAlign: 'center' }}>{text}</Copy></View></View>;
+}
 export function SignInPrompt() {
   const { t } = useApp();
   return <View style={styles.status}><Copy style={{ color: colors.muted }}>{t('mobile.signInRequired')}</Copy><Action testID="sign-in-prompt" label={t('mobile.login')} onPress={() => router.push('/login')} /></View>;

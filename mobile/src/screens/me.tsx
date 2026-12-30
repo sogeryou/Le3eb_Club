@@ -2,7 +2,7 @@ import React, { useCallback } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect, type Href } from 'expo-router';
-import { Action, Avatar, Coin, Copy, Icon, ListRow, Row, Sheet, TabTitle, styles, colors } from '../components/ui';
+import { Action, Avatar, Coin, Copy, Icon, ListRow, Row, Sheet, TabTitle, Toast, styles, colors } from '../components/ui';
 import { useApp } from '../providers/app-provider';
 import { api } from '../lib/runtime';
 import { useResource } from '../lib/use-resource';
@@ -30,6 +30,7 @@ export default function Me() {
   const listing = useResource<OwnListing>('/api/companions/me', { auth: true, enabled: user?.role === 'PLAYER' });
   const [sheet, setSheet] = React.useState(false);
   const [notice, setNotice] = React.useState<MobileMessageKey>();
+  const clearNotice = React.useCallback(() => setNotice(undefined), []);
   const refreshWallet = wallet.retry, refreshRelations = relations.retry;
   useFocusEffect(useCallback(() => { if (signedIn) { refreshWallet(); refreshRelations(); } }, [signedIn, refreshWallet, refreshRelations]));
   const presence: Presence = listing.data?.availability === 'BUSY' ? 'PLAYING' : listing.data?.availability ?? 'OFFLINE';
@@ -63,7 +64,7 @@ export default function Me() {
         </Row></Pressable>
       {signedIn && <Row style={{ gap: 18, paddingHorizontal: 16, paddingBottom: 6, flexWrap: 'wrap' }}>
         {people('followers', relations.data?.followers.length ?? 0, t('v4.followers'))}{people('following', relations.data?.following.length ?? 0, t('v4.followingCount'))}</Row>}
-      {(resumeError || notice) && <View style={{ gap: 12, paddingHorizontal: 16, paddingVertical: 8 }}><Copy accessibilityRole="alert" style={{ color: colors.muted }}>{t(notice ?? 'mobile.resume')}</Copy>{resumeError && <Action label={t('mobile.retry')} onPress={() => { void retrySession(); }} secondary />}</View>}
+      {resumeError && <View style={{ gap: 12, paddingHorizontal: 16, paddingVertical: 8 }}><Copy accessibilityRole="alert" style={{ color: colors.muted }}>{t('mobile.resume')}</Copy>{resumeError && <Action label={t('mobile.retry')} onPress={() => { void retrySession(); }} secondary />}</View>}
 
       <View style={{ marginTop: 8 }}>
         <ListRow first icon="row-wallet" label={t('v4.walletBalance')} testID="me-wallet" onPress={open('/wallet')} value={<Row style={{ gap: 8 }}>
@@ -84,6 +85,7 @@ export default function Me() {
         <ListRow icon="row-help" label={t('v4.feedback')} testID="me-support" onPress={open('/support')} />
       </View>
     </ScrollView>
+    <Toast tabs text={notice && t(notice)} onDone={clearNotice} />
     <Sheet open={sheet} title={t('v4.adjustStatus')} onClose={() => setSheet(false)} testID="me-status-sheet">
       {(['ONLINE', 'OFFLINE', 'PLAYING', 'RESTING'] as const).map((value, index) => <ListRow key={value} first={index === 0} chevron={false} label={t(presenceKeys[value])} testID={'me-status-' + value} onPress={() => choose(value)}
         start={<View style={{ width: 16, alignItems: 'center' }}><PresenceMark value={value} /></View>} value={presence === value ? <Icon name="check" color={colors.accent} /> : undefined} />)}

@@ -3,7 +3,7 @@ import { FlatList, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDime
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Action, Avatar, BackButton, Coin, Confirm, Copy, Cover, Fade, Icon, IconButton, PageHeader, Row, Segments, Sheet, Status, styles, colors } from '../../components/ui';
+import { Action, Avatar, BackButton, Coin, Confirm, Copy, Cover, Fade, Icon, IconButton, PageHeader, Row, Segments, Sheet, Status, Toast, styles, colors } from '../../components/ui';
 import { useApp } from '../../providers/app-provider';
 import { useResource } from '../../lib/use-resource';
 import { api, assetUrl } from '../../lib/runtime';
@@ -47,6 +47,7 @@ export default function CompanionDetail() {
   const [asking, setAsking] = useState<'block' | 'unfollow'>();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<MobileMessageKey>();
+  const clearNotice = React.useCallback(() => setNotice(undefined), []);
   const service = services[Math.min(active, services.length - 1)];
   const state = relation(relations.data, companion?.userId ?? '');
   const order = (serviceId?: string) => router.push(user ? { pathname: '/order/confirm', params: serviceId ? { companionId: id, serviceId } : { companionId: id } } : '/login');
@@ -102,7 +103,6 @@ export default function CompanionDetail() {
         <Row style={{ gap: 16, marginVertical: -6 }}>{count(person.data?.followers, t('v4.profileFollowers'))}{count(person.data?.following, t('v4.profileFollowing'))}</Row>
         <Row style={{ marginTop: 6, gap: 6 }}>{statusTag}<Copy style={{ fontSize: 13, color: colors.muted }}>{t(companion.availability === 'ONLINE' ? 'mobile.online' : companion.availability === 'BUSY' ? 'mobile.busy' : 'mobile.offline')}</Copy></Row>
         {person.data?.bio ? <Copy style={{ marginTop: 10, marginBottom: 4, lineHeight: 21 }}>{userText(person.data.bio)}</Copy> : null}
-        {notice && <Copy accessibilityRole="alert" style={{ marginTop: 8, color: colors.danger }}>{t(notice)}</Copy>}
       </View>
       <View style={{ marginTop: 8, paddingHorizontal: 16 }}><Segments value={tab} onChange={setTab} options={tabs} /></View>
 
@@ -177,6 +177,7 @@ export default function CompanionDetail() {
           {menuItem('flag', t('mobile.report'), colors.text, 'companion-report', () => router.push({ pathname: '/report', params: { targetType: companion.userId ? 'USER' : 'COMPANION', targetId: companion.userId ?? companion.id, name: companion.displayName } }))}
           {menuItem('ban', t(state.blocked ? 'mobile.unblock' : 'mobile.block'), colors.red, 'relation-block', () => { if (state.blocked) void change('unblock'); else setAsking('block'); })}
         </View></Pressable></Modal>
+    <Toast text={notice && t(notice)} onDone={clearNotice} />
     <Confirm open={asking === 'block'} id="relation-block" danger title={t('v4.blockTitle')} text={t('mobile.blockNote')} yes={t('mobile.block')} no={t('mobile.cancel')} busy={busy} onYes={() => { void change('block'); }} onNo={() => setAsking(undefined)} />
     <Confirm open={asking === 'unfollow'} id="relation-unfollow" title={t('v4.unfollowAsk').replace('{0}', companion.displayName)} yes={t('mobile.unfollow')} no={t('mobile.cancel')} busy={busy} onYes={() => { void change('unfollow'); }} onNo={() => setAsking(undefined)} />
     <Sheet open={gift} onClose={() => setGift(false)} testID="companion-gift-sheet"><GiftPanel companionId={id} onSent={() => setGift(false)} onClose={() => setGift(false)} /></Sheet>
