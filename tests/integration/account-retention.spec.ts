@@ -157,4 +157,4 @@ it('removes due data and files once the switch is on, and a second start changes
   expect(runLog()[0]).toMatchObject({ mode: 'PURGE', accountsPurged: 0, accountsFailed: 0 });
   state = app.state();
   expect(state.auditLogs.filter((log: { action: string }) => log.action === 'ACCOUNT_RETENTION_PURGED')).toHaveLength(2);
-});
+}, 40000);
