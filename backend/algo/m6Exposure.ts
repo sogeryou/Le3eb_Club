@@ -1,10 +1,17 @@
-import type { LevelId } from '../policy/leveling.js';
+import {
+  EXPOSURE_POOL_CAPS,
+  EXPOSURE_POOL_SHARES,
+  resolveExposureProfile,
+  type LevelId,
+  type RankingPoolKey,
+} from '../../shared/companionLevelRules.js';
 
-export type PoolKey = 'FEATURED' | 'NORMAL' | 'NEWCOMER' | 'SUBGAME';
+export type PoolKey = RankingPoolKey;
 
 export interface CompanionRankCandidate {
   companionId: string;
-  level: LevelId;
+  /** Stored settled companion level (1..6), or null/undefined when unranked (receives fair NORMAL 1.0x default). */
+  level?: LevelId | null;
   impressions24h: number;
   clicks24h: number;
   completedOrders30d: number;
@@ -22,6 +29,10 @@ export interface RankingContext {
   weights: { wOrder: number; wRating: number; wActive: number; wBizGlobal: number };
   nowSeed?: number;
   jitterAmplitude?: number;
+  /** Optional configurable override for per-level exposure multipliers. */
+  levelMultipliers?: Partial<Record<LevelId, number>>;
+  /** Optional configurable override for pool impression caps. */
+  poolCaps?: Partial<{ featured: number; normal: number; newcomer: number }>;
 }
 
 export interface RankedItem {
@@ -31,12 +42,6 @@ export interface RankedItem {
   finalScore: number;
   breakdown: Record<string, number>;
   forcedNewcomerSlot: boolean;
-}
-
-function classify(level: LevelId): PoolKey {
-  if (level >= 5) return 'FEATURED';
-  if (level >= 2) return 'NORMAL';
-  return 'NEWCOMER';
 }
 
 function bayesian(n: number, d: number, prior: number, w: number) {
@@ -51,7 +56,8 @@ function jitter(id: string, seed: number) {
 
 export function scoreSingle(c: CompanionRankCandidate, ctx: RankingContext) {
   const exposureFactor = 1 / (1 + Math.log1p(Math.max(0, c.impressions24h)));
-  const lf = c.level >= 6 ? 1.25 : c.level >= 5 ? 1.15 : c.level >= 4 ? 1.05 : c.level >= 3 ? 0.95 : c.level >= 2 ? 0.8 : 0.6;
+  const profile = resolveExposureProfile(c.level, ctx.levelMultipliers);
+  const lf = profile.multiplier;
   const ctr = bayesian(c.clicks24h, c.impressions24h, 0.05, 30);
   const cvr = bayesian(c.completedOrders30d, Math.max(c.clicks24h, 1), 0.03, 5);
   const region = ctx.viewerCountry && c.country && ctx.viewerCountry === c.country ? 1 : ctx.viewerIsMena && c.isMena ? 0.5 : 0;
@@ -65,17 +71,29 @@ export function scoreSingle(c: CompanionRankCandidate, ctx: RankingContext) {
 }
 
 export function rankCompanions(candidates: CompanionRankCandidate[], ctx: RankingContext, limit: number): RankedItem[] {
-  const caps = { featured: 8, normal: 15, newcomer: 3 };
+  const caps = {
+    featured: ctx.poolCaps?.featured ?? EXPOSURE_POOL_CAPS.FEATURED,
+    normal: ctx.poolCaps?.normal ?? EXPOSURE_POOL_CAPS.NORMAL,
+    newcomer: ctx.poolCaps?.newcomer ?? EXPOSURE_POOL_CAPS.NEWCOMER,
+  };
   const online = candidates.filter(c => c.availability !== 'OFFLINE');
   const featured: RankedItem[] = [];
   const normal: RankedItem[] = [];
   const newcomer: RankedItem[] = [];
   for (const c of online) {
-    const pool = classify(c.level);
+    const profile = resolveExposureProfile(c.level, ctx.levelMultipliers);
+    const pool = profile.pool;
     const cap = pool === 'FEATURED' ? caps.featured : pool === 'NORMAL' ? caps.normal : caps.newcomer;
     if (c.impressions24h >= cap) continue;
     const scored = scoreSingle(c, ctx);
-    const item = { companionId: c.companionId, pool, rank: 0, finalScore: scored.finalScore, breakdown: scored.breakdown, forcedNewcomerSlot: false };
+    const item: RankedItem = {
+      companionId: c.companionId,
+      pool,
+      rank: 0,
+      finalScore: scored.finalScore,
+      breakdown: scored.breakdown,
+      forcedNewcomerSlot: false,
+    };
     if (pool === 'FEATURED') featured.push(item);
     else if (pool === 'NORMAL') normal.push(item);
     else newcomer.push(item);
@@ -85,9 +103,25 @@ export function rankCompanions(candidates: CompanionRankCandidate[], ctx: Rankin
   normal.sort(sort);
   newcomer.sort(sort);
   const total = Math.min(limit, featured.length + normal.length + newcomer.length);
-  const fN = Math.round(total * 0.35);
-  const nN = Math.round(total * 0.45);
-  const list = [...featured.slice(0, fN), ...normal.slice(0, nN), ...newcomer.slice(0, Math.max(0, total - fN - nN))];
+  const fN = Math.round(total * EXPOSURE_POOL_SHARES.FEATURED);
+  const nN = Math.round(total * EXPOSURE_POOL_SHARES.NORMAL);
+  const ncN = Math.max(0, total - fN - nN);
+
+  const selectedFeatured = featured.slice(0, fN);
+  const selectedNormal = normal.slice(0, nN);
+  const selectedNewcomer = newcomer.slice(0, ncN);
+  const list = [...selectedFeatured, ...selectedNormal, ...selectedNewcomer];
+
+  // Redistribute unused pool slots so level never starves any companion of exposure.
+  if (list.length < total) {
+    const leftover = [
+      ...featured.slice(selectedFeatured.length),
+      ...normal.slice(selectedNormal.length),
+      ...newcomer.slice(selectedNewcomer.length),
+    ].sort(sort);
+    list.push(...leftover.slice(0, total - list.length));
+  }
+
   list.forEach((r, i) => { r.rank = i + 1; });
   return list.slice(0, total);
 }

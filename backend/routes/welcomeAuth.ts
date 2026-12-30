@@ -61,6 +61,7 @@ export function registerWelcomeAuth(app: express.Application, ctx: AppContext, i
     user.lastLoginAt = Date.now();
     if (req) observeAtLogin(user, placementSignals({ client: parseClientSignals(req.body?.regionSignals), ip: ipSignal(h => req.get(h), req.socket.remoteAddress) }), user.lastLoginAt);
     if (deviceId) user.deviceId = deviceId;
+    try { ctx.companionLevelService?.recordCompanionLoginDay(user.id, user.lastLoginAt); } catch { /* non-fatal */ }
     return res.json({ kind: 'session', session: await issueSession(user) });
   };
   const route = (handler: (req: express.Request, res: express.Response) => Promise<unknown>): express.RequestHandler =>

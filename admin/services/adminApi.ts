@@ -149,6 +149,13 @@ export const adminApi = {
   dashboard(token: string) {
     return request('/api/admin/dashboard', 'GET', token);
   },
+  /** Weekly level settlement at a glance; needs the companion review permission. */
+  settlementStatus(token: string) {
+    return request<SettlementStatusView>('/api/admin/companion-levels/status', 'GET', token);
+  },
+  retrySettlement(token: string) {
+    return request<{ status: SettlementStatusView }>('/api/admin/companion-levels/retry', 'POST', token, {});
+  },
   logout(token: string) {
     return request<{ ok: boolean }>('/api/auth/logout', 'POST', token);
   },
@@ -398,3 +405,5 @@ export const adminApi = {
     return request(`/api/admin/companions/${companionId}/operator`, 'PATCH', token, body);
   }
 };
+
+export type SettlementStatusView = import('../../backend/domain/companionLevelService').SettlementStatus & { nextRetryAt: number | null; withoutLock: boolean };
