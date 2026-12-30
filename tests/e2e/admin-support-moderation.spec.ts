@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import { supportCopy } from '../../admin/supportCopy';
@@ -124,11 +124,12 @@ test('reports show their evidence and content; takedown, restore, appeals and ti
   await expect(reports).toHaveCount(2);
   expect(await visibleTo(reporter, promo.id)).toBe(404);
 
-  // A comment report shows the comment and the post it sits on; resolving keeps the content.
+  // A comment report shows the comment; resolving keeps the content.
   const commentReport = reports.filter({ hasText: en.moderation.target.COMMUNITY_COMMENT });
   await button(commentReport, en.moderation.showDetails).click();
   await expect(commentReport.locator('[data-reported-content="shown"]')).toContainText('Add me for the late squad');
-  await expect(commentReport.locator('[data-reported-content="shown"]')).toContainText('Squad ready for evening ranked games');
+  // Only the comment itself is shown, not the post it sits on.
+  await expect(commentReport.locator('[data-reported-content="shown"]')).not.toContainText('Squad ready for evening ranked games');
   await button(commentReport, en.moderation.resolveOnly).click();
   await confirm().click();
   await expect(notice(en.moderation.done.resolved)).toBeVisible();
@@ -147,6 +148,13 @@ test('reports show their evidence and content; takedown, restore, appeals and ti
   await expect(appeals).toContainText('It was my own stream, not an advert.');
   await expect(appeals).toContainText(moderationCopy('en').takedownReasons.SPAM);
   await expect(appeals).toContainText('Advertising is not allowed.');
+  // The reviewer reads the taken-down original, with its image, from the appeal itself.
+  await appeals.getByRole('button', { name: en.moderation.showDetails, exact: true }).click();
+  const appealed = appeals.locator('[data-appeal-detail] [data-reported-content="shown"]');
+  await expect(appealed).toHaveAttribute('data-content-state', 'TAKEN_DOWN');
+  await expect(appealed).toContainText('Promo shoutout check my stream link');
+  await expect(appealed).toContainText('[LOCAL] Buyer 1');
+  await expect(appealed.locator('img')).toHaveAttribute('src', /^blob:/);
   await shoot(page, 'en-03-appeal');
   await appeals.getByRole('button', { name: en.moderation.approveAppeal, exact: true }).click();
   await expect(panel.locator('[data-moderation-confirm="approveAppeal"]')).toContainText(en.moderation.confirmApproveAppealBody);
@@ -166,9 +174,10 @@ test('reports show their evidence and content; takedown, restore, appeals and ti
   await expect(notice(en.moderation.done.takenDown)).toBeVisible();
   await expect(dismissed.locator('[data-content-status="TAKEN_DOWN"]')).toBeVisible();
   expect(await visibleTo(reporter, fair.id)).toBe(404);
-  // Taken-down content cannot be read by the admin through any existing route; the panel says so.
+  // Taken-down content stays readable for review.
   await button(dismissed, en.moderation.showDetails).click();
-  await expect(dismissed.locator('[data-reported-content="hidden"]')).toHaveText(en.moderation.contentHidden);
+  await expect(dismissed.locator('[data-reported-content="shown"]')).toHaveAttribute('data-content-state', 'TAKEN_DOWN');
+  await expect(dismissed.locator('[data-reported-content="shown"]')).toContainText('Squad ready for evening ranked games');
   await shoot(page, 'en-04-reports-all');
 
   await api(request, 'POST', '/api/community/appeals', author, { targetType: 'COMMUNITY_POST', targetId: fair.id, reason: 'Nothing here breaks the rules.' });
@@ -265,4 +274,84 @@ test('reports show their evidence and content; takedown, restore, appeals and ti
     expect((await request.get(app.origin + url, { headers: { Authorization: 'Bearer ' + finance } })).status()).toBe(403);
   }
   await limited.context.close();
+});
+
+test('review reads content from another region and after takedown; deleted content is unavailable', async ({ browser, request }) => {
+  test.setTimeout(300_000);
+  // The moderator's own account sits in the Turkish region; the content is in the Arabic region.
+  await app.restart({}, () => {
+    const file = path.join(app.root, 'backend/data/storage.json');
+    const state = JSON.parse(readFileSync(file, 'utf8'));
+    Object.assign(state.users.find((user: { id: string }) => user.id === 'local_content_admin'), { country: 'TR', region: 'tr' });
+    writeFileSync(file, JSON.stringify(state));
+  });
+  const [author, reporter, admin] = await Promise.all(['buyer1', 'buyer2', 'admin'].map(name => signIn(request, name)));
+  await api(request, 'POST', '/api/admin/users/local_content_admin/role-template', admin, { roleTemplate: 'CONTENT_ADMIN' });
+  const moderator = await signIn(request, 'content-admin');
+  const status = async (url: string, token: string) => (await request.get(app.origin + url, { headers: { Authorization: 'Bearer ' + token } })).status();
+
+  const kept = await createPost(author, 'Cross-region original with a picture', true);
+  const gone = await createPost(author, 'This one gets deleted by its author');
+  await api(request, 'POST', `/api/community/posts/${kept.id}/report`, reporter, { reason: 'SPAM', details: 'Report from another region' });
+  await api(request, 'POST', `/api/community/posts/${gone.id}/report`, reporter, { reason: 'OTHER', details: 'Report on a deleted post' });
+  // The app's own read refuses the moderator: the post is in a region this account does not browse.
+  expect(await status(`/api/community/posts/${kept.id}`, moderator)).toBe(404);
+  expect((await request.delete(`${app.origin}/api/community/posts/${gone.id}`, { headers: { Authorization: 'Bearer ' + author } })).status()).toBeLessThan(300);
+
+  const { page, context, nav } = await openAdmin(browser, moderator, 'en');
+  const requests: string[] = [];
+  page.on('request', sent => { if (/\/api\/community\/posts\//.test(sent.url())) requests.push(sent.url()); });
+  await nav('admin.nav.reports').click();
+  const panel = page.locator('[data-admin-moderation]');
+  const reports = panel.locator('[data-report]');
+  const confirm = () => panel.locator('[data-moderation-confirm]').getByRole('button', { name: en.confirm, exact: true });
+
+  // Another region: text, author, state and image all come through the admin read.
+  const keptReport = reports.filter({ hasText: 'Report from another region' });
+  await keptReport.getByRole('button', { name: en.moderation.showDetails, exact: true }).click();
+  const shown = keptReport.locator('[data-reported-content="shown"]');
+  await expect(shown).toHaveAttribute('data-content-state', 'ACTIVE');
+  await expect(shown).toContainText('Cross-region original with a picture');
+  await expect(shown).toContainText('[LOCAL] Buyer 1');
+  await expect(shown.locator('img')).toHaveAttribute('src', /^blob:/);
+  await shoot(page, 'en-07-cross-region-report');
+
+  // Deleted by its author: unavailable, with no second attempt through the app's read.
+  const goneReport = reports.filter({ hasText: 'Report on a deleted post' });
+  await goneReport.getByRole('button', { name: en.moderation.showDetails, exact: true }).click();
+  await expect(goneReport.locator('[data-reported-content="unavailable"]')).toHaveText(en.moderation.contentUnavailable);
+  await shoot(page, 'en-08-content-unavailable');
+
+  // Taken down, then appealed: the appeal shows the original.
+  await keptReport.getByRole('button', { name: en.moderation.takedown, exact: true }).click();
+  await panel.locator('[data-moderation-confirm] select').selectOption('SPAM');
+  await confirm().click();
+  await expect(keptReport).toHaveCount(0);
+  await api(request, 'POST', '/api/community/appeals', author, { targetType: 'COMMUNITY_POST', targetId: kept.id, reason: 'Please look at the original again.' });
+  await panel.getByRole('tab', { name: en.moderation.tabAppeals }).click();
+  const appeal = panel.locator('[data-appeal]').filter({ hasText: 'Please look at the original again.' });
+  await appeal.getByRole('button', { name: en.moderation.showDetails, exact: true }).click();
+  const original = appeal.locator('[data-appeal-detail] [data-reported-content="shown"]');
+  await expect(original).toHaveAttribute('data-content-state', 'TAKEN_DOWN');
+  await expect(original).toContainText('Cross-region original with a picture');
+  await expect(original.locator('img')).toHaveAttribute('src', /^blob:/);
+  await shoot(page, 'en-09-appeal-original');
+  expect(requests, 'the panel never reads through the app').toEqual([]);
+  await context.close();
+
+  // Arabic, right to left.
+  const arabic = await openAdmin(browser, moderator, 'ar');
+  await arabic.nav('admin.nav.reports').click();
+  const arPanel = arabic.page.locator('[data-admin-moderation]');
+  await expect(arabic.page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await arPanel.locator('[data-report]').filter({ hasText: 'Report on a deleted post' }).getByRole('button', { name: ar.moderation.showDetails, exact: true }).click();
+  await expect(arPanel.locator('[data-reported-content="unavailable"]')).toHaveText(ar.moderation.contentUnavailable);
+  await shoot(arabic.page, 'ar-03-content-unavailable');
+  await arPanel.getByRole('tab', { name: ar.moderation.tabAppeals }).click();
+  const arAppeal = arPanel.locator('[data-appeal]').filter({ hasText: 'Please look at the original again.' });
+  await arAppeal.getByRole('button', { name: ar.moderation.showDetails, exact: true }).click();
+  await expect(arAppeal.locator('[data-reported-content="shown"]')).toContainText(ar.moderation.contentStatus.TAKEN_DOWN);
+  await expect(arAppeal.locator('[data-reported-content="shown"] img')).toHaveAttribute('src', /^blob:/);
+  await shoot(arabic.page, 'ar-04-appeal-original');
+  await arabic.context.close();
 });

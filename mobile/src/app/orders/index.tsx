@@ -47,7 +47,7 @@ export default function Orders() {
               <Copy numberOfLines={1} style={styles.muted}>{item.serviceName} · {formatNumber(locale, item.quantity)} × {t(unitKey(item.serviceUnit))}</Copy>
               <Copy style={[styles.muted, { fontSize: 12, writingDirection: 'ltr' }]}>{formatOrderTime(item.createdAt)}</Copy></View>
             <View style={{ alignItems: 'flex-end', gap: 4 }}><Copy style={{ fontSize: 13, fontWeight: '700', color: orderIsLive(item.status) ? colors.accent : colors.muted }}>{t(`mobile.status.${item.status}`)}</Copy>
-              <Copy style={{ fontSize: 13 }}>{formatNumber(locale, item.totalPrice)} {t('mobile.coins')}</Copy></View></Row>
+              <Copy style={{ fontSize: 13 }}>{formatNumber(locale, item.totalPrice)} {t(item.totalPrice === 1 ? 'mobile.coin' : 'mobile.coins')}</Copy></View></Row>
         </Pressable>} />
     </>}
   </SafeAreaView>;

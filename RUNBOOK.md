@@ -4,7 +4,7 @@
 
 - Liveness: `GET /healthz`
 - Readiness: `GET /ready` checks the active cache and configured object storage in parallel. A failed required check returns HTTP 503 after at most about 3 seconds of probe time. `s3: null` means object storage is not configured, `s3: false` means it is configured but unavailable or incomplete. `storage: "json"` names the business data store. The `redis` field represents the active cache check, which can use in-memory storage in local development. Railway currently uses `/healthz` for its deployment check.
-- Metrics: `GET /metrics`
+- Metrics: `GET /metrics` with `Authorization: Bearer $METRICS_TOKEN`. In production the endpoint answers 401 to everyone until `METRICS_TOKEN` (24 characters or more) is set; outside production it is open when the variable is unset. Point the Prometheus scrape job's bearer token at the same value. `scripts/smoke.sh` and `pnpm run test:smoke` send the token when `METRICS_TOKEN` is in their environment.
 
 ## Alerts (suggested)
 
