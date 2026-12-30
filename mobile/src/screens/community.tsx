@@ -10,7 +10,8 @@ import { api } from '../lib/runtime';
 import { useResource } from '../lib/use-resource';
 import { formatNumber, formatOrderTime, userText } from '../lib/locale';
 import { pickImage } from '../lib/pick-image';
-import { canAddImage, commentReady, communityError, feedPath, flatComments, postProblem, postsPath, reportable, type Feed, type PickedFile, type PostPage } from '../lib/community';
+import { canAddImage, commentReady, communityError, favoritesPath, feedPath, flatComments, postProblem, postsPath, reportable, takenDown, type Feed, type PickedFile, type PostPage } from '../lib/community';
+import { GamePicker, ModerationNotice, PostTools } from './community-more';
 import { Choice } from './support';
 import { agencyText } from '../lib/agency';
 import { communityCommentLimit, communityPostLimit } from '../../../shared/community';
@@ -44,49 +45,52 @@ function Counts({ post, onChange, onFail }: { post: Post; onChange: (next: Post)
     catch (failure) { onFail(communityError(failure)); } finally { setBusy(false); }
   };
   return <Row style={{ gap: 22 }}>
-    <Pressable testID={'post-like-' + post.id} accessibilityRole="button" accessibilityState={{ selected: Boolean(post.isLiked) }} accessibilityLabel={t(post.isLiked ? 'mobile.unlike' : 'mobile.like')} hitSlop={8} disabled={busy || Boolean(post.moderation)} onPress={() => { void like(); }}>
+    <Pressable testID={'post-like-' + post.id} accessibilityRole="button" accessibilityState={{ selected: Boolean(post.isLiked) }} accessibilityLabel={t(post.isLiked ? 'mobile.unlike' : 'mobile.like')} hitSlop={8} disabled={busy || takenDown(post)} onPress={() => { void like(); }}>
       <Copy style={{ color: post.isLiked ? colors.accent : colors.muted }}>{post.isLiked ? '\u2665\uFE0E' : '\u2661\uFE0E'} {formatNumber(locale, post.likes)}</Copy></Pressable>
     <Copy style={styles.muted}>{t('mobile.commentsTitle')} {formatNumber(locale, post.comments)}</Copy>
   </Row>;
 }
 
-/** Community feed: latest, hot, and posts from people the user follows. */
-export function Community() {
+/** Community feed: latest, hot, and posts from people the user follows, for all games or one. `favorites` lists the posts the user kept. */
+export function Community({ favorites = false }: { favorites?: boolean }) {
   const { t, locale, user } = useApp();
   const [feed, setFeed] = useState<Feed>('latest');
+  const [gameId, setGameId] = useState<string | null>(null);
   const [posts, setPosts] = useState<Post[]>();
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [notice, setNotice] = useState<MobileMessageKey>();
   const request = useRef(0);
-  const load = useCallback(async (kind: Feed, after?: string) => {
+  const load = useCallback(async (kind: Feed, after?: string, game: string | null = gameId) => {
     const id = ++request.current;
     setLoading(true); setFailed(false);
     try {
-      const page = await api.request<PostPage>(feedPath(kind, after));
+      const page = await api.request<PostPage>(favorites ? favoritesPath(after) : feedPath(kind, after, game ?? undefined));
       if (id !== request.current) return;
       setPosts(current => after && current ? [...current, ...page.items.filter(item => !current.some(row => row.id === item.id))] : page.items);
       setCursor(page.nextCursor ?? null);
     } catch { if (id === request.current) { setFailed(true); if (after) setCursor(null); } } finally { if (id === request.current) setLoading(false); }
-  }, []);
+  }, [favorites, gameId]);
   useFocusEffect(useCallback(() => { if (user) void load(feed); }, [user, feed, load]));
   return <SafeAreaView edges={['top']} style={styles.page}>
-    <PageHeader title={t('mobile.community')} end={user ? <View style={{ paddingEnd: 12 }}><TextLink testID="community-new" label={t('mobile.newPost')} onPress={() => router.push('/community/new')} /></View> : undefined} />
+    <PageHeader title={t(favorites ? 'mobile.favorites' : 'mobile.community')} end={user && !favorites ? <View style={{ paddingEnd: 12 }}><TextLink testID="community-new" label={t('mobile.newPost')} onPress={() => router.push('/community/new')} /></View> : undefined} />
     {!user ? <SignInPrompt /> : <ScrollView testID="community-screen" contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={loading && Boolean(posts)} onRefresh={() => { void load(feed); }} tintColor={colors.muted} />}>
-      <Segments value={feed} onChange={value => { setPosts(undefined); setNotice(undefined); setFeed(value); }} options={[['latest', t('mobile.feedLatest')], ['hot', t('mobile.feedHot')], ['following', t('mobile.feedFollowing')]]} />
+      {!favorites && <><Segments value={feed} onChange={value => { setPosts(undefined); setNotice(undefined); setFeed(value); }} options={[['latest', t('mobile.feedLatest')], ['hot', t('mobile.feedHot')], ['following', t('mobile.feedFollowing')]]} />
+        <GamePicker id="community-game" value={gameId} none={t('mobile.allGames')} onChange={value => { setPosts(undefined); setNotice(undefined); setGameId(value); }} />
+        <View style={{ alignItems: 'flex-start' }}><TextLink testID="community-favorites" label={t('mobile.favorites')} onPress={() => router.push('/community/favorites')} /></View></>}
       {notice && <Copy accessibilityRole="alert" style={{ color: colors.danger }}>{t(notice)}</Copy>}
-      {!posts ? <Status loading={loading} error={failed} retry={() => { void load(feed); }} /> : !posts.length ? <Copy testID="community-empty" style={styles.muted}>{t('mobile.emptyPosts')}</Copy>
+      {!posts ? <Status loading={loading} error={failed} retry={() => { void load(feed); }} /> : !posts.length ? <View testID="community-empty" style={{ gap: 6 }}><Copy style={styles.muted}>{t(favorites ? 'mobile.favoritesEmpty' : 'mobile.emptyPosts')}</Copy>{favorites && <Copy style={small}>{t('mobile.favoritesHint')}</Copy>}</View>
         : <View>{posts.map((post, index) => <View key={post.id} testID={'post-' + post.id}>{index > 0 && <View style={styles.divider} />}
           <View style={{ gap: 10, paddingVertical: 14 }}>
             <Pressable accessibilityRole="button" testID={'post-open-' + post.id} onPress={() => router.push({ pathname: '/community/[id]', params: { id: post.id } })} style={{ gap: 10 }}>
               <Author name={post.userName} avatar={post.userAvatar} time={post.timestamp} />
-              {post.moderation ? <Copy style={styles.muted}>{t('mobile.contentRemoved')}</Copy> : null}
               {post.content ? <Copy numberOfLines={6} style={{ lineHeight: 22 }}>{userText(post.content)}</Copy> : null}
               <Pictures post={post} />
               {post.gameName ? <Copy style={[small, { color: colors.purple }]}>{post.gameName}</Copy> : null}
             </Pressable>
-            <Counts post={post} onFail={setNotice} onChange={next => setPosts(current => current?.map(row => row.id === next.id ? next : row))} />
+            <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}><Counts post={post} onFail={setNotice} onChange={next => setPosts(current => current?.map(row => row.id === next.id ? next : row))} />
+              <PostTools post={post} onFail={setNotice} onChange={next => setPosts(current => favorites && !next.isFavorited ? current?.filter(row => row.id !== next.id) : current?.map(row => row.id === next.id ? next : row))} /></Row>
           </View></View>)}
           {cursor && <TextLink testID="community-more" label={agencyText(locale, 'agency.loadMore')} disabled={loading} onPress={() => { void load(feed, cursor); }} />}
         </View>}
@@ -129,9 +133,11 @@ export function PostDetail() {
     {!user ? <SignInPrompt /> : !post ? <View style={styles.content}>{error ? <Copy testID="post-gone" style={styles.muted}>{t('mobile.postGone')}</Copy> : <Status loading={loading} />}</View>
       : <ScrollView testID="post-screen" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Author name={post.userName} avatar={post.userAvatar} time={post.timestamp} />
-        {post.moderation ? <Copy style={styles.muted}>{t('mobile.contentRemoved')}</Copy> : null}
+        <ModerationNotice view={post.moderation} postId={post.id} targetId={post.id} onChanged={retry} />
         {post.content ? <Copy style={{ lineHeight: 24, fontSize: 16 }}>{userText(post.content)}</Copy> : null}
         <Pictures post={post} />
+        {post.gameName ? <Copy style={[small, { color: colors.purple }]}>{post.gameName}</Copy> : null}
+        {!takenDown(post) && <PostTools post={post} onFail={setNotice} onChange={next => set({ ...post, isFavorited: next.isFavorited })} />}
         <Row style={{ justifyContent: 'space-between' }}><Counts post={post} onFail={setNotice} onChange={next => set({ ...post, likes: next.likes, isLiked: next.isLiked })} />
           {post.userId === user.id ? asking !== 'post' && <TextLink testID="post-delete" danger label={t('mobile.delete')} onPress={() => setAsking('post')} />
             : reportable(post, user.id) && <TextLink testID="post-report" label={t('mobile.report')} onPress={() => report()} />}</Row>
@@ -141,22 +147,23 @@ export function PostDetail() {
         {!comments.length && <Copy testID="comments-empty" style={styles.muted}>{t('mobile.emptyComments')}</Copy>}
         {comments.map(comment => <View key={comment.id} testID={'comment-' + comment.id} style={{ gap: 6, marginStart: comment.reply ? 28 : 0 }}>
           <Author name={comment.userName} avatar={comment.userAvatar} time={comment.timestamp} />
-          <Copy style={{ lineHeight: 22 }}>{comment.replyToUserName ? userText('@' + comment.replyToUserName) + ' ' : ''}{comment.moderation && !comment.content ? t('mobile.contentRemoved') : userText(comment.content)}</Copy>
+          <ModerationNotice comment view={comment.moderation} postId={post.id} targetId={comment.id} onChanged={retry} />
+          <Copy style={{ lineHeight: 22 }}>{comment.replyToUserName ? userText('@' + comment.replyToUserName) + ' ' : ''}{takenDown(comment) && !comment.content ? t('mobile.contentRemoved') : userText(comment.content)}</Copy>
           {asking === comment.id ? <Ask id="comment-delete" danger text={t('mobile.deleteCommentAsk')} yes={t('mobile.delete')} no={t('mobile.cancel')} busy={busy} onYes={() => { void remove(comment.id); }} onNo={() => setAsking(undefined)} />
             : <Row style={{ gap: 18 }}>
-              <Pressable testID={'comment-like-' + comment.id} accessibilityRole="button" accessibilityLabel={t(comment.isLiked ? 'mobile.unlike' : 'mobile.like')} hitSlop={8} disabled={busy} onPress={() => { void likeComment(comment); }}>
+              <Pressable testID={'comment-like-' + comment.id} accessibilityRole="button" accessibilityLabel={t(comment.isLiked ? 'mobile.unlike' : 'mobile.like')} hitSlop={8} disabled={busy || takenDown(comment)} onPress={() => { void likeComment(comment); }}>
                 <Copy style={{ color: comment.isLiked ? colors.accent : colors.muted }}>{comment.isLiked ? '\u2665\uFE0E' : '\u2661\uFE0E'} {formatNumber(locale, comment.likes)}</Copy></Pressable>
-              <TextLink testID={'comment-reply-' + comment.id} label={t('mobile.reply')} onPress={() => setReplyTo(comment)} />
+              {!takenDown(comment) && !takenDown(post) && <TextLink testID={'comment-reply-' + comment.id} label={t('mobile.reply')} onPress={() => setReplyTo(comment)} />}
               {comment.userId === user.id ? <TextLink testID={'comment-delete-' + comment.id} danger label={t('mobile.delete')} onPress={() => setAsking(comment.id)} />
                 : reportable(comment, user.id) && <TextLink testID={'comment-report-' + comment.id} label={t('mobile.report')} onPress={() => report(comment.id)} />}
             </Row>}
         </View>)}
         <View style={styles.divider} />
-        {replyTo && <Row style={{ justifyContent: 'space-between', gap: 12 }}><Copy testID="comment-replying" numberOfLines={1} style={[small, { flex: 1 }]}>{t('mobile.replyingTo').replace('{name}', replyTo.userName)}</Copy>
+        {replyTo && !takenDown(post) && <Row style={{ justifyContent: 'space-between', gap: 12 }}><Copy testID="comment-replying" numberOfLines={1} style={[small, { flex: 1 }]}>{t('mobile.replyingTo').replace('{name}', replyTo.userName)}</Copy>
           <TextLink testID="comment-reply-cancel" label={t('mobile.cancel')} onPress={() => setReplyTo(undefined)} /></Row>}
-        <Input testID="comment-input" accessibilityLabel={t('mobile.commentPlaceholder')} placeholder={t('mobile.commentPlaceholder')} value={text} onChangeText={setText} maxLength={communityCommentLimit} multiline style={{ minHeight: 70, textAlignVertical: 'top' }} />
+{!takenDown(post) && <><Input testID="comment-input" accessibilityLabel={t('mobile.commentPlaceholder')} placeholder={t('mobile.commentPlaceholder')} value={text} onChangeText={setText} maxLength={communityCommentLimit} multiline style={{ minHeight: 70, textAlignVertical: 'top' }} />
         {notice && <Copy testID="post-notice" accessibilityRole="alert" style={{ color: colors.danger }}>{t(notice)}</Copy>}
-        <Action testID="comment-send" label={t('mobile.send')} disabled={busy || !commentReady(text) || Boolean(post.moderation)} onPress={() => { void send(); }} />
+        <Action testID="comment-send" label={t('mobile.send')} disabled={busy || !commentReady(text) || takenDown(post)} onPress={() => { void send(); }} /></>}
       </ScrollView>}
   </SafeAreaView>;
 }
@@ -166,6 +173,7 @@ export function NewPost() {
   const { t, user } = useApp();
   const [text, setText] = useState('');
   const [images, setImages] = useState<PickedFile[]>([]);
+  const [gameId, setGameId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MobileMessageKey>();
   const clientId = useRef(Crypto.randomUUID());
@@ -180,7 +188,7 @@ export function NewPost() {
     setBusy(true); setError(undefined);
     try {
       const form = new FormData();
-      form.append('metadata', JSON.stringify({ clientId: clientId.current, content: text.trim(), gameId: null }));
+      form.append('metadata', JSON.stringify({ clientId: clientId.current, content: text.trim(), gameId }));
       images.forEach((image, index) => form.append('images', { uri: image.uri, type: image.type, name: `image-${index}.${image.type.split('/')[1]}` } as unknown as Blob));
       const post = await api.request<Post>(postsPath, { method: 'POST', form });
       router.replace({ pathname: '/community/[id]', params: { id: post.id } });
@@ -189,6 +197,7 @@ export function NewPost() {
   return <SafeAreaView edges={['top']} style={styles.page}><PageHeader title={t('mobile.newPost')} />
     {!user ? <SignInPrompt /> : <ScrollView testID="new-post-screen" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Input testID="new-post-text" accessibilityLabel={t('mobile.postPlaceholder')} placeholder={t('mobile.postPlaceholder')} value={text} onChangeText={value => { setError(undefined); setText(value); }} maxLength={communityPostLimit} multiline style={{ minHeight: 160, textAlignVertical: 'top' }} />
+      <GamePicker id="new-post-game" value={gameId} none={t('mobile.general')} onChange={setGameId} />
       {images.length > 0 && <Row style={{ flexWrap: 'wrap', gap: 8 }}>{images.map((image, index) => <View key={image.uri + index} style={{ gap: 4, alignItems: 'center' }}>
         <Image source={{ uri: image.uri }} contentFit="cover" style={{ width: 96, height: 96, borderRadius: 12, backgroundColor: colors.border }} />
         <TextLink testID={'new-post-remove-' + index} label={t('mobile.removeImage')} onPress={() => setImages(current => current.filter((_, at) => at !== index))} /></View>)}</Row>}

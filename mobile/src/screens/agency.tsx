@@ -37,6 +37,10 @@ function useWrite(after: () => void) {
 function Notice({ value }: { value?: { text: string; failed: boolean } }) {
   return value ? <Copy accessibilityRole="alert" testID="agency-notice" style={{ color: value.failed ? colors.gold : colors.text }}>{value.text}</Copy> : null;
 }
+/** These pages are opened from the agency home with its id; without one (a bare link) there is nothing to load, so go to the home. */
+function useAgencyId(id: string | undefined) {
+  useEffect(() => { if (!id) router.replace('/agency'); }, [id]);
+}
 /** A page of a cursor list; `more` appends the next page. */
 function usePages<T>(path: string | null, search: Record<string, string | undefined>, id: (item: T) => string) {
   const [items, setItems] = useState<T[]>();
@@ -255,6 +259,7 @@ export function AgencyJoin() {
 const memberFilters = [['ALL', 'agency.members.all'], ['PLAYERS', 'agency.members.players'], ['USERS', 'agency.members.users']] as const;
 export function AgencyMembers() {
   const params = useLocalSearchParams<{ agencyId?: string; owner?: string }>();
+  useAgencyId(params.agencyId);
   const a = useAgencyCopy();
   const [filter, setFilter] = useState<AgencyMemberFilter>('ALL');
   const [text, setText] = useState('');
@@ -281,6 +286,7 @@ export function AgencyMembers() {
 const leaveReasons = ['NO_TIME', 'JOIN_ANOTHER', 'MANAGEMENT', 'OTHER'] as const;
 export function AgencyLeave() {
   const params = useLocalSearchParams<{ agencyId?: string; days?: string }>();
+  useAgencyId(params.agencyId);
   const { locale } = useApp();
   const a = useAgencyCopy();
   const [reason, setReason] = useState<typeof leaveReasons[number]>();
@@ -314,6 +320,7 @@ type ReviewTab = 'join' | 'player' | 'leave';
 type ReviewItem = { id: string; version: number; person: AgencyPerson; detail: string; canDecide: boolean };
 export function AgencyReview() {
   const params = useLocalSearchParams<{ agencyId?: string; tab?: string }>();
+  useAgencyId(params.agencyId);
   const a = useAgencyCopy();
   const [tab, setTab] = useState<ReviewTab>(params.tab === 'player' || params.tab === 'leave' ? params.tab : 'join');
   const base = '/api/agencies/' + encodeURIComponent(params.agencyId ?? '');
@@ -361,6 +368,7 @@ export function AgencyReview() {
 
 export function AgencyInvite() {
   const params = useLocalSearchParams<{ agencyId?: string }>();
+  useAgencyId(params.agencyId);
   const a = useAgencyCopy();
   const base = '/api/agencies/' + encodeURIComponent(params.agencyId ?? '');
   const list = usePages<AgencyInvitation>(params.agencyId ? base + '/invitations' : null, {}, item => item.invitationId);
@@ -415,6 +423,7 @@ export function AgencyCreate() {
 /** The owner edits the agency name, introduction and cover. The change goes to platform review; the current profile stays until then. */
 export function AgencyEdit() {
   const params = useLocalSearchParams<{ agencyId: string; name?: string; intro?: string; hasCover?: string }>();
+  useAgencyId(params.agencyId);
   const a = useAgencyCopy();
   const [name, setName] = useState(params.name ?? '');
   const [intro, setIntro] = useState(params.intro ?? '');

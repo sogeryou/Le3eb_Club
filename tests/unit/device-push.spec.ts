@@ -66,3 +66,19 @@ it('rechecks ownership after asynchronous reads and invalidates registrations on
   expect(state.pushDevices).toEqual([]);
   expect(keys.size).toBe(0);
 });
+
+it('does not send old events again when the newest event is removed', async () => {
+  const { state, push, save, input, event, send } = fixture();
+  await push.register('one', input, save);
+  event('one'); save();
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  event('two'); save();
+  // The newest row goes away, as when a closed account's inbox is cleared.
+  state.systemNotifications!.shift(); save();
+  await new Promise(resolve => setImmediate(resolve));
+  expect(send).toHaveBeenCalledTimes(1);
+  // A later event is still delivered.
+  state.systemNotifications!.unshift({ id: randomUUID(), kind: 'TICKET_REPLY', recipientId: 'one', timestamp: 2, preview: 'private text' });
+  save();
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+});

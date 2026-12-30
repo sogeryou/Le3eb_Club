@@ -116,3 +116,13 @@ export function mergeOrderPages(current: MobileOrder[], page: MobileOrder[]) {
 
 /** Orders are priced per hour or per match; anything else the server sends is read as an hour, as the server does. */
 export const unitKey = (unit: string): MobileMessageKey => unit === 'match' || unit === 'game' ? 'mobile.game' : 'mobile.hour';
+
+/**
+ * What a completed order shows about the buyer's review. `review` is undefined until the buyer's reviews are read,
+ * so the action never shows on an order that already has one. Only the buyer of a completed order can rate.
+ */
+export function reviewView(order: { status: string; viewerRole?: string }, review: unknown, open: boolean): 'none' | 'shown' | 'offer' | 'form' {
+  if (order.status !== 'COMPLETED' || order.viewerRole !== 'buyer' || review === undefined) return 'none';
+  if (review) return 'shown';
+  return open ? 'form' : 'offer';
+}
