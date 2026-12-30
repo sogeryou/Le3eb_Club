@@ -17,6 +17,7 @@ import { DateRangeSheet } from '../components/DateRangeSheet';
 import { PageHeader } from '../components/PageHeader';
 import { BottomSheet, SheetAction } from '../components/ui/BottomSheet';
 import { dayRangeBounds, formatOrderTime } from '../lib/orderTime';
+import { wordlistBlock, wordlistMessage } from '../i18n/wordlistCopy';
 import { reviewFeedbackLimit } from '@shared/reviews';
 import { autoConfirmDeadline, autoConfirmRefreshDelay } from '@shared/orderAutoConfirm';
 import { restrictionMessage } from '../i18n/restrictionCopy';
@@ -55,6 +56,8 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
  const [search,setSearch]=useState(''),[query,setQuery]=useState(''),[expanded,setExpanded]=useState(false),[showDates,setShowDates]=useState(false),[dates,setDates]=useState({ start: '', end: '' });
  const [reviewOrder,setReviewOrder]=useState<BusinessOrder|null>(null),[rating,setRating]=useState(5),[content,setContent]=useState('');
  const [reviewError, setReviewError] = useState('');
+ // The review text the server refused for its wording; the message under the box goes once the text changes.
+ const [reviewTextBlocked, setReviewTextBlocked] = useState(false);
  // Whether this reader's reviews have been read: the order page offers a review only once it knows there is none.
  const [reviewsLoaded, setReviewsLoaded] = useState(false);
  const [cancelId, setCancelId] = useState<string>();
@@ -267,7 +270,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
 
  // Rating opens over the order as a sheet once the buyer has confirmed completion,
  // and again from the completed order for a buyer who skipped it.
- const rate = (order: BusinessOrder) => { setRating(5); setContent(''); setReviewError(''); setReviewOrder(order); };
+ const rate = (order: BusinessOrder) => { setRating(5); setContent(''); setReviewError(''); setReviewTextBlocked(false); setReviewOrder(order); };
  const dismissReview = () => { if (!busy) setReviewOrder(null); };
  const reviewSheet = <BottomSheet open={!!reviewOrder} onClose={dismissReview} initialFocus="sheet" dir={ar ? 'rtl' : 'ltr'}
   title={localizeStatic("Rate this service", "تقييم الخدمة")}>
@@ -277,6 +280,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
     lock.current = true;
     setBusy(true);
     setReviewError('');
+    setReviewTextBlocked(false);
     try {
      const review = await businessApi.createReview(authToken, reviewOrder.id, rating, content.trim());
      setReviews(rows => [...rows, review]);
@@ -284,6 +288,8 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
     } catch (failure) {
      // Already reviewed elsewhere: read the order again so the page shows that review.
      if ((failure as Error).message === 'REVIEW_ALREADY_EXISTS') { setReviewOrder(null); setRevision(value => value + 1); }
+     // Refused for its wording: said under the box; the stars and the text stay for another try.
+     else if (wordlistBlock(failure)) setReviewTextBlocked(true);
      else setReviewError(restrictionMessage(displayLocale, failure) ?? localizeStatic("Could not submit your review. Try again.", "تعذر إرسال التقييم. حاول مجدداً."));
     } finally { lock.current = false; setBusy(false); }
    }}>
@@ -304,8 +310,10 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
      </div>
     </fieldset>
     <label htmlFor="order-review-feedback" className="block pb-1.5 text-[13px] font-semibold text-ink-2">{localizeStatic("Your feedback", "تعليقك")}</label>
-    <textarea id="order-review-feedback" aria-describedby="order-review-count" required maxLength={reviewFeedbackLimit} value={content} onChange={event => setContent(event.target.value)}
+    <textarea id="order-review-feedback" aria-describedby={reviewTextBlocked ? 'order-review-text-error order-review-count' : 'order-review-count'} aria-invalid={reviewTextBlocked || undefined}
+     required maxLength={reviewFeedbackLimit} value={content} onChange={event => { setContent(event.target.value); setReviewTextBlocked(false); }}
      disabled={busy} className="block h-[110px] w-full resize-none rounded-xl border-[1.5px] border-transparent bg-surface-1 px-3.5 py-3 outline-none focus:border-brand" />
+    {reviewTextBlocked && <p id="order-review-text-error" role="alert" className="pt-1.5 text-sm text-red-300">{wordlistMessage(displayLocale, 'review')}</p>}
     <p id="order-review-count" dir="ltr" className="pt-1 text-end text-xs tabular-nums text-ink-3">{content.length} / {reviewFeedbackLimit}</p>
     {reviewError && <p role="alert" className="pt-1 text-sm text-red-300">{reviewError}</p>}
     <SheetAction type="submit" className="mt-3" disabled={busy || !content.trim()}>{localizeStatic("Submit Review", "إرسال التقييم")}</SheetAction>

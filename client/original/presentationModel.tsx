@@ -83,12 +83,6 @@ const [showServiceSortMenu, setShowServiceSortMenu] = useState(false);
 const [serviceToToggle, setServiceToToggle] = useState<any>(null);
 const [serviceToDelete, setServiceToDelete] = useState<any>(null);
 const [playingServiceId, setPlayingServiceId] = useState<string | null>(null);
-const [notificationSettings, setNotificationSettings] = useState({
-    message: true,
-    order: true,
-    system: true,
-    post: true
-  });
 const [showDecayExplainer, setShowDecayExplainer] = useState(false);
 const [isEditingService, setIsEditingService] = useState(false);
 const [editingPlaylinkId, setEditingPlaylinkId] = useState<string | null>(null);
@@ -500,8 +494,6 @@ const handleDateChange = (newDate: string) => {
     setServiceToDelete,
     playingServiceId,
     setPlayingServiceId,
-    notificationSettings,
-    setNotificationSettings,
     showDecayExplainer,
     setShowDecayExplainer,
     isEditingService,

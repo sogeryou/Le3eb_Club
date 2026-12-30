@@ -1,18 +1,18 @@
 {
-  "prev": { "level": 3, "score": 200, "consecutiveL1Weeks": 0, "noOrderWeeks": 0, "suspended": false, "justLeveledUpLastWeek": false },
+  "prev": { "level": 3, "score": 320, "consecutiveL1Weeks": 0, "noOrderWeeks": 3, "suspended": false, "justLeveledUpLastWeek": false },
   "stats": {
     "loginDays": 2,
-    "posts": 0,
-    "greetings": 2,
-    "responseRatePct": 40,
-    "acceptanceRatePct": 35,
+    "postDays": 0,
+    "greetingsReplied": 2,
+    "replyTimelyCount": 2,
+    "replyTotalCount": 5,
+    "acceptTimelyCount": 0,
+    "acceptTotalCount": 0,
     "newUsersServed": 0,
     "repeatUsersServed": 0,
-    "ratingAvg": 2,
-    "giftIncomeUsd": 0,
-    "totalIncomeUsd": 10,
-    "badReviewCount": 3,
-    "violationCount": 2
+    "totalStars": 0,
+    "qualifyingOrderDiamonds": 0,
+    "qualifyingOrderCount": 0
   },
-  "expected": { "scoreMin": 0, "penaltyPoints": 50 }
+  "expected": { "scoreMin": 100, "newScore": 120, "penaltyPoints": 200, "decayPoints": 16, "suspended": false }
 }

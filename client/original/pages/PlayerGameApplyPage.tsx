@@ -36,12 +36,14 @@ import {
   type PlayerGameForm,
 } from '../player/playerApplicationModel';
 import { usePlayerGameFlow } from '../player/playerGameFlow';
+import { VOICE_MAX_SECONDS, VOICE_MIN_SECONDS } from '@shared/voiceGreeting';
+import { VoiceGreetingField } from '../../voice/VoiceGreetingField';
 
 type Load =
   | { status: 'loading' }
   | { status: 'error' }
   | { status: 'closed' }
-  | { status: 'ready'; policy: PlayerGamePolicy; draft: PlayerDraftDetail | null; form: PlayerGameForm; coverWasMissing: boolean };
+  | { status: 'ready'; policy: PlayerGamePolicy; draft: PlayerDraftDetail | null; form: PlayerGameForm; coverWasMissing: boolean; hadVoice: boolean };
 
 const notFound = (error: unknown) => error instanceof AgencyApiError && error.status === 404;
 
@@ -58,7 +60,7 @@ export function PlayerGameApplyPage() {
   const [form, setForm] = useState<PlayerGameForm>(emptyPlayerGameForm);
   const [error, setError] = useState<PlayerFormError | null>(null);
   const [pageMessage, setPageMessage] = useState<MessageKey | null>(null);
-  const [busy, setBusy] = useState<'submit' | 'cover' | 'screenshot' | null>(null);
+  const [busy, setBusy] = useState<'submit' | 'cover' | 'screenshot' | 'voice' | null>(null);
   const previews = useRef(new Map<string, string>());
   const ids = useId();
   const fieldRefs = useRef(new Map<PlayerFormField, HTMLElement>());
@@ -79,7 +81,8 @@ export function PlayerGameApplyPage() {
       const next = playerFormFrom({ draft, edit });
       setForm(next);
       setError(null);
-      setLoad({ status: 'ready', policy, draft, form: next, coverWasMissing: target.type === 'EDIT_GAME_PROFILE' && !next.coverImageKey });
+      setLoad({ status: 'ready', policy, draft, form: next, coverWasMissing: target.type === 'EDIT_GAME_PROFILE' && !next.coverImageKey,
+        hadVoice: target.type === 'EDIT_GAME_PROFILE' && Boolean(edit?.presentation.voiceGreeting?.audioKey) });
     } catch (error) {
       if (error instanceof AgencyApiError && (error.status === 404 || error.code === 'PLAYER_GAME_NOT_FOUND')) setLoad({ status: 'closed' });
       else setLoad({ status: 'error' });
@@ -132,7 +135,7 @@ export function PlayerGameApplyPage() {
       const outcome = classifyPlayerFailure(failure);
       if (outcome.kind === 'field') {
         const field = outcome.field as PlayerFormField;
-        setError({ field, message: outcome.message });
+        setError({ field, message: outcome.message, ...(field === 'voice' ? { values: { min: VOICE_MIN_SECONDS, max: VOICE_MAX_SECONDS } } : {}) });
         focus(field);
       } else {
         setPageMessage(outcome.message);
@@ -179,7 +182,7 @@ export function PlayerGameApplyPage() {
                 {[...rule.options, ...(value && !rule.options.includes(value) ? [value] : [])].map(option =>
                   <option key={option} value={option}>{gameLabel(option, locale)}</option>)}
               </select>
-              : <input id={id} ref={ref(rule.field)} dir="auto" maxLength={rule.field === 'style' ? PLAYER_PLAY_STYLE_MAX : 64} value={value}
+              : <input id={id} ref={ref(rule.field)} aria-invalid={Boolean(errorFor(rule.field)) || undefined} dir="auto" maxLength={rule.field === 'style' ? PLAYER_PLAY_STYLE_MAX : 64} value={value}
                 list={rule.options?.length ? id + '-options' : undefined} onChange={event => set(event.target.value)} className={agencyUi.field} />}
             {rule.field === 'style' && rule.options?.length ? <datalist id={id + '-options'}>
               {rule.options.map(option => <option key={option} value={option}>{gameLabel(option, locale)}</option>)}
@@ -188,7 +191,7 @@ export function PlayerGameApplyPage() {
         })}
         <Field id={ids + 'intro'} label={t('player.apply.intro')} error={errorFor('introduction')}
           hint={`${form.details.introduction.trim().length} / ${PLAYER_INTRO_MAX} · ${t('player.apply.introHint', { min: PLAYER_INTRO_MIN, max: PLAYER_INTRO_MAX })}`}>
-          <textarea id={ids + 'intro'} ref={ref('introduction')} dir="auto" rows={4} maxLength={PLAYER_INTRO_MAX} value={form.details.introduction}
+          <textarea id={ids + 'intro'} ref={ref('introduction')} aria-invalid={Boolean(errorFor('introduction')) || undefined} dir="auto" rows={4} maxLength={PLAYER_INTRO_MAX} value={form.details.introduction}
             onChange={event => update(f => ({ ...f, details: { ...f.details, introduction: event.target.value } }), 'introduction')} className={`${agencyUi.field} resize-none`} />
         </Field>
 
@@ -236,20 +239,24 @@ export function PlayerGameApplyPage() {
           {errorFor('cover') && <p role="alert" className={agencyUi.error}>{errorFor('cover')}</p>}
         </div>
         <Field id={ids + 'caption'} label={t('player.apply.coverIntro')} error={errorFor('coverIntro')} hint={`${form.coverIntro.trim().length} / ${PLAYER_COVER_INTRO_MAX}`}>
-          <input id={ids + 'caption'} ref={ref('coverIntro')} dir="auto" maxLength={PLAYER_COVER_INTRO_MAX} value={form.coverIntro}
+          <input id={ids + 'caption'} ref={ref('coverIntro')} aria-invalid={Boolean(errorFor('coverIntro')) || undefined} dir="auto" maxLength={PLAYER_COVER_INTRO_MAX} value={form.coverIntro}
             onChange={event => update(f => ({ ...f, coverIntro: event.target.value }), 'coverIntro')} className={agencyUi.field} />
         </Field>
+        <VoiceGreetingField value={form.voice} token={authToken} required={load.policy.voiceGreetingRequired} replacing={load.hadVoice}
+          disabled={Boolean(busy) && busy !== 'voice'} error={errorFor('voice')} inputRef={ref('voice')}
+          onChange={voice => update(f => ({ ...f, voice }), 'voice')}
+          onBusy={active => setBusy(current => active ? 'voice' : current === 'voice' ? null : current)} />
       </div>
 
       {!editing && <>
         <GroupLabel>{t('player.apply.service')}</GroupLabel>
         <div className="space-y-4 px-4">
           <Field id={ids + 'sname'} label={t('player.apply.serviceName')} error={errorFor('serviceName')}>
-            <input id={ids + 'sname'} ref={ref('serviceName')} dir="auto" maxLength={PLAYER_SERVICE_NAME_MAX} value={form.service.name}
+            <input id={ids + 'sname'} ref={ref('serviceName')} aria-invalid={Boolean(errorFor('serviceName')) || undefined} dir="auto" maxLength={PLAYER_SERVICE_NAME_MAX} value={form.service.name}
               onChange={event => update(f => ({ ...f, service: { ...f.service, name: event.target.value } }), 'serviceName')} className={agencyUi.field} />
           </Field>
           <Field id={ids + 'sdesc'} label={t('player.apply.serviceDescription')} error={errorFor('serviceDescription')}>
-            <textarea id={ids + 'sdesc'} ref={ref('serviceDescription')} dir="auto" rows={3} maxLength={PLAYER_SERVICE_DESC_MAX} value={form.service.description}
+            <textarea id={ids + 'sdesc'} ref={ref('serviceDescription')} aria-invalid={Boolean(errorFor('serviceDescription')) || undefined} dir="auto" rows={3} maxLength={PLAYER_SERVICE_DESC_MAX} value={form.service.description}
               onChange={event => update(f => ({ ...f, service: { ...f.service, description: event.target.value } }), 'serviceDescription')} className={`${agencyUi.field} resize-none`} />
           </Field>
           <div className="grid grid-cols-2 gap-3">

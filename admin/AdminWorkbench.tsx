@@ -5,7 +5,7 @@ import { useRegionCopy } from "../client/components/RegionChangePanel";
 import { RegionManager } from "./RegionManager";
 import { ModerationPanel } from "./ModerationPanel";
 import { TicketsPanel } from "./TicketsPanel";
-import { dashboardCopy, dashboardMetricLabel, dashboardMetricValue } from "./dashboardCopy";
+import { dashboardCopy, dashboardMetricLabel, dashboardMetricValue, riyadhTime, weekDate } from "./dashboardCopy";
 import { AgencyManagement } from "./AgencyManagement";
 import { AgencyReviews } from "./AgencyReviews";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -22,6 +22,7 @@ import {
   Bell,
   LogOut,
   ExternalLink,
+  ChevronLeft,
   ChevronRight,
   Users,
   Banknote,
@@ -37,7 +38,8 @@ import {
 import { HomeBannerManager } from './HomeBannerManager';
 import { PlayerApplicationReview } from './PlayerApplicationReview';
 import { PLAYER_APPLICATION_ERROR_CODES } from '../shared/playerApplications';
-import { adminApi, type AdminOrderDetail } from './services/adminApi';
+import { AUDIT_EXPORT_ACCESS, DATA_TAB_ACCESS, ROLE_ASSIGN_ACCESS, USER_FORM_ACCESS, allows, canOpenNav, isNavId, seesFullRecords, type NavId } from './access';
+import { adminApi, type AdminOrderDetail, type PagedResult } from './services/adminApi';
 import { autoConfirmDeadline } from '../shared/orderAutoConfirm';
 import { RefundsPanel } from './RefundsPanel';
 import { useI18n } from '../client/i18n/I18nProvider';
@@ -52,6 +54,10 @@ type AdminWorkbenchProps = {
   token: string;
   adminEmail: string;
   permissions: string[];
+  /** The signed-in admin's role, known at sign-in; pages for the super admin alone depend on it. */
+  roleTemplate?: string;
+  /** The signed-in admin's own user ID. */
+  adminId?: string;
   onLogout: () => void | Promise<void>;
 };
 
@@ -62,25 +68,6 @@ type SchemaModule = {
   columns: Array<{ key: string; label: string }>;
   actions: SchemaAction[];
 };
-
-type NavId =
-  | 'dashboard'
-  | 'users'
-  | 'withdrawals'
-  | 'diamondPolicy'
-  | 'reports'
-  | 'tickets'
-  | 'data'
-  | 'companions'
-  | 'playerApplications'
-  | 'orders'
-  | 'banners'
-  | 'reviews'
-  | 'risks'
-  | 'refunds'
-  | 'finance'
-  | 'agencies'
-  | 'audit';
 
 const MODULES: SchemaModule[] = [
   {
@@ -131,6 +118,28 @@ const MODULES: SchemaModule[] = [
     actions: [{ label: '标记已处理', action: 'RESOLVE' }]
   }
 ];
+
+const DATA_TABS = [
+  ['overview', '大盘'],
+  ['recharges', '充值'],
+  ['orders', '订单'],
+  ['withdrawals', '提现'],
+  ['companions', '陪玩'],
+  ['recharge_risk', '充值风控'],
+] as const;
+type DataTab = typeof DATA_TABS[number][0];
+
+const PAGED_LISTS = ['companions', 'orders', 'reviews', 'risks', 'audit'] as const;
+type PagedList = typeof PAGED_LISTS[number];
+type PageState = { page: number; pages: number; hasNext: boolean };
+const FIRST_PAGES: Record<PagedList, number> = { companions: 1, orders: 1, reviews: 1, risks: 1, audit: 1 };
+const NO_PAGES: PageState = { page: 1, pages: 1, hasNext: false };
+/** Where a list stands, from what the server returned: its total and page size, and whether a page follows. */
+const pageState = (page: number, result: PagedResult<unknown>): PageState => ({
+  page,
+  pages: Math.max(page, Math.ceil((result.total ?? 0) / (result.pageSize || 1)) || 1),
+  hasNext: Boolean(result.nextCursor),
+});
 
 const NAV_ITEMS: Array<{ id: NavId; labelKey: MessageKey; icon: typeof LayoutDashboard }> = [
   { id: 'dashboard', labelKey: 'admin.nav.dashboard', icon: LayoutDashboard },
@@ -330,7 +339,7 @@ function renderRecordTitle(module: SchemaModule, record: any): string {
   return record.id;
 }
 
-export default function AdminWorkbench({ token, adminEmail, permissions, onLogout }: AdminWorkbenchProps) {
+export default function AdminWorkbench({ token, adminEmail, permissions, roleTemplate, adminId, onLogout }: AdminWorkbenchProps) {
   void ADMIN_I18N_PREP_NOTE;
   const { t, locale } = useI18n();
   const dash = dashboardCopy[locale];
@@ -338,6 +347,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
   const [regionFilter, setRegionFilter] = useState("");
   const [status, setStatus] = useState(t('admin.status.ready'));
   const [dashboard, setDashboard] = useState<any>(null);
+  const [settlement, setSettlement] = useState<import('./services/adminApi').SettlementStatusView | null>(null);
   const [companions, setCompanions] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
   const [orderDetail, setOrderDetail] = useState<AdminOrderDetail>();
@@ -369,15 +379,42 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
     sortBy: 'timestamp',
     sortDir: 'desc' as 'asc' | 'desc'
   });
-  const [activeNav, setActiveNav] = useState<NavId>('dashboard');
+  // The page asked for, by a click or by the address (/admin#orders). It is shown only when this
+  // admin may open it; otherwise nothing of the page is drawn or loaded.
+  const [requestedNav, setRequestedNav] = useState<NavId>(() => {
+    const asked = typeof window === 'undefined' ? '' : window.location.hash.slice(1);
+    // Without an address, the first page this admin has: the dashboard, or tickets for support.
+    return isNavId(asked) ? asked : NAV_ITEMS.find(item => canOpenNav({ permissions, roleTemplate }, item.id))?.id ?? 'dashboard';
+  });
+  const setActiveNav = (id: NavId) => {
+    setRequestedNav(id);
+    if (typeof window !== 'undefined') window.history.replaceState(null, '', '#' + id);
+  };
+  useEffect(() => {
+    const onHash = () => { const asked = window.location.hash.slice(1); if (isNavId(asked)) setRequestedNav(asked); };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  const access = { permissions, roleTemplate: roleTemplate ?? dashboard?.me?.adminRoleTemplate };
+  const isSuperAdmin = allows(access, 'SUPER_ADMIN');
+  const fullRecords = seesFullRecords(access);
+  const myId = adminId ?? dashboard?.me?.id;
+  const navItems = NAV_ITEMS.filter(item => canOpenNav(access, item.id));
+  const denied = !canOpenNav(access, requestedNav);
+  const activeNav: NavId | 'denied' = denied ? 'denied' : requestedNav;
+
 
   const [opsUsers, setOpsUsers] = useState<any[]>([]);
   const [userListQ, setUserListQ] = useState('');
   const [userListStatus, setUserListStatus] = useState('');
   const [userDetail, setUserDetail] = useState<any | null>(null);
+  const [roleChoice, setRoleChoice] = useState('');
+  const [roleConfirm, setRoleConfirm] = useState(false);
+  useEffect(() => { setRoleChoice(''); setRoleConfirm(false); }, [userDetail?.user?.id]);
 
 
-  const [dataTab, setDataTab] = useState<'overview' | 'recharges' | 'orders' | 'withdrawals' | 'companions' | 'recharge_risk'>('overview');
+  const [dataTab, setDataTab] = useState<DataTab>(() =>
+    DATA_TABS.find(([key]) => allows({ permissions, roleTemplate }, DATA_TAB_ACCESS[key]))?.[0] ?? 'overview');
   const [dataRange, setDataRange] = useState(() => {
     const end = Date.now();
     const start = end - 30 * 24 * 60 * 60 * 1000;
@@ -415,7 +452,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
   }, [userDetail?.user?.id]);
 
   useEffect(() => {
-    loadAll(token).catch(() => {
+    loadAll(token, 'first').catch(() => {
       setStatus(t('admin.status.sessionExpired'));
     });
   }, [token, regionFilter]);
@@ -424,21 +461,27 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
     key: string,
     patch: Partial<{ q?: string; status?: string; severity?: string; page: number; pageSize: number; cursor?: string; sortBy?: string; sortDir?: 'asc' | 'desc' }>
   ) => {
+    pageOf.current = { ...pageOf.current, [key]: 1 };
     setModuleFilters(prev => ({ ...prev, [key]: { ...prev[key], ...patch } }));
   };
 
-  // Cursors for the page after the one on screen. They are kept apart from the filters:
-  // a plain refresh must reload the first page, not walk forward one page each time.
-  const nextCursors = useRef<Record<string, string>>({});
+  // The page each list is on. Kept apart from the filters, so a refresh after a write reloads the
+  // page on screen; a changed filter or region starts again from the first page.
+  const pageOf = useRef<Record<PagedList, number>>({ ...FIRST_PAGES });
+  const [paging, setPaging] = useState<Record<PagedList, PageState>>(() => ({
+    companions: NO_PAGES, orders: NO_PAGES, reviews: NO_PAGES, risks: NO_PAGES, audit: NO_PAGES,
+  }));
 
-  const loadAll = async (authToken: string, nextPageOf?: string) => {
+  const loadAll = async (authToken: string, go?: { key: PagedList; page: number } | 'first', retried = false): Promise<void> => {
+    // Support works tickets only; none of the console's own data is asked for.
+    if (!allows(access, 'STAFF')) return;
     const now = Date.now();
     const start = now - 30 * 24 * 60 * 60 * 1000;
-    const cursorFor = (key: string) => (nextPageOf === key ? nextCursors.current[key] || '' : '');
-    const companionFilter = { ...moduleFilters.companions, cursor: cursorFor('companions') };
-    const orderFilter = { ...moduleFilters.orders, cursor: cursorFor('orders') };
-    const reviewFilter = { ...moduleFilters.reviews, cursor: cursorFor('reviews') };
-    const riskFilter = { ...moduleFilters.risks, cursor: cursorFor('risks') };
+    const pages: Record<PagedList, number> = go === 'first' ? { ...FIRST_PAGES } : go ? { ...pageOf.current, [go.key]: Math.max(1, go.page) } : { ...pageOf.current };
+    const companionFilter = { ...moduleFilters.companions, cursor: '', page: pages.companions };
+    const orderFilter = { ...moduleFilters.orders, cursor: '', page: pages.orders };
+    const reviewFilter = { ...moduleFilters.reviews, cursor: '', page: pages.reviews };
+    const riskFilter = { ...moduleFilters.risks, cursor: '', page: pages.risks };
     const emptyPage = { items: [], nextCursor: null };
     const [d, c, o, r, rk, dc, a, f, ar] = await Promise.all([
       adminApi.dashboard(authToken),
@@ -447,11 +490,26 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
       permissions.includes('REVIEW_MODERATE') ? adminApi.listReviews(authToken, reviewFilter) : emptyPage,
       permissions.includes('RISK_REVIEW') ? adminApi.listRiskEvents(authToken, riskFilter) : emptyPage,
       permissions.includes('RISK_REVIEW') ? adminApi.listDeletionConflicts(authToken) : { items: [] },
-      adminApi.auditLogs(authToken, { ...auditFilter, cursor: cursorFor('audit') }),
+      adminApi.auditLogs(authToken, { ...auditFilter, cursor: '', page: pages.audit }),
       permissions.includes('FINANCE_RECON') ? adminApi.reconcile(authToken, start, now) : null,
       adminApi.auditLogReport(authToken, start, now)
     ]);
+    const results: Record<PagedList, PagedResult<any>> = { companions: c as PagedResult<any>, orders: o as PagedResult<any>, reviews: r as PagedResult<any>, risks: rk as PagedResult<any>, audit: a };
+    // Rows can leave a list between two loads. A page past the end steps back to the last page, once.
+    const lastPages = { ...pages };
+    for (const key of PAGED_LISTS) {
+      const result = results[key];
+      if (pages[key] > 1 && !(result.items || []).length) lastPages[key] = Math.max(1, Math.ceil((result.total ?? 0) / (result.pageSize || 1)));
+    }
+    if (!retried && PAGED_LISTS.some(key => lastPages[key] !== pages[key])) {
+      pageOf.current = lastPages;
+      return loadAll(authToken, undefined, true);
+    }
+    pageOf.current = pages;
+    setPaging(Object.fromEntries(PAGED_LISTS.map(key => [key, pageState(pages[key], results[key])])) as Record<PagedList, PageState>);
     const templates = await adminApi.roleTemplates(authToken);
+    // Shown to admins who review companions; a failed read hides the row rather than the dashboard.
+    setSettlement(permissions.includes('COMPANION_REVIEW') ? await adminApi.settlementStatus(authToken).catch(() => null) : null);
     setDashboard(d);
     setCompanions(c.items || []);
     setOrders(o.items || []);
@@ -462,13 +520,6 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
     setFinance(f);
     setAuditReport(ar);
     setRoleTemplates(templates);
-    nextCursors.current = {
-      companions: c.nextCursor || '',
-      orders: o.nextCursor || '',
-      reviews: r.nextCursor || '',
-      risks: rk.nextCursor || '',
-      audit: a.nextCursor || ''
-    };
   };
 
   useEffect(() => {
@@ -578,12 +629,6 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
   const canOpenRefunds = canRecordStoreRefund || canRecordChargeback;
   // Withdrawal review needs FINANCE_RECON; payout and the diamond policy are for the super admin only.
   const canReviewWithdrawals = permissions.includes('FINANCE_RECON');
-  const isSuperAdmin = dashboard?.me?.adminRoleTemplate === 'SUPER_ADMIN';
-  const navItems = NAV_ITEMS.filter(item => (item.id !== 'banners' || canManageBanners) && (item.id !== 'finance' || permissions.includes('FINANCE_RECON')) &&
-    (item.id !== 'playerApplications' || permissions.includes('COMPANION_REVIEW')) &&
-    (item.id !== 'reports' || permissions.includes('REVIEW_MODERATE')) &&
-    (item.id !== 'withdrawals' || canReviewWithdrawals) && (item.id !== 'diamondPolicy' || isSuperAdmin) && (item.id !== 'refunds' || canOpenRefunds));
-
   const renderOrderActions = (record: any) => {
     const canRefund = !['CANCELLED', 'COMPLETED'].includes(record.status) && record.fundingStatus !== 'SPENT' && !record.settlementDone;
     const canSettle = record.status === 'DISPUTED' && record.fundingStatus === 'HELD' &&
@@ -620,6 +665,25 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
       }}>完成结算</button>}
       {legacyDispute && <button type="button" className={small} onClick={() => run('解决争议', () => adminApi.operateOrder(token!, record.id, 'RESOLVE_DISPUTE'))}>解决争议</button>}
     </>;
+  };
+
+  // Previous / page x of y / next. In a right-to-left page the row order and the arrows mirror.
+  const pager = (key: PagedList, previous: string, next: string, title: string) => {
+    const state = paging[key];
+    const turn = (page: number, label: string) => run(`${label}「${title}」`, () => loadAll(token!, { key, page }), false);
+    return (
+      <div data-admin-pager={key} data-page={state.page} data-pages={state.pages} className="flex items-center gap-2">
+        <button type="button" data-pager-previous className={`${subtleBtnClass} inline-flex items-center gap-1 disabled:cursor-not-allowed disabled:opacity-40`}
+          disabled={state.page <= 1} onClick={() => turn(state.page - 1, previous)}>
+          <ChevronLeft className="w-4 h-4 rtl:-scale-x-100" aria-hidden="true" />{previous}
+        </button>
+        <span data-pager-position dir="ltr" className="text-xs text-gray-400 tabular-nums">{state.page} / {state.pages}</span>
+        <button type="button" data-pager-next className={`${subtleBtnClass} inline-flex items-center gap-1 disabled:cursor-not-allowed disabled:opacity-40`}
+          disabled={!state.hasNext} onClick={() => turn(state.page + 1, next)}>
+          {next}<ChevronRight className="w-4 h-4 rtl:-scale-x-100" aria-hidden="true" />
+        </button>
+      </div>
+    );
   };
 
   const renderModuleSection = (module: SchemaModule) => (
@@ -674,17 +738,10 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
             升序
           </option>
         </select>
-        <button className={primaryBtnClass} onClick={() => run(`刷新「${module.title}」`, () => loadAll(token!), false)}>
+        <button className={primaryBtnClass} onClick={() => run(`刷新「${module.title}」`, () => loadAll(token!, { key: module.key, page: 1 }), false)}>
           应用筛选
         </button>
-        <button
-          className={subtleBtnClass}
-          onClick={() =>
-            run(`加载下一页「${module.title}」`, () => loadAll(token!, module.key), false)
-          }
-        >
-          下一页
-        </button>
+        {pager(module.key, '上一页', '下一页', module.title)}
       </div>
       <div className="md:hidden space-y-2">
         {(recordsMap[module.key] || []).length === 0 && (
@@ -709,7 +766,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
             </div>
             <div className="flex flex-wrap gap-1 pt-1">
               {module.key === 'companions' && <div className="flex w-full gap-2 items-start">
-                <ResilientImage kind="avatar" src={record.avatarUrl} className="w-10 h-10 rounded object-cover" />
+                {record.avatarUrl !== undefined && <ResilientImage kind="avatar" src={record.avatarUrl} className="w-10 h-10 rounded object-cover" />}
                 <p className="whitespace-pre-wrap break-all">{record.intro}</p>
               </div>}
               {module.key === 'companions' && gameResolution(record)}
@@ -779,7 +836,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
               <tr key={record.id} data-admin-row={record.id} className="hover:bg-white/5 transition-colors">
                 {module.columns.map(col => (
                   <td key={`${record.id}-${col.key}`} className="border-b border-white/5 py-2 px-3 text-gray-200">
-                    {module.key === 'companions' && col.key === 'displayName' &&
+                    {module.key === 'companions' && col.key === 'displayName' && record.avatarUrl !== undefined &&
                       <ResilientImage kind="avatar" src={record.avatarUrl} className="inline-block w-9 h-9 rounded me-2 object-cover" />}
                     {module.key === 'orders' ? renderOrderCell(record, col.key) : renderCellValue(record[col.key])}
                   </td>
@@ -887,7 +944,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
         <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-0.5">
           {navItems.map(item => {
             const Icon = item.icon;
-            const active = activeNav === item.id;
+            const active = requestedNav === item.id;
             return (
               <button
                 key={item.id}
@@ -899,7 +956,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
               >
                 <Icon className="w-4 h-4 shrink-0 opacity-90" />
                 <span className="font-medium">{t(item.labelKey)}</span>
-                {active && <ChevronRight className="w-4 h-4 ml-auto opacity-60" />}
+                {active && <ChevronRight className="w-4 h-4 ms-auto opacity-60 rtl:-scale-x-100" />}
               </button>
             );
           })}
@@ -914,7 +971,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
               <select
                 className={`${selectClass} max-w-[140px]`}
                 style={selectDropdownArrowStyle}
-                value={activeNav}
+                value={requestedNav}
                 onChange={e => setActiveNav(e.target.value as NavId)}
               >
                 {navItems.map(n => (
@@ -926,7 +983,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
             </div>
             <div className="min-w-0">
               <p className="text-[10px] text-gray-500 truncate">{t('admin.shell.console')}</p>
-              <h1 className="text-base md:text-lg font-black truncate">{t(NAV_TITLE_KEY[activeNav])}</h1>
+              <h1 className="text-base md:text-lg font-black truncate">{t(NAV_TITLE_KEY[requestedNav])}</h1>
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -962,8 +1019,11 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
 
         <main className="flex-1 overflow-y-auto p-4 md:p-6 space-y-5">
           {/* The community region filter and region review do not apply to the player application queue or to guilds, which are listed across regions. */}
-          {activeNav !== 'playerApplications' && activeNav !== 'agencies' && <>
-          <label className="block">{regionLabels.title}<select aria-label={regionLabels.all} className={selectClass} value={regionFilter} onChange={e => { setAdminRegionFilter(e.target.value); setRegionFilter(e.target.value); }}><option value="">{regionLabels.all}</option>{(['ar', 'tr', 'en'] as const).map(r => <option key={r} value={r}>{regionLabels.names[r]}</option>)}<option value="unplaced">{regionLabels.unplaced}</option></select></label>
+          {denied && <section className={cardClass} data-admin-no-access role="alert">
+            <p className="text-sm text-gray-300">{t('agency.admin.forbidden')}</p>
+          </section>}
+          {!denied && activeNav !== 'playerApplications' && activeNav !== 'agencies' && <>
+          <label className="flex flex-wrap items-center gap-3"><span>{regionLabels.title}</span><select aria-label={regionLabels.all} className={selectClass} value={regionFilter} onChange={e => { setAdminRegionFilter(e.target.value); setRegionFilter(e.target.value); }}><option value="">{regionLabels.all}</option>{(['ar', 'tr', 'en'] as const).map(r => <option key={r} value={r}>{regionLabels.names[r]}</option>)}<option value="unplaced">{regionLabels.unplaced}</option></select></label>
           {permissions.includes("REGION_REVIEW") && <RegionManager key={activeNav === 'users' ? 'open' : 'closed'} token={token} defaultOpen={activeNav === 'users'} />}
           </>}
           {activeNav === 'dashboard' && (
@@ -977,24 +1037,36 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                   </div>
                 ))}
               </div>
+              {settlement && permissions.includes('COMPANION_REVIEW') && (() => {
+                const copy = dash.settlement;
+                const fill = (text: string, values: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''));
+                const failed = settlement.failedWeeks[0];
+                const waiting = settlement.pendingWeeks.length > 0 || settlement.pendingCompanions > 0;
+                const details = [
+                  settlement.lastCompletedWeekKey ? fill(copy.last, { week: weekDate(settlement.lastCompletedWeekKey) }) : copy.none,
+                  ...(settlement.pendingWeeks.length > 0 ? [fill(copy.waitingWeeks, { n: settlement.pendingWeeks.length })] : []),
+                  ...(settlement.pendingCompanions > 0 ? [fill(copy.waitingCompanions, { n: settlement.pendingCompanions })] : []),
+                  settlement.nextRetryAt ? fill(copy.retryAt, { time: riyadhTime(settlement.nextRetryAt) }) : fill(copy.next, { time: riyadhTime(settlement.nextSettlementAt) }),
+                ];
+                // Quiet while all is well; a failed week is the one thing on this row that asks for attention.
+                return failed ? (
+                  <div role="alert" data-settlement="failed" className="mb-4 rounded-2xl border border-red-500/50 bg-red-500/10 p-3">
+                    <p className="text-sm font-bold text-red-300">{fill(copy.failed, { week: weekDate(failed.weekKey) })}</p>
+                    {failed.lastError && <p className="mt-1 break-words text-xs text-red-200"><bdi>{fill(copy.reason, { reason: failed.lastError })}</bdi></p>}
+                    <p className="mt-1 text-xs text-gray-300">{details.join(' · ')}</p>
+                    <button type="button" className={`${subtleBtnClass} mt-2`} onClick={() => run(copy.retry, () => adminApi.retrySettlement(token))}>{copy.retry}</button>
+                  </div>
+                ) : (
+                  <p data-settlement={waiting ? 'waiting' : 'ok'} className={`mb-4 text-xs ${waiting ? 'text-amber-300' : 'text-gray-500'}`}>
+                    <span className="font-bold">{copy.title}</span> · {details.join(' · ')}
+                    {waiting && <button type="button" className="ms-2 underline" onClick={() => run(copy.retry, () => adminApi.retrySettlement(token))}>{copy.retry}</button>}
+                  </p>
+                );
+              })()}
               <div className="flex flex-wrap gap-2 items-center">
                 <span className="text-sm text-gray-300">{dash.roleTemplate}</span>
-                <select
-                  className={selectClass}
-                  style={selectDropdownArrowStyle}
-                  value={dashboard?.me?.adminRoleTemplate || 'SUPER_ADMIN'}
-                  onChange={e =>
-                    run(t('admin.ops.updateAdminTemplate'), () =>
-                      adminApi.updateAdminRoleTemplate(token, dashboard?.me?.id, e.target.value as any)
-                    )
-                  }
-                >
-                  {Object.keys(roleTemplates).map(key => (
-                    <option className={optionClass} key={key} value={key}>
-                      {dash.roles[key] ?? key}
-                    </option>
-                  ))}
-                </select>
+                {/* Shown, not edited: an admin can never change its own role. */}
+                <span data-admin-role className="text-sm font-bold text-white">{dash.roles[access.roleTemplate ?? ''] ?? access.roleTemplate ?? '—'}</span>
               </div>
             </section>
           )}
@@ -1005,11 +1077,11 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
               <div className="flex flex-wrap gap-2 mb-3">
                 <input
                   className={inputClass}
-                  placeholder="搜索 ID / 用户名 / 邮箱"
+                  placeholder={fullRecords ? '搜索 ID / 用户名 / 邮箱' : '搜索 ID / 用户名'}
                   value={userListQ}
                   onChange={e => setUserListQ(e.target.value)}
                 />
-                <select
+                {fullRecords && <select
                   className={selectClass}
                   style={selectDropdownArrowStyle}
                   value={userListStatus}
@@ -1027,28 +1099,29 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                   <option className={optionClass} value="RISK_HOLD">
                     风控中
                   </option>
-                </select>
+                </select>}
               </div>
               <div className="hidden md:block overflow-x-auto rounded-2xl border border-white/10 bg-black/20">
                 <table className="w-full border-collapse text-xs">
                   <thead>
                     <tr>
                       <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">用户</th>
-                      <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">状态</th>
-                      <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">金币</th>
-                      <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">钻石</th>
-                      <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">累充 USD</th>
-                      <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">陪玩</th>
+                      {fullRecords && <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">状态</th>}
+                      {fullRecords && <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">金币</th>}
+                      {fullRecords && <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">钻石</th>}
+                      {fullRecords && <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">累充 USD</th>}
+                      {fullRecords && <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">陪玩</th>}
                       <th className="text-left border-b border-white/10 py-2 px-2 text-gray-400">操作</th>
                     </tr>
                   </thead>
                   <tbody>
                     {opsUsers.map((u: any) => (
-                      <tr key={u.id} className="hover:bg-white/5">
+                      <tr key={u.id} data-user-row={u.id} className="hover:bg-white/5">
                         <td className="border-b border-white/5 py-2 px-2">
                           <p className="font-bold text-white">{u.username}</p>
                           <p className="text-[10px] text-gray-500">{u.id}</p>
                         </td>
+                        {fullRecords && <>
                         <td className="border-b border-white/5 py-2 px-2">{renderCellValue(u.accountStatus)}</td>
                         <td className="border-b border-white/5 py-2 px-2">
                           <p>{u.coins}</p>
@@ -1061,6 +1134,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                         <td className="border-b border-white/5 py-2 px-2">{u.diamonds}</td>
                         <td className="border-b border-white/5 py-2 px-2">${Number(u.lifetimeRechargeUsd || 0).toFixed(2)}</td>
                         <td className="border-b border-white/5 py-2 px-2">{u.isCompanion ? '是' : '否'}</td>
+                        </>}
                         <td className="border-b border-white/5 py-2 px-2">
                           <button
                             type="button"
@@ -1116,7 +1190,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
           {activeNav === 'reports' && token && permissions.includes('REVIEW_MODERATE') && (
             <ModerationPanel token={token} regionFilter={regionFilter} />
           )}
-          {activeNav === 'tickets' && token && <TicketsPanel token={token} adminId={dashboard?.me?.id} regionFilter={regionFilter} />}
+          {activeNav === 'tickets' && token && <TicketsPanel token={token} adminId={adminId ?? dashboard?.me?.id} regionFilter={regionFilter} />}
 
           {activeNav === 'data' && (
             <section className={cardClass}>
@@ -1142,19 +1216,11 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                 </label>
               </div>
               <div className="flex flex-wrap gap-2 mb-4">
-                {(
-                  [
-                    ['overview', '大盘'],
-                    ['recharges', '充值'],
-                    ['orders', '订单'],
-                    ['withdrawals', '提现'],
-                    ['companions', '陪玩'],
-                    ['recharge_risk', '充值风控']
-                  ] as const
-                ).map(([key, label]) => (
+                {DATA_TABS.filter(([key]) => allows(access, DATA_TAB_ACCESS[key])).map(([key, label]) => (
                   <button
                     key={key}
                     type="button"
+                    data-report-tab={key}
                     className={dataTab === key ? primaryBtnClass : subtleBtnClass}
                     onClick={() => setDataTab(key)}
                   >
@@ -1532,18 +1598,12 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                     最早优先
                   </option>
                 </select>
-                <button className={primaryBtnClass} onClick={() => run(t('admin.ops.filterAuditLogs'), () => loadAll(token), false)}>
+                <button className={primaryBtnClass} onClick={() => run(t('admin.ops.filterAuditLogs'), () => loadAll(token, { key: 'audit', page: 1 }), false)}>
                   应用
                 </button>
-                <button
-                  className={subtleBtnClass}
-                  onClick={() =>
-                    run(t('admin.ops.loadMoreAudit'), () => loadAll(token, 'audit'), false)
-                  }
-                >
-                  下一批
-                </button>
-                <button
+                {pager('audit', '上一批', '下一批', t('admin.nav.audit'))}
+                {allows(access, AUDIT_EXPORT_ACCESS) && <button
+                  data-audit-export
                   className={subtleBtnClass}
                   onClick={() =>
                     run(t('admin.ops.exportAuditCsv'), async () => {
@@ -1561,12 +1621,12 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                   }
                 >
                   导出 CSV
-                </button>
+                </button>}
               </div>
               <ul className="space-y-1">
                 {auditLogs.slice(0, 20).map(log => (
                   <li data-admin-row={log.id} className="text-xs text-gray-300 p-2 rounded-lg hover:bg-white/5 transition-colors font-mono" key={log.id}>
-                    {formatMaybeTimestamp(log.timestamp)} · {log.action} · {log.targetType}:{log.targetId} · {log.hash.slice(0, 12)}…
+                    {formatMaybeTimestamp(log.timestamp)} · {log.action} · {log.targetType}{log.targetId ? `:${log.targetId}` : ''}{log.hash ? ` · ${log.hash.slice(0, 12)}…` : ''}
                   </li>
                 ))}
               </ul>
@@ -1603,11 +1663,21 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                 const pack = userDetail as any;
                 const u = pack.user;
                 if (!u) return <p className="text-sm text-gray-400">无数据</p>;
+                // The trimmed record is a nickname and an ID; nothing else is drawn for it.
+                if (!fullRecords) return (
+                  <div data-user-brief className="grid grid-cols-2 gap-2 text-xs text-gray-300">
+                    <p><span className="text-gray-500">用户名</span> {u.username}</p>
+                    <p><span className="text-gray-500">ID</span> <bdi dir="ltr">{u.id}</bdi></p>
+                  </div>
+                );
                 return (
                   <>
                     <div className="grid grid-cols-2 gap-2 text-xs text-gray-300">
                       <p>
                         <span className="text-gray-500">用户名</span> {u.username}
+                      </p>
+                      <p>
+                        <span className="text-gray-500">ID</span> <bdi dir="ltr">{u.id}</bdi>
                       </p>
                       <p>
                         <span className="text-gray-500">邮箱</span> {u.email}
@@ -1634,7 +1704,34 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                         <p className="mt-1 text-[11px]">欠额补足前禁止一切消费</p>
                       </div>
                     )}
-                    <div className="border-t border-white/10 pt-3 space-y-2">
+                    {/* Another admin's role. Never the signed-in admin's own, and only after a confirmation. */}
+                    {allows(access, ROLE_ASSIGN_ACCESS) && u.role === 'ADMIN' && u.id !== myId && <div data-role-assign className="border-t border-white/10 pt-3 space-y-2">
+                      <p className="text-sm font-bold text-white">{dash.assign.title}</p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select aria-label={dash.assign.title} className={selectClass} style={selectDropdownArrowStyle} value={roleChoice}
+                          onChange={e => { setRoleChoice(e.target.value); setRoleConfirm(false); }}>
+                          <option className={optionClass} value="">{dash.assign.choose}</option>
+                          {Object.keys(roleTemplates).map(key => <option className={optionClass} key={key} value={key}>{dash.roles[key] ?? key}</option>)}
+                        </select>
+                        <button type="button" className={primaryBtnClass} disabled={!roleChoice || roleConfirm} onClick={() => setRoleConfirm(true)}>{dash.assign.change}</button>
+                      </div>
+                      {roleConfirm && roleChoice && <div data-role-confirm className="rounded-xl border border-purple-400/40 bg-purple-500/10 p-3 space-y-2">
+                        <p className="text-xs text-gray-200">{dash.assign.confirm.replace('{name}', '\u2068' + u.username + '\u2069').replace('{role}', dash.roles[roleChoice] ?? roleChoice)}</p>
+                        <div className="flex gap-2">
+                          <button type="button" className={primaryBtnClass} onClick={async () => {
+                            if (!token) return;
+                            try {
+                              await adminApi.updateAdminRoleTemplate(token, u.id, roleChoice as Parameters<typeof adminApi.updateAdminRoleTemplate>[2]);
+                              setStatus(dash.assign.done);
+                              setRoleChoice('');
+                            } catch { setStatus(dash.assign.failed); }
+                            setRoleConfirm(false);
+                          }}>{dash.assign.yes}</button>
+                          <button type="button" className={subtleBtnClass} onClick={() => setRoleConfirm(false)}>{dash.assign.no}</button>
+                        </div>
+                      </div>}
+                    </div>}
+                    {allows(access, USER_FORM_ACCESS.walletAdjust) && <div data-user-form="walletAdjust" className="border-t border-white/10 pt-3 space-y-2">
                       <p className="text-sm font-bold text-white">资产调账</p>
                       <input className={inputClass} placeholder="原因（必填）" value={walletReason} onChange={e => setWalletReason(e.target.value)} />
                       <div className="flex flex-wrap gap-2">
@@ -1667,8 +1764,8 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                       >
                         提交调账
                       </button>
-                    </div>
-                    <div className="border-t border-white/10 pt-3 space-y-2">
+                    </div>}
+                    {allows(access, USER_FORM_ACCESS.voucher) && <div data-user-form="voucher" className="border-t border-white/10 pt-3 space-y-2">
                       <p className="text-sm font-bold text-white">代金券（加金币）</p>
                       <div className="flex flex-wrap gap-2">
                         <input className={inputClass} placeholder="金币数量" value={voucherCoinsIn} onChange={e => setVoucherCoinsIn(e.target.value)} />
@@ -1693,8 +1790,8 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                       >
                         发放
                       </button>
-                    </div>
-                    <div className="border-t border-white/10 pt-3 space-y-2">
+                    </div>}
+                    {allows(access, USER_FORM_ACCESS.accountStatus) && <div data-user-form="accountStatus" className="border-t border-white/10 pt-3 space-y-2">
                       <p className="text-sm font-bold text-white">账号状态</p>
                       <select
                         className={selectClass}
@@ -1728,8 +1825,8 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                       >
                         保存状态
                       </button>
-                    </div>
-                    <div className="border-t border-white/10 pt-3 space-y-2">
+                    </div>}
+                    {allows(access, USER_FORM_ACCESS.profile) && <div data-user-form="profile" className="border-t border-white/10 pt-3 space-y-2">
                       <p className="text-sm font-bold text-white">资料</p>
                       <input className={inputClass} value={profileNameIn} onChange={e => setProfileNameIn(e.target.value)} />
                       <button
@@ -1748,7 +1845,7 @@ export default function AdminWorkbench({ token, adminEmail, permissions, onLogou
                       >
                         保存用户名
                       </button>
-                    </div>
+                    </div>}
                     <div className="border-t border-white/10 pt-3">
                       <p className="text-sm font-bold text-white mb-2">最近流水（最多 200 条）</p>
                       <ul className="text-[10px] text-gray-400 space-y-1 max-h-40 overflow-y-auto font-mono">

@@ -21,6 +21,7 @@ import {
   type PlayerServicePatchInput,
   type PlayerUploadPurpose,
 } from '@shared/playerApplications';
+import { VOICE_MAX_BYTES, VOICE_MIME, VOICE_UPLOAD_PURPOSE } from '@shared/voiceGreeting';
 import { AgencyApiError, call } from './agencyApi';
 
 /**
@@ -119,6 +120,27 @@ export const playerApplicationApi = {
         method: 'PUT', body: file, redirect: 'error',
         headers: local ? { 'Content-Type': file.type, Authorization: 'Bearer ' + token }
           : { 'Content-Type': file.type, ...(signed.headers?.['If-None-Match'] === '*' ? { 'If-None-Match': '*' } : {}) },
+      });
+    } catch {
+      throw new AgencyApiError(0, 'NETWORK');
+    }
+    if (!upload.ok) throw new AgencyApiError(upload.status, 'UPLOAD_FAILED');
+    return { key: signed.key };
+  },
+
+  /** Signed upload of a voice greeting already converted to the stored format (see `voiceGreeting.ts`). */
+  async uploadVoice(token: string, wav: Blob): Promise<{ key: string }> {
+    if (!wav.size || wav.size > VOICE_MAX_BYTES) throw new AgencyApiError(422, 'PLAYER_ATTACHMENT_INVALID', 'voiceGreeting' as never);
+    const signed = await call<{ url: string; key: string; maxBytes: number; headers?: { 'If-None-Match'?: string } }>(
+      token, 'POST', '/api/uploads/signed', { purpose: VOICE_UPLOAD_PURPOSE, mime: VOICE_MIME });
+    const local = signed.url.startsWith('/api/uploads/dev-put?');
+    if (!local && !signed.url.startsWith('https://')) throw new AgencyApiError(0, 'UPLOAD_LOCATION_INVALID');
+    let upload: Response;
+    try {
+      upload = await fetch(local ? apiUrl(signed.url) : signed.url, {
+        method: 'PUT', body: wav, redirect: 'error',
+        headers: local ? { 'Content-Type': VOICE_MIME, Authorization: 'Bearer ' + token }
+          : { 'Content-Type': VOICE_MIME, ...(signed.headers?.['If-None-Match'] === '*' ? { 'If-None-Match': '*' } : {}) },
       });
     } catch {
       throw new AgencyApiError(0, 'NETWORK');

@@ -3,6 +3,7 @@ import { apiUrl, readJsonResponse } from '@shared/apiClient';
 import type { ModerationAppealView, ModerationTakedownReasonCode, ReportAttachmentView } from '@shared/moderation';
 import type { SupportTicketView, TicketStatus } from '@shared/tickets';
 import type { RefundTraceResult } from '../../backend/domain/assetLedger';
+import type { AdminRoleTemplate } from '../../backend/domain/types';
 
 let adminRegionFilter = "";
 export function setAdminRegionFilter(region: string) { adminRegionFilter = region; }
@@ -77,7 +78,7 @@ type ListQuery = {
   userId?: string;
 };
 
-type PagedResult<T> = { items: T[]; total: number; page: number; pageSize: number; nextCursor?: string | null; mode?: 'page' | 'cursor' };
+export type PagedResult<T> = { items: T[]; total: number; page: number; pageSize: number; nextCursor?: string | null; mode?: 'page' | 'cursor' };
 
 export type ModerationTargetRef = { targetType: 'COMMUNITY_POST' | 'COMMUNITY_COMMENT'; targetId: string; postId: string };
 function moderationTargetPath(target: ModerationTargetRef) {
@@ -148,13 +149,20 @@ export const adminApi = {
   dashboard(token: string) {
     return request('/api/admin/dashboard', 'GET', token);
   },
+  /** Weekly level settlement at a glance; needs the companion review permission. */
+  settlementStatus(token: string) {
+    return request<SettlementStatusView>('/api/admin/companion-levels/status', 'GET', token);
+  },
+  retrySettlement(token: string) {
+    return request<{ status: SettlementStatusView }>('/api/admin/companion-levels/retry', 'POST', token, {});
+  },
   logout(token: string) {
     return request<{ ok: boolean }>('/api/auth/logout', 'POST', token);
   },
   roleTemplates(token: string) {
     return request<Record<string, string[]>>('/api/admin/role-templates', 'GET', token);
   },
-  updateAdminRoleTemplate(token: string, userId: string, roleTemplate: 'SUPER_ADMIN' | 'FINANCE_ADMIN' | 'RISK_ADMIN' | 'CONTENT_ADMIN') {
+  updateAdminRoleTemplate(token: string, userId: string, roleTemplate: AdminRoleTemplate) {
     return request(`/api/admin/users/${userId}/role-template`, 'POST', token, { roleTemplate });
   },
   listCompanions(token: string, params?: ListQuery) {
@@ -389,3 +397,5 @@ export const adminApi = {
     return request(`/api/admin/companions/${companionId}/operator`, 'PATCH', token, body);
   }
 };
+
+export type SettlementStatusView = import('../../backend/domain/companionLevelService').SettlementStatus & { nextRetryAt: number | null; withoutLock: boolean };

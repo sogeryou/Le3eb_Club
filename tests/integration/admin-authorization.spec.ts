@@ -57,6 +57,53 @@ describe.sequential('admin authorization and wallet adjustment', () => {
     expect((await roleTemplate('local_content_admin', superAdmin, 'CONTENT_ADMIN')).status).toBe(200);
   });
 
+  it('limits the content directory and both audit views to projected fields', async () => {
+    const path = '/api/admin/operations/users';
+    const identity = { id: 'local_buyer_1', username: '[LOCAL] Buyer 1' };
+    expect((await call('GET', path + '?q=local_buyer_1', contentAdmin)).body.items).toEqual([identity]);
+    expect((await call('GET', path + '?q=buyer1%40local.le3eb.invalid', contentAdmin)).body.total).toBe(0);
+    expect((await call('GET', path + '/' + identity.id, contentAdmin)).body).toEqual({ user: identity });
+    expect((await call('GET', path + '/' + identity.id, superAdmin)).body.user.email).toBe('buyer1@local.le3eb.invalid');
+    expect((await roleTemplate('local_content_admin', superAdmin, 'CONTENT_ADMIN')).status).toBe(200);
+    const dash = (await call('GET', '/api/admin/dashboard', contentAdmin)).body;
+    expect(dash.me).not.toHaveProperty('email');
+    expect(dash.metrics).not.toHaveProperty('ordersDisputed');
+    const logs = (await call('GET', '/api/admin/audit-logs', contentAdmin)).body.items;
+    for (const entries of [logs, dash.latestAuditLogs]) {
+      expect(entries.length).toBeGreaterThan(0);
+      for (const row of entries) expect(Object.keys(row).sort()).toEqual(['action', 'actorUserId', 'id', 'targetType', 'timestamp']);
+    }
+    expect((await call('GET', '/api/admin/audit-logs/export', contentAdmin)).status).toBe(403);
+  });
+
+  it('uses the live role for ticket handling and revokes it immediately on reassignment', async () => {
+    const created = await call('POST', '/api/tickets', buyer, { subject: 'ORDER', body: 'Help with a match' });
+    expect(created.status).toBe(201);
+    const url = '/api/admin/tickets/' + created.body.id;
+    const change = (name: string) => roleTemplate('local_content_admin', superAdmin, name);
+    expect((await change('constructor')).status).toBe(400);
+    expect((await call('GET', url, contentAdmin)).status).toBe(403);
+    expect((await change('SUPPORT_ADMIN')).status).toBe(200);
+    try {
+      expect(user('local_content_admin').permissions).toEqual(['TICKET_MANAGE']);
+      const response = await call('GET', url, contentAdmin);
+      expect(response.body).toMatchObject({ userId: 'local_buyer_1', username: '[LOCAL] Buyer 1' });
+      expect(response.body).not.toHaveProperty('email');
+      for (const path of ['dashboard', 'audit-logs', 'operations/users/local_buyer_1', 'operations/reports', 'reports/overview']) {
+        expect((await call('GET', '/api/admin/' + path, contentAdmin)).status).toBe(403);
+      }
+      expect((await call('POST', url + '/assign', contentAdmin, {})).status).toBe(200);
+      expect((await call('POST', url + '/reply', contentAdmin, { body: 'Checking now' })).status).toBe(201);
+      expect((await call('POST', url + '/resolve', contentAdmin, {})).status).toBe(200);
+      expect((await change('RISK_ADMIN')).status).toBe(200);
+      expect((await call('GET', url, contentAdmin)).status).toBe(403);
+      expect((await call('GET', '/api/admin/reports/recharge-risk', contentAdmin)).status).toBe(200);
+      expect((await call('GET', '/api/admin/reports/overview', contentAdmin)).status).toBe(403);
+    } finally {
+      expect((await change('CONTENT_ADMIN')).status).toBe(200);
+    }
+  });
+
   it('requires the risk permission to freeze accounts or edit profiles', async () => {
     const freeze = await call('POST', '/api/admin/operations/users/local_buyer_2/account-status', contentAdmin,
       { accountStatus: 'FROZEN' });
