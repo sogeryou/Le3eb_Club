@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useI18n } from '../client/i18n/I18nProvider';
-import { formatCurrency, formatNumber } from '../client/i18n/format';
+import { adminMoney, adminNumber, adminTime } from './format';
+import { useAdminLocale } from './adminLocale';
 import { formatOrderTime } from '../client/lib/orderTime';
 import type { RefundTraceResult } from '../backend/domain/assetLedger';
 import { adminApi, type RefundChannel, type RefundRecoveryResult } from './services/adminApi';
@@ -23,7 +24,7 @@ const outcomeTone: Record<RefundOutcome, { edge: string; title: string }> = {
 };
 
 /** App time, 2026/12/13 21:04 in every language, kept left to right inside a right-to-left sentence. */
-const appTime = (value: number) => '\u2066' + formatOrderTime(value) + '\u2069';
+const appTime = adminTime;
 /** An ID as typed, kept left to right inside a right-to-left sentence. */
 const ltr = (value: string) => '\u2066' + value + '\u2069';
 
@@ -33,7 +34,7 @@ const ltr = (value: string) => '\u2066' + value + '\u2069';
  * only for a role that can use it. No money moves from here; a recorded event takes coins back.
  */
 export function RefundsPanel({ token, canStoreRefund, canChargeback }: { token: string; canStoreRefund: boolean; canChargeback: boolean }) {
-  const { locale } = useI18n();
+  const { locale } = useAdminLocale();
   const copy = refundCopy[locale];
   const tabs: TabId[] = [...(canStoreRefund ? ['store' as const] : []), ...(canChargeback ? ['chargeback' as const] : []), ...(canStoreRefund ? ['trace' as const] : [])];
   const [tab, setTab] = useState<TabId>(tabs[0]);
@@ -202,10 +203,10 @@ function Fact({ name, children }: { name: string; children: ReactNode }) {
 
 /** The answer to a submission. The outcome is named in the title and never left to colour alone. */
 function Outcome({ copy, recorded, onOpenTrace }: { copy: RefundCopy; recorded: Recorded; onOpenTrace?: (id: string) => void }) {
-  const { locale } = useI18n();
+  const { locale } = useAdminLocale();
   const { outcome, result, transactionId } = recorded;
   const tone = outcomeTone[outcome];
-  const coins = (value: number) => fill(copy.coins, { n: formatNumber(value, locale) });
+  const coins = (value: number) => fill(copy.coins, { n: adminNumber(value) });
   const amount = (name: string, value?: number) => value !== undefined && <Fact name={name}><span data-amount={value}>{coins(value)}</span></Fact>;
   const needsTrace = outcome === 'review' || outcome === 'unknown';
 
@@ -272,9 +273,9 @@ function useTrace(copy: RefundCopy, token: string) {
 }
 
 function TraceLookup({ copy, trace: state }: { copy: RefundCopy; trace: ReturnType<typeof useTrace> }) {
-  const { locale } = useI18n();
+  const { locale } = useAdminLocale();
   const { lookup, setLookup, busy, error, run, result: trace } = state;
-  const coins = (value: number) => fill(copy.coins, { n: formatNumber(value, locale) });
+  const coins = (value: number) => fill(copy.coins, { n: adminNumber(value) });
   const summary = trace?.refundSummary;
   const spent = trace ? [
     ...trace.downstream.heldOrders.map(row => ({ key: 'held-' + row.orderId, text: fill(copy.heldOrder, { id: ltr(row.orderId), coins: coins(row.heldByOriginLotCoins) }) })),
@@ -302,7 +303,7 @@ function TraceLookup({ copy, trace: state }: { copy: RefundCopy; trace: ReturnTy
             {trace.recharge.transactionId && <Fact name={copy.transactionId}><bdi dir="ltr" className="text-[13px] font-normal">{trace.recharge.transactionId}</bdi></Fact>}
             <Fact name={copy.user}><bdi>{trace.recharge.username || trace.recharge.userId}</bdi></Fact>
             <Fact name={copy.channel}>{copy.channels[trace.recharge.paymentMethod] ?? trace.recharge.paymentMethod}</Fact>
-            <Fact name={copy.purchase}><bdi>{fill(copy.purchaseLine, { usd: formatCurrency(trace.recharge.amountUsd, 'USD', locale), coins: coins(trace.recharge.coins) })}</bdi></Fact>
+            <Fact name={copy.purchase}><bdi>{fill(copy.purchaseLine, { usd: adminMoney(trace.recharge.amountUsd, 'USD', locale), coins: coins(trace.recharge.coins) })}</bdi></Fact>
             <Fact name={copy.rechargeStatus}>{copy.statuses[trace.recharge.status as keyof RefundCopy['statuses']] ?? trace.recharge.status}</Fact>
             <Fact name={copy.rechargedAt}>{appTime(trace.recharge.timestamp)}</Fact>
             <Fact name={copy.fromOriginLot}>{coins(summary.reclaimedFromOriginLot)}</Fact>
@@ -332,7 +333,7 @@ function TraceLookup({ copy, trace: state }: { copy: RefundCopy; trace: ReturnTy
           )}
           <p className={`text-sm ${trace.invariantCheck.balanced ? 'text-ink-2' : 'font-bold text-bad'}`}>
             {fill(trace.invariantCheck.balanced ? copy.balanced : copy.unbalanced, {
-              accounted: formatNumber(trace.invariantCheck.accountedCoins, locale), origin: formatNumber(trace.invariantCheck.originInitialCoins, locale),
+              accounted: adminNumber(trace.invariantCheck.accountedCoins), origin: adminNumber(trace.invariantCheck.originInitialCoins),
             })}
           </p>
         </div>
