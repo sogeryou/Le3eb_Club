@@ -12,21 +12,48 @@ const SLIDE_GAP = 10;
 
 export function HomeBanners({ refreshKey }: { refreshKey: number }) {
   const localizeStatic = useSourceCopy();
-  const { authToken, locale, GAMES, navigateTo, setSelectedCategory, notify } = useApp();
+  const { authToken, authUser, locale, GAMES, navigateTo, setSelectedCategory, notify } = useApp();
   const ar = locale === 'ar';
   const [banners, setBanners] = useState<PublicBanner[]>([]);
   const [index, setIndex] = useState(0);
   const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(new Set());
   const track = useRef<HTMLDivElement>(null);
   const pending = useRef<AbortController>(undefined);
+  // Signed in, the list and its pictures are read with the session, so they are those of the account's own region.
+  // Pictures are then held in memory, keyed by their address; nothing is kept from one account to the next.
+  const [pictures, setPictures] = useState<Readonly<Record<string, string>>>({});
+  const accountId = authUser?.id ?? '';
+  const session = useRef(authToken);
+  session.current = authToken;
+  const shownFor = useRef(accountId);
 
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
+    const held = new Map<string, string>();
+    if (shownFor.current !== accountId) {
+      shownFor.current = accountId;
+      setBanners([]);
+      setPictures({});
+    }
     const load = async () => {
       try {
-        const response = await fetch(apiUrl('/api/home/banners'), { signal: controller.signal, cache: 'no-store' });
+        const token = session.current;
+        const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
+        const response = await fetch(apiUrl('/api/home/banners'), { signal: controller.signal, cache: 'no-store', headers });
         const rows = await readJsonResponse<PublicBanner[]>(response);
+        if (headers) {
+          await Promise.all(rows.filter(row => !held.has(row.imageUrl)).map(async row => {
+            try {
+              const picture = await fetch(apiUrl(row.imageUrl), { signal: controller.signal, cache: 'no-store', headers });
+              if (!picture.ok || !(picture.headers.get('content-type') ?? '').startsWith('image/')) return;
+              const blob = await picture.blob();
+              if (!controller.signal.aborted) held.set(row.imageUrl, URL.createObjectURL(blob));
+            } catch { /* A banner whose picture cannot be read is left out, as before. */ }
+          }));
+          if (controller.signal.aborted) return;
+          setPictures(Object.fromEntries(held));
+        }
         if (!controller.signal.aborted) setBanners(rows);
       } catch {
         // Banner availability should never block the rest of the home page.
@@ -39,8 +66,9 @@ export function HomeBanners({ refreshKey }: { refreshKey: number }) {
       controller.abort();
       pending.current?.abort();
       clearTimeout(timer);
+      for (const url of held.values()) URL.revokeObjectURL(url);
     };
-  }, [refreshKey]);
+  }, [refreshKey, accountId]);
 
   useEffect(() => {
     const endTimes = banners.flatMap(banner => banner.endsAt === null ? [] : [banner.endsAt]);
@@ -52,7 +80,8 @@ export function HomeBanners({ refreshKey }: { refreshKey: number }) {
     return () => clearTimeout(timer);
   }, [banners]);
 
-  const slides = banners.filter(row => !failedImages.has(row.imageUrl));
+  const pictureOf = (row: PublicBanner) => accountId ? pictures[row.imageUrl] : apiUrl(row.imageUrl);
+  const slides = banners.filter(row => !failedImages.has(row.imageUrl) && pictureOf(row));
   const count = slides.length;
   const activeIndex = count ? Math.min(index, count - 1) : 0;
   const drag = useRef<{ x: number; left: number; id: number; moved: boolean } | null>(null);
@@ -151,7 +180,7 @@ export function HomeBanners({ refreshKey }: { refreshKey: number }) {
     const target = banner.target;
     const image = (
       <img
-        src={apiUrl(banner.imageUrl)}
+        src={pictureOf(banner)}
         alt={copy ? '' : banner.title}
         decoding="async"
         draggable={false}
