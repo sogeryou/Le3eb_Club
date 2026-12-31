@@ -46,11 +46,11 @@ flowchart LR
 | GET | `/api/community/posts` | 列表；`?feed=following` 关注流，`?author=<id>` 某人动态 | 登录 | — |
 | GET | `/api/community/posts/:id` | 详情（含评论树） | 登录 | `COMMUNITY_NOT_FOUND` |
 | GET | `/api/community/posts/:id/images/:index` | 帖子图片 | 登录 | `COMMUNITY_IMAGE_NOT_FOUND` |
-| POST | `/api/community/posts` | 发帖（multipart：`metadata` JSON + `images`） | 登录 + 写权限 | `COMMUNITY_POST_INVALID` 400、`COMMUNITY_IMAGE_INVALID` 400/413、`COMMUNITY_DELETED` 410、`COMMUNITY_RESTRICTED` 403 |
+| POST | `/api/community/posts` | 发帖（multipart：`metadata` JSON + `images`） | 登录 + 写权限 | `COMMUNITY_POST_INVALID` 400、`COMMUNITY_IMAGE_INVALID` 400/413、`CONTENT_WORDLIST_BLOCKED` 422（`details.field: "content"`）、`COMMUNITY_DELETED` 410、`COMMUNITY_RESTRICTED` 403 |
 | PATCH | `/api/community/posts/:id` | 固定拒绝 | — | `COMMUNITY_POST_IMMUTABLE` 405 |
 | DELETE | `/api/community/posts/:id` | 作者软删帖子 | 登录 | `COMMUNITY_NOT_FOUND`、`COMMUNITY_AUTHOR_ONLY` 403 |
 | PUT | `/api/community/posts/:id/like` | `{liked}` 点赞/取消 | 登录 + 写权限 | `CONTENT_TAKEN_DOWN` 403、`COMMUNITY_LIKE_INVALID` |
-| POST | `/api/community/posts/:id/comments` | 评论/回复 `{clientId, content, replyToId?}` | 登录 + 写权限 | `COMMUNITY_COMMENT_INVALID`、`COMMUNITY_COMMENT_NOT_FOUND`、`CONTENT_TAKEN_DOWN` |
+| POST | `/api/community/posts/:id/comments` | 评论/回复 `{clientId, content, replyToId?}` | 登录 + 写权限 | `COMMUNITY_COMMENT_INVALID`、`CONTENT_WORDLIST_BLOCKED` 422（`details.field: "content"`）、`COMMUNITY_COMMENT_NOT_FOUND`、`CONTENT_TAKEN_DOWN` |
 | PUT | `/api/community/posts/:id/comments/:commentId/like` | 评论点赞 | 登录 + 写权限 | 同上 |
 | DELETE | `/api/community/posts/:id/comments/:commentId` | 作者软删评论 | 登录 | `COMMUNITY_AUTHOR_ONLY` |
 | GET | `/api/community/people/:id` | 个人主页资料（粉丝/关注数、简介、playlinks） | 登录 | `RELATIONSHIP_UNAVAILABLE` 404 |
@@ -85,7 +85,7 @@ flowchart LR
 - JSON state（`backend/domain/types.ts` 的 `PersistedState`）：`communityPosts: StoredCommunityPost[]`（评论嵌在 `comments` 里，含 `threadId`/`replyToId`/`replyToUserId`/`likedBy`/`deletedAt`/`accountDeletedAt`/`moderation`）、`relationships: RelationshipEdge[]`（`actorId, userId, type: FOLLOW|BLOCK, createdAt`）、`socialNotifications: StoredSocialNotification[]`、`homeBanners: StoredBanner[]`。
 - shared 类型：`shared/community.ts`（限额常量）、`shared/social.ts`（`SocialPerson`、`ProfilePerson`、`RelationshipSnapshot`、`SocialNotificationKind`、`CommunityReport`）、`shared/homeBanners.ts`（`BannerTarget`、`BannerSettings`、`PublicBanner`、`AdminBanner`）、`shared/games.ts`（`GAME_CATALOG`）、`shared/types.ts`（`Post`、`PostComment`）。
 - Prisma 模型（Postgres 镜像，见 [data-storage](../data-storage/tech.md)）：`CommunityPost`（评论、点赞为 JSON 列）、`Relationship`、`SocialNotification`、`HomeBanner`（`region HomeBannerRegion?`）。相关迁移：`20261128101326_initial_v11`、`20261211002000_current_json_compatibility`、`20261212053000_regions_and_account_deletion`、`20261212113000_moderation_appeals_and_report_attachments`（加 `CommunityPost.moderation`）。
-- 文件：帖子图片 `backend/data/community/<postId>/<index>`，Banner 图片 `backend/data/home-banners/<imageKey>`（路径相对编译后的模块位置，见「已知限制」）。
+- 文件：帖子图片 `<数据目录>/community/<postId>/<index>`，Banner 图片 `<数据目录>/home-banners/<imageKey>`（数据目录由 `STORAGE_DATA_DIR` 指定，未设置时为 `backend/data/`）。
 
 ## 关键流程与规则在代码里的位置
 
@@ -135,7 +135,7 @@ flowchart LR
 
 - 「热门」前后端均按 `likes + comments` 排序，未实现 PRD 的时间加权热度。
 - 社区接口全部要求登录，访客不可读（与 PRD 不同）。
-- `backend/data/community/`、`backend/data/home-banners/` 用 `import.meta.url` 相对路径，不随 `STORAGE_DATA_DIR`；如果持久卷挂载位置变了，这些图片可能丢失 —— 待确认部署卷是否覆盖。
+- 新图片写在数据目录下；改过数据目录之前留在 `backend/data/community/`、`backend/data/home-banners/` 的文件仍会被读到，不会被移动或删除（见 `backend/storage/localFiles.ts`）。
 - `client/views/HomeBanners.tsx` 请求 `/api/home/banners` 不带 `Authorization`，服务端按 `Accept-Language` / `?region=` 判区，已登录用户可能看到与账号区不一致的 Banner —— 待确认是否为预期。
 - `COMMUNITY_RESTRICTED` 的 message 直接用 `getBanError` 的中文文案（如「账号已冻结」）；前端未针对此 code 做专门文案（client 内 grep 无命中），被限制用户只看到通用的发布/评论失败提示 —— 待确认是否需要专门提示。
 - 计划文档写「作者可编辑文本/分类」，代码为 PATCH 405 不可编辑；以代码为准。

@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { regionButtonClass, regionCall, regionFieldClass, useRegionCopy } from '../client/components/RegionChangePanel';
+import { regionButtonClass, regionCall, regionFieldClass } from '../client/components/RegionChangePanel';
 import { regions, type Region } from '@shared/regions';
-import { useI18n } from '../client/i18n/I18nProvider';
+import { useAdminLocale } from './adminLocale';
+import { useAdminRegionCopy } from './sharedCopy';
 
 export function CompanionRegionControl({ token, row, onSaved }: { token: string; row: { id: string; region?: Region; updatedAt: number }; onSaved: () => Promise<void> }) {
-  const c = useRegionCopy(); const { locale } = useI18n(); const [region, setRegion] = useState<Region>(row.region ?? 'ar');
+  const c = useAdminRegionCopy(); const { locale } = useAdminLocale(); const [region, setRegion] = useState<Region>(row.region ?? 'ar');
   const [reason, setReason] = useState(''); const [busy, setBusy] = useState(false); const [failed, setFailed] = useState(false);
-  const title = locale === 'ar' ? 'لغة الخدمة / المنطقة' : locale === 'tr' ? 'Hizmet dili / bölge' : 'Service language / region';
+  const title = locale === 'ar' ? 'لغة الخدمة / المنطقة' : locale === 'tr' ? 'Hizmet dili / bölge' : locale === 'zh' ? '服务语言 / 区域' : 'Service language / region';
   return <details className="whitespace-normal text-sm"><summary>{title}: {row.region ?? c.unplaced}</summary>
     <form className="mt-2 min-w-48 space-y-2" onSubmit={event => { event.preventDefault(); if (busy) return; setBusy(true); setFailed(false);
       void regionCall(token, '/api/admin/companions/' + row.id + '/service-region', { serviceLanguage: region, reason, expectedUpdatedAt: row.updatedAt })

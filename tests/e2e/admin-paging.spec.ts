@@ -1,19 +1,25 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { messages } from '../../client/i18n/messages';
 import { BUSINESS_TOKEN_KEY, BUSINESS_UI_AUTH_KEY } from '../../client/router/routes';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
+import { ADMIN_TEXTS, type AdminText } from '../../admin/text';
 import { isolatedApp } from '../helpers/isolatedApp';
 
+/** The console's older pages keep their text under its Chinese form; this gives the English one. */
+const en = (text: AdminText) => ADMIN_TEXTS[text][0];
+
 /**
- * The five cursor-paged admin lists (companion review, orders, reviews, risk events, audit logs):
- * clicking the next-page button shows the second page, and the second page stays on screen.
- * Runs against a real, disposable backend with more rows than one page holds; the only change
- * to the traffic is a page size of two, so three rows are enough for a second page.
+ * The five paged admin lists (companion review, orders, reviews, risk events, audit logs), clicked
+ * through in a browser: first page, a middle page, the last page, back again, and the first page
+ * again after a filter change. Previous and Next are disabled where there is nowhere to go, a page
+ * that was opened stays on screen, and a refresh after a write keeps the page.
+ * Runs against a real, disposable backend; the only change to the traffic is a page size of one,
+ * so three rows make three pages.
  *
- * Set ADMIN_PAGING_SCREENSHOTS=<dir> to also write a screenshot of each second page.
+ * Set ADMIN_PAGING_SCREENSHOTS=<dir> to also write screenshots of this run.
  */
 const shotDir = process.env.ADMIN_PAGING_SCREENSHOTS ? path.resolve(process.env.ADMIN_PAGING_SCREENSHOTS) : null;
 const companions = ['pubg', 'fc', 'freefire'];
@@ -38,7 +44,7 @@ async function api(request: APIRequestContext, method: 'GET' | 'POST', url: stri
   return body;
 }
 
-test('each paged admin list reaches its second page and stays there', async ({ page, request }) => {
+test('each paged admin list pages forward and back, stops at both ends, and returns to the first page after a filter change', async ({ page, request }) => {
   test.setTimeout(240_000);
   const admin = await signIn(request, 'admin');
   const buyer = await signIn(request, 'buyer1');
@@ -64,59 +70,146 @@ test('each paged admin list reaches its second page and stays there', async ({ p
   }
 
   const lists = [
-    { nav: messages.en['admin.nav.companions'], path: 'companions', next: '下一页', allStatuses: true },
-    { nav: messages.en['admin.nav.orders'], path: 'orders', next: '下一页' },
-    { nav: messages.en['admin.nav.reviews'], path: 'reviews', next: '下一页' },
-    { nav: messages.en['admin.nav.risks'], path: 'risk-events', next: '下一页' },
-    { nav: messages.en['admin.nav.audit'], path: 'audit-logs', next: '下一批' },
-  ];
-  // Every list request, in order, with the row ids it returned.
-  const seen: Array<{ path: string; cursor: string; ids: string[] }> = [];
-  await page.route(/\/api\/admin\/(companions|orders|reviews|risk-events|audit-logs)(\?|$)/, async route => {
-    const url = new URL(route.request().url());
-    if (route.request().method() !== 'GET') return route.continue();
-    url.searchParams.set('pageSize', '2');
-    const response = await route.fetch({ url: url.toString() });
-    const body = await response.json();
-    seen.push({ path: url.pathname.split('/').pop()!, cursor: url.searchParams.get('cursor') ?? '', ids: (body.items ?? []).map((item: { id: string }) => item.id) });
-    await route.fulfill({ response, json: body });
-  });
-  await page.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
-  await page.addInitScript(({ value, key, uiKey }) => {
-    localStorage.setItem(key, value);
-    localStorage.setItem('le3eb_locale', 'en');
-    sessionStorage.setItem(uiKey, '1');
-  }, { value: admin, key: BUSINESS_TOKEN_KEY, uiKey: BUSINESS_UI_AUTH_KEY });
-  await page.setViewportSize({ width: 1280, height: 900 });
-  page.setDefaultTimeout(15_000);
-  await page.goto(app.origin + '/admin');
+    { nav: 'admin.nav.companions', path: 'companions', key: 'companions', order: en('升序') },
+    { nav: 'admin.nav.orders', path: 'orders', key: 'orders', order: en('升序') },
+    { nav: 'admin.nav.reviews', path: 'reviews', key: 'reviews', order: en('升序') },
+    { nav: 'admin.nav.risks', path: 'risk-events', key: 'risks', order: en('升序') },
+    { nav: 'admin.nav.audit', path: 'audit-logs', key: 'audit', order: en('最早优先') },
+  ] as const;
+  // Every list request, in order, with the page asked for.
+  type Seen = { path: string; page: string; ids: string[] };
+  const watch = async (target: Page) => {
+    const seen: Seen[] = [];
+    await target.route(/\/api\/admin\/(companions|orders|reviews|risk-events|audit-logs)(\?|$)/, async route => {
+      const url = new URL(route.request().url());
+      if (route.request().method() !== 'GET') return route.continue();
+      url.searchParams.set('pageSize', '1');
+      const response = await route.fetch({ url: url.toString() });
+      const body = await response.json();
+      seen.push({ path: url.pathname.split('/').pop()!, page: url.searchParams.get('page') ?? '1', ids: (body.items ?? []).map((item: { id: string }) => item.id) });
+      await route.fulfill({ response, json: body });
+    });
+    await target.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
+    return seen;
+  };
+  const enter = async (target: Page, locale: 'en' | 'ar') => {
+    await target.addInitScript(({ value, key, uiKey, lang }) => {
+      localStorage.setItem(key, value);
+      localStorage.setItem('le3eb_locale', lang);
+      sessionStorage.setItem(uiKey, '1');
+    }, { value: admin, key: BUSINESS_TOKEN_KEY, uiKey: BUSINESS_UI_AUTH_KEY, lang: locale });
+    await target.setViewportSize({ width: 1280, height: 900 });
+    target.setDefaultTimeout(15_000);
+    await target.goto(app.origin + '/admin');
+  };
+  const shoot = async (target: Page, name: string) => {
+    if (!shotDir) return;
+    mkdirSync(shotDir, { recursive: true });
+    await target.mouse.move(0, 0);
+    await target.screenshot({ path: path.join(shotDir, name + '.png'), fullPage: true });
+  };
+  const seen = await watch(page);
+  await enter(page, 'en');
 
   const rows = () => page.locator('[data-admin-row]:visible').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-admin-row')));
-  const last = (name: string) => seen.filter(entry => entry.path === name).at(-1)!;
   for (const list of lists) {
-    await page.getByRole('navigation').getByRole('button', { name: list.nav, exact: true }).click();
-    if (list.allStatuses) {
-      await page.getByPlaceholder('状态筛选').fill('');
-      await page.getByRole('button', { name: '应用筛选', exact: true }).click();
+    await page.getByRole('navigation').getByRole('button', { name: messages.en[list.nav], exact: true }).click();
+    const pager = page.locator(`[data-admin-pager="${list.key}"]`);
+    const previous = pager.locator('[data-pager-previous]');
+    const next = pager.locator('[data-pager-next]');
+    const apply = page.getByRole('button', { name: list.key === 'audit' ? en('应用') : en('应用筛选'), exact: true });
+    const onPage = async (number: number) => {
+      await expect(pager, `${list.key} page ${number}`).toHaveAttribute('data-page', String(number));
+      await expect.poll(async () => (await rows()).length, { message: `${list.key} page ${number} has its row` }).toBe(1);
+      return (await rows())[0]!;
+    };
+    if (list.key === 'companions') {
+      // Nothing is waiting for review: one empty page, and neither button can be clicked.
+      await expect(pager).toHaveAttribute('data-page', '1');
+      await expect(previous).toBeDisabled();
+      await expect(next).toBeDisabled();
+      await page.getByPlaceholder(en('状态筛选')).fill('');
+      await apply.click();
     }
-    await expect.poll(async () => last(list.path)?.cursor === '' && (await rows()).join() === last(list.path).ids.join(), { message: list.path + ' first page' }).toBe(true);
-    const firstPage = last(list.path).ids;
-    expect(firstPage, list.path + ' first page size').toHaveLength(2);
 
+    // First page: no way back.
+    const first = await onPage(1);
+    await expect(previous).toBeDisabled();
+    await expect(next).toBeEnabled();
+    if (list.key === 'orders') await shoot(page, 'en-01-orders-first-page');
+
+    // A middle page: both ways open, and nothing puts the first page back over it.
     const mark = seen.length;
-    await page.getByRole('button', { name: list.next, exact: true }).click();
-    const afterClick = () => seen.slice(mark).filter(entry => entry.path === list.path);
-    await expect.poll(() => afterClick().some(entry => entry.cursor), { message: list.path + ' asks for the next page' }).toBe(true);
-    const secondPage = afterClick().find(entry => entry.cursor)!.ids;
-    expect(secondPage.length, list.path + ' second page has rows').toBeGreaterThan(0);
-    expect(secondPage.some(id => firstPage.includes(id)), list.path + ' second page repeats the first').toBe(false);
-    // Nothing reloads the first page over it afterwards.
-    await page.waitForTimeout(2_000);
-    expect(afterClick().filter(entry => !entry.cursor), list.path + ' was reloaded from the start').toEqual([]);
-    expect(await rows(), list.path + ' stays on the second page').toEqual(secondPage);
-    if (shotDir) {
-      mkdirSync(shotDir, { recursive: true });
-      await page.screenshot({ path: path.join(shotDir, `page2-${list.path}.png`), fullPage: true });
+    await next.click();
+    const second = await onPage(2);
+    expect(second).not.toBe(first);
+    await expect(previous).toBeEnabled();
+    await expect(next).toBeEnabled();
+    await page.waitForTimeout(1_500);
+    expect(seen.slice(mark).filter(entry => entry.path === list.path).map(entry => entry.page), `${list.key} requests after Next`).toEqual(['2']);
+    expect(await onPage(2)).toBe(second);
+    if (list.key === 'orders') await shoot(page, 'en-02-orders-middle-page');
+
+    if (list.key === 'risks') {
+      // A write refreshes the lists; the page on screen stays.
+      await page.locator(`[data-admin-row="${second}"]:visible`).getByRole('button', { name: en('标记已处理'), exact: true }).click();
+      await expect.poll(() => seen.slice(mark).filter(entry => entry.path === list.path).length).toBeGreaterThan(1);
+      expect(seen.slice(mark).filter(entry => entry.path === list.path).every(entry => entry.page === '2')).toBe(true);
+      expect(await onPage(2)).toBe(second);
     }
+
+    // On to the last page: Next can no longer be clicked.
+    const visited = [first, second];
+    const total = Number(await pager.getAttribute('data-pages'));
+    expect(total, `${list.key} has at least three pages`).toBeGreaterThanOrEqual(3);
+    for (let number = 3; number <= total; number++) {
+      await next.click();
+      visited.push(await onPage(number));
+    }
+    expect(new Set(visited).size, `${list.key} pages do not repeat`).toBe(visited.length);
+    await expect(next).toBeDisabled();
+    await expect(previous).toBeEnabled();
+    await expect(pager.locator('[data-pager-position]')).toHaveText(`${total} / ${total}`);
+    if (list.key === 'orders') await shoot(page, 'en-03-orders-last-page');
+
+    // Back one page: the same row as on the way forward.
+    await previous.click();
+    expect(await onPage(total - 1)).toBe(visited[total - 2]);
+    await expect(next).toBeEnabled();
+
+    // A changed filter starts again from the first page.
+    await page.getByRole('main').locator('select:visible').filter({ hasText: list.order }).selectOption({ label: list.order });
+    await apply.click();
+    const reordered = await onPage(1);
+    // The seeded companions share one timestamp, so only the other lists show a different first row.
+    if (list.key !== 'companions') expect(reordered, `${list.key} first page in the other order`).not.toBe(first);
+    expect(seen.filter(entry => entry.path === list.path).at(-1)!.page, `${list.key} asked for the first page`).toBe('1');
+    await expect(previous).toBeDisabled();
+    if (list.key === 'orders') await shoot(page, 'en-04-orders-filter-first-page');
   }
+
+  // Choosing another community region also starts again from the first page.
+  await page.getByRole('navigation').getByRole('button', { name: messages.en['admin.nav.orders'], exact: true }).click();
+  const orders = page.locator('[data-admin-pager="orders"]');
+  await orders.locator('[data-pager-next]').click();
+  await expect(orders).toHaveAttribute('data-page', '2');
+  await page.getByRole('main').locator('label select').first().selectOption('ar');
+  await expect(orders).toHaveAttribute('data-page', '1');
+  await expect(orders.locator('[data-pager-previous]')).toBeDisabled();
+  expect(seen.filter(entry => entry.path === 'orders').at(-1)!.page).toBe('1');
+
+  // Arabic: the row runs right to left, so Previous is on the right, and both arrows point the other way.
+  const arabic = await page.context().browser()!.newPage();
+  await watch(arabic);
+  await enter(arabic, 'ar');
+  await expect(arabic.locator('html')).toHaveAttribute('dir', 'rtl');
+  await arabic.getByRole('navigation').getByRole('button', { name: messages.ar['admin.nav.orders'], exact: true }).click();
+  const pager = arabic.locator('[data-admin-pager="orders"]');
+  await pager.locator('[data-pager-next]').click();
+  await expect(pager).toHaveAttribute('data-page', '2');
+  const [previousBox, nextBox] = [await pager.locator('[data-pager-previous]').boundingBox(), await pager.locator('[data-pager-next]').boundingBox()];
+  expect(previousBox!.x, 'Previous sits to the right of Next').toBeGreaterThan(nextBox!.x);
+  for (const arrow of await pager.locator('svg').all()) expect(await arrow.evaluate(node => getComputedStyle(node).scale)).toMatch(/^-1\b/);
+  await shoot(arabic, 'ar-01-orders-middle-page');
+  await arabic.close();
 });

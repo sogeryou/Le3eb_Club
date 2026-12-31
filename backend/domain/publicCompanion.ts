@@ -8,6 +8,7 @@ import type {
 } from './types.js';
 import { resolveStoredGame, validOptions } from '../../shared/games.js';
 import { normalizeServiceUnit, type ServiceUnit } from '../../shared/serviceUnits.js';
+import { publicVoice } from './voiceGreeting.js';
 
 /** What the companion's base price is charged per. Rows saved before the unit existed read as hour. */
 export function companionServiceUnit(
@@ -108,6 +109,8 @@ export function publicCompanionGames(
         intro: gameRow.introduction,
         coverUrl: gameRow.coverUrl ?? null,
         coverIntro: gameRow.coverIntro,
+        /** The approved greeting of this game, or null: no play key is shown without one. */
+        voice: publicVoice(gameRow),
         ...(Object.keys(mergedOptions).length ? { gamePreferences: mergedOptions } : {}),
         services,
       },
@@ -165,6 +168,8 @@ export function publicCompanion(
       : null,
     reviewCount: visibleReviews.length,
     completedOrderCount: orders.filter(o => o.companionId === id && o.status === 'COMPLETED').length,
+    /** For rows that show the companion, not one game: the first game in profile order that has a greeting. */
+    voice: projectedGames?.find(g => g.voice)?.voice ?? null,
     ...(projectedGames
       ? {
           gameIds: projectedGames.map(g => g.gameId),

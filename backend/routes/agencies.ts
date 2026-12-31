@@ -22,6 +22,7 @@ import {
 import { agencyViews, profileChangeView } from '../domain/agencyViews.js';
 import { ownedImage, readPlayerImage } from '../storage/playerImages.js';
 import { hashPayload } from './playerWrites.js';
+import { rejectIfWordlistBlocked } from '../domain/contentWordlist.js';
 
 const actor = (req: express.Request) => (req as express.Request & { authUserId: string }).authUserId;
 const forbidden = () => new AgencyError(E.FORBIDDEN, 403);
@@ -219,6 +220,8 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
     if (profile.coverKey && !await readPlayerImage(profile.coverKey, id, 'agency_cover')) {
       throw new AgencyError(E.COVER_INVALID, 422, { field: 'cover' });
     }
+    if (rejectIfWordlistBlocked(ctx, res, 'name', profile.name)) return;
+    if (rejectIfWordlistBlocked(ctx, res, 'intro', profile.intro)) return;
     write(req, res, update ? 'AGENCY_RESUBMIT' : 'AGENCY_CREATE', (s, now) => {
       const region = requireEligible(s, user(id), now);
       const row: AgencyApplicationRow = { id: randomUUID(), userId: id, type: 'CREATE_AGENCY', region,
@@ -499,6 +502,10 @@ export function registerAgencyRoutes(app: express.Application, ctx: AppContext, 
     }
     owner(id, agencyId);
     if (ctx.playerMembership!(id)?.membershipId !== membershipId) throw forbidden();
+    // Only the text this change edits is checked against the wordlist.
+    const current = state.agencies.find(a => a.id === agencyId)!.profile;
+    if (rejectIfWordlistBlocked(ctx, res, 'name', profile.name, current.name)) return;
+    if (rejectIfWordlistBlocked(ctx, res, 'intro', profile.intro, current.intro)) return;
     write(req, res, 'AGENCY_PROFILE_SUBMIT', (s, now) => {
       const agency = agencyViews(ctx, s, id, now).getAgency(agencyId);
       checkVersion(agency, baseVersion);

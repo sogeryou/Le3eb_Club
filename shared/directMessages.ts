@@ -1,5 +1,7 @@
 export type DirectMessage = {
   gift?: import('./gifts.js').GiftMessage;
+  /** A fixed greeting line; clients show it in the reader's language. */
+  greeting?: { textId: import('./greetings.js').GreetingTextId };
   sequence: number;
   senderId: string;
   content: string;
@@ -15,6 +17,10 @@ export const activeStatus = (status: string): status is ConversationOrderStatus 
 export type ConversationSummary = {
   id: string;
   readOnly?: boolean;
+  /** The viewer sent a greeting here and cannot write again until the other person replies. */
+  awaitingGreetingReply?: boolean;
+  /** The other person started this conversation with a greeting. */
+  greetedByPeer?: boolean;
   deletedSenderIds?: string[];
   peer: { giftCompanionId?: string; id: string; displayName: string; avatarUrl: string | null; deleted?: boolean };
   lastMessage: DirectMessage | null;

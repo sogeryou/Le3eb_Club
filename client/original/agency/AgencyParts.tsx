@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type Ref } from 'react';
 import { Check, ChevronRight, Copy, ImagePlus } from 'lucide-react';
 import {
   AGENCY_COVER_MIMES,
@@ -42,7 +42,7 @@ export const agencyUi = {
 };
 
 /** The 34px pill of a row (Approve, Reject, Withdraw …) inside a 44px touch target. */
-export function RowButton({ tone = 'plain', children, className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: 'primary' | 'plain' }) {
+export function RowButton({ tone = 'plain', children, className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: 'primary' | 'plain'; ref?: Ref<HTMLButtonElement> }) {
   return <button type="button" {...props} className={`group inline-flex min-h-11 shrink-0 items-center disabled:opacity-35 ${className}`}>
     <span className={`inline-flex h-[34px] items-center whitespace-nowrap rounded-full px-3.5 text-sm font-semibold transition-transform group-active:scale-[0.97] ${tone === 'primary' ? 'bg-brand text-white' : 'bg-surface-1 text-ink'}`}>{children}</span>
   </button>;

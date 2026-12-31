@@ -12,6 +12,8 @@ import { CountrySheet } from './CountrySheet';
 import { DatePickerModal } from './DatePickerModal';
 import { useActiveSessionGuard } from './useActiveSessionGuard';
 import type { ProfileSaveResult } from './usePersonalProfile';
+import { CONTENT_WORDLIST_BLOCKED_CODE } from '@shared/moderation';
+import { wordlistMessage } from '../i18n/wordlistCopy';
 
 const field = 'w-full rounded-xl bg-surface-1 px-3.5 text-[15px] text-ink outline-none focus:ring-1 focus:ring-brand';
 const caption = 'block pb-1.5 text-[13px] font-semibold text-ink-2';
@@ -62,6 +64,8 @@ export function PersonalProfileEditor({ profile, busy, onSave, onBack, onPlaylin
   const [pickingBirthday, setPickingBirthday] = useState(false);
   // The date of birth the server last refused; its message stays until another date is picked.
   const [refusedBirthDate, setRefusedBirthDate] = useState<string | null>(null);
+  // Text the server refused for its wording; each message stays until that text is changed.
+  const [blockedText, setBlockedText] = useState<{ username?: string; bio?: string }>({});
   const exitDialog = useRef<HTMLDialogElement>(null);
   const exitAction = useRef(onBack);
   const username = draft.username ?? profile.username;
@@ -69,6 +73,8 @@ export function PersonalProfileEditor({ profile, busy, onSave, onBack, onPlaylin
   const bio = draft.bio ?? profile.bio;
   const birthDate = draft.birthDate ?? profile.birthDate ?? '';
   const birthDateRefused = refusedBirthDate !== null && refusedBirthDate === birthDate;
+  const nicknameBlocked = blockedText.username !== undefined && blockedText.username === username;
+  const bioBlocked = blockedText.bio !== undefined && blockedText.bio === bio;
   const changes: ProfileChanges = {
     ...(username !== profile.username ? { username } : {}),
     ...(country !== (profile.country ?? '') ? { country } : {}),
@@ -109,6 +115,8 @@ export function PersonalProfileEditor({ profile, busy, onSave, onBack, onPlaylin
         if (result.ok) setDraft({});
         // The server decides what a valid date of birth is (a real date, 1900 or later, 18 or older).
         else if (result.code === 'PROFILE_BIRTHDATE_INVALID') setRefusedBirthDate(changes.birthDate ?? null);
+        else if (result.code === CONTENT_WORDLIST_BLOCKED_CODE && result.field === 'username') setBlockedText({ username });
+        else if (result.code === CONTENT_WORDLIST_BLOCKED_CODE && result.field === 'bio') setBlockedText({ bio });
       }}>
         <PageHeader sticky title={localizeStatic("Edit Profile", "تعديل الملف الشخصي")} onBack={() => leave(onBack)} backDisabled={busy}
           end={<button type="submit" disabled={busy || !hasChanges || !valid}
@@ -123,8 +131,9 @@ export function PersonalProfileEditor({ profile, busy, onSave, onBack, onPlaylin
             <span className={caption}>{localizeStatic("Nickname", "الاسم المستعار")}</span>
             <input dir="auto" className={field + ' h-[50px]'} name="nickname" autoComplete="nickname" disabled={busy} value={username}
               onChange={event => setDraft(current => ({ ...current, username: event.target.value }))}
-              maxLength={128} aria-invalid={!valid} aria-describedby={!valid ? 'profile-nickname-error' : undefined} />
+              maxLength={128} aria-invalid={!valid || nicknameBlocked} aria-describedby={!valid || nicknameBlocked ? 'profile-nickname-error' : undefined} />
             {!valid && <span className="block pt-1.5 text-sm text-rose-300" id="profile-nickname-error">{localizeStatic("Enter a valid nickname (2–24 characters).", "أدخل اسمًا مستعارًا صالحًا من ٢ إلى ٢٤ حرفًا.")}</span>}
+            {valid && nicknameBlocked && <span role="alert" className="block pt-1.5 text-sm text-rose-300" id="profile-nickname-error">{wordlistMessage(locale, 'username')}</span>}
           </label>
 
           <div>
@@ -173,7 +182,9 @@ export function PersonalProfileEditor({ profile, busy, onSave, onBack, onPlaylin
               <bdi aria-hidden="true" className="font-normal text-ink-3">{bio.length} / {profileBioLimit}</bdi>
             </span>
             <textarea dir="auto" className={field + ' block min-h-28 py-3'} name="bio" disabled={busy} value={bio} maxLength={profileBioLimit}
+              aria-invalid={bioBlocked || undefined} aria-describedby={bioBlocked ? 'profile-bio-error' : undefined}
               onChange={event => setDraft(current => ({ ...current, bio: event.target.value }))} />
+            {bioBlocked && <span role="alert" className="block pt-1.5 text-sm text-rose-300" id="profile-bio-error">{wordlistMessage(locale, 'bio')}</span>}
           </label>
 
           <button type="button" onClick={() => leave(onPlaylinks)} disabled={busy}

@@ -8,6 +8,7 @@ import React from 'react';
 import { businessApi } from '../services/businessApi';
 import { ChevronRight, CheckCircle2, Check, Plus, Minus } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { COUPONS_ENABLED } from '../lib/features';
 import { Coupon } from '@shared/types';
 
 import { PageHeader } from '../components/PageHeader';
@@ -247,7 +248,7 @@ const {
                       <CoinIcon className="size-3.5" /> {selectedVariant.price * orderQuantity}
                     </span>
                   </div>
-                  <button
+                  {COUPONS_ENABLED && <button
                     disabled={availableCoupons.length === 0}
                     onClick={() => setShowCouponModal(true)}
                     className={`${summaryRow} w-full ${availableCoupons.length > 0 ? 'active:bg-surface-1' : 'cursor-not-allowed opacity-45'}`}
@@ -265,7 +266,7 @@ const {
                       </span>
                       {availableCoupons.length > 0 && <ChevronRight className="size-3.5 shrink-0 text-ink-3 rtl:rotate-180" />}
                     </span>
-                  </button>
+                  </button>}
                   <div className={`${summaryRow} text-[17px]`}>
                     <span>{t('order.finalPrice')}</span>
                     <span className="flex items-center gap-1.5 font-bold">
@@ -333,7 +334,7 @@ const {
 
               {/* Coupon Modal */}
               <AnimatePresence>
-                {showCouponModal && (
+                {COUPONS_ENABLED && showCouponModal && (
                   <>
                     <motion.div 
                       initial={{ opacity: 0 }}

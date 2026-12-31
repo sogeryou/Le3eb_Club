@@ -61,7 +61,7 @@ test('manual companion review gates discovery and orders', async ({ request, pag
     await adminPage.screenshot({ path: info.outputPath('admin-review-queue.png'), animations: 'disabled' });
     adminPage.once('dialog', dialog => dialog.accept('Introduction needs more detail'));
     const rejected = adminPage.waitForResponse(res => res.url().endsWith(`/api/admin/companions/${id}/review`) && res.request().method() === 'POST');
-    await row.getByRole('button', { name: '驳回' }).click();
+    await row.getByRole('button', { name: 'Reject', exact: true }).click();
     expect((await rejected).ok()).toBeTruthy();
   } finally { await adminContext.close(); }
   expect(await mine()).toMatchObject({ status: 'REJECTED', rejectionReason: 'Introduction needs more detail' });

@@ -37,7 +37,7 @@ export type ApplicationRow = {
 export function reviewSource(ctx: AppContext, actorId: string, row: ApplicationRow): PlayerReviewSource | undefined {
   const actor = ctx.getUserById(actorId);
   if (!actor || actor.deletion || actor.accountStatus === 'FROZEN' || actorId === row.userId) return;
-  if (actor.role === 'ADMIN' && actor.permissions?.includes('COMPANION_REVIEW')) return 'PLATFORM';
+  if (actor.role === 'ADMIN' && (actor.adminRoleTemplate === 'SUPER_ADMIN' || actor.adminRoleTemplate === 'CONTENT_ADMIN') && actor.permissions?.includes('COMPANION_REVIEW')) return 'PLATFORM';
   if (ownsApplication(ctx, actorId, row)) return 'OWNER';
 }
 
@@ -145,7 +145,8 @@ export function publish(ctx: AppContext, row: ApplicationRow, now: number) {
   game.coverImageKey = p.coverImageKey!;
   game.coverUrl = coverPath(p.coverImageKey!);
   game.coverIntro = p.coverIntro;
-  game.voiceGreeting = p.voiceGreeting ? { ...p.voiceGreeting, durationSec: p.voiceGreeting.durationSec } : undefined;
+  // An approved form without a recording clears the old one; the route then deletes its file.
+  game.voiceGreeting = p.voiceGreeting?.audioKey ? { audioKey: p.voiceGreeting.audioKey, durationSec: p.voiceGreeting.durationSec } : undefined;
   game.approvedProfileVersion++;
   game.updatedAt = now;
   if (resolvePrimaryCompanionGame(player!, ctx.companionGames) === game) player!.intro = game.introduction;
