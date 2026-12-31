@@ -12,7 +12,7 @@ import { serviceUnits, type ServiceUnit } from './serviceUnits.js';
  * - Joint Integration Spec v1.0 (§1.1, §3–5, §8 J01–J05 & J08)
  *
  * Owner decisions (Card 0):
- * - Voice greeting is OPTIONAL in this phase (no real voice storage yet).
+ * - Voice greeting is OPTIONAL. The recording itself is described in `voiceGreeting.ts`.
  * - Agency owner and Platform admin share the exact same `applicationId`, `version`,
  *   and decision endpoint (`POST /api/player/applications/:applicationId/decision`).
  * - Private verification screenshots never use permanent public URLs; every access is
@@ -43,8 +43,8 @@ export type PlayerImageMime = (typeof PLAYER_IMAGE_MIMES)[number];
 export const PLAYER_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 
 /**
- * Upload purposes reserved for companion applications (signed-upload contract).
- * Voice greeting storage is intentionally omitted in this phase (optional metadata only).
+ * Image upload purposes reserved for companion applications (signed-upload contract).
+ * The voice greeting uses its own purpose, `player_voice` (see `voiceGreeting.ts`).
  */
 export const PLAYER_UPLOAD_PURPOSES = ['player_cover', 'player_game_screenshot'] as const;
 export type PlayerUploadPurpose = (typeof PLAYER_UPLOAD_PURPOSES)[number];
@@ -237,14 +237,25 @@ export const PlayerApplicationDecisionRecordSchema = z.object({
 export type PlayerApplicationDecisionRecord = z.infer<typeof PlayerApplicationDecisionRecordSchema>;
 
 /**
- * Optional voice greeting metadata.
- * Owner decision: NO real voice file storage in this phase; voice greeting is optional.
+ * Optional voice greeting of one game profile.
+ * `audioKey` is the storage key from `POST /api/uploads/signed` with purpose `player_voice`; a
+ * submitted greeting must carry one. `durationSec` is what the client measured; on submit the
+ * server replaces it with the duration it reads from the stored file. Rows saved before recordings
+ * existed carry a duration only and are treated as having no greeting.
  */
 export const PlayerVoiceGreetingSchema = z.object({
   durationSec: z.number().min(PLAYER_VOICE_MIN_SECONDS).max(PLAYER_VOICE_MAX_SECONDS),
+  audioKey: z.string().trim().min(1).max(200).optional(),
   sourceGameId: z.string().min(1).nullable().optional(),
 });
 export type PlayerVoiceGreeting = z.infer<typeof PlayerVoiceGreetingSchema>;
+
+/** What a viewer of an application gets: where to play it, never the storage key. */
+export const PlayerVoiceGreetingViewSchema = z.object({
+  durationSec: z.number(),
+  accessPath: z.string().regex(/^\/api\/player\/applications\/[^/]+\/voice$/),
+});
+export type PlayerVoiceGreetingView = z.infer<typeof PlayerVoiceGreetingViewSchema>;
 
 export const PlayerServiceItemInputSchema = z.object({
   name: z.string().trim().min(PLAYER_SERVICE_NAME_MIN).max(PLAYER_SERVICE_NAME_MAX),
@@ -324,7 +335,7 @@ export const PlayerGamePolicySchema = z.object({
   enabled: z.boolean(),
   fields: z.array(PlayerGameFieldPolicySchema),
   screenshotRequired: z.boolean(),
-  /** Always false in this phase per owner decision (no voice storage). */
+  /** False by default: the greeting is optional (owner decision). */
   voiceGreetingRequired: z.boolean(),
   allowedUnits: z.array(z.enum(serviceUnits)),
   priceRanges: z.array(PlayerUnitPriceRangeSchema),
@@ -358,7 +369,7 @@ export const PlayerPresentationInputSchema = z.object({
   /** Independent copy from another approved game of the same user (PC-38). */
   reusedCoverFromGameId: z.string().trim().min(1).nullable().optional(),
   coverIntro: z.string().trim().min(PLAYER_COVER_INTRO_MIN).max(PLAYER_COVER_INTRO_MAX),
-  /** Optional in this phase (no real voice storage). */
+  /** Optional. Null or absent means no greeting. */
   voiceGreeting: PlayerVoiceGreetingSchema.nullable().optional(),
 });
 export type PlayerPresentationInput = z.infer<typeof PlayerPresentationInputSchema>;
@@ -532,7 +543,8 @@ export const PlayerApplicationDetailSchema = z.object({
   presentation: z.object({
     coverUrl: z.string().nullable(),
     coverIntro: z.string(),
-    voiceGreeting: PlayerVoiceGreetingSchema.nullable().optional(),
+    /** Null when there is no recording, or the viewer may no longer play it. */
+    voiceGreeting: PlayerVoiceGreetingViewSchema.nullable().optional(),
   }),
   services: z.array(PlayerServiceItemInputSchema),
   submittedAt: PlayerEpochMsSchema,
@@ -624,6 +636,12 @@ export const PLAYER_APPLICATION_API_ROUTES = {
   gamePolicy: { method: 'GET', path: '/api/player/games/:gameId/policy', requiresIdempotencyKey: false },
   getGameEdit: { method: 'GET', path: '/api/player/me/games/:gameId/edit', requiresIdempotencyKey: false },
   getPrivateImage: { method: 'GET', path: '/api/player/me/images/:key', requiresIdempotencyKey: false },
+  /** The applicant's own recording (draft, pending or approved). */
+  getOwnVoice: { method: 'GET', path: '/api/player/me/voice/:key', requiresIdempotencyKey: false },
+  /** An approved greeting; no sign-in. */
+  getVoice: { method: 'GET', path: '/api/player/voice/:key', requiresIdempotencyKey: false },
+  /** The recording of one application: the applicant, or whoever may review it while it is pending. */
+  getApplicationVoice: { method: 'GET', path: '/api/player/applications/:applicationId/voice', requiresIdempotencyKey: false },
   /** Returns PlayerDraftDetail, including a restored draft after rejection or withdrawal. */
   getGameDraft: { method: 'GET', path: '/api/player/me/drafts/:type/:gameId', requiresIdempotencyKey: false },
   getDraft: { method: 'GET', path: '/api/player/drafts/:draftId', requiresIdempotencyKey: false },

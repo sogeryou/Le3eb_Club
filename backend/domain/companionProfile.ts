@@ -99,7 +99,7 @@ export function resolveGamePolicy(
     enabled: override?.enabled ?? true,
     fields: defaultFieldsForGame(game),
     screenshotRequired: override?.screenshotRequired ?? game.group === 'competitive',
-    // Owner decision: voice greeting is optional in this phase (no real voice storage).
+    // Owner decision: the greeting stays optional. A submit enforces this flag if it is ever turned on.
     voiceGreetingRequired: false,
     allowedUnits: priceRanges.filter(range => range.enabled).map(range => range.unit),
     priceRanges,

@@ -9,6 +9,7 @@ import { playlinkNicknameLimit, type PlaylinkFields } from '@shared/personalProf
 import { SourceLabel } from './SourceLabel';
 import { applyCopy } from './applyCopy';
 import { clampPlayStyle } from './playStyleInput';
+import { wordlistMessage } from '../i18n/wordlistCopy';
 import { ResilientImage } from '../components/ResilientImage';
 import { useState } from 'react';
 import { Plus, Edit2, Send, Trash2 } from 'lucide-react';
@@ -93,7 +94,8 @@ export const AddPlaylinkView = ({
 }: {
   links: Playlink[], games: Game[],
   busy: boolean,
-  onSave: (gameId: string, link: PlaylinkFields) => Promise<void>,
+  /** Resolves to the field the server refused for its wording (`nickname` or `style`), if any. */
+  onSave: (gameId: string, link: PlaylinkFields) => Promise<string | undefined | void>,
   onBack: () => void,
   initialData?: Playlink
 }) => {
@@ -104,6 +106,10 @@ export const AddPlaylinkView = ({
   const [form, setForm] = useState<PlaylinkFields>(() => ({
     nickname: initialData?.nickname ?? '', ...(game && initialData ? validOptions(game, initialData) : {}),
   }));
+  // The text the server refused for its wording; the message stays under that input until it changes.
+  const [blocked, setBlocked] = useState<{ nickname?: string; style?: string }>({});
+  const nicknameBlocked = blocked.nickname !== undefined && blocked.nickname === form.nickname.trim();
+  const styleBlocked = blocked.style !== undefined && blocked.style === (form.style ?? '');
   // Play style is free text, so only the picked options can have gone out of date.
   const invalid = existing && game && gameFields.some(key => key !== 'style' && existing[key] != null && !game.options?.[key]?.includes(existing[key]!));
   const hasChoices = !!game && gameFields.some(key => key !== 'style' && game.options?.[key]?.length);
@@ -132,7 +138,9 @@ export const AddPlaylinkView = ({
             <SourceLabel text="Game Nickname/ID (Required)" />
             <input required disabled={busy} id="playlink-nickname" dir="auto" maxLength={playlinkNicknameLimit}
               value={form.nickname} onChange={e => setForm({ ...form, nickname: e.target.value })}
+              aria-invalid={nicknameBlocked || undefined} aria-describedby={nicknameBlocked ? 'playlink-nickname-error' : undefined}
               className="mt-2 block min-h-[50px] w-full rounded-[14px] bg-surface-1 px-4 text-base font-normal text-ink" />
+            {nicknameBlocked && <span role="alert" id="playlink-nickname-error" className="block pt-1.5 text-sm font-normal text-rose-300">{wordlistMessage(locale, 'field')}</span>}
           </label>
           <GameFields game={game} values={form} disabled={busy} prefix="playlink" skip={['style']}
             onChange={(key, value) => setForm({ ...form, [key]: value })} />
@@ -140,12 +148,19 @@ export const AddPlaylinkView = ({
           <label className={`flex min-h-16 items-center gap-3 text-sm ${hasChoices ? 'border-t border-line' : ''}`}>
             <span className="shrink-0 text-ink">{gameLabel('style', locale)}</span>
             <input id="playlink-style" type="text" disabled={busy} placeholder={applyCopy(locale).stylePlaceholder}
+              aria-invalid={styleBlocked || undefined} aria-describedby={styleBlocked ? 'playlink-style-error' : undefined}
               value={form.style ?? ''} onChange={event => setForm({ ...form, style: clampPlayStyle(event.target.value) })}
               className="min-h-11 min-w-0 flex-1 bg-transparent text-end font-semibold text-ink outline-none placeholder:font-medium placeholder:text-ink-3" />
           </label>
+          {styleBlocked && <p role="alert" id="playlink-style-error" className="pb-2 text-sm text-rose-300">{wordlistMessage(locale, 'field')}</p>}
           <div className="fixed inset-x-0 bottom-0 z-40 bg-canvas p-4">
             <button disabled={!form.nickname.trim() || busy}
-              onClick={() => void onSave(game.id, { nickname: form.nickname.trim(), ...validOptions(game, form) })}
+              onClick={async () => {
+                const sent = { nickname: form.nickname.trim(), ...validOptions(game, form) };
+                const refused = await onSave(game.id, sent);
+                if (refused === 'nickname') setBlocked({ nickname: sent.nickname });
+                else if (refused === 'style') setBlocked({ style: sent.style ?? '' });
+              }}
               className="flex min-h-12 w-full items-center justify-center gap-2 rounded-[14px] bg-brand text-[15px] font-bold text-white disabled:opacity-40">
               <Send className="size-4" /><SourceLabel text={busy ? 'Saving…' : 'Save'} />
             </button>

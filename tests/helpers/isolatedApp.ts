@@ -44,7 +44,7 @@ export async function isolatedApp(options: {
     'RESEND_API_KEY', 'AUTH_EMAIL_FROM', 'LOG_LEVEL', 'STORAGE_DATA_DIR', 'APPLE_AUTH_CLIENT_ID',
     'APPLE_AUTH_SERVICE_ID', 'APPLE_AUTH_REDIRECT_URI', 'GOOGLE_AUTH_CLIENT_SECRET', 'GOOGLE_AUTH_REDIRECT_URI',
     'S3_ENDPOINT', 'S3_REGION', 'S3_FORCE_PATH_STYLE', 'S3_PUBLIC_BASE_URL', 'S3_BUCKET_VISIBILITY',
-    'STORAGE_BACKUP_ENABLED', 'STORAGE_BACKUP_PREFIX']) delete env[key];
+    'STORAGE_BACKUP_ENABLED', 'STORAGE_BACKUP_PREFIX', 'CONTENT_WORDLIST_PATH']) delete env[key];
   Object.assign(env, options.env);
   if (options.objectStoreEndpoint) {
     Object.assign(env, {
@@ -173,6 +173,12 @@ export async function isolatedApp(options: {
     throw new Error('Disposable app did not start: ' + log);
   }
   return {
+    async crash() {
+      const exited = once(child, 'exit', { signal: AbortSignal.timeout(5000) });
+      signalGroup('SIGKILL');
+      const [, signal] = await exited;
+      if (signal !== 'SIGKILL') throw Error('Expected abrupt process termination');
+    },
     origin, root, stop, restart, log: () => log,
     state: () => JSON.parse(readFileSync(path.join(root, 'backend/data/storage.json'), 'utf8')),
     hasState: () => existsSync(path.join(root, 'backend/data/storage.json')),

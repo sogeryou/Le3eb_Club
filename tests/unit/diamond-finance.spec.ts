@@ -59,3 +59,28 @@ it('expires slots exactly seven days after submission and counts paid and approv
     { ...recent, status: 'PENDING' }, { ...recent, status: 'APPROVED' }], 'a', now)).toBe(3);
   expect(rollingWithdrawalCount([recent], 'a', now + 1)).toBe(0);
 });
+
+it('alerts only beyond ten days and keeps in-flight requests in the weekly limit', async () => {
+  const { payoutAlerts } = await import('../../backend/domain/manualPayout.js');
+  const now = 11 * 86400000;
+  const ctx = { getUserById: () => ({}), getBanError: () => null, ledger: { readUserAccounts: () => ({ recoverableDebt: 0 }) },
+    ledgerState: { assetLedgerEntries: [] } } as unknown as Parameters<typeof payoutAlerts>[0];
+  const row = { status: 'IN_TRANSIT', userId: 'a', sentAt: 86400000, createdAt: now } as Parameters<typeof payoutAlerts>[1];
+  expect(payoutAlerts(ctx, row, now)).toEqual({ overdue: false, manualReview: false });
+  expect(payoutAlerts(ctx, row, now + 1)).toEqual({ overdue: true, manualReview: false });
+  expect(rollingWithdrawalCount([row, { ...row, status: 'FAILED_RETURNED' }, { ...row, status: 'FAILED_NOT_SENT' }], 'a', now)).toBe(1);
+});
+
+it('flags downstream in-flight order and gift earnings linked to a refunded purchase', async () => {
+  const { refundExposure } = await import('../../backend/domain/manualPayout.js');
+  const ledgerState = {
+    assetLedgerEntries: [{ category: 'REFUND_CLAWBACK', referenceId: 'purchase', userId: 'buyer', timestamp: 1 }],
+    assetLots: [{ sourceType: 'RECHARGE', sourceRefId: 'purchase', id: 'lot' }],
+    assetAllocationEdges: ['ORDER','GIFT'].flatMap(targetType => [
+      { edgeType: 'MINT_DIAMOND', fromLotId: 'lot', toLotId: targetType, targetType },
+      { edgeType: 'WITHDRAW_HOLD', fromLotId: targetType, targetId: 'wd-' + targetType },
+    ]),
+  };
+  const alerts = refundExposure({ ledgerState } as unknown as Parameters<typeof refundExposure>[0]);
+  expect([...alerts.linked]).toEqual(['wd-ORDER','wd-GIFT']);
+});

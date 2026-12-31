@@ -59,7 +59,8 @@ describe.sequential('v4: pricing unit, order times, order list filters and my re
     });
     expect(response.status).toBe(200);
     const result = await response.json() as Order;
-    expect(result).toEqual(await detail(id, companion));
+    const expected = await detail(id, companion);
+    expect(result).toEqual('serverTime' in expected ? { ...expected, serverTime: expect.any(Number) } : expected);
     return result;
   };
 

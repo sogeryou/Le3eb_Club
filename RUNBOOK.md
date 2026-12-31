@@ -35,3 +35,11 @@ Use `scripts/rollback.sh` after a failed deploy; restore previous image tag and 
 在本地测试目录运行 `pnpm exec vitest run tests/integration/storage-restore.spec.ts`。它会用测试账号完成一笔沙盒充值和一笔待接单订单，复制 JSON 快照并关闭原实例，再用新进程加载快照。通过条件包括原订单可读、可用余额和冻结余额一致、钱包流水一致，以及取消后冻结额正确退回。测试不会读取或替换已部署环境的数据卷。
 
 线上执行同类演练时，先把备份恢复到另外的隔离数据卷，核对订单、余额、流水及附件。先记录快照时间、恢复耗时和核对结果，再考虑生产恢复。JSON 测试只覆盖业务数据文件，媒体附件和对象存储需要单独验收。
+
+## JSON writer handover
+
+Use a single API process and one persistent data directory on a local filesystem that supports OS file locking. Use Node 22.13+ with built-in SQLite available. The process holds an exclusive transaction on an empty `.writer.sqlite` lock file before loading JSON. Business data remains in `storage.json`. Independent volumes and active-active operation are unsupported. 多实例未验收。
+
+1. Schedule brief downtime. Drain traffic and stop the old process first, including on the first upgrade. Confirm exit before starting the replacement. Do not use overlapping rolling updates.
+2. Back up the stopped volume. Start one replacement on that volume and verify readiness before resuming traffic. A competing process exits with `JSON_WRITER_ALREADY_RUNNING`. Check the current process and mount if startup fails. Never delete or replace the lock file while a writer may be alive. The OS releases the lock on exit or crash. An inactive lock file can remain.
+3. To roll back, drain and stop the new process, verify exit, then start one previous binary on the same volume and check readiness. No business data migration or downgrade is required for the lock. Older binaries do not enforce this lock. Offline maintenance also requires a stopped service.

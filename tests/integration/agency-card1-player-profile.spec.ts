@@ -104,7 +104,7 @@ describe('Agency Card 1: multi-game companion profile split, storage migration &
 
   it('migrates v16 companions to v17 on startup while keeping historical orders byte-for-byte untouched', async () => {
     const state = app.state();
-    expect(state.schemaVersion).toBe(17);
+    expect(state.schemaVersion).toBe(18);
     expect(state.companionGames.length).toBeGreaterThanOrEqual(3);
     expect(state.companionServices.length).toBeGreaterThanOrEqual(3);
 

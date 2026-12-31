@@ -1,3 +1,4 @@
+import { buildPlayerWork } from '../domain/playerWork.js';
 import { playerWrites } from './playerWrites.js';
 import { randomUUID } from 'node:crypto';
 import type express from 'express';
@@ -10,7 +11,9 @@ import {
 } from '../../shared/playerApplications.js';
 import { findCatalogGame } from '../../shared/games.js';
 import type { AppContext } from '../app/context.js';
+import { rejectIfWordlistBlocked } from '../domain/contentWordlist.js';
 import { companionRegion } from '../domain/regionScope.js';
+import { releaseVoices } from '../domain/voiceGreeting.js';
 import {
   activeServicesForGame,
   activeServicesOnApprovedGames,
@@ -58,6 +61,16 @@ export function registerPlayerServiceRoutes(app: express.Application, ctx: AppCo
   app.get('/api/player/me/center', authMiddleware, (req, res) => {
     const userId = (req as express.Request & { authUserId: string }).authUserId;
     res.set('Cache-Control', 'private, no-store').json(buildPlayerCenterEntry(ctx, userId));
+  });
+
+  app.get('/api/player/me/work-stats', authMiddleware, (req, res) => {
+    const userId = (req as express.Request & { authUserId: string }).authUserId;
+    const player = companions.find(c => c.userId === userId);
+    res.set('Cache-Control', 'private, no-store');
+    if (!player || player.status !== 'APPROVED' || player.suspended) {
+      return sendError(res, 403, 'PLAYER_NOT_APPROVED', 'Approved player required');
+    }
+    return res.json(buildPlayerWork(ctx, player));
   });
 
   app.get('/api/player/me/games', authMiddleware, (req, res) => {
@@ -208,6 +221,8 @@ export function registerPlayerServiceRoutes(app: express.Application, ctx: AppCo
         });
         return;
       }
+      if (rejectIfWordlistBlocked(ctx, res, 'name', parsed.data.name)) return;
+      if (rejectIfWordlistBlocked(ctx, res, 'description', parsed.data.description)) return;
       if (usedBefore >= policy.maxServicesPerGame) {
         sendError(
           res,
@@ -317,6 +332,9 @@ export function registerPlayerServiceRoutes(app: express.Application, ctx: AppCo
         }
       }
 
+      if (rejectIfWordlistBlocked(ctx, res, 'name', parsed.data.name, service.name)) return;
+      if (rejectIfWordlistBlocked(ctx, res, 'description', parsed.data.description, service.description)) return;
+
       const now = Date.now();
       if (parsed.data.name !== undefined) service.name = parsed.data.name;
       if (parsed.data.description !== undefined) service.description = parsed.data.description;
@@ -409,6 +427,7 @@ export function registerPlayerServiceRoutes(app: express.Application, ctx: AppCo
     const userId = (req as express.Request & { authUserId: string }).authUserId;
     const catalogGame = findCatalogGame(req.params.gameId);
     const targetGameId = catalogGame?.id ?? req.params.gameId;
+    let removedVoice: string | undefined;
     withIdempotency(req, res, `player.game.delete:${targetGameId}`, { gameId: targetGameId }, () => {
       const companion = companions.find(c => c.userId === userId);
       if (!companion || companion.status !== 'APPROVED') {
@@ -451,6 +470,8 @@ export function registerPlayerServiceRoutes(app: express.Application, ctx: AppCo
       }
 
       const now = Date.now();
+      removedVoice = gameRow.voiceGreeting?.audioKey;
+      delete gameRow.voiceGreeting;
       gameRow.status = 'REMOVED';
       gameRow.removedAt = now;
       gameRow.updatedAt = now;
@@ -476,5 +497,7 @@ export function registerPlayerServiceRoutes(app: express.Application, ctx: AppCo
         },
       };
     });
+    // A removed game is no longer public; its greeting is deleted, not kept for a later return.
+    void releaseVoices(ctx, userId, [removedVoice]);
   });
 }

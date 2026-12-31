@@ -463,7 +463,7 @@ export const RETENTION_CATEGORIES: RetentionCategory[] = [
   financialText('finance-recharges', s => s.state.rechargeOrders.filter(r => r.userId === s.id), (s, r) => s.date(r.timestamp),
     r => r.riskReason !== undefined, r => { delete r.riskReason; }),
   financialText('finance-withdrawals', s => s.state.withdrawalRequests.filter(w => w.userId === s.id),
-    (s, w) => s.date(w.createdAt, w.reviewedAt, w.paidAt, w.cancelledAt),
+    (s, w) => s.date(w.createdAt, w.reviewedAt, w.paidAt, w.sentAt, w.failedAt, w.cancelledAt),
     w => w.adminNote !== undefined, w => { delete w.adminNote; }),
   financialText('finance-orders', s => s.state.orders.filter(o => o.userId === s.id), orderDate,
     o => o.createRequestId !== undefined || o.createRequestSignature !== undefined,
@@ -582,7 +582,7 @@ export function retentionHoldReasons(state: PersistedState, user: UserEntity): H
     (o.status === 'COMPLETED' && !o.settlementDone))) reasons.push('UNSETTLED_ORDER');
   if ((state.wallets[id]?.balance ?? 0) < 0 || (state.wallets[id]?.recoverableDebt ?? 0) > 0 ||
     (state.debtObligations ?? []).some(d => d.userId === id && d.remainingAmount > 0)) reasons.push('OUTSTANDING_DEBT');
-  if (state.withdrawalRequests.some(w => w.userId === id && (w.status === 'PENDING' || w.status === 'APPROVED'))) reasons.push('UNPAID_WITHDRAWAL');
+  if (state.withdrawalRequests.some(w => w.userId === id && (w.status === 'PENDING' || w.status === 'IN_TRANSIT' || w.status === 'APPROVED'))) reasons.push('UNPAID_WITHDRAWAL');
   const recharges = state.rechargeOrders.filter(r => r.userId === id);
   if (recharges.some(r => ['PENDING', 'PAID'].includes(r.status))) reasons.push('PENDING_PAYMENT');
   if ((state.wallets[id]?.frozenCoins ?? 0) > 0 || (state.diamondWallets[id]?.frozenBalance ?? 0) > 0) reasons.push('HELD_FUNDS');

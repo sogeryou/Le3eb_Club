@@ -55,7 +55,7 @@ export type SupportTicketView = {
 export type TicketNotificationKind = 'TICKET_REPLY' | 'TICKET_RESOLVED';
 /** Content moderation results sent to the author (owner rule, 2026-12-12). */
 export type ContentNotificationKind = 'CONTENT_REMOVED' | 'APPEAL_APPROVED' | 'APPEAL_REJECTED';
-export type SystemNotificationKind = TicketNotificationKind | ContentNotificationKind;
+export type SystemNotificationKind = 'WITHDRAWAL_FAILED' | TicketNotificationKind | ContentNotificationKind;
 export type SystemFeedKind = SystemNotificationKind |
   AgencyNotificationKind | PlayerApplicationNotificationKind;
 
@@ -63,7 +63,7 @@ export type PlayerApplicationNotificationPayload = {
   applicationId: string; version: number; agencyId?: string; dedupeKey: string;
 };
 export const ORDER_NOTIFICATION_EVENTS = [
-  'CREATED', 'ACCEPTED', 'BUYER_READY', 'COMPANION_READY', 'IN_SERVICE', 'AWAITING_COMPLETION', 'COMPLETED', 'CANCELLED', 'DISPUTED',
+  'CREATED', 'ACCEPTED', 'BUYER_READY', 'COMPANION_READY', 'IN_SERVICE', 'AWAITING_COMPLETION', 'COMPLETION_REMINDER', 'COMPLETED', 'CANCELLED', 'DISPUTED',
 ] as const;
 export type OrderNotificationEvent = typeof ORDER_NOTIFICATION_EVENTS[number];
 

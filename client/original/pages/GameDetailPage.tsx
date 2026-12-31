@@ -129,6 +129,7 @@ export function GameDetailPage() {
                           isPlaying={playingEPalId === epal.id}
                           onPlayToggle={(e) => handlePlayToggle(epal.id, e)}
                           detail={value ? gameLabel(value, locale) : undefined}
+                          voiceUrl={selectedGame ? epal.voiceByGame?.[selectedGame.id] : undefined}
                         />
                       );
                     })}

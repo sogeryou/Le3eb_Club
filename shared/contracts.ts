@@ -46,6 +46,10 @@ export interface PublicCompanion {
   rating: number | null;
   completedOrderCount: number;
   services?: { id: string; name: string; unitPrice: number; unit: string }[];
+  /** Approved voice greeting for rows that show the companion as a whole; null when none is recorded. */
+  voice?: { url: string; durationSec: number } | null;
+  /** Approved game profiles. `voice` is that game's greeting. */
+  games?: { gameId: string; voice?: { url: string; durationSec: number } | null; services: { id: string; legacyServiceId?: string }[] }[];
   reviews?: { id: string; rating: number; content: string; accountDeleted?: boolean; createdAt: number; displayName: string | null; avatarUrl: string | null }[];
 }
 
@@ -56,6 +60,8 @@ export interface OrderServiceFields {
   /** Both parties confirmed the start. Null until then. */
   serviceStartedAt: number | null;
   /** The order left "in service" (proof handed in, completed, stopped or cancelled). Null until then. */
+  autoConfirmAt?: number;
+  completionReminderSentAt?: number;
   serviceEndedAt: number | null;
   /** Which side of the order the signed-in user is on. */
   viewerRole: 'buyer' | 'companion';
