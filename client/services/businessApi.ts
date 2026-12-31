@@ -447,6 +447,9 @@ export const businessApi = {
     if (!response.ok) await readJsonResponse<never>(response);
     return response.blob();
   },
+  playerWork(token: string) {
+    return request<import('@shared/playerWork').PlayerWork>('/api/player/me/work-stats', 'GET', undefined, token);
+  },
   /** The signed-in user's orders, oldest first, filtered by the server. */
   listOrders(token: string, filter?: OrderListFilter) {
     return request<BusinessOrder[]>(`/api/orders${orderListQuery(filter)}`, 'GET', undefined, token);
