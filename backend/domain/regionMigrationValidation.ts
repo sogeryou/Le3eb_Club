@@ -51,7 +51,7 @@ const moderationAppeal = z.object({
   takedownAt: z.number().finite(),
 }).strict();
 const schema = snapshotSchema.extend({
-  schemaVersion: z.union([z.literal(11), z.literal(12), z.literal(13), z.literal(14), z.literal(15), z.literal(16), z.literal(17)]),
+  schemaVersion: z.union([z.literal(11), z.literal(12), z.literal(13), z.literal(14), z.literal(15), z.literal(16), z.literal(17), z.literal(18)]),
   communityPosts: z.array(snapshotSchema.shape.communityPosts.removeDefault().element.extend({
     accountDeletedAt: z.number().finite().optional(),
     moderation: contentModeration.optional(),
@@ -113,12 +113,12 @@ const schema = snapshotSchema.extend({
   })),
   systemNotifications: z.array(z.object({
     id: z.string(), recipientId: z.string(),
-    kind: z.enum(['TICKET_REPLY', 'TICKET_RESOLVED', 'CONTENT_REMOVED', 'APPEAL_APPROVED', 'APPEAL_REJECTED', 'ORDER_CHANGED',
+    kind: z.enum(['WITHDRAWAL_FAILED', 'TICKET_REPLY', 'TICKET_RESOLVED', 'CONTENT_REMOVED', 'APPEAL_APPROVED', 'APPEAL_REJECTED', 'ORDER_CHANGED',
       ...AGENCY_NOTIFICATION_KINDS, ...PLAYER_APPLICATION_NOTIFICATION_KINDS]),
     agency: AgencyNotificationPayloadSchema.optional(),
     playerApplication: z.object({ applicationId: z.string(), version: z.number().int().positive(),
       agencyId: z.string().optional(), dedupeKey: z.string() }).strict().optional(),
-    orderId: z.string().optional(), orderEvent: z.enum(['CREATED', 'ACCEPTED', 'BUYER_READY', 'COMPANION_READY', 'IN_SERVICE', 'AWAITING_COMPLETION', 'COMPLETED', 'CANCELLED', 'DISPUTED']).optional(),
+    orderId: z.string().optional(), orderEvent: z.enum(['CREATED', 'ACCEPTED', 'BUYER_READY', 'COMPANION_READY', 'IN_SERVICE', 'AWAITING_COMPLETION', 'COMPLETION_REMINDER', 'COMPLETED', 'CANCELLED', 'DISPUTED']).optional(),
     ticketId: z.string().optional(), ticketSubject: z.string().optional(), preview: z.string().optional(),
     targetType: z.enum(['COMMUNITY_POST', 'COMMUNITY_COMMENT']).optional(), targetId: z.string().optional(),
     postId: z.string().optional(), reasonCode: z.enum(moderationTakedownReasonCodes).optional(),

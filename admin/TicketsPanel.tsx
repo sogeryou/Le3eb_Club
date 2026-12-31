@@ -3,7 +3,9 @@ import { TICKET_BODY_MAX, type SupportTicketView, type TicketAttachmentView, typ
 import { PrivateImage } from '../client/components/PrivateImage';
 import { useI18n } from '../client/i18n/I18nProvider';
 import { formatOrderTime } from '../client/lib/orderTime';
-import { formatTicketSubject, ticketCopy } from '../client/original/ticketCopy';
+import { formatTicketSubject } from '../client/original/ticketCopy';
+import { useAdminLocale } from './adminLocale';
+import { adminTicketCopy } from './sharedCopy';
 import { adminApi } from './services/adminApi';
 import { fill, isDenied, supportCopy, type SupportCopy } from './supportCopy';
 
@@ -37,11 +39,11 @@ const ticketUser = (c: { user: string; userNamed: string }, row: { userId: strin
     : fill(c.user, { id: '\u2068' + row.userId + '\u2069' });
 
 export function TicketsPanel({ token, adminId, regionFilter }: { token: string; adminId?: string; regionFilter?: string }) {
-  const { locale } = useI18n();
+  const { locale } = useAdminLocale();
   const copy = supportCopy[locale];
   const c = copy.tickets;
   // Subjects are category codes; show the same names the user picked from.
-  const subject = (value: string) => formatTicketSubject(value, ticketCopy[locale]);
+  const subject = (value: string) => formatTicketSubject(value, adminTicketCopy(locale));
   const [status, setStatus] = useState<TicketStatus | ''>('');
   const [rows, setRows] = useState<SupportTicketView[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'failed' | 'forbidden'>('loading');

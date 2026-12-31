@@ -52,14 +52,17 @@ for (const locale of ['en', 'ar', 'tr'] as const) {
       const button = (name: string) => page.getByRole('button', { name, exact: true }).first();
       const back = () => button(s('Back', 'رجوع')).click();
 
-      // Order confirmation: Subtotal, Coupon and Final Price only; the Discount line is gone.
+      // Order confirmation: Subtotal and Final Price only; coupons are switched off, so there is no coupon row.
       await page.getByRole('heading', { name: '[LOCAL] PUBG Player', exact: true }).first().click();
       await button(s('Play')).click();
       await expect(page.getByRole('heading', { name: m['order.priceSummary'] })).toBeVisible();
-      for (const key of ['order.subtotal', 'order.coupon', 'order.finalPrice'] as const) {
+      for (const key of ['order.subtotal', 'order.finalPrice'] as const) {
         await expect(page.getByText(m[key], { exact: true })).toBeVisible();
       }
       await expect(page.getByText(m['order.discount'], { exact: true })).toHaveCount(0);
+      await expect(page.getByText(m['order.coupon'], { exact: true })).toHaveCount(0);
+      await expect(page.getByText(m['order.noCoupons'], { exact: true })).toHaveCount(0);
+      if (process.env.QA_CAPTURE) await page.screenshot({ path: `qa-artifacts/coupon-hidden/order-confirm-${locale}.png`, animations: 'disabled' });
       await page.goto(app.origin);
 
       // Me: the Settings row draws the standard gear.
