@@ -1,3 +1,4 @@
+import { WorkStats } from './WorkStats';
 import { intlLocale } from '../i18n/format';
 import { SourceLabel } from './SourceLabel';
 import { useSourceCopy } from '../i18n/sourceCopy';
@@ -71,6 +72,7 @@ export function OriginalPlayerCenter() {
    </span>
    <ProgressBar className="mt-3" percent={level?.isRanked ? 100 * level.score / (level.nextLevel?.minScore || level.score || 1) : 0} />
   </button>
+  {authToken && authUser && <WorkStats key={authUser.id} token={authToken} />}
   <FlatRows>
    {entries.map(({route, label, Icon}) => <FlatRow key={route} onClick={() => navigateTo(route)}
     leading={<Icon className="size-6 shrink-0" strokeWidth={1.8} aria-hidden="true"/>} title={label} />)}
