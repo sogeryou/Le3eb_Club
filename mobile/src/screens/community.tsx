@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import * as Crypto from 'expo-crypto';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { Action, Ask, Avatar, Copy, Input, PageHeader, Row, Segments, SignInPrompt, Status, TextLink, styles, colors } from '../components/ui';
+import { Action, Ask, Avatar, Copy, Input, PageHeader, Row, Segments, SignInPrompt, Status, TabTitle, TextLink, styles, colors } from '../components/ui';
 import { useApp } from '../providers/app-provider';
 import { api } from '../lib/runtime';
 import { useResource } from '../lib/use-resource';
@@ -74,7 +74,8 @@ export function Community({ favorites = false }: { favorites?: boolean }) {
   }, [favorites, gameId]);
   useFocusEffect(useCallback(() => { if (user) void load(feed); }, [user, feed, load]));
   return <SafeAreaView edges={['top']} style={styles.page}>
-    <PageHeader title={t(favorites ? 'mobile.favorites' : 'mobile.community')} end={user && !favorites ? <View style={{ paddingEnd: 12 }}><TextLink testID="community-new" label={t('mobile.newPost')} onPress={() => router.push('/community/new')} /></View> : undefined} />
+    {favorites ? <PageHeader title={t('mobile.favorites')} />
+      : <TabTitle title={t('mobile.community')} end={user ? <TextLink testID="community-new" label={t('mobile.newPost')} onPress={() => router.push('/community/new')} /> : undefined} />}
     {!user ? <SignInPrompt /> : <ScrollView testID="community-screen" contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={loading && Boolean(posts)} onRefresh={() => { void load(feed); }} tintColor={colors.muted} />}>
       {!favorites && <><Segments value={feed} onChange={value => { setPosts(undefined); setNotice(undefined); setFeed(value); }} options={[['latest', t('mobile.feedLatest')], ['hot', t('mobile.feedHot')], ['following', t('mobile.feedFollowing')]]} />
         <GamePicker id="community-game" value={gameId} none={t('mobile.allGames')} onChange={value => { setPosts(undefined); setNotice(undefined); setGameId(value); }} />

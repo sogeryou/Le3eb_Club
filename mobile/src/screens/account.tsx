@@ -2,12 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Action, Ask, Avatar, Copy, Input, Line, PageHeader, Row, SignInPrompt, Status, TextLink, styles, colors } from '../components/ui';
+import { Action, Ask, Avatar, Confirm, Copy, Icon, Input, Line, ListRow, PageHeader, Row, SignInPrompt, Status, TextLink, styles, colors } from '../components/ui';
 import { useApp } from '../providers/app-provider';
 import { api } from '../lib/runtime';
 import { useResource } from '../lib/use-resource';
 import { formatNumber, inlineTime } from '../lib/locale';
 import { pickImage } from '../lib/pick-image';
+import { openWebPath } from '../lib/web-links';
 import { signedUpload } from '../lib/uploads';
 import { accountError, bioLimit, cleanCode, deletionBlocker, deletionReady, passwordProblem, profileChanges, profileForm, profileProblem,
   type DeletionPreview, type LoginMethods as Methods, type Profile, type ProfileForm } from '../lib/account';
@@ -16,6 +17,7 @@ import { loginMethodsCopy, type LoginMethodPurpose } from '../../../shared/login
 import { PASSWORD_LEGACY_MAX_LENGTH, PASSWORD_MAX_LENGTH } from '../../../shared/passwordPolicy';
 import type { AuthSession } from '../../../shared/contracts';
 import type { MobileMessageKey } from '../../../shared/mobileMessages';
+import type { MobileLocale } from '../lib/locale';
 
 const label = [styles.muted, { fontSize: 13 }];
 const errorCode = (failure: unknown) => failure instanceof Error ? failure.message : '';
@@ -40,6 +42,14 @@ export function Settings() {
   const { t, locale, user } = useApp();
   const row = (text: string, testID: string, path: '/account/profile' | '/account/password' | '/account/methods' | '/reports' | { pathname: '/people'; params: { tab: 'blocked' } }) => <Pressable accessibilityRole="button" accessibilityLabel={text} testID={testID} onPress={() => router.push(path)} style={({ pressed }) => ({ minHeight: 52, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
     <Row style={{ justifyContent: 'space-between' }}><Copy style={{ fontSize: 16 }}>{text}</Copy><Copy style={{ color: colors.muted, fontSize: 20 }}>{'›'}</Copy></Row></Pressable>;
+  const [failed, setFailed] = useState(false);
+  const [webError, setWebError] = useState<MobileMessageKey>();
+  const openLegal = (path: '/privacy' | '/terms') => {
+    setWebError(undefined);
+    void openWebPath(path).catch(failure => setWebError(/MOBILE_WEB_UNAVAILABLE/.test(errorCode(failure)) ? 'mobile.webUnavailable' : 'mobile.error'));
+  };
+  const link = (text: string, testID: string, onPress: () => void) => <Pressable accessibilityRole="button" accessibilityLabel={text} testID={testID} onPress={onPress} style={({ pressed }) => ({ minHeight: 52, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+    <Row style={{ justifyContent: 'space-between' }}><Copy style={{ fontSize: 16 }}>{text}</Copy><Copy style={{ color: colors.muted, fontSize: 20 }}>{'›'}</Copy></Row></Pressable>;
   return <Screen title={t('mobile.settings')} testID="settings-screen">
     <View>
       {row(t('mobile.editProfile'), 'settings-profile', '/account/profile')}<View style={styles.divider} />
@@ -48,8 +58,32 @@ export function Settings() {
       <View style={styles.divider} />{row(t('mobile.blockedUsers'), 'settings-blocked', { pathname: '/people', params: { tab: 'blocked' } })}
       <View style={styles.divider} />{row(t('mobile.myReports'), 'settings-reports', '/reports')}
     </View>
+    <View>{link(t('mobile.language'), 'settings-language', () => router.push('/account/language'))}</View>
+    <View>
+      {link(t('mobile.privacy'), 'me-privacy', () => openLegal('/privacy'))}<View style={styles.divider} />
+      {link(t('mobile.terms'), 'me-terms', () => openLegal('/terms'))}
+      {webError && <Copy accessibilityRole="alert" style={{ color: colors.danger }}>{t(webError)}</Copy>}
+    </View>
+    {failed && <Copy accessibilityRole="alert" style={{ color: colors.danger }}>{t('mobile.error')}</Copy>}
+    <Action testID="me-logout" label={t('mobile.logout')} secondary onPress={() => { setFailed(false); void api.logout().then(() => router.replace('/'), () => setFailed(true)); }} />
     {user?.role !== 'ADMIN' && <Action testID="settings-delete" danger secondary label={accountDeletionCopy(locale).title} onPress={() => router.push('/account/delete')} />}
   </Screen>;
+}
+
+/** The language list, as in the v4 design: three rows, a tick on the current one, and a confirmation before switching. */
+export function LanguagePage() {
+  const { t, locale, setLocale } = useApp();
+  const [next, setNext] = useState<MobileLocale>();
+  const [failed, setFailed] = useState(false);
+  return <SafeAreaView edges={['top']} style={styles.page}><PageHeader title={t('mobile.language')} />
+    <ScrollView testID="language-screen">
+      {([['en', 'English'], ['ar', 'العربية'], ['tr', 'Türkçe']] as const).map(([value, text], index) => <ListRow key={value} first={index === 0} chevron={false} label={text} testID={'language-' + value}
+        onPress={() => { if (value === locale) router.back(); else setNext(value); }} value={locale === value ? <Icon name="check" color={colors.accent} /> : undefined} />)}
+      {failed && <Copy accessibilityRole="alert" style={{ padding: 16, color: colors.danger }}>{t('mobile.restart')}</Copy>}
+    </ScrollView>
+    <Confirm open={Boolean(next)} id="language" title={t('v4.changeLanguage')} text={t('v4.changeLanguageBody')} yes={t('v4.confirm')} no={t('mobile.cancel')}
+      onNo={() => setNext(undefined)} onYes={() => { const value = next; setNext(undefined); if (value) void setLocale(value).catch(() => setFailed(true)); }} />
+  </SafeAreaView>;
 }
 
 export function EditProfile() {

@@ -2,7 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { FlatList, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
-import { Avatar, Copy, Header, Row, Segments, SignInPrompt, Status, styles, colors } from '../components/ui';
+import { Avatar, Copy, Row, Segments, SignInPrompt, Status, TabTitle, styles, colors } from '../components/ui';
 import { useApp } from '../providers/app-provider';
 import { api } from '../lib/runtime';
 import { formatDateTime, formatNumber, formatOrderTime } from '../lib/locale';
@@ -48,7 +48,7 @@ export default function Inbox() {
   const noNotices = shown && tab === 'system' ? <View style={styles.status}><Copy>{supportCopy(locale).systemNotificationsEmpty}</Copy></View> : status;
   const list = { contentContainerStyle: { paddingHorizontal: 22, paddingBottom: 32 }, ItemSeparatorComponent: () => <View style={styles.divider} />,
     refreshing: Boolean(shown) && loading, onRefresh: () => { void load(); }, ListEmptyComponent: status };
-  return <SafeAreaView edges={['top']} style={styles.page}><Header />
+  return <SafeAreaView edges={['top']} style={styles.page}><TabTitle title={t('mobile.messages')} />
     <View style={{ paddingHorizontal: 22, gap: 14 }}><Copy style={styles.title}>{t('mobile.messages')}</Copy>
       {user && <Segments value={tab} onChange={setTab} options={[['messages', t('mobile.messages')], ['orders', t('mobile.tabOrders')], ['system', t('mobile.tabSystem')], ['social', t('mobile.tabSocial')]]} />}</View>
     {!user ? <SignInPrompt /> : tab === 'social' ? <ScrollView><SocialNotifications /></ScrollView> : tab === 'messages'
