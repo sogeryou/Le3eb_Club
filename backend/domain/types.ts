@@ -58,7 +58,7 @@ export type WithdrawalRequest = {
   feeUsd: number;
   payoutUsd: number;
   channel: string;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'PAID';
+  status: 'PENDING' | 'APPROVED' | 'PAID' | 'REJECTED' | 'CANCELLED' | 'IN_TRANSIT' | 'FAILED_NOT_SENT' | 'FAILED_RETURNED';
   rules?: DiamondPolicy['rules'];
   policyId?: string;
   paidAt?: number;
@@ -69,6 +69,12 @@ export type WithdrawalRequest = {
   reviewedBy?: string;
   adminNote?: string;
   orderRef?: string;
+  sentAt?: number;
+  sentBy?: string;
+  orderRefFingerprint?: string;
+  failedAt?: number;
+  failedBy?: string;
+  confirmation?: 'CHAIN_SUCCESS' | 'RECEIVED';
 };
 
 export type StoredReportAttachment = {
@@ -335,7 +341,13 @@ export type CompanionSettlementRunEntity = {
   processedCount: number;
   skippedCount: number;
   totalCompanions: number;
+  /** Why the week as a whole stopped. The kind of failure only: no names, e-mails or message content. */
   lastError?: string;
+  /**
+   * Companions the week was settled without, each still owed this week. An entry leaves the list
+   * when that companion's week is settled; until then none of their later weeks are settled.
+   */
+  failures?: Array<{ companionId: string; error: string; failedAt: number }>;
 };
 
 export type CompanionLevelConfigEntity = {
@@ -525,6 +537,8 @@ export type PersistedState = {
     disputeReason?: string;
     serviceDisputedAt?: number;
     disputeAttachments?: { id: string; name: string; mime: DisputeAttachmentMime }[];
+    autoConfirmAt?: number;
+    completionReminderSentAt?: number;
     completionProof?: { id: string; mime: 'image/jpeg' | 'image/png' | 'image/webp'; submittedAt: number };
     settlementDone?: boolean;
     fundingStatus?: 'HELD' | 'SPENT' | 'RELEASED';

@@ -9,9 +9,11 @@ import {
 } from '../shared/playerApplications';
 import { gameFields, gameLabel } from '../shared/gameOptions';
 import { PrivateImage } from '../client/components/PrivateImage';
+import { adminGameLabel, adminServiceUnit, useAdminRegionCopy } from './sharedCopy';
+import { useAdminLocale } from './adminLocale';
+import { adminTime } from './format';
 import { VoiceClip } from '../client/voice/VoiceKey';
 import { stopVoice } from '../client/voice/voicePlayer';
-import { useRegionCopy } from '../client/components/RegionChangePanel';
 import { useI18n } from '../client/i18n/I18nProvider';
 import { localizeServiceUnit } from '../client/i18n/serviceUnit';
 import { AgencyApiError } from '../client/services/agencyApi';
@@ -22,7 +24,7 @@ type Detail = { status: 'loading' } | { status: 'error'; forbidden: boolean } | 
 
 const panel = 'rounded-2xl border border-white/10 bg-white/5 p-4';
 const button = 'rounded-xl px-3 py-2 text-xs font-bold transition-colors disabled:opacity-40';
-const time = (value?: number | null) => value ? new Date(value).toLocaleString() : '—';
+const time = adminTime;
 
 /** Codes that mean another reviewer (the agency owner or another admin) decided first. */
 const TAKEN = new Set<string>([E.ALREADY_DECIDED, E.VERSION_CONFLICT, E.NOT_PENDING]);
@@ -34,8 +36,9 @@ const TAKEN = new Set<string>([E.ALREADY_DECIDED, E.VERSION_CONFLICT, E.NOT_PEND
  * latest state after a refresh.
  */
 export function PlayerApplicationReview({ token }: { token: string }) {
-  const { t, locale } = useI18n();
-  const regionNames = useRegionCopy().names;
+  const { t } = useI18n();
+  const admin = useAdminLocale();
+  const regionNames = useAdminRegionCopy().names;
   const regionName = (region?: string | null) => region ? regionNames[region as keyof typeof regionNames] ?? region : '—';
   const [status, setStatus] = useState<PlayerSubmittedApplicationStatus>('PENDING_REVIEW');
   const [queue, setQueue] = useState<Queue>({ status: 'loading', items: [], nextCursor: null });
@@ -176,7 +179,7 @@ export function PlayerApplicationReview({ token }: { token: string }) {
           [t('admin.playerApps.region'), regionName(d.region)],
           [t('admin.playerApps.agency'), d.agencyId ?? t('admin.playerApps.noAgency')],
           [t('admin.playerApps.submittedAt'), time(d.submittedAt)],
-          ...([[t('player.apply.account'), d.gameDetails.gameAccountId], ...gameFields.map(field => [gameLabel(field, locale), d.gameDetails[field]] as const)] as const)
+          ...([[t('player.apply.account'), d.gameDetails.gameAccountId], ...gameFields.map(field => [adminGameLabel(field, admin.locale), d.gameDetails[field]] as const)] as const)
             .filter(([, value]) => value).map(([label, value]) => [label, String(value)] as [string, string]),
         ];
         const pending = d.status === 'PENDING_REVIEW';
@@ -224,7 +227,7 @@ export function PlayerApplicationReview({ token }: { token: string }) {
             </form>}
           </div>
           {d.services.map((service, index) => <p key={index} className="rounded-xl bg-white/5 p-3">
-            <bdi className="font-bold">{service.name}</bdi> · {service.unitPrice} / {localizeServiceUnit(service.unit, locale)}
+            <bdi className="font-bold">{service.name}</bdi> · {service.unitPrice} / {adminServiceUnit(service.unit, admin.locale)}
             <span className="block text-gray-400" dir="auto">{service.description}</span>
           </p>)}
 

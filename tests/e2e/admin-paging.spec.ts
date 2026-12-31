@@ -5,7 +5,11 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import { messages } from '../../client/i18n/messages';
 import { BUSINESS_TOKEN_KEY, BUSINESS_UI_AUTH_KEY } from '../../client/router/routes';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
+import { ADMIN_TEXTS, type AdminText } from '../../admin/text';
 import { isolatedApp } from '../helpers/isolatedApp';
+
+/** The console's older pages keep their text under its Chinese form; this gives the English one. */
+const en = (text: AdminText) => ADMIN_TEXTS[text][0];
 
 /**
  * The five paged admin lists (companion review, orders, reviews, risk events, audit logs), clicked
@@ -66,11 +70,11 @@ test('each paged admin list pages forward and back, stops at both ends, and retu
   }
 
   const lists = [
-    { nav: 'admin.nav.companions', path: 'companions', key: 'companions', order: '升序' },
-    { nav: 'admin.nav.orders', path: 'orders', key: 'orders', order: '升序' },
-    { nav: 'admin.nav.reviews', path: 'reviews', key: 'reviews', order: '升序' },
-    { nav: 'admin.nav.risks', path: 'risk-events', key: 'risks', order: '升序' },
-    { nav: 'admin.nav.audit', path: 'audit-logs', key: 'audit', order: '最早优先' },
+    { nav: 'admin.nav.companions', path: 'companions', key: 'companions', order: en('升序') },
+    { nav: 'admin.nav.orders', path: 'orders', key: 'orders', order: en('升序') },
+    { nav: 'admin.nav.reviews', path: 'reviews', key: 'reviews', order: en('升序') },
+    { nav: 'admin.nav.risks', path: 'risk-events', key: 'risks', order: en('升序') },
+    { nav: 'admin.nav.audit', path: 'audit-logs', key: 'audit', order: en('最早优先') },
   ] as const;
   // Every list request, in order, with the page asked for.
   type Seen = { path: string; page: string; ids: string[] };
@@ -113,7 +117,7 @@ test('each paged admin list pages forward and back, stops at both ends, and retu
     const pager = page.locator(`[data-admin-pager="${list.key}"]`);
     const previous = pager.locator('[data-pager-previous]');
     const next = pager.locator('[data-pager-next]');
-    const apply = page.getByRole('button', { name: list.key === 'audit' ? '应用' : '应用筛选', exact: true });
+    const apply = page.getByRole('button', { name: list.key === 'audit' ? en('应用') : en('应用筛选'), exact: true });
     const onPage = async (number: number) => {
       await expect(pager, `${list.key} page ${number}`).toHaveAttribute('data-page', String(number));
       await expect.poll(async () => (await rows()).length, { message: `${list.key} page ${number} has its row` }).toBe(1);
@@ -124,7 +128,7 @@ test('each paged admin list pages forward and back, stops at both ends, and retu
       await expect(pager).toHaveAttribute('data-page', '1');
       await expect(previous).toBeDisabled();
       await expect(next).toBeDisabled();
-      await page.getByPlaceholder('状态筛选').fill('');
+      await page.getByPlaceholder(en('状态筛选')).fill('');
       await apply.click();
     }
 
@@ -148,7 +152,7 @@ test('each paged admin list pages forward and back, stops at both ends, and retu
 
     if (list.key === 'risks') {
       // A write refreshes the lists; the page on screen stays.
-      await page.locator(`[data-admin-row="${second}"]:visible`).getByRole('button', { name: '标记已处理', exact: true }).click();
+      await page.locator(`[data-admin-row="${second}"]:visible`).getByRole('button', { name: en('标记已处理'), exact: true }).click();
       await expect.poll(() => seen.slice(mark).filter(entry => entry.path === list.path).length).toBeGreaterThan(1);
       expect(seen.slice(mark).filter(entry => entry.path === list.path).every(entry => entry.page === '2')).toBe(true);
       expect(await onPage(2)).toBe(second);

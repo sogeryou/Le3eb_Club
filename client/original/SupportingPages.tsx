@@ -8,8 +8,7 @@ import { AuthModal } from '../components/auth/AuthModal';
 import { PageHeader } from '../components/PageHeader';
 import { useState, type ReactNode } from 'react';
 import { businessApi } from '../services/businessApi';
-import type { PlayerRanking } from '@shared/types';
-import { LEVEL_TIERS } from '../../backend/policy/leveling';
+import { useCompanionLevel } from './useCompanionLevel';
 import { periodStart } from './PlayerReviewPages';
 import { useActiveSessionGuard } from './useActiveSessionGuard';
 import { SettingsSubPage } from './presentationPrimitives';
@@ -34,15 +33,17 @@ export function OriginalAuthModal() {
  const app=useApp(); return <AuthModal show={app.showAuthModal} onClose={()=>app.setShowAuthModal(false)} authMode={app.authMode} setAuthMode={app.setAuthMode} authLoginMethod={app.authLoginMethod} setAuthLoginMethod={app.setAuthLoginMethod} authEmail={app.authEmail} setAuthEmail={app.setAuthEmail} authPassword={app.authPassword} setAuthPassword={app.setAuthPassword} authEmailCode={app.authEmailCode} setAuthEmailCode={app.setAuthEmailCode} authCodeCooldown={app.authCodeCooldown} authCodeSending={app.authCodeSending} authUsername={app.authUsername} setAuthUsername={app.setAuthUsername} authStatus={app.authStatus} onSendEmailCode={app.handleSendAuthEmailCode} onSubmit={app.handleAuthSubmit} t={app.t}/>;
 }
 
-export function OriginalPlayerCenter({ ranking }: { ranking?: PlayerRanking | null }) {
+export function OriginalPlayerCenter() {
   const localizeStatic = useSourceCopy();
- const { authUser, handleBack, locale, navigateTo, transactions } = useApp();
- const nextLevel = ranking && LEVEL_TIERS.find(tier => tier.level === ranking.level + 1);
- const ledger = transactions.filter(entry => entry.userId === authUser?.id);
+ const { authToken, authUser, handleBack, locale, navigateTo, transactions } = useApp();
+ const levelState = useCompanionLevel(authToken);
+ const level = levelState.status === 'ready' ? levelState.level : null;
  const start = periodStart('WEEK');
+ // Order income of this week, from the account's own ledger; nothing to show while the ledger is empty.
+ const ledger = transactions.filter(entry => entry.userId === authUser?.id);
  const weeklyIncome = ledger.length
   ? ledger.reduce((total, entry) => entry.type === 'INCOME' && entry.timestamp >= start ? total + entry.amount : total, 0)
-  : ranking?.weeklyStats.totalIncome;
+  : undefined;
  const entries = [
   { route: 'PLAYER_ORDERS', label: localizeStatic("Customer Orders", "طلبات العملاء"), Icon: File },
   { route: 'PLAYER_SERVICES', label: localizeStatic("Game Services", "خدمات الألعاب"), Icon: Gamepad2 },
@@ -58,8 +59,8 @@ export function OriginalPlayerCenter({ ranking }: { ranking?: PlayerRanking | nu
    </span>
    <span className="mt-1 flex items-end justify-between gap-3">
     <span className="min-w-0">
-     <span className="text-[44px] font-extrabold leading-none tracking-tight">{ranking ? <><SourceLabel text={"LV."} /> {ranking.level}</> : '—'}</span>
-     {nextLevel && <span className="ms-1.5 text-ink-3"><SourceLabel text={"/ LV."} />{nextLevel.level}</span>}
+     <span className="text-[44px] font-extrabold leading-none tracking-tight">{level?.isRanked ? <><SourceLabel text={"LV."} /> {level.level}</> : '—'}</span>
+     {level?.isRanked && level.nextLevel && <span className="ms-1.5 text-ink-3"><SourceLabel text={"/ LV."} />{level.nextLevel.level}</span>}
     </span>
     <span className="shrink-0 text-end">
      <span className="block text-xs text-ink-2">{localizeStatic("Weekly Income", "الدخل الأسبوعي")}</span>
@@ -68,7 +69,7 @@ export function OriginalPlayerCenter({ ranking }: { ranking?: PlayerRanking | nu
      </span>
     </span>
    </span>
-   <ProgressBar className="mt-3" percent={ranking ? 100 * ranking.score / (nextLevel?.scoreMin || ranking.score || 1) : 0} />
+   <ProgressBar className="mt-3" percent={level?.isRanked ? 100 * level.score / (level.nextLevel?.minScore || level.score || 1) : 0} />
   </button>
   <FlatRows>
    {entries.map(({route, label, Icon}) => <FlatRow key={route} onClick={() => navigateTo(route)}

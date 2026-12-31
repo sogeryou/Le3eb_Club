@@ -7,7 +7,7 @@ import {
   type AgencyMember,
   type AgencyPage,
 } from '../shared/agency';
-import { useRegionCopy } from '../client/components/RegionChangePanel';
+import { useAdminRegionCopy } from './sharedCopy';
 import { useI18n } from '../client/i18n/I18nProvider';
 import { formatOrderTime } from '../client/lib/orderTime';
 import type { AgencyMessageKey } from '../client/i18n/agencyMessages';
@@ -60,7 +60,7 @@ export function usePaged<T>(key: string | null, read: (cursor?: string) => Promi
  */
 export function AgencyManagement({ token }: { token: string }) {
   const { t } = useI18n();
-  const regionNames = useRegionCopy().names;
+  const regionNames = useAdminRegionCopy().names;
   const regionName = (region: string) => regionNames[region as keyof typeof regionNames] ?? region;
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState({ q: '', status: 'ACTIVE' });

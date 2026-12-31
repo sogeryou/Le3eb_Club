@@ -124,6 +124,7 @@ export const ticketCopy: Record<Locale, TicketCopy> = {
     systemNotificationsLoading: 'Loading notifications…',
     systemNotificationsEmpty: 'No system notifications yet.',
     systemNotificationTitles: {
+      WITHDRAWAL_FAILED: 'Withdrawal failed. Diamonds returned.',
       TICKET_REPLY: 'Support replied to your ticket',
       TICKET_RESOLVED: 'Your support ticket was resolved',
       CONTENT_REMOVED: 'Your content was removed',
@@ -140,6 +141,7 @@ export const ticketCopy: Record<Locale, TicketCopy> = {
       COMPANION_READY: 'Companion is ready to start',
       IN_SERVICE: 'Order started',
       AWAITING_COMPLETION: 'Service done, waiting for confirmation',
+      COMPLETION_REMINDER: 'Auto-confirms within 1 hour',
       COMPLETED: 'Order completed',
       DISPUTED: 'Order is in dispute',
       CANCELLED: 'Order cancelled',
@@ -209,6 +211,7 @@ export const ticketCopy: Record<Locale, TicketCopy> = {
     systemNotificationsLoading: 'جارٍ تحميل الإشعارات…',
     systemNotificationsEmpty: 'لا توجد إشعارات نظام بعد.',
     systemNotificationTitles: {
+      WITHDRAWAL_FAILED: 'تعذّر السحب وأُعيد الألماس.',
       TICKET_REPLY: 'ردّ الدعم على تذكرتك',
       TICKET_RESOLVED: 'تم حل تذكرة الدعم الخاصة بك',
       CONTENT_REMOVED: 'تمت إزالة المحتوى الخاص بك',
@@ -225,6 +228,7 @@ export const ticketCopy: Record<Locale, TicketCopy> = {
       COMPANION_READY: 'الرفيق جاهز للبدء',
       IN_SERVICE: 'بدأ تنفيذ الطلب',
       AWAITING_COMPLETION: 'انتهت الخدمة، بانتظار التأكيد',
+      COMPLETION_REMINDER: 'تأكيد تلقائي خلال ساعة',
       COMPLETED: 'اكتمل الطلب',
       DISPUTED: 'الطلب قيد النزاع',
       CANCELLED: 'تم إلغاء الطلب',
@@ -294,6 +298,7 @@ export const ticketCopy: Record<Locale, TicketCopy> = {
     systemNotificationsLoading: 'Bildirimler yükleniyor…',
     systemNotificationsEmpty: 'Henüz sistem bildirimi yok.',
     systemNotificationTitles: {
+      WITHDRAWAL_FAILED: 'Çekim başarısız. Elmaslar iade edildi.',
       TICKET_REPLY: 'Destek ekibi talebinize yanıt verdi',
       TICKET_RESOLVED: 'Destek talebiniz çözüldü',
       CONTENT_REMOVED: 'İçeriğiniz kaldırıldı',
@@ -310,6 +315,7 @@ export const ticketCopy: Record<Locale, TicketCopy> = {
       COMPANION_READY: 'Oyun arkadaşı başlamaya hazır',
       IN_SERVICE: 'Sipariş başladı',
       AWAITING_COMPLETION: 'Hizmet bitti, onay bekleniyor',
+      COMPLETION_REMINDER: '1 saat içinde otomatik onaylanır',
       COMPLETED: 'Sipariş tamamlandı',
       DISPUTED: 'Siparişte anlaşmazlık var',
       CANCELLED: 'Sipariş iptal edildi',

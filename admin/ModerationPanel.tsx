@@ -3,7 +3,8 @@ import { MODERATION_REASON_MAX_LENGTH, moderationTakedownReasonCodes, type Moder
 import { PrivateImage } from '../client/components/PrivateImage';
 import { useI18n } from '../client/i18n/I18nProvider';
 import { formatOrderTime } from '../client/lib/orderTime';
-import { moderationCopy } from '../client/original/moderationCopy';
+import { useAdminLocale } from './adminLocale';
+import { adminModerationCopy } from './sharedCopy';
 import { adminApi, type AdminModerationAppeal, type AdminModerationContent, type AdminModerationReport, type ModerationContentStatus, type ModerationTargetRef } from './services/adminApi';
 import { fill, isDenied, supportCopy, type SupportCopy } from './supportCopy';
 
@@ -74,11 +75,11 @@ function ModerationContent({ token, source, id, copy }: { token: string; source:
  * and each decision asks for confirmation first.
  */
 export function ModerationPanel({ token, regionFilter }: { token: string; regionFilter?: string }) {
-  const { locale } = useI18n();
+  const { locale } = useAdminLocale();
   const copy = supportCopy[locale];
   const c = copy.moderation;
-  const reasons = moderationCopy(locale).takedownReasons;
-  const reportReasons: Record<string, string> = moderationCopy(locale).reportReasons;
+  const reasons = adminModerationCopy(locale).takedownReasons;
+  const reportReasons: Record<string, string> = adminModerationCopy(locale).reportReasons;
   /** A community report stores "CODE" or "CODE: details"; the code is shown by its name. */
   const reportReason = (value: string) => {
     const [code, ...rest] = value.split(': ');

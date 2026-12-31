@@ -1,3 +1,4 @@
+import { payoutAlerts, refundExposure } from '../domain/manualPayout.js';
 import { registerAdminModerationContent } from './adminModerationContent.js';
 import { adminRegionMatches } from "../domain/regionScope.js";
 import {
@@ -226,13 +227,19 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
   });
   app.get('/api/admin/operations/withdrawals', authMiddleware, requireAdmin('FINANCE_RECON'), (req, res) => {
     const status = String(req.query.status || '');
-    const filtered = withdrawalRequests.filter(w => (!status || w.status === status) && adminRegionMatches(req, ctx.getUserById(w.userId)?.region));
+    const now = Date.now();
+    const scoped = withdrawalRequests.filter(w => adminRegionMatches(req, ctx.getUserById(w.userId)?.region));
+    const exposure = refundExposure(ctx);
+    const alerts = new Map(scoped.filter(w => w.status === 'IN_TRANSIT').map(w => [w.id, payoutAlerts(ctx, w, now, exposure)]));
+    const warnings = [...alerts.values()];
+    const filtered = scoped.filter(w => !status || w.status === status);
     const sorted = sortByKey(filtered, 'createdAt', 'desc');
     const enriched = sorted.map(w => ({
-      ...w,
+      ...w, ...alerts.get(w.id),
       username: users.find(u => u.id === w.userId)?.username
     }));
-    res.json(cursorPaginate(enriched, req.query.page, req.query.pageSize, req.query.cursor));
+    res.json({ ...cursorPaginate(enriched, req.query.page, req.query.pageSize, req.query.cursor),
+      overdueCount: warnings.filter(a => a.overdue).length, manualReviewCount: warnings.filter(a => a.manualReview).length });
   });
   app.post('/api/admin/operations/withdrawals/:id/review', authMiddleware, requireAdmin('FINANCE_RECON'), (req, res) => {
     const w = withdrawalRequests.find(x => x.id === req.params.id);
@@ -243,6 +250,9 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     const decision = body.decision;
     const note = body.note?.trim() ?? '';
     if (w.userId === (req as express.Request & { authUserId: string }).authUserId) return sendError(res, 403, 'WITHDRAWAL_SELF_REVIEW', 'Self review forbidden');
+    if (decision === 'APPROVE' && ctx.getBanError(ctx.getUserById(w.userId), 'WITHDRAW')) {
+      return sendError(res, 403, 'DIAMOND_ACTION_BLOCKED', 'Approval unavailable');
+    }
     if (decision === 'APPROVE' && ledger.readUserAccounts(w.userId).recoverableDebt > 0) {
       return sendError(res, 409, 'WALLET_DEBT_BLOCKED', 'Repay refund debt before approval');
     }

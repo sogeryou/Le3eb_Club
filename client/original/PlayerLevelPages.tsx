@@ -2,40 +2,39 @@ import { LocalizedNumber } from '../i18n/LocalizedNumber';
 import { useState, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Trophy, HelpCircle, Zap, Lock, Info } from 'lucide-react';
-import type { PlayerRanking } from '@shared/types';
+import {
+  ACTIVITY_WEEKLY_CAP_PTS, COMPANION_LEVEL_TIERS, INACTIVITY_PENALTY_RULES, RATE_METRIC_TIERS, RATING_STAR_TIERS,
+  computeInactivityPenalty, type CompanionTaskProgressItem, type TaskId,
+} from '@shared/companionLevelRules';
 import type { View } from '../router/routes';
-import { LEVEL_TIERS } from '../../backend/policy/leveling';
+import { useApp } from '../app/AppContext';
 import { PageHeader } from '../components/PageHeader';
 import { EqualTabs } from '../components/SectionNavigation';
 import { FlatRow, GroupLabel, KeyValue, KeyValues, ProgressBar } from '../components/ui/FlatRows';
 import { usePlayerCopy, type PlayerCopy } from './playerCenterCopy';
+import { useCompanionLevel, type CompanionLevelData, type CompanionLevelState } from './useCompanionLevel';
 
-const levelNames = [
-  ['Bronze', 'برونزي'], ['Silver', 'فضي'], ['Gold', 'ذهبي'], ['Platinum', 'بلاتيني'], ['Diamond', 'ماسي'], ['Legend', 'أسطوري'],
-] as const;
-const COMPANION_LEVELS = LEVEL_TIERS.map(tier => ({
-  level: tier.level, name: levelNames[tier.level - 1][0], nameAr: levelNames[tier.level - 1][1], minPoints: tier.scoreMin, decayRate: tier.decayPct,
-}));
-
-type TaskProgress = {
-  id: string;
-  name: string;
-  nameAr: string;
-  description: string;
-  descriptionAr: string;
-  earnedPts: number | null;
-  capPts: number;
-  currentValue: number | null;
-  status: 'COMPLETED' | 'IN_PROGRESS' | null;
-  unit: string;
-  unitAr: string;
-  rate?: number | null;
-};
+type Summary = CompanionLevelData['level'];
 
 const pts = (copy: PlayerCopy) => copy('pts', 'نقطة');
 const lv = (copy: PlayerCopy) => copy('LV.', 'LV.');
 /** Scores keep their left-to-right order inside Arabic text. */
 const Ltr = ({ children }: { children: ReactNode }) => <bdi dir="ltr">{children}</bdi>;
+const Exposure = ({ multiplier }: { multiplier: number }) => <Ltr>×{multiplier.toFixed(2)}</Ltr>;
+
+/** What a level page shows while it has no numbers: loading, a failed read with a retry, or no level at all. */
+export function LevelNotice({ state }: { state: CompanionLevelState & { retry: () => void } }) {
+  const copy = usePlayerCopy();
+  if (state.status === 'loading') return <p role="status" className="px-4 py-8 text-sm text-ink-2">{copy('Loading…', 'جارٍ التحميل…')}</p>;
+  if (state.status === 'failed') return <p role="alert" className="px-4 py-8 text-sm text-ink">
+    {copy('Could not load your level.', 'تعذر تحميل مستواك.', 'Seviyeniz yüklenemedi.')}{' '}
+    <button type="button" className="min-h-11 px-2 text-brand-ink underline" onClick={state.retry}>{copy('Try again', 'حاول مجددًا', 'Tekrar dene')}</button>
+  </p>;
+  if (state.status === 'forbidden') return <p className="px-[30px] py-14 text-center text-base font-bold text-ink">
+    {copy('Levels are for approved players only.', 'المستويات للاعبين المعتمدين فقط.', 'Seviyeler yalnızca onaylı oyuncular içindir.')}
+  </p>;
+  return null;
+}
 
 const sheetButton = 'h-12 flex-1 rounded-[14px] px-3 text-[15px] font-bold transition-transform active:scale-[0.97]';
 
@@ -69,10 +68,11 @@ function Dialog({ label, onClose, children, layer = 'z-[100]', narrow = false }:
   );
 }
 
-/** Level, points and exposure for every tier; the player's own tier is highlighted. */
-function TierTable({ ranking }: { ranking?: PlayerRanking | null }) {
+/** Level, points and exposure for every tier; the player's own tier is highlighted once it is settled. */
+function TierTable({ level }: { level?: Summary | null }) {
   const copy = usePlayerCopy();
   const heading = 'px-1 py-2 text-start font-semibold text-ink-3';
+  const own = level?.isRanked ? level.level : null;
   return (
     <table className="mx-4 w-[calc(100%-2rem)] border-collapse text-[13.5px]">
       <thead>
@@ -83,19 +83,19 @@ function TierTable({ ranking }: { ranking?: PlayerRanking | null }) {
         </tr>
       </thead>
       <tbody>
-        {COMPANION_LEVELS.map(l => {
-          const current = l.level === ranking?.level;
+        {(level?.tiers ?? COMPANION_LEVEL_TIERS).map(tier => {
+          const current = tier.level === own;
           return (
-            <tr key={l.level} aria-current={current ? 'true' : undefined}
+            <tr key={tier.level} aria-current={current ? 'true' : undefined}
               className={`border-t border-line ${current ? 'font-bold text-brand-ink' : 'text-ink'}`}>
               <td className="px-1 py-2.5">
                 <span className="inline-flex items-center gap-1.5">
-                  <Ltr>{lv(copy)}{l.level}</Ltr>
-                  {ranking && l.level > ranking.level && <Lock className="size-3.5 text-ink-3" aria-hidden="true" />}
+                  <Ltr>{lv(copy)}{tier.level}</Ltr>
+                  {own !== null && tier.level > own && <Lock className="size-3.5 text-ink-3" aria-hidden="true" />}
                 </span>
               </td>
-              <td className="px-1 py-2.5"><Ltr>{l.minPoints}+</Ltr></td>
-              <td className="px-1 py-2.5">—</td>
+              <td className="px-1 py-2.5"><Ltr>{tier.scoreMin}+</Ltr></td>
+              <td className="px-1 py-2.5"><Exposure multiplier={tier.exposureMultiplier} /></td>
             </tr>
           );
         })}
@@ -104,20 +104,16 @@ function TierTable({ ranking }: { ranking?: PlayerRanking | null }) {
   );
 }
 
-// --- Module 4: Decay & Penalty Explainer Modal ---
-export const DecayExplainerModal = ({
-  ranking,
-  onClose,
-  onGoToTasks
-}: {
-  ranking?: PlayerRanking | null,
+// --- Score rules: weekly decay and the inactivity deduction ---
+export const DecayExplainerModal = ({ level, onClose, onGoToTasks }: {
+  level?: Summary | null,
   onClose: () => void,
   onGoToTasks: () => void
 }) => {
   const copy = usePlayerCopy();
-  const currentLevelInfo = COMPANION_LEVELS.find(l => l.level === ranking?.level);
-  const decayAmount = ranking && currentLevelInfo ? Math.floor(ranking.score * currentLevelInfo.decayRate) : null;
-  const penaltyAmount = ranking ? ranking.weeksWithoutOrder * 50 : null;
+  const own = level?.isRanked ? level : null;
+  const decay = own?.currentWeek.estimate.projectedDecay ?? 0;
+  const tier = own && COMPANION_LEVEL_TIERS.find(row => row.level === own.level);
   const note = 'px-4 text-[13px] leading-relaxed text-ink-2';
 
   return (
@@ -125,46 +121,45 @@ export const DecayExplainerModal = ({
       <GroupLabel>{copy('Weekly Decay', 'التناقص الأسبوعي')}</GroupLabel>
       <p className={note}>{copy('Every Monday, scores are reduced by a percentage based on your level.', 'كل يوم اثنين تُخفَّض النقاط بنسبة تعتمد على مستواك.')}</p>
       <div className="mt-3 grid grid-cols-3 gap-2.5 px-4">
-        {COMPANION_LEVELS.map(l => (
-          <div key={l.level} className={`rounded-[10px] bg-surface-1 p-2 text-center ${l.level === ranking?.level ? 'text-brand-ink' : 'text-ink'}`}>
-            <p className="text-xs text-ink-2"><Ltr>{lv(copy)}{l.level}</Ltr></p>
-            <p className="font-bold"><Ltr>{Math.round(l.decayRate * 100)}%</Ltr></p>
+        {COMPANION_LEVEL_TIERS.map(row => (
+          <div key={row.level} className={`rounded-[10px] bg-surface-1 p-2 text-center ${row.level === own?.level ? 'text-brand-ink' : 'text-ink'}`}>
+            <p className="text-xs text-ink-2"><Ltr>{lv(copy)}{row.level}</Ltr></p>
+            <p className="font-bold"><Ltr>{Math.round(row.decayPct * 100)}%</Ltr></p>
           </div>
         ))}
       </div>
-      {currentLevelInfo && decayAmount !== null && (
+      {tier && decay > 0 && (
         <p className="mt-2.5 px-4 text-[13px] text-ink">
           {copy('Your score will decrease by {percent}% = -{points} pts this Monday.', 'ستنخفض نقاطك بنسبة {percent}% = -{points} نقطة هذا الاثنين.',
-            'Puanınız bu pazartesi %{percent} = -{points} puan azalacak.', { percent: Math.round(currentLevelInfo.decayRate * 100), points: decayAmount })}
+            'Puanınız bu pazartesi %{percent} = -{points} puan azalacak.', { percent: Math.round(tier.decayPct * 100), points: decay })}
         </p>
       )}
 
       <GroupLabel>{copy('Inactivity Penalties', 'عقوبات عدم النشاط')}</GroupLabel>
-      <p className={note}>{copy('If you have no order income for consecutive weeks, additional penalties apply.', 'إذا لم تحقق دخلًا من الطلبات لأسابيع متتالية تُطبَّق عقوبات إضافية.')}</p>
+      <p className={note}>{copy('Each week in a row without a completed order takes points off, {max} pts a week at most.',
+        'كل أسبوع متتالٍ بلا طلب مكتمل يخصم نقاطًا، بحد أقصى {max} نقطة في الأسبوع.',
+        'Tamamlanan siparişsiz geçen art arda her hafta puan düşürür; haftada en fazla {max} puan.', { max: INACTIVITY_PENALTY_RULES.maxPointsPerWeek })}</p>
       <KeyValues>
-        {[1, 2, 3, 4].map(w => (
-          <KeyValue key={`inactivity-penalty-week-${w}`}
-            label={<><LocalizedNumber value={w} /> {w > 1 ? copy('Weeks', 'أسابيع') : copy('Week', 'أسبوع')}</>}
-            value={<Ltr>-{w * 50} {pts(copy)}</Ltr>} valueClassName="text-red-400" />
+        {INACTIVITY_PENALTY_RULES.tiers.map((row, index, rows) => (
+          <KeyValue key={row.weeks}
+            label={index === rows.length - 1
+              ? copy('{weeks} weeks or more', '{weeks} أسابيع أو أكثر', '{weeks} hafta veya daha fazla', { weeks: row.weeks })
+              : <><LocalizedNumber value={row.weeks} /> {row.weeks > 1 ? copy('Weeks', 'أسابيع') : copy('Week', 'أسبوع')}</>}
+            value={<Ltr>-{row.penalty} {pts(copy)}</Ltr>} valueClassName="text-red-400" />
         ))}
       </KeyValues>
-      {ranking && ranking.weeksWithoutOrder > 0 && (
+      {own && own.weeksWithoutOrder > 0 && (
         <p className="px-4 pt-1 text-[13px] text-amber-400">
           {copy('Current streak: {weeks} week(s). Penalty: -{points} pts.', 'السلسلة الحالية: {weeks} أسبوع. العقوبة: -{points} نقطة.',
-            'Mevcut seri: {weeks} hafta. Ceza: -{points} puan.', { weeks: ranking.weeksWithoutOrder, points: penaltyAmount ?? 0 })}
+            'Mevcut seri: {weeks} hafta. Ceza: -{points} puan.', { weeks: own.weeksWithoutOrder, points: computeInactivityPenalty(own.weeksWithoutOrder) })}
         </p>
       )}
 
       <GroupLabel>{copy('Protections', 'الحماية')}</GroupLabel>
       <ul className={`${note} list-disc space-y-1 ps-9`}>
         <li>{copy('No decay applies in the week you level up.', 'لا يُطبَّق التناقص في الأسبوع الذي ترتقي فيه.')}</li>
-        <li>{copy('If your score reaches 0, no further decay or penalty is applied.', 'إذا وصلت نقاطك إلى 0 فلن يُطبَّق أي تناقص أو عقوبة إضافية.')}</li>
+        <li>{copy('Your score never goes below 0.', 'لا تنخفض نقاطك عن 0 أبدًا.', 'Puanınız hiçbir zaman 0\'ın altına düşmez.')}</li>
       </ul>
-
-      {ranking && (ranking.weeksWithoutOrder >= 3 || ranking.weeklyStats.consecutiveL1Weeks >= 3) && <>
-        <GroupLabel><span className="text-red-400">{copy('Disqualification Warning', 'تحذير من فقدان الأهلية')}</span></GroupLabel>
-        <p className={note}>{copy('If you remain at Level 1 for 4 consecutive weeks, your companion qualification will be suspended for 1 month.', 'إذا بقيت في المستوى 1 لمدة 4 أسابيع متتالية فسيُعلَّق تأهيلك كمرافق لمدة شهر.')}</p>
-      </>}
 
       <div className="mt-5 flex gap-2.5 px-4">
         <button type="button" onClick={onClose} className={`${sheetButton} bg-surface-2 text-ink`}>{copy('I Understand', 'فهمت')}</button>
@@ -174,18 +169,11 @@ export const DecayExplainerModal = ({
   );
 };
 
-// --- Module 5: Tier Table Modal ---
-export const TierTableModal = ({
-  ranking,
-  onClose
-}: {
-  ranking?: PlayerRanking | null,
-  onClose: () => void
-}) => {
+export const TierTableModal = ({ level, onClose }: { level?: Summary | null, onClose: () => void }) => {
   const copy = usePlayerCopy();
   return (
     <Dialog label={copy('Player Level', 'مستوى اللاعب')} onClose={onClose}>
-      <div className="mt-2"><TierTable ranking={ranking} /></div>
+      <div className="mt-2"><TierTable level={level} /></div>
       <div className="mt-4 flex px-4">
         <button type="button" onClick={onClose} className={`${sheetButton} bg-surface-2 text-ink`}>{copy('Close', 'إغلاق')}</button>
       </div>
@@ -193,41 +181,34 @@ export const TierTableModal = ({
   );
 };
 
-// --- Module 6: Metric Help Modal ---
-export const MetricHelpModal = ({
-  type,
-  onClose
-}: {
-  type: 'REPLY' | 'ACCEPT' | 'RATING',
-  onClose: () => void
-}) => {
+// --- How the two rates and the rating turn into points ---
+export const MetricHelpModal = ({ type, onClose }: { type: 'REPLY' | 'ACCEPT' | 'RATING', onClose: () => void }) => {
   const copy = usePlayerCopy();
+  const lowest = RATE_METRIC_TIERS[RATE_METRIC_TIERS.length - 1];
   const rateTiers = [
-    { label: '≥ 90%', pts: 35 },
-    { label: '≥ 75%', pts: 20 },
-    { label: '≥ 60%', pts: 5 },
-    { label: '< 60%', pts: 0 },
+    ...RATE_METRIC_TIERS.map(tier => ({ label: `≥ ${Math.round(tier.min * 100)}%`, pts: tier.pts })),
+    { label: `< ${Math.round(lowest.min * 100)}%`, pts: 0 },
   ];
   const configs = {
     REPLY: {
       title: copy('Reply Rate Rules (5min)', 'قواعد معدل الرد (5 دقائق)'),
       description: copy('Points earned based on your message response rate within 5 minutes this week.', 'النقاط المكتسبة بحسب معدل ردّك على الرسائل خلال 5 دقائق هذا الأسبوع.'),
+      note: copy('A week with no incoming messages gives 0 pts.', 'الأسبوع الذي لا تصلك فيه رسائل يمنح 0 نقطة.', 'Hiç mesaj gelmeyen hafta 0 puan verir.'),
       tiers: rateTiers,
     },
     ACCEPT: {
       title: copy('Acceptance Rate Rules (5min)', 'قواعد معدل القبول (5 دقائق)'),
       description: copy('Points earned based on your order acceptance rate within 5 minutes this week.', 'النقاط المكتسبة بحسب معدل قبولك للطلبات خلال 5 دقائق هذا الأسبوع.'),
+      note: copy('A week with no incoming orders gives 0 pts. An order the buyer cancels within 5 minutes, before you respond, is not counted.',
+        'الأسبوع الذي لا تصلك فيه طلبات يمنح 0 نقطة. الطلب الذي يلغيه المشتري خلال 5 دقائق قبل ردّك لا يُحتسب.',
+        'Hiç sipariş gelmeyen hafta 0 puan verir. Alıcının siz yanıtlamadan 5 dakika içinde iptal ettiği sipariş sayılmaz.'),
       tiers: rateTiers,
     },
     RATING: {
       title: copy('Weekly Rating Rules', 'قواعد التقييم الأسبوعي'),
       description: copy('Points earned based on your total stars received this week.', 'النقاط المكتسبة بحسب مجموع النجوم التي حصلت عليها هذا الأسبوع.'),
-      tiers: [
-        { label: copy('≥ 150 Stars', '≥ 150 نجمة'), pts: 50 },
-        { label: copy('≥ 100 Stars', '≥ 100 نجمة'), pts: 30 },
-        { label: copy('≥ 50 Stars', '≥ 50 نجمة'), pts: 10 },
-        { label: copy('≥ 20 Stars', '≥ 20 نجمة'), pts: 5 },
-      ]
+      note: null,
+      tiers: RATING_STAR_TIERS.map(tier => ({ label: copy(`≥ ${tier.min} Stars`, `≥ ${tier.min} نجمة`), pts: tier.pts })),
     }
   };
 
@@ -243,6 +224,7 @@ export const MetricHelpModal = ({
           ))}
         </KeyValues>
       </div>
+      {config.note && <p className="px-4 pt-2 text-[13px] leading-relaxed text-ink-2">{config.note}</p>}
       <div className="mt-3 flex px-4">
         <button type="button" onClick={onClose} className={`${sheetButton} bg-surface-2 text-ink`}>{copy('Got it', 'حسنًا')}</button>
       </div>
@@ -250,45 +232,33 @@ export const MetricHelpModal = ({
   );
 };
 
-function CurrentBenefits({ ranking }: { ranking?: PlayerRanking | null }) {
+function CurrentBenefits({ level }: { level: Summary }) {
   const copy = usePlayerCopy();
   return <>
-    <GroupLabel>{copy('Current Benefits', 'المزايا الحالية')}{ranking && <> <Ltr>({lv(copy)}{ranking.level})</Ltr></>}</GroupLabel>
+    <GroupLabel>{copy('Current Benefits', 'المزايا الحالية')}{level.isRanked && <> <Ltr>({lv(copy)}{level.level})</Ltr></>}</GroupLabel>
     <KeyValues>
-      <KeyValue label={copy('Exposure', 'الظهور')} value="—" />
+      <KeyValue label={copy('Exposure', 'الظهور')} value={level.isRanked ? <Exposure multiplier={level.exposure.multiplier} /> : '—'} />
     </KeyValues>
   </>;
 }
 
-// --- Module 1: My Level Dashboard ---
-export const CompanionLevelDashboard = ({
-  ranking,
-  onBack,
-  onNavigate
-}: {
-  ranking?: PlayerRanking | null,
-  onBack: () => void,
-  onNavigate: (view: View) => void
-}) => {
+// --- My Level ---
+export const CompanionLevelDashboard = ({ onBack, onNavigate }: { onBack: () => void, onNavigate: (view: View) => void }) => {
   const copy = usePlayerCopy();
+  const { authToken } = useApp();
+  const state = useCompanionLevel(authToken);
   const [showDecayModal, setShowDecayModal] = useState(false);
   const [showTierModal, setShowTierModal] = useState(false);
-
-  const currentLevelInfo = COMPANION_LEVELS.find(l => l.level === ranking?.level);
-  const nextLevelInfo = ranking ? COMPANION_LEVELS.find(l => l.level === ranking.level + 1) : undefined;
-
-  const projectedScore = ranking && currentLevelInfo
-    ? ranking.justLeveledUpThisWeek ? ranking.score : Math.max(0, Math.floor(ranking.score * (1 - currentLevelInfo.decayRate)) - ranking.weeksWithoutOrder * 50)
-    : null;
-  const dropLevelRisk = !!ranking && !!currentLevelInfo && projectedScore !== null && ranking.level > 1 && projectedScore < currentLevelInfo.minPoints;
-  const breakdown = ranking?.weeklyPointsBreakdown;
+  const level = state.status === 'ready' ? state.level : null;
+  const week = level?.currentWeek;
+  const last = level?.isRanked ? level.latestBreakdown : null;
 
   return (
     <motion.div className="min-h-screen bg-canvas pb-12">
       <AnimatePresence>
         {showDecayModal && (
           <DecayExplainerModal
-            ranking={ranking}
+            level={level}
             onClose={() => setShowDecayModal(false)}
             onGoToTasks={() => {
               setShowDecayModal(false);
@@ -296,113 +266,109 @@ export const CompanionLevelDashboard = ({
             }}
           />
         )}
-        {showTierModal && (
-          <TierTableModal
-            ranking={ranking}
-            onClose={() => setShowTierModal(false)}
-          />
-        )}
+        {showTierModal && <TierTableModal level={level} onClose={() => setShowTierModal(false)} />}
       </AnimatePresence>
 
-      <PageHeader title={copy('My Level', 'مستواي')} onBack={onBack} sticky end={
-        <button type="button" onClick={() => onNavigate('TASK_CENTER')} aria-label={copy('Task Center', 'مركز المهام')} title={copy('Task Center', 'مركز المهام')}
+      <PageHeader title={copy('My Level', 'مستواي')} onBack={onBack} sticky end={level
+        ? <button type="button" onClick={() => onNavigate('TASK_CENTER')} aria-label={copy('Task Center', 'مركز المهام')} title={copy('Task Center', 'مركز المهام')}
           className="inline-grid min-h-11 min-w-11 place-items-center">
           <span className="grid size-9 place-items-center rounded-full bg-brand text-white"><Zap className="size-[18px]" aria-hidden="true" /></span>
         </button>
-      } />
+        : undefined} />
 
-      {/* Level card */}
-      <div className="mx-4 mt-1 rounded-2xl bg-surface-1 px-4 pb-4 pt-1">
-        <div className="flex items-center justify-between">
-          <button type="button" className="-ms-2 min-h-11 px-2 text-[13px] font-semibold text-brand-ink"
-            onClick={() => onNavigate('LEVEL_BENEFITS')}>{copy('Level Benefits', 'مزايا المستوى')}</button>
-          <button type="button" aria-label={copy('Level tiers', 'جدول المستويات')} title={copy('Level tiers', 'جدول المستويات')} onClick={() => setShowTierModal(true)}
-            className="-me-3 inline-grid size-11 place-items-center text-ink-3 hover:text-white">
-            <HelpCircle className="size-[18px]" aria-hidden="true" />
-          </button>
+      <LevelNotice state={state} />
+      {level && week && <>
+        <div className="mx-4 mt-1 rounded-2xl bg-surface-1 px-4 pb-4 pt-1">
+          <div className="flex items-center justify-between">
+            <button type="button" className="-ms-2 min-h-11 px-2 text-[13px] font-semibold text-brand-ink"
+              onClick={() => onNavigate('LEVEL_BENEFITS')}>{copy('Level Benefits', 'مزايا المستوى')}</button>
+            <button type="button" aria-label={copy('Level tiers', 'جدول المستويات')} title={copy('Level tiers', 'جدول المستويات')} onClick={() => setShowTierModal(true)}
+              className="-me-3 inline-grid size-11 place-items-center text-ink-3 hover:text-white">
+              <HelpCircle className="size-[18px]" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="pb-2.5 text-center">
+            <Trophy className="mx-auto size-6 text-ink-2" strokeWidth={1.8} aria-hidden="true" />
+            <p className="text-[44px] font-extrabold leading-tight tracking-tight"><Ltr>{lv(copy)}{level.isRanked ? level.level : '—'}</Ltr></p>
+            <h2 className="font-semibold">
+              {level.isRanked
+                ? copy('{level} Companion', 'مرافق {level}', undefined, { level: copy(level.levelName, COMPANION_LEVEL_TIERS[level.level - 1].nameAr) })
+                : copy('Companion Level', 'مستوى المرافق')}
+            </h2>
+          </div>
+          <ProgressBar percent={!level.isRanked ? 0 : level.nextLevel ? (level.score / level.nextLevel.minScore) * 100 : 100} />
+          <div className="mt-1.5 flex justify-between gap-3 text-xs text-ink-2">
+            {!level.isRanked ? (
+              <><span>{copy('Points', 'النقاط')}</span><span>—</span></>
+            ) : level.nextLevel ? (
+              <><span><Ltr>{level.score}</Ltr> {pts(copy)}</span>
+                <span>{level.nextLevel.pointsRemaining} {copy('pts to LV.', 'نقطة للوصول إلى LV.')}{level.nextLevel.level}</span></>
+            ) : (
+              <><span><Ltr>{level.score}</Ltr> {pts(copy)}</span><span>{copy('Max level reached', 'بلغت أعلى مستوى', 'En yüksek seviyeye ulaşıldı')}</span></>
+            )}
+          </div>
+          <div className="mt-2 flex items-center justify-between gap-3 border-t border-line pt-1">
+            <button type="button" onClick={() => setShowDecayModal(true)}
+              className="-ms-2 inline-flex min-h-11 items-center gap-1 px-2 text-start text-[13px] text-ink-2 hover:text-white">
+              {copy('Estimated Next Week', 'تقدير الأسبوع القادم')}<Info className="size-3.5 shrink-0" aria-hidden="true" />
+            </button>
+            <b className={`shrink-0 ${week.estimate.dropLevelRisk ? 'text-red-400' : 'text-ink'}`}><Ltr>{week.estimate.projectedScore}</Ltr> {pts(copy)}</b>
+          </div>
         </div>
 
-        <div className="pb-2.5 text-center">
-          <Trophy className="mx-auto size-6 text-ink-2" strokeWidth={1.8} aria-hidden="true" />
-          <p className="text-[44px] font-extrabold leading-tight tracking-tight"><Ltr>{lv(copy)}{ranking?.level ?? '—'}</Ltr></p>
-          <h2 className="font-semibold">
-            {currentLevelInfo
-              ? copy('{level} Companion', 'مرافق {level}', undefined, { level: copy(currentLevelInfo.name, currentLevelInfo.nameAr) })
-              : copy('Companion Level', 'مستوى المرافق')}
-          </h2>
-        </div>
+        <CurrentBenefits level={level} />
 
-        <ProgressBar percent={ranking && nextLevelInfo ? (ranking.score / nextLevelInfo.minPoints) * 100 : ranking?.level === 6 ? 100 : 0} />
-        <div className="mt-1.5 flex justify-between gap-3 text-xs text-ink-2">
-          {ranking?.level === 6 ? (
-            <><span><Ltr>{ranking.score}</Ltr> {pts(copy)}</span><span>{copy('Max level reached', 'بلغت أعلى مستوى', 'En yüksek seviyeye ulaşıldı')}</span></>
-          ) : nextLevelInfo && ranking ? (
-            <><span><Ltr>{ranking.score}</Ltr> {pts(copy)}</span>
-              <span>{nextLevelInfo.minPoints - ranking.score} {copy('pts to LV.', 'نقطة للوصول إلى LV.')}{ranking.level + 1}</span></>
-          ) : (
-            <><span>{copy('Points', 'النقاط')}</span><span>—</span></>
-          )}
-        </div>
-
-        <div className="mt-2 flex items-center justify-between gap-3 border-t border-line pt-1">
-          <button type="button" onClick={() => setShowDecayModal(true)}
-            className="-ms-2 inline-flex min-h-11 items-center gap-1 px-2 text-start text-[13px] text-ink-2 hover:text-white">
-            {copy('Estimated Next Week', 'تقدير الأسبوع القادم')}<Info className="size-3.5 shrink-0" aria-hidden="true" />
-          </button>
-          <b className={`shrink-0 ${dropLevelRisk ? 'text-red-400' : 'text-ink'}`}>{projectedScore === null ? '—' : <><Ltr>{projectedScore}</Ltr> {pts(copy)}</>}</b>
-        </div>
-      </div>
-
-      <CurrentBenefits ranking={ranking} />
-
-      <GroupLabel>{copy('Points Breakdown', 'تفاصيل النقاط')}</GroupLabel>
-      <KeyValues>
-        <KeyValue label={copy('Activity Points', 'نقاط النشاط')} value={breakdown ? <Ltr>+{breakdown.activity}</Ltr> : '—'} valueClassName={breakdown ? 'text-green-400' : 'text-ink'} />
-        <KeyValue label={copy('Service Points', 'نقاط الخدمة')} value={breakdown ? <Ltr>+{breakdown.service}</Ltr> : '—'} valueClassName={breakdown ? 'text-green-400' : 'text-ink'} />
-        <KeyValue label={copy('Weekly Decay', 'التناقص الأسبوعي')} value={breakdown ? <Ltr>-{breakdown.decay}</Ltr> : '—'} valueClassName={breakdown ? 'text-red-400' : 'text-ink'} />
-        <KeyValue label={copy('Penalties', 'العقوبات')} value={breakdown ? <Ltr>-{breakdown.penalty}</Ltr> : '—'} valueClassName={breakdown ? 'text-amber-400' : 'text-ink'} />
-      </KeyValues>
+        {/* The numbers of the last weekly settlement. */}
+        <GroupLabel>{copy('Points Breakdown', 'تفاصيل النقاط')}</GroupLabel>
+        <KeyValues>
+          <KeyValue label={copy('Activity Points', 'نقاط النشاط')} value={last ? <Ltr>+{last.activity}</Ltr> : '—'} valueClassName={last ? 'text-green-400' : 'text-ink'} />
+          <KeyValue label={copy('Service Points', 'نقاط الخدمة')} value={last ? <Ltr>+{last.service}</Ltr> : '—'} valueClassName={last ? 'text-green-400' : 'text-ink'} />
+          <KeyValue label={copy('Weekly Decay', 'التناقص الأسبوعي')} value={last ? <Ltr>-{last.decay}</Ltr> : '—'} valueClassName={last ? 'text-red-400' : 'text-ink'} />
+          <KeyValue label={copy('Penalties', 'العقوبات')} value={last ? <Ltr>-{last.penalty}</Ltr> : '—'} valueClassName={last ? 'text-amber-400' : 'text-ink'} />
+        </KeyValues>
+      </>}
     </motion.div>
   );
 };
 
-// --- Module 2: Task Center ---
-export const TaskCenter = ({
-  ranking,
-  onBack,
-  onNavigate
-}: {
-  ranking?: PlayerRanking | null,
-  onBack: () => void,
-  onNavigate: (view: View) => void
-}) => {
+/** One line under each task: how it scores, in the same words as the settlement rules. */
+function taskRule(copy: PlayerCopy, id: TaskId): string {
+  switch (id) {
+    case 'login': return copy('+3 pts a day, 5 days a week at most', '+3 نقاط في اليوم، 5 أيام في الأسبوع كحد أقصى', 'Günde +3 puan, haftada en fazla 5 gün');
+    case 'post': return copy('+5 pts for a day with a post. One post counts per day, 3 days a week at most',
+      '+5 نقاط لليوم الذي تنشر فيه. يُحتسب منشور واحد في اليوم، و3 أيام في الأسبوع كحد أقصى',
+      'Gönderi paylaşılan gün için +5 puan. Günde bir gönderi sayılır, haftada en fazla 3 gün');
+    case 'greet': return copy('+5 pts for each new user who replies to your greeting, 10 users at most',
+      '+5 نقاط لكل مستخدم جديد يرد على تحيتك، 10 مستخدمين كحد أقصى',
+      'Selamınıza yanıt veren her yeni kullanıcı için +5 puan, en fazla 10 kullanıcı');
+    case 'reply': return copy('90% or more gives 35 pts. No incoming messages gives 0 pts',
+      '90% أو أكثر يمنح 35 نقطة. عدم وصول رسائل يمنح 0 نقطة', '%90 ve üzeri 35 puan verir. Hiç mesaj gelmezse 0 puan');
+    case 'accept': return copy('90% or more gives 35 pts. No incoming orders gives 0 pts',
+      '90% أو أكثر يمنح 35 نقطة. عدم وصول طلبات يمنح 0 نقطة', '%90 ve üzeri 35 puan verir. Hiç sipariş gelmezse 0 puan');
+    case 'new_users': return copy('+10 pts for each new buyer, 10 at most. The week of a buyer\'s first order counts here only',
+      '+10 نقاط لكل مشترٍ جديد، 10 كحد أقصى. أسبوع الطلب الأول للمشتري يُحتسب هنا فقط',
+      'Her yeni alıcı için +10 puan, en fazla 10. Alıcının ilk sipariş haftası yalnızca burada sayılır');
+    case 'repeat_users': return copy('+5 pts for each returning buyer, once a week each, 20 at most',
+      '+5 نقاط لكل مشترٍ عائد، مرة واحدة في الأسبوع لكل منهم، 20 كحد أقصى',
+      'Geri dönen her alıcı için +5 puan, haftada bir kez, en fazla 20');
+    case 'rating': return copy('150 stars or more gives 50 pts', '150 نجمة أو أكثر تمنح 50 نقطة', '150 yıldız ve üzeri 50 puan verir');
+    case 'revenue': return copy('+1 pt for every 20 diamonds from completed orders. Gifts do not count',
+      '+1 نقطة لكل 20 ماسة من الطلبات المكتملة. الهدايا لا تُحتسب',
+      'Tamamlanan siparişlerden her 20 elmas için +1 puan. Hediyeler sayılmaz');
+  }
+}
+
+// --- Task Center ---
+export const TaskCenter = ({ onBack, onNavigate }: { onBack: () => void, onNavigate: (view: View) => void }) => {
   const copy = usePlayerCopy();
+  const { authToken } = useApp();
+  const state = useCompanionLevel(authToken);
   const [activeTab, setActiveTab] = useState<'ACTIVITY' | 'SERVICE'>('ACTIVITY');
   const [helpType, setHelpType] = useState<'REPLY' | 'ACCEPT' | 'RATING' | null>(null);
-
-  const stats = ranking?.weeklyStats;
-  const unit = {
-    days: 'أيام', posts: 'منشورات', users: 'مستخدمين', '%': '%', stars: 'نجوم', diamonds: 'ماسات',
-  };
-  const activityTasks: TaskProgress[] = [
-    { id: 'login', name: 'Daily Login', nameAr: 'تسجيل الدخول اليومي', description: '+3 pts/day', descriptionAr: '+3 نقاط/يوم', earnedPts: stats ? (stats.logins * 3) : null, capPts: 15, currentValue: stats ? (stats.logins) : null, status: stats ? (stats.logins >= 5 ? 'COMPLETED' : 'IN_PROGRESS') : null, unit: 'days', unitAr: unit.days },
-    { id: 'post', name: 'Daily Post', nameAr: 'منشور يومي', description: '+5 pts/day', descriptionAr: '+5 نقاط/يوم', earnedPts: stats ? (stats.posts * 5) : null, capPts: 15, currentValue: stats ? (stats.posts) : null, status: stats ? (stats.posts >= 3 ? 'COMPLETED' : 'IN_PROGRESS') : null, unit: 'posts', unitAr: unit.posts },
-    { id: 'greet', name: 'Greet New Users', nameAr: 'رحّب بالمستخدمين الجدد', description: '+5 pts/reply', descriptionAr: '+5 نقاط/رد', earnedPts: stats ? (stats.greetings * 5) : null, capPts: 50, currentValue: stats ? (stats.greetings) : null, status: stats ? (stats.greetings >= 10 ? 'COMPLETED' : 'IN_PROGRESS') : null, unit: 'users', unitAr: unit.users },
-    { id: 'reply', name: 'Reply Rate (5min)', nameAr: 'معدل الرد (5 دقائق)', description: '≥90%=35pts', descriptionAr: '≥90% = 35 نقطة', earnedPts: stats ? (stats.responseRate >= 0.9 ? 35 : stats.responseRate >= 0.75 ? 20 : stats.responseRate >= 0.6 ? 5 : 0) : null, capPts: 35, currentValue: stats ? (stats.responseRate * 100) : null, status: stats ? (stats.responseRate >= 0.9 ? 'COMPLETED' : 'IN_PROGRESS') : null, unit: '%', unitAr: unit['%'], rate: stats ? (stats.responseRate ) : null},
-    { id: 'accept', name: 'Acceptance Rate (5min)', nameAr: 'معدل القبول (5 دقائق)', description: '≥90%=35pts', descriptionAr: '≥90% = 35 نقطة', earnedPts: stats ? (stats.acceptanceRate >= 0.9 ? 35 : stats.acceptanceRate >= 0.75 ? 20 : stats.acceptanceRate >= 0.6 ? 5 : 0) : null, capPts: 35, currentValue: stats ? (stats.acceptanceRate * 100) : null, status: stats ? (stats.acceptanceRate >= 0.9 ? 'COMPLETED' : 'IN_PROGRESS') : null, unit: '%', unitAr: unit['%'], rate: stats ? (stats.acceptanceRate ) : null},
-  ];
-
-  const serviceTasks: TaskProgress[] = [
-    { id: 'new_users', name: 'New Users Served', nameAr: 'مستخدمون جدد تمت خدمتهم', description: '+10 pts/user', descriptionAr: '+10 نقاط/مستخدم', earnedPts: stats ? (stats.newUsersServed * 10) : null, capPts: 100, currentValue: stats ? (stats.newUsersServed) : null, status: stats ? (stats.newUsersServed >= 10 ? 'COMPLETED' : 'IN_PROGRESS') : null, unit: 'users', unitAr: unit.users },
-    { id: 'repeat_users', name: 'Repeat Users Served', nameAr: 'عملاء متكررون تمت خدمتهم', description: '+5 pts/user', descriptionAr: '+5 نقاط/مستخدم', earnedPts: stats ? (stats.repeatUsersServed * 5) : null, capPts: 100, currentValue: stats ? (stats.repeatUsersServed) : null, status: stats ? (stats.repeatUsersServed >= 20 ? 'COMPLETED' : 'IN_PROGRESS') : null, unit: 'users', unitAr: unit.users },
-    { id: 'rating', name: 'Weekly Rating Stars', nameAr: 'نجوم التقييم الأسبوعية', description: '≥150=50pts', descriptionAr: '≥150 = 50 نقطة', earnedPts: stats ? (stats.totalStars >= 150 ? 50 : stats.totalStars >= 100 ? 30 : stats.totalStars >= 50 ? 10 : stats.totalStars >= 20 ? 5 : 0) : null, capPts: 150, currentValue: stats ? (stats.totalStars) : null, status: stats ? (stats.totalStars >= 150 ? 'COMPLETED' : 'IN_PROGRESS') : null, unit: 'stars', unitAr: unit.stars },
-    { id: 'gift', name: 'Gift Revenue', nameAr: 'إيرادات الهدايا', description: '+2 pts/10 diamonds', descriptionAr: '+2 نقطة/10 ماسات', earnedPts: stats ? (Math.floor(stats.giftIncome / 10) * 2) : null, capPts: 9999, currentValue: stats ? (stats.giftIncome) : null, status: stats ? ('IN_PROGRESS') : null, unit: 'diamonds', unitAr: unit.diamonds },
-    { id: 'revenue', name: 'Total Revenue', nameAr: 'إجمالي الإيرادات', description: '+1 pt/20 diamonds', descriptionAr: '+1 نقطة/20 ماسة', earnedPts: stats ? (Math.floor(stats.totalIncome / 20) * 1) : null, capPts: 9999, currentValue: stats ? (stats.totalIncome) : null, status: stats ? ('IN_PROGRESS') : null, unit: 'diamonds', unitAr: unit.diamonds },
-  ];
-
-  const currentTasks = activeTab === 'ACTIVITY' ? activityTasks : serviceTasks;
-  const totalEarned = stats ? currentTasks.reduce((sum, task) => sum + (task.earnedPts ?? 0), 0) : null;
-  const totalCap = activeTab === 'ACTIVITY' ? 150 : 9999;
+  const tasks = state.status === 'ready' ? state.tasks : null;
+  const currentTasks: CompanionTaskProgressItem[] = tasks ? (activeTab === 'ACTIVITY' ? tasks.activityTasks : tasks.serviceTasks) : [];
+  const help = { reply: 'REPLY', accept: 'ACCEPT', rating: 'RATING' } as const;
 
   const getRateColor = (rate: number) => {
     if (rate >= 0.9) return 'text-green-400';
@@ -410,91 +376,89 @@ export const TaskCenter = ({
     if (rate >= 0.6) return 'text-orange-400';
     return 'text-red-400';
   };
-
-  const handleHelpClick = (taskId: string) => {
-    if (taskId === 'reply') setHelpType('REPLY');
-    else if (taskId === 'accept') setHelpType('ACCEPT');
-    else if (taskId === 'rating') setHelpType('RATING');
-  };
+  const percent = (value: number) => <Ltr><LocalizedNumber value={value} options={{ minimumFractionDigits: 0, maximumFractionDigits: 0 }} />%</Ltr>;
 
   return (
     <motion.div className="min-h-screen bg-canvas pb-20">
       <AnimatePresence>
-        {helpType && (
-          <MetricHelpModal
-            type={helpType}
-            onClose={() => setHelpType(null)}
-          />
-        )}
+        {helpType && <MetricHelpModal type={helpType} onClose={() => setHelpType(null)} />}
       </AnimatePresence>
 
       <div className="sticky top-0 z-50 bg-canvas/95 backdrop-blur-md">
         <PageHeader title={copy('Task Center', 'مركز المهام')} onBack={onBack} />
-
-        {/* This week's totals */}
-        <div className="flex items-end justify-between gap-3 px-4 pb-3 pt-1">
-          <div className="min-w-0">
-            <p className="text-[13px] text-ink-2">{copy('This Week Progress', 'تقدم هذا الأسبوع')}</p>
-            <p>{totalEarned === null
-              ? <b className="text-2xl">—</b>
-              : <><b className="text-2xl"><LocalizedNumber value={totalEarned} /></b> <span className="text-ink-2">{copy('Points earned', 'نقطة مكتسبة')}</span></>}</p>
-          </div>
-          {activeTab === 'ACTIVITY' && (
-            <div className="shrink-0 text-end">
-              <p className="text-xs text-ink-2">{copy('Cap Remaining', 'المتبقي من الحد')}</p>
-              <b>{totalEarned === null ? '—' : <><LocalizedNumber value={Math.max(0, totalCap - totalEarned)} /> {pts(copy)}</>}</b>
+        {tasks && <>
+          <div className="flex items-end justify-between gap-3 px-4 pb-3 pt-1">
+            <div className="min-w-0">
+              <p className="text-[13px] text-ink-2">{copy('This Week Progress', 'تقدم هذا الأسبوع')}</p>
+              <p><b className="text-2xl"><LocalizedNumber value={activeTab === 'ACTIVITY' ? tasks.activityEarned : tasks.serviceEarned} /></b> <span className="text-ink-2">{copy('Points earned', 'نقطة مكتسبة')}</span></p>
             </div>
-          )}
-        </div>
-
-        <EqualTabs label={copy('Task Center', 'مركز المهام')} selected={activeTab} onSelect={setActiveTab} options={[
-          { id: 'ACTIVITY', label: copy('Activity Tasks', 'مهام النشاط') },
-          { id: 'SERVICE', label: copy('Service Tasks', 'مهام الخدمة') },
-        ]} />
+            {activeTab === 'ACTIVITY' && (
+              <div className="shrink-0 text-end">
+                <p className="text-xs text-ink-2">{copy('Cap Remaining', 'المتبقي من الحد')}</p>
+                <b><LocalizedNumber value={tasks.activityCapRemaining} /> <span className="font-normal text-ink-3">/ <LocalizedNumber value={ACTIVITY_WEEKLY_CAP_PTS} /></span> {pts(copy)}</b>
+              </div>
+            )}
+          </div>
+          <EqualTabs label={copy('Task Center', 'مركز المهام')} selected={activeTab} onSelect={setActiveTab} options={[
+            { id: 'ACTIVITY', label: copy('Activity Tasks', 'مهام النشاط') },
+            { id: 'SERVICE', label: copy('Service Tasks', 'مهام الخدمة') },
+          ]} />
+        </>}
       </div>
 
-      {/* Task list */}
+      <LevelNotice state={state} />
       <div>
         {currentTasks.map(task => {
           const name = copy(task.name, task.nameAr);
-          const hasRules = task.id === 'reply' || task.id === 'accept' || task.id === 'rating';
+          const helpKey = help[task.id as keyof typeof help];
+          const unit = copy(task.unit, task.unitAr);
+          const isRate = task.unit === '%';
+          const done = task.status === 'COMPLETED';
           return (
-            <div key={task.id} className="border-b border-line px-4 py-3">
+            <div key={task.id} data-task={task.id} className="border-b border-line px-4 py-3">
               <div className="flex justify-between gap-2.5">
                 <div className="min-w-0">
                   <div className="flex items-center">
                     <h3 className="min-w-0 text-[15px] font-semibold text-ink">{name}</h3>
-                    {hasRules && (
-                      <button type="button" aria-label={copy('{task} rules', 'قواعد {task}', '{task} kuralları', { task: name })} onClick={() => handleHelpClick(task.id)}
+                    {helpKey && (
+                      <button type="button" aria-label={copy('{task} rules', 'قواعد {task}', '{task} kuralları', { task: name })} onClick={() => setHelpType(helpKey)}
                         className="-my-3 -ms-2 inline-grid size-11 shrink-0 place-items-center text-ink-3 hover:text-brand-ink">
                         <HelpCircle className="size-3.5" aria-hidden="true" />
                       </button>
                     )}
                   </div>
-                  <p className="text-[13px] text-ink-2"><bdi>{copy(task.description, task.descriptionAr)}</bdi></p>
+                  <p className="text-[13px] leading-snug text-ink-2">{taskRule(copy, task.id)}</p>
                 </div>
                 <div className="shrink-0 text-end">
-                  <b className="text-brand-ink">{task.earnedPts === null ? '—' : <><Ltr>+<LocalizedNumber value={task.earnedPts} /></Ltr> {pts(copy)}</>}</b>
-                  <p className="text-xs text-ink-3">{copy('earned', 'مكتسبة')}</p>
+                  <b className="text-brand-ink"><Ltr>+<LocalizedNumber value={task.earnedPts} /></Ltr> {pts(copy)}</b>
+                  <p className="text-xs text-ink-3">
+                    {task.capPts === null ? copy('earned', 'مكتسبة')
+                      : copy('of {cap}', 'من {cap}', '/ {cap}', { cap: task.capPts })}
+                  </p>
                 </div>
               </div>
 
               <div className="mt-2 flex justify-between gap-3 text-xs text-ink-2">
-                <span>
-                  {task.rate != null
-                    ? <span className={getRateColor(task.rate)}><Ltr><LocalizedNumber value={(task.rate * 100)} options={{ minimumFractionDigits: 0, maximumFractionDigits: 0 }} />%</Ltr></span>
-                    : (task.currentValue ?? '—')}
-                  {' '}/ {task.capPts === 9999 ? '∞' : task.capPts} {copy(task.unit, task.unitAr)}
+                <span data-progress>
+                  {isRate
+                    ? task.rate == null
+                      ? task.id === 'reply'
+                        ? copy('No incoming messages this week', 'لا رسائل واردة هذا الأسبوع', 'Bu hafta gelen mesaj yok')
+                        : copy('No incoming orders this week', 'لا طلبات واردة هذا الأسبوع', 'Bu hafta gelen sipariş yok')
+                      : <><span className={getRateColor(task.rate)}>{percent(task.rate * 100)}</span> / {percent(task.targetValue ?? 0)}</>
+                    : task.targetValue === null
+                      ? <><LocalizedNumber value={task.currentValue} /> {unit}</>
+                      : <><Ltr><LocalizedNumber value={task.currentValue} /> / <LocalizedNumber value={task.targetValue} /></Ltr> {unit}</>}
                 </span>
-                <span className={task.status === 'COMPLETED' ? 'text-green-400' : ''}>
-                  {task.status === 'COMPLETED' ? copy('Completed', 'مكتمل') : task.status === 'IN_PROGRESS' ? copy('In progress', 'قيد التنفيذ', 'Devam ediyor') : '—'}
+                <span className={done ? 'text-green-400' : ''}>
+                  {done ? copy('Completed', 'مكتمل') : copy('In progress', 'قيد التنفيذ', 'Devam ediyor')}
                 </span>
               </div>
-              {task.capPts !== 9999 && (
-                <ProgressBar className="mt-1.5" percent={((task.currentValue ?? 0) / task.capPts) * 100} done={task.status === 'COMPLETED'} />
+              {task.targetValue !== null && (
+                <ProgressBar className="mt-1.5" percent={(task.currentValue / task.targetValue) * 100} done={done} />
               )}
 
-              {task.id === 'greet' && task.status !== 'COMPLETED' && (
+              {task.id === 'greet' && !done && (
                 <button type="button" onClick={() => onNavigate('NEW_USERS')} className="-mb-2 mt-1 min-h-11 text-start text-[13px] font-semibold text-brand-ink">
                   {copy('Find New Users to Greet →', 'ابحث عن مستخدمين جدد للترحيب بهم ←')}
                 </button>
@@ -507,45 +471,43 @@ export const TaskCenter = ({
   );
 };
 
-// --- Module 3: Level Benefits ---
-export const LevelBenefits = ({
-  ranking,
-  onBack
-}: {
-  ranking?: PlayerRanking | null,
-  onBack: () => void
-}) => {
+// --- Level Benefits ---
+export const LevelBenefits = ({ onBack }: { onBack: () => void }) => {
   const copy = usePlayerCopy();
-  const currentLevelInfo = COMPANION_LEVELS.find(l => l.level === ranking?.level);
-  const nextLevelInfo = ranking ? COMPANION_LEVELS.find(l => l.level === ranking.level + 1) : undefined;
+  const { authToken } = useApp();
+  const state = useCompanionLevel(authToken);
+  const level = state.status === 'ready' ? state.level : null;
+  const next = level?.isRanked ? level.nextLevel : null;
+  const nextTier = next && level?.tiers.find(tier => tier.level === next.level);
 
   return (
     <motion.div className="min-h-screen bg-canvas pb-20">
       <PageHeader title={copy('Level Benefits', 'مزايا المستوى')} onBack={onBack} sticky />
+      <LevelNotice state={state} />
+      {level && <>
+        <CurrentBenefits level={level} />
 
-      <CurrentBenefits ranking={ranking} />
+        <GroupLabel>{copy('Unlock Next Level', 'افتح المستوى التالي')}</GroupLabel>
+        {!level.isRanked ? (
+          <FlatRow leading={<Lock className="size-6 shrink-0 text-ink-3" strokeWidth={1.8} aria-hidden="true" />} title="—" />
+        ) : next && nextTier ? <>
+          <FlatRow
+            leading={<Lock className="size-6 shrink-0 text-ink-3" strokeWidth={1.8} aria-hidden="true" />}
+            title={<><Ltr>{lv(copy)}{next.level}</Ltr> {copy(nextTier.name, nextTier.nameAr)}</>}
+            description={<>{next.pointsRemaining} {copy('pts to unlock', 'نقطة للفتح')}</>} />
+          <KeyValues>
+            <KeyValue label={copy('Exposure', 'الظهور')} value={<Exposure multiplier={nextTier.exposureMultiplier} />} />
+          </KeyValues>
+        </> : (
+          <FlatRow
+            leading={<Trophy className="size-6 shrink-0 text-gold" strokeWidth={1.8} aria-hidden="true" />}
+            title={copy("You've reached the top!", 'لقد بلغت القمة!')}
+            description={copy('Maintain your score to keep these benefits.', 'حافظ على نقاطك للاحتفاظ بهذه المزايا.')} />
+        )}
 
-      {/* Next level */}
-      <GroupLabel>{copy('Unlock Next Level', 'افتح المستوى التالي')}</GroupLabel>
-      {nextLevelInfo && ranking ? <>
-        <FlatRow
-          leading={<Lock className="size-6 shrink-0 text-ink-3" strokeWidth={1.8} aria-hidden="true" />}
-          title={<><Ltr>{lv(copy)}{nextLevelInfo.level}</Ltr> {copy(nextLevelInfo.name, nextLevelInfo.nameAr)}</>}
-          description={<>{nextLevelInfo.minPoints - ranking.score} {copy('pts to unlock', 'نقطة للفتح')}</>} />
-        <KeyValues>
-          <KeyValue label={copy('Exposure', 'الظهور')} value="—" />
-        </KeyValues>
-      </> : ranking?.level === 6 ? (
-        <FlatRow
-          leading={<Trophy className="size-6 shrink-0 text-gold" strokeWidth={1.8} aria-hidden="true" />}
-          title={copy("You've reached the top!", 'لقد بلغت القمة!')}
-          description={copy('Maintain your score to keep these benefits.', 'حافظ على نقاطك للاحتفاظ بهذه المزايا.')} />
-      ) : (
-        <FlatRow leading={<Lock className="size-6 shrink-0 text-ink-3" strokeWidth={1.8} aria-hidden="true" />} title="—" />
-      )}
-
-      <GroupLabel>{copy('Tier Comparison', 'مقارنة المستويات')}</GroupLabel>
-      <TierTable ranking={ranking} />
+        <GroupLabel>{copy('Tier Comparison', 'مقارنة المستويات')}</GroupLabel>
+        <TierTable level={level} />
+      </>}
     </motion.div>
   );
 };
