@@ -39,6 +39,8 @@
   --color-bad: #f0454b;
   --color-ok: #2bd576;
   --color-warn: #f5b83d;
+  /* The Google tile on Linked Accounts, as in the prototype (hsl(4 45% 45%)). */
+  --color-google: #a6453f;
 
   /* Sheets slide up and dialogs pop in, as in the prototype; both are skipped for reduced motion. */
   --animate-sheet-up: sheet-up 0.32s cubic-bezier(0.32, 0.72, 0, 1);

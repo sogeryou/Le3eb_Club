@@ -196,6 +196,10 @@ test('the birthday can be changed, and the server decides which dates are allowe
         await page.getByRole('button', { name: { en: 'Me', ar: 'أنا', tr: 'Profilim' }[locale], exact: true }).click();
         // In Turkish the tab and the profile row share one name; the row is the one inside the page.
         await page.getByRole('main').getByRole('button', { name: s('My profile', 'ملفي الشخصي') }).click();
+        // Your own page shows your status, companion or not: the same one as on the Me tab.
+        const presence = page.locator('[data-presence]');
+        await expect(presence).toBeVisible();
+        if (account !== 'fc') await expect(presence).toHaveText(s('Online', 'متصل'));
         await page.getByRole('button', { name: s('Edit Profile', 'تعديل الملف الشخصي') }).click();
       };
       await editor();
