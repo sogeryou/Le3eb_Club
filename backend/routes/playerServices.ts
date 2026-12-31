@@ -1,3 +1,4 @@
+import { buildPlayerWork } from '../domain/playerWork.js';
 import { playerWrites } from './playerWrites.js';
 import { randomUUID } from 'node:crypto';
 import type express from 'express';
@@ -60,6 +61,16 @@ export function registerPlayerServiceRoutes(app: express.Application, ctx: AppCo
   app.get('/api/player/me/center', authMiddleware, (req, res) => {
     const userId = (req as express.Request & { authUserId: string }).authUserId;
     res.set('Cache-Control', 'private, no-store').json(buildPlayerCenterEntry(ctx, userId));
+  });
+
+  app.get('/api/player/me/work-stats', authMiddleware, (req, res) => {
+    const userId = (req as express.Request & { authUserId: string }).authUserId;
+    const player = companions.find(c => c.userId === userId);
+    res.set('Cache-Control', 'private, no-store');
+    if (!player || player.status !== 'APPROVED' || player.suspended) {
+      return sendError(res, 403, 'PLAYER_NOT_APPROVED', 'Approved player required');
+    }
+    return res.json(buildPlayerWork(ctx, player));
   });
 
   app.get('/api/player/me/games', authMiddleware, (req, res) => {
