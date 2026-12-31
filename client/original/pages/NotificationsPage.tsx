@@ -119,6 +119,9 @@ export function NotificationsPage() {
         });
       } else if (item.ticketId) {
         navigateTo('FEEDBACK', { tab: 'MY_TICKETS', ticketId: item.ticketId });
+      } else if (item.kind === 'PLAYER_VOICE_REMOVED') {
+        // The player's own games, where a new greeting can be recorded and sent for review.
+        navigateTo('PLAYER_SERVICES');
       }
     } catch {
       notify(ticketCopy.genericError);

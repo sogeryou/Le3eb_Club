@@ -3,6 +3,7 @@ import {
   PLAYER_APPLICATION_ERROR_CODES as E,
   PLAYER_REJECTION_REASON_MAX,
   PLAYER_SUBMITTED_APPLICATION_STATUSES,
+  PLAYER_VOICE_REMOVAL_REASON_MAX,
   type PlayerApplicationDetail,
   type PlayerSubmittedApplicationStatus,
 } from '../shared/playerApplications';
@@ -44,7 +45,7 @@ export function PlayerApplicationReview({ token }: { token: string }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState<'APPROVE' | 'REJECT' | null>(null);
+  const [confirming, setConfirming] = useState<'APPROVE' | 'REJECT' | 'REMOVE_VOICE' | null>(null);
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -108,6 +109,30 @@ export function PlayerApplicationReview({ token }: { token: string }) {
     }
     // Whatever happened, show what the server holds now.
     void loadQueue();
+    void loadDetail(current.applicationId);
+  };
+
+  // Takes the approved recording off the game. Nothing else about the application changes.
+  const removeVoice = async (current: PlayerApplicationDetail) => {
+    if (busy) return;
+    if (!reason.trim()) { setReasonError(true); return; }
+    setBusy(true);
+    setMessage(null);
+    try {
+      const result = await playerApplicationApi.removeVoice(token, current.applicationId, reason.trim());
+      stopVoice();
+      setMessage(t(result.removed ? 'admin.playerApps.voiceRemoved' : 'admin.playerApps.voiceAlreadyRemoved'));
+      setConfirming(null);
+      setReason('');
+    } catch (error) {
+      const code = error instanceof AgencyApiError ? error.code : '';
+      if (error instanceof AgencyApiError && error.status === 422 && error.field === 'reason') { setReasonError(true); setBusy(false); return; }
+      setMessage(error instanceof AgencyApiError && error.status === 403 ? t('admin.playerApps.forbidden')
+        : t('admin.playerApps.failed', { code: code || 'NETWORK' }));
+      setConfirming(null);
+    } finally {
+      setBusy(false);
+    }
     void loadDetail(current.applicationId);
   };
 
@@ -184,6 +209,22 @@ export function PlayerApplicationReview({ token }: { token: string }) {
             {d.presentation.voiceGreeting
               ? <VoiceClip key={d.applicationId + ':' + d.version} tone="admin" src={d.presentation.voiceGreeting.accessPath} token={token} durationSec={d.presentation.voiceGreeting.durationSec} />
               : <p>{t('voice.reviewNone')}</p>}
+            {d.presentation.voiceGreeting?.removable && confirming !== 'REMOVE_VOICE' && <button type="button" data-admin-voice-remove
+              onClick={() => { setConfirming('REMOVE_VOICE'); setReason(''); setReasonError(false); }}
+              className={`${button} mt-2 bg-rose-600 hover:bg-rose-500`}>{t('admin.playerApps.voiceRemove')}</button>}
+            {d.presentation.voiceGreeting?.removable && confirming === 'REMOVE_VOICE' && <form data-admin-voice-remove-confirm
+              className="mt-2 space-y-2 rounded-xl bg-white/5 p-3" onSubmit={event => { event.preventDefault(); void removeVoice(d); }}>
+              <p>{t('admin.playerApps.voiceRemoveConfirm')}</p>
+              <label htmlFor="player-voice-reason" className="block text-gray-300">{t('admin.playerApps.voiceRemoveReason', { max: PLAYER_VOICE_REMOVAL_REASON_MAX })}</label>
+              <textarea id="player-voice-reason" rows={2} dir="auto" maxLength={PLAYER_VOICE_REMOVAL_REASON_MAX} value={reason} disabled={busy}
+                aria-invalid={reasonError} onChange={event => { setReason(event.target.value); setReasonError(false); }}
+                className="w-full rounded-xl bg-[#07382a] p-2" />
+              {reasonError && <p role="alert" className="text-rose-300">{t('admin.playerApps.reasonRequired')}</p>}
+              <div className="flex gap-2">
+                <button type="submit" disabled={busy} className={`${button} bg-rose-600 hover:bg-rose-500`}>{t('admin.playerApps.voiceRemove')}</button>
+                <button type="button" disabled={busy} onClick={() => { setConfirming(null); setReasonError(false); }} className={`${button} bg-white/10`}>{t('admin.playerApps.cancel')}</button>
+              </div>
+            </form>}
           </div>
           {d.services.map((service, index) => <p key={index} className="rounded-xl bg-white/5 p-3">
             <bdi className="font-bold">{service.name}</bdi> · {service.unitPrice} / {adminServiceUnit(service.unit, admin.locale)}

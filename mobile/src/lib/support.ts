@@ -44,6 +44,7 @@ export function noticeView(locale: MobileLocale, item: Notice): NoticeView | nul
       const reason = item.kind === 'CONTENT_REMOVED' && item.content.reasonCode ? `${moderation.reasonLabel}: ${moderation.takedownReasons[item.content.reasonCode]}` : '';
       return { title, preview: [reason, item.content.excerpt].filter(Boolean).join(' · ') || undefined, open: { pathname: '/community/[id]', params: { id: item.content.postId } } };
     }
+    if (item.kind === 'PLAYER_VOICE_REMOVED') return { title, preview: item.preview, open: '/player' };
     return { title, preview: item.preview, ...(item.ticketId ? { open: { pathname: '/support/[id]' as const, params: { id: item.ticketId } } } : {}) };
   }
   const key = 'agency.notice.' + item.kind;
