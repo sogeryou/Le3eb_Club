@@ -20,7 +20,7 @@ it('reads missing switches as on and accepts only the four switches', () => {
 });
 
 it('never lets a switch silence decisions, moderation, support replies, refunds or disputes', () => {
-  const always = ['TICKET_REPLY', 'TICKET_RESOLVED', 'CONTENT_REMOVED', 'APPEAL_APPROVED', 'APPEAL_REJECTED',
+  const always = ['TICKET_REPLY', 'TICKET_RESOLVED', 'CONTENT_REMOVED', 'APPEAL_APPROVED', 'APPEAL_REJECTED', 'PLAYER_VOICE_REMOVED',
     ...AGENCY_NOTIFICATION_KINDS.filter(kind => /APPROVED|REJECTED|REMOVED|ESCALATED|TRANSFERRED|DISSOLVED|PAID/.test(kind)),
     'PLAYER_APPLICATION_APPROVED', 'PLAYER_APPLICATION_REJECTED', 'A_KIND_ADDED_LATER'];
   const off = { message: false, order: false, system: false, post: false };

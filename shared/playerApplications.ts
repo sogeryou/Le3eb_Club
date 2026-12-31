@@ -32,6 +32,8 @@ export const PLAYER_SERVICE_DESC_MAX = 300;
 export const PLAYER_GAME_ACCOUNT_ID_MAX = 64;
 export const PLAYER_REJECTION_REASON_MIN = 1;
 export const PLAYER_REJECTION_REASON_MAX = 300;
+/** Short enough for the companion's notification row to show the whole reason. */
+export const PLAYER_VOICE_REMOVAL_REASON_MAX = 80;
 export const PLAYER_VOICE_MIN_SECONDS = 5;
 export const PLAYER_VOICE_MAX_SECONDS = 30;
 export const PLAYER_DEFAULT_MAX_SERVICES_PER_GAME = 1;
@@ -254,6 +256,8 @@ export type PlayerVoiceGreeting = z.infer<typeof PlayerVoiceGreetingSchema>;
 export const PlayerVoiceGreetingViewSchema = z.object({
   durationSec: z.number(),
   accessPath: z.string().regex(/^\/api\/player\/applications\/[^/]+\/voice$/),
+  /** True for a platform reviewer while this recording is the public one of the game: it can be taken down. */
+  removable: z.boolean().optional(),
 });
 export type PlayerVoiceGreetingView = z.infer<typeof PlayerVoiceGreetingViewSchema>;
 
@@ -481,6 +485,14 @@ export const PlayerApplicationDecisionInputSchema = z.object({
 });
 export type PlayerApplicationDecisionInput = z.infer<typeof PlayerApplicationDecisionInputSchema>;
 
+/** Platform takedown of one approved voice greeting. The reason is shown to the companion. */
+export const PlayerVoiceRemovalInputSchema = z.object({
+  reason: z.string().trim().min(1).max(PLAYER_VOICE_REMOVAL_REASON_MAX),
+}).strict();
+export type PlayerVoiceRemovalInput = z.infer<typeof PlayerVoiceRemovalInputSchema>;
+/** `removed` is false when the recording was already off the game (taken down before, or replaced). */
+export type PlayerVoiceRemovalResponse = { applicationId: string; gameId: string; removed: boolean };
+
 /**
  * Shared review decision response (Joint Spec §5.1).
  * On `FIRST_PLAYER` approval: `workStatus: 'OFFLINE'`, `listed: true` (PC-49 / J01).
@@ -669,6 +681,12 @@ export const PLAYER_APPLICATION_API_ROUTES = {
   updateService: { method: 'PATCH', path: '/api/player/services/:serviceId', requiresIdempotencyKey: true },
   deleteService: { method: 'DELETE', path: '/api/player/services/:serviceId', requiresIdempotencyKey: true },
   adminListApplications: { method: 'GET', path: '/api/admin/player/applications', requiresIdempotencyKey: false },
+  /** Platform only: take the approved recording of this application off its game. */
+  adminRemoveVoice: {
+    method: 'POST',
+    path: '/api/admin/player/applications/:applicationId/voice/removal',
+    requiresIdempotencyKey: true,
+  },
 } as const;
 
 export type PlayerContractDeps = {

@@ -3,7 +3,7 @@ import type express from 'express';
 import {
   PLAYER_APPLICATION_API_ROUTES as routes, PLAYER_APPLICATION_ERROR_CODES as E,
   playerApplicationNotificationDedupeKey, PlayerDraftSaveInputSchema, PlayerApplicationSubmitInputSchema, PlayerApplicationWithdrawInputSchema,
-  PlayerApplicationDecisionInputSchema, type PlayerApplicationErrorCode, type PlayerDraftSaveInput,
+  PlayerApplicationDecisionInputSchema, PlayerVoiceRemovalInputSchema, type PlayerApplicationErrorCode, type PlayerDraftSaveInput,
   type PlayerGameEdit, type PlayerApplicationDecisionInput, type PlayerApplicationDetail, type PlayerDraftResponse,
 } from '../../shared/playerApplications.js';
 import { cleanPlayStyle } from '../../shared/gameOptions.js';
@@ -16,7 +16,7 @@ import {
 } from '../domain/playerApplications.js';
 import { mimeFor, ownedImage, readPlayerImage } from '../storage/playerImages.js';
 import { ownedVoice, readVoice } from '../storage/playerVoice.js';
-import { releaseVoices, voiceIsPublic } from '../domain/voiceGreeting.js';
+import { liveVoiceGame, notifyVoiceRemoved, releaseVoices, voiceIsPublic } from '../domain/voiceGreeting.js';
 import { applicationVoicePath, VOICE_MIME, voiceKeyOwner } from '../../shared/voiceGreeting.js';
 import { rejectIfWordlistBlocked } from '../domain/contentWordlist.js';
 import { playerWrites } from './playerWrites.js';
@@ -39,8 +39,16 @@ function summary(ctx: AppContext, row: ApplicationRow, viewer: string) {
   };
 }
 
-/** A reviewer hears the recording only while the application is pending; the applicant, their own. */
-const voiceReadable = (row: ApplicationRow, viewer: string) => viewer === row.userId || pending(row);
+/** The platform may take a recording down while it is the approved, public one of its game. */
+const voiceRemovable = (ctx: AppContext, row: ApplicationRow, viewer: string) => row.status === 'APPROVED' &&
+  !!liveVoiceGame(ctx, row.userId, row.form.gameId, row.form.presentation.voiceGreeting?.audioKey) &&
+  reviewSource(ctx, viewer, row) === 'PLATFORM';
+/**
+ * A reviewer hears the recording while the application is pending, and the platform also while it
+ * is the public recording of the game (so it can be checked before a takedown); the applicant, their own.
+ */
+const voiceReadable = (ctx: AppContext, row: ApplicationRow, viewer: string) =>
+  viewer === row.userId || pending(row) || voiceRemovable(ctx, row, viewer);
 
 /** Safari asks for byte ranges before it plays anything, so a plain 200 is not enough. */
 function sendVoice(req: express.Request, res: express.Response, bytes: Buffer) {
@@ -70,8 +78,9 @@ function detail(ctx: AppContext, row: ApplicationRow, viewer: string): PlayerApp
       accessPath: '/api/player/applications/' + row.id + '/evidence/' + index,
     })) },
     presentation: { coverUrl: coverPath(presentation.coverImageKey!), coverIntro: presentation.coverIntro,
-      voiceGreeting: voice?.audioKey && voiceReadable(row, viewer)
-        ? { durationSec: voice.durationSec, accessPath: applicationVoicePath(row.id) } : null },
+      voiceGreeting: voice?.audioKey && voiceReadable(ctx, row, viewer)
+        ? { durationSec: voice.durationSec, accessPath: applicationVoicePath(row.id),
+          ...(voiceRemovable(ctx, row, viewer) ? { removable: true } : {}) } : null },
     services: row.form.services ?? [],
   };
 }
@@ -303,9 +312,10 @@ export function registerPlayerApplicationRoutes(app: express.Application, ctx: A
   });
 
   // A recording under review: the applicant, and whoever may decide this application right now.
+  // The platform also reads an approved one while it is public.
   app.get(routes.getApplicationVoice.path, auth, async (req, res) => {
     const row = find(req);
-    const allowed = () => !!row && canSee(actor(req), row) && voiceReadable(row, actor(req));
+    const allowed = () => !!row && canSee(actor(req), row) && voiceReadable(ctx, row, actor(req));
     const key = row?.form.presentation.voiceGreeting?.audioKey;
     if (!row || !key || !allowed()) return res.sendStatus(404);
     const file = await readVoice(key, row.userId);
@@ -428,5 +438,39 @@ export function registerPlayerApplicationRoutes(app: express.Application, ctx: A
     void releaseVoices(ctx, row.userId, voices);
   };
   app.post(routes.withdrawApplication.path, auth, transition(true));
+
+  // Platform takedown of one approved recording. Only the recording goes: the game, its services,
+  // orders and any application still under review stay as they are. The companion may record again
+  // and send it for review. Repeating the call changes nothing and sends nothing.
+  app.post(routes.adminRemoveVoice.path, auth, ctx.requireAdmin('COMPANION_REVIEW'), (req, res) => {
+    const id = actor(req);
+    const row = find(req);
+    if (!row || ctx.getUserById(row.userId)?.deletion) return fail(res, E.APPLICATION_NOT_FOUND);
+    if (reviewSource(ctx, id, row) !== 'PLATFORM') return fail(res, E.REVIEW_PERMISSION_LOST);
+    const key = row.form.presentation.voiceGreeting?.audioKey;
+    if (row.status !== 'APPROVED' || !key) return fail(res, E.APPLICATION_NOT_FOUND);
+    const parsed = PlayerVoiceRemovalInputSchema.safeParse(req.body);
+    if (!parsed.success) {
+      const field = String(parsed.error.issues[0].path[0] ?? 'reason');
+      return fail(res, field === 'reason' && (typeof req.body?.reason !== 'string' || !req.body.reason.trim()) ? E.REASON_REQUIRED : E.VALIDATION_FAILED, field);
+    }
+    const { reason } = parsed.data;
+    const { userId, gameName } = row;
+    const gameId = row.form.gameId;
+    let removed = false;
+    write(req, res, 'player.voiceRemoval', { applicationId: row.id, reason }, () => {
+      const game = liveVoiceGame(ctx, userId, gameId, key);
+      if (game) {
+        const { durationSec } = game.voiceGreeting!;
+        delete game.voiceGreeting;
+        removed = true;
+        ctx.appendAuditLog(id, 'PLAYER_VOICE_REMOVED', 'companion', row.id, { userId, gameId, audioKey: key, durationSec, reason });
+      }
+      return { status: 200, body: { applicationId: row.id, gameId, removed } };
+    }, userId);
+    if (!removed) return;
+    notifyVoiceRemoved(ctx, userId, key, gameName + ' · ' + reason);
+    void releaseVoices(ctx, userId, [key]);
+  });
   app.post(routes.decideApplication.path, auth, transition(false));
 }
