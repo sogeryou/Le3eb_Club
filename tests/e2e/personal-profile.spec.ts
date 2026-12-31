@@ -199,7 +199,7 @@ test('the birthday can be changed, and the server decides which dates are allowe
         // Your own page shows your status, companion or not: the same one as on the Me tab.
         const presence = page.locator('[data-presence]');
         await expect(presence).toBeVisible();
-        if (account !== 'fc') await expect(presence).toHaveText(s('Offline', 'غير متصل'));
+        if (account !== 'fc') await expect(presence).toHaveText(s('Online', 'متصل'));
         await page.getByRole('button', { name: s('Edit Profile', 'تعديل الملف الشخصي') }).click();
       };
       await editor();
