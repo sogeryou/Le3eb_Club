@@ -1,6 +1,14 @@
 # 陪玩与订单 · 技术文档
 
-> 最后核对：按原型 v4 补改确认下单和钱包（分支 fix/proto-v4-wallet-confirm，2026-12-16）、单余额与运营转区（PR #57，2026-12-14）、PR #59（原基线 main f190b10，2026-12-15）、PR #61（原基线 main f190b10，2026-12-15）
+> 最后核对：陪玩工作数据（PR #158，87e483d，2026-12-31）、按原型 v4 补改确认下单和钱包（分支 fix/proto-v4-wallet-confirm，2026-12-16）、单余额与运营转区（PR #57，2026-12-14）、PR #59（原基线 main f190b10，2026-12-15）、PR #61（原基线 main f190b10，2026-12-15）
+
+## 陪玩工作数据（PR #158）
+
+`GET /api/player/me/work-stats` 在 backend/routes/playerServices.ts 注册。只使用当前会话的账号，未登录返回 401，未通过陪玩审核或资格暂停返回 403。响应禁止缓存，只有聚合数据。
+
+backend/domain/playerWork.ts 按利雅得时间返回最近 30 天的 days 和今日截至当前小时的 todayByHour。分别按 acceptedAt、completedAt 和钱包 timestamp 分桶。收入要求 INCOME 流水属于本人且 referenceId 对应本人的已完成订单，过滤礼物、金币和未入账的记录。接口只读，不修改订单或钱包。
+
+shared/playerWork.ts 提供两端共用的汇总、趋势和三语文案。网页入口在 client/original/SupportingPages.tsx，App 入口在 mobile/src/screens/player.tsx。回归用例见 tests/unit/player-work.spec.ts、tests/integration/core-journey.spec.ts 和 tests/e2e/player-services-real-backend.spec.ts。
 
 ## 概览
 

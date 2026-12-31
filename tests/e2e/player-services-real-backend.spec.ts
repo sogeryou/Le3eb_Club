@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import type { PlayerGamePolicy, PlayerGameSummary } from '../../shared/playerApplications';
+import { workCopy } from '../../shared/playerWork';
 import { messages } from '../../client/i18n/messages';
 import type { Locale } from '../../client/i18n/locale';
 import { BUSINESS_TOKEN_KEY } from '../../client/router/routes';
@@ -63,6 +64,32 @@ async function openGameServices(page: Page, locale: Locale) {
   await page.getByRole('button', { name: /Player Center|مركز اللاعب/ }).first().click();
   await page.getByRole('button', { name: /Game Services|خدمات الألعاب|Oyun Hizmetleri/ }).first().click();
   await expect(page.locator('[data-player-games]')).toBeVisible();
+}
+
+for (const locale of ['en', 'ar', 'tr'] as const) {
+  test(`work stats periods and service access (${locale})`, async ({ browser, request }) => {
+    const { page, context, shoot } = await phone(browser, await signIn(request, 'freefire'), locale);
+    try {
+      page.setDefaultTimeout(45_000);
+      await page.goto(app.origin);
+      await page.getByRole('button', { name: messages[locale]['nav.me'], exact: true }).first().click();
+      await page.getByRole('button', { name: /Player Center|مركز اللاعب|Oyuncu Merkezi/ }).first().click();
+      const copy = workCopy[locale];
+      const panel = page.getByRole('region', { name: copy.title });
+      await expect(panel.getByText(copy.none)).toBeVisible();
+      await expect(panel.getByRole('button', { name: copy['7'] })).toHaveAttribute('aria-pressed', 'true');
+      for (const period of ['1', '30', '7'] as const) {
+        const button = panel.getByRole('button', { name: copy[period] });
+        await button.click();
+        await expect(button).toHaveAttribute('aria-pressed', 'true');
+      }
+      await shoot('work-stats');
+      await page.getByRole('button', { name: /Game Services|خدمات الألعاب|Oyun Hizmetleri/ }).first().click();
+      await expect(page.locator('[data-player-games]')).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  });
 }
 
 for (const locale of ['en', 'ar'] as const) {
@@ -149,3 +176,37 @@ for (const locale of ['en', 'ar'] as const) {
     await context.close();
   });
 }
+
+test('a paid order appears in work stats after settlement', async ({ browser, request }) => {
+  const buyer = await signIn(request, 'buyer1');
+  const player = await signIn(request, 'freefire');
+  const post = async (token: string, route: string, data = {}) => {
+    const response = await request.post(app.origin + '/api/' + route, { headers: { Authorization: 'Bearer ' + token }, data });
+    expect(response.ok(), route).toBe(true);
+    return response.json();
+  };
+  const policy = await get<{ policyId: string }>(request, '/api/money/policy', buyer);
+  const packs = await get<{ id: string; amount: number }[]>(request, '/api/recharge/packages', buyer);
+  const payment = await post(buyer, 'recharge/create', {
+    packageId: packs.find(pack => pack.amount === 1)!.id, paymentMethod: 'GOOGLE_PAY', policyId: policy.policyId,
+  });
+  await post(buyer, 'recharge/verify', { orderId: payment.id, transactionId: 'work-test', receipt: 'sandbox-ok', status: 'SUCCESS' });
+  const order = await post(buyer, 'orders', { companionId: 'local_cp_freefire', quantity: 3 });
+  const path = 'orders/' + order.id;
+  await post(player, path + '/accept');
+  await post(player, path + '/start');
+  await post(buyer, path + '/start');
+  await post(buyer, path + '/complete');
+  const { page, context, shoot } = await phone(browser, player, 'en');
+  try {
+    await page.goto(app.origin);
+    await page.getByRole('button', { name: messages.en['nav.me'], exact: true }).first().click();
+    await page.getByRole('button', { name: 'Player Center', exact: true }).first().click();
+    const panel = page.getByRole('region', { name: workCopy.en.title });
+    await expect(panel.getByText('21', { exact: true })).toBeVisible();
+    await expect(panel.getByText('3', { exact: true })).toBeVisible();
+    await shoot('work-paid');
+  } finally {
+    await context.close();
+  }
+});
