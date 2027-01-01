@@ -155,7 +155,11 @@ it('serializes retries, blocks deletion and spending, preserves the refund for r
     const trace = (await call(finance + 'refunds/receipt-0/trace', admin)).body;
     expect(trace).toMatchObject({ invariantCheck: { balanced: true }, refundSummary: { debtCreated: 80, reclaimedFromOriginLot: 20 } });
     expect(trace.downstream.orders[0].derivedDiamonds).toBe(80);
-    expect(state.diamondWallets.local_player_pubg.balance).toBe(160);
+    expect(state.diamondWallets.local_player_pubg).toMatchObject({ balance: 0, frozenBalance: 160 });
+    expect(state.assetLedgerEntries.filter((e: { category: string }) => e.category === 'REFUND_INCOME_HOLD'))
+      .toMatchObject(['purchase-1', 'purchase-0'].map(referenceId => ({
+        referenceId, userId: 'local_player_pubg', deltas: { DIAMOND_AVAILABLE: -80, DIAMOND_FROZEN: 80 },
+      })));
     const policyId = (await call('money/policy')).body.policyId;
     for (let i = 1; i <= 2; i++) {
       const recharge = await call('recharge/create', buyer, { packageId: 'usd_1', paymentMethod: 'GOOGLE_PAY', policyId });
@@ -196,7 +200,7 @@ it('links order, gift, campaign, withdrawal and refund movements without debitin
   service.recordWithdrawalHold({ userId: recipient, withdrawalId: 'settle', diamondAmount: 10 });
   service.recordWithdrawalSettle({ userId: recipient, withdrawalId: 'settle', diamondAmount: 10, fromFrozen: true });
   service.recordRefundClawback({ userId, rechargeOrderId, amount: 100, description: 'Chargeback' });
-  expect(service.readUserAccounts(recipient).diamondAvailable).toBe(34);
+  expect(service.readUserAccounts(recipient)).toMatchObject({ diamondAvailable: 0, diamondFrozen: 34 });
   const trace = buildRefundTrace(state, rechargeOrderId)!;
   expect(trace.invariantCheck).toMatchObject({ balanced: true, accountedCoins: 100 });
   expect(trace.downstream.linkedRewards).toHaveLength(1);
@@ -239,7 +243,8 @@ it('accounts for a mixed campaign, concurrent lots and withdrawal across all ref
   expect(trace.downstream.gifts[0]).toMatchObject({ derivedDiamonds: 20, fundedByOriginLotCoins: 20 });
   expect(trace.downstream.linkedRewards[0].spentBreakdown).toMatchObject([{ targetType: 'REFUND', amount: 20 }]);
   for (const lookup of ['R1', posted.entry.id]) expect(buildRefundTrace(state, lookup)?.graph).toEqual(trace.graph);
-  expect(ledger.readUserAccounts('C1').diamondAvailable).toBe(20);
+  expect(ledger.readUserAccounts('C1')).toMatchObject({ diamondAvailable: 0, diamondFrozen: 20 });
+  expect(ledger.readUserAccounts('C2')).toMatchObject({ diamondAvailable: 20, diamondFrozen: 20 });
   credit('R3', 20);
   credit('R4', 50);
   expect(ledger.readUserAccounts(userId)).toMatchObject({ recoverableDebt: 0, availableCoins: 20 });
