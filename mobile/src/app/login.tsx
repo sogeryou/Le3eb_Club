@@ -1,13 +1,13 @@
 // Must stay first: shared/registration needs Intl.Segmenter while it loads.
 import '../lib/intl-segmenter';
 import React, { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import * as Apple from 'expo-apple-authentication';
 import { getLocales } from 'expo-localization';
 import { Host, Switch } from '@expo/ui';
-import { Action, Copy, Header, Row, styles, colors } from '../components/ui';
+import { Action, Avatar, Copy, Icon, IconButton, Input, Row, fontFor, styles, colors } from '../components/ui';
 import { useApp } from '../providers/app-provider';
 import { api } from '../lib/runtime';
 import { providerLogin } from '../lib/auth';
@@ -45,6 +45,7 @@ export default function Login() {
   const [cancelled, setCancelled] = useState(false);
   const [sent, setSent] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+  const [view, setView] = useState<'welcome' | 'login' | 'register'>('welcome');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MobileMessageKey>();
   const [username, setUsername] = useState('');
@@ -75,11 +76,50 @@ export default function Login() {
     if (result.kind !== 'profile') setSent(false);
   };
   const regionSignals = () => buildMobileRegionSignals(Platform.OS, getLocales()[0]?.languageTag);
-  const field = (value: string, setter: (value: string) => void, key: MobileMessageKey, numeric = false) => <View style={{ gap: 7 }}><Copy style={styles.muted}>{t(key)}</Copy><TextInput testID={key} accessibilityLabel={t(key)} placeholder={t(key)} placeholderTextColor={colors.muted} value={value} onChangeText={setter} autoCapitalize="none" autoCorrect={false} keyboardType={numeric ? 'number-pad' : 'default'} style={[styles.input, { textAlign: rtl ? 'right' : 'left', writingDirection: rtl ? 'rtl' : 'ltr' }]} /></View>;
   const profile = pending?.kind === 'profile';
-  return <SafeAreaView edges={['top', 'bottom']} style={styles.page}><Header back /><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}><ScrollView testID="login-screen" contentContainerStyle={[styles.content, { gap: 18 }]} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
-    <View style={{ paddingVertical: 20, gap: 12 }}><Copy style={{ color: colors.accent, fontSize: 12, letterSpacing: 2 }}>LE3EB CLUB</Copy><Copy style={styles.title}>{t(profile ? 'mobile.profileTitle' : 'auth.modalLogin')}</Copy><Copy style={styles.muted}>{t(profile ? 'mobile.profileHint' : 'auth.modalContinueHint')}</Copy></View>
-    {deletion ? <View testID="login-deletion" style={{ gap: 18 }}>
+  const codeStep = sent && !profile && !deletion;
+  // One step back: from the code to the email, from the email to the welcome page, and from there out of sign-in.
+  const stepBack = () => {
+    if (busy) return true;
+    setError(undefined);
+    if (deletion) { setDeletion(false); setDeletionExecuteAfter(undefined); setCancelled(false); return true; }
+    if (profile || pending) { setPending(undefined); setCode(''); setSent(false); return true; }
+    if (codeStep) { setSent(false); setCode(''); return true; }
+    if (view !== 'welcome') { setView('welcome'); return true; }
+    return false;
+  };
+  const leave = () => { if (!stepBack()) { if (router.canGoBack()) router.back(); else router.replace('/'); } };
+  useEffect(() => { const subscription = BackHandler.addEventListener('hardwareBackPress', stepBack); return () => subscription.remove(); });
+  const sendCode = () => { void run(async () => {
+    await api.request('/api/auth/email-code/send', { method: 'POST', public: true, body: { email: email.trim(), purpose: 'login' } }); setSent(true); setCooldown(60);
+  }); };
+  const provider = (name: 'google' | 'apple') => { void run(async () => { const result = await providerLogin(name); if (result) await accept(result); }); };
+  const label = (text: string) => <Copy style={{ fontSize: 13, fontWeight: '600', color: colors.muted }}>{text}</Copy>;
+  const field = (value: string, setter: (value: string) => void, key: MobileMessageKey, title: string, hint: string, numeric = false) => <View style={{ gap: 6 }}>{label(title)}
+    <Input testID={key} accessibilityLabel={title} placeholder={hint} value={value} onChangeText={setter} autoCapitalize="none" autoCorrect={false} keyboardType={numeric ? 'number-pad' : 'default'} /></View>;
+  const heading = (text: string, small = false) => <Copy accessibilityRole="header" style={small ? { fontSize: 26, fontWeight: '800', letterSpacing: -0.5, lineHeight: 36, marginTop: 4, marginBottom: 6 } : { fontSize: 28, fontWeight: '800', letterSpacing: -0.56, lineHeight: 39, marginTop: 8, marginBottom: 10 }}>{text}</Copy>;
+  const brand = (icon: number, size: number) => <View style={{ flexDirection: 'row', alignItems: 'center', gap: icon > 20 ? 9 : 6, direction: 'ltr' }}><Icon name="gamepad" size={icon} /><Copy style={{ fontSize: size, fontWeight: icon > 20 ? '800' : '700' }}>Le3eb</Copy></View>;
+  const legal = <Row style={{ justifyContent: 'center', gap: 16 }}>
+    {([['login-privacy', 'v4.privacy', '/privacy'], ['login-terms', 'v4.terms', '/terms']] as const).map(([testID, key, path]) => <Pressable key={testID} accessibilityRole="link" accessibilityLabel={t(key)} testID={testID} onPress={() => { void run(() => openWebPath(path)); }} style={{ minHeight: 44, justifyContent: 'center' }}>
+      <Copy style={{ fontSize: 13, color: colors.muted, textDecorationLine: 'underline' }}>{t(key)}</Copy></Pressable>)}</Row>;
+  const failure = error && <Copy accessibilityRole="alert" style={{ marginTop: 12, fontSize: 14, color: '#FFB6CD' }}>{t(error)}</Copy>;
+
+  if (view === 'welcome' && !pending && !deletion) return <SafeAreaView edges={['top', 'bottom']} style={styles.page}>
+    <ScrollView testID="login-screen" contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, paddingTop: 6, paddingBottom: 14 }}>
+      <Row style={{ minHeight: 44, justifyContent: 'space-between' }}>{brand(22, 20)}<IconButton name="x" label={t('mobile.back')} testID="header-back" color={colors.muted} onPress={leave} style={{ marginEnd: -10 }} /></Row>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 24 }}>
+        <Icon name="gamepad-thin" size={96} color={colors.faint} style={{ marginBottom: 38 }} />
+        <Copy accessibilityRole="header" style={{ fontSize: 28, fontWeight: '800', letterSpacing: -0.56, lineHeight: 39, marginBottom: 14, textAlign: 'center' }}>{t('v4.welcome')}</Copy>
+        <Copy style={{ color: colors.muted, textAlign: 'center' }}>{t('v4.tagline')}</Copy>
+      </View>
+      <View style={{ gap: 10 }}><Action testID="welcome-login" label={t('v4.logIn')} onPress={() => { setError(undefined); setView('login'); }} />
+        <Action testID="welcome-register" secondary label={t('v4.register')} onPress={() => { setError(undefined); setView('register'); }} /></View>
+      {failure}{legal}
+    </ScrollView></SafeAreaView>;
+
+  return <SafeAreaView edges={['top', 'bottom']} style={styles.page}><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}><ScrollView testID="login-screen" contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
+    <Row style={{ height: 52, justifyContent: 'space-between', marginHorizontal: -12 }}><IconButton name="arrow-left" flip label={t('mobile.back')} testID="header-back" onPress={leave} /><View style={{ paddingEnd: 12 }}>{brand(20, 15)}</View></Row>
+    {deletion ? <View testID="login-deletion" style={{ gap: 18, paddingTop: 12 }}>
       <Copy testID={cancelled ? 'login-deletion-cancelled' : undefined} accessibilityRole="alert">{cancelled ? accountDeletionCopy(locale).cancelled : t('mobile.deletion')}</Copy>
       {!cancelled && deletionExecuteAfter !== undefined && <Copy style={styles.muted}>{t('mobile.deletionDeadline')}: {inlineTime(deletionExecuteAfter)}</Copy>}
       {!cancelled && cancelToken && <Action testID="login-deletion-cancel" label={accountDeletionCopy(locale).cancel} disabled={busy} onPress={() => { void run(async () => {
@@ -87,39 +127,60 @@ export default function Login() {
         setCancelled(true); setCancelToken(null);
       }); }} />}
       <Action testID="login-deletion-back" label={t(cancelled ? 'mobile.login' : 'mobile.cancel')} secondary onPress={() => { setDeletion(false); setDeletionExecuteAfter(undefined); setCancelled(false); setError(undefined); }} />
-    </View> : profile ? <>
-      {field(username, setUsername, 'auth.usernamePlaceholder')}
-      {field(country, value => setCountry(value.toUpperCase()), 'mobile.country')}
-      {field(birthDate, setBirthDate, 'mobile.birthDate')}
-      <Row style={{ gap: 12 }}><View style={{ flex: 1 }}><Action label={t('mobile.male')} secondary={gender !== 'M'} disabled={busy} onPress={() => { setGender('M'); setConfirmed(false); }} /></View><View style={{ flex: 1 }}><Action label={t('mobile.female')} secondary={gender !== 'F'} disabled={busy} onPress={() => { setGender('F'); setConfirmed(false); }} /></View></Row>
-      <Copy>{t('mobile.genderConfirm')}</Copy><Host style={{ height: 45 }}><Switch value={confirmed} onValueChange={setConfirmed} /></Host>
-      <Copy style={styles.muted}>{t('mobile.avatarDefault')}</Copy>
-      <Action label={t('auth.createAccount')} disabled={busy} onPress={() => { void run(async () => {
+    </View> : profile ? <View style={{ gap: 14 }}>
+      {heading(t('v4.completeProfile'), true)}
+      <View style={{ alignItems: 'center' }}><Avatar size={96} /></View>
+      <Copy style={{ fontSize: 12.5, color: colors.faint, textAlign: 'center' }}>{t('mobile.avatarDefault')}</Copy>
+      {field(username, setUsername, 'auth.usernamePlaceholder', t('v4.nickname'), t('v4.nicknameHint'))}
+      <View style={{ gap: 6 }}>{label(t('v4.gender'))}
+        <Row style={{ gap: 10 }}><View style={{ flex: 1 }}><Action testID="profile-male" label={t('mobile.male')} secondary={gender !== 'M'} disabled={busy} onPress={() => { setGender('M'); setConfirmed(false); }} /></View><View style={{ flex: 1 }}><Action testID="profile-female" label={t('mobile.female')} secondary={gender !== 'F'} disabled={busy} onPress={() => { setGender('F'); setConfirmed(false); }} /></View></Row></View>
+      <Row style={{ gap: 12 }}><Copy style={{ flex: 1, fontSize: 13, color: colors.muted }}>{t('mobile.genderConfirm')}</Copy><Host style={{ width: 60, height: 45 }}><Switch value={confirmed} onValueChange={setConfirmed} /></Host></Row>
+      {field(country, value => setCountry(value.toUpperCase()), 'mobile.country', t('v4.country'), t('mobile.country'))}
+      {field(birthDate, setBirthDate, 'mobile.birthDate', t('v4.birth'), t('mobile.birthDate'))}
+      <Copy style={{ fontSize: 12.5, color: colors.faint }}>{t('v4.adult')}</Copy>
+      <View style={{ marginTop: 6 }}><Action testID="profile-finish" label={busy ? t('v4.waiting') : t('v4.finish')} disabled={busy} onPress={() => { void run(async () => {
         if (!isValidNickname(username) || !RegistrationCountrySchema.safeParse(country).success || !isAdultBirthDate(birthDate) || !gender || !confirmed) { setError('mobile.profileInvalid'); return; }
         const session = await api.request<AuthSession>('/api/auth/welcome/complete', { method: 'POST', public: true, proof: pending.ticket, body: { username, country, birthDate, gender, genderConfirmed: true, useDefaultAvatar: true, regionSignals: regionSignals() } });
         await api.accept(session); router.replace('/');
-      }); }} />
-    </> : <>
-      {!pending && <><Action testID="login-google" label={t('mobile.google')} secondary disabled={busy} onPress={() => { void run(async () => { const result = await providerLogin('google'); if (result) await accept(result); }); }} />
-        {Platform.OS === 'ios' && appleAvailable ? <Apple.AppleAuthenticationButton buttonType={Apple.AppleAuthenticationButtonType.SIGN_IN} buttonStyle={Apple.AppleAuthenticationButtonStyle.WHITE} cornerRadius={14} style={{ width: '100%', height: 50 }} onPress={() => { void run(async () => { const result = await providerLogin('apple'); if (result) await accept(result); }); }} /> : <Action testID="login-apple" label={t('mobile.apple')} secondary disabled={busy} onPress={() => { void run(async () => { const result = await providerLogin('apple'); if (result) await accept(result); }); }} />}
-        <Copy style={[styles.muted, { textAlign: 'center', marginVertical: 6 }]}>{t('mobile.or')}</Copy></>}
-      {pending && <Copy>{t('mobile.link')}</Copy>}
-      <View style={{ gap: 7 }}><Copy style={styles.muted}>{t('auth.emailPlaceholder')}</Copy><TextInput testID="login-email" accessibilityLabel={t('auth.emailPlaceholder')} value={email} editable={!pending && !busy} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={colors.muted} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="emailAddress" style={[styles.input, { textAlign: rtl ? 'right' : 'left', writingDirection: 'ltr' }]} /></View>
-      <Action testID="login-send" label={t('auth.sendCode') + (cooldown ? ' (' + cooldown + ')' : '')} secondary disabled={busy || cooldown > 0 || !email.trim()} onPress={() => { void run(async () => {
-        await api.request('/api/auth/email-code/send', { method: 'POST', public: true, body: { email: email.trim(), purpose: 'login' } }); setSent(true); setCooldown(60);
-      }); }} />
-      {sent && <Copy style={{ color: colors.accent }}>{t('auth.codeSent')}</Copy>}
-      {field(code, setCode, 'auth.emailCodePlaceholder', true)}
-      <Action testID="login-verify" label={t('mobile.verify')} disabled={busy || !/^\d{6}$/.test(code)} onPress={() => { void run(async () => {
+      }); }} /></View>
+      {failure}
+    </View> : codeStep ? <View>
+      {heading(t('v4.verifyTitle'), true)}
+      <Row style={{ flexWrap: 'wrap', gap: 6 }}><Copy style={{ color: colors.muted }}>{t('v4.sentTo')}</Copy><Copy style={{ fontWeight: '700', writingDirection: 'ltr' }}>{email.trim()}</Copy>
+        {!pending && <Pressable accessibilityRole="button" testID="login-edit-email" onPress={() => { setSent(false); setCode(''); setError(undefined); }} style={{ minHeight: 44, justifyContent: 'center' }}><Copy style={{ fontWeight: '600', color: colors.accent }}>{t('v4.edit')}</Copy></Pressable>}</Row>
+      <View style={{ marginTop: 22, marginBottom: 8 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8, direction: 'ltr' }}>{[0, 1, 2, 3, 4, 5].map(index => <View key={index} style={{ flex: 1, maxWidth: 46, height: 56, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card, borderWidth: 1.5, borderColor: index === Math.min(code.length, 5) ? colors.brand : 'transparent' }}>
+          <Copy style={{ fontSize: 24, fontWeight: '700' }}>{code[index] ?? ''}</Copy></View>)}</View>
+        <TextInput testID="auth.emailCodePlaceholder" accessibilityLabel={t('auth.emailCodePlaceholder')} value={code} onChangeText={value => setCode(value.replace(/\D/g, '').slice(0, 6))} autoFocus keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code" maxLength={6} caretHidden
+          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: 0.02, color: 'transparent' }} />
+      </View>
+      {failure}
+      <View style={{ marginTop: 20 }}><Action testID="login-verify" label={busy ? t('v4.waiting') : t('v4.verify')} disabled={busy || !/^\d{6}$/.test(code)} onPress={() => { void run(async () => {
         const result = await api.request<WelcomeResult>('/api/auth/welcome/email', { method: 'POST', public: true, body: { email: email.trim(), code, regionSignals: regionSignals(),
           ...(pending?.kind === 'confirm-google' ? { googleTicket: pending.ticket } : pending?.kind === 'confirm-apple' ? { appleTicket: pending.ticket } : {}) } });
         await accept(result);
-      }); }} />
-    </>}
-    {busy && <Copy>{t('mobile.loading')}</Copy>}
-    {error && <Copy accessibilityRole="alert" style={{ color: '#FFB4B4' }}>{t(error)}</Copy>}
-    {pending && <Action label={t('mobile.cancel')} secondary disabled={busy} onPress={() => { setPending(undefined); setCode(''); setError(undefined); setSent(false); }} />}
-    <View style={{ gap: 8 }}><Action testID="login-privacy" label={t('mobile.privacy')} secondary onPress={() => { void run(() => openWebPath('/privacy')); }} />
-      <Action testID="login-terms" label={t('mobile.terms')} secondary onPress={() => { void run(() => openWebPath('/terms')); }} /></View>
+      }); }} /></View>
+      <Row style={{ justifyContent: 'center', gap: 6, marginTop: 13 }}><Copy style={{ fontSize: 13, color: colors.muted }}>{t('v4.noCode')}</Copy>
+        <Pressable accessibilityRole="button" testID="login-resend" disabled={busy || cooldown > 0} onPress={sendCode} style={{ minHeight: 44, justifyContent: 'center' }}><Copy style={{ fontSize: 13, fontWeight: '600', color: cooldown > 0 ? colors.faint : colors.accent }}>{t('v4.resend')}{cooldown ? ' 00:' + String(cooldown).padStart(2, '0') : ''}</Copy></Pressable></Row>
+    </View> : <View>
+      {heading(t(view === 'register' ? 'v4.register' : 'v4.logIn'))}
+      {pending && <Copy style={{ marginBottom: 14, color: colors.muted }}>{t('mobile.link')}</Copy>}
+      <View style={{ gap: 6 }}>{label(t('v4.email'))}
+        <TextInput testID="login-email" accessibilityLabel={t('v4.email')} value={email} editable={!pending && !busy} onChangeText={setEmail} placeholder="player@example.com" placeholderTextColor={colors.faint} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="emailAddress"
+          style={[styles.input, { textAlign: rtl ? 'right' : 'left', writingDirection: 'ltr' }, fontFor(locale)]} /></View>
+      {failure}
+      <View style={{ marginTop: 20 }}><Action testID="login-send" label={busy ? t('v4.waiting') : t('v4.send') + (cooldown ? ' (' + cooldown + ')' : '')} disabled={busy || cooldown > 0 || !email.trim()} onPress={sendCode} /></View>
+      {pending ? <View style={{ marginTop: 10 }}><Action label={t('mobile.cancel')} secondary disabled={busy} onPress={() => { setPending(undefined); setCode(''); setError(undefined); setSent(false); }} /></View> : <>
+        <Row style={{ gap: 10, marginVertical: 18 }}><View style={[styles.divider, { flex: 1 }]} /><Copy style={{ fontSize: 13, color: colors.faint }}>{t('v4.or')}</Copy><View style={[styles.divider, { flex: 1 }]} /></Row>
+        <View style={{ gap: 10 }}>
+          <Action testID="login-google" secondary label={t('mobile.google')} disabled={busy} onPress={() => provider('google')} />
+          {Platform.OS === 'ios' && appleAvailable ? <Apple.AppleAuthenticationButton buttonType={Apple.AppleAuthenticationButtonType.SIGN_IN} buttonStyle={Apple.AppleAuthenticationButtonStyle.WHITE} cornerRadius={14} style={{ width: '100%', height: 48 }} onPress={() => provider('apple')} />
+            : <Action testID="login-apple" secondary label={t('mobile.apple')} disabled={busy} onPress={() => provider('apple')} />}
+        </View>
+        <Row style={{ justifyContent: 'center', gap: 6, marginTop: 16 }}><Copy style={{ fontSize: 13, color: colors.muted }}>{t(view === 'register' ? 'v4.existing' : 'v4.newHere')}</Copy>
+          <Pressable accessibilityRole="button" testID="login-switch" onPress={() => { setError(undefined); setView(view === 'register' ? 'login' : 'register'); }} style={{ minHeight: 44, justifyContent: 'center' }}><Copy style={{ fontSize: 13, fontWeight: '600', color: colors.accent }}>{t(view === 'register' ? 'v4.logIn' : 'v4.register')}</Copy></Pressable></Row>
+      </>}
+    </View>}
+    <View style={{ flex: 1 }} />{legal}
   </ScrollView></KeyboardAvoidingView></SafeAreaView>;
 }

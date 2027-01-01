@@ -193,7 +193,7 @@ describe('Card 1: v16 -> v17 companion profile split migration & invariants', ()
 
     const migrated = migrateState(legacy, true);
     expect(migrated.schemaVersion).toBe(STORAGE_SCHEMA_VERSION);
-    expect(STORAGE_SCHEMA_VERSION).toBe(17);
+    expect(STORAGE_SCHEMA_VERSION).toBe(18);
 
     // Historical orders MUST remain byte-for-byte untouched ("旧订单不改")
     expect(migrated.orders).toEqual(originalOrders);
@@ -269,7 +269,7 @@ describe('Card 1: v16 -> v17 companion profile split migration & invariants', ()
 
     // Invariants & strict PG snapshot schema pass cleanly
     expect(verifyCompanionSplitInvariants(migrated, { requireBackfill: true })).toEqual({ ok: true, errors: [] });
-    expect(validateSnapshot(migrated).schemaVersion).toBe(17);
+    expect(validateSnapshot(migrated).schemaVersion).toBe(18);
 
     // Idempotent re-run produces identical split state
     const secondRun = structuredClone(migrated);

@@ -102,3 +102,8 @@ sequenceDiagram
 - 商店内购（Google Play + App Store，15% 抽成从 SKU 扣）在后续阶段；后端 `PAYMENT_PROVIDER` 的 `appstore/play` 真实校验尚未实现。
 - App 内注销入口是否在后续阶段直接提供（当前跳网页）待确认。
 - 消息页为占位；推送通知未规划进第一阶段。
+- 语音问候 App 端还没做，接入点如下（合同在 `shared/voiceGreeting.ts`）：
+  - 播放：列表和主页数据里的 `voice.url` / `games[].voice.url`（相对路径，拼上 API 域名），不需要登录头，WAV 可直接交给播放器；没有 `voice` 就不显示播放键。
+  - 录音上传：先把录音转成 WAV（PCM 16 位单声道，8–48 kHz，5–30 秒，不超过 3 MB），`POST /api/uploads/signed`（`purpose: "player_voice"`，`mime: "audio/wav"`），按返回地址 PUT，再把返回的 `key` 放进申请的 `presentation.voiceGreeting = { audioKey, durationSec }`。
+  - 试听自己待审的录音：`GET /api/player/me/voice/:key`（带登录头）。
+  - 服务端只收 WAV。iOS 可以直接录 LPCM；Android 自带录音器不出 WAV，需要能录 PCM 的库，或以后在服务端加 AAC 支持。

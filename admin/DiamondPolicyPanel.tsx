@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useI18n } from '../client/i18n/I18nProvider';
-import { formatNumber } from '../client/i18n/format';
+import { adminMoney, adminNumber, adminTime } from './format';
+import { useAdminLocale } from './adminLocale';
 import { adminApi, type DiamondPolicyRules, type DiamondPolicyState } from './services/adminApi';
 import { fill, withdrawalCopy, withdrawalErrorText } from './withdrawalCopy';
 
@@ -12,7 +13,7 @@ const asText = (rules: DiamondPolicyRules) => Object.fromEntries(FIELDS.map(key 
 
 /** SUPER_ADMIN only: read the diamond rules and save a change against the version that was read. */
 export function DiamondPolicyPanel({ token }: { token: string }) {
-  const { locale } = useI18n();
+  const { locale } = useAdminLocale();
   const copy = withdrawalCopy[locale];
   const [policy, setPolicy] = useState<DiamondPolicyState | null>(null);
   const [draft, setDraft] = useState<Record<keyof DiamondPolicyRules, string> | null>(null);
@@ -58,7 +59,7 @@ export function DiamondPolicyPanel({ token }: { token: string }) {
       const saved = await adminApi.updateDiamondPolicy(token, { expectedVersion: policy.version, rules: changes, reason: reason.trim() });
       adopt(saved);
       setReason('');
-      setNotice({ tone: 'ok', text: fill(copy.saved, { n: formatNumber(saved.version, locale) }) });
+      setNotice({ tone: 'ok', text: fill(copy.saved, { n: adminNumber(saved.version) }) });
     } catch (error) {
       // After a version conflict the form shows the latest rules, so nothing stale can be saved over them.
       if (error instanceof Error && error.message === 'DIAMOND_POLICY_CONFLICT') await load();
@@ -71,7 +72,7 @@ export function DiamondPolicyPanel({ token }: { token: string }) {
   return (
     <section aria-label={copy.policyTitle} className="max-w-3xl text-ink">
       <h2 className="text-lg font-bold">{copy.policyTitle}</h2>
-      <p data-policy-version={policy.version} className="pb-1 text-[13px] font-semibold text-ink-2">{fill(copy.policyVersion, { n: formatNumber(policy.version, locale) })}</p>
+      <p data-policy-version={policy.version} className="pb-1 text-[13px] font-semibold text-ink-2">{fill(copy.policyVersion, { n: adminNumber(policy.version) })}</p>
       <p className="pb-3 text-[13px] text-ink-2">{copy.policyIntro}</p>
       <form className="space-y-3" onSubmit={submit}>
         <div className="grid gap-3 sm:grid-cols-2">

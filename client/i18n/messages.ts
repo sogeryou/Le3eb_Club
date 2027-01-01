@@ -258,6 +258,7 @@ export type MessageKey =
   | 'search.noResultsForQuery'
   | 'search.resultsHeading'
   | 'search.epalIdPrefix'
+  | 'search.epalIdLabel'
   | 'community.selectTitle'
   | 'community.tabTrending'
   | 'community.tabLatest'
@@ -551,6 +552,7 @@ const en: MessageDict = {
   'search.noResultsForQuery': 'No results found for "{query}"',
   'search.resultsHeading': 'Search Results',
   'search.epalIdPrefix': 'ID:',
+  'search.epalIdLabel': 'ID',
   'community.selectTitle': 'Select Community',
   'community.tabTrending': 'Trending',
   'community.tabLatest': 'Latest',
@@ -748,6 +750,7 @@ const ar: MessageDict = {
   'search.noResultsForQuery': 'لا توجد نتائج لـ "{query}"',
   'search.resultsHeading': 'نتائج البحث',
   'search.epalIdPrefix': 'المعرّف:',
+  'search.epalIdLabel': 'المعرّف',
   'community.selectTitle': 'اختر المجتمع',
   'community.tabTrending': 'رائج',
   'community.tabLatest': 'الأحدث',
@@ -1039,6 +1042,7 @@ const tr: MessageDict = {
   "search.noResultsForQuery": "\"{query}\" için sonuç bulunamadı",
   "search.resultsHeading": "Arama Sonuçları",
   "search.epalIdPrefix": "Kimlik:",
+  "search.epalIdLabel": "Kimlik",
   "community.selectTitle": "Topluluk Seç",
   "community.tabTrending": "Popüler",
   "community.tabLatest": "En Yeni",

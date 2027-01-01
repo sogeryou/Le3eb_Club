@@ -9,6 +9,7 @@ import { BUSINESS_TOKEN_KEY } from '../../client/router/routes';
 import { loginMethodsCopy } from '../../client/original/loginMethodsCopy';
 import { welcomeCopy } from '../../client/components/auth/welcomeCopy';
 import { LANGUAGES_DATA } from '../../client/original/languages';
+import { messages } from '../../client/i18n/messages';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
 import { isolatedApp } from '../helpers/isolatedApp';
 
@@ -102,10 +103,12 @@ test('Settings login methods: link Google, turn on email login and unlink Google
     const nav = LANGUAGES_DATA[locale === 'ar' ? 'Arabic' : 'English'];
     await page.getByRole('button', { name: nav.me, exact: true }).first().click();
     await page.getByRole('button', { name: nav.settings }).first().click();
-    await expect(page.getByRole('button', { name: loginMethodsCopy(locale).title })).toBeVisible();
+    // The row and the page keep the v4 name, Linked Accounts.
+    const title = messages[locale]['settings.linkedAccounts'];
+    await expect(page.getByRole('button', { name: title })).toBeVisible();
     await shot(page, `${locale}-00-settings`);
-    await page.getByRole('button', { name: loginMethodsCopy(locale).title }).click();
-    await expect(page.getByRole('heading', { name: loginMethodsCopy(locale).title })).toBeVisible();
+    await page.getByRole('button', { name: title }).click();
+    await expect(page.getByRole('heading', { name: title })).toBeVisible();
     return { context, page };
   };
 
@@ -119,7 +122,8 @@ test('Settings login methods: link Google, turn on email login and unlink Google
       try {
         // A password account: email login is on, Google is not linked.
         await expect(page.getByText(copy.on, { exact: true })).toBeVisible();
-        await expect(page.getByText(copy.notLinked, { exact: true })).toBeVisible();
+        await expect(page.getByRole('button', { name: copy.link, exact: true })).toBeVisible();
+        await expect(page.getByText(copy.linked, { exact: true })).toHaveCount(0);
         await shot(page, `${locale}-01-overview`);
 
         // Picking a Google account with another email is explained and changes nothing.
