@@ -9,6 +9,7 @@ const categories: Record<LedgerCategory, AdminText> = {
   RECHARGE: '充值', DEBT_REPAY: '欠额抵扣', ORDER_HOLD: '订单冻结', ORDER_RELEASE: '订单解冻',
   ORDER_PAY: '订单结算', ORDER_INCOME: '订单收入', GIFT_SEND: '送礼', GIFT_INCOME: '礼物收入',
   REWARD_GRANT: '奖励发放', REWARD_CLAWBACK: '奖励收回', REFUND_CLAWBACK: '退款追偿',
+  REFUND_INCOME_HOLD: '退款收入冻结',
   STORE_REFUND_NOTICE: '商店退款通知', WITHDRAW_HOLD: '提现冻结', WITHDRAW_RELEASE: '提现解冻',
   WITHDRAW_SETTLE: '提现结算', ADMIN_ADJUST: '后台调账', REGION_CLEAR: '转区换算',
   ACCOUNT_FORFEIT: '注销清零', OPENING_MIGRATION: '期初余额',
