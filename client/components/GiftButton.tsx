@@ -87,7 +87,7 @@ function GiftDialog({ token, companionId, name, close, onSent }: {
       </div>
       {item && <div className="flex min-h-[54px] items-center gap-3 px-4 py-2">
         <span className="min-w-0 flex-1 font-semibold">{copy.quantity}</span>
-        <span className="flex shrink-0 items-center rounded-xl bg-surface-1">
+        <span className="flex shrink-0 items-center rounded-xl">
           <button type="button" aria-label="−" disabled={quantity <= 1} className={step} onClick={() => { change(); setQuantity(quantity - 1); }}><Minus size={18}/></button>
           <b className="min-w-8 text-center"><bdi>{quantity}</bdi></b>
           <button type="button" aria-label="+" disabled={quantity >= MAX_GIFTS} className={step} onClick={() => { change(); setQuantity(quantity + 1); }}><Plus size={18}/></button>

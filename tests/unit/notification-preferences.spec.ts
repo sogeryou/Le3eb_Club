@@ -20,7 +20,7 @@ it('reads missing switches as on and accepts only the four switches', () => {
 });
 
 it('never lets a switch silence decisions, moderation, support replies, refunds or disputes', () => {
-  const always = ['TICKET_REPLY', 'TICKET_RESOLVED', 'CONTENT_REMOVED', 'APPEAL_APPROVED', 'APPEAL_REJECTED',
+  const always = ['TICKET_REPLY', 'TICKET_RESOLVED', 'CONTENT_REMOVED', 'APPEAL_APPROVED', 'APPEAL_REJECTED', 'PLAYER_VOICE_REMOVED',
     ...AGENCY_NOTIFICATION_KINDS.filter(kind => /APPROVED|REJECTED|REMOVED|ESCALATED|TRANSFERRED|DISSOLVED|PAID/.test(kind)),
     'PLAYER_APPLICATION_APPROVED', 'PLAYER_APPLICATION_REJECTED', 'A_KIND_ADDED_LATER'];
   const off = { message: false, order: false, system: false, post: false };
@@ -32,7 +32,7 @@ it('never lets a switch silence decisions, moderation, support replies, refunds 
   const quiet = [...AGENCY_NOTIFICATION_KINDS, ...PLAYER_APPLICATION_NOTIFICATION_KINDS].filter(kind => !always.includes(kind));
   expect(quiet).toHaveLength(6);
   for (const kind of quiet) expect(inboxNotificationCategory({ kind }), kind).toBe('system');
-  for (const orderEvent of ['CREATED', 'ACCEPTED', 'BUYER_READY', 'COMPANION_READY', 'IN_SERVICE', 'AWAITING_COMPLETION', 'COMPLETED']) {
+  for (const orderEvent of ['CREATED', 'ACCEPTED', 'BUYER_READY', 'COMPANION_READY', 'IN_SERVICE', 'AWAITING_COMPLETION', 'COMPLETION_REMINDER', 'COMPLETED']) {
     expect(inboxNotificationCategory({ kind: 'ORDER_CHANGED', orderEvent })).toBe('order');
   }
   expect(inboxNotificationMuted({ order: false }, { kind: 'ORDER_CHANGED', orderEvent: 'ACCEPTED' })).toBe(true);

@@ -181,8 +181,10 @@ describe.sequential('Companion voice greeting', () => {
     expect((await fcGame()).game.voice).toEqual({ url: publicVoicePath(second), durationSec: 8 });
     expect(await gone(first)).toBe(true);
     expect(stored(second)).toBe(true);
-    // Once decided, the reviewer's path is closed; the public one is the way to hear it.
-    expect((await audio(base + '/' + row.applicationId + '/voice', admin)).status).toBe(404);
+    // Once decided, only the platform keeps the reviewer's path, and only while the recording is the public one.
+    expect((await audio(base + '/' + row.applicationId + '/voice', admin)).status).toBe(200);
+    expect((await audio(base + '/' + row.applicationId + '/voice', limitedAdmin)).status).toBe(404);
+    expect((await audio(base + '/' + row.applicationId + '/voice', stranger)).status).toBe(404);
   });
 
   it('never publishes a rejected recording; it stays in the applicant draft until the form drops it', async () => {

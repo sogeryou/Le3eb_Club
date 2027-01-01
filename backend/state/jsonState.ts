@@ -1,3 +1,4 @@
+import { COMPLETION_WINDOW_MS } from '../domain/orderFunding.js';
 import { validateAgencyState } from '../domain/agencies.js';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -464,6 +465,15 @@ export const loadState = (): PersistedState => {
   if (!verifyLedgerInvariants(migrated).balanced) throw Error('LEDGER_STARTUP_RECONCILIATION_FAILED');
   if (!verifyCompanionSplitInvariants(migrated, { requireBackfill: true }).ok) {
     throw Error('COMPANION_SPLIT_STARTUP_INVARIANT_FAILED');
+  }
+  // Only the first successful startup on the new version starts legacy clocks.
+  const now = Date.now();
+  for (const order of migrated.orders) {
+    if (order.status === 'AWAITING_COMPLETION' && order.autoConfirmAt === undefined) {
+      const base = order.completionProof && Number.isSafeInteger(order.completionProof.submittedAt)
+        ? Math.max(now, order.completionProof.submittedAt) : now;
+      order.autoConfirmAt = base + COMPLETION_WINDOW_MS;
+    }
   }
   saveState(migrated);
   return migrated;

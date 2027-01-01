@@ -572,7 +572,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
       peer: { id: buyer ? order.companionId : order.userId, username: counterpart?.deletion ? null : counterpart?.username ?? null,
         avatarUrl: counterpart?.deletion ? null : counterpart?.avatarUrl ?? null },
       ...(order.status === 'ACCEPTED' ? { startBy: startConfirmationDeadline(order), serverTime }
-        : order.status === 'IN_SERVICE' ? { serverTime } : {}),
+        : order.status === 'IN_SERVICE' || order.status === 'AWAITING_COMPLETION' ? { serverTime } : {}),
     };
   }
 
@@ -644,6 +644,10 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     }
     funding.expireDue(now, order.userId);
     order = orders.find(item => item.id === req.params.id)!;
+    if (order.status === 'AWAITING_COMPLETION' && order.autoConfirmAt !== undefined && now >= order.autoConfirmAt) {
+      sendError(res, 409, 'ORDER_CONFIRMATION_DUE', 'Order is pending settlement');
+      return;
+    }
     if (!allowed.includes(order.status)) {
       sendError(res, 409, 'ORDER_INVALID_TRANSITION', `Invalid transition from ${order.status}`, { from: order.status });
       return;
@@ -725,29 +729,15 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     });
 
   app.post('/api/orders/:id/complete', authMiddleware, (req, res) => {
-    const order = actionOrder(req, res, waitingForCompletion, 'buyer');
+    const now = Date.now();
+    const order = actionOrder(req, res, waitingForCompletion, 'buyer', now);
     if (!order) return;
     if (order.status === 'AWAITING_COMPLETION' && (!order.completionProof || req.body?.proofId !== order.completionProof.id)) {
       return sendError(res, 409, 'ORDER_PROOF_REVIEW_REQUIRED', 'Review the submitted screenshot before confirming');
     }
-    const recipient = companions.find(companion => companion.id === order.companionId)?.userId;
-    if (!recipient) return sendError(res, 409, 'ORDER_COMPANION_UNAVAILABLE', 'Companion unavailable for settlement');
-    if (order.settlementDone || (order.fundingStatus && order.fundingStatus !== 'HELD')) {
-      return sendError(res, 409, 'ORDER_SETTLEMENT_CLOSED', 'Order settlement is closed');
-    }
-    // Historical orders had no hold. Only settle them from available coins if fully funded and not in debt.
-    if (!order.fundingStatus) {
-      const debt = ctx.wallets[order.userId]?.recoverableDebt ?? 0;
-      if (debt > 0) {
-        return sendError(res, 409, 'WALLET_DEBT_BLOCKED', 'Spending is blocked until the refund debt is repaid', {
-          recoverableDebt: debt, availableCoins: 0,
-      });
-      }
-      if ((ctx.wallets[order.userId]?.balance ?? 0) < order.totalPrice) {
-        return sendError(res, 409, 'WALLET_INSUFFICIENT_BALANCE', 'Insufficient balance for a legacy order');
-      }
-    }
-    sendOrder(req, res, funding.complete(order, recipient));
+    const check = funding.completionCheck(order);
+    if (check.code) return sendError(res, 409, check.code, check.message, check.details);
+    sendOrder(req, res, funding.complete(order, check.recipient, now));
   });
 
   app.post('/api/orders/:id/cancel', authMiddleware, (req, res) => {
@@ -825,7 +815,12 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
 
       // Uploads can run concurrently with completion. Recheck before committing the dispute.
       if (res.destroyed) return;
-      const order = actionOrder(req, res, ['AWAITING_COMPLETION'], 'buyer');
+      const buyer = getUserById(viewer(req));
+      if (!buyer || buyer.deletion || buyer.accountStatus === 'FROZEN' || buyer.accountStatus === 'RISK_HOLD') {
+        return sendError(res, 403, 'ORDER_FORBIDDEN', 'Forbidden');
+      }
+      const now = Date.now();
+      const order = actionOrder(req, res, ['AWAITING_COMPLETION'], 'buyer', now);
       if (!order) return;
       for (const attachment of attachments) {
         const path = join(proofDirectory, attachment.metadata.id);
@@ -833,7 +828,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
         saved.push(path);
         chmodSync(path, 0o600);
       }
-      disputed = funding.disputeService(order, parsed.data.reason, attachments.map(file => file.metadata));
+      disputed = funding.disputeService(order, parsed.data.reason, attachments.map(file => file.metadata), now);
     } catch (error) {
       for (const path of saved) rmSync(path, { force: true });
       return next(error);

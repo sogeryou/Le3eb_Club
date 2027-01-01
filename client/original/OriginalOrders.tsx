@@ -19,6 +19,7 @@ import { BottomSheet, SheetAction } from '../components/ui/BottomSheet';
 import { dayRangeBounds, formatOrderTime } from '../lib/orderTime';
 import { wordlistBlock, wordlistMessage } from '../i18n/wordlistCopy';
 import { reviewFeedbackLimit } from '@shared/reviews';
+import { autoConfirmDeadline, autoConfirmRefreshDelay } from '@shared/orderAutoConfirm';
 import { restrictionMessage } from '../i18n/restrictionCopy';
 import { OrderCompletionActions, orderActionBar, orderActionButton, orderActionButtons } from '../views/OrderCompletionActions';
 
@@ -191,6 +192,14 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
   };
  },[authToken,authUser?.id,fetchWallet,fetchTransactions,revision,detail,selectedId,listKey]);
 
+ // A waiting order confirms itself at its deadline: read it again then, counted on the server's clock from this read.
+ const confirmDelay = detail && selected ? autoConfirmRefreshDelay(selected) : undefined;
+ useEffect(() => {
+  if (confirmDelay === undefined) return;
+  const timer = window.setTimeout(() => refresh.current(), confirmDelay);
+  return () => window.clearTimeout(timer);
+ }, [confirmDelay, selected?.serverTime]);
+
  // Read the next page as the end of the list scrolls into view.
  useEffect(() => {
   const node = sentinel.current;
@@ -338,6 +347,9 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
    [localizeStatic("Service start", "بدء الخدمة"), <bdi key="started" dir="ltr">{formatOrderTime(selected.serviceStartedAt ?? selected.startedAt)}</bdi>],
    [localizeStatic("Service end", "انتهاء الخدمة"), <bdi key="ended" dir="ltr">{formatOrderTime(selected.serviceEndedAt)}</bdi>],
   ] : [];
+  // The time is kept whole and left to right inside a right-to-left sentence.
+  const confirmAt = selected ? autoConfirmDeadline(selected) : undefined;
+  const confirmBy = confirmAt === undefined ? undefined : '\u2066' + formatOrderTime(confirmAt) + '\u2069';
   const waiting = selected?.status === 'ACCEPTED' && (buyerView ? selected.buyerStartConfirmedAt : selected.companionStartConfirmedAt);
   return <section key="order_detail" className="min-h-screen bg-canvas">
    <PageHeader sticky title={localizeStatic("Order Details", "تفاصيل الطلب")} onBack={app.handleBack} />
@@ -371,6 +383,9 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
          <span>{text}</span>
         </li>)}
        </ol>
+       {confirmBy !== undefined && <p data-auto-confirm className="pt-2 text-sm text-ink-2">{buyerView
+        ? localizeStatic("Confirm by {0}. After that the order is confirmed automatically and the companion is paid.", "يُرجى التأكيد قبل {0}، وبعدها يُؤكَّد الطلب تلقائيًا ويُدفع للرفيق.", {0: confirmBy})
+        : localizeStatic("The buyer has until {0} to confirm. After that the order is settled automatically.", "أمام المشتري حتى {0} للتأكيد، وبعدها تتم التسوية تلقائيًا.", {0: confirmBy})}</p>}
        {orderStatus === 'DISPUTED' && <p className="pt-2 text-sm text-amber-300">
         {label('DISPUTED')} · {localizeStatic("Coins stay on hold while support reviews the order.", "تبقى العملات مجمّدة بينما يراجع فريق الدعم الطلب.")}
        </p>}
@@ -436,9 +451,9 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
   {!embedded && <PageHeader sticky title={localizeStatic("Purchase History", "سجل المشتريات")} onBack={app.handleBack} end={<>
    <button type="button" aria-label={localizeStatic("Search orders", "بحث الطلبات")} aria-expanded={expanded}
     onClick={() => { setExpanded(value => !value); setSearch(''); }}
-    className="grid size-11 place-items-center rounded-full text-ink hover:bg-surface-2"><Search className="size-5" aria-hidden="true" /></button>
+    className="grid size-11 place-items-center rounded-full text-ink hover:bg-surface-2"><Search className="size-[18px]" aria-hidden="true" /></button>
    <button type="button" aria-label={localizeStatic("Filter dates", "تصفية التاريخ")} aria-haspopup="dialog" onClick={() => setShowDates(true)}
-    className={`grid size-11 place-items-center rounded-full hover:bg-surface-2 ${dates.start || dates.end ? 'text-brand-ink' : 'text-ink'}`}><Calendar className="size-5" aria-hidden="true" /></button>
+    className={`grid size-11 place-items-center rounded-full hover:bg-surface-2 ${dates.start || dates.end ? 'text-brand-ink' : 'text-ink'}`}><Calendar className="size-[18px]" aria-hidden="true" /></button>
   </>} />}
   <div className={embedded ? 'pt-2' : 'px-4 pb-6'}>
    {expanded && !embedded && <input autoFocus aria-label={localizeStatic("Search orders", "بحث الطلبات")} value={search} onChange={event=>setSearch(event.target.value)}
@@ -464,11 +479,7 @@ export function OriginalOrders({ embedded = false, mode = 'buyer' }: { embedded?
      <button type="button" onClick={() => open(order)}
       className="flex min-h-16 w-full items-center gap-2 py-2.5 text-start focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-brand-ink">
       <span className="min-w-0 flex-1">
-       <span className="flex min-w-0 items-baseline gap-1.5">
-        <bdi className="min-w-0 truncate text-[15px] font-semibold">{order.serviceName}</bdi>
-        {/* What was ordered: so many hours, or so many matches. */}
-        <bdi className="shrink-0 text-[13px] text-ink-2">{serviceQuantity(order.quantity, order.serviceUnit, displayLocale)}</bdi>
-       </span>
+       <span className="block truncate text-[15px] font-semibold"><bdi>{order.serviceName}</bdi></span>
        <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[13px] text-ink-2">
         {ownerView === 'customer' && order.peer?.username && <><bdi className="laeeb-nickname min-w-0 truncate">{order.peer.username}</bdi><span aria-hidden="true">·</span></>}
         <bdi dir="ltr" className="shrink-0">{formatOrderTime(order.createdAt)}</bdi>

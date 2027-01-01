@@ -58,7 +58,7 @@ test('separates companion and order-detail identifiers in every supported langua
     const player = await request.post(app.origin + '/api/auth/login', { data: { email: 'pubg@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD } });
     expect((await request.post(app.origin + '/api/orders/' + orderId + '/accept', { headers: { Authorization: 'Bearer ' + (await player.json()).token } })).ok()).toBeTruthy();
     for (const [locale, me, history, prefix] of [
-      ['en', 'Me', 'Purchase History', 'ID:'], ['ar', 'أنا', 'سجل المشتريات', 'المعرّف:'], ['tr', 'Profilim', 'Satın Alma Geçmişi', 'Kimlik:'],
+      ['en', 'Me', 'Purchase History', 'ID'], ['ar', 'أنا', 'سجل المشتريات', 'المعرّف'], ['tr', 'Profilim', 'Satın Alma Geçmişi', 'Kimlik'],
     ] as const) {
       const tab = await browser.newContext();
       try {

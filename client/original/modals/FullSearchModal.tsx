@@ -104,14 +104,9 @@ export function FullSearchModal() {
             {/* Search Results */}
             <div className="flex-1 overflow-y-auto px-6 py-6">
               {fullSearchQuery.trim() === '' ? (
-                <div className="h-full flex flex-col items-center justify-center text-center space-y-4">
-                  <div className="w-20 h-20 bg-surface-1 rounded-full flex items-center justify-center border border-line">
-                    <Search className="w-10 h-10 text-ink-3" />
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-ink-2 font-bold">{t('searchForEPals')}</p>
-                    <p className="text-xs text-ink-2">{localizeStatic("Enter an ID or nickname to find someone", "أدخل معرّفًا أو اسمًا مستعارًا للعثور على شخص")}</p>
-                  </div>
+                <div className="px-1.5 py-8 text-center">
+                  <p className="mb-1 font-bold text-ink">{t('searchForEPals')}</p>
+                  <p className="text-ink-2">{localizeStatic("Enter an ID or nickname to find someone", "أدخل معرّفًا أو اسمًا مستعارًا للعثور على شخص")}</p>
                 </div>
               ) : fullSearchResults.length === 0 ? (
                 <div className="py-20 text-center space-y-4">

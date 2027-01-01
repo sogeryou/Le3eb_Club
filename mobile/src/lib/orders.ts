@@ -12,6 +12,8 @@ export type MobileOrder = OrderServiceFields & {
   quantity: number; unitPrice: number; totalPrice: number; status: OrderStatus; createdAt: number; updatedAt?: number; startedAt?: number | null;
   acceptBy?: number; startBy?: number; serverTime?: number;
   buyerStartConfirmedAt?: number; companionStartConfirmedAt?: number;
+  autoConfirmAt?: number;
+  completionReminderSentAt?: number;
   completionProof?: { id: string; mime: string; submittedAt: number };
   cancellationReason?: string;
   startException?: { reportedBy: 'buyer' | 'companion'; reason: string; reportedAt: number };

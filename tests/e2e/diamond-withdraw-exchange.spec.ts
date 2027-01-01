@@ -3,6 +3,7 @@ import { verifyLedgerInvariants } from '../../backend/domain/assetLedger';
 import { expect as baseExpect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
+import { payoutConfirmCopy } from '../../admin/payoutConfirmCopy';
 import { withdrawalCopy, fill as adminFill } from '../../admin/withdrawalCopy';
 import { diamondCopy, fill } from '../../client/components/diamondCopy';
 import { formatCurrency, formatNumber } from '../../client/i18n/format';
@@ -399,7 +400,7 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     await expect(approved.locator('[data-pay-confirm]')).toContainText(formatCurrency(20, 'USD', 'en'));
     expect(find(approveId).status).toBe('APPROVED');
     await approved.getByRole('button', { name: copy.confirmMarkPaid, exact: true }).click();
-    await expect(page.getByRole('status').filter({ hasText: copy.markedPaid })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: payoutConfirmCopy.en.markedSent })).toBeVisible();
     await confirmReceipt(approveId, 'BANK-2026-0001', PLAYER, 6000);
     expect(find(approveId)).toMatchObject({ status: 'PAID', paidBy: 'local_admin' });
     expect(app.state().diamondWallets[PLAYER]).toMatchObject({ balance: 9000, frozenBalance: 3000 });
@@ -576,7 +577,7 @@ test.describe.serial('diamond withdrawal and exchange', () => {
         await record.click();
         const frozenBefore = app.state().diamondWallets.local_player_fc.frozenBalance!;
         await target.getByRole('button', { name: text.confirmMarkPaid, exact: true }).click();
-        await expect(ops.getByRole('status').filter({ hasText: text.markedPaid })).toBeVisible();
+        await expect(ops.getByRole('status').filter({ hasText: payoutConfirmCopy[locale].markedSent })).toBeVisible();
         await confirmReceipt(debtId, 'BANK-DEBT-en', 'local_player_fc', frozenBefore);
         expect(app.state().withdrawalRequests.find(item => item.id === debtId)).toMatchObject({ status: 'PAID', paidBy: 'local_admin' });
       }

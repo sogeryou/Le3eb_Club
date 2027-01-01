@@ -9,6 +9,7 @@ import { GoogleEntry } from '../../components/auth/GoogleEntry';
 import { SheetAction } from '../../components/ui/BottomSheet';
 import { businessApi, type LoginMethodPurpose, type LoginMethods } from '../../services/businessApi';
 import { loginMethodsCopy } from '../loginMethodsCopy';
+import { useSourceCopy } from '../../i18n/sourceCopy';
 import { FlatRows, SettingsSubPage, flatRowClass } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
 import { useActiveSessionGuard } from '../useActiveSessionGuard';
@@ -26,7 +27,8 @@ type Step =
   | { kind: 'code'; purpose: LoginMethodPurpose; googleTicket?: string };
 
 /**
- * Settings > Login methods. Shows whether Google is linked and email login is on, and changes
+ * Settings > Linked Accounts, laid out as in the v4 prototype with the two methods that work:
+ * the account's email and Google. Shows whether Google is linked and email login is on, and changes
  * either with a 6-digit code sent to the account's own email. It never signs in to another account:
  * a Google answer for anyone else is only explained, never used.
  */
@@ -39,6 +41,7 @@ export function LoginMethodsPage() {
   guardRef.current = guard;
   const captureSession = useCallback(() => guardRef.current(), []);
   const copy = loginMethodsCopy(locale);
+  const localizeStatic = useSourceCopy();
   const [methods, setMethods] = useState<LoginMethods | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [step, setStep] = useState<Step | null>(null);
@@ -172,13 +175,12 @@ export function LoginMethodsPage() {
     className={`px-4 pt-3 text-sm ${message.tone === 'error' ? 'text-rose-300' : 'text-ink-2'}`}>{message.text}</p>;
 
   const overview = methods && <>
-    <p className="px-4 pb-2 pt-1 text-[13px] text-ink-2">{copy.intro}</p>
-    <FlatRows>
+    <FlatRows className="mt-1.5">
       <li>
         <div className={flatRowClass}>
           <Mail aria-hidden="true" className="size-6 shrink-0" strokeWidth={1.8} />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[15px] font-semibold text-ink">{copy.emailLogin}</span>
+            <span className="block truncate text-[15px] font-semibold text-ink">{localizeStatic("Email Address")}</span>
             <bdi dir="ltr" className="block truncate text-[13.5px] text-ink-2 rtl:text-right">{methods.email}</bdi>
           </span>
           {methods.emailLinked
@@ -188,16 +190,18 @@ export function LoginMethodsPage() {
             </button>}
         </div>
       </li>
+    </FlatRows>
+    <FlatRows className="mt-3.5">
       <li>
         <div className={flatRowClass}>
-          <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-md bg-surface-2 text-[13px] font-bold text-ink">G</span>
+          <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-google text-[15px] font-bold text-ink">G</span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[15px] font-semibold text-ink">{copy.google}</span>
-            <span className="block truncate text-[13.5px] text-ink-2">{methods.googleLinked ? copy.linked : copy.notLinked}</span>
+            {methods.googleLinked && <span className="block truncate text-[13.5px] text-ink-2">{copy.linked}</span>}
           </span>
           {!methods.googleLinked
             ? <button type="button" disabled={busy} onClick={() => { setMessage(null); setStep({ kind: 'google' }); }} className="-my-2 inline-flex min-h-11 shrink-0 items-center disabled:opacity-50">
-              <span className={`${pillClass} bg-brand text-white`}>{copy.link}</span>
+              <span className={`${pillClass} bg-surface-2 text-ink`}>{copy.link}</span>
             </button>
             : methods.canUnlinkGoogle && <button type="button" disabled={busy} onClick={() => { setMessage(null); setConfirmUnlink(true); }} className="-my-2 inline-flex min-h-11 shrink-0 items-center disabled:opacity-50">
               <span className={`${pillClass} bg-surface-2 text-ink`}>{copy.unlink}</span>
@@ -233,7 +237,7 @@ export function LoginMethodsPage() {
 
   return (
     <motion.div key="settings_login_methods" dir={locale === 'ar' ? 'rtl' : 'ltr'} lang={locale}>
-      <SettingsSubPage flush title={step ? copy.stepTitle[step.kind === 'google' ? 'link_google' : step.purpose] : copy.title}
+      <SettingsSubPage flush title={step ? copy.stepTitle[step.kind === 'google' ? 'link_google' : step.purpose] : localizeStatic("Linked Accounts")}
         onBack={() => { if (busy) return; if (step) leaveStep(); else handleBack(); }}>
         {!methods ? (loadFailed
           ? <div className="space-y-3 px-4 pt-2"><p role="alert" className="text-sm text-rose-300">{copy.loadFailed}</p>

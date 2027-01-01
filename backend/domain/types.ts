@@ -539,6 +539,8 @@ export type PersistedState = {
     disputeReason?: string;
     serviceDisputedAt?: number;
     disputeAttachments?: { id: string; name: string; mime: DisputeAttachmentMime }[];
+    autoConfirmAt?: number;
+    completionReminderSentAt?: number;
     completionProof?: { id: string; mime: 'image/jpeg' | 'image/png' | 'image/webp'; submittedAt: number };
     settlementDone?: boolean;
     fundingStatus?: 'HELD' | 'SPENT' | 'RELEASED';

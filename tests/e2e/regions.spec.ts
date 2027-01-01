@@ -140,7 +140,7 @@ test('real country registration, operator transfer and refund debt screens in ar
     const debtCtx = await browser.newContext({ viewport: { width: 1280, height: 1000 } });
     try {
       await debtCtx.addInitScript(({ key, token }) => {
-        localStorage.setItem(key, token); sessionStorage.setItem('business_ui_authenticated', '1'); localStorage.setItem('le3eb_locale', 'zh-CN');
+        localStorage.setItem(key, token); sessionStorage.setItem('business_ui_authenticated', '1'); localStorage.setItem('le3eb_admin_locale', 'zh');
       }, { key: BUSINESS_TOKEN_KEY, token: admin });
       const page = await debtCtx.newPage(); await page.goto(app.origin + '/admin');
       await page.getByRole('button', { name: /User Management|用户管理/ }).first().click();

@@ -288,7 +288,16 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
       voiceGreetingRequired: false,
     });
   });
+  app.get('/api/admin/orders/:id', authMiddleware, requireAdmin('ORDER_OPERATE'), (req, res) => {
+    const serverTime = Date.now();
+    const order = orderFunding.currentOrder(req.params.id, serverTime);
+    if (!order || !adminRegionMatches(req, getUserById(order.userId)?.region)) {
+      return sendError(res, 404, 'ORDER_NOT_FOUND', 'Order not found');
+    }
+    res.set('Cache-Control', 'private, no-store').json({ ...order, serverTime });
+  });
   app.get('/api/admin/orders', authMiddleware, requireAdmin('ORDER_OPERATE'), (req, res) => {
+    orderFunding.expireDue(Date.now());
     const q = String(req.query.q || '').toLowerCase();
     const status = String(req.query.status || '');
     const sortBy = String(req.query.sortBy || 'updatedAt') as 'updatedAt' | 'createdAt' | 'totalPrice' | 'status' | 'id';
@@ -303,8 +312,12 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
     res.json(cursorPaginate(sorted, req.query.page, req.query.pageSize, req.query.cursor));
   });
   app.post('/api/admin/orders/:id/action', authMiddleware, requireAdmin('ORDER_OPERATE'), (req, res) => {
-    const order = orders.find(item => item.id === req.params.id);
+    const now = Date.now();
+    const order = orderFunding.currentOrder(req.params.id, now);
     if (!order) return sendError(res, 404, 'ORDER_NOT_FOUND', 'Order not found');
+    if (order.status === 'AWAITING_COMPLETION' && order.autoConfirmAt !== undefined && now >= order.autoConfirmAt) {
+      return sendError(res, 409, 'ORDER_CONFIRMATION_DUE', 'Order is pending settlement');
+    }
     const action = req.body?.action;
     if (action !== 'FORCE_CANCEL' && action !== 'RESOLVE_DISPUTE' && action !== 'SETTLE_DISPUTE') {
       return sendError(res, 400, 'ADMIN_ACTION_REQUIRED', 'Use FORCE_CANCEL, RESOLVE_DISPUTE or SETTLE_DISPUTE');
@@ -316,14 +329,14 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
       }
       const companion = companions.find(item => item.id === order.companionId);
       if (!companion) return sendError(res, 409, 'ORDER_RECIPIENT_UNAVAILABLE', 'The order recipient is unavailable');
-      return res.json(orderFunding.complete(order, companion.userId, Date.now(), (req as any).authUserId));
+      return res.json(orderFunding.complete(order, companion.userId, now, (req as any).authUserId));
     }
     if (action === 'FORCE_CANCEL') {
       if (order.fundingStatus === 'SPENT' || order.settlementDone) {
         return sendError(res, 409, 'ORDER_ALREADY_SETTLED', 'Settled orders require a reviewed refund');
       }
       if (order.status === 'CANCELLED') return res.json(order);
-      return res.json(orderFunding.cancel(order, 'ADMIN_CANCELLED', Date.now(), (req as any).authUserId));
+      return res.json(orderFunding.cancel(order, 'ADMIN_CANCELLED', now, (req as any).authUserId));
     } else {
       if (order.status !== 'DISPUTED' || order.startException || order.serviceDisputedAt || order.fundingStatus === 'HELD' || order.fundingStatus === 'RELEASED') {
         return sendError(res, 409, 'ORDER_FUNDING_REQUIRES_RESOLUTION', 'This order requires an explicit financial resolution');

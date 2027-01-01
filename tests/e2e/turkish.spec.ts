@@ -48,7 +48,7 @@ test('Turkish seven-page walkthrough, locale switching and mocked Google entry',
     await page.getByRole('heading', { name: '[LOCAL] PUBG Player', exact: true }).first().click();
     await expect(page.getByRole('button', { name: 'Oyna', exact: true })).toBeVisible();
     await expect(page.getByText('0 Takipçi', { exact: true })).toBeVisible();
-    await expect(page.locator('[data-id-label]').first()).toContainText('Kimlik: local_cp');
+    await expect(page.locator('[data-id-label]').first()).toContainText('Kimlik local_cp');
     await page.getByRole('button', { name: 'Hizmet', exact: true }).click();
     await expect(page.getByText('/ saat', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('0 Sipariş', { exact: true })).toBeVisible();

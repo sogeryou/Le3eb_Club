@@ -17,7 +17,7 @@ export function notificationPreferences(stored?: StoredNotificationPreferences |
 }
 
 // Order steps a person can silence. A cancelled order returns coins and a dispute is with support: those always notify.
-const QUIET_ORDER_EVENTS = new Set(['CREATED', 'ACCEPTED', 'BUYER_READY', 'COMPANION_READY', 'IN_SERVICE', 'AWAITING_COMPLETION', 'COMPLETED']);
+const QUIET_ORDER_EVENTS = new Set(['CREATED', 'ACCEPTED', 'BUYER_READY', 'COMPANION_READY', 'IN_SERVICE', 'AWAITING_COMPLETION', 'COMPLETION_REMINDER', 'COMPLETED']);
 // System rows a person can silence: activity from other members. Everything else in the System tab is a
 // decision about the account (reviews, moderation, removal) or a support reply, and always notifies.
 // A kind that is not listed here always notifies.
