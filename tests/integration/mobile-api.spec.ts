@@ -9,7 +9,7 @@ import type { AuthSession, DirectoryGame, PublicCompanion, WelcomeResult } from 
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
 
 let app: Awaited<ReturnType<typeof isolatedApp>>;
-beforeAll(async () => { app = await isolatedApp({ client: true }); }, 25000);
+beforeAll(async () => { app = await isolatedApp({ client: true, env: { JWT_ACCESS_TTL_SEC: '5' } }); }, 25000);
 afterAll(async () => { if (app) await app.stop(); });
 
 const usedMailLines = new Set<string>();
@@ -64,8 +64,10 @@ it('uses real discovery APIs, registers through email proof with #47 server plac
   // #47 isolation: the newly placed 'tr' user does not see seeded 'ar' companions.
   expect(await client.request<PublicCompanion[]>('/api/companions')).toEqual([]);
   const original = JSON.parse(stored!);
-  const revoke = await fetch(app.origin + '/api/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + original.token, 'Content-Type': 'application/json' }, body: '{}' });
-  expect(revoke.status).toBe(200);
+  // Wait for natural expiry. Logout ends the whole login, so it cannot simulate an expired access JWT.
+  await expect.poll(async () => (await fetch(app.origin + '/api/auth/session', {
+    headers: { Authorization: 'Bearer ' + original.token },
+  })).status, { interval: 250, timeout: 9000 }).toBe(401);
   const users = await Promise.all(Array.from({ length: 4 }, () => client.request<AuthSession['user']>('/api/auth/session')));
   expect(users.every(user => user.id === session.user.id)).toBe(true);
   const rotated = JSON.parse(stored!);
@@ -75,7 +77,8 @@ it('uses real discovery APIs, registers through email proof with #47 server plac
   expect(client.user).toBeNull();
   const refreshed = await fetch(app.origin + '/api/auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: rotated.refreshToken }) });
   expect(refreshed.status).toBe(401);
-}, 20000);
+  await app.restart({ JWT_ACCESS_TTL_SEC: '900' });
+}, 30000);
 
 it('places mobile email registration with ZZ via #47 fallback + review and prioritizes banned devices', async () => {
   const post = async (url: string, body: unknown, token?: string) => fetch(app.origin + url, {

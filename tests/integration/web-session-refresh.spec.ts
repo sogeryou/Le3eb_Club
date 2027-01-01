@@ -64,6 +64,13 @@ describe.sequential('web session refresh cookie', () => {
     expect((await call('/api/auth/refresh', { origin: null, body: { refreshToken: rotated.body.refreshToken } })).status).toBe(401);
   }, 30000);
 
+  it('ends the signed login even when logout carries no refresh credentials', async () => {
+    const native = await signIn('buyer1', { origin: null });
+    expect((await call('/api/auth/logout', { origin: null, token: native.body.token })).status).toBe(200);
+    expect(await session(native.body.token)).toBe(401);
+    expect((await call('/api/auth/refresh', { origin: null, body: { refreshToken: native.body.refreshToken } })).status).toBe(401);
+  }, 30000);
+
   it('rotates the cookie once per use and refuses the cookie without an allowed Origin', async () => {
     const web = await signIn('buyer1');
     for (const origin of [null, 'https://evil.example', 'null', app.origin.replace('127.0.0.1', 'localhost') + '.evil.example']) {
