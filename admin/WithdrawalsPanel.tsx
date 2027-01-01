@@ -51,7 +51,7 @@ export function WithdrawalsPanel({ token, superAdmin, adminId, regionFilter }: {
   const [open, selectRow] = useState<{ id: string; mode: 'details' | 'approve' | 'reject' | 'payout' | 'arrive' | 'giveBack' | 'unsent' } | null>(null);
   const [busy, setBusy] = useState('');
 
-  const detailLabel = { en: 'View payout account', ar: 'عرض حساب الاستلام', tr: 'Ödeme hesabını göster', zh: '查看收款账户' }[locale];
+  const detailLabel = after.viewAccount;
   const [detail, setDetail] = useState<Awaited<ReturnType<typeof adminApi.withdrawalAccount>>>();
   const readId = useRef(0);
   const invalidateRead = useCallback(() => { readId.current++; }, []);
@@ -189,7 +189,7 @@ export function WithdrawalsPanel({ token, superAdmin, adminId, regionFilter }: {
                   )}
                   {row.accountMask && <p className="text-sm"><bdi>{row.payoutMethod} {row.network} {row.accountMask}</bdi></p>}
                   {row.accountUnavailable && <p className="text-sm text-warn">{copy.loadFailed}</p>}
-                  {row.accountRequired && <p className="text-sm text-warn">{{ en: 'No account. Reject for resubmission.', ar: 'لا يوجد حساب. ارفض لإعادة التقديم.', tr: 'Hesap yok. Yeniden başvuru için reddedin.', zh: '缺少账户，请驳回后重新提交。' }[locale]}</p>}
+                  {row.accountRequired && <p className="text-sm text-warn">{after.missingAccount}</p>}
                   {row.adminNote && <p dir="auto" className="text-[13px] text-ink-2 [overflow-wrap:anywhere]">{fill(copy.note, { note: row.adminNote })}</p>}
                   <p className="text-xs text-ink-3 [overflow-wrap:anywhere]"><bdi dir="ltr">{row.id}</bdi></p>
                 </div>
