@@ -12,9 +12,11 @@ describe.sequential('disabled coupon backend endpoints (money-critical)', () => 
   let adminToken: string;
   let contentAdminToken: string;
   let buyerToken: string;
+  let buyer2Token: string;
 
   const companionId = 'local_cp_pubg';
   const buyerId = 'local_buyer_1';
+  const historicalRequestId = 'req_hist_coupon_order_1';
   const historicalTemplate: CouponTemplate = {
     id: 'ct_hist_existing',
     name: 'Legacy Launch Discount',
@@ -63,6 +65,8 @@ describe.sequential('disabled coupon backend endpoints (money-critical)', () => 
     startedAt: 1_700_000_070_000,
     completedAt: 1_700_000_100_000,
     updatedAt: 1_700_000_100_000,
+    createRequestId: historicalRequestId,
+    createRequestSignature: JSON.stringify([companionId, null, 1, historicalUsedGrant.id]),
   };
 
   const call = async (method: string, path: string, token?: string, data?: object) => {
@@ -115,10 +119,11 @@ describe.sequential('disabled coupon backend endpoints (money-critical)', () => 
       writeFileSync(join(app.root, 'backend/data/storage.json'), JSON.stringify(state));
     });
 
-    [adminToken, contentAdminToken, buyerToken] = await Promise.all([
+    [adminToken, contentAdminToken, buyerToken, buyer2Token] = await Promise.all([
       login('admin@local.le3eb.invalid'),
       login('content-admin@local.le3eb.invalid'),
       login('buyer1@local.le3eb.invalid'),
+      login('buyer2@local.le3eb.invalid'),
     ]);
 
     // Fund buyer1 via sandbox recharge so normal orders can succeed and balance invariants are exercised.
@@ -173,7 +178,53 @@ describe.sequential('disabled coupon backend endpoints (money-critical)', () => 
     });
   });
 
-  it('rejects duplicate issue, claim-probe, and coupon-order requests with zero side effects', async () => {
+  it('replays historical coupon orders with same key/params and returns 409 on changed params while OFF', async () => {
+    const before = await moneySnapshot();
+
+    // Same owner + same requestId + same params returns original historical order (200).
+    const replay = await call('POST', '/api/orders', buyerToken, {
+      companionId,
+      quantity: 1,
+      couponGrantId: historicalUsedGrant.id,
+      requestId: historicalRequestId,
+    });
+    expect(replay.status).toBe(200);
+    expect(replay.body).toMatchObject({
+      id: historicalCouponOrder.id,
+      unitPrice: 15,
+      totalPrice: 10,
+      status: 'COMPLETED',
+    });
+
+    // Same owner + same requestId + changed params returns 409 ORDER_REQUEST_MISMATCH.
+    for (const mutated of [
+      { companionId, quantity: 2, couponGrantId: historicalUsedGrant.id, requestId: historicalRequestId },
+      { companionId, quantity: 1, couponGrantId: historicalActiveGrant.id, requestId: historicalRequestId },
+      { companionId, quantity: 1, requestId: historicalRequestId },
+    ]) {
+      const mismatch = await call('POST', '/api/orders', buyerToken, mutated);
+      expect(mismatch.status).toBe(409);
+      expect((mismatch.body.error as { code: string }).code).toBe('ORDER_REQUEST_MISMATCH');
+    }
+
+    // Different owner reusing buyer1's requestId does NOT replay buyer1's order and is rejected with 503.
+    const crossUser = await call('POST', '/api/orders', buyer2Token, {
+      companionId,
+      quantity: 1,
+      couponGrantId: historicalUsedGrant.id,
+      requestId: historicalRequestId,
+    });
+    expect(crossUser.status).toBe(COUPON_FEATURE_UNAVAILABLE.status);
+    expect(crossUser.body.error).toEqual({
+      code: COUPON_FEATURE_UNAVAILABLE.code,
+      message: COUPON_FEATURE_UNAVAILABLE.message,
+    });
+
+    expect(await moneySnapshot()).toEqual(before);
+    expect((await call('GET', '/api/admin/finance/invariants/check', adminToken)).body.balanced).toBe(true);
+  });
+
+  it('rejects duplicate issue, claim-probe, and new coupon-order requests with zero side effects', async () => {
     const before = await moneySnapshot();
 
     const templateBody = {
@@ -208,7 +259,7 @@ describe.sequential('disabled coupon backend endpoints (money-critical)', () => 
       expect(probe.status).toBe(404);
     }
 
-    // Duplicate and variant coupon-on-order attempts must all fail cleanly with 503 and 0 coins frozen.
+    // Duplicate and variant new coupon-on-order attempts must all fail cleanly with 503 and 0 coins frozen.
     const orderAttempts = [
       await call('POST', '/api/orders', buyerToken, {
         companionId,
@@ -251,14 +302,14 @@ describe.sequential('disabled coupon backend endpoints (money-critical)', () => 
     expect(verifyLedgerInvariants(app.state()).violations).toEqual([]);
   });
 
-  it('handles concurrent coupon orders vs a normal order without freezing coins for rejected coupon orders', async () => {
+  it('handles concurrent new coupon orders, historical replay, and a coupon-free order cleanly', async () => {
     const balanceBefore = (await call('GET', '/api/wallet/balance', buyerToken)).body as {
       balance: number;
       frozenCoins: number;
     };
     const grantsBefore = structuredClone(app.state().couponGrants);
 
-    const [couponRes1, couponRes2, normalRes, couponRes3] = await Promise.all([
+    const [couponRes1, couponRes2, replayRes, normalRes, couponRes3] = await Promise.all([
       call('POST', '/api/orders', buyerToken, {
         companionId,
         quantity: 1,
@@ -270,6 +321,12 @@ describe.sequential('disabled coupon backend endpoints (money-critical)', () => 
         quantity: 1,
         couponGrantId: 'cg_race_fake',
         requestId: `req_c2_${randomUUID().replace(/-/g, '').slice(0, 12)}`,
+      }),
+      call('POST', '/api/orders', buyerToken, {
+        companionId,
+        quantity: 1,
+        couponGrantId: historicalUsedGrant.id,
+        requestId: historicalRequestId,
       }),
       call('POST', '/api/orders', buyerToken, {
         companionId,
@@ -290,6 +347,9 @@ describe.sequential('disabled coupon backend endpoints (money-critical)', () => 
         message: COUPON_FEATURE_UNAVAILABLE.message,
       });
     }
+
+    expect(replayRes.status).toBe(200);
+    expect(replayRes.body).toMatchObject({ id: historicalCouponOrder.id, totalPrice: 10 });
 
     expect(normalRes.status).toBe(201);
     const createdOrder = normalRes.body as { id: string; unitPrice: number; totalPrice: number };
@@ -315,7 +375,7 @@ describe.sequential('disabled coupon backend endpoints (money-critical)', () => 
     expect((await call('GET', '/api/admin/finance/invariants/check', adminToken)).body.balanced).toBe(true);
   });
 
-  it('preserves historical coupon data, orders, and balanced ledger across server restart', async () => {
+  it('defaults invalid COUPONS_ENABLED values to OFF and preserves historical data across restart', async () => {
     const beforeState = app.state();
     const beforeTemplates = structuredClone(beforeState.couponTemplates);
     const beforeGrants = structuredClone(beforeState.couponGrants);
@@ -326,7 +386,8 @@ describe.sequential('disabled coupon backend endpoints (money-critical)', () => 
 
     expect((await call('GET', '/api/admin/finance/invariants/check', adminToken)).body.balanced).toBe(true);
 
-    await app.restart();
+    // Invalid non-canonical env value must boot cleanly and default to OFF.
+    await app.restart({ COUPONS_ENABLED: 'yes' });
 
     const afterState = app.state();
     expect(afterState.couponTemplates).toEqual(beforeTemplates);
@@ -345,7 +406,7 @@ describe.sequential('disabled coupon backend endpoints (money-critical)', () => 
     expect(invariantsAfter.body.balanced).toBe(true);
     expect(verifyLedgerInvariants(afterState).violations).toEqual([]);
 
-    // Mutation endpoints remain disabled after restart.
+    // Mutation endpoints remain disabled when COUPONS_ENABLED is non-true.
     expect((await call('POST', '/api/admin/coupon-templates', adminToken, { name: 'AfterRestart' })).status).toBe(
       COUPON_FEATURE_UNAVAILABLE.status,
     );
@@ -357,5 +418,81 @@ describe.sequential('disabled coupon backend endpoints (money-critical)', () => 
       quantity: 1,
       couponGrantId: historicalActiveGrant.id,
     })).status).toBe(COUPON_FEATURE_UNAVAILABLE.status);
+  }, 60_000);
+
+  it('supports existing create/grant/redemption semantics only when COUPONS_ENABLED=true and replays cleanly once turned back OFF', async () => {
+    await app.restart({ COUPONS_ENABLED: 'true' });
+
+    const createdTpl = await call('POST', '/api/admin/coupon-templates', adminToken, {
+      name: 'Isolated Flag-On Coupon',
+      type: 'FIXED',
+      value: 2,
+      minSpend: 1,
+      validityDays: 14,
+      maxIssue: 5,
+      scope: 'ALL',
+    });
+    expect(createdTpl.status).toBe(201);
+    const tplId = String(createdTpl.body.id);
+
+    const createdGrant = await call('POST', '/api/admin/coupon-grants', adminToken, {
+      templateId: tplId,
+      userId: buyerId,
+    });
+    expect(createdGrant.status).toBe(201);
+    const grantId = String(createdGrant.body.id);
+
+    const balanceBefore = (await call('GET', '/api/wallet/balance', buyerToken)).body as {
+      balance: number;
+      frozenCoins: number;
+    };
+    const enabledReqId = `req_on_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
+    const couponOrder = await call('POST', '/api/orders', buyerToken, {
+      companionId,
+      quantity: 1,
+      couponGrantId: grantId,
+      requestId: enabledReqId,
+    });
+    expect(couponOrder.status).toBe(201);
+    const created = couponOrder.body as { id: string; unitPrice: number; totalPrice: number };
+    expect(created.totalPrice).toBe(Math.max(0, created.unitPrice - 2));
+
+    const balanceHeld = (await call('GET', '/api/wallet/balance', buyerToken)).body as {
+      balance: number;
+      frozenCoins: number;
+    };
+    expect(balanceHeld.frozenCoins).toBe(created.totalPrice);
+    expect(balanceHeld.balance).toBe(balanceBefore.balance - created.totalPrice);
+    expect(app.state().couponGrants.find((g: CouponGrant) => g.id === grantId)).toMatchObject({
+      status: 'USED',
+      orderId: created.id,
+    });
+    expect((await call('GET', '/api/admin/finance/invariants/check', adminToken)).body.balanced).toBe(true);
+
+    // Turn COUPONS_ENABLED back OFF: replay of the just-created coupon order still returns 200,
+    // while new coupon mutations return 503.
+    await app.restart({ COUPONS_ENABLED: 'false' });
+
+    const replayAfterOff = await call('POST', '/api/orders', buyerToken, {
+      companionId,
+      quantity: 1,
+      couponGrantId: grantId,
+      requestId: enabledReqId,
+    });
+    expect(replayAfterOff.status).toBe(200);
+    expect(replayAfterOff.body).toMatchObject({ id: created.id, totalPrice: created.totalPrice });
+
+    expect((await call('POST', '/api/admin/coupon-templates', adminToken, { name: 'BlockedAgain' })).status).toBe(
+      COUPON_FEATURE_UNAVAILABLE.status,
+    );
+    expect((await call('POST', '/api/orders', buyerToken, {
+      companionId,
+      quantity: 1,
+      couponGrantId: historicalActiveGrant.id,
+    })).status).toBe(COUPON_FEATURE_UNAVAILABLE.status);
+
+    expect((await call('POST', `/api/orders/${created.id}/cancel`, buyerToken, {})).status).toBe(200);
+    expect((await call('GET', '/api/admin/finance/invariants/check', adminToken)).body.balanced).toBe(true);
+    expect(verifyLedgerInvariants(app.state()).violations).toEqual([]);
   }, 60_000);
 });

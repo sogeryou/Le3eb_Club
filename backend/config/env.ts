@@ -1,5 +1,13 @@
 import { z } from 'zod';
 
+/**
+ * Strict server-side coupon feature flag parser.
+ * Only the exact string `'true'` enables coupons; unset, empty, or any other value defaults to false.
+ */
+export function parseCouponsEnabled(value: string | undefined): boolean {
+  return value === 'true';
+}
+
 const RawEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   STAGING_MODE: z.enum(['true', 'false']).default('false'),
@@ -52,6 +60,9 @@ const RawEnvSchema = z.object({
   CONTENT_WORDLIST_PATH: z.string().min(1).optional(),
   // Off: the daily retention run only counts. On: it removes closed accounts' data that is past its period.
   ACCOUNT_RETENTION_PURGE_ENABLED: z.enum(['true', 'false']).default('false'),
+  // Off by default: coupon template creation, grant issuance, and order redemption return 503.
+  // Only the exact string 'true' enables coupons; unset, empty, or any other value defaults to false.
+  COUPONS_ENABLED: z.string().optional().transform(parseCouponsEnabled),
 });
 
 export type AppEnv = z.infer<typeof RawEnvSchema>;
