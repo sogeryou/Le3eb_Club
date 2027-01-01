@@ -1,3 +1,5 @@
+import { payoutEnv, confirmedPayout } from '../helpers/payoutFixture';
+import bs58check from 'bs58check';
 import { expect as baseExpect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -17,6 +19,7 @@ import { isolatedApp, type IsolatedApp } from '../helpers/isolatedApp';
 // disposable real backend; the wallet and ledger are read after every step.
 // PAYOUT_SHOTS=<dir> also writes screenshots.
 const expect = baseExpect.configure({ timeout: 15_000 });
+const tron = { method: 'USDT', network: 'TRC20', address: bs58check.encode(Buffer.from([65, ...Array(20).fill(2)])) };
 const PLAYER = 'local_player_ff';
 const copy = withdrawalCopy.en, after = payoutConfirmCopy.en, mine = diamondCopy.en;
 const shotDir = process.env.PAYOUT_SHOTS ? path.resolve(process.env.PAYOUT_SHOTS) : null;
@@ -42,7 +45,7 @@ test.describe.serial('withdrawal: awaiting arrival, confirm arrival, return', ()
   const wallet = (user = PLAYER) => { const w = app.state().diamondWallets[user]; return { balance: w.balance, frozen: w.frozenBalance ?? 0 }; };
   const entries = (id: string, category: string) => app.state().assetLedgerEntries.filter((e: { referenceId: string; category: string }) => e.referenceId === id && e.category === category);
   const balanced = () => expect(verifyLedgerInvariants(app.state()).balanced).toBe(true);
-  const withdraw = async (token: string, key: string) => (await api(token, '/api/wallet/withdraw-requests', { diamondAmount: 3000 }, 'POST', key)).id as string;
+  const withdraw = async (token: string, key: string) => (await api(token, '/api/wallet/withdraw-requests', { diamondAmount: 3000, ...confirmedPayout, account: key.endsWith('-race') ? tron : confirmedPayout.account }, 'POST', key)).id as string;
   const send = (id: string, orderRef: string) => api(admin, `/api/admin/operations/withdrawals/${id}/mark-paid`, { orderRef, paidAt: Date.now() });
 
   const open = async (browser: Browser, token: string, target: string, viewport: { width: number; height: number }) => {
@@ -90,7 +93,7 @@ test.describe.serial('withdrawal: awaiting arrival, confirm arrival, return', ()
   test.beforeAll(async ({ playwright }) => {
     test.setTimeout(240_000);
     request = await playwright.request.newContext();
-    app = await isolatedApp({ client: true, startupTimeoutMs: 180_000 });
+    app = await isolatedApp({ env: payoutEnv, client: true, startupTimeoutMs: 180_000 });
     [admin, player] = await Promise.all(['admin', 'freefire'].map(login));
     await api(admin, '/api/admin/users/local_content_admin/role-template', { roleTemplate: 'FINANCE_ADMIN' });
     finance = await login('content-admin');
@@ -132,8 +135,21 @@ test.describe.serial('withdrawal: awaiting arrival, confirm arrival, return', ()
     await expect(sentRow).toContainText(after.status.IN_TRANSIT);
     await expect(sentRow).not.toContainText(copy.status.PAID);
     await expect(sentRow.locator('[data-still-frozen]')).toHaveText(adminFill(after.frozenLine, { n: summary.n }));
-    await expect(sentRow).toContainText('WISE-ARRIVE-1');
-    expect(find(ids.arrive)).toMatchObject({ status: 'IN_TRANSIT', orderRef: 'WISE-ARRIVE-1' });
+    await expect(sentRow).not.toContainText('WISE-ARRIVE-1');
+    await expect(sentRow).toContainText('***');
+    expect(find(ids.arrive)).toMatchObject({ status: 'IN_TRANSIT', sealedReference: expect.any(String), accountSnapshot: expect.any(String) });
+    expect(JSON.stringify(app.state())).not.toContain('WISE-ARRIVE-1');
+    const reads = () => app.state().auditLogs.filter(a => a.action === 'WITHDRAW_ACCOUNT_READ').length;
+    const beforeRead = reads();
+    await sentRow.locator('[data-view-account]').click();
+    await expect(sentRow.locator('[data-account-detail]')).toContainText('WISE-ARRIVE-1');
+    await expect(sentRow.locator('[data-account-detail]')).toContainText(confirmedPayout.account.email);
+    expect(reads()).toBe(beforeRead + 1);
+    await row(page, ids.giveBack).locator('[data-view-account]').click();
+    await expect(row(page, ids.giveBack).locator('[data-account-detail]')).toBeVisible();
+    await expect(sentRow).not.toContainText('WISE-ARRIVE-1');
+    await row(page, ids.giveBack).locator('[data-view-account]').click();
+    await expect(page.locator('[data-account-detail]')).toHaveCount(0);
     expect(find(ids.arrive).paidAt).toBeUndefined();
     expect(wallet()).toEqual(start);
     await shot(page, '02-awaiting-arrival');
@@ -141,6 +157,7 @@ test.describe.serial('withdrawal: awaiting arrival, confirm arrival, return', ()
     // The user sees "awaiting arrival", not paid.
     let wall = await openDiamonds(browser);
     await expect(wall.locator(`[data-withdrawal-record="${ids.arrive}"]`)).toContainText(mine.recordStatus.IN_TRANSIT);
+    await expect(wall.locator(`[data-withdrawal-record="${ids.arrive}"]`)).toContainText('Check your email');
     await shot(wall, '03-app-awaiting-arrival');
     await wall.close();
 
@@ -159,7 +176,8 @@ test.describe.serial('withdrawal: awaiting arrival, confirm arrival, return', ()
     await arriveForm.getByRole('button', { name: after.arriveDo, exact: true }).dblclick();
     await expect(page.getByRole('status').filter({ hasText: after.arrived })).toBeVisible();
     await expect(sentRow).toHaveAttribute('data-status', 'PAID');
-    await expect(sentRow.getByRole('button')).toHaveCount(0);
+    await expect(sentRow.locator('button:not([data-view-account])')).toHaveCount(0);
+    await expect(sentRow.locator('[data-view-account]')).toHaveCount(1);
     expect(paidPosts).toHaveLength(1);
     expect(find(ids.arrive)).toMatchObject({ status: 'PAID', paidBy: 'local_admin', confirmation: 'RECEIVED' });
     expect(entries(ids.arrive, 'WITHDRAW_SETTLE')).toHaveLength(1);
@@ -244,6 +262,8 @@ test.describe.serial('withdrawal: awaiting arrival, confirm arrival, return', ()
     const [first, second] = await Promise.all([openWithdrawals(browser, admin), openWithdrawals(browser, admin)]);
     const arriveForm = row(first, ids.race).locator('[data-after-send=arrive]');
     await row(first, ids.race).getByRole('button', { name: after.arrive, exact: true }).click();
+    await expect(row(first, ids.race).locator('[data-account-detail]')).toContainText('TRC20 · ' + tron.address);
+    await expect(arriveForm.getByRole('radio', { name: after.how.RECEIVED })).toHaveCount(0);
     await arriveForm.getByRole('radio', { name: after.how.CHAIN_SUCCESS }).check();
     await arriveForm.getByRole('button', { name: after.arrive, exact: true }).click();
     const backForm = row(second, ids.race).locator('[data-after-send=giveBack]');
@@ -274,7 +294,8 @@ test.describe.serial('withdrawal: awaiting arrival, confirm arrival, return', ()
     // Both pages reloaded the list and agree with the server; neither offers the steps again.
     for (const page of [first, second]) {
       await expect(row(page, ids.race)).toHaveAttribute('data-status', result.status);
-      await expect(row(page, ids.race).getByRole('button')).toHaveCount(0);
+      await expect(row(page, ids.race).locator('button:not([data-view-account])')).toHaveCount(0);
+      await expect(row(page, ids.race).locator('[data-view-account]')).toHaveCount(1);
       await page.close();
     }
     balanced();
@@ -306,6 +327,11 @@ test.describe.serial('withdrawal: awaiting arrival, confirm arrival, return', ()
     await expect(row(page, ids.unsent)).toContainText(after.status.FAILED_NOT_SENT);
     for (const name of [after.arrive, after.giveBack, after.unsent, copy.payoutOpen]) await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
     await shot(page, '09-finance-view');
+    await expect(late).not.toContainText('WISE-LATE-1');
+    await late.locator('[data-view-account]').click();
+    await expect(late.locator('[data-account-detail]')).toContainText('WISE-LATE-1');
+    await late.locator('[data-view-account]').click();
+    await expect(late).not.toContainText('WISE-LATE-1');
     // The server agrees with the page.
     const refused = await request.post(`${app.origin}/api/admin/operations/withdrawals/${lateId}/confirm-paid`, {
       headers: { Authorization: 'Bearer ' + finance }, data: { orderRef: 'WISE-LATE-1', confirmation: 'RECEIVED' },

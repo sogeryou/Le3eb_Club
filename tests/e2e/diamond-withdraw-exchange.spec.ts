@@ -1,3 +1,4 @@
+import bs58check from 'bs58check';
 import { payoutEnv, confirmedPayout } from '../helpers/payoutFixture.js';
 import { verifyLedgerInvariants } from '../../backend/domain/assetLedger';
 import { expect as baseExpect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
@@ -52,6 +53,8 @@ test.describe.serial('diamond withdrawal and exchange', () => {
         .toMatchObject({ status: 'PAID', paidBy: 'local_admin' });
     }
     const paid = app.state();
+    expect(JSON.stringify(paid)).not.toContain(orderRef);
+    expect(await api(admin, '/api/admin/operations/withdrawals/' + id + '/account')).toMatchObject({ orderRef });
     expect(paid.diamondWallets[owner].frozenBalance ?? 0).toBe(frozenBefore - row.diamondAmount);
     expect(paid.assetLedgerEntries!.filter(e => e.referenceId === id && e.category === 'WITHDRAW_SETTLE')).toHaveLength(1);
     expect(verifyLedgerInvariants(paid).balanced).toBe(true);
@@ -63,14 +66,6 @@ test.describe.serial('diamond withdrawal and exchange', () => {
   const open = async (browser: Browser, token: string, locale: Locale, target = '', viewport = { width: 390, height: 844 }) => {
     const page = await browser.newPage({ viewport });
     page.setDefaultTimeout(15_000);
-    // Temporary API bridge until the real account form and second confirmation land.
-    // Preserve the browser click, request key and server response. Remove before paired acceptance.
-    await page.route('**/api/wallet/withdraw-requests', route => {
-      const request = route.request();
-      return request.method() === 'POST'
-        ? route.continue({ postData: JSON.stringify({ ...request.postDataJSON(), ...confirmedPayout }) })
-        : route.continue();
-    });
     await page.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
     await page.addInitScript(({ token, key, uiKey, loc }) => {
       localStorage.setItem(key, token);
@@ -139,8 +134,19 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     await amount.fill('3000');
     await expect(sheet.locator('[data-withdraw-payout]')).toHaveText(usd(20));
     await expect(sheet.getByRole('alert')).toHaveText('');
+    const submitAccount = async (remember = false) => {
+      if (remember) await sheet.getByLabel('Remember this account').check();
+      await sheet.getByLabel('Wise email').fill(confirmedPayout.account.email);
+      await sheet.getByLabel('Recipient name').fill(confirmedPayout.account.name);
+      const count = app.state().withdrawalRequests.length;
+      await send.click();
+      await expect(sheet.locator('[data-account-review]')).toContainText(confirmedPayout.account.email);
+      expect(app.state().withdrawalRequests).toHaveLength(count);
+      await sheet.getByRole('button', { name: 'Confirm account and submit' }).click();
+    };
+    await expect(send).toBeDisabled();
     await shot(page, 'wallet-withdraw-sheet-en');
-    await send.click();
+    await submitAccount(true);
     await expect(page.getByText(fill(copy.withdrawDone, { d: n(3000), usd: usd(20) }))).toBeVisible();
     await expect(sheet).toHaveCount(0);
     await expect(page.getByText(n(12100), { exact: true })).toBeVisible();
@@ -155,15 +161,18 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     // The policy changes while the sheet is open: the stale quote is refused, the sheet reads the new one.
     await withdraw.click();
     await amount.fill('3000');
+    await expect(sheet.getByLabel('Wise email')).toHaveValue(confirmedPayout.account.email);
+    await sheet.getByRole('button', { name: 'Delete saved account' }).click();
+    await expect(sheet.getByLabel('Wise email')).toHaveValue('');
     await patchPolicy({ withdrawMinUsd: 10 });
-    await send.click();
+    await submitAccount();
     await expect(sheet.getByRole('alert')).toHaveText(copy.errors.DIAMOND_POLICY_CONFLICT);
     await expect(sheet.getByText(fill(copy.rules, { ...vars, min: n(1500) }), { exact: true })).toBeVisible();
     // The default policy charges no fee: the payout is the full amount and no fee line is drawn.
     await expect(sheet.locator('[data-withdraw-payout]')).toHaveText(usd(20));
     await expect(sheet.getByText(copy.fee, { exact: true })).toHaveCount(0);
     expect(app.state().withdrawalRequests).toHaveLength(1);
-    await send.click();
+    await submitAccount();
     await expect(page.getByText(fill(copy.withdrawDone, { d: n(3000), usd: usd(20) }))).toBeVisible();
     await expect(sheet).toHaveCount(0);
     // Back to the default rules for the rest of the run; the page reads them on its next load.
@@ -179,7 +188,17 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     for (const expected of ['', fill(copy.errors.WITHDRAWAL_WEEKLY_LIMIT, vars)]) {
       await withdraw.click();
       await amount.fill('3000');
-      await send.click();
+      if (!expected) {
+        const address = bs58check.encode(Buffer.from([65, ...Array(20).fill(4)]));
+        await sheet.getByLabel('Receive via').selectOption('USDT');
+        await sheet.getByLabel('TRC20 address').fill(address);
+        await send.click();
+        await expect(sheet.locator('[data-account-review]')).toContainText('TRC20 · ' + address);
+        expect(app.state().withdrawalRequests).toHaveLength(2);
+        await sheet.getByRole('button', { name: 'Confirm account and submit' }).click();
+        await expect(sheet).toHaveCount(0);
+        expect(JSON.stringify(app.state())).not.toContain(address);
+      } else await submitAccount();
       if (expected) await expect(sheet.getByRole('alert')).toHaveText(expected);
       else await expect(sheet).toHaveCount(0);
     }
@@ -209,7 +228,7 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     expect(app.state().diamondWallets[PLAYER]).toMatchObject({ balance: 9100, frozenBalance: 6000 });
     await withdraw.click();
     await amount.fill('3000');
-    await send.click();
+    await submitAccount();
     await expect(sheet).toHaveCount(0);
     await expect(records(page)).toHaveCount(4);
     await expect(records(page, 'PENDING')).toHaveCount(3);
@@ -361,7 +380,8 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     await expect(rows(page)).toHaveCount(4);
     await page.getByRole('combobox', { name: copy.statusFilter }).selectOption('CANCELLED');
     await expect(rows(page)).toHaveCount(1);
-    await expect(rows(page, 'CANCELLED').getByRole('button')).toHaveCount(0);
+    await expect(rows(page, 'CANCELLED').locator('button:not([data-view-account])')).toHaveCount(0);
+    await expect(rows(page, 'CANCELLED').locator('[data-view-account]')).toHaveCount(1);
     await page.getByRole('combobox', { name: copy.statusFilter }).selectOption('');
     await page.getByRole('searchbox', { name: copy.search }).fill('no-such-user');
     await expect(page.getByText(copy.empty, { exact: true })).toBeVisible();
@@ -405,7 +425,13 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     expect(find(approveId)).toMatchObject({ status: 'PAID', paidBy: 'local_admin' });
     expect(app.state().diamondWallets[PLAYER]).toMatchObject({ balance: 9000, frozenBalance: 3000 });
     await page.getByRole('combobox', { name: copy.statusFilter }).selectOption('PAID');
-    await expect(rows(page, 'PAID')).toContainText('***');
+    const paidRow = rows(page, 'PAID');
+    await expect(paidRow).toContainText('***');
+    await expect(paidRow).not.toContainText('BANK-2026-0001');
+    await paidRow.locator('[data-view-account]').click();
+    await expect(paidRow.locator('[data-account-detail]')).toContainText('BANK-2026-0001');
+    await paidRow.locator('[data-view-account]').click();
+    await expect(paidRow).not.toContainText('BANK-2026-0001');
 
     // Policy page: save against the loaded version; a stale version is refused and the latest is loaded.
     await nav(page, 'en', 'admin.nav.diamondPolicy').click();
