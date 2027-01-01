@@ -234,6 +234,7 @@ const dict = {
   '最近流水（最多 200 条）': ['Recent entries (up to 200)', 'أحدث الحركات (حتى 200)', 'Son hareketler (en fazla 200)'],
   // Ledger
   '欠额抵扣': ['Debt repayment', 'سداد دين', 'Borç ödemesi'],
+  '退款收入冻结': ['Income held for refund review', 'حجز الدخل لمراجعة الاسترداد', 'İade incelemesi için bloke edilen gelir'],
   '订单冻结': ['Order hold', 'حجز طلب', 'Sipariş tutma'],
   '订单解冻': ['Order release', 'فك حجز طلب', 'Sipariş serbest bırakma'],
   '订单结算': ['Order payment', 'دفع طلب', 'Sipariş ödemesi'],
