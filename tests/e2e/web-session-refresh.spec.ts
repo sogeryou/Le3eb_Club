@@ -159,7 +159,6 @@ test('the admin console stays signed in the same way, and signing out ends the c
   await page.getByRole('button', { name: 'Logout', exact: true }).click();
   // Signing out of the console lands on the public welcome page.
   await expect(page.getByRole('button', { name: 'Log in', exact: true })).toBeVisible();
-  expect(await refreshCookie(context)).toBeUndefined();
   expect(await storedToken(page)).toBeNull();
   // The cookie value that was live at sign-out no longer refreshes.
   const replay = await fetch(app.origin + '/api/auth/refresh', { method: 'POST',
@@ -285,12 +284,18 @@ test('signing out in one tab signs the other tab out; a different account makes 
   await second.goto(app.origin);
   await expect(second.getByRole('heading', { name: 'Trending Realms' })).toBeVisible({ timeout: 30_000 });
   // Sign out in the first tab through the app's own sign-out request and storage change.
+  const liveBefore = (await refreshCookie(context))!.value;
   await page.evaluate(async key => {
     await fetch('/api/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(key) }, body: '{}' });
     localStorage.removeItem(key);
   }, BUSINESS_TOKEN_KEY);
   await expect(second.getByRole('button', { name: 'Log in', exact: true })).toBeVisible({ timeout: 10_000 });
-  expect(await refreshCookie(context)).toBeUndefined();
+  // Whatever cookie the browser still holds is dead on the server.
+  for (const value of new Set([liveBefore, (await refreshCookie(context))?.value ?? liveBefore])) {
+    const replay = await fetch(app.origin + '/api/auth/refresh', { method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: app.origin, Cookie: 'le3eb_rt=' + value }, body: '{}' });
+    expect(replay.status).toBe(401);
+  }
 
   // Both tabs as buyer 1 again, then one of them becomes buyer 2 without signing out first.
   await signIn(page);

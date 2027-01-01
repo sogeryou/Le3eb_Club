@@ -58,6 +58,9 @@ flowchart LR
 - 多标签页同步：一页退出（或 localStorage 被清空、被写入不是令牌的内容），其他页通过 `storage` 事件立即本地退出，不再向服务器发登出请求；同账号的新令牌直接沿用。
 - 过期结果丢弃：续期响应和启动时取到的用户资料，写入前都核对本页会话代数和浏览器当前账号；本页已退出、已重新登录或浏览器已换账号时，结果丢弃，不写令牌也不显示资料。存储里的值不是令牌时按「没有会话」处理，不当作换账号。
 - 退出：点击退出时立即结束本页会话并清掉共享令牌（其他页随即退出），再等服务器应答；应答期间的新登录保留。
+- Cookie 只写不清：只有签发会话的应答（登录、注册、续期成功、改密码）会写 Cookie，登出和续期被拒的应答都不改动它。原因是应答可能晚于之后的新登录到达浏览器，服务器无法知道那时浏览器里是哪个 Cookie。登出后留下的 Cookie 在服务器上已作废，下次登录时被新的覆盖。
+- 每次登录独立管理会话。续期只更新同一条记录，退出删除该记录。并发时只有仍持有当前版本的请求能更新，已退出会话的晚到结果不能恢复登录。
+- 登录与续期排队：可能签发会话的请求（`/api/auth/` 下不带会话令牌的 POST）和续期共用同一把跨标签页的锁，按顺序发出，保证各自的应答按顺序到达。续期请求 10 秒超时；登录最多等 12 秒，之后不再等。没有 Web Locks 的浏览器不排队。
 - 启动恢复：页面加载时取用户资料失败，只有明确失效（`AUTH_USER_NOT_FOUND`，或 `AUTH_UNAUTHORIZED` 且刷新被拒）才清除本地会话。断网和 5xx 先重试两次（1 秒、2 秒），仍失败则显示未登录界面但保留本地令牌和 Cookie，之后每 10 秒及网络恢复时重试，成功后自动回到登录状态。
 - 后台 `/admin` 与用户端共用同一套登录状态，行为相同。
 
@@ -89,8 +92,8 @@ flowchart LR
 | POST | /api/auth/password/reset | 码 + 新密码重置 | 无 | 422 AUTH_PASSWORD_WEAK / AUTH_PASSWORD_MISMATCH；401 AUTH_EMAIL_CODE_INVALID |
 | POST | /api/auth/password/set | 无密码账号首次设置，返回新会话 | access token | 409 AUTH_PASSWORD_ALREADY_SET；422 WEAK / MISMATCH；403 AUTH_ACCOUNT_UNAVAILABLE |
 | POST | /api/auth/password/change | 校验当前密码后修改，返回新会话 | access token | 409 AUTH_PASSWORD_NOT_SET；401 AUTH_CURRENT_PASSWORD_INVALID；429 AUTH_LOGIN_RATE_LIMITED；422 AUTH_PASSWORD_UNCHANGED |
-| POST | /api/auth/refresh | 轮换 refresh token，签新 access。请求体有 `refreshToken` 用请求体（App）；否则读 Cookie `le3eb_rt`（网页），此时 `Origin` 必须是本站或 `CORS_ALLOWLIST` 里的来源，缺失或不符返回 403 且不消耗令牌。浏览器请求得到 401 时同时清除 Cookie | 无 | 401 AUTH_REFRESH_INVALID / AUTH_USER_NOT_FOUND；403 AUTH_REFRESH_ORIGIN_REJECTED |
-| POST | /api/auth/logout | 撤销当前 access jti、legacy session、refresh（请求体里的，以及 Cookie `le3eb_rt` 里的）。Cookie 的撤销和清除在 access token 校验之前执行，access token 已过期（签名仍有效）时也生效；只有 Cookie 里的 refresh token 与该 access token 属于同一账号才撤销，避免停留在旧账号的标签页把别的标签页新登录的会话登出 | access token | 401 AUTH_UNAUTHORIZED |
+| POST | /api/auth/refresh | 轮换 refresh token，签新 access。请求体有 `refreshToken` 用请求体（App）；否则读 Cookie `le3eb_rt`（网页），此时 `Origin` 必须是本站或 `CORS_ALLOWLIST` 里的来源，缺失或不符返回 403 且不消耗令牌。被拒时应答不改动 Cookie | 无 | 401 AUTH_REFRESH_INVALID / AUTH_USER_NOT_FOUND；403 AUTH_REFRESH_ORIGIN_REJECTED |
+| POST | /api/auth/logout | 网页和 App 均按签名确认的当前会话退出，不以请求体或 Cookie 改选目标。已过期的 access 只用于清理其绑定的会话，仍返回 401。应答不修改 Cookie | access token | 401 AUTH_UNAUTHORIZED |
 | GET | /api/auth/session | 返回 `toPublicUser`（含 `hasPassword`） | access token | 404 AUTH_USER_NOT_FOUND |
 | POST | /api/auth/register | 旧版密码注册；**生产返回 410 AUTH_USE_WELCOME** | 无 | 409 AUTH_EMAIL_EXISTS |
 | POST | /api/auth/email-code/login | 旧版验证码登录；生产中邮箱不存在时 410 AUTH_USE_WELCOME | 无 | 401 AUTH_EMAIL_CODE_INVALID；403 AUTH_ACCOUNT_UNAVAILABLE |
@@ -100,7 +103,7 @@ flowchart LR
 ## 数据结构
 
 - **业务数据仍存 JSON state**：用户类型在 `backend/domain/types.ts`，auth 相关字段 `email`、`passwordHash`（argon2id；旧 scrypt `salt:digest` 兼容并在登录时重哈希）、`password`（旧明文字段，`backend/state/jsonState.ts:normalizeUserPassword` 迁移后删除）、`passwordUpdatedAt`、`tokenEpoch`、`authVersion`、`googleSubject`、`appleSubject`（a8062f7 新增，可选，不升 schemaVersion）、`emailVerifiedAt`、`deviceId`、`lastLoginAt`、`country`、`nationality`、`birthDate`、`gender`、`region` / `regionDecision`；legacy 会话在 state `sessions` 字典。
-- **Redis / 缓存键**（`backend/cache/redis.ts:getCache`）：`rt:<refreshToken>`、`revoked:<jti>`、`auth:pwfail:{login|change}:<id>`、`welcome:proof:<ticket>`（及 `:avatar`）、`welcome:google:<nonce>`、`welcome:apple:<nonce>`、`welcome:browser:<state>`（及 `:callback`）。
+- **Redis / 缓存键**（`backend/cache/redis.ts:getCache`）：`session:<sid>`、旧版 `rt:<refreshToken>`、`revoked:<jti>`、`auth:pwfail:{login|change}:<id>`、`welcome:proof:<ticket>`（及 `:avatar`）、`welcome:google:<nonce>`、`welcome:apple:<nonce>`、`welcome:browser:<state>`（及 `:callback`）。
 - **验证码**：进程内存 `InMemoryVerificationCodeStore`（键 `purpose:email`，存 salted SHA-256）。
 - **shared**：`shared/contracts.ts`（`AuthUser`、`AuthSession`、`WelcomeResult` 含 `confirm-apple`、`DeletionLogin`、`DeletionRequestLogin`、`LoginResult`、`RegistrationProfile`，网页与 App 共用）、`shared/browserAuth.ts`（`MOBILE_AUTH_REDIRECT`、`browserAuthExchange`）、`shared/passwordPolicy.ts`（`isStrongPassword` 校验 8–20 位且含字母和数字；`PASSWORD_MIN_LENGTH=8`、`PASSWORD_MAX_LENGTH=20`；`PASSWORD_LEGACY_MAX_LENGTH=128` 是输入框和请求体能接受的最长密码，用于旧的长密码登录和填写当前密码）、`shared/registration.ts`（`isAdultBirthDate`、`isValidNickname`、`REGISTRATION_AVATAR_LIMIT`、`DEFAULT_REGISTRATION_AVATAR`）、`shared/schemas.ts`（各 Body schema）、`shared/regions.ts`（`countryCodes`、`RegistrationCountrySchema` 允许 `ZZ`、`RegionSignalsSchema`）。
 - **Prisma**（为迁移 Postgres 准备，业务尚未切换）：`prisma/schema.prisma` 的 `model User`（上述字段，`email`、`googleSubject`、`appleSubject` 唯一）、`model Session`；迁移目录 `prisma/migrations/20261212123000_password_auth_user_fields`、`20261212053000_regions_and_account_deletion`、`20261212133000_apple_subject`（已在 main）。
@@ -171,10 +174,10 @@ flowchart LR
 
 - Apple 登录：后端路由（`/welcome/apple*`、`/welcome/browser/*`）与 App 端入口已在 main；网页欢迎页无 Apple 按钮，网页是否要接待确认。真实 Apple / Google 登录未在真机验证；iOS 原生需 Apple 开发者账号。
 - 线上 `JWT_ACCESS_TTL_SEC` 实际取值待确认。
-- refresh token 一次性轮换，读取和删除是一步原子操作（`ICache.take`：内存实现同步读删，Redis 用脚本一次完成），并发请求只有一个成功。后端没有重放检测，也没有并发宽限：两个标签页若同时用同一个 Cookie 刷新，后到的会得到 401，靠前端的锁和「等别的标签页的新令牌」兜底。App 若在网络超时后用同一个 refresh token 重试，而第一次请求其实已被服务器处理，第二次会得到 401 并需要重新登录；这在改动前也是如此（那时偶尔会两次都成功）。
+- refresh token 一次性轮换，比对和更新是一步原子操作（`ICache.replaceIfValue`，内存同步执行，Redis 用脚本一次完成），并发请求只有一个成功。后端没有重放检测，也没有并发宽限：两个标签页若同时用同一个 Cookie 刷新，后到的会得到 401，靠前端的锁和「等别的标签页的新令牌」兜底。App 若在网络超时后用同一个 refresh token 重试，而第一次请求其实已被服务器处理，第二次会得到 401 并需要重新登录；这在改动前也是如此（那时偶尔会两次都成功）。
 - 页面脚本虽然读不到 refresh token，但只要页面开着，脚本仍能调用 `/api/auth/refresh` 换新的 access token；httpOnly Cookie 防的是令牌被带走后长期使用，不防页面内的脚本注入。
 - 改用 Cookie 之前签发给网页、从未被保存的 refresh token 仍留在缓存里直到 30 天过期或账号 `tokenEpoch` 变化；它们没有被任何客户端持有。
-- 网页端登出只撤销本浏览器的 refresh token，不影响同账号在其他设备的会话；改密码、冻结、申请注销会让该账号所有 refresh token 失效。
+- 网页和 App 退出仅终止当前登录，不影响同账号其他独立登录。改密码、冻结、申请注销会让该账号所有 refresh token 失效。
 - 验证码存在进程内存：重启丢失、多实例不共享；`checkLoginAttempt` 为空实现（验证码登录不限流，只靠单码 5 次上限）。
 - 发码接口接受 `register` 用途，但兑换时只认 `login` / `reset_password`，`register` 码实际无法使用，待确认是否清理。
 - Google 校验依赖 `googleIdentity.ts` 的 RS256 公钥缓存；同邮箱关联线上未逐项复现（见计划文档验收记录）。

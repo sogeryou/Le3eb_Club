@@ -8,6 +8,8 @@ export interface ICache {
   del(key: string): Promise<number>;
   /** Reads and deletes in one step: of any number of simultaneous callers, one gets the value. */
   take(key: string): Promise<string | null>;
+  /** Replace a live value only if it has not changed since the caller read it. */
+  replaceIfValue(key: string, expected: string, value: string, ttl: number): Promise<boolean>;
   setnx(key: string, ttl: number, value: string): Promise<boolean>;
   /** Deletes the key only while it still holds `value`: a lock is released by its owner alone. */
   delIfValue(key: string, value: string): Promise<boolean>;
@@ -32,6 +34,12 @@ class MemoryCache implements ICache {
   }
   async del(key: string) {
     return this.store.delete(key) ? 1 : 0;
+  }
+  async replaceIfValue(key: string, expected: string, value: string, ttl: number) {
+    this.sweep();
+    if (this.store.get(key)?.v !== expected) return false;
+    this.store.set(key, { v: value, exp: Date.now() + ttl * 1000 });
+    return true;
   }
   async take(key: string) {
     // No await between the read and the delete, so no other caller can run in between.
@@ -74,6 +82,12 @@ class RedisCache implements ICache {
   }
   del(key: string) {
     return this.c.del(key);
+  }
+  async replaceIfValue(key: string, expected: string, value: string, ttl: number) {
+    return (await this.c.eval(
+      "if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3]) return 1",
+      1, key, expected, value, String(ttl),
+    )) === 1;
   }
   async take(key: string) {
     // A script runs as one command on the server; unlike GETDEL it needs no particular Redis version.
