@@ -18,6 +18,7 @@ import {
   type TicketAttachmentView,
   type TicketImageMime,
 } from '../../shared/tickets.js';
+import { loadEnv } from '../config/env.js';
 import type { PersistedState, StoredCommunityPost } from '../domain/types.js';
 import { zValidate } from '../middleware/validate.js';
 import { getPaymentVerifier, verifyPaymentIdempotent } from '../payments/verifier.js';
@@ -27,6 +28,61 @@ import {
   sanitizeAttachmentName,
   verifyStoredTicketAttachment,
 } from '../storage/ticketAttachment.js';
+
+export const COUPON_FEATURE_UNAVAILABLE = {
+  status: 503,
+  code: 'COUPON_FEATURE_UNAVAILABLE',
+  message: 'Coupons are not available yet',
+} as const;
+
+export const COUPON_PARAMETER_UNSUPPORTED = {
+  status: 400,
+  code: 'COUPON_PARAMETER_UNSUPPORTED',
+  message: 'Unsupported coupon parameter; use couponGrantId',
+} as const;
+
+const UNSUPPORTED_COUPON_ORDER_KEYS = ['couponCode', 'couponId'] as const;
+
+export type UnsupportedCouponOrderKey = (typeof UNSUPPORTED_COUPON_ORDER_KEYS)[number];
+
+export type OrderCouponParameters = {
+  couponGrantId?: string;
+  unsupportedAliases: Partial<Record<UnsupportedCouponOrderKey, unknown>>;
+  hasUnsupportedAlias: boolean;
+  hasAnyCouponParam: boolean;
+};
+
+function isNonEmptyCouponValue(value: unknown): boolean {
+  if (value === undefined || value === null) return false;
+  if (typeof value === 'string') return value !== '';
+  return true;
+}
+
+export function isCouponsEnabled(): boolean {
+  return loadEnv().COUPONS_ENABLED === true;
+}
+
+export function inspectCouponOrderParameters(rawBody: unknown): OrderCouponParameters {
+  if (!rawBody || typeof rawBody !== 'object') {
+    return { unsupportedAliases: {}, hasUnsupportedAlias: false, hasAnyCouponParam: false };
+  }
+  const record = rawBody as Record<string, unknown>;
+  const rawGrantId = record.couponGrantId;
+  const couponGrantId = typeof rawGrantId === 'string' && rawGrantId !== '' ? rawGrantId : undefined;
+  const unsupportedAliases: Partial<Record<UnsupportedCouponOrderKey, unknown>> = {};
+  for (const key of UNSUPPORTED_COUPON_ORDER_KEYS) {
+    if (isNonEmptyCouponValue(record[key])) {
+      unsupportedAliases[key] = record[key];
+    }
+  }
+  const hasUnsupportedAlias = Object.keys(unsupportedAliases).length > 0;
+  const hasAnyCouponParam = isNonEmptyCouponValue(rawGrantId) || hasUnsupportedAlias;
+  return { couponGrantId, unsupportedAliases, hasUnsupportedAlias, hasAnyCouponParam };
+}
+
+export function hasCouponOrderParameter(rawBody: unknown): boolean {
+  return inspectCouponOrderParameters(rawBody).hasAnyCouponParam;
+}
 
 export type CouponTemplate = {
   id: string;
@@ -377,50 +433,76 @@ export function registerOpsRoutes(app: express.Application, ctx: OpsCtx) {
     };
   };
 
+  const requireCouponsEnabled: express.RequestHandler = (_req, res, next) => {
+    if (!isCouponsEnabled()) {
+      ctx.sendError(
+        res,
+        COUPON_FEATURE_UNAVAILABLE.status,
+        COUPON_FEATURE_UNAVAILABLE.code,
+        COUPON_FEATURE_UNAVAILABLE.message,
+      );
+      return;
+    }
+    next();
+  };
+
   app.get('/api/admin/coupon-templates', ctx.authMiddleware, ctx.requireAdmin('RECHARGE_MANUAL'), (_req, res) => {
     res.json(ctx.couponTemplates);
   });
 
-  app.post('/api/admin/coupon-templates', ctx.authMiddleware, ctx.requireAdmin('RECHARGE_MANUAL'), zValidate(CouponTemplateSchema), (req, res) => {
-    const body = (req as express.Request & { validatedBody: z.infer<typeof CouponTemplateSchema> }).validatedBody;
-    const tpl: CouponTemplate = {
-      id: `ct_${crypto.randomBytes(4).toString('hex')}`,
-      name: body.name,
-      type: body.type,
-      value: body.value,
-      minSpend: body.minSpend,
-      validityDays: body.validityDays,
-      maxIssue: body.maxIssue,
-      scope: body.scope,
-      createdAt: Date.now(),
-    };
-    ctx.couponTemplates.push(tpl);
-    ctx.persistState();
-    res.status(201).json(tpl);
-  });
+  app.post(
+    '/api/admin/coupon-templates',
+    ctx.authMiddleware,
+    ctx.requireAdmin('RECHARGE_MANUAL'),
+    requireCouponsEnabled,
+    zValidate(CouponTemplateSchema),
+    (req, res) => {
+      const body = (req as express.Request & { validatedBody: z.infer<typeof CouponTemplateSchema> }).validatedBody;
+      const tpl: CouponTemplate = {
+        id: `ct_${crypto.randomBytes(4).toString('hex')}`,
+        name: body.name,
+        type: body.type,
+        value: body.value,
+        minSpend: body.minSpend,
+        validityDays: body.validityDays,
+        maxIssue: body.maxIssue,
+        scope: body.scope,
+        createdAt: Date.now(),
+      };
+      ctx.couponTemplates.push(tpl);
+      ctx.persistState();
+      res.status(201).json(tpl);
+    },
+  );
 
-  app.post('/api/admin/coupon-grants', ctx.authMiddleware, ctx.requireAdmin('RECHARGE_MANUAL'), (req, res) => {
-    const templateId = String(req.body?.templateId || '');
-    const userId = String(req.body?.userId || '');
-    const tpl = ctx.couponTemplates.find(t => t.id === templateId);
-    if (!tpl) return ctx.sendError(res, 404, 'COUPON_TEMPLATE_NOT_FOUND', 'Template not found');
-    const targetUser = ctx.getUserById(userId);
-    if (!targetUser) return ctx.sendError(res, 404, 'USER_NOT_FOUND', 'User not found');
-    if (targetUser.deletion) return ctx.sendError(res, 409, 'DELETION_FUNDS_FROZEN', 'Account deletion freezes funds');
-    const issued = ctx.couponGrants.filter(g => g.templateId === templateId).length;
-    if (issued >= tpl.maxIssue) return ctx.sendError(res, 409, 'COUPON_MAX_ISSUE', 'Max issue reached');
-    const grant: CouponGrant = {
-      id: `cg_${crypto.randomBytes(4).toString('hex')}`,
-      templateId,
-      userId,
-      status: 'ACTIVE',
-      issuedAt: Date.now(),
-      expiresAt: Date.now() + tpl.validityDays * 86400000,
-    };
-    ctx.couponGrants.push(grant);
-    ctx.persistState();
-    res.status(201).json(grant);
-  });
+  app.post(
+    '/api/admin/coupon-grants',
+    ctx.authMiddleware,
+    ctx.requireAdmin('RECHARGE_MANUAL'),
+    requireCouponsEnabled,
+    (req, res) => {
+      const templateId = String(req.body?.templateId || '');
+      const userId = String(req.body?.userId || '');
+      const tpl = ctx.couponTemplates.find(t => t.id === templateId);
+      if (!tpl) return ctx.sendError(res, 404, 'COUPON_TEMPLATE_NOT_FOUND', 'Template not found');
+      const targetUser = ctx.getUserById(userId);
+      if (!targetUser) return ctx.sendError(res, 404, 'USER_NOT_FOUND', 'User not found');
+      if (targetUser.deletion) return ctx.sendError(res, 409, 'DELETION_FUNDS_FROZEN', 'Account deletion freezes funds');
+      const issued = ctx.couponGrants.filter(g => g.templateId === templateId).length;
+      if (issued >= tpl.maxIssue) return ctx.sendError(res, 409, 'COUPON_MAX_ISSUE', 'Max issue reached');
+      const grant: CouponGrant = {
+        id: `cg_${crypto.randomBytes(4).toString('hex')}`,
+        templateId,
+        userId,
+        status: 'ACTIVE',
+        issuedAt: Date.now(),
+        expiresAt: Date.now() + tpl.validityDays * 86400000,
+      };
+      ctx.couponGrants.push(grant);
+      ctx.persistState();
+      res.status(201).json(grant);
+    },
+  );
 
   app.get('/api/admin/device-bans', ctx.authMiddleware, ctx.requireAdmin('RISK_REVIEW'), (_req, res) => {
     res.json(ctx.deviceBans);

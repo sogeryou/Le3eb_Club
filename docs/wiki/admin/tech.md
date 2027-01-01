@@ -64,7 +64,8 @@ flowchart LR
 | POST | `/api/admin/recharge/manual` | 手动充值 | `RECHARGE_MANUAL` | — |
 | POST | `/api/admin/finance/store-refunds` | [商店全额退款追偿](../../refund-recovery.md)（须 fullRefund=true） | `FINANCE_RECON` | — |
 | POST | `/api/recharge/chargeback` | 退款扣回，产生退款欠款 | `RECHARGE_MANUAL` | 409 `DELETION_FUNDS_FROZEN` |
-| GET/POST | `/api/admin/coupon-templates`、`/api/admin/coupon-grants` | 优惠券（卡 C 暂停） | `RECHARGE_MANUAL` | — |
+| GET | `/api/admin/coupon-templates` | 优惠券历史模板只读查询 | `RECHARGE_MANUAL` | — |
+| POST | `/api/admin/coupon-templates`、`/api/admin/coupon-grants` | 优惠券写接口（受 `COUPONS_ENABLED` 控制，默认关闭） | `RECHARGE_MANUAL` | 503 `COUPON_FEATURE_UNAVAILABLE` |
 | GET/POST | `/api/admin/device-bans` | 设备封禁（卡 C 暂停） | `RISK_REVIEW` | — |
 | GET/POST | `/api/admin/tickets`、`/:id`、`/:id/assign`、`/:id/reply`、`/:id/resolve`、附件 | 客服工单（`ops.ts`） | ADMIN | — |
 
