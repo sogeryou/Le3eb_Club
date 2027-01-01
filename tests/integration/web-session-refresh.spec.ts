@@ -170,6 +170,20 @@ describe.sequential('web session refresh cookie', () => {
     expect((await refresh(current.cookie)).status).toBe(200);
   }, 30000);
 
+  it('preserves active access across a memory restart without restoring ended or spent credentials', async () => {
+    const ended = await signIn('buyer1');
+    const replaced = await signIn('buyer1');
+    const active = await signIn('buyer1', { cookie: replaced.cookie });
+    expect((await call('/api/auth/logout', { token: ended.body.token, cookie: ended.cookie })).status).toBe(200);
+    await app.restart();
+    expect(await session(active.body.token)).toBe(200);
+    for (const login of [ended, replaced]) {
+      expect(await session(login.body.token)).toBe(401);
+      expect(await session(login.body.legacyToken)).toBe(401);
+    }
+    expect((await refresh(active.cookie)).status).toBe(401);
+  }, 30000);
+
   it('ends every earlier cookie on a password change and issues a new one to the browser that changed it', async () => {
     const other = await signIn('buyer1');
     const web = await signIn('buyer1');

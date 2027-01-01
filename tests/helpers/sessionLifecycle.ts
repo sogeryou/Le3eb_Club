@@ -4,8 +4,13 @@ import { isolatedApp } from './isolatedApp.js';
 
 /** Same public HTTP contract against the in-process cache and CI's disposable Redis. */
 export async function checkSessionLifecycle(redisUrl?: string) {
-  const app = await isolatedApp({ env: { JWT_ACCESS_TTL_SEC: '5', REDIS_URL: redisUrl } });
+  const app = await isolatedApp({ env: { JWT_ACCESS_TTL_SEC: '5' } });
   try {
+    // Seed offline first. Only the disposable application talks to CI's local Redis.
+    if (redisUrl) {
+      if (new URL(redisUrl).hostname !== '127.0.0.1') throw new Error('Expected loopback Redis');
+      await app.restart({ REDIS_URL: redisUrl });
+    }
     const post = async (route: string, web: boolean, token?: string, refresh?: string) => {
       const response = await fetch(app.origin + '/api/auth/' + route, {
         method: 'POST',

@@ -76,6 +76,19 @@ const sessionKey = (sid: string) => `session:${sid}`;
 const randomPart = () => crypto.randomBytes(32).toString('base64url');
 const sidOf = (token: string) => /^[A-Za-z0-9_-]{86}$/.test(token) ? token.slice(0, 43) : null;
 
+// On a memory-only restart, restore the binding for still-live access JWTs
+// from persisted logins. Never restore a refresh secret or recreate Redis data.
+export function restoreAccessBindings(sessions: Record<string, { userId: string; expiresAt: number; authVersion?: number }>,
+  userById: (id: string) => { tokenEpoch?: number } | undefined) {
+  if (env.REDIS_URL) return;
+  for (const [key, login] of Object.entries(sessions)) {
+    const user = userById(login.userId);
+    if (!user || login.expiresAt <= Date.now()) continue;
+    const value = JSON.stringify({ userId: login.userId, authVersion: login.authVersion ?? 0, epoch: user.tokenEpoch ?? 0 });
+    void getCache().setnx(sessionKey(sessionId(key)), env.JWT_ACCESS_TTL_SEC, value);
+  }
+}
+
 export async function issueRefreshToken(userId: string, authVersion = 0, epoch = authVersion, sid = randomPart()) {
   const refreshToken = sid + randomPart();
   await getCache().setex(sessionKey(sid), env.JWT_REFRESH_TTL_SEC, JSON.stringify({ userId, authVersion, epoch, digest: sessionId(refreshToken) }));
@@ -123,7 +136,7 @@ export async function revokeRefreshToken(token: string) {
     return;
   }
   const raw = await cache.get(sessionKey(sid));
-  if (raw && parseStoredRefresh(raw)?.digest === sessionId(token)) await cache.delIfValue(sessionKey(sid), raw);
+  if (raw && parseStoredRefresh(raw)?.digest === sessionId(token) && await cache.delIfValue(sessionKey(sid), raw)) return sid;
 }
 
 export function signCancellationToken(userId: string, requestId: string) {

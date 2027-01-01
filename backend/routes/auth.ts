@@ -16,6 +16,7 @@ import { hashPassword as hashPasswordArgon, verifyPassword as verifyPasswordArgo
 import { checkPasswordLockout, clearPasswordFailures, recordPasswordFailure } from '../auth/passwordLoginLimit.js';
 import {
   issueRefreshToken,
+  restoreAccessBindings,
   revokeAccessToken,
   revokeRefreshToken,
   rotateRefreshToken,
@@ -53,7 +54,20 @@ type AuthReq = express.Request & { authUserId?: string; authJti?: string };
 export function registerAuthRoutes(app: express.Application, ctx: AppContext, push: ReturnType<typeof createDevicePush>) {
   // Browsers get the refresh token as an httpOnly cookie; see auth/refreshCookie.ts.
   const corsAllowlist = (process.env.CORS_ALLOWLIST || 'http://localhost:3000,http://localhost:5173').split(',').map(s => s.trim());
-  app.use('/api/auth', webRefreshCookie(revokeRefreshToken));
+  restoreAccessBindings(ctx.sessions, ctx.getUserById);
+  const forgetLogin = (sid: string) => {
+    for (const key of Object.keys(ctx.sessions)) {
+      if (sessionId(key) === sid) {
+        delete ctx.sessions[key];
+        ctx.persistState();
+        break;
+      }
+    }
+  };
+  app.use('/api/auth', webRefreshCookie(async previous => {
+    const sid = await revokeRefreshToken(previous);
+    if (sid) forgetLogin(sid);
+  }));
   const devicePath = '/api/notifications/devices';
   app.use(devicePath, (_req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); }, ctx.authMiddleware);
   app.put(devicePath, async (req, res) => {
@@ -541,22 +555,16 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext, pu
 
   // The signed session id selects the login. Neither the cookie nor an App body
   // can redirect sign-out to a newer login, including another login by the same user.
-  const closeLogin = async (sid: string, userId: string) => {
+  const closeLogin = async (sid: string) => {
     await endSession(sid);
-    for (const [key, session] of Object.entries(ctx.sessions)) {
-      if (session.userId === userId && sessionId(key) === sid) {
-        delete ctx.sessions[key];
-        ctx.persistState();
-        break;
-      }
-    }
+    forgetLogin(sid);
   };
 
   app.post('/api/auth/logout', async (req, res, next) => {
     const raw = req.headers.authorization || '';
     const expired = raw.startsWith('Bearer ') ? await expiredLogoutSession(raw.slice(7)) : null;
     if (!expired?.sid) return next();
-    await closeLogin(expired.sid, expired.sub);
+    await closeLogin(expired.sid);
     return ctx.sendError(res, 401, 'AUTH_UNAUTHORIZED', 'Unauthorized');
   });
 
@@ -564,9 +572,9 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext, pu
     const raw = req.headers.authorization || '';
     const token = raw.startsWith('Bearer ') ? raw.slice(7) : '';
     const access = token.includes('.') ? await verifyAccessToken(token) : null;
-    if (access?.sid) await closeLogin(access.sid, access.sub);
+    if (access?.sid) await closeLogin(access.sid);
     else if (access) await revokeAccessToken(access.jti);
-    else if (ctx.sessions[token]) await closeLogin(sessionId(token), ctx.sessions[token].userId);
+    else if (ctx.sessions[token]) await closeLogin(sessionId(token));
     else return ctx.sendError(res, 401, 'AUTH_UNAUTHORIZED', 'Unauthorized');
     // Older clients cannot identify the installation. Fail closed for that account.
     const installation = installationId.safeParse(req.body?.installationId);
