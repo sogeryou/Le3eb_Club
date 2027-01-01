@@ -1,3 +1,4 @@
+import { accountLabel, payoutWeb, type WebPayoutAccount } from '@shared/payoutWeb';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { PublicMoneyPolicy } from '@shared/money';
 import { useApp } from '../app/AppContext';
@@ -80,17 +81,56 @@ export function WithdrawSheet({ open, onClose, policy, refreshPolicy, available,
   const diamonds = parseDiamonds(request.text);
   const problem = request.text ? withdrawProblem(diamonds, policy, available) : null;
   const quote = withdrawQuote(problem ? 0 : diamonds, policy);
+  const labels = payoutWeb[locale];
+  const [saved, setSaved] = useState<Awaited<ReturnType<typeof businessApi.payoutAccount>>>();
+  const [account, setAccount] = useState<WebPayoutAccount>();
+  const [remember, setRemember] = useState(false);
+  const [review, setReview] = useState(false);
+  const emptyWise = { method: 'WISE', email: '', name: '' } as const;
+  const emptyUsdt = { method: 'USDT', network: 'TRC20', address: '' } as const;
+  useEffect(() => {
+    let active = true;
+    setSaved(undefined); setAccount(undefined); setRemember(false); setReview(false);
+    if (!open || !authToken) return;
+    businessApi.payoutAccount(authToken).then(result => {
+      if (!active) return;
+      setSaved(result);
+      const { options, account: previous } = result;
+      const tron = options.usdtNetworks.includes('TRC20');
+      if (previous && (previous.method === 'WISE' ? options.wise : tron)) setAccount(previous);
+      else setAccount(options.wise ? emptyWise : tron ? emptyUsdt : undefined);
+    }).catch(() => { if (active) request.setError(labels.unavailable); });
+    return () => { active = false; };
+    // Reset sensitive fields when the sheet or session changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, authToken]);
+  useEffect(() => { setReview(false); }, [policy.policyId, request.text]);
+  const edit = (next: WebPayoutAccount) => {
+    setAccount(next); setReview(false); request.change(request.text);
+  };
+  const forget = async () => {
+    if (!authToken || !saved) return;
+    request.setBusy(true);
+    try {
+      await businessApi.forgetPayoutAccount(authToken);
+      setSaved({ ...saved, account: null }); setRemember(false);
+      if (account) edit(account.method === 'WISE' ? emptyWise : emptyUsdt);
+    } catch { request.setError(labels.unavailable); }
+    finally { request.setBusy(false); }
+  };
+  const complete = account && (account.method === 'WISE' ? account.name.trim() && account.email.trim() : account.address.trim());
   const blocked = debt > 0;
   const message = request.error || (blocked ? fill(copy.debtBlocksWithdraw, { n: n(debt) }) : problem ? diamondErrorText(locale, problem, vars) : '');
   // The largest amount the rules and the balance allow, on the step grid.
   const most = Math.floor(Math.min(available, limits.max) / limits.step) * limits.step;
 
   const submit = async () => {
-    if (!authToken || !request.text || problem || blocked || request.busy) return;
+    if (!authToken || !request.text || problem || blocked || request.busy || !account || !complete) return;
+    if (!review) { setReview(true); return; }
     request.setBusy(true);
     request.setError('');
     try {
-      const row = await businessApi.requestWithdrawal(authToken, diamonds, policy.policyId, request.key.current);
+      const row = await businessApi.requestWithdrawal(authToken, diamonds, policy.policyId, request.key.current, { account, confirmed: true, remember });
       notify(fill(copy.withdrawDone, { d: n(row.diamondAmount), usd: usd(row.payoutUsd) }));
       void fetchWallet(); void fetchTransactions();
       onDone?.();
@@ -99,7 +139,8 @@ export function WithdrawSheet({ open, onClose, policy, refreshPolicy, available,
       // A changed quote means the amounts on screen are stale: read the policy again before the next try.
       if (error instanceof Error && error.message === 'DIAMOND_POLICY_CONFLICT') await refreshPolicy();
       if (error instanceof Error && error.message === 'WALLET_DEBT_BLOCKED') void fetchWallet();
-      request.setError(diamondErrorText(locale, error, vars));
+      setReview(false);
+      request.setError(error instanceof Error && error.message.startsWith('PAYOUT_') ? labels.invalid : diamondErrorText(locale, error, vars));
     } finally {
       request.setBusy(false);
     }
@@ -118,9 +159,27 @@ export function WithdrawSheet({ open, onClose, policy, refreshPolicy, available,
         <p className="pt-1 text-[13px] text-ink-2">{fill(copy.rate, { d: n(policy.diamondsPerUsd), usd: usd(1) })}</p>
         <p className="pt-1 text-[13px] text-ink-2">{fill(copy.rules, vars)}</p>
         <p className="pt-1 text-[13px] text-ink-2">{copy.manual}</p>
+        {saved && !account && <p className="text-sm">{labels.unavailable}</p>}
+        {saved && account && (
+          <fieldset disabled={request.busy} className="mt-3 min-w-0 space-y-2 text-sm [&_input:not([type=checkbox])]:w-full [&_input]:rounded-lg [&_input]:bg-surface-1 [&_input]:p-3">
+            <label className="flex items-center justify-between">{labels.method}
+              <select className="rounded-lg bg-surface-1 p-3" value={account.method} onChange={e => edit(e.target.value === 'WISE' ? emptyWise : emptyUsdt)}>
+                {saved.options.wise && <option value="WISE">Wise</option>}
+                {saved.options.usdtNetworks.includes('TRC20') && <option value="USDT">USDT · TRC20</option>}
+              </select>
+            </label>
+            {account.method === 'WISE' ? <>
+              <label className="block">{labels.email}<input autoComplete="off" required type="email" dir="ltr" maxLength={254} value={account.email} onChange={e => edit({ ...account, email: e.target.value })} /></label>
+              <label className="block">{labels.name}<input autoComplete="off" required dir="auto" maxLength={128} value={account.name} onChange={e => edit({ ...account, name: e.target.value })} /></label>
+            </> : <label className="block">{labels.address}<input autoComplete="off" required dir="ltr" maxLength={34} value={account.address} onChange={e => edit({ ...account, address: e.target.value })} /></label>}
+            <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={remember} onChange={e => { setRemember(e.target.checked); edit(account); }} />{labels.remember}</label>
+            {review && <p data-account-review className="rounded-lg bg-surface-1 p-3 [overflow-wrap:anywhere]"><bdi>{accountLabel(account)}</bdi> · {usd(quote.payoutUsd)}</p>}
+          </fieldset>
+        )}
+        {saved?.account && <button className="min-h-11 text-sm text-brand-ink" type="button" disabled={request.busy} onClick={() => void forget()}>{labels.forget}</button>}
         <p role="alert" className="min-h-5 pt-2.5 text-sm text-amber-300">{message}</p>
-        <SheetAction type="submit" className="mt-2" disabled={!request.text || !!problem || blocked || request.busy}>
-          {request.busy ? copy.sending : copy.submitWithdraw}
+        <SheetAction type="submit" className="mt-2" disabled={!complete || !request.text || !!problem || blocked || request.busy}>
+          {request.busy ? copy.sending : review ? labels.confirm : copy.submitWithdraw}
         </SheetAction>
       </form>
     </BottomSheet>

@@ -1,3 +1,4 @@
+import type { WebPayoutAccount } from '@shared/payoutWeb';
 import type { GreetingSettings, GreetingTextId, NewUserList } from '@shared/greetings';
 import type { NotificationPreferences } from '@shared/notificationPreferences';
 import type { RechargeOrder, RechargePackage, Wallet as WalletType, WalletTransaction } from '@shared/types';
@@ -128,6 +129,7 @@ export interface BusinessReview {
 
 /** A withdrawal request as the wallet routes return it. */
 export interface WithdrawalRecord {
+  checkEmail?: boolean;
   id: string;
   diamondAmount: number;
   feeUsd: number;
@@ -157,7 +159,7 @@ export interface BusinessDashboard {
 import { BUSINESS_TOKEN_KEY } from '../router/routes';
 import { apiUrl, readJsonResponse } from '@shared/apiClient';
 
-type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT';
+type HttpMethod = 'DELETE' | 'GET' | 'POST' | 'PATCH' | 'PUT';
 
 export type LoginMethods = { email: string; googleLinked: boolean; emailLinked: boolean; canUnlinkGoogle: boolean };
 export type LoginMethodPurpose = 'link_google' | 'link_email' | 'unlink_google';
@@ -514,9 +516,16 @@ export const businessApi = {
   listWalletTransactions(token: string) {
     return request<WalletTransaction[]>('/api/wallet/transactions', 'GET', undefined, token);
   },
+  payoutAccount(token: string) {
+    return request<{ account: WebPayoutAccount | null; options: { wise: boolean; usdtNetworks: string[] } }>(
+      '/api/wallet/payout-account', 'GET', undefined, token);
+  },
+  forgetPayoutAccount(token: string) {
+    return request<void>('/api/wallet/payout-account', 'DELETE', undefined, token);
+  },
   /** Holds the diamonds and opens a manual payout request. Retrying with the same key returns the same request. */
-  requestWithdrawal(token: string, diamondAmount: number, policyId: string, idempotencyKey: string) {
-    return request<WithdrawalRecord>('/api/wallet/withdraw-requests', 'POST', { diamondAmount, policyId, channel: 'manual' }, token, { 'Idempotency-Key': idempotencyKey });
+  requestWithdrawal(token: string, diamondAmount: number, policyId: string, idempotencyKey: string, payout?: { account: WebPayoutAccount; confirmed: true; remember: boolean }) {
+    return request<WithdrawalRecord>('/api/wallet/withdraw-requests', 'POST', { diamondAmount, policyId, channel: 'manual', ...payout }, token, { 'Idempotency-Key': idempotencyKey });
   },
   /** The signed-in user's own requests, newest first. Pass `nextCursor` back for the next page. */
   listWithdrawals(token: string, cursor?: string) {
