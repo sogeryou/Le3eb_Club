@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { verifyLedgerInvariants } from '../../backend/domain/assetLedger.js';
@@ -91,6 +92,68 @@ describe.sequential('in-service buyer disputes on a disposable JSON volume', () 
       balanced: verifyLedgerInvariants(state).balanced,
     };
   };
+
+  const proofDir = () => join(app.root, 'backend/data/order-proofs');
+  const listProofEntries = () => (existsSync(proofDir()) ? readdirSync(proofDir()).sort() : []);
+
+  async function startPausedDispute(id: string, reason = 'Mid-service paused dispute', token = buyer) {
+    const boundary = '----le3eb-paused-' + randomUUID();
+    const prefix = Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="reason"\r\n\r\n${reason}\r\n` +
+      `--${boundary}\r\nContent-Disposition: form-data; name="attachments"; filename="evidence.png"\r\nContent-Type: image/png\r\n\r\n`,
+    );
+    const suffix = Buffer.from(`\r\n--${boundary}--\r\n`);
+    const body = Buffer.concat([prefix, image, suffix]);
+    const splitAt = prefix.length + 8;
+    const url = new URL(app.origin + '/api/orders/' + id + '/dispute');
+    const beforeUploads = new Set(listProofEntries().filter(name => name.startsWith('.upload-')));
+
+    let responseResolve!: (res: { status: number; body: Record<string, unknown> }) => void;
+    let responseReject!: (err: unknown) => void;
+    const responsePromise = new Promise<{ status: number; body: Record<string, unknown> }>((resolve, reject) => {
+      responseResolve = resolve;
+      responseReject = reject;
+    });
+
+    const req = httpRequest({
+      hostname: url.hostname,
+      port: Number(url.port),
+      path: url.pathname,
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + token,
+        'Content-Type': `multipart/form-data; boundary=${boundary}`,
+        'Content-Length': String(body.length),
+      },
+    }, res => {
+      const chunks: Buffer[] = [];
+      res.on('data', chunk => chunks.push(Buffer.from(chunk)));
+      res.on('end', () => {
+        try {
+          responseResolve({ status: res.statusCode ?? 0, body: JSON.parse(Buffer.concat(chunks).toString('utf8')) });
+        } catch (err) {
+          responseReject(err);
+        }
+      });
+    });
+    req.on('error', responseReject);
+    req.write(body.subarray(0, splitAt));
+
+    // Wait deterministically until server passed pre-check and entered multipart parsing (.upload-* dir created).
+    const deadline = Date.now() + 5_000;
+    while (Date.now() < deadline) {
+      if (listProofEntries().some(name => name.startsWith('.upload-') && !beforeUploads.has(name))) break;
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    expect(listProofEntries().some(name => name.startsWith('.upload-') && !beforeUploads.has(name))).toBe(true);
+
+    return {
+      finish: () => {
+        req.end(body.subarray(splitAt));
+        return responsePromise;
+      },
+    };
+  }
 
   const notificationsFor = async (token: string, orderId: string, orderEvent: string) => {
     const res = await api('notifications/system?includeOrders=true', token);
@@ -309,18 +372,28 @@ describe.sequential('in-service buyer disputes on a disposable JSON volume', () 
       });
     }
 
-    // 3. Race: IN_SERVICE dispute vs submit-completion -> ends DISPUTED with autoConfirmAt cleared
+    // 3. Race: IN_SERVICE dispute vs submit-completion -> strictly mutually exclusive ([200, 409]), zero orphan files
     const proofRace = await startOrder();
     const beforeProofRace = balances();
+    const filesBeforeRace = listProofEntries();
     const [disputeRes, proofRes] = await Promise.all([
       sendDispute(proofRace.id, { reason: 'Racing proof submit' }),
       submitProof(proofRace.id),
     ]);
-    expect(disputeRes.status).toBe(200);
-    expect([200, 409]).toContain(proofRes.status);
+    expect([disputeRes.status, proofRes.status].sort()).toEqual([200, 409]);
     const proofRaceOrder = (await api('orders/' + proofRace.id, buyer)).body;
-    expect(proofRaceOrder).toMatchObject({ status: 'DISPUTED', fundingStatus: 'HELD' });
-    expect(proofRaceOrder.autoConfirmAt).toBeUndefined();
+    const filesAfterRace = listProofEntries();
+    expect(filesAfterRace.filter(name => name.startsWith('.upload-'))).toEqual([]);
+    if (disputeRes.status === 200) {
+      expect(proofRaceOrder).toMatchObject({ status: 'DISPUTED', fundingStatus: 'HELD' });
+      expect(proofRaceOrder.autoConfirmAt).toBeUndefined();
+      expect(proofRaceOrder.completionProof).toBeUndefined();
+      expect(filesAfterRace.length).toBe(filesBeforeRace.length + 1);
+    } else {
+      expect(proofRaceOrder).toMatchObject({ status: 'AWAITING_COMPLETION', fundingStatus: 'HELD', completionProof: { id: expect.any(String) } });
+      expect(proofRaceOrder.autoConfirmAt).toBe(proofRaceOrder.completionProof.submittedAt + day);
+      expect(filesAfterRace.length).toBe(filesBeforeRace.length + 1);
+    }
     expect(balances()).toEqual(beforeProofRace);
     expect((await api('admin/orders/' + proofRace.id + '/action', admin, { action: 'FORCE_CANCEL' })).status).toBe(200);
 
@@ -368,4 +441,80 @@ describe.sequential('in-service buyer disputes on a disposable JSON volume', () 
     expect(app.state().riskEvents.filter((e: { relatedEntityId: string }) => e.relatedEntityId === expiring.id)).toHaveLength(0);
     expect(verifyLedgerInvariants(app.state()).balanced).toBe(true);
   }, 120_000);
+
+  it('enforces strict mutual exclusion between IN_SERVICE dispute and submit-completion in both orderings with zero orphan attachments', async () => {
+    // Ordering A (deterministic): dispute starts on IN_SERVICE, pauses mid-upload; submit-completion wins first.
+    const orderA = await startOrder();
+    const filesBeforeA = listProofEntries();
+    const pausedDispute = await startPausedDispute(orderA.id, 'Concurrent IN_SERVICE dispute');
+
+    const proofWon = await submitProof(orderA.id);
+    expect(proofWon.status).toBe(200);
+    expect(proofWon.body).toMatchObject({ status: 'AWAITING_COMPLETION', fundingStatus: 'HELD', completionProof: { id: expect.any(String) } });
+    expect(proofWon.body.autoConfirmAt).toBe(proofWon.body.completionProof.submittedAt + day);
+
+    const disputeLost = await pausedDispute.finish();
+    expect(disputeLost.status).toBe(409);
+    expect((disputeLost.body.error as { code: string }).code).toBe('ORDER_INVALID_TRANSITION');
+
+    // Only the winning completion proof file exists; zero temp dirs and zero orphan dispute attachments.
+    const filesAfterA = listProofEntries();
+    expect(filesAfterA).toEqual([...filesBeforeA, proofWon.body.completionProof.id as string].sort());
+    expect((await api('orders/' + orderA.id, buyer)).body).toMatchObject({
+      status: 'AWAITING_COMPLETION',
+      fundingStatus: 'HELD',
+      autoConfirmAt: proofWon.body.autoConfirmAt,
+    });
+    expect(app.state().riskEvents.filter((e: { relatedEntityId: string }) => e.relatedEntityId === orderA.id)).toHaveLength(0);
+    expect(await notificationsFor(buyer, orderA.id, 'DISPUTED')).toHaveLength(0);
+    expect(await notificationsFor(player, orderA.id, 'DISPUTED')).toHaveLength(0);
+
+    // A NEW dispute cleanly initiated during AWAITING_COMPLETION still succeeds and clears autoConfirmAt.
+    const freshAwaitingDispute = await sendDispute(orderA.id, { reason: 'Fresh dispute after proof' });
+    expect(freshAwaitingDispute.status).toBe(200);
+    expect(freshAwaitingDispute.body).toMatchObject({
+      status: 'DISPUTED',
+      fundingStatus: 'HELD',
+      completionProof: { id: proofWon.body.completionProof.id },
+    });
+    expect(freshAwaitingDispute.body.autoConfirmAt).toBeUndefined();
+    expect(await notificationsFor(buyer, orderA.id, 'DISPUTED')).toHaveLength(1);
+    expect(await notificationsFor(player, orderA.id, 'DISPUTED')).toHaveLength(1);
+
+    // Exact original-request replay returns cleanly with 409, zero orphan files, and zero duplicate notifications.
+    const filesAfterFreshA = listProofEntries();
+    const replayA = await sendDispute(orderA.id, { reason: 'Fresh dispute after proof' });
+    expect(replayA.status).toBe(409);
+    expect(replayA.body.error.code).toBe('ORDER_INVALID_TRANSITION');
+    expect(listProofEntries()).toEqual(filesAfterFreshA);
+    expect(await notificationsFor(buyer, orderA.id, 'DISPUTED')).toHaveLength(1);
+    expect(await notificationsFor(player, orderA.id, 'DISPUTED')).toHaveLength(1);
+    expect((await api('admin/orders/' + orderA.id + '/action', admin, { action: 'FORCE_CANCEL' })).status).toBe(200);
+
+    // Ordering B (deterministic): IN_SERVICE dispute wins first; submit-completion loses with 409 and zero orphan proof.
+    const orderB = await startOrder();
+    const filesBeforeB = listProofEntries();
+    const disputeWon = await sendDispute(orderB.id, { reason: 'Dispute won during service' });
+    expect(disputeWon.status).toBe(200);
+    expect(disputeWon.body).toMatchObject({ status: 'DISPUTED', fundingStatus: 'HELD' });
+    expect(disputeWon.body.autoConfirmAt).toBeUndefined();
+    expect(disputeWon.body.completionProof).toBeUndefined();
+    const attIdB = disputeWon.body.disputeAttachments[0].id as string;
+
+    const proofLost = await submitProof(orderB.id);
+    expect(proofLost.status).toBe(409);
+    expect(proofLost.body.error.code).toBe('ORDER_INVALID_TRANSITION');
+    expect(listProofEntries()).toEqual([...filesBeforeB, attIdB].sort());
+
+    // Exact original-request replay produces zero orphan attachments, zero extra risk events, zero duplicate notifications.
+    const replayB = await sendDispute(orderB.id, { reason: 'Dispute won during service' });
+    expect(replayB.status).toBe(409);
+    expect(replayB.body.error.code).toBe('ORDER_INVALID_TRANSITION');
+    expect(listProofEntries()).toEqual([...filesBeforeB, attIdB].sort());
+    expect(app.state().riskEvents.filter((e: { relatedEntityId: string }) => e.relatedEntityId === orderB.id)).toHaveLength(1);
+    expect(await notificationsFor(buyer, orderB.id, 'DISPUTED')).toHaveLength(1);
+    expect(await notificationsFor(player, orderB.id, 'DISPUTED')).toHaveLength(1);
+    expect((await api('admin/orders/' + orderB.id + '/action', admin, { action: 'FORCE_CANCEL' })).status).toBe(200);
+    expect(verifyLedgerInvariants(app.state()).balanced).toBe(true);
+  }, 90_000);
 });

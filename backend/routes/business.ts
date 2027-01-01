@@ -757,7 +757,11 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
   });
 
   app.post('/api/orders/:id/dispute', authMiddleware, (req, res, next) => {
-    if (actionOrder(req, res, waitingForCompletion, 'buyer', Date.now())) next();
+    const order = actionOrder(req, res, waitingForCompletion, 'buyer', Date.now());
+    if (order) {
+      res.locals.disputeEntryStatus = order.status;
+      next();
+    }
   }, async (req, res, next) => {
     const invalid = (status = 400) => sendError(res, status, 'ORDER_DISPUTE_ATTACHMENTS_INVALID',
       `Attach 1–3 files. Images up to 5 MB and MP4/MOV videos up to ${maxDisputeVideoMb} MB each`);
@@ -810,14 +814,15 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
         attachments.push({ metadata: { id: randomUUID(), name, mime }, filepath: file.filepath });
       }
 
-      // Uploads can run concurrently with completion. Recheck before committing the dispute.
+      // Uploads can run concurrently with completion or proof submission. Recheck against the entry status before committing.
       if (res.destroyed) return;
       const buyer = getUserById(viewer(req));
       if (!buyer || buyer.deletion || buyer.accountStatus === 'FROZEN' || buyer.accountStatus === 'RISK_HOLD') {
         return sendError(res, 403, 'ORDER_FORBIDDEN', 'Forbidden');
       }
+      const entryStatus = res.locals.disputeEntryStatus as 'IN_SERVICE' | 'AWAITING_COMPLETION';
       const now = Date.now();
-      const order = actionOrder(req, res, waitingForCompletion, 'buyer', now);
+      const order = actionOrder(req, res, [entryStatus], 'buyer', now);
       if (!order) return;
       for (const attachment of attachments) {
         const path = join(proofDirectory, attachment.metadata.id);
@@ -825,7 +830,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
         saved.push(path);
         chmodSync(path, 0o600);
       }
-      disputed = funding.disputeService(order, parsed.data.reason, attachments.map(file => file.metadata), now);
+      disputed = funding.disputeService(order, parsed.data.reason, attachments.map(file => file.metadata), now, entryStatus);
     } catch (error) {
       for (const path of saved) rmSync(path, { force: true });
       return next(error);

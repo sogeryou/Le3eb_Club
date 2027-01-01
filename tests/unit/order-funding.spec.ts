@@ -302,4 +302,19 @@ describe('in-service disputes', () => {
     expect(() => payout.funding.cancel(paid, 'ADMIN_CANCELLED', 17_000, 'admin')).toThrow('ORDER_INVALID_TRANSITION');
     expect(payout.ctx.ledger.verifyInvariants().balanced).toBe(true);
   });
+
+  it('rejects IN_SERVICE-entered dispute if order already transitioned to AWAITING_COMPLETION before commit', () => {
+    const { ctx, funding, inService } = startedFixture();
+    const awaiting = funding.submitCompletion(inService, proof);
+    expect(() => funding.disputeService(awaiting, 'Stale IN_SERVICE dispute', attachment, 21_000, 'IN_SERVICE')).toThrow('ORDER_INVALID_TRANSITION');
+    expect(ctx.orders[0]).toMatchObject({ status: 'AWAITING_COMPLETION', autoConfirmAt: proof.submittedAt + 24 * 3_600_000 });
+    expect(ctx.createRiskEvent).not.toHaveBeenCalled();
+    expect(recipients(ctx, 'DISPUTED')).toEqual([]);
+
+    const fresh = funding.disputeService(awaiting, 'Fresh AWAITING_COMPLETION dispute', attachment, 22_000, 'AWAITING_COMPLETION');
+    expect(fresh).toMatchObject({ status: 'DISPUTED', fundingStatus: 'HELD' });
+    expect(fresh.autoConfirmAt).toBeUndefined();
+    expect(recipients(ctx, 'DISPUTED')).toEqual(['buyer', 'seller']);
+    expect(ctx.ledger.verifyInvariants().balanced).toBe(true);
+  });
 });

@@ -149,9 +149,16 @@ export function createOrderFunding(ctx: FundingContext, onConfirmationFailure?: 
       autoConfirmAt: proof.submittedAt + COMPLETION_WINDOW_MS, updatedAt: proof.submittedAt }, null);
   }
 
-  function disputeService(order: OrderEntity, reason: string, attachments: OrderEntity['disputeAttachments'] = [], now = Date.now()) {
+  function disputeService(
+    order: OrderEntity,
+    reason: string,
+    attachments: OrderEntity['disputeAttachments'] = [],
+    now = Date.now(),
+    expectedStatus?: 'IN_SERVICE' | 'AWAITING_COMPLETION',
+  ) {
     requireCurrent(order);
     if (order.status !== 'IN_SERVICE' && order.status !== 'AWAITING_COMPLETION') throw Error('ORDER_INVALID_TRANSITION');
+    if (expectedStatus !== undefined && order.status !== expectedStatus) throw Error('ORDER_INVALID_TRANSITION');
     const { autoConfirmAt: _clearedAutoConfirmAt, ...rest } = order;
     return moveToReview({ ...rest, disputeReason: reason, disputeAttachments: attachments, serviceDisputedAt: now, updatedAt: now }, `Service dispute: ${reason}`);
   }
