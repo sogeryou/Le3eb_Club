@@ -1,3 +1,4 @@
+import { payoutWeb } from '@shared/payoutWeb';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '../app/AppContext';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -94,6 +95,7 @@ export function WithdrawalRecords({ revision }: { revision: number }) {
                 <bdi>{fill(copy.recordAmount, { d: formatNumber(row.diamondAmount, locale), usd: formatCurrency(row.payoutUsd, 'USD', locale) })}</bdi>
               </p>
               <p className={`text-[13.5px] font-semibold ${tone[row.status]}`}>{copy.recordStatus[row.status]}</p>
+              {row.checkEmail && <p className="text-sm text-ink-2">{payoutWeb[locale].check}</p>}
               {(row.status === 'FAILED_NOT_SENT' || row.status === 'FAILED_RETURNED') && (
                 <p data-diamonds-returned className="text-[13.5px] text-ink-2">{fill(copy.recordReturned, { d: formatNumber(row.diamondAmount, locale) })}</p>
               )}

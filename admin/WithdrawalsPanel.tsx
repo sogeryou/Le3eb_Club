@@ -1,8 +1,7 @@
+import { accountLabel } from '@shared/payoutWeb';
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { useI18n } from '../client/i18n/I18nProvider';
 import { adminMoney, adminNumber, adminTime } from './format';
 import { useAdminLocale } from './adminLocale';
-import { formatOrderTime } from '../client/lib/orderTime';
 import { adminApi, type AdminWithdrawal } from './services/adminApi';
 import { payoutConfirmCopy, type PayoutConfirmCopy } from './payoutConfirmCopy';
 import { fill, withdrawalCopy, withdrawalErrorText, type WithdrawalCopy } from './withdrawalCopy';
@@ -49,8 +48,34 @@ export function WithdrawalsPanel({ token, superAdmin, adminId, regionFilter }: {
   const [total, setTotal] = useState(0);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [notice, setNotice] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
-  const [open, setOpen] = useState<{ id: string; mode: 'approve' | 'reject' | 'payout' | 'arrive' | 'giveBack' | 'unsent' } | null>(null);
+  const [open, selectRow] = useState<{ id: string; mode: 'details' | 'approve' | 'reject' | 'payout' | 'arrive' | 'giveBack' | 'unsent' } | null>(null);
   const [busy, setBusy] = useState('');
+
+  const detailLabel = after.viewAccount;
+  const [detail, setDetail] = useState<Awaited<ReturnType<typeof adminApi.withdrawalAccount>>>();
+  const readId = useRef(0);
+  const invalidateRead = useCallback(() => { readId.current++; }, []);
+  const clearSelection = useCallback(() => {
+    invalidateRead();
+    selectRow(null);
+    setDetail(undefined);
+  }, [invalidateRead]);
+  useEffect(() => {
+    clearSelection();
+    return invalidateRead;
+  }, [clearSelection, invalidateRead, token, regionFilter, status, page, search, adminId]);
+  const setOpen = (next: typeof open) => {
+    clearSelection();
+    if (!next) return;
+    selectRow(next);
+    if (!['details', 'arrive', 'giveBack', 'payout'].includes(next.mode)) return;
+    const read = readId.current;
+    adminApi.withdrawalAccount(token, next.id).then(result => {
+      if (read === readId.current && result.id === next.id) setDetail(result);
+    }).catch(() => {
+      if (read === readId.current) { clearSelection(); setNotice({ tone: 'bad', text: copy.loadFailed }); }
+    });
+  };
 
   const load = useCallback(async () => {
     setState('loading');
@@ -76,12 +101,12 @@ export function WithdrawalsPanel({ token, superAdmin, adminId, regionFilter }: {
     setNotice(null);
     try {
       await run();
-      setOpen(null);
       setNotice({ tone: 'ok', text: done });
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
       setNotice({ tone: 'bad', text: errors?.[code as keyof PayoutConfirmCopy['errors']] ?? withdrawalErrorText(copy, error) });
     } finally {
+      clearSelection();
       inFlight.current = false;
       setBusy('');
       await load();
@@ -162,12 +187,18 @@ export function WithdrawalsPanel({ token, superAdmin, adminId, regionFilter }: {
                   {(row.status === 'FAILED_RETURNED' || row.status === 'FAILED_NOT_SENT') && row.failedAt !== undefined && (
                     <p className="text-[13px] text-ink-2">{fill(after.returnedLine, { time: time(row.failedAt) })}</p>
                   )}
+                  {row.accountMask && <p className="text-sm"><bdi>{row.payoutMethod} {row.network} {row.accountMask}</bdi></p>}
+                  {row.accountUnavailable && <p className="text-sm text-warn">{copy.loadFailed}</p>}
+                  {row.accountRequired && <p className="text-sm text-warn">{after.missingAccount}</p>}
                   {row.adminNote && <p dir="auto" className="text-[13px] text-ink-2 [overflow-wrap:anywhere]">{fill(copy.note, { note: row.adminNote })}</p>}
                   <p className="text-xs text-ink-3 [overflow-wrap:anywhere]"><bdi dir="ltr">{row.id}</bdi></p>
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-2">
+                  {row.accountMask && <button type="button" className={quiet} data-view-account disabled={!!busy}
+                    aria-expanded={open?.id === row.id && open.mode === 'details'}
+                    onClick={() => setOpen(open?.id === row.id && open.mode === 'details' ? null : { id: row.id, mode: 'details' })}>{detailLabel}</button>}
                   {row.status === 'PENDING' && <>
-                    <button type="button" className={primary} disabled={!!busy} aria-expanded={open?.id === row.id && open.mode === 'approve'}
+                    <button type="button" className={primary} disabled={!!busy || row.accountRequired || row.accountUnavailable} aria-expanded={open?.id === row.id && open.mode === 'approve'}
                       onClick={() => setOpen(open?.id === row.id && open.mode === 'approve' ? null : { id: row.id, mode: 'approve' })}>
                       {copy.approve}
                     </button>
@@ -184,6 +215,12 @@ export function WithdrawalsPanel({ token, superAdmin, adminId, regionFilter }: {
                   ))}
                 </div>
               </div>
+              {open?.id === row.id && detail?.id === row.id && (
+                <div data-account-detail className="my-2 rounded-lg bg-surface-1 p-3 text-sm [overflow-wrap:anywhere]">
+                  <bdi>{accountLabel(detail.account)}</bdi>
+                  {detail.orderRef && <p><bdi>{detail.orderRef}</bdi></p>}
+                </div>
+              )}
               {open?.id === row.id && open.mode === 'approve' && row.status === 'PENDING' && (
                 // An approval cannot be taken back, so the reviewer confirms who and how much first.
                 <div role="group" aria-label={copy.confirmApprove} data-approve-confirm className="mt-3 space-y-2 border-s-2 border-warn ps-3">
@@ -201,16 +238,16 @@ export function WithdrawalsPanel({ token, superAdmin, adminId, regionFilter }: {
                 <RejectForm copy={copy} busy={busy === row.id} onCancel={() => setOpen(null)}
                   onSubmit={note => void act(row.id, copy.rejected, () => adminApi.reviewWithdrawal(token, row.id, { decision: 'REJECT', note }))} />
               )}
-              {open?.id === row.id && open.mode === 'payout' && row.status === 'APPROVED' && superAdmin && (
+              {open?.id === row.id && open.mode === 'payout' && detail?.id === row.id && row.status === 'APPROVED' && superAdmin && (
                 <PayoutForm copy={copy} token={token} row={row} summary={fill(after.sendConfirm, summaryOf(row))} busy={busy === row.id} onCancel={() => setOpen(null)}
                   onSubmit={receipt => void act(row.id, after.markedSent, () => adminApi.withdrawalMarkPaid(token, row.id, receipt))} />
               )}
               {open?.id === row.id && superAdmin && row.userId !== adminId && (
-                open.mode === 'arrive' && row.status === 'IN_TRANSIT' && row.orderRef ? (
-                  <AfterSendForm key="arrive" mode="arrive" copy={copy} after={after} busy={busy === row.id} summary={fill(after.arriveConfirm, summaryOf(row))} onCancel={() => setOpen(null)}
-                    onSubmit={({ how }) => void act(row.id, after.arrived, () => adminApi.withdrawalConfirmPaid(token, row.id, { orderRef: row.orderRef!, confirmation: how }), after.errors)} />
-                ) : open.mode === 'giveBack' && row.status === 'IN_TRANSIT' ? (
-                  <AfterSendForm key="giveBack" mode="giveBack" copy={copy} after={after} busy={busy === row.id} recordedRef={row.orderRef} summary={fill(after.giveBackConfirm, summaryOf(row))} onCancel={() => setOpen(null)}
+                open.mode === 'arrive' && row.status === 'IN_TRANSIT' && detail?.id === row.id && detail.orderRef ? (
+                  <AfterSendForm key="arrive" mode="arrive" method={detail.account.method} copy={copy} after={after} busy={busy === row.id} summary={fill(after.arriveConfirm, summaryOf(row))} onCancel={() => setOpen(null)}
+                    onSubmit={({ how }) => void act(row.id, after.arrived, () => adminApi.withdrawalConfirmPaid(token, row.id, { orderRef: detail.orderRef!, confirmation: how }), after.errors)} />
+                ) : open.mode === 'giveBack' && row.status === 'IN_TRANSIT' && detail?.id === row.id && detail.orderRef ? (
+                  <AfterSendForm key="giveBack" mode="giveBack" copy={copy} after={after} busy={busy === row.id} recordedRef={detail.orderRef} summary={fill(after.giveBackConfirm, summaryOf(row))} onCancel={() => setOpen(null)}
                     onSubmit={({ reason, orderRef }) => void act(row.id, fill(after.returned, { n: adminNumber(row.diamondAmount) }), () => adminApi.withdrawalConfirmReturn(token, row.id, { orderRef, reason }), after.errors)} />
                 ) : open.mode === 'unsent' && row.status === 'APPROVED' ? (
                   <AfterSendForm key="unsent" mode="unsent" copy={copy} after={after} busy={busy === row.id} summary={fill(after.unsentConfirm, summaryOf(row))} onCancel={() => setOpen(null)}
@@ -256,8 +293,8 @@ function RejectForm({ copy, busy, onSubmit, onCancel }: { copy: WithdrawalCopy; 
  * The three steps after approval that end a request: arrival confirmed, transfer returned, never sent.
  * The first press shows the amount, the diamonds and what will happen; the second press sends it.
  */
-function AfterSendForm({ mode, copy, after, busy, summary, recordedRef, onSubmit, onCancel }: {
-  mode: 'arrive' | 'giveBack' | 'unsent'; copy: WithdrawalCopy; after: PayoutConfirmCopy; busy: boolean; summary: string; recordedRef?: string;
+function AfterSendForm({ method, mode, copy, after, busy, summary, recordedRef, onSubmit, onCancel }: {
+  mode: 'arrive' | 'giveBack' | 'unsent'; copy: WithdrawalCopy; after: PayoutConfirmCopy; busy: boolean; summary: string; method?: 'WISE' | 'USDT'; recordedRef?: string;
   onSubmit: (values: { how: 'RECEIVED' | 'CHAIN_SUCCESS'; reason: string; orderRef: string }) => void; onCancel: () => void;
 }) {
   const [how, setHow] = useState<'' | 'RECEIVED' | 'CHAIN_SUCCESS'>('');
@@ -279,7 +316,7 @@ function AfterSendForm({ mode, copy, after, busy, summary, recordedRef, onSubmit
       {mode === 'arrive' ? (
         <fieldset className="space-y-1">
           <legend className="pb-1 text-[13px] font-semibold text-ink-2">{after.arriveHow}</legend>
-          {(['RECEIVED', 'CHAIN_SUCCESS'] as const).map(key => (
+          {(['RECEIVED', 'CHAIN_SUCCESS'] as const).filter(key => key === (method === 'USDT' ? 'CHAIN_SUCCESS' : 'RECEIVED')).map(key => (
             <label key={key} className="flex min-h-11 items-center gap-2.5 text-sm">
               <input type="radio" name="arrival" checked={how === key} onChange={() => setHow(key)} className="size-5 shrink-0 accent-[var(--color-brand)]" />
               <span>{after.how[key]}</span>

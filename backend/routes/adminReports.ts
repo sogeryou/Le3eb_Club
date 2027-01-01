@@ -1,3 +1,4 @@
+import { masked } from '../domain/payoutAccount.js';
 import { adminRegionMatches, companionRegion } from "../domain/regionScope.js";
 import type { Express } from 'express';
 import type { AppContext } from '../app/context.js';
@@ -99,7 +100,7 @@ export function registerAdminReportRoutes(
     const end = Number(req.query.end || Date.now());
     const filtered = withdrawalRequests.filter(w => adminRegionMatches(req, context.getUserById(w.userId)?.region) && w.createdAt >= start && w.createdAt <= end);
     const enriched = filtered.map(w => ({
-      ...w,
+      ...masked(w),
       username: users.find(u => u.id === w.userId)?.username
     }));
     const sorted = sortByKey(enriched, 'createdAt', 'desc');

@@ -1,3 +1,4 @@
+import type { WebPayoutAccount } from '@shared/payoutWeb';
 import type { AdminBanner, BannerSettings } from '@shared/homeBanners';
 import { apiUrl, readJsonResponse } from '@shared/apiClient';
 import type { ModerationAppealView, ModerationTakedownReasonCode, ReportAttachmentView } from '@shared/moderation';
@@ -36,6 +37,7 @@ export type RefundRecoveryResult = {
   recoverableDebt?: number;
 };
 export type AdminWithdrawal = {
+  accountMask?: string; payoutMethod?: string; network?: string; accountRequired?: boolean; accountUnavailable?: boolean;
   id: string;
   userId: string;
   username?: string;
@@ -312,6 +314,10 @@ export const adminApi = {
   },
   updateUserProfile(token: string, userId: string, body: { username?: string; gender?: 'M' | 'F' | 'U'; phone?: string; country?: string }) {
     return request(`/api/admin/operations/users/${userId}/profile`, 'POST', token, body);
+  },
+  withdrawalAccount(token: string, id: string) {
+    return request<{ id: string; account: WebPayoutAccount; orderRef?: string }>(
+      `/api/admin/operations/withdrawals/${encodeURIComponent(id)}/account`, 'GET', token);
   },
   listWithdrawals(token: string, params?: ListQuery) {
     return request<PagedResult<AdminWithdrawal> & { overdueCount?: number; manualReviewCount?: number }>(`/api/admin/operations/withdrawals${toQuery(params)}`, 'GET', token);

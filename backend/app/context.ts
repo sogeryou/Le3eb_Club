@@ -53,6 +53,7 @@ export type AppContext = {
   auditLogs: PersistedState['auditLogs'];
   communityPosts: PersistedState['communityPosts'];
   diamondPolicies: NonNullable<PersistedState['diamondPolicies']>;
+  savedPayoutAccounts: NonNullable<PersistedState['savedPayoutAccounts']>;
   withdrawalRequests: PersistedState['withdrawalRequests'];
   moderationReports: PersistedState['moderationReports'];
   moderationAppeals: NonNullable<PersistedState['moderationAppeals']>;

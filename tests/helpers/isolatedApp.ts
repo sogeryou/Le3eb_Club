@@ -45,6 +45,7 @@ export async function isolatedApp(options: {
     'APPLE_AUTH_SERVICE_ID', 'APPLE_AUTH_REDIRECT_URI', 'GOOGLE_AUTH_CLIENT_SECRET', 'GOOGLE_AUTH_REDIRECT_URI',
     'S3_ENDPOINT', 'S3_REGION', 'S3_FORCE_PATH_STYLE', 'S3_PUBLIC_BASE_URL', 'S3_BUCKET_VISIBILITY',
     'STORAGE_BACKUP_ENABLED', 'STORAGE_BACKUP_PREFIX', 'CONTENT_WORDLIST_PATH']) delete env[key];
+  for (const k of ['PAYOUT_KEYRING','PAYOUT_WISE_ENABLED','PAYOUT_USDT_ENABLED','PAYOUT_USDT_NETWORKS']) delete env[k];
   Object.assign(env, options.env);
   if (options.objectStoreEndpoint) {
     Object.assign(env, {

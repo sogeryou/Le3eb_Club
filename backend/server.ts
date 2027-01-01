@@ -464,6 +464,7 @@ async function startServer() {
     reviews,
     riskEvents,
     auditLogs,
+    savedPayoutAccounts: state.savedPayoutAccounts ??= [],
     withdrawalRequests,
     moderationReports,
     communityPosts: state.communityPosts,

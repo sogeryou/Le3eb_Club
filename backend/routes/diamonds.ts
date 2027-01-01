@@ -1,3 +1,5 @@
+import { registerPayoutAccounts } from './payoutAccounts.js';
+import { accountSchema, binding, enabled, seal, snapshot } from '../domain/payoutAccount.js';
 import { registerManualPayout } from './manualPayout.js';
 import { withdrawalView } from '../domain/manualPayout.js';
 import { createHash } from 'node:crypto';
@@ -15,7 +17,8 @@ const settings = z.object({
   rules: DiamondRules.partial().strict(),
 }).strict();
 const amount = z.object({ diamondAmount: z.number().int().positive().safe(), policyId: z.string().optional() }).strict();
-const withdrawal = amount.extend({ channel: z.literal('manual').default('manual') });
+const withdrawal = amount.extend({ channel: z.literal('manual').default('manual'), account: accountSchema,
+  confirmed: z.literal(true), remember: z.boolean().default(false) });
 const key = z.string().regex(/^[A-Za-z0-9_.:-]{8,128}$/);
 export function rollingWithdrawalCount(rows: Pick<WithdrawalRequest, 'userId' | 'createdAt' | 'status'>[], userId: string, now: number) {
   return rows.filter(w => w.userId === userId && w.createdAt > now - 7 * 86400000 &&
@@ -67,6 +70,7 @@ export function registerDiamondRoutes(app: express.Application, ctx: AppContext,
   });
 
   registerManualPayout(app, ctx, superOnly);
+  registerPayoutAccounts(app, ctx);
 
   const submit = (withdraw: boolean): express.RequestHandler => (req, res) => {
     const userId = actor(req);
@@ -76,13 +80,17 @@ export function registerDiamondRoutes(app: express.Application, ctx: AppContext,
     }
     const requestKey = key.safeParse(req.get('Idempotency-Key'));
     if (!requestKey.success) return sendError(res, 422, 'IDEMPOTENCY_KEY_REQUIRED', 'Provide an Idempotency-Key');
-    const parsed = (withdraw ? withdrawal : amount).safeParse(req.body);
+    const request = withdraw ? withdrawal.safeParse(req.body) : undefined;
+    if (request && !request.success) return sendError(res, 422, 'PAYOUT_ACCOUNT_INVALID', 'Check and confirm the payout account');
+    const payout = request?.data;
+    const parsed = request ?? amount.safeParse(req.body);
     if (!parsed.success) return sendError(res, 422, 'DIAMOND_REQUEST_INVALID', 'Invalid diamond request');
     const { diamondAmount, policyId } = parsed.data;
     const id = (withdraw ? 'wd_' : 'ex_') + createHash('sha256').update(JSON.stringify([userId, requestKey.data])).digest('hex');
     const conflict = () => sendError(res, 409, 'IDEMPOTENCY_CONFLICT', 'Key reused for a different request');
     const prior = withdrawalRequests.find(w => w.id === id && w.userId === userId);
-    if (prior) return prior.diamondAmount === diamondAmount ? res.json(withdrawalView(prior)) : conflict();
+    if (prior) return prior.diamondAmount === diamondAmount && JSON.stringify(snapshot(prior)) === JSON.stringify(payout?.account)
+      ? res.json(withdrawalView(prior)) : conflict();
     if (!withdraw) {
       const receipt = ledger.readExchange(userId, id);
       if (receipt) return receipt.diamonds === diamondAmount ? res.json(receipt) : conflict();
@@ -106,14 +114,29 @@ export function registerDiamondRoutes(app: express.Application, ctx: AppContext,
     const used = rollingWithdrawalCount(withdrawalRequests, userId, now);
     if (used >= config.withdrawWeeklyLimit) return sendError(res, 409, 'WITHDRAWAL_WEEKLY_LIMIT', 'Rolling seven-day limit reached');
     if (funds.diamondAvailable < diamondAmount) return insufficient();
-    const row: WithdrawalRequest = { id, userId, diamondAmount, channel: 'manual', status: 'PENDING', createdAt: now,
+    if (!payout || !enabled(payout.account)) return sendError(res, 409, 'PAYOUT_METHOD_DISABLED', 'Method unavailable');
+    const saved = ctx.savedPayoutAccounts;
+    const index = saved.findIndex(a => a.userId === userId);
+    const previous = saved[index];
+    const serialized = JSON.stringify(payout.account);
+    let accountSnapshot: string, envelope: string | undefined;
+    try {
+      accountSnapshot = seal(serialized, binding({ id, userId }));
+      if (payout.remember) envelope = seal(serialized, 'saved:' + userId);
+    } catch { return sendError(res, 503, 'PAYOUT_KEYS_UNAVAILABLE', 'Account storage unavailable'); }
+    const row: WithdrawalRequest = { id, userId, accountSnapshot, diamondAmount, channel: 'manual', status: 'PENDING', createdAt: now,
       feeUsd: quote.feeUsd, payoutUsd: quote.payoutUsd, rules: diamondRules(config), policyId: config.policyId };
     ledger.recordWithdrawalHold({ userId, withdrawalId: id, diamondAmount, timestamp: now }, {
       beforePersist() {
         withdrawalRequests.unshift(row);
+        if (envelope) saved[index < 0 ? saved.length : index] = { id: userId, userId, envelope };
         ctx.appendAuditLog(userId, 'WITHDRAW_SUBMIT', 'withdrawal', id, { diamondAmount, payoutUsd: row.payoutUsd, policyId: row.policyId });
       },
-      rollbackExternal() { if (withdrawalRequests[0] === row) withdrawalRequests.shift(); },
+      rollbackExternal() {
+        if (withdrawalRequests[0] === row) withdrawalRequests.shift();
+        if (envelope && previous) saved[index] = previous;
+        else if (envelope && saved.at(-1)?.userId === userId) saved.pop();
+      },
     });
     res.status(201).json(withdrawalView(row));
   };
@@ -143,7 +166,7 @@ export function registerDiamondRoutes(app: express.Application, ctx: AppContext,
     const userId = actor(req);
     const row = withdrawalRequests.find(w => w.id === req.params.id && w.userId === userId);
     if (!row) return sendError(res, 404, 'WITHDRAWAL_NOT_FOUND', 'Withdrawal not found');
-    if (row.status === 'CANCELLED') return res.json(row);
+    if (row.status === 'CANCELLED') return res.json(withdrawalView(row));
     if (row.status !== 'PENDING' || !row.rules) return sendError(res, 409, 'WITHDRAWAL_NOT_PENDING', 'Cannot cancel');
     const before = { ...row };
     ledger.recordWithdrawalRelease({ userId, withdrawalId: row.id, actorId: userId }, {
@@ -154,6 +177,6 @@ export function registerDiamondRoutes(app: express.Application, ctx: AppContext,
       },
       rollbackExternal() { withdrawalRequests[withdrawalRequests.indexOf(row)] = before; },
     });
-    res.json(row);
+    res.json(withdrawalView(row));
   });
 }

@@ -3,6 +3,8 @@
  * two ways diamonds go back. All four console languages are kept here in one place.
  */
 const en = {
+  missingAccount: 'No account. Reject for resubmission.',
+  viewAccount: 'View payout account',
   status: { IN_TRANSIT: 'Sent, awaiting arrival', FAILED_NOT_SENT: 'Not sent, diamonds returned', FAILED_RETURNED: 'Returned, diamonds returned' },
   counts: 'Awaiting arrival for more than 10 days: {overdue} · Needs a manual check: {review}',
   sentLine: 'Sent {time} · Ref {ref}',
@@ -39,6 +41,8 @@ const en = {
 };
 
 const zh: typeof en = {
+  missingAccount: '缺少账户，请驳回后重新提交。',
+  viewAccount: '查看收款账户',
   status: { IN_TRANSIT: '待到账', FAILED_NOT_SENT: '未打款，钻石已退回', FAILED_RETURNED: '已退回，钻石已退回' },
   counts: '超过 10 天未到账：{overdue} · 需人工核实：{review}',
   sentLine: '打款时间 {time} · 单号 {ref}',
@@ -75,6 +79,8 @@ const zh: typeof en = {
 };
 
 const ar: typeof en = {
+  missingAccount: 'لا يوجد حساب. ارفض لإعادة التقديم.',
+  viewAccount: 'عرض حساب الاستلام',
   status: { IN_TRANSIT: 'أُرسل، بانتظار الوصول', FAILED_NOT_SENT: 'لم يُرسل، أُعيد الألماس', FAILED_RETURNED: 'مُرتجع، أُعيد الألماس' },
   counts: 'بانتظار الوصول منذ أكثر من 10 أيام: {overdue} · تحتاج إلى تحقق يدوي: {review}',
   sentLine: 'أُرسل {time} · المرجع {ref}',
@@ -111,6 +117,8 @@ const ar: typeof en = {
 };
 
 const tr: typeof en = {
+  missingAccount: 'Hesap yok. Yeniden başvuru için reddedin.',
+  viewAccount: 'Ödeme hesabını göster',
   status: { IN_TRANSIT: 'Gönderildi, ulaşması bekleniyor', FAILED_NOT_SENT: 'Gönderilmedi, elmaslar iade edildi', FAILED_RETURNED: 'Geri döndü, elmaslar iade edildi' },
   counts: '10 günden uzun süredir ulaşmayan: {overdue} · Elle kontrol gereken: {review}',
   sentLine: 'Gönderildi {time} · Ref {ref}',
