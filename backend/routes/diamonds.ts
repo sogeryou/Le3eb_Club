@@ -1,3 +1,4 @@
+import { incomeBlocked } from '../domain/refundIncome.js';
 import { registerPayoutAccounts } from './payoutAccounts.js';
 import { accountSchema, binding, enabled, seal, snapshot } from '../domain/payoutAccount.js';
 import { registerManualPayout } from './manualPayout.js';
@@ -98,6 +99,7 @@ export function registerDiamondRoutes(app: express.Application, ctx: AppContext,
     const config = pricing(req);
     if (policyId !== undefined && policyId !== config.policyId) return sendError(res, 409, 'DIAMOND_POLICY_CONFLICT', 'Refresh quote');
     const now = Date.now();
+    if (incomeBlocked(ctx.ledgerState, userId)) return sendError(res, 409, 'REFUND_INCOME_REVIEW', 'Income review required');
     const funds = ledger.readUserAccounts(userId);
     const insufficient = () => sendError(res, 409, 'WALLET_INSUFFICIENT_DIAMONDS', 'Insufficient available diamonds');
     if (!withdraw) {

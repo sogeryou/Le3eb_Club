@@ -1,0 +1,1 @@
+ALTER TYPE "AssetLedgerEntryCategory" ADD VALUE 'REFUND_INCOME_HOLD';

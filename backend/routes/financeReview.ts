@@ -1,3 +1,4 @@
+import { refundIncome } from '../domain/refundIncome.js';
 import { createHash } from 'node:crypto';
 import type express from 'express';
 import { z } from 'zod';
@@ -62,6 +63,7 @@ function plan(ctx: AppContext, row: Input) {
   if (reversed !== Number(BigInt(trade.diamonds) * BigInt(total - row.coinDelta) / BigInt(trade.paid))) return { hold: 'SOURCE_UNVERIFIED' };
   const delta = Number(BigInt(trade.diamonds) * BigInt(total) / BigInt(trade.paid)) - reversed;
   const lot = trade.lot;
+  if (refundIncome(ctx.ledgerState).some(r => r.lot.id === lot.id)) return { hold: 'INCOME_UNAVAILABLE' };
   // Even a partial withdrawal, exchange or hold prevents use of unrelated earnings.
   if (delta < 0 || lot.remainingAmount !== trade.diamonds - reversed || lot.heldAmount ||
       ctx.ledger.readUserAccounts(trade.recipient).diamondAvailable < delta ||

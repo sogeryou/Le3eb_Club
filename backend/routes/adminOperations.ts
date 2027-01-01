@@ -1,3 +1,4 @@
+import { incomeBlocked } from '../domain/refundIncome.js';
 import { registerFinanceReviews } from './financeReview.js';
 import { masked, snapshot, enabled } from '../domain/payoutAccount.js';
 import { payoutAlerts, refundExposure } from '../domain/manualPayout.js';
@@ -219,7 +220,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     const now = Date.now();
     const scoped = withdrawalRequests.filter(w => adminRegionMatches(req, ctx.getUserById(w.userId)?.region));
     const exposure = refundExposure(ctx);
-    const alerts = new Map(scoped.filter(w => w.status === 'IN_TRANSIT').map(w => [w.id, payoutAlerts(ctx, w, now, exposure)]));
+    const alerts = new Map(scoped.map(w => [w.id, payoutAlerts(ctx, w, now, exposure)]));
     const warnings = [...alerts.values()];
     const filtered = scoped.filter(w => !status || w.status === status);
     const sorted = sortByKey(filtered, 'createdAt', 'desc');
@@ -244,6 +245,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
       if (!account) return sendError(res, 409, 'PAYOUT_ACCOUNT_REQUIRED', 'Reject and request a new application');
       if (!enabled(account)) return sendError(res, 409, 'PAYOUT_METHOD_DISABLED', 'Method unavailable');
     }
+    if (decision === 'APPROVE' && incomeBlocked(ctx.ledgerState, w.userId)) return sendError(res, 409, 'REFUND_INCOME_REVIEW', 'Income review required');
     if (decision === 'APPROVE' && ctx.getBanError(ctx.getUserById(w.userId), 'WITHDRAW')) {
       return sendError(res, 403, 'DIAMOND_ACTION_BLOCKED', 'Approval unavailable');
     }

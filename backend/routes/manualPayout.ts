@@ -1,3 +1,4 @@
+import { incomeBlocked } from '../domain/refundIncome.js';
 import { binding, canonicalRef, enabled, fingerprints, masked, referenceOf, seal, snapshot } from '../domain/payoutAccount.js';
 import { randomUUID } from 'node:crypto';
 import type express from 'express';
@@ -74,6 +75,7 @@ export function registerManualPayout(app: express.Application, ctx: AppContext, 
       const rollback = () => { withdrawalRequests[withdrawalRequests.indexOf(row)] = before; };
       if (action === 'payout-check' || sent) {
         if (!sent) {
+          if (incomeBlocked(ctx.ledgerState, row.userId)) return sendError(res, 409, 'REFUND_INCOME_REVIEW', 'Income review required');
           if (debt > 0) return sendError(res, 409, 'WALLET_DEBT_BLOCKED', 'Repay refund debt before payment');
           if (ctx.getBanError(ctx.getUserById(row.userId), 'WITHDRAW')) {
             return sendError(res, 403, 'DIAMOND_ACTION_BLOCKED', 'Payment unavailable');
