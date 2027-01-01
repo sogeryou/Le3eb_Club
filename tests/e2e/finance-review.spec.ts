@@ -2,12 +2,13 @@ import { test, expect, type Locator } from '@playwright/test';
 import { BUSINESS_TOKEN_KEY, BUSINESS_UI_AUTH_KEY } from '../../client/router/routes';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local';
 import { isolatedApp } from '../helpers/isolatedApp';
-import { verifyLedgerInvariants } from '../../backend/domain/assetLedger';
+import { join } from 'node:path';
+import { writeFileSync } from 'node:fs';
+import { createAssetLedgerService, verifyLedgerInvariants } from '../../backend/domain/assetLedger';
 import { financeReviewCopy } from '../../admin/financeReviewCopy';
 
-test('two administrators review financial requests without duplicate posting', async ({ browser, request }) => {
-  test.setTimeout(180000);
-  const app = await isolatedApp({ secondReviewer: true, client: true, startupTimeoutMs: 90000 });
+function reviewTools(app: Awaited<ReturnType<typeof isolatedApp>>, browser: import('@playwright/test').Browser,
+  request: import('@playwright/test').APIRequestContext) {
   const user = 'local_buyer_1';
   const balance = () => app.state().wallets[user].balance;
   const open = async (name: string, lang: keyof typeof financeReviewCopy = 'en') => {
@@ -37,6 +38,13 @@ test('two administrators review financial requests without duplicate posting', a
     await row.getByLabel('Review reason').fill('Checked');
     await click(row, 'Confirm · ' + action);
   };
+  return { open, balance, controls, click, decide, user };
+}
+
+test('two administrators review financial requests without duplicate posting', async ({ browser, request }) => {
+  test.setTimeout(180000);
+  const app = await isolatedApp({ secondReviewer: true, client: true, startupTimeoutMs: 90000 });
+  const { open, balance, controls, click, decide, user } = reviewTools(app, browser, request);
   try {
     const first = await open('admin');
     const form = first.locator(controls);
@@ -141,5 +149,95 @@ test('two administrators review financial requests without duplicate posting', a
     await expect(content.locator(controls)).toHaveCount(0);
     await content.close();
     expect(verifyLedgerInvariants(app.state()).balanced).toBe(true);
+  } finally { await app.stop(); }
+});
+
+test('completed orders refund only paid coins and return the original coupon just once', async ({ browser, request }) => {
+  test.setTimeout(180000);
+  const app = await isolatedApp({ secondReviewer: true, client: true, startupTimeoutMs: 90000 });
+  const { open, controls, click, decide, user, balance } = reviewTools(app, browser, request);
+  const player = 'local_player_pubg';
+  const now = Date.now();
+  const examples = [
+    { id: 'order-expired', expiry: now - 10000, result: 'EXPIRED' },
+    { id: 'order-valid', expiry: now + 86400000, result: 'ACTIVE' },
+  ];
+  try {
+    // Only historical state is seeded. No coupon issue or redemption endpoint is enabled.
+    await app.restart({}, () => {
+      const state = app.state();
+      const ledger = createAssetLedgerService(state, () => {});
+      ledger.recordAdminAdjust({ userId: user, coinDelta: 14, reason: 'Historical purchases' });
+      for (const { id, expiry } of examples) {
+        ledger.recordOrderComplete({ buyerUserId: user, companionUserId: player, orderId: id,
+          totalPrice: 7, settlementDiamonds: 5, held: false });
+        state.orders.push({ id, userId: user, companionId: 'local_cp_pubg', status: 'COMPLETED',
+          unitPrice: 10, quantity: 1, serviceName: 'Fixture', totalPrice: 7, settlementDiamonds: 5,
+          settlementDone: true, createdAt: now - 50000, completedAt: now - 30000, updatedAt: now - 30000 });
+        state.couponGrants.push({ id: 'grant-' + id, orderId: id, userId: user, templateId: 'old',
+          status: 'USED', issuedAt: now - 60000, usedAt: now - 50000, expiresAt: expiry });
+      }
+      writeFileSync(join(app.root, 'backend/data/storage.json'), JSON.stringify(state));
+    });
+    const first = await open('admin'), second = await open('second');
+    const form = first.locator(controls), queue = second.locator(controls);
+    await click(form, 'Order refund');
+    const endpoint = '**/api/admin/finance/reviews/refunds';
+    const keys: string[] = [];
+    let lose = false;
+    await first.route(endpoint, async route => {
+      keys.push(route.request().headers()['idempotency-key']);
+      if (!lose) return route.continue();
+      lose = false;
+      const result = await route.fetch();
+      expect(result.status()).toBe(202);
+      await route.abort();
+    });
+    const income = () => app.state().diamondWallets[player].balance;
+    expect([balance(), income()]).toEqual([0, 10]);
+    for (const { id, expiry, result } of examples) {
+      const grant = 'grant-' + id;
+      const orders = () => app.state().financeReviews.filter(r => r.sourceId === id);
+      const coupon = () => app.state().couponGrants.find(c => c.id === grant);
+      const submit = async (amount: number) => {
+        await form.getByLabel('Original transaction ID').fill(id);
+        await form.getByLabel('Coins', { exact: true }).fill(String(amount));
+        await form.getByLabel('Reason', { exact: true }).fill('Historical refund');
+        await click(form, 'Submit request');
+      };
+      for (const [amount, reversal] of [[2, 1], [5, 4]]) {
+        const before = [balance(), income()];
+        lose = true;
+        await submit(amount);
+        await expect(form.getByRole('alert')).toBeVisible();
+        await click(form, 'Submit request');
+        await expect(form.locator('[data-review-receipt]')).toContainText('Pending second review');
+        expect(keys.at(-1)).toBe(keys.at(-2));
+        expect(orders()).toHaveLength(amount === 2 ? 1 : 2);
+        expect([balance(), income()]).toEqual(before);
+        const pending = orders().find(r => r.status === 'PENDING')!;
+        await click(queue, 'Refresh');
+        const row = queue.locator('[data-review-id="' + pending.id + '"]');
+        await expect(row).toContainText(id);
+        await decide(row, 'Approve');
+        await expect(row).toHaveAttribute('data-review-status', 'APPROVED');
+        expect([balance(), income()]).toEqual([before[0] + amount, before[1] - reversal]);
+        expect(orders().find(r => r.id === pending.id)).toMatchObject({ returnedDiamonds: reversal, decidedBy: 'local_second' });
+        expect(coupon()).toMatchObject({ status: amount === 2 ? 'USED' : result, expiresAt: expiry });
+        expect(orders().filter(r => r.returnedCouponId === grant)).toHaveLength(amount === 2 ? 0 : 1);
+        expect(verifyLedgerInvariants(app.state()).balanced).toBe(true);
+        const count = app.state().assetLedgerEntries.length;
+        const over = first.waitForResponse(r => r.url().endsWith('/reviews/refunds'));
+        await submit(amount === 2 ? 6 : 1);
+        expect((await over).status()).toBe(409);
+        await expect(form.getByRole('alert')).toBeVisible();
+        expect(app.state().assetLedgerEntries).toHaveLength(count);
+        expect(orders().filter(r => r.returnedCouponId === grant)).toHaveLength(amount === 2 ? 0 : 1);
+      }
+      expect(orders().reduce((sum, r) => sum + r.coinDelta, 0)).toBe(7);
+    }
+    expect([balance(), income()]).toEqual([14, 0]);
+    expect(app.state().couponGrants).toHaveLength(2);
+    await first.close(); await second.close();
   } finally { await app.stop(); }
 });
