@@ -25,6 +25,7 @@ export type AccountStatus = 'ACTIVE' | 'FROZEN' | 'RISK_HOLD';
 export type BanModuleKey = 'ORDER' | 'ACCEPT_ORDER' | 'RECHARGE' | 'WITHDRAW' | 'PRIVATE_CHAT' | 'GROUP_CHAT' | 'POST';
 export type AdminPermission =
   | "REGION_REVIEW"
+  | 'TICKET_MANAGE'
   | 'BANNER_MANAGE'
   | 'COMPANION_REVIEW'
   | 'ORDER_OPERATE'
@@ -32,10 +33,11 @@ export type AdminPermission =
   | 'RISK_REVIEW'
   | 'FINANCE_RECON'
   | 'RECHARGE_MANUAL';
-export type AdminRoleTemplate = 'SUPER_ADMIN' | 'FINANCE_ADMIN' | 'RISK_ADMIN' | 'CONTENT_ADMIN';
+export type AdminRoleTemplate = 'SUPER_ADMIN' | 'FINANCE_ADMIN' | 'RISK_ADMIN' | 'CONTENT_ADMIN' | 'SUPPORT_ADMIN';
 
 export const ROLE_TEMPLATES: Record<AdminRoleTemplate, AdminPermission[]> = {
-  SUPER_ADMIN: ["REGION_REVIEW", 'BANNER_MANAGE', 'COMPANION_REVIEW', 'ORDER_OPERATE', 'REVIEW_MODERATE', 'RISK_REVIEW', 'FINANCE_RECON', 'RECHARGE_MANUAL'],
+  SUPPORT_ADMIN: ['TICKET_MANAGE'],
+  SUPER_ADMIN: ['TICKET_MANAGE', "REGION_REVIEW", 'BANNER_MANAGE', 'COMPANION_REVIEW', 'ORDER_OPERATE', 'REVIEW_MODERATE', 'RISK_REVIEW', 'FINANCE_RECON', 'RECHARGE_MANUAL'],
   FINANCE_ADMIN: ['FINANCE_RECON', 'RECHARGE_MANUAL'],
   RISK_ADMIN: ['RISK_REVIEW', 'ORDER_OPERATE'],
   CONTENT_ADMIN: ['BANNER_MANAGE', 'COMPANION_REVIEW', 'REVIEW_MODERATE']
@@ -56,7 +58,7 @@ export type WithdrawalRequest = {
   feeUsd: number;
   payoutUsd: number;
   channel: string;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'PAID';
+  status: 'PENDING' | 'APPROVED' | 'PAID' | 'REJECTED' | 'CANCELLED' | 'IN_TRANSIT' | 'FAILED_NOT_SENT' | 'FAILED_RETURNED';
   rules?: DiamondPolicy['rules'];
   policyId?: string;
   paidAt?: number;
@@ -67,6 +69,12 @@ export type WithdrawalRequest = {
   reviewedBy?: string;
   adminNote?: string;
   orderRef?: string;
+  sentAt?: number;
+  sentBy?: string;
+  orderRefFingerprint?: string;
+  failedAt?: number;
+  failedBy?: string;
+  confirmation?: 'CHAIN_SUCCESS' | 'RECEIVED';
 };
 
 export type StoredReportAttachment = {
@@ -161,7 +169,10 @@ export type StoredCommunityPost = {
 export type CompanionGameStatus = 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'REMOVED';
 
 export type CompanionVoiceGreetingMetadata = {
+  /** Read from the stored file when the application was submitted. */
   durationSec: number;
+  /** `uploads/<userId>/player_voice/<32 hex>.wav`. Absent on rows saved before recordings were stored. */
+  audioKey?: string;
   sourceGameId?: string | null;
 };
 
@@ -239,11 +250,134 @@ export type PlayerIdempotencyRecordEntity = {
   createdAt: number;
 };
 
+export type CompanionLevelBreakdownSnapshot = {
+  activity: number;
+  service: number;
+  totalEarned: number;
+  decay: number;
+  penalty: number;
+  scoreDelta: number;
+  tasks: {
+    login: number;
+    post: number;
+    greet: number;
+    reply: number;
+    accept: number;
+    newUsers: number;
+    repeatUsers: number;
+    rating: number;
+    revenue: number;
+  };
+};
+
+export type CompanionWeeklyStatsSnapshot = {
+  loginDays: number;
+  postDays: number;
+  greetingsReplied: number;
+  replyTimelyCount: number;
+  replyTotalCount: number;
+  responseRate: number | null;
+  acceptTimelyCount: number;
+  acceptTotalCount: number;
+  acceptanceRate: number | null;
+  newUsersServed: number;
+  repeatUsersServed: number;
+  totalStars: number;
+  qualifyingOrderDiamonds: number;
+  qualifyingOrderCount: number;
+};
+
+export type CompanionLevelEntity = {
+  id: string;
+  companionId: string;
+  userId: string;
+  level: number;
+  score: number;
+  justLeveledUpThisWeek: boolean;
+  weeksWithoutOrder: number;
+  consecutiveL1Weeks: number;
+  lastSettledWeekKey?: string;
+  lastSettledAt?: number;
+  latestBreakdown?: CompanionLevelBreakdownSnapshot;
+  latestWeeklyStats?: CompanionWeeklyStatsSnapshot;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type CompanionLevelSettlementEntity = {
+  id: string;
+  weekKey: string;
+  weekStartAt: number;
+  weekEndAt: number;
+  companionId: string;
+  userId: string;
+  previousLevel: number;
+  previousScore: number;
+  newLevel: number;
+  newScore: number;
+  leveledUp: boolean;
+  previousWeeksWithoutOrder: number;
+  newWeeksWithoutOrder: number;
+  breakdown: CompanionLevelBreakdownSnapshot;
+  stats: CompanionWeeklyStatsSnapshot;
+  settledAt: number;
+};
+
+export type CompanionLoginDayEntity = {
+  id: string;
+  userId: string;
+  day: string;
+  firstSeenAt: number;
+};
+
+export type CompanionSettlementRunEntity = {
+  id: string;
+  weekKey: string;
+  weekStartAt: number;
+  weekEndAt: number;
+  status: 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
+  startedAt: number;
+  completedAt?: number;
+  processedCount: number;
+  skippedCount: number;
+  totalCompanions: number;
+  /** Why the week as a whole stopped. The kind of failure only: no names, e-mails or message content. */
+  lastError?: string;
+  /**
+   * Companions the week was settled without, each still owed this week. An entry leaves the list
+   * when that companion's week is settled; until then none of their later weeks are settled.
+   */
+  failures?: Array<{ companionId: string; error: string; failedAt: number }>;
+};
+
+export type CompanionLevelConfigEntity = {
+  id: string;
+  /** Pre-launch cutoff timestamp (ms); activity prior to this is never backfilled or scored. */
+  launchedAt: number;
+  /** Optional configurable exposure multiplier overrides keyed by level ('1'..'6'). */
+  exposureMultipliers?: Record<string, number>;
+  createdAt: number;
+  updatedAt: number;
+};
+
 export type PersistedState = {
   regionRequests?: RegionChangeRequest[];
   communityPosts: StoredCommunityPost[];
   relationships: RelationshipEdge[];
   socialNotifications: StoredSocialNotification[];
+  /** One row per greeting an approved companion sent to a new user. The Task Center counts these. */
+  greetings?: {
+    id: string;
+    senderId: string;
+    recipientId: string;
+    textId: import('../../shared/greetings.js').GreetingTextId;
+    /** Riyadh calendar day the greeting was sent on; the daily limit counts by it. */
+    day: string;
+    conversationId: string;
+    createdAt: number;
+    /** When the recipient first wrote back; until then the sender cannot write again. */
+    repliedAt?: number;
+  }[];
   pushDevices?: {
     id: string; userId: string; provider: 'fcm' | 'apns'; installationHash: string; tokenHash: string;
     epoch: number; authVersion: number; expiresAt: number;
@@ -330,6 +464,10 @@ export type PersistedState = {
     deviceId?: string;
     deviceModel?: string;
     banModules?: Partial<Record<BanModuleKey, boolean>>;
+    /** Settings > Notifications: only the switches the person has set; a missing switch is on. */
+    notificationPreferences?: { message?: boolean; order?: boolean; system?: boolean; post?: boolean };
+    /** True when the person turned off greetings from companions; they then leave the new-user list. */
+    greetingsOff?: boolean;
   }>;
   sessions: Record<string, { token: string; userId: string; expiresAt: number; authVersion?: number }>;
   companions: Array<{
@@ -364,6 +502,11 @@ export type PersistedState = {
   playerApplications?: import('./playerApplications.js').ApplicationRow[];
   playerDrafts?: import('./playerApplications.js').DraftRow[];
   playerIdempotencyRecords?: PlayerIdempotencyRecordEntity[];
+  companionLevels?: CompanionLevelEntity[];
+  companionLevelSettlements?: CompanionLevelSettlementEntity[];
+  companionLoginDays?: CompanionLoginDayEntity[];
+  companionSettlementRuns?: CompanionSettlementRunEntity[];
+  companionLevelConfigs?: CompanionLevelConfigEntity[];
   orders: Array<{
     id: string;
     userId: string;

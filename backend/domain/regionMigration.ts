@@ -12,7 +12,7 @@ const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(valu
 
 /** Pure offline migration. Places test accounts by their registration country (no IP guessing). Unknown coin provenance stays purchased. */
 export function migrateRegions(source: PersistedState): { state: PersistedState; manifest: RegionMigrationManifest } {
-  if (![11, 12, 13, 14, 15, 16, 17].includes(source.schemaVersion)) throw new Error('MIGRATION_VERSION');
+  if (![11, 12, 13, 14, 15, 16, 17, 18].includes(source.schemaVersion)) throw new Error('MIGRATION_VERSION');
   validateRegionMigrationSource(source);
   const state = structuredClone(source);
   const targetVersion: 13 | 14 | 15 | 16 | 17 =

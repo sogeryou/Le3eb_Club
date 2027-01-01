@@ -5,6 +5,7 @@ client/dist
 dist-server
 dist
 backend/data
+qa-artifacts/content-wordlist
 logs
 **/*.log
 .env*

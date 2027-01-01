@@ -14,6 +14,8 @@ import { useActiveSessionGuard } from './useActiveSessionGuard';
 import { reportAttachmentErrors } from './moderationCopy';
 import { safeAvatar } from '../app/companionDiscovery';
 import { restrictionMessage } from '../i18n/restrictionCopy';
+import { useI18n } from '../i18n/I18nProvider';
+import { stopVoice, useVoicePlayer } from '../voice/voicePlayer';
 import { businessApi, type BusinessDashboard, type CompanionRanking, type PublicCompanion } from '../services/businessApi';
 
 /** The supplied source owns presentation; only the existing backend owns domain state. */
@@ -24,6 +26,13 @@ export function useOriginalBridge() {
   const [dashboard, setDashboard] = useState<BusinessDashboard | null>(null);
   const [rankings, setRankings] = useState<CompanionRanking[]>([]);
   const [publicProfile, setPublicProfile] = useState<PublicCompanion | null>(null);
+  // A greeting never keeps playing on the next page or under another profile.
+  useEffect(() => stopVoice, [app.currentView, app.selectedEPal?.id]);
+  // The play keys keep their original look, so a recording that fails to play is said in the usual toast.
+  const voiceFailed = useVoicePlayer(state => state.status === 'error' ? state.id : null);
+  const voiceFailure = useI18n().t('voice.failed');
+  const notify = app.notify;
+  useEffect(() => { if (voiceFailed) notify(voiceFailure); }, [voiceFailed, voiceFailure, notify]);
   useEffect(() => {
     let active = true;
     setPublicProfile(null);
@@ -102,7 +111,7 @@ export function useOriginalBridge() {
     userProfile, userCoins: walletDisplayState(app.wallet).available, userDiamonds: dashboard?.diamondWallet.balance ?? 0, cacheSize: '—',
     playerServices, setPlayerServices: unavailable,
     notifications: [] as Notification[], setNotifications: unavailable,
-    playerRanking: null, getLevelBenefits: (..._args: unknown[]) => ({ priceRange: [0, Number.MAX_SAFE_INTEGER], exposure: 'Unavailable' }), getLevelConfig: () => null,
+    playerRanking: null, getLevelBenefits: (..._args: unknown[]) => ({ exposure: 'Unavailable' }), getLevelConfig: () => null,
     setPlayerRanking: unavailable, processWeeklyUpdate: unavailable, handleExchangeDiamonds: unavailable, handleWithdrawDiamonds: unavailable,
     handleStartBind: unavailable, handleSendCode: unavailable, handleVerifyBind: unavailable, handleUnbind: unavailable,
     handleUpdatePassword: unavailable, handleCreatePost: unavailable, handleBlockUser: (id: string) => app.changeRelationship(id, app.blockedUsers.has(id) ? "unblock" : "block"), handleReportSubmit,
@@ -112,6 +121,7 @@ export function useOriginalBridge() {
     handlePlayToggle: (_id: string, event: MouseEvent) => { event.stopPropagation(); unavailable(); },
     playerApplicationData, setPlayerApplicationData, submitting, unavailable,
     isPlayerOnline: app.myCompanion?.availability === 'ONLINE', setIsPlayerOnline,
-    userStatus: app.myCompanion?.availability === 'BUSY' ? 'PLAYING' : app.myCompanion?.availability ?? 'OFFLINE', setUserStatus,
+    // A companion's status is their availability. A signed-in user who is not a companion is shown as online.
+    userStatus: app.myCompanion?.availability === 'BUSY' ? 'PLAYING' : app.myCompanion?.availability ?? (app.isAuthenticated ? 'ONLINE' : 'OFFLINE'), setUserStatus,
   };
 }

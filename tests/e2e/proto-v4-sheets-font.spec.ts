@@ -70,11 +70,11 @@ test('sheets and confirm dialogs follow prototype v4 and work with keyboard, scr
 
     // Status sheet: a bottom sheet above the tab bar; Escape and the scrim close it, focus goes back.
     await button(page, 'Me').click();
-    const statusKey = button(page, 'Offline');
+    const statusKey = button(page, 'Online');
     await statusKey.click();
     const status = named(page, 'Adjust Status');
     await expect(status).toBeVisible();
-    await expect(status.getByRole('button', { name: 'Offline', exact: true })).toHaveAttribute('aria-current', 'true');
+    await expect(status.getByRole('button', { name: 'Online', exact: true })).toHaveAttribute('aria-current', 'true');
     expect(await status.evaluate(node => node.contains(document.activeElement)), 'focus moves into the sheet').toBe(true);
     expect(await page.evaluate(() => {
       const bar = document.querySelector('nav')!.getBoundingClientRect();
@@ -203,13 +203,13 @@ test('sheets and confirm dialogs follow prototype v4 and work with keyboard, scr
     await small.close();
 
     // Arabic and Turkish: the status sheet is translated; Arabic keeps its own typeface, Turkish loads latin-ext.
-    for (const [locale, me, offline, title, rows, cancel] of [
-      ['ar', 'أنا', 'غير متصل', 'تغيير الحالة', ['متصل', 'غير متصل', 'يلعب الآن', 'في استراحة'], 'إلغاء'],
-      ['tr', 'Profilim', 'Çevrimdışı', 'Durumu Değiştir', ['Çevrimiçi', 'Çevrimdışı', 'Oyunda', 'Dinleniyor'], 'İptal'],
+    for (const [locale, me, online, title, rows, cancel] of [
+      ['ar', 'أنا', 'متصل', 'تغيير الحالة', ['متصل', 'غير متصل', 'يلعب الآن', 'في استراحة'], 'إلغاء'],
+      ['tr', 'Profilim', 'Çevrimiçi', 'Durumu Değiştir', ['Çevrimiçi', 'Çevrimdışı', 'Oyunda', 'Dinleniyor'], 'İptal'],
     ] as const) {
       const localized = await start(locale);
       await button(localized, me).click();
-      await button(localized, offline).click();
+      await button(localized, online).click();
       const sheet = named(localized, title);
       await expect(sheet).toBeVisible();
       await expect(sheet.getByRole('button')).toHaveText([...rows, cancel]);

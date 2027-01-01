@@ -22,11 +22,31 @@ import { motion, AnimatePresence } from 'motion/react';
 
 import { CoinIcon, ProfileLoadState, WaveAnimation } from '../presentationPrimitives';
 import { usePresentation } from '../presentationModel';
+import { useVoiceKey } from '../../voice/voicePlayer';
 import { ModerationBanner } from '../ModerationNotice';
 import { OnlineStatusTag, type PresenceStatus } from '../OnlineStatusTag';
 import { accountDeletionCopy } from '../../components/accountDeletionCopy';
 
 const OWN_STATUS: Record<string, PresenceStatus> = { ONLINE: 'Online', PLAYING: 'Playing', RESTING: 'Resting', OFFLINE: 'Offline' };
+
+/** The play key on a game card, shown only when that game has an approved recording. */
+function ServiceVoiceKey({ url, label }: { url?: string; label: string }) {
+  const voice = useVoiceKey(url);
+  if (!url) return null;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      {...voice.marks}
+      onClick={event => { event.stopPropagation(); voice.toggle(); }}
+      className="absolute end-1.5 top-1.5 grid size-11 place-items-center"
+    >
+      <span className="grid size-9 place-items-center rounded-full bg-brand text-white">
+        {voice.playing ? <WaveAnimation color="bg-white" /> : <Play className="size-4 fill-current" aria-hidden="true" />}
+      </span>
+    </button>
+  );
+}
 
 /**
  * Service cards. With several games the cards sit in one swipeable row and the
@@ -34,7 +54,7 @@ const OWN_STATUS: Record<string, PresenceStatus> = { ONLINE: 'Online', PLAYING: 
  * the row selects the card, and a selection made elsewhere moves the row. With one
  * game the card fills the row.
  */
-function ServiceCards({ services, activeId, onActive, playing, onPlay }: {
+function ServiceCards({ services, activeId, onActive }: {
   services: EPalService[];
   activeId: string | null;
   onActive: (id: string) => void;
@@ -109,16 +129,7 @@ function ServiceCards({ services, activeId, onActive, playing, onPlay }: {
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                aria-label={copy('Voice intro', 'المقدمة الصوتية')}
-                onClick={event => { event.stopPropagation(); onPlay(event); }}
-                className="absolute end-1.5 top-1.5 grid size-11 place-items-center"
-              >
-                <span className="grid size-9 place-items-center rounded-full bg-brand text-white">
-                  {playing ? <WaveAnimation color="bg-white" /> : <Play className="size-4 fill-current" aria-hidden="true" />}
-                </span>
-              </button>
+              <ServiceVoiceKey url={service.voiceUrl} label={copy('Voice intro', 'المقدمة الصوتية')} />
             </div>
           );
         })}
@@ -200,7 +211,8 @@ export function CompanionProfilePage() {
   const services = selectedEPal.services ?? [];
   const activeService = services.find(service => service.id === activeServiceId) ?? services[0];
   const following = followedEPals.has(selectedEPal.id);
-  const status: PresenceStatus | undefined = isSelf && myCompanion
+  // Your own page shows your own status, the one on the Me tab, whether or not you are a companion.
+  const status: PresenceStatus | undefined = isSelf
     ? OWN_STATUS[userStatus] ?? 'Offline'
     : selectedEPal.onlineStatus;
   const cover = services[0]?.posterUrl ?? selectedEPal.playlinks?.[0]?.posterUrl ?? selectedEPal.avatarUrl;

@@ -1,3 +1,4 @@
+import { useNotificationPreferences } from '../stores/notificationPreferences';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { useEffect, useState } from 'react';
 import type { SocialNotification } from '@shared/social';
@@ -54,6 +55,7 @@ export function CommunityNotifications() {
   }
 
   const unread = Boolean(events?.some(row => !row.read));
+  const preferences = useNotificationPreferences(authToken);
   useEffect(() => { setSocialUnread(unread); }, [unread, setSocialUnread]);
   useEffect(() => {
     socialMarkAllRead.current = () => markRead();
@@ -63,7 +65,7 @@ export function CommunityNotifications() {
   return <section aria-label={localizeStatic("Social notifications", "الإشعارات الاجتماعية")}>
     {failed ? <p role="alert" className="px-4 py-4">{genericError} <button type="button" className="min-h-11 underline" onClick={() => setRevision(value => value + 1)}>{localizeStatic("Retry", "إعادة المحاولة")}</button></p>
       : !events ? <p role="status" className="px-4 py-8 text-center text-sm text-ink-2">{localizeStatic("Loading notifications…", "جارٍ التحميل…")}</p>
-      : events.length === 0 ? <p className="px-7 py-14 text-center text-sm text-ink-2">{localizeStatic("No social notifications yet.", "لا توجد إشعارات بعد.")}</p>
+      : events.length === 0 ? <p className="px-[30px] py-14 text-center font-bold text-ink">{localizeStatic("No social notifications yet.", "لا توجد إشعارات بعد.")}</p>
       : <ul>{events.map((event, index) => <li key={event.id}>
         <button type="button" disabled={busy} onClick={() => void markRead(event)} className="flex min-h-16 w-full items-center gap-3 px-4 text-start hover:bg-surface-1 active:bg-surface-2 sm:px-6">
           <ResilientImage kind="avatar" src={event.actor?.avatarUrl ?? ''} className="size-11 shrink-0 rounded-full object-cover" alt="" />
@@ -71,7 +73,7 @@ export function CommunityNotifications() {
             <span className="min-w-0 flex-1 text-[15px] leading-snug">{event.actor ? <><bdi className="font-semibold">{event.actor.name}</bdi>{' '}{localizeStatic(actions[event.kind][0], actions[event.kind][1])}</> : (localizeStatic("This activity is unavailable.", "هذا النشاط غير متاح."))}
               <RelativeEventTime timestamp={event.timestamp} className="block text-[13px] text-ink-2" />
             </span>
-            {!event.read && <span aria-label={localizeStatic("Unread", "غير مقروء")} className="size-2 shrink-0 rounded-full bg-red-500" />}
+            {!event.read && preferences.post && <span aria-label={localizeStatic("Unread", "غير مقروء")} className="size-2 shrink-0 rounded-full bg-red-500" />}
           </span>
         </button>
       </li>)}</ul>}

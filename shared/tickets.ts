@@ -55,7 +55,9 @@ export type SupportTicketView = {
 export type TicketNotificationKind = 'TICKET_REPLY' | 'TICKET_RESOLVED';
 /** Content moderation results sent to the author (owner rule, 2026-12-12). */
 export type ContentNotificationKind = 'CONTENT_REMOVED' | 'APPEAL_APPROVED' | 'APPEAL_REJECTED';
-export type SystemNotificationKind = TicketNotificationKind | ContentNotificationKind;
+/** An approved voice greeting taken down by the platform; `preview` carries the game and the reason. */
+export type PlayerVoiceNotificationKind = 'PLAYER_VOICE_REMOVED';
+export type SystemNotificationKind = 'WITHDRAWAL_FAILED' | TicketNotificationKind | ContentNotificationKind | PlayerVoiceNotificationKind;
 export type SystemFeedKind = SystemNotificationKind |
   AgencyNotificationKind | PlayerApplicationNotificationKind;
 

@@ -9,6 +9,7 @@ import { CommunityGamePicker } from './CommunityGamePicker';
 import { useCommunityCopy, type CommunityLanguage } from './communityCopy';
 import { useI18n } from '../i18n/I18nProvider';
 import { restrictionMessage } from '../i18n/restrictionCopy';
+import { wordlistBlock, wordlistMessage } from '../i18n/wordlistCopy';
 
 
 type DraftImage = { file: File; url: string };
@@ -32,6 +33,8 @@ export function CommunityComposer({ open, onClose, games, initialGame, language,
   const [imageError, setImageError] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState<string | false>(false);
+  // The server refused the wording: said under the text box until the text changes. Text and images stay.
+  const [textBlocked, setTextBlocked] = useState(false);
   const requestId = useRef<string | null>(null);
   const hasDraft = content.length > 0 || images.length > 0;
 
@@ -85,6 +88,7 @@ export function CommunityComposer({ open, onClose, games, initialGame, language,
     if (publishing || (!content.trim() && !images.length)) return;
     setPublishing(true);
     setPublishError(false);
+    setTextBlocked(false);
     requestId.current ??= crypto.randomUUID();
     try {
       await onPublish(requestId.current, content, category?.id ?? null, images.map(image => image.file));
@@ -96,7 +100,8 @@ export function CommunityComposer({ open, onClose, games, initialGame, language,
       setImageError(false);
       onClose();
     } catch (failure) {
-      setPublishError(restrictionMessage(locale, failure) ?? copy.publishError);
+      if (wordlistBlock(failure)) setTextBlocked(true);
+      else setPublishError(restrictionMessage(locale, failure) ?? copy.publishError);
     } finally {
       setPublishing(false);
     }
@@ -145,10 +150,13 @@ export function CommunityComposer({ open, onClose, games, initialGame, language,
               maxLength={communityPostLimit}
               value={content}
               disabled={publishing}
-              onChange={event => { requestId.current = null; setContent(event.target.value); }}
+              onChange={event => { requestId.current = null; setTextBlocked(false); setContent(event.target.value); }}
+              aria-invalid={textBlocked || undefined}
+              aria-describedby={textBlocked ? 'community-post-text-error' : undefined}
               placeholder={copy.placeholder}
               className="block h-[120px] w-full resize-none rounded-xl border-[1.5px] border-transparent bg-surface-1 px-3.5 py-3 text-base leading-snug outline-none placeholder:text-ink-3 focus:border-brand"
             />
+            {textBlocked && <p role="alert" id="community-post-text-error" className="mt-2 text-sm text-red-300">{wordlistMessage(locale, 'post')}</p>}
           </div>
 
           {images.length > 0 && (

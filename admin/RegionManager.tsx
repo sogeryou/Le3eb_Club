@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react';
 import { regions, type Region } from '@shared/regions';
 import { regionButtonClass, regionCall, regionFieldClass } from '../client/components/RegionChangePanel';
-import { useI18n } from '../client/i18n/I18nProvider';
-import { describeRate, regionCardCopy, regionCardLanguage, transferErrorMessage, type PriceBasis } from './regionTransferCopy';
+import { useAdminLocale } from './adminLocale';
+import { describeRate, regionCardCopy, transferErrorMessage, type PriceBasis } from './regionTransferCopy';
 
 function useCardCopy() {
-  const { locale, isRtl } = useI18n();
-  const browser = typeof navigator === 'undefined' ? undefined : navigator.languages?.[0] ?? navigator.language;
-  return { c: regionCardCopy[regionCardLanguage(locale, browser)], isRtl };
+  const { locale, isRtl } = useAdminLocale();
+  return { c: regionCardCopy[locale], isRtl };
 }
 
 type QueueUser = { id: string; username: string; region: Region | null; nationality: string | null; country?: string | null; kind: string; decision?: { reason: string }; streak?: { candidate: Region | null } };

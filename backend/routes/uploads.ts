@@ -1,10 +1,13 @@
 import { ownedImage, playerImageKey, writePlayerImage } from '../storage/playerImages.js';
+import { ownedVoice, sweepVoices, voiceKey, voiceStorageAvailable, writeLocalVoice } from '../storage/playerVoice.js';
+import { voiceReferences } from '../domain/voiceGreeting.js';
+import { inspectVoice, VOICE_MAX_BYTES, VOICE_MIME, VOICE_UPLOAD_PURPOSE } from '../../shared/voiceGreeting.js';
 import { AgencyUploadPurposeSchema } from '../../shared/agency.js';
 import { PlayerUploadPurposeSchema } from '../../shared/playerApplications.js';
 import express from 'express';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existingLocalFile, localFolder } from '../storage/localFiles.js';
 import type { AppContext } from '../app/context.js';
 import { DevObjectStore, S3ObjectStore, resolveObjectStore, validateUploadMime, applicationAvatarUrl } from '../storage/objectStore.js';
 import { loadEnv } from '../config/env.js';
@@ -12,7 +15,7 @@ import { AVATAR_MAX_BYTES, avatarKey, imageMime, isAvatarMime, isOwnedAvatarKey,
 import { isOwnedReportAttachmentKey, isReportStorageAvailable, reportAttachmentKey, writeLocalReportAttachment } from '../storage/reportAttachment.js';
 import { isOwnedTicketAttachmentKey, isTicketStorageAvailable, ticketAttachmentKey, writeLocalTicketAttachment } from '../storage/ticketAttachment.js';
 
-const avatarDirectory = fileURLToPath(new URL('../data/avatars/', import.meta.url));
+const avatarDirectory = localFolder('avatars');
 const localAvatarUrl = applicationAvatarUrl;
 const localEnabled = () => (loadEnv().NODE_ENV !== 'production' || loadEnv().STAGING_MODE === 'true') && resolveObjectStore() instanceof DevObjectStore;
 
@@ -31,6 +34,23 @@ export async function storeRegistrationAvatar(owner: string, bytes: Buffer) {
 
 export function registerUploadRoutes(app: express.Application, ctx: AppContext) {
   app.post('/api/uploads/signed', ctx.authMiddleware, async (req, res) => {
+    if (req.body?.purpose === VOICE_UPLOAD_PURPOSE) {
+      const userId = (req as express.Request & { authUserId: string }).authUserId;
+      if (req.body?.mime !== VOICE_MIME) return ctx.sendError(res, 400, 'UPLOAD_MIME_INVALID', 'Use a 16-bit mono PCM WAV recording');
+      try {
+        if (!voiceStorageAvailable()) throw new Error('Private storage required');
+        const store = resolveObjectStore();
+        const key = voiceKey(userId);
+        const signed = store instanceof S3ObjectStore
+          ? await store.presignPut(key, VOICE_MIME, VOICE_MAX_BYTES, true)
+          : await store.presignPut(key, VOICE_MIME, VOICE_MAX_BYTES);
+        // Recordings picked earlier and never submitted are cleared here, a day after they were stored.
+        void sweepVoices(userId, voiceReferences(ctx, userId));
+        return res.json({ ...signed, fields: {} });
+      } catch {
+        return ctx.sendError(res, 503, 'PLAYER_STORAGE_UNAVAILABLE', 'Private storage is unavailable');
+      }
+    }
     const purpose = PlayerUploadPurposeSchema.or(AgencyUploadPurposeSchema).safeParse(req.body?.purpose);
     if (purpose.success) {
       const mime = req.body.mime;
@@ -112,10 +132,20 @@ export function registerUploadRoutes(app: express.Application, ctx: AppContext) 
     res.json({ ...signed, fields: {}, maxBytes: check.maxBytes });
   });
 
-  app.put('/api/uploads/dev-put', ctx.authMiddleware, express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: AVATAR_MAX_BYTES }), async (req, res) => {
+  app.put('/api/uploads/dev-put', ctx.authMiddleware, express.raw({ type: ['image/jpeg', 'image/png', 'image/webp', VOICE_MIME], limit: AVATAR_MAX_BYTES }), async (req, res) => {
     if (!localEnabled()) return res.sendStatus(404);
     const userId = (req as any).authUserId as string;
     const key = String(req.query.key ?? '');
+    if (ownedVoice(key, userId)) {
+      // The same check the submit makes on the stored file: real WAV, real size, real duration.
+      if (!Buffer.isBuffer(req.body) || req.get('Content-Type') !== VOICE_MIME || !inspectVoice(req.body).ok) return res.sendStatus(415);
+      try {
+        await writeLocalVoice(key, req.body);
+        return res.sendStatus(204);
+      } catch {
+        return res.sendStatus(409);
+      }
+    }
     const isAvatar = isOwnedAvatarKey(key, userId);
     const isReport = isOwnedReportAttachmentKey(key, userId);
     const isTicket = isOwnedTicketAttachmentKey(key, userId);
@@ -157,7 +187,7 @@ export function registerUploadRoutes(app: express.Application, ctx: AppContext) 
         return res.set('X-Content-Type-Options', 'nosniff').type(avatar.mime).send(avatar.bytes);
       }
       if (!localEnabled()) return res.sendStatus(404);
-      const bytes = await readFile(path.join(avatarDirectory, key));
+      const bytes = await readFile(existingLocalFile('avatars', key));
       const mime = imageMime(bytes);
       if (!matchesAvatarMime(key, mime)) return res.sendStatus(404);
       return res.set('X-Content-Type-Options', 'nosniff').type(mime).send(bytes);
@@ -177,7 +207,7 @@ export function registerUploadRoutes(app: express.Application, ctx: AppContext) 
         const store = resolveObjectStore();
         if (store instanceof S3ObjectStore) avatarUrl = await store.verifiedAvatarUrl(key);
         else if (localEnabled()) {
-          const bytes = await readFile(path.join(avatarDirectory, key));
+          const bytes = await readFile(existingLocalFile('avatars', key));
           if (bytes.length <= AVATAR_MAX_BYTES && matchesAvatarMime(key, imageMime(bytes))) avatarUrl = localAvatarUrl(key);
         }
       } catch { /* unverified upload must not change the profile */ }

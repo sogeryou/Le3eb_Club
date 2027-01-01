@@ -1,4 +1,4 @@
-import { adminRegionMatches, companionRegion } from "../domain/regionScope.js";
+import { adminRegionMatches, authUserOf, companionRegion } from "../domain/regionScope.js";
 import type express from 'express';
 import type { AppContext } from '../app/context.js';
 import { GAME_CATALOG, findCatalogGame, resolveStoredGame } from '../../shared/games.js';
@@ -39,6 +39,14 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
     appendAuditLog,
   } = ctx;
 
+  const companionView = (row: (typeof companions)[number]) => {
+    const { id, userId, region, serviceLanguage, gameName, intro, hourlyRate, serviceUnit, status,
+      rejectionReason, availability, firstApprovedAt, suspended, suspendedReason, createdAt, updatedAt } = row;
+    return { id, userId, region, serviceLanguage, gameName, intro, hourlyRate, serviceUnit, status,
+      rejectionReason, availability, firstApprovedAt, suspended, suspendedReason, createdAt, updatedAt,
+      services: row.services?.map(({ id, name, unitPrice, unit }) => ({ id, name, unitPrice, unit })) };
+  };
+
   app.post('/api/admin/companions/:id/service-region', authMiddleware, requireAdmin('COMPANION_REVIEW'), (req, res) => {
     const parsed = z.object({ serviceLanguage: RegionSchema, reason: z.string().trim().min(1).max(500), expectedUpdatedAt: z.number() }).strict().safeParse(req.body);
     if (!parsed.success) return sendError(res, 422, 'COMPANION_SERVICE_REGION_INVALID', 'Choose the service language and a review reason');
@@ -53,7 +61,7 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
       appendAuditLog((req as express.Request & { authUserId: string }).authUserId, 'COMPANION_SERVICE_REGION', 'companion', row.id, { region: parsed.data.serviceLanguage, reason: parsed.data.reason });
       persistState();
     } catch (error) { companions[index] = row; ctx.auditLogs.splice(0, ctx.auditLogs.length - audits); throw error; }
-    res.json(companions[index]);
+    res.json(companionView(companions[index]));
   });
 
   app.get('/api/admin/companions', authMiddleware, requireAdmin('COMPANION_REVIEW'), (req, res) => {
@@ -68,10 +76,10 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
     });
     const sorted = sortByKey(filtered, sortBy, sortDir);
     res.json(cursorPaginate(sorted.map(companion => ({
-      ...companion,
+      ...companionView(companion),
       status: companion.status === 'PENDING' ? 'PENDING_REVIEW' : companion.status,
       displayName: getUserById(companion.userId)?.username ?? null,
-      avatarUrl: getUserById(companion.userId)?.avatarUrl ?? null,
+      ...(authUserOf(req)?.adminRoleTemplate === 'CONTENT_ADMIN' ? {} : { avatarUrl: getUserById(companion.userId)?.avatarUrl ?? null }),
       canonicalGameName: resolveStoredGame(companion.gameName)?.name ?? null,
       gameResolutionRequired: !resolveStoredGame(companion.gameName),
     })), req.query.page, req.query.pageSize, req.query.cursor));
@@ -99,7 +107,7 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
     syncLegacyCompanionReview(ctx, companion, action, action === 'REJECT' ? reason : undefined, now);
     appendAuditLog((req as any).authUserId, `COMPANION_${action}`, 'companion', companion.id, { status: companion.status, ...(action === 'REJECT' ? { reason } : {}) });
     persistState();
-    res.json(companion);
+    res.json(companionView(companion));
   });
   app.patch('/api/admin/companions/:id/game', authMiddleware, requireAdmin('COMPANION_REVIEW'), (req, res) => {
     const companion = companions.find(item => item.id === req.params.id);
@@ -118,7 +126,7 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
     syncLegacyCompanionGameResolve(ctx, companion, game, now);
     appendAuditLog((req as any).authUserId, 'COMPANION_GAME_RESOLVE', 'companion', companion.id, { previous, gameId: game.id, gameName: game.name });
     persistState();
-    res.json(companion);
+    res.json(companionView(companion));
   });
   app.patch('/api/admin/companions/:id/operator', authMiddleware, requireAdmin('COMPANION_REVIEW'), zValidate(AdminOperatorPatchSchema), (req, res) => {
     const companion = companions.find(item => item.id === req.params.id);
@@ -165,7 +173,7 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
       services: companion.services
     });
     persistState();
-    res.json(companion);
+    res.json(companionView(companion));
   });
 
   app.get('/api/admin/game-policies', authMiddleware, requireAdmin('COMPANION_REVIEW'), (_req, res) => {
@@ -347,6 +355,11 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
     try { persistState(); } catch (error) { undo?.(); throw error; }
     res.json(order);
   });
+  const reviewView = (req: express.Request, review: (typeof reviews)[number]) => {
+    if (authUserOf(req)?.adminRoleTemplate !== 'CONTENT_ADMIN') return review;
+    const { id, userId, companionId, rating, content, status, moderationReason, createdAt, updatedAt } = review;
+    return { id, userId, companionId, rating, content, status, moderationReason, createdAt, updatedAt };
+  };
   app.get('/api/admin/reviews', authMiddleware, requireAdmin('REVIEW_MODERATE'), (req, res) => {
     const q = String(req.query.q || '').toLowerCase();
     const status = String(req.query.status || '');
@@ -359,7 +372,7 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
       return matchQ && matchStatus && adminRegionMatches(req, ctx.companions.find(c => c.id === item.companionId)?.region ?? getUserById(item.userId)?.region);
     });
     const sorted = sortByKey(filtered, sortBy, sortDir);
-    res.json(cursorPaginate(sorted, req.query.page, req.query.pageSize, req.query.cursor));
+    res.json(cursorPaginate(sorted.map(row => reviewView(req, row)), req.query.page, req.query.pageSize, req.query.cursor));
   });
   app.post('/api/admin/reviews/:id/moderate', authMiddleware, requireAdmin('REVIEW_MODERATE'), (req, res) => {
     const review = reviews.find(item => item.id === req.params.id);
@@ -372,7 +385,7 @@ export function registerAdminReviewRoutes(app: express.Application, ctx: AppCont
     review.moderationReason = body.reason || review.moderationReason;
     appendAuditLog((req as any).authUserId, `REVIEW_${action}`, 'review', review.id, { reason: review.moderationReason });
     persistState();
-    res.json(review);
+    res.json(reviewView(req, review));
   });
   app.get('/api/admin/risk-events', authMiddleware, requireAdmin('RISK_REVIEW'), (req, res) => {
     const status = String(req.query.status || '');

@@ -131,8 +131,8 @@ test('a service priced per match shows its unit from the card to the order page,
       await expect(rows).toHaveCount(2);
       expect(listReads).toContain('/api/orders?role=buyer&excludeStatus=CREATED&tab=ALL&limit=20');
       expect(listReads.filter(read => read === '/api/orders')).toEqual([]);
-      // Each row says what was ordered in the unit it was ordered in.
-      await expect(rows.filter({ hasText: 'PUBG Mobile' })).toContainText(text.three);
+      // A row is the service and its time; what was ordered, in its unit, is on the order page (below).
+      await expect(rows.filter({ hasText: 'PUBG Mobile' })).not.toContainText(text.three);
       await expect(rows.filter({ hasText: 'EA Sports FC' })).not.toContainText(text.unit);
       for (const time of await rows.locator('bdi[dir="ltr"]').allTextContents()) expect(time).toMatch(orderTime);
       await noSidewaysScroll(tab);
@@ -207,7 +207,9 @@ test('a service priced per match shows its unit from the card to the order page,
     await expect(playerPage.locator('article')).toHaveCount(1);
     expect(playerReads).toContain('/api/orders?role=companion&tab=ALL&limit=20');
     await expect(playerPage.locator('article')).toContainText('[LOCAL] Buyer 1');
-    await expect(playerPage.locator('article')).toContainText('3 matches');
+    // How much was ordered, in the unit of the service, is on the order page.
+    await playerPage.locator('article').getByRole('button').first().click();
+    await expect(playerPage.locator('dl')).toContainText('3 matches');
     // Their own service page shows the unit they charge by.
     await playerPage.goto(app.origin);
     await button(playerPage, 'Me').click();

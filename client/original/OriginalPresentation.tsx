@@ -1,3 +1,5 @@
+import { useNotificationPreferences } from '../stores/notificationPreferences';
+import { inboxNotificationMuted } from '@shared/notificationPreferences';
 import { useSourceCopy } from '../i18n/sourceCopy';
 import { FullSearchModal } from './modals/FullSearchModal';
 import { MarkAllReadModal } from './modals/MarkAllReadModal';
@@ -72,7 +74,8 @@ import { CommunityGamePicker } from './CommunityGamePicker';
 
 import { ImView } from '../views/ImView';
 import { ImDetailView } from '../views/ImDetailView';
-import { CompanionLevelDashboard, TaskCenter, LevelBenefits, DecayExplainerModal, IncomeReview, CustomerReview, IcebreakerPoolView } from './SupportingPages';
+import { NewUsersPage } from './pages/NewUsersPage';
+import { CompanionLevelDashboard, TaskCenter, LevelBenefits, DecayExplainerModal, IncomeReview, CustomerReview } from './SupportingPages';
 import React from 'react';
 import { Search, ArrowLeft, Users, Bell } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -148,7 +151,9 @@ export default function OriginalPresentation() {
     community,
     handleDateChange,
     systemNotifications,
+    authToken,
   } = model;
+  const notificationPreferences = useNotificationPreferences(authToken);
 return (
     <PresentationContext.Provider value={model}>
     <div
@@ -205,7 +210,7 @@ return (
                   </button>
                   <button type="button" aria-label={localizeStatic("Notifications", "الإشعارات")} onClick={() => navigateTo('NOTIFICATIONS')} className="relative grid size-11 shrink-0 place-items-center rounded-full hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand-ink">
                     <Bell aria-hidden="true" className="size-6" />
-                    {systemNotifications.some(item => !item.read) && (
+                    {systemNotifications.some(item => !item.read && !inboxNotificationMuted(notificationPreferences, item)) && (
                       <span className="absolute top-2.5 end-2.5 size-2 rounded-full bg-red-500 ring-2 ring-canvas" />
                     )}
                   </button>
@@ -272,9 +277,9 @@ return (
 
           {currentView === 'SETTINGS' && <SettingsPage />}
 
-          {currentView === 'RANKING_CENTER' && <CompanionLevelDashboard ranking={playerRanking} onBack={handleBack} onNavigate={navigateTo} />}
+          {currentView === 'RANKING_CENTER' && <CompanionLevelDashboard onBack={handleBack} onNavigate={navigateTo} />}
 
-          {currentView === 'PLAYER_CENTER' && <OriginalPlayerCenter ranking={playerRanking} />}
+          {currentView === 'PLAYER_CENTER' && <OriginalPlayerCenter />}
 
           {currentView === 'AGENCY_CENTER' && <AgencyCenterPage />}
           {currentView === 'AGENCY_CREATE' && <AgencyCreatePage />}
@@ -289,7 +294,6 @@ return (
 
           {currentView === 'COMPANION_LEVEL_DASHBOARD' && (
             <CompanionLevelDashboard
-              ranking={playerRanking}
               onBack={handleBack}
               onNavigate={navigateTo}
             />
@@ -297,7 +301,6 @@ return (
 
           {currentView === 'TASK_CENTER' && (
             <TaskCenter
-              ranking={playerRanking}
               onBack={handleBack}
               onNavigate={navigateTo}
             />
@@ -305,7 +308,6 @@ return (
 
           {currentView === 'LEVEL_BENEFITS' && (
             <LevelBenefits
-              ranking={playerRanking}
               onBack={handleBack}
             />
           )}
@@ -355,7 +357,7 @@ return (
             <motion.div
               key="new_users-view"
             >
-              <IcebreakerPoolView onBack={handleBack} />
+              <NewUsersPage onBack={handleBack} />
             </motion.div>
           )}
 
@@ -424,7 +426,6 @@ return (
       <AnimatePresence>
         {showDecayExplainer && (
           <DecayExplainerModal
-            ranking={playerRanking}
             onClose={() => setShowDecayExplainer(false)}
             onGoToTasks={() => {
               setShowDecayExplainer(false);

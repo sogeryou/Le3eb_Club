@@ -1,3 +1,5 @@
+import { registerManualPayout } from './manualPayout.js';
+import { withdrawalView } from '../domain/manualPayout.js';
 import { createHash } from 'node:crypto';
 import type express from 'express';
 import { z } from 'zod';
@@ -17,7 +19,7 @@ const withdrawal = amount.extend({ channel: z.literal('manual').default('manual'
 const key = z.string().regex(/^[A-Za-z0-9_.:-]{8,128}$/);
 export function rollingWithdrawalCount(rows: Pick<WithdrawalRequest, 'userId' | 'createdAt' | 'status'>[], userId: string, now: number) {
   return rows.filter(w => w.userId === userId && w.createdAt > now - 7 * 86400000 &&
-    w.status !== 'REJECTED' && w.status !== 'CANCELLED').length;
+    w.status !== 'REJECTED' && w.status !== 'CANCELLED' && w.status !== 'FAILED_NOT_SENT' && w.status !== 'FAILED_RETURNED').length;
 }
 
 export function registerDiamondRoutes(app: express.Application, ctx: AppContext, pricing: (req: express.Request) => MoneyConfig) {
@@ -64,67 +66,7 @@ export function registerDiamondRoutes(app: express.Application, ctx: AppContext,
     res.json(current());
   });
 
-  // No banking integration. Check eligibility immediately before an operator pays
-  // externally. A receipt records a completed transfer, never authorizes a new one.
-  const payout = (record: boolean): express.RequestHandler => (req, res) => {
-    res.set('Cache-Control', 'private, no-store');
-    const actorId = actor(req);
-    const row = withdrawalRequests.find(w => w.id === req.params.id);
-    if (!row) return sendError(res, 404, 'WITHDRAWAL_NOT_FOUND', 'Withdrawal not found');
-    if (row.userId === actorId) return sendError(res, 403, 'WITHDRAWAL_SELF_PAYMENT', 'Self payment forbidden');
-    const now = Date.now();
-    const receipt = record ? z.object({
-      orderRef: z.string().trim().regex(/^[A-Za-z0-9_.:-]{1,128}$/),
-      paidAt: z.number().int().safe().positive().max(now),
-    }).strict().safeParse(req.body) : undefined;
-    if (receipt && !receipt.success) return sendError(res, 422, 'WITHDRAWAL_RECEIPT_REQUIRED', 'Provide transfer reference and payment time');
-    const proof = receipt?.data;
-    if (row.status === 'PAID' && proof && row.orderRef === proof.orderRef && row.paidAt === proof.paidAt) return res.json(row);
-    if (row.status !== 'APPROVED' || !row.reviewedAt || !row.reviewedBy || row.reviewedBy === row.userId) {
-      return sendError(res, 409, 'WITHDRAWAL_NOT_APPROVED', 'An approved unpaid withdrawal is required');
-    }
-    if (proof && proof.paidAt < row.reviewedAt) return sendError(res, 422, 'WITHDRAWAL_RECEIPT_INVALID', 'Payment predates approval');
-    if (proof && withdrawalRequests.some(w => w.id !== row.id && w.orderRef === proof.orderRef)) {
-      return sendError(res, 409, 'WITHDRAWAL_REFERENCE_USED', 'Transfer reference already recorded');
-    }
-    const entries = ctx.ledgerState.assetLedgerEntries?.filter(e => e.referenceType === 'WITHDRAWAL' && e.referenceId === row.id) ?? [];
-    const holds = entries.filter(e => e.category === 'WITHDRAW_HOLD');
-    if (holds.length !== 1 || holds[0].userId !== row.userId || holds[0].deltas.DIAMOND_FROZEN !== row.diamondAmount ||
-        entries.some(e => e.category === 'WITHDRAW_SETTLE' || e.category === 'WITHDRAW_RELEASE') ||
-        ctx.walletTransactions.some(t => t.type === 'WITHDRAW' && t.referenceId === row.id)) {
-      return sendError(res, 409, 'WITHDRAWAL_RECONCILIATION_REQUIRED', 'Verify historical settlement before proceeding');
-    }
-    const debt = ledger.readUserAccounts(row.userId).recoverableDebt;
-    if (!proof) {
-      if (debt > 0) return sendError(res, 409, 'WALLET_DEBT_BLOCKED', 'Repay refund debt before payment');
-      if (ctx.getBanError(ctx.getUserById(row.userId), 'WITHDRAW')) {
-        return sendError(res, 403, 'DIAMOND_ACTION_BLOCKED', 'Payment unavailable');
-      }
-      const count = ctx.auditLogs.length;
-      try {
-        ctx.appendAuditLog(actorId, 'WITHDRAW_PAYOUT_CHECK', 'withdrawal', row.id, { payoutUsd: row.payoutUsd });
-        ctx.persistState();
-      } catch (error) {
-        ctx.auditLogs.splice(0, ctx.auditLogs.length - count);
-        throw error;
-      }
-      return res.json({ id: row.id, payoutUsd: row.payoutUsd, checkedAt: now, manualOnly: true });
-    }
-    const before = { ...row };
-    ledger.recordWithdrawalSettle({ userId: row.userId, withdrawalId: row.id, actorId, diamondAmount: row.diamondAmount,
-      fromFrozen: true, timestamp: now, description: 'Manual withdrawal paid' }, {
-      beforePersist() {
-        Object.assign(row, proof, { status: 'PAID', paidBy: actorId });
-        ctx.appendAuditLog(actorId, 'WITHDRAW_PAID', 'withdrawal', row.id,
-          { ...proof, payoutUsd: row.payoutUsd, diamondAmount: row.diamondAmount, recoverableDebt: debt });
-      },
-      rollbackExternal() { withdrawalRequests[withdrawalRequests.indexOf(row)] = before; },
-    });
-    res.json(row);
-  };
-  const operations = '/api/admin/operations/withdrawals/:id';
-  app.post(operations + '/payout-check', auth, ctx.requireAdmin(), superOnly, payout(false));
-  app.post(operations + '/mark-paid', auth, ctx.requireAdmin(), superOnly, payout(true));
+  registerManualPayout(app, ctx, superOnly);
 
   const submit = (withdraw: boolean): express.RequestHandler => (req, res) => {
     const userId = actor(req);
@@ -140,7 +82,7 @@ export function registerDiamondRoutes(app: express.Application, ctx: AppContext,
     const id = (withdraw ? 'wd_' : 'ex_') + createHash('sha256').update(JSON.stringify([userId, requestKey.data])).digest('hex');
     const conflict = () => sendError(res, 409, 'IDEMPOTENCY_CONFLICT', 'Key reused for a different request');
     const prior = withdrawalRequests.find(w => w.id === id && w.userId === userId);
-    if (prior) return prior.diamondAmount === diamondAmount ? res.json(prior) : conflict();
+    if (prior) return prior.diamondAmount === diamondAmount ? res.json(withdrawalView(prior)) : conflict();
     if (!withdraw) {
       const receipt = ledger.readExchange(userId, id);
       if (receipt) return receipt.diamonds === diamondAmount ? res.json(receipt) : conflict();
@@ -173,7 +115,7 @@ export function registerDiamondRoutes(app: express.Application, ctx: AppContext,
       },
       rollbackExternal() { if (withdrawalRequests[0] === row) withdrawalRequests.shift(); },
     });
-    res.status(201).json(row);
+    res.status(201).json(withdrawalView(row));
   };
   app.post('/api/wallet/exchange', auth, submit(false));
   app.get('/api/wallet/withdraw-requests', auth, (req, res) => {
@@ -193,13 +135,7 @@ export function registerDiamondRoutes(app: express.Application, ctx: AppContext,
     const start = cursor ? rows.findIndex(w => cursorFor(w) === cursor) + 1 : 0;
     if (cursor && !start) return invalid();
     const page = rows.slice(start, start + limit);
-    const items = page.map(w => ({
-      id: w.id, diamondAmount: w.diamondAmount, payoutUsd: w.payoutUsd, feeUsd: w.feeUsd,
-      status: w.status, createdAt: w.createdAt, reviewedAt: w.reviewedAt,
-      cancelledAt: w.cancelledAt, paidAt: w.paidAt,
-      // Legacy free-form notes predate the required user-facing rejection reason.
-      adminNote: w.status === 'REJECTED' && w.rules ? w.adminNote : undefined,
-    }));
+    const items = page.map(withdrawalView);
     res.json({ items, nextCursor: start + limit < rows.length ? cursorFor(page[page.length - 1]) : null });
   });
   app.post('/api/wallet/withdraw-requests', auth, submit(true));
