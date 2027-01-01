@@ -1,3 +1,4 @@
+import { fingerprints, referenceOf } from './payoutAccount.js';
 import { randomUUID } from 'node:crypto';
 import { createAtomic, deviceBanKey } from './accountDeletion.js';
 import { appendLifecycleAudit } from './lifecycleAudit.js';
@@ -139,9 +140,6 @@ function financialText<T>(id: string, rows: (scope: Scope) => T[], at: (scope: S
     return { items: first.due.length, review: first.review.length, apply: () => sort().due.forEach(clean) };
   } };
 }
-
-const pending = (id: string, tier: RetentionTier): RetentionCategory =>
-  ({ id, tier, action: 'TBD', status: 'PENDING_INTEGRATION', anchor: 'CLOSED', plan: () => NONE });
 
 const IDENTITY_KEEP = new Set(['id', 'username', 'email', 'passwordHash', 'role', 'createdAt', 'accountStatus', 'authVersion',
   'tokenEpoch', 'region', 'deletion', 'deletionReview']);
@@ -286,7 +284,9 @@ export const RETENTION_CATEGORIES: RetentionCategory[] = [
   profileRows('exposure-logs', ({ state, id, companionIds }) => [
     { rows: state.exposureLogs, match: (row: { viewerId?: string; companionId: string }) => row.viewerId === id || companionIds.has(row.companionId) },
   ]),
-  pending('payout-account-saved', 'UNASSIGNED'),
+  profileRows('payout-account-saved', ({ state, id }) => [
+    { rows: state.savedPayoutAccounts, match: (r: { userId: string }) => r.userId === id },
+  ]),
 
   // ---- 1 year: security and fraud records ----
   // Listed before the deleting entries so record IDs are still known when both fall due in one run.
@@ -516,10 +516,27 @@ export const RETENTION_CATEGORIES: RetentionCategory[] = [
       }
     } };
   } },
-  pending('payout-account-withdrawal-snapshot', 'UNASSIGNED'),
-  // A payout reference can be an on-chain transaction ID that leads to a wallet address. Planned: after five
-  // years keep only a one-way fingerprint and compare fingerprints when checking for duplicates.
-  pending('payout-reference-fingerprint', 'FINANCIAL_5Y'),
+  financialText('payout-account-withdrawal-snapshot', s => s.state.withdrawalRequests.filter(w => w.userId === s.id),
+    s => s.closedAt, w => w.accountSnapshot !== undefined, w => { delete w.accountSnapshot; }),
+  { id: 'payout-reference-fingerprint', tier: 'FINANCIAL_5Y', action: 'DEIDENTIFY', status: 'ACTIVE', anchor: 'CLOSED',
+    plan(scope) {
+      if (scope.age(FINANCIAL_MS, scope.closedAt) !== 'DUE') return NONE;
+      const rows = scope.state.withdrawalRequests.filter(w => w.userId === scope.id && (w.orderRef || w.sealedReference));
+      const ready: typeof rows = [];
+      for (const row of rows) {
+        try {
+          const ref = referenceOf(row);
+          if (ref && fingerprints(ref).length) ready.push(row);
+        } catch { /* Unreadable references need manual review. Never lose duplicate protection. */ }
+      }
+      return { items: ready.length, review: rows.length - ready.length, apply() {
+        for (const row of ready) {
+          row.orderRefFingerprint = fingerprints(referenceOf(row)!)[0];
+          delete row.orderRef;
+          delete row.sealedReference;
+        }
+      } };
+    } },
 
   // ---- kept: rows with no personal data. Anything counted here is leftover text that should not exist. ----
   { id: 'content-placeholders', tier: 'RETAINED', action: 'KEEP', status: 'RETAINED', anchor: 'CLOSED', plan({ state, id }) {

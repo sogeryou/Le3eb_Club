@@ -69,6 +69,8 @@ export type WithdrawalRequest = {
   reviewedBy?: string;
   adminNote?: string;
   orderRef?: string;
+  accountSnapshot?: string;
+  sealedReference?: string;
   sentAt?: number;
   sentBy?: string;
   orderRefFingerprint?: string;
@@ -599,6 +601,7 @@ export type PersistedState = {
     hash: string;
   }>;
   diamondPolicies?: DiamondPolicy[];
+  savedPayoutAccounts?: Array<{ id: string; userId: string; envelope: string }>;
   withdrawalRequests: WithdrawalRequest[];
   moderationReports: ModerationReport[];
   moderationAppeals?: ModerationAppeal[];

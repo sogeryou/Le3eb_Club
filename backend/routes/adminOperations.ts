@@ -1,3 +1,4 @@
+import { masked, snapshot, enabled } from '../domain/payoutAccount.js';
 import { payoutAlerts, refundExposure } from '../domain/manualPayout.js';
 import { registerAdminModerationContent } from './adminModerationContent.js';
 import { adminRegionMatches } from "../domain/regionScope.js";
@@ -235,7 +236,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     const filtered = scoped.filter(w => !status || w.status === status);
     const sorted = sortByKey(filtered, 'createdAt', 'desc');
     const enriched = sorted.map(w => ({
-      ...w, ...alerts.get(w.id),
+      ...masked(w), ...alerts.get(w.id),
       username: users.find(u => u.id === w.userId)?.username
     }));
     res.json({ ...cursorPaginate(enriched, req.query.page, req.query.pageSize, req.query.cursor),
@@ -250,6 +251,11 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     const decision = body.decision;
     const note = body.note?.trim() ?? '';
     if (w.userId === (req as express.Request & { authUserId: string }).authUserId) return sendError(res, 403, 'WITHDRAWAL_SELF_REVIEW', 'Self review forbidden');
+    if (decision === 'APPROVE') {
+      const account = snapshot(w);
+      if (!account) return sendError(res, 409, 'PAYOUT_ACCOUNT_REQUIRED', 'Reject and request a new application');
+      if (!enabled(account)) return sendError(res, 409, 'PAYOUT_METHOD_DISABLED', 'Method unavailable');
+    }
     if (decision === 'APPROVE' && ctx.getBanError(ctx.getUserById(w.userId), 'WITHDRAW')) {
       return sendError(res, 403, 'DIAMOND_ACTION_BLOCKED', 'Approval unavailable');
     }
@@ -294,7 +300,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
         throw error;
       }
     }
-    res.json(w);
+    res.json(masked(w));
   });
   const reqUserId = (req: express.Request) => (req as express.Request & { authUserId: string }).authUserId;
   const auditTargetTypeFor = (targetType: 'COMMUNITY_POST' | 'COMMUNITY_COMMENT') =>

@@ -1,3 +1,5 @@
+import { payoutEnv, wise } from './payoutFixture.js';
+import { binding, seal } from '../../backend/domain/payoutAccount.js';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -56,7 +58,16 @@ export async function startAdminFixtureApp() {
   state.orders.push(FIXTURES.disputedOrder, FIXTURES.createdOrder);
   state.reviews.push(FIXTURES.review);
   state.riskEvents.push(FIXTURES.riskEvent);
-  state.withdrawalRequests.push(FIXTURES.withdrawal, FIXTURES.withdrawalTooLarge);
+  const old = process.env.PAYOUT_KEYRING;
+  try {
+    process.env.PAYOUT_KEYRING = payoutEnv.PAYOUT_KEYRING;
+    for (const row of [FIXTURES.withdrawal, FIXTURES.withdrawalTooLarge]) {
+      state.withdrawalRequests.push({ ...row, accountSnapshot: seal(JSON.stringify(wise), binding(row)) });
+    }
+  } finally {
+    if (old === undefined) delete process.env.PAYOUT_KEYRING;
+    else process.env.PAYOUT_KEYRING = old;
+  }
   state.moderationReports.push(FIXTURES.report);
   state.schemaVersion = 14; // Import the synthetic opening balances on restart.
   state.companionGames = [];
@@ -65,7 +76,7 @@ export async function startAdminFixtureApp() {
   const fixtureDir = mkdtempSync(path.join(tmpdir(), 'le3eb-admin-fixture-'));
   const fixture = path.join(fixtureDir, 'storage.json');
   writeFileSync(fixture, JSON.stringify(state));
-  const app = await isolatedApp({ seeded: false, restoreFrom: fixture });
+  const app = await isolatedApp({ seeded: false, restoreFrom: fixture, env: payoutEnv });
 
   const call = async (method: string, url: string, token?: string, data?: object) => {
     const response = await fetch(app.origin + url, {

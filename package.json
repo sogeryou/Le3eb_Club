@@ -38,6 +38,7 @@
     "@tailwindcss/vite": "^4.1.14",
     "@vitejs/plugin-react": "^5.0.4",
     "argon2": "^0.41.1",
+    "bs58check": "4.0.0",
     "cors": "^2.8.5",
     "decimal.js": "^10.4.3",
     "express": "^4.21.2",
