@@ -1,3 +1,4 @@
+import { reviewedAdjust } from '../helpers/financeReview.js';
 import { createAssetLedgerService } from '../../backend/domain/assetLedger';
 import { expect, test } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -10,7 +11,7 @@ import { createAccountDeletion, COOLING_MS } from '../../backend/domain/accountD
 
 test('shows real balances in three languages and completes request and verified cancellation', async ({ browser }) => {
   test.setTimeout(120000);
-  const app = await isolatedApp({ client: true });
+  const app = await isolatedApp({ secondReviewer: true, client: true });
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
@@ -24,10 +25,8 @@ test('shows real balances in three languages and completes request and verified 
     };
     const session = await login('buyer1@local.le3eb.invalid');
     const admin = await login('admin@local.le3eb.invalid');
-    const adjusted = await page.request.post(app.origin + '/api/admin/operations/users/' + session.user.id + '/wallet-adjust', {
-      headers: { Authorization: 'Bearer ' + admin.token }, data: { coinDelta: 1200, diamondDelta: 250, reason: 'Isolated deletion acceptance fixture' },
-    });
-    expect(adjusted.ok()).toBe(true);
+    const adjusted = await reviewedAdjust(app.origin, admin.token, session.user.id, { coinDelta: 1200, diamondDelta: 250, reason: 'Isolated deletion acceptance fixture' });
+    expect(adjusted.ok).toBe(true);
     await page.addInitScript(({ token, key }) => {
       localStorage.setItem(key, token);
       if (!localStorage.getItem('le3eb_locale')) localStorage.setItem('le3eb_locale', 'en');

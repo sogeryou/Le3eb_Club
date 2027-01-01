@@ -1,3 +1,4 @@
+import { reviewedAdjust } from '../helpers/financeReview.js';
 import { payoutEnv, confirmedPayout } from '../helpers/payoutFixture';
 import bs58check from 'bs58check';
 import { expect as baseExpect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
@@ -93,14 +94,14 @@ test.describe.serial('withdrawal: awaiting arrival, confirm arrival, return', ()
   test.beforeAll(async ({ playwright }) => {
     test.setTimeout(240_000);
     request = await playwright.request.newContext();
-    app = await isolatedApp({ env: payoutEnv, client: true, startupTimeoutMs: 180_000 });
+    app = await isolatedApp({ secondReviewer: true, env: payoutEnv, client: true, startupTimeoutMs: 180_000 });
     [admin, player] = await Promise.all(['admin', 'freefire'].map(login));
     await api(admin, '/api/admin/users/local_content_admin/role-template', { roleTemplate: 'FINANCE_ADMIN' });
     finance = await login('content-admin');
     const policy = await api(admin, '/api/admin/finance/diamond-policy');
     await api(admin, '/api/admin/finance/diamond-policy', { expectedVersion: policy.version, rules: { withdrawWeeklyLimit: 30 }, reason: 'E2E fixture' }, 'PATCH');
-    await api(admin, `/api/admin/operations/users/${PLAYER}/wallet-adjust`, { diamondDelta: 15000, reason: 'E2E fixture' });
-    await api(admin, '/api/admin/operations/users/local_admin/wallet-adjust', { diamondDelta: 3000, reason: 'E2E fixture' });
+    await reviewedAdjust(app.origin, admin, PLAYER, { diamondDelta: 15000, reason: 'E2E fixture' });
+    await reviewedAdjust(app.origin, admin, 'local_admin', { diamondDelta: 3000, reason: 'E2E fixture' });
     for (const key of ['arrive', 'giveBack', 'unsent', 'race'] as const) {
       ids[key] = await withdraw(player, 'payout-confirm-' + key);
       await api(admin, `/api/admin/operations/withdrawals/${ids[key]}/review`, { decision: 'APPROVE' });

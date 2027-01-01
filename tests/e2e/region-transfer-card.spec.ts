@@ -1,3 +1,4 @@
+import { reviewedAdjust } from '../helpers/financeReview.js';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
@@ -26,7 +27,7 @@ const isolates = /[\u2066\u2068\u2069]/g;
 test('operator transfer card: readable rate, a reason for each failure, and four languages', async ({ browser }, info) => {
   test.setTimeout(300000);
   // The Turkish region sells 2 USD for 127 coins after the channel fee, so the card has a real rate to explain.
-  const app = await isolatedApp({ client: true, startupTimeoutMs: 45000,
+  const app = await isolatedApp({ secondReviewer: true, client: true, startupTimeoutMs: 45000,
     env: { REGION_PRICES_JSON: JSON.stringify({ tr: { rechargeAmountsUsd: [5, 2], coinsPerUsd: 67, sandboxChannelFeeUsd: 0.1 } }) } });
   const evidence = process.env.REGION_CAPTURE_EVIDENCE ? path.join(process.cwd(), 'docs/testing/region-transfer-card') : info.outputPath('card');
   mkdirSync(evidence, { recursive: true });
@@ -42,7 +43,7 @@ test('operator transfer card: readable rate, a reason for each failure, and four
       expect(result.ok(), url + ' ' + result.status()).toBe(true); return result.json();
     };
     const adjust = (id: string, coinDelta: number, diamondDelta = 0) =>
-      post(admin, '/api/admin/operations/users/' + id + '/wallet-adjust', { coinDelta, diamondDelta, reason: 'Disposable screenshot fixture only' });
+      reviewedAdjust(app.origin, admin, id, { coinDelta, diamondDelta, reason: 'Disposable screenshot fixture only' });
 
     // buyer 1: 100 coins and 20 diamonds, nothing pending.
     await adjust('local_buyer_1', 100, 20);

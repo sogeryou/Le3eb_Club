@@ -1,3 +1,4 @@
+import { approveFixture } from '../helpers/financeReview.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startAdminFixtureApp } from '../helpers/adminFixture.js';
 
@@ -166,7 +167,9 @@ describe.sequential('admin operations routes', () => {
       expect((await call('POST', url, tokens.super, { coins: -5 })).status).toBe(400);
       const before = state().wallets.local_buyer_1.balance;
       const result = await call('POST', url, tokens.super, { coins: 25, code: 'WELCOME' });
-      expect(result.status).toBe(200);
+      expect(result.status).toBe(202);
+      expect(state().wallets.local_buyer_1.balance).toBe(before);
+      await approveFixture(fx.app.origin, result.body.id);
       expect(state().wallets.local_buyer_1.balance).toBe(before + 25);
       expect(audit('USER_VOUCHER_GRANT', 'local_buyer_1')).toBeTruthy();
     });

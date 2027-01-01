@@ -1,3 +1,4 @@
+import { reviewedAdjust } from '../helpers/financeReview.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -53,9 +54,9 @@ describe.sequential('upload folders follow the data directory', () => {
     }).sort();
 
   beforeAll(async () => {
-    app = await isolatedApp();
+    app = await isolatedApp({ secondReviewer: true });
     [buyer, player] = [await login('buyer1'), await login('pubg')];
-    const funded = await call('POST', '/api/admin/operations/users/local_buyer_1/wallet-adjust', await login('admin'), { coinDelta: 100, reason: 'Upload folder test' });
+    const funded = await reviewedAdjust(app.origin, await login('admin'), 'local_buyer_1', { coinDelta: 100, reason: 'Upload folder test' });
     expect(funded.status).toBe(200);
   }, 60000);
   afterAll(async () => { await app?.stop(); rmSync(moved, { recursive: true, force: true }); });

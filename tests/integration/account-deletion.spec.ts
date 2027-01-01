@@ -1,3 +1,4 @@
+import { reviewedAdjust } from '../helpers/financeReview.js';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -6,7 +7,7 @@ import { isolatedApp } from '../helpers/isolatedApp.js';
 import { LOCAL_SEED_ACCOUNTS, LOCAL_SEED_PASSWORD } from '../../scripts/seed-local.js';
 
 let app: Awaited<ReturnType<typeof isolatedApp>>;
-beforeAll(async () => { app = await isolatedApp(); }, 25000);
+beforeAll(async () => { app = await isolatedApp({ secondReviewer: true }); }, 25000);
 afterAll(async () => { if (app) await app.stop(); });
 const email = LOCAL_SEED_ACCOUNTS.find(a => a.email.startsWith('buyer1@'))!.email;
 const buyer2Email = LOCAL_SEED_ACCOUNTS.find(a => a.email.startsWith('buyer2@'))!.email;
@@ -38,7 +39,7 @@ it('returns 409 without partial rollback when requesting deletion after placing 
   const buyer = await loginAs(buyer2Email);
   const admin = await loginAs(adminEmail);
   const companion = app.state().companions.find((c: { status: string }) => c.status === 'APPROVED');
-  expect((await call(`/api/admin/operations/users/${buyer.user.id}/wallet-adjust`, admin.token, {
+  expect((await reviewedAdjust(app.origin, admin.token, buyer.user.id, {
     coinDelta: 500, reason: 'Live order deletion test',
   })).status).toBe(200);
   // Creating a live order attaches an Object.freeze() moneyPolicy snapshot in memory.
@@ -265,7 +266,7 @@ it('queues asset snapshot conflicts for admin review and blocks direct risk-even
   const code = await mailCode('delete:' + buyer2.user.id, buyer2Email);
 
   // Mutate wallet after preview so revision drifts.
-  expect((await call(`/api/admin/operations/users/${buyer2.user.id}/wallet-adjust`, admin.token, {
+  expect((await reviewedAdjust(app.origin, admin.token, buyer2.user.id, {
     coinDelta: 50, reason: 'Trigger conflict test',
   })).status).toBe(200);
 
@@ -333,7 +334,7 @@ it('executes due requests after restart, forfeits unwithdrawn diamonds, redacts 
   const companion = app.state().companions.find((c: { userId: string }) => c.userId === peer.user.id);
 
   // Give buyer1 unwithdrawn diamonds, a community post with a peer comment, and an approved review.
-  expect((await call(`/api/admin/operations/users/${session.user.id}/wallet-adjust`, admin.token, {
+  expect((await reviewedAdjust(app.origin, admin.token, session.user.id, {
     diamondDelta: 120, reason: 'Diamond forfeiture fixture',
   })).status).toBe(200);
 

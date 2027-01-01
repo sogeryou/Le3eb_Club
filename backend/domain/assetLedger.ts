@@ -2507,7 +2507,25 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
     }, hooks);
   }
 
+  // Both postings and the decision share one rollback boundary and one durable write.
+  function recordTradeRefund(input: {
+    id: string; buyer: string; recipient: string; lotId: string; coins: number; diamonds: number; actorId: string;
+  }, hooks: AtomicHooks) {
+    const { id, buyer, recipient, lotId, coins, diamonds, actorId } = input;
+    return runAtomic([buyer, recipient], () => {
+      if (diamonds) {
+        const lot = state.assetLots!.find(l => l.id === lotId && l.userId === recipient && l.assetType === 'DIAMOND');
+        if (!lot || lot.remainingAmount < diamonds) throw Error('REFUND_SOURCE_UNAVAILABLE');
+        recordAdminAdjust({ userId: recipient, diamondDelta: -diamonds, referenceId: id,
+          actorId, idempotencyKey: id + ':reverse', reason: 'Income reversal', preferredDiamondLot: lotId }, { persist: false });
+      }
+      recordAdminAdjust({ userId: buyer, coinDelta: coins, referenceId: id,
+        actorId, reason: 'Transaction refund' }, { persist: false });
+    }, hooks);
+  }
+
   function recordAdminAdjust(params: {
+    preferredDiamondLot?: string;
     userId: string;
     coinDelta?: number;
 
@@ -2708,7 +2726,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
         });
       } else if (diamondDelta < 0) {
         const deduct = -diamondDelta;
-        const allocs = allocateFromBucketFifo(params.userId, 'DIAMOND', deduct, 'CONSUME');
+        const allocs = allocateFromBucketFifo(params.userId, 'DIAMOND', deduct, 'CONSUME', params.preferredDiamondLot);
         const posted = postEntry({
           txGroupId,
           idempotencyKey: `${idempotencyKey}:diamond`,
@@ -2966,6 +2984,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
     recordWithdrawalRelease,
     recordWithdrawalSettle,
     recordAdminAdjust,
+    recordTradeRefund,
     recordRegionClear,
     recordAccountForfeit,
     readUserAccounts: (userId: string) => readUserAccounts(state, userId),

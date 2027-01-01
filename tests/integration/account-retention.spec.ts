@@ -1,3 +1,4 @@
+import { reviewedAdjust } from '../helpers/financeReview.js';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -26,11 +27,11 @@ const call = (url: string, token?: string, body?: unknown, method = body === und
 const loginAs = (prefix: string) => call('/api/auth/login', undefined, { email: emailOf(prefix), password: LOCAL_SEED_PASSWORD }).then(r => r.json());
 
 beforeAll(async () => {
-  app = await isolatedApp();
+  app = await isolatedApp({ secondReviewer: true });
   const admin = await loginAs('admin@');
   const buyer = await loginAs('buyer1@');
   // Any admin action writes an audit entry; it becomes the sealed one below.
-  expect((await call(`/api/admin/operations/users/${buyer.user.id}/wallet-adjust`, admin.token, { coinDelta: 1, reason: 'retention fixture' })).status).toBe(200);
+  expect((await reviewedAdjust(app.origin, admin.token, buyer.user.id, { coinDelta: 1, reason: 'retention fixture' })).status).toBe(200);
   await app.restart({}, () => {
     const state = app.state();
     const now = Date.now();
@@ -147,7 +148,8 @@ it('removes due data and files once the switch is on, and a second start changes
   expect(closed.deletion.retention.profileFilesPurgedAt).toBeGreaterThan(0);
   expect(state.auditLogs.some((log: { action: string; targetId: string }) => log.action === 'ACCOUNT_RETENTION_PURGED' && log.targetId === CLOSED)).toBe(true);
   // Other accounts are untouched.
-  expect(state.users.filter((user: { deletion?: unknown }) => !user.deletion).length).toBe(LOCAL_SEED_ACCOUNTS.length);
+  expect(state.users.filter((user: { deletion?: unknown }) => !user.deletion).map(user => user.id).sort())
+    .toEqual([...LOCAL_SEED_ACCOUNTS.map(user => user.id), 'local_second'].sort());
 
   // Uploads that were never attached go on the next run, once no ticket or report of the account is left.
   let runs = runLog().length;

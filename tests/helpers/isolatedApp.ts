@@ -7,6 +7,7 @@ import { spawn, spawnSync } from 'node:child_process';
 
 export async function isolatedApp(options: {
   seeded?: boolean;
+  secondReviewer?: boolean;
   databaseUrl?: string;
   demoFlag?: 'unset' | 'false';
   restoreFrom?: string;
@@ -68,6 +69,14 @@ export async function isolatedApp(options: {
       cwd: root, env: { ...env, LE3EB_LOCAL_SEED: '1' }, encoding: 'utf8', timeout: 20_000,
     });
     if (result.status !== 0) throw new Error('Local seed failed: ' + result.stderr);
+    if (options.secondReviewer) {
+      const file = path.join(root, 'backend/data/storage.json');
+      const seed = JSON.parse(readFileSync(file, 'utf8'));
+      const admin = seed.users.find((u: { id: string }) => u.id === 'local_admin');
+      seed.users.push({ ...admin, id: 'local_second', username: 'Second reviewer', email: 'second@local.le3eb.invalid',
+        adminRoleTemplate: 'FINANCE_ADMIN', permissions: ['FINANCE_RECON','RECHARGE_MANUAL'] });
+      writeFileSync(file, JSON.stringify(seed));
+    }
   }
   if (process.env.CARD7_MUTATE_CHARGE === '1') {
     const target = path.join(root, 'backend/domain/orderFunding.ts');

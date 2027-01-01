@@ -1,3 +1,4 @@
+import { reviewedAdjust } from '../helpers/financeReview.js';
 import bs58check from 'bs58check';
 import { payoutEnv, confirmedPayout } from '../helpers/payoutFixture.js';
 import { verifyLedgerInvariants } from '../../backend/domain/assetLedger';
@@ -99,9 +100,9 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     shots = process.env.QA_CAPTURE ? path.resolve('qa-artifacts/withdrawals') : info.outputPath('evidence');
     mkdirSync(shots, { recursive: true });
     request = await playwright.request.newContext();
-    app = await isolatedApp({ env: payoutEnv, client: true, startupTimeoutMs: 120_000 });
+    app = await isolatedApp({ secondReviewer: true, env: payoutEnv, client: true, startupTimeoutMs: 120_000 });
     [admin, player, debtor] = await Promise.all(['admin', 'freefire', 'pubg'].map(login));
-    await api(admin, `/api/admin/operations/users/${PLAYER}/wallet-adjust`, { diamondDelta: 15100, reason: 'E2E fixture' });
+    await reviewedAdjust(app.origin, admin, PLAYER, { diamondDelta: 15100, reason: 'E2E fixture' });
   });
   test.afterAll(async () => {
     await request?.dispose();
@@ -293,11 +294,11 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     }
 
     // Refund debt: a recharge is spent (taken back here by an admin adjustment), then charged back.
-    await api(admin, `/api/admin/operations/users/${DEBTOR}/wallet-adjust`, { diamondDelta: 500, reason: 'E2E fixture' });
+    await reviewedAdjust(app.origin, admin, DEBTOR, { diamondDelta: 500, reason: 'E2E fixture' });
     const policy = await api(debtor, '/api/money/policy');
     const order = await api(debtor, '/api/recharge/create', { packageId: 'usd_1', paymentMethod: 'GOOGLE_PAY', policyId: policy.policyId });
     await api(debtor, '/api/recharge/verify', { orderId: order.id, transactionId: 'e2e-debt-1', receipt: 'sandbox-ok', status: 'SUCCESS' });
-    await api(admin, `/api/admin/operations/users/${DEBTOR}/wallet-adjust`, { coinDelta: -100, reason: 'E2E fixture' });
+    await reviewedAdjust(app.origin, admin, DEBTOR, { coinDelta: -100, reason: 'E2E fixture' });
     await api(admin, '/api/recharge/chargeback', { transactionId: 'e2e-debt-1' });
     expect(app.state().wallets[DEBTOR].recoverableDebt).toBe(100);
     for (const locale of ['en', 'ar'] as const) {
@@ -504,7 +505,7 @@ test.describe.serial('diamond withdrawal and exchange', () => {
 
   test('wallet: a long list of requests loads the next page on scroll', async ({ browser }) => {
     test.setTimeout(180_000);
-    await api(admin, '/api/admin/operations/users/local_player_fc/wallet-adjust', { diamondDelta: 3000 * 23, reason: 'E2E fixture' });
+    await reviewedAdjust(app.origin, admin, 'local_player_fc', { diamondDelta: 3000 * 23, reason: 'E2E fixture' });
     await patchPolicy({ withdrawWeeklyLimit: 30 });
     const owner = await login('fc');
     const { policyId } = await api(owner, '/api/money/policy');
@@ -546,11 +547,11 @@ test.describe.serial('diamond withdrawal and exchange', () => {
     for (const id of [debtId, debtIdAr]) await api(admin, `/api/admin/operations/withdrawals/${id}/review`, { decision: 'APPROVE' });
     const order = await api(owner, '/api/recharge/create', { packageId: 'usd_1', paymentMethod: 'GOOGLE_PAY', policyId });
     await api(owner, '/api/recharge/verify', { orderId: order.id, transactionId: 'e2e-debt-2', receipt: 'sandbox-ok', status: 'SUCCESS' });
-    await api(admin, '/api/admin/operations/users/local_player_fc/wallet-adjust', { coinDelta: -100, reason: 'E2E fixture' });
+    await reviewedAdjust(app.origin, admin, 'local_player_fc', { coinDelta: -100, reason: 'E2E fixture' });
     await api(admin, '/api/recharge/chargeback', { transactionId: 'e2e-debt-2' });
     expect(app.state().wallets.local_player_fc.recoverableDebt).toBe(100);
     // The super admin's own approved request: the pre-check refuses it for another reason.
-    await api(admin, '/api/admin/operations/users/local_admin/wallet-adjust', { diamondDelta: 3000, reason: 'E2E fixture' });
+    await reviewedAdjust(app.origin, admin, 'local_admin', { diamondDelta: 3000, reason: 'E2E fixture' });
     const own = await request.post(app.origin + '/api/wallet/withdraw-requests', {
       headers: { Authorization: 'Bearer ' + admin, 'Idempotency-Key': 'e2e-own-request' }, data: { ...confirmedPayout, diamondAmount: 3000 },
     });
