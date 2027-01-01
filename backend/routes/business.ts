@@ -10,7 +10,13 @@ import { CompanionApplySchema, CreateOrderSchema, ExposureBatchSchema, ReportSta
 import { rankCompanions } from '../algo/m6Exposure.js';
 import type { AppContext } from '../app/context.js';
 import { zValidate } from '../middleware/validate.js';
-import { COUPON_FEATURE_UNAVAILABLE, hasCouponOrderParameter, isCouponsEnabled, type CouponGrant } from './ops.js';
+import {
+  COUPON_FEATURE_UNAVAILABLE,
+  COUPON_PARAMETER_UNSUPPORTED,
+  inspectCouponOrderParameters,
+  isCouponsEnabled,
+  type CouponGrant,
+} from './ops.js';
 import { bookableServices, companionServiceUnit, publicCompanion } from '../domain/publicCompanion.js';
 import { authUserOf, companionRegion, viewerRegion } from '../domain/regionScope.js';
 import { moneyConfig, moneySnapshot } from '../policy/moneyConfig.js';
@@ -394,9 +400,19 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     const body = (req as express.Request & { validatedBody: {
       companionId: string; serviceId?: string; serviceName?: string; quantity: number; couponGrantId?: string; requestId?: string;
     } }).validatedBody;
-    const signature = JSON.stringify([body.companionId, body.serviceName ?? null, body.quantity, body.couponGrantId ?? null,
-      ...(body.serviceId ? [body.serviceId] : [])]);
-    const hasCouponParam = Boolean(body.couponGrantId) || hasCouponOrderParameter(req.body);
+    const couponParams = inspectCouponOrderParameters(req.body);
+    const baseSignatureParts = [
+      body.companionId,
+      body.serviceName ?? null,
+      body.quantity,
+      body.couponGrantId ?? null,
+      ...(body.serviceId ? [body.serviceId] : []),
+    ];
+    const signature = JSON.stringify(
+      couponParams.hasUnsupportedAlias
+        ? [...baseSignatureParts, couponParams.unsupportedAliases]
+        : baseSignatureParts,
+    );
     if (body.requestId) {
       const existing = orders.find(order => order.userId === userId && order.createRequestId === body.requestId);
       if (existing) {
@@ -407,13 +423,23 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
         return sendOrder(req, res, existing);
       }
     }
-    if (hasCouponParam && !isCouponsEnabled()) {
-      return sendError(
-        res,
-        COUPON_FEATURE_UNAVAILABLE.status,
-        COUPON_FEATURE_UNAVAILABLE.code,
-        COUPON_FEATURE_UNAVAILABLE.message,
-      );
+    if (couponParams.hasAnyCouponParam) {
+      if (!isCouponsEnabled()) {
+        return sendError(
+          res,
+          COUPON_FEATURE_UNAVAILABLE.status,
+          COUPON_FEATURE_UNAVAILABLE.code,
+          COUPON_FEATURE_UNAVAILABLE.message,
+        );
+      }
+      if (couponParams.hasUnsupportedAlias) {
+        return sendError(
+          res,
+          COUPON_PARAMETER_UNSUPPORTED.status,
+          COUPON_PARAMETER_UNSUPPORTED.code,
+          COUPON_PARAMETER_UNSUPPORTED.message,
+        );
+      }
     }
     funding.expireDue(Date.now(), userId);
     const companion = companions.find(c => c.id === body.companionId);
@@ -511,8 +537,8 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
     const qty = body.quantity;
     let totalPrice = unitPrice * qty;
     let couponGrant: CouponGrant | undefined;
-    if (body.couponGrantId) {
-      couponGrant = couponGrants.find(g => g.id === body.couponGrantId && g.userId === userId);
+    if (couponParams.couponGrantId) {
+      couponGrant = couponGrants.find(g => g.id === couponParams.couponGrantId && g.userId === userId);
       if (!couponGrant || couponGrant.status !== 'ACTIVE' || couponGrant.expiresAt < Date.now()) {
         return sendError(res, 400, 'COUPON_INVALID', 'Coupon grant invalid');
       }

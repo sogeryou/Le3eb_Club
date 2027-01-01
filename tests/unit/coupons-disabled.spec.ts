@@ -8,7 +8,9 @@ import type { OrderEntity } from '../../backend/domain/types.js';
 import { registerBusinessRoutes } from '../../backend/routes/business.js';
 import {
   COUPON_FEATURE_UNAVAILABLE,
+  COUPON_PARAMETER_UNSUPPORTED,
   hasCouponOrderParameter,
+  inspectCouponOrderParameters,
   registerOpsRoutes,
   type CouponGrant,
   type CouponTemplate,
@@ -62,13 +64,55 @@ describe('COUPONS_ENABLED server-side feature flag parsing', () => {
 });
 
 describe('coupon backend endpoints and unified feature flag', () => {
-  it('detects coupon parameters on order payloads without blocking plain orders', () => {
-    expect(hasCouponOrderParameter(undefined)).toBe(false);
-    expect(hasCouponOrderParameter(null)).toBe(false);
+  it('unifies detection of couponGrantId, couponCode, and couponId including mixed payloads', () => {
+    expect(inspectCouponOrderParameters(undefined)).toEqual({
+      unsupportedAliases: {},
+      hasUnsupportedAlias: false,
+      hasAnyCouponParam: false,
+    });
+    expect(inspectCouponOrderParameters(null)).toEqual({
+      unsupportedAliases: {},
+      hasUnsupportedAlias: false,
+      hasAnyCouponParam: false,
+    });
+    expect(inspectCouponOrderParameters({ companionId: 'cp_1', quantity: 1 })).toEqual({
+      couponGrantId: undefined,
+      unsupportedAliases: {},
+      hasUnsupportedAlias: false,
+      hasAnyCouponParam: false,
+    });
+    expect(inspectCouponOrderParameters({ companionId: 'cp_1', quantity: 1, couponGrantId: '', couponCode: '', couponId: null })).toEqual({
+      couponGrantId: undefined,
+      unsupportedAliases: {},
+      hasUnsupportedAlias: false,
+      hasAnyCouponParam: false,
+    });
+    expect(inspectCouponOrderParameters({ companionId: 'cp_1', quantity: 1, couponGrantId: 'cg_1' })).toEqual({
+      couponGrantId: 'cg_1',
+      unsupportedAliases: {},
+      hasUnsupportedAlias: false,
+      hasAnyCouponParam: true,
+    });
+    expect(inspectCouponOrderParameters({ companionId: 'cp_1', quantity: 1, couponCode: 'SAVE10' })).toEqual({
+      couponGrantId: undefined,
+      unsupportedAliases: { couponCode: 'SAVE10' },
+      hasUnsupportedAlias: true,
+      hasAnyCouponParam: true,
+    });
+    expect(inspectCouponOrderParameters({ companionId: 'cp_1', quantity: 1, couponId: 'c_1' })).toEqual({
+      couponGrantId: undefined,
+      unsupportedAliases: { couponId: 'c_1' },
+      hasUnsupportedAlias: true,
+      hasAnyCouponParam: true,
+    });
+    expect(inspectCouponOrderParameters({ companionId: 'cp_1', quantity: 1, couponGrantId: 'cg_1', couponCode: 'SAVE10', couponId: 'c_1' })).toEqual({
+      couponGrantId: 'cg_1',
+      unsupportedAliases: { couponCode: 'SAVE10', couponId: 'c_1' },
+      hasUnsupportedAlias: true,
+      hasAnyCouponParam: true,
+    });
+
     expect(hasCouponOrderParameter({ companionId: 'cp_1', quantity: 1 })).toBe(false);
-    expect(hasCouponOrderParameter({ companionId: 'cp_1', quantity: 1, couponGrantId: '' })).toBe(false);
-    expect(hasCouponOrderParameter({ companionId: 'cp_1', quantity: 1, couponGrantId: undefined })).toBe(false);
-    expect(hasCouponOrderParameter({ companionId: 'cp_1', quantity: 1, couponGrantId: 'cg_1' })).toBe(true);
     expect(hasCouponOrderParameter({ companionId: 'cp_1', quantity: 1, couponGrantId: '   ' })).toBe(true);
     expect(hasCouponOrderParameter({ companionId: 'cp_1', quantity: 1, couponId: 'c_1' })).toBe(true);
     expect(hasCouponOrderParameter({ companionId: 'cp_1', quantity: 1, couponCode: 'SAVE10' })).toBe(true);
@@ -159,9 +203,9 @@ describe('coupon backend endpoints and unified feature flag', () => {
     expect(appendAuditLog).not.toHaveBeenCalled();
   });
 
-  it('replays historical coupon orders and conflicts on changed params before blocking new coupon orders when OFF', async () => {
+  it('handles replay conflicts (including coupon-free + alias) and blocks single/mixed coupon orders when OFF', async () => {
     envState.COUPONS_ENABLED = false;
-    const historicalOrder: OrderEntity = {
+    const historicalCouponOrder: OrderEntity = {
       id: 'ord_hist_1',
       userId: 'u_buyer',
       companionId: 'cp_1',
@@ -180,6 +224,25 @@ describe('coupon backend endpoints and unified feature flag', () => {
       createRequestId: 'req_hist_coupon_1',
       createRequestSignature: JSON.stringify(['cp_1', null, 1, 'cg_used_1']),
     };
+    const historicalPlainOrder: OrderEntity = {
+      id: 'ord_hist_plain_1',
+      userId: 'u_buyer',
+      companionId: 'cp_1',
+      gameId: 'pubg',
+      serviceName: 'PUBG Mobile',
+      gameName: 'PUBG Mobile',
+      serviceUnit: 'hour',
+      quantity: 1,
+      unitPrice: 15,
+      totalPrice: 15,
+      settlementDiamonds: 15,
+      status: 'COMPLETED',
+      fundingStatus: 'SPENT',
+      createdAt: 1_700_000_060_000,
+      updatedAt: 1_700_000_120_000,
+      createRequestId: 'req_hist_plain_1',
+      createRequestSignature: JSON.stringify(['cp_1', null, 1, null]),
+    };
     const couponGrants: CouponGrant[] = [{
       id: 'cg_active_1',
       templateId: 'ct_hist_1',
@@ -188,7 +251,7 @@ describe('coupon backend endpoints and unified feature flag', () => {
       issuedAt: 1_700_000_000_100,
       expiresAt: 1_900_000_000_000,
     }];
-    const orders: OrderEntity[] = [historicalOrder];
+    const orders: OrderEntity[] = [historicalCouponOrder, historicalPlainOrder];
     const conversations: unknown[] = [];
     const wallets = {
       u_buyer: { userId: 'u_buyer', balance: 500, lastUpdated: 1_700_000_000_000 },
@@ -247,29 +310,50 @@ describe('coupon backend endpoints and unified feature flag', () => {
       { expireDue, reserve } as unknown as ReturnType<typeof createOrderFunding>,
     );
 
-    // 1) Same owner + same requestId + same params replays original historical coupon order (200).
-    const replay = await request(app).post('/api/orders').send({
+    // 1) Exact historical couponGrantId replay -> 200 original order; exact plain replay -> 200 original order.
+    const couponReplay = await request(app).post('/api/orders').send({
       companionId: 'cp_1',
       quantity: 1,
       couponGrantId: 'cg_used_1',
       requestId: 'req_hist_coupon_1',
     });
-    expect(replay.status).toBe(200);
-    expect(replay.body).toMatchObject({ id: 'ord_hist_1', totalPrice: 10, status: 'COMPLETED' });
-    expect(expireDue).toHaveBeenCalledTimes(1);
+    expect(couponReplay.status).toBe(200);
+    expect(couponReplay.body).toMatchObject({ id: 'ord_hist_1', totalPrice: 10, status: 'COMPLETED' });
 
-    // 2) Same owner + same requestId + changed params returns 409 ORDER_REQUEST_MISMATCH.
-    for (const mutated of [
-      { companionId: 'cp_1', quantity: 2, couponGrantId: 'cg_used_1', requestId: 'req_hist_coupon_1' },
-      { companionId: 'cp_1', quantity: 1, couponGrantId: 'cg_active_1', requestId: 'req_hist_coupon_1' },
-      { companionId: 'cp_1', quantity: 1, requestId: 'req_hist_coupon_1' },
+    const plainReplay = await request(app).post('/api/orders').send({
+      companionId: 'cp_1',
+      quantity: 1,
+      requestId: 'req_hist_plain_1',
+    });
+    expect(plainReplay.status).toBe(200);
+    expect(plainReplay.body).toMatchObject({ id: 'ord_hist_plain_1', totalPrice: 15, status: 'COMPLETED' });
+
+    // 2) Replaying a coupon-free order with ANY non-empty alias returns 409 (NOT the old order).
+    for (const mutatedPlain of [
+      { companionId: 'cp_1', quantity: 1, couponCode: 'SAVE10', requestId: 'req_hist_plain_1' },
+      { companionId: 'cp_1', quantity: 1, couponId: 'c_1', requestId: 'req_hist_plain_1' },
+      { companionId: 'cp_1', quantity: 1, couponGrantId: 'cg_active_1', requestId: 'req_hist_plain_1' },
+      { companionId: 'cp_1', quantity: 1, couponGrantId: 'cg_active_1', couponCode: 'SAVE10', requestId: 'req_hist_plain_1' },
     ]) {
-      const conflict = await request(app).post('/api/orders').send(mutated);
+      const conflict = await request(app).post('/api/orders').send(mutatedPlain);
       expect(conflict.status).toBe(409);
       expect(conflict.body.error.code).toBe('ORDER_REQUEST_MISMATCH');
     }
 
-    // 3) Different owner reusing same requestId cannot replay another user's order -> blocked with 503.
+    // 3) Replaying a historical coupon order with changed params or added alias returns 409.
+    for (const mutatedCoupon of [
+      { companionId: 'cp_1', quantity: 2, couponGrantId: 'cg_used_1', requestId: 'req_hist_coupon_1' },
+      { companionId: 'cp_1', quantity: 1, couponGrantId: 'cg_active_1', requestId: 'req_hist_coupon_1' },
+      { companionId: 'cp_1', quantity: 1, requestId: 'req_hist_coupon_1' },
+      { companionId: 'cp_1', quantity: 1, couponGrantId: 'cg_used_1', couponCode: 'EXTRA', requestId: 'req_hist_coupon_1' },
+      { companionId: 'cp_1', quantity: 1, couponGrantId: 'cg_used_1', couponId: 'c_extra', requestId: 'req_hist_coupon_1' },
+    ]) {
+      const conflict = await request(app).post('/api/orders').send(mutatedCoupon);
+      expect(conflict.status).toBe(409);
+      expect(conflict.body.error.code).toBe('ORDER_REQUEST_MISMATCH');
+    }
+
+    // 4) Cross-user requestId reuse cannot replay another user's order -> blocked with 503.
     currentUser = 'u_other';
     const otherUserAttempt = await request(app).post('/api/orders').send({
       companionId: 'cp_1',
@@ -280,7 +364,7 @@ describe('coupon backend endpoints and unified feature flag', () => {
     expect(otherUserAttempt.status).toBe(COUPON_FEATURE_UNAVAILABLE.status);
     expect(otherUserAttempt.body.error.code).toBe(COUPON_FEATURE_UNAVAILABLE.code);
 
-    // 4) New coupon orders (fresh/no requestId) are rejected with 503 before expireDue, reserve, or persistence.
+    // 5) New orders with single or mixed coupon parameters fail with 503 before expireDue, reserve, or persist.
     currentUser = 'u_buyer';
     const expireCountBeforeNew = expireDue.mock.calls.length;
     const newPayloads = [
@@ -289,6 +373,9 @@ describe('coupon backend endpoints and unified feature flag', () => {
       { companionId: 'cp_1', quantity: 1, couponGrantId: 'cg_unknown' },
       { companionId: 'cp_1', quantity: 1, couponId: 'c_legacy_1' },
       { companionId: 'cp_1', quantity: 1, couponCode: 'PROMO2026' },
+      { companionId: 'cp_1', quantity: 1, couponGrantId: 'cg_active_1', couponCode: 'PROMO2026' },
+      { companionId: 'cp_1', quantity: 1, couponGrantId: 'cg_active_1', couponId: 'c_legacy_1' },
+      { companionId: 'cp_1', quantity: 1, couponCode: 'PROMO2026', couponId: 'c_legacy_1' },
     ];
     for (const payload of newPayloads) {
       const res = await request(app).post('/api/orders').send(payload);
@@ -302,13 +389,13 @@ describe('coupon backend endpoints and unified feature flag', () => {
     expect(expireDue.mock.calls.length).toBe(expireCountBeforeNew);
     expect(reserve).not.toHaveBeenCalled();
     expect(persistState).not.toHaveBeenCalled();
-    expect(orders).toHaveLength(1);
+    expect(orders).toHaveLength(2);
     expect(conversations).toHaveLength(0);
     expect(wallets.u_buyer.balance).toBe(500);
     expect(couponGrants[0].status).toBe('ACTIVE');
   });
 
-  it('preserves existing create, grant, and order discount semantics when COUPONS_ENABLED is explicitly ON', async () => {
+  it('rejects unsupported aliases when ON (400), detects replay alias conflicts (409), and preserves couponGrantId redemption', async () => {
     envState.COUPONS_ENABLED = true;
     const couponTemplates: CouponTemplate[] = [];
     const couponGrants: CouponGrant[] = [];
@@ -316,8 +403,10 @@ describe('coupon backend endpoints and unified feature flag', () => {
     const conversations: unknown[] = [];
     const wallets = { u_buyer: { userId: 'u_buyer', balance: 100, lastUpdated: 1_700_000_000_000 } };
     const persistState = vi.fn();
+    const expireDue = vi.fn();
     const reserve = vi.fn((order: OrderEntity, coupon?: CouponGrant) => {
       orders.push(order);
+      wallets.u_buyer.balance -= order.totalPrice;
       if (coupon) {
         coupon.status = 'USED';
         coupon.orderId = order.id;
@@ -389,7 +478,7 @@ describe('coupon backend endpoints and unified feature flag', () => {
         getUserById: (id: string) => ({ id, role: 'USER', region: 'ar', username: id }),
         getBanError: () => null,
       } as unknown as AppContext,
-      { expireDue: vi.fn(), reserve } as unknown as ReturnType<typeof createOrderFunding>,
+      { expireDue, reserve } as unknown as ReturnType<typeof createOrderFunding>,
     );
 
     const createdTpl = await request(app).post('/api/admin/coupon-templates').send({
@@ -402,24 +491,67 @@ describe('coupon backend endpoints and unified feature flag', () => {
       scope: 'ALL',
     });
     expect(createdTpl.status).toBe(201);
-    expect(couponTemplates).toHaveLength(1);
 
     const createdGrant = await request(app).post('/api/admin/coupon-grants').send({
       templateId: createdTpl.body.id,
       userId: 'u_buyer',
     });
     expect(createdGrant.status).toBe(201);
-    expect(couponGrants).toHaveLength(1);
+    const grantId = String(createdGrant.body.id);
 
+    // Unsupported aliases alone or mixed with couponGrantId MUST reject with 400 (never silently charge full price).
+    for (const unsupported of [
+      { companionId: 'cp_1', quantity: 1, couponCode: 'SAVE10' },
+      { companionId: 'cp_1', quantity: 1, couponId: 'c_1' },
+      { companionId: 'cp_1', quantity: 1, couponCode: 'SAVE10', couponId: 'c_1' },
+      { companionId: 'cp_1', quantity: 1, couponGrantId: grantId, couponCode: 'SAVE10' },
+      { companionId: 'cp_1', quantity: 1, couponGrantId: grantId, couponId: 'c_1' },
+    ]) {
+      const rejected = await request(app).post('/api/orders').send(unsupported);
+      expect(rejected.status).toBe(COUPON_PARAMETER_UNSUPPORTED.status);
+      expect(rejected.body.error).toEqual({
+        code: COUPON_PARAMETER_UNSUPPORTED.code,
+        message: COUPON_PARAMETER_UNSUPPORTED.message,
+      });
+    }
+    expect(expireDue).not.toHaveBeenCalled();
+    expect(reserve).not.toHaveBeenCalled();
+    expect(orders).toHaveLength(0);
+    expect(wallets.u_buyer.balance).toBe(100);
+    expect(couponGrants[0].status).toBe('ACTIVE');
+
+    // Valid couponGrantId alone applies discount cleanly.
     const discountedOrder = await request(app).post('/api/orders').send({
       companionId: 'cp_1',
       quantity: 1,
-      couponGrantId: createdGrant.body.id,
+      couponGrantId: grantId,
       requestId: 'req_enabled_coupon_1',
     });
     expect(discountedOrder.status).toBe(201);
     expect(discountedOrder.body).toMatchObject({ unitPrice: 15, totalPrice: 10 });
     expect(reserve).toHaveBeenCalledTimes(1);
+    expect(wallets.u_buyer.balance).toBe(90);
     expect(couponGrants[0].status).toBe('USED');
+
+    // Exact replay returns 200; adding alias or changing couponGrantId returns 409.
+    const exactReplay = await request(app).post('/api/orders').send({
+      companionId: 'cp_1',
+      quantity: 1,
+      couponGrantId: grantId,
+      requestId: 'req_enabled_coupon_1',
+    });
+    expect(exactReplay.status).toBe(200);
+    expect(exactReplay.body).toMatchObject({ id: discountedOrder.body.id, totalPrice: 10 });
+
+    for (const conflictPayload of [
+      { companionId: 'cp_1', quantity: 1, couponGrantId: grantId, couponCode: 'SAVE10', requestId: 'req_enabled_coupon_1' },
+      { companionId: 'cp_1', quantity: 1, couponGrantId: grantId, couponId: 'c_1', requestId: 'req_enabled_coupon_1' },
+      { companionId: 'cp_1', quantity: 1, couponGrantId: 'cg_other', requestId: 'req_enabled_coupon_1' },
+      { companionId: 'cp_1', quantity: 1, requestId: 'req_enabled_coupon_1' },
+    ]) {
+      const conflict = await request(app).post('/api/orders').send(conflictPayload);
+      expect(conflict.status).toBe(409);
+      expect(conflict.body.error.code).toBe('ORDER_REQUEST_MISMATCH');
+    }
   });
 });

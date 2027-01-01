@@ -35,17 +35,53 @@ export const COUPON_FEATURE_UNAVAILABLE = {
   message: 'Coupons are not available yet',
 } as const;
 
+export const COUPON_PARAMETER_UNSUPPORTED = {
+  status: 400,
+  code: 'COUPON_PARAMETER_UNSUPPORTED',
+  message: 'Unsupported coupon parameter; use couponGrantId',
+} as const;
+
+const UNSUPPORTED_COUPON_ORDER_KEYS = ['couponCode', 'couponId'] as const;
+
+export type UnsupportedCouponOrderKey = (typeof UNSUPPORTED_COUPON_ORDER_KEYS)[number];
+
+export type OrderCouponParameters = {
+  couponGrantId?: string;
+  unsupportedAliases: Partial<Record<UnsupportedCouponOrderKey, unknown>>;
+  hasUnsupportedAlias: boolean;
+  hasAnyCouponParam: boolean;
+};
+
+function isNonEmptyCouponValue(value: unknown): boolean {
+  if (value === undefined || value === null) return false;
+  if (typeof value === 'string') return value !== '';
+  return true;
+}
+
 export function isCouponsEnabled(): boolean {
   return loadEnv().COUPONS_ENABLED === true;
 }
 
-export function hasCouponOrderParameter(rawBody: unknown): boolean {
-  if (!rawBody || typeof rawBody !== 'object') return false;
+export function inspectCouponOrderParameters(rawBody: unknown): OrderCouponParameters {
+  if (!rawBody || typeof rawBody !== 'object') {
+    return { unsupportedAliases: {}, hasUnsupportedAlias: false, hasAnyCouponParam: false };
+  }
   const record = rawBody as Record<string, unknown>;
-  return ['couponGrantId', 'couponId', 'couponCode'].some(key => {
-    const value = record[key];
-    return value !== undefined && value !== null && value !== '';
-  });
+  const rawGrantId = record.couponGrantId;
+  const couponGrantId = typeof rawGrantId === 'string' && rawGrantId !== '' ? rawGrantId : undefined;
+  const unsupportedAliases: Partial<Record<UnsupportedCouponOrderKey, unknown>> = {};
+  for (const key of UNSUPPORTED_COUPON_ORDER_KEYS) {
+    if (isNonEmptyCouponValue(record[key])) {
+      unsupportedAliases[key] = record[key];
+    }
+  }
+  const hasUnsupportedAlias = Object.keys(unsupportedAliases).length > 0;
+  const hasAnyCouponParam = isNonEmptyCouponValue(rawGrantId) || hasUnsupportedAlias;
+  return { couponGrantId, unsupportedAliases, hasUnsupportedAlias, hasAnyCouponParam };
+}
+
+export function hasCouponOrderParameter(rawBody: unknown): boolean {
+  return inspectCouponOrderParameters(rawBody).hasAnyCouponParam;
 }
 
 export type CouponTemplate = {
