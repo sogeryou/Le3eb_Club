@@ -77,16 +77,19 @@ export function WithdrawalsPanel({ token, superAdmin, adminId, regionFilter }: {
     });
   };
 
+  const listRead = useRef(0);
   const load = useCallback(async () => {
+    const current = ++listRead.current;
     setState('loading');
     try {
       const result = await adminApi.listWithdrawals(token, { status: status || undefined, page, pageSize: PAGE_SIZE });
+      if (current !== listRead.current) return;
       setRows(result.items ?? []);
       setTotal(result.total ?? 0);
       setAlerts(result.overdueCount === undefined ? null : { overdue: result.overdueCount, review: result.manualReviewCount ?? 0 });
       setState('ready');
     } catch {
-      setState('failed');
+      if (current === listRead.current) setState('failed');
     }
     // regionFilter is sent by adminApi itself; it is listed so a change reloads the list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -104,7 +107,7 @@ export function WithdrawalsPanel({ token, superAdmin, adminId, regionFilter }: {
       setNotice({ tone: 'ok', text: done });
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
-      setNotice({ tone: 'bad', text: errors?.[code as keyof PayoutConfirmCopy['errors']] ?? withdrawalErrorText(copy, error) });
+      setNotice({ tone: 'bad', text: code === 'REFUND_INCOME_REVIEW' ? after.incomeReview : errors?.[code as keyof PayoutConfirmCopy['errors']] ?? withdrawalErrorText(copy, error) });
     } finally {
       clearSelection();
       inFlight.current = false;
@@ -125,6 +128,7 @@ export function WithdrawalsPanel({ token, superAdmin, adminId, regionFilter }: {
   const time = appTime;
   // Bidi isolates keep a Latin name or a dollar amount in place inside an Arabic sentence.
   const isolate = (value: string) => '\u2068' + value + '\u2069';
+  const holdNote = (row: AdminWithdrawal) => row.refundIncomeReview ? ' ' + after.stillHeld : '';
   const summaryOf = (row: AdminWithdrawal) => ({
     user: isolate(row.username || row.userId), n: adminNumber(row.diamondAmount), usd: isolate(money(row.payoutUsd)),
   });
@@ -182,8 +186,13 @@ export function WithdrawalsPanel({ token, superAdmin, adminId, regionFilter }: {
                     {row.sentAt !== undefined && <p className="text-[13px] text-ink-2 [overflow-wrap:anywhere]">{fill(after.sentLine, { time: time(row.sentAt), ref: row.orderRef ?? '—' })}</p>}
                     <p data-still-frozen className="text-[13px] text-warn">{fill(after.frozenLine, { n: adminNumber(row.diamondAmount) })}</p>
                     {row.overdue && <p data-overdue className="text-[13px] font-semibold text-bad">{after.overdue}</p>}
-                    {row.manualReview && <p data-manual-review className="text-[13px] font-semibold text-warn">{after.manualReview}</p>}
                   </>}
+                  {(row.manualReview || row.refundIncomeReview) && (
+                    <p data-manual-review className="text-[13px] font-semibold text-warn">
+                      {row.refundIncomeReview ? after.incomeReview : after.manualReview}
+                      {row.status === 'IN_TRANSIT' && row.refundIncomeReview && <> {after.recall} {after.stillHeld}</>}
+                    </p>
+                  )}
                   {(row.status === 'FAILED_RETURNED' || row.status === 'FAILED_NOT_SENT') && row.failedAt !== undefined && (
                     <p className="text-[13px] text-ink-2">{fill(after.returnedLine, { time: time(row.failedAt) })}</p>
                   )}
@@ -198,7 +207,7 @@ export function WithdrawalsPanel({ token, superAdmin, adminId, regionFilter }: {
                     aria-expanded={open?.id === row.id && open.mode === 'details'}
                     onClick={() => setOpen(open?.id === row.id && open.mode === 'details' ? null : { id: row.id, mode: 'details' })}>{detailLabel}</button>}
                   {row.status === 'PENDING' && <>
-                    <button type="button" className={primary} disabled={!!busy || row.accountRequired || row.accountUnavailable} aria-expanded={open?.id === row.id && open.mode === 'approve'}
+                    <button type="button" className={primary} disabled={!!busy || row.refundIncomeReview || row.manualReview || row.accountRequired || row.accountUnavailable} aria-expanded={open?.id === row.id && open.mode === 'approve'}
                       onClick={() => setOpen(open?.id === row.id && open.mode === 'approve' ? null : { id: row.id, mode: 'approve' })}>
                       {copy.approve}
                     </button>
@@ -207,7 +216,7 @@ export function WithdrawalsPanel({ token, superAdmin, adminId, regionFilter }: {
                   </>}
                   {row.status === 'APPROVED' && superAdmin && (
                     <button type="button" className={primary} disabled={!!busy} aria-expanded={open?.id === row.id && open.mode === 'payout'}
-                      onClick={() => setOpen(open?.id === row.id && open.mode === 'payout' ? null : { id: row.id, mode: 'payout' })}>{copy.payoutOpen}</button>
+                      onClick={() => setOpen(open?.id === row.id && open.mode === 'payout' ? null : { id: row.id, mode: 'payout' })}>{row.refundIncomeReview || row.manualReview ? after.pastTransfer : copy.payoutOpen}</button>
                   )}
                   {afterButtons(row).map(([mode, look, label]) => (
                     <button key={mode} type="button" className={look} disabled={!!busy} aria-expanded={open?.id === row.id && open.mode === mode}
@@ -221,7 +230,7 @@ export function WithdrawalsPanel({ token, superAdmin, adminId, regionFilter }: {
                   {detail.orderRef && <p><bdi>{detail.orderRef}</bdi></p>}
                 </div>
               )}
-              {open?.id === row.id && open.mode === 'approve' && row.status === 'PENDING' && (
+              {open?.id === row.id && open.mode === 'approve' && !row.manualReview && !row.refundIncomeReview && row.status === 'PENDING' && (
                 // An approval cannot be taken back, so the reviewer confirms who and how much first.
                 <div role="group" aria-label={copy.confirmApprove} data-approve-confirm className="mt-3 space-y-2 border-s-2 border-warn ps-3">
                   <p className="text-sm">{fill(copy.approveConfirm, summaryOf(row))}</p>
@@ -239,7 +248,11 @@ export function WithdrawalsPanel({ token, superAdmin, adminId, regionFilter }: {
                   onSubmit={note => void act(row.id, copy.rejected, () => adminApi.reviewWithdrawal(token, row.id, { decision: 'REJECT', note }))} />
               )}
               {open?.id === row.id && open.mode === 'payout' && detail?.id === row.id && row.status === 'APPROVED' && superAdmin && (
-                <PayoutForm copy={copy} token={token} row={row} summary={fill(after.sendConfirm, summaryOf(row))} busy={busy === row.id} onCancel={() => setOpen(null)}
+                <PayoutForm onReview={() => {
+                    clearSelection();
+                    setNotice({ tone: 'bad', text: after.incomeReview });
+                    void load();
+                  }} copy={copy} token={token} row={row} summary={fill(after.sendConfirm, summaryOf(row))} busy={busy === row.id} onCancel={() => setOpen(null)}
                   onSubmit={receipt => void act(row.id, after.markedSent, () => adminApi.withdrawalMarkPaid(token, row.id, receipt))} />
               )}
               {open?.id === row.id && superAdmin && row.userId !== adminId && (
@@ -247,11 +260,11 @@ export function WithdrawalsPanel({ token, superAdmin, adminId, regionFilter }: {
                   <AfterSendForm key="arrive" mode="arrive" method={detail.account.method} copy={copy} after={after} busy={busy === row.id} summary={fill(after.arriveConfirm, summaryOf(row))} onCancel={() => setOpen(null)}
                     onSubmit={({ how }) => void act(row.id, after.arrived, () => adminApi.withdrawalConfirmPaid(token, row.id, { orderRef: detail.orderRef!, confirmation: how }), after.errors)} />
                 ) : open.mode === 'giveBack' && row.status === 'IN_TRANSIT' && detail?.id === row.id && detail.orderRef ? (
-                  <AfterSendForm key="giveBack" mode="giveBack" copy={copy} after={after} busy={busy === row.id} recordedRef={detail.orderRef} summary={fill(after.giveBackConfirm, summaryOf(row))} onCancel={() => setOpen(null)}
-                    onSubmit={({ reason, orderRef }) => void act(row.id, fill(after.returned, { n: adminNumber(row.diamondAmount) }), () => adminApi.withdrawalConfirmReturn(token, row.id, { orderRef, reason }), after.errors)} />
+                  <AfterSendForm key="giveBack" mode="giveBack" copy={copy} after={after} busy={busy === row.id} recordedRef={detail.orderRef} summary={fill(after.giveBackConfirm, summaryOf(row)) + holdNote(row)} onCancel={() => setOpen(null)}
+                    onSubmit={({ reason, orderRef }) => void act(row.id, fill(after.returned, { n: adminNumber(row.diamondAmount) }) + holdNote(row), () => adminApi.withdrawalConfirmReturn(token, row.id, { orderRef, reason }), after.errors)} />
                 ) : open.mode === 'unsent' && row.status === 'APPROVED' ? (
-                  <AfterSendForm key="unsent" mode="unsent" copy={copy} after={after} busy={busy === row.id} summary={fill(after.unsentConfirm, summaryOf(row))} onCancel={() => setOpen(null)}
-                    onSubmit={({ reason }) => void act(row.id, fill(after.returned, { n: adminNumber(row.diamondAmount) }), () => adminApi.withdrawalFailUnsent(token, row.id, { reason }), after.errors)} />
+                  <AfterSendForm key="unsent" mode="unsent" copy={copy} after={after} busy={busy === row.id} summary={fill(after.unsentConfirm, summaryOf(row)) + holdNote(row)} onCancel={() => setOpen(null)}
+                    onSubmit={({ reason }) => void act(row.id, fill(after.returned, { n: adminNumber(row.diamondAmount) }) + holdNote(row), () => adminApi.withdrawalFailUnsent(token, row.id, { reason }), after.errors)} />
                 ) : null
               )}
             </li>
@@ -348,8 +361,8 @@ function AfterSendForm({ method, mode, copy, after, busy, summary, recordedRef, 
   );
 }
 
-function PayoutForm({ copy, token, row, summary, busy, onSubmit, onCancel }: {
-  copy: WithdrawalCopy; token: string; row: AdminWithdrawal; summary: string; busy: boolean;
+function PayoutForm({ onReview, copy, token, row, summary, busy, onSubmit, onCancel }: {
+  onReview: () => void; copy: WithdrawalCopy; token: string; row: AdminWithdrawal; summary: string; busy: boolean;
   onSubmit: (receipt: { orderRef: string; paidAt: number }) => void; onCancel: () => void;
 }) {
   const { locale } = useAdminLocale();
@@ -361,10 +374,13 @@ function PayoutForm({ copy, token, row, summary, busy, onSubmit, onCancel }: {
   const lockId = useId();
   const paidTime = new Date(paidAt).getTime();
   // UI lock: the payment can be recorded only after a pre-check passed for this request while this form is open.
-  const checked = check?.tone === 'ok';
+  const after = payoutConfirmCopy[locale];
+  const review = !!(row.refundIncomeReview || row.manualReview);
+  const checked = !review && check?.tone === 'ok';
   const [debtBlocked, setDebtBlocked] = useState(false);
   const [alreadySent, setAlreadySent] = useState(false);
-  const unlocked = checked || (debtBlocked && alreadySent);
+  const receiptOnly = review || debtBlocked;
+  const unlocked = checked || (receiptOnly && alreadySent);
   const valid = unlocked && ORDER_REF.test(orderRef.trim()) && Number.isFinite(paidTime) && confirmed;
   const [armed, setArmed] = useState(false);
   useEffect(() => { setArmed(false); }, [orderRef, paidAt, confirmed, unlocked]);
@@ -379,9 +395,11 @@ function PayoutForm({ copy, token, row, summary, busy, onSubmit, onCancel }: {
       setCheck({ tone: 'ok', text: fill(copy.precheckOk, { usd: adminMoney(result.payoutUsd, 'USD', locale), time: appTime(result.checkedAt) }) });
       setDebtBlocked(false);
     } catch (error) {
+      if (error instanceof Error && error.message === 'REFUND_INCOME_REVIEW') {
+        onReview();
+        return;
+      }
       setCheck({ tone: 'bad', text: withdrawalErrorText(copy, error) });
-      // Refund debt is the one failure the backend still accepts a receipt under: the transfer may
-      // have been sent before the debt appeared. Every other failure keeps the form locked.
       setDebtBlocked(error instanceof Error && error.message === 'WALLET_DEBT_BLOCKED');
     } finally {
       setChecking(false);
@@ -403,11 +421,11 @@ function PayoutForm({ copy, token, row, summary, busy, onSubmit, onCancel }: {
 
   return (
     <div className="mt-3 space-y-3" data-payout-form>
-      <h3 className="text-[15px] font-bold">{copy.payoutTitle}</h3>
-      <p role="note" className="border-s-2 border-warn ps-3 text-sm text-warn">{copy.payoutWarning}</p>
+      <h3 className="text-[15px] font-bold">{review ? after.pastTransfer : copy.payoutTitle}</h3>
+      {!review && <p role="note" className="border-s-2 border-warn ps-3 text-sm text-warn">{copy.payoutWarning}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className={quiet} disabled={checking || busy} onClick={() => void precheck()}>{checking ? copy.working : copy.precheck}</button>
-        <p role="status" data-precheck={check?.tone} className={`min-w-0 flex-1 basis-56 text-sm ${check?.tone === 'bad' ? 'text-bad' : 'text-ok'}`}>{check?.text}</p>
+        <button type="button" className={quiet} disabled={review || checking || busy} onClick={() => void precheck()}>{checking ? copy.working : copy.precheck}</button>
+        <p role="status" data-precheck={check?.tone} className={`min-w-0 flex-1 basis-56 text-sm ${review || check?.tone === 'bad' ? 'text-bad' : 'text-ok'}`}>{review ? after.incomeReview : check?.text}</p>
       </div>
       <form className="space-y-2" onSubmit={submit}>
         <div className="grid gap-2 sm:grid-cols-2">
@@ -421,24 +439,24 @@ function PayoutForm({ copy, token, row, summary, busy, onSubmit, onCancel }: {
           </label>
         </div>
         <p className="text-[13px] text-ink-2">{copy.orderRefHint}</p>
-        {debtBlocked && (
+        {receiptOnly && (
           <div role="group" aria-label={copy.alreadySentTitle} data-already-sent className="space-y-1 border-s-2 border-warn ps-3">
             <h4 className="text-sm font-bold text-warn">{copy.alreadySentTitle}</h4>
-            <p className="text-[13px] text-ink-2">{copy.alreadySentText}</p>
+            {!review && <p className="text-[13px] text-ink-2">{copy.alreadySentText}</p>}
             <label className="flex min-h-11 items-center gap-2.5 text-sm">
               <input type="checkbox" checked={alreadySent} onChange={event => setAlreadySent(event.target.checked)} className="size-5 shrink-0 accent-[var(--color-brand)]" />
-              <span>{copy.alreadySentConfirm}</span>
+              <span>{review ? after.pastConfirm : copy.alreadySentConfirm}</span>
             </label>
           </div>
         )}
-        {!unlocked && !debtBlocked && <p id={lockId} data-payout-lock className="text-[13px] text-ink-2">{copy.precheckFirst}</p>}
+        {!unlocked && !receiptOnly && <p id={lockId} data-payout-lock className="text-[13px] text-ink-2">{copy.precheckFirst}</p>}
         <label className="flex min-h-11 items-center gap-2.5 text-sm">
           <input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} className="size-5 shrink-0 accent-[var(--color-brand)]" />
           <span>{copy.confirmPaid}</span>
         </label>
         {armed && valid && <p role="alert" data-pay-confirm className="border-s-2 border-warn ps-3 text-sm">{summary}</p>}
         <div className="flex flex-wrap gap-2">
-          <button type="submit" className={primary} disabled={!valid || busy} aria-describedby={unlocked || debtBlocked ? undefined : lockId}>{busy ? copy.working : armed && valid ? copy.confirmMarkPaid : copy.markPaid}</button>
+          <button type="submit" className={primary} disabled={!valid || busy} aria-describedby={unlocked || receiptOnly ? undefined : lockId}>{busy ? copy.working : armed && valid ? copy.confirmMarkPaid : copy.markPaid}</button>
           <button type="button" className={quiet} onClick={onCancel}>{copy.cancel}</button>
         </div>
       </form>

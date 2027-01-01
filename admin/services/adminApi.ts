@@ -59,6 +59,7 @@ export type AdminWithdrawal = {
   /** Only on a request awaiting arrival: sent more than 10 days ago, and whether the user needs a manual check. */
   overdue?: boolean;
   manualReview?: boolean;
+  refundIncomeReview?: boolean;
 };
 export type DiamondPolicyRules = {
   diamondsPerUsd: number;
