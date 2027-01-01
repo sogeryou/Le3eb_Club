@@ -1,3 +1,4 @@
+import { FinanceReviewControls } from './FinanceReviewControls';
 import { AssetLedgerPanel } from './AssetLedgerPanel';
 import { CompanionRegionControl } from "./CompanionRegionControl";
 import { setAdminRegionFilter } from "./services/adminApi";
@@ -401,11 +402,6 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
   const [companionHourly, setCompanionHourly] = useState('');
   const [companionServicesJson, setCompanionServicesJson] = useState('');
 
-  const [walletReason, setWalletReason] = useState('');
-  const [walletCoin, setWalletCoin] = useState('');
-  const [walletDiamond, setWalletDiamond] = useState('');
-  const [voucherCoinsIn, setVoucherCoinsIn] = useState('');
-  const [voucherCodeIn, setVoucherCodeIn] = useState('');
   const [acctStatusPick, setAcctStatusPick] = useState('ACTIVE');
   const [profileNameIn, setProfileNameIn] = useState('');
 
@@ -414,11 +410,6 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
     if (!u) return;
     setProfileNameIn(u.username);
     setAcctStatusPick(u.accountStatus || 'ACTIVE');
-    setWalletReason('');
-    setWalletCoin('');
-    setWalletDiamond('');
-    setVoucherCoinsIn('');
-    setVoucherCodeIn('');
   }, [userDetail?.user?.id]);
 
   useEffect(() => {
@@ -1701,66 +1692,13 @@ export default function AdminWorkbench({ token, adminEmail, permissions, roleTem
                         </div>
                       </div>}
                     </div>}
-                    {allows(access, USER_FORM_ACCESS.walletAdjust) && <div data-user-form="walletAdjust" className="border-t border-white/10 pt-3 space-y-2">
-                      <p className="text-sm font-bold text-white">{tx('资产调账')}</p>
-                      <input className={inputClass} placeholder={tx('原因（必填）')} value={walletReason} onChange={e => setWalletReason(e.target.value)} />
-                      <div className="flex flex-wrap gap-2">
-                        <input className={inputClass} placeholder={tx('金币增减')} value={walletCoin} onChange={e => setWalletCoin(e.target.value)} />
-                        <input className={inputClass} placeholder={tx('钻石增减')} value={walletDiamond} onChange={e => setWalletDiamond(e.target.value)} />
-                      </div>
-                      <button
-                        type="button"
-                        className={primaryBtnClass}
-                        onClick={async () => {
-                          if (!token) return;
-                          const cd = walletCoin.trim() === '' ? 0 : Number(walletCoin);
-                          const dd = walletDiamond.trim() === '' ? 0 : Number(walletDiamond);
-                          if (cd === 0 && dd === 0) {
-                            setStatus(t('admin.status.fillWalletDelta'));
-                            return;
-                          }
-                          try {
-                            await adminApi.adjustUserWallet(token, u.id, {
-                              coinDelta: cd,
-                              diamondDelta: dd,
-                              reason: walletReason || tx('后台调账')
-                            });
-                            setUserDetail(await adminApi.getOperationsUser(token, u.id));
-                            setStatus(t('admin.status.adjustDone'));
-                          } catch (e: any) {
-                            setStatus(failText(e, t('admin.status.adjustFailed')));
-                          }
-                        }}
-                      >
-                        {tx('提交调账')}
-                      </button>
-                    </div>}
-                    {allows(access, USER_FORM_ACCESS.voucher) && <div data-user-form="voucher" className="border-t border-white/10 pt-3 space-y-2">
-                      <p className="text-sm font-bold text-white">{tx('代金券（加金币）')}</p>
-                      <div className="flex flex-wrap gap-2">
-                        <input className={inputClass} placeholder={tx('金币数量')} value={voucherCoinsIn} onChange={e => setVoucherCoinsIn(e.target.value)} />
-                        <input className={inputClass} placeholder={tx('券码/备注')} value={voucherCodeIn} onChange={e => setVoucherCodeIn(e.target.value)} />
-                      </div>
-                      <button
-                        type="button"
-                        className={subtleBtnClass}
-                        onClick={async () => {
-                          if (!token) return;
-                          try {
-                            await adminApi.grantUserVoucher(token, u.id, {
-                              coins: Number(voucherCoinsIn),
-                              code: voucherCodeIn || 'MANUAL'
-                            });
-                            setUserDetail(await adminApi.getOperationsUser(token, u.id));
-                            setStatus(t('admin.status.voucherIssued'));
-                          } catch (e: any) {
-                            setStatus(failText(e, t('admin.status.voucherIssueFailed')));
-                          }
-                        }}
-                      >
-                        {tx('发放')}
-                      </button>
-                    </div>}
+                    {token && myId && allows(access, USER_FORM_ACCESS.walletAdjust) && allows(access, USER_FORM_ACCESS.voucher) && (
+                      <FinanceReviewControls key={JSON.stringify([myId, u.id, regionFilter])} token={token} actor={myId} userId={u.id}
+                        input={inputClass} button={subtleBtnClass} onChange={async () => {
+                          const fresh = await adminApi.getOperationsUser(token, u.id);
+                          setUserDetail((current: typeof userDetail) => current?.user?.id === u.id ? fresh : current);
+                        }} />
+                    )}
                     {allows(access, USER_FORM_ACCESS.accountStatus) && <div data-user-form="accountStatus" className="border-t border-white/10 pt-3 space-y-2">
                       <p className="text-sm font-bold text-white">{tx('账号状态')}</p>
                       <select

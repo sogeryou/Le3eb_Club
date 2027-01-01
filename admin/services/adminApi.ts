@@ -123,13 +123,22 @@ function toQuery(params: ListQuery = {}) {
   return str ? `?${str}` : '';
 }
 
-async function request<T>(path: string, method: Method, token: string, body?: unknown): Promise<T> {
+export type FinanceReview = {
+  id: string; userId: string; submittedBy: string; sourceId?: string; recipientId?: string;
+  kind: 'ADJUST' | 'VOUCHER' | 'GIFT' | 'ORDER';
+  status: 'PENDING' | 'VERIFY' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
+  coinDelta: number; diamondDelta: number; reason: string; canApprove?: boolean;
+  returnedDiamonds?: number; decisionReason?: string; decidedBy?: string;
+};
+
+async function request<T>(path: string, method: Method, token: string, body?: unknown, key?: string): Promise<T> {
   if (method === "GET" && adminRegionFilter) path += (path.includes("?") ? "&" : "?") + "region=" + encodeURIComponent(adminRegionFilter);
   const response = await fetch(apiUrl(path), {
     method,
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`
+      Authorization: `Bearer ${token}`,
+      ...(key ? { 'Idempotency-Key': key } : {})
     },
     ...(body ? { body: JSON.stringify(body) } : {})
   });
@@ -303,11 +312,16 @@ export const adminApi = {
   getOperationsUser(token: string, userId: string) {
     return request<unknown>(`/api/admin/operations/users/${userId}`, 'GET', token);
   },
-  adjustUserWallet(token: string, userId: string, body: { coinDelta?: number; diamondDelta?: number; reason: string }) {
-    return request(`/api/admin/operations/users/${userId}/wallet-adjust`, 'POST', token, body);
+  financeReviews(token: string) {
+    return request<{ items: FinanceReview[] }>('/api/admin/finance/reviews', 'GET', token);
   },
-  grantUserVoucher(token: string, userId: string, body: { coins: number; code?: string }) {
-    return request(`/api/admin/operations/users/${userId}/voucher`, 'POST', token, body);
+  submitReview(token: string, userId: string, kind: FinanceReview['kind'], body: object, key: string) {
+    const user = '/api/admin/operations/users/' + encodeURIComponent(userId);
+    const path = kind === 'ADJUST' ? user + '/wallet-adjust' : kind === 'VOUCHER' ? user + '/voucher' : '/api/admin/finance/reviews/refunds';
+    return request<FinanceReview>(path, 'POST', token, body, key);
+  },
+  decideReview(token: string, id: string, action: 'APPROVE' | 'REJECT' | 'WITHDRAW', reason: string) {
+    return request<FinanceReview>('/api/admin/finance/reviews/' + encodeURIComponent(id) + '/decision', 'POST', token, { action, reason });
   },
   setUserAccountStatus(token: string, userId: string, body: { accountStatus: 'ACTIVE' | 'FROZEN' | 'RISK_HOLD'; banModules?: Record<string, boolean> }) {
     return request(`/api/admin/operations/users/${userId}/account-status`, 'POST', token, body);
