@@ -121,6 +121,7 @@ export function useOriginalBridge() {
     handlePlayToggle: (_id: string, event: MouseEvent) => { event.stopPropagation(); unavailable(); },
     playerApplicationData, setPlayerApplicationData, submitting, unavailable,
     isPlayerOnline: app.myCompanion?.availability === 'ONLINE', setIsPlayerOnline,
-    userStatus: app.myCompanion?.availability === 'BUSY' ? 'PLAYING' : app.myCompanion?.availability ?? 'OFFLINE', setUserStatus,
+    // A companion's status is their availability. A signed-in user who is not a companion is shown as online.
+    userStatus: app.myCompanion?.availability === 'BUSY' ? 'PLAYING' : app.myCompanion?.availability ?? (app.isAuthenticated ? 'ONLINE' : 'OFFLINE'), setUserStatus,
   };
 }

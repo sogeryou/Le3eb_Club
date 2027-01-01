@@ -119,6 +119,9 @@ export function NotificationsPage() {
         });
       } else if (item.ticketId) {
         navigateTo('FEEDBACK', { tab: 'MY_TICKETS', ticketId: item.ticketId });
+      } else if (item.kind === 'PLAYER_VOICE_REMOVED') {
+        // The player's own games, where a new greeting can be recorded and sent for review.
+        navigateTo('PLAYER_SERVICES');
       }
     } catch {
       notify(ticketCopy.genericError);
@@ -158,7 +161,7 @@ export function NotificationsPage() {
     SOCIAL: socialUnread && preferences.post,
     SYSTEM: systemRows.some(dotted),
   };
-  const emptyLine = 'px-7 py-14 text-center text-sm text-ink-2';
+  const emptyLine = 'px-[30px] py-14 text-center font-bold text-ink';
   // Failed and first-load states are shared by the Order and System tabs, which read the same inbox.
   const inboxState = systemNotificationsFailed ? (
     <div role="alert" className="space-y-2 px-4 py-6 text-center text-sm text-ink-2">

@@ -143,19 +143,30 @@ export function createOrderFunding(ctx: FundingContext, onConfirmationFailure?: 
   }
 
   function submitCompletion(order: OrderEntity, proof: NonNullable<OrderEntity['completionProof']>) {
+    requireCurrent(order);
+    if (order.status !== 'IN_SERVICE') throw Error('ORDER_INVALID_TRANSITION');
     return commit({ ...order, status: 'AWAITING_COMPLETION', completionProof: proof,
       autoConfirmAt: proof.submittedAt + COMPLETION_WINDOW_MS, updatedAt: proof.submittedAt }, null);
   }
 
-  function disputeService(order: OrderEntity, reason: string, attachments: OrderEntity['disputeAttachments'] = [], now = Date.now()) {
+  function disputeService(
+    order: OrderEntity,
+    reason: string,
+    attachments: OrderEntity['disputeAttachments'] = [],
+    now = Date.now(),
+    expectedStatus?: 'IN_SERVICE' | 'AWAITING_COMPLETION',
+  ) {
     requireCurrent(order);
-    if (order.status !== 'AWAITING_COMPLETION') throw Error('ORDER_INVALID_TRANSITION');
-    return moveToReview({ ...order, disputeReason: reason, disputeAttachments: attachments, serviceDisputedAt: now, updatedAt: now }, `Service dispute: ${reason}`);
+    if (order.status !== 'IN_SERVICE' && order.status !== 'AWAITING_COMPLETION') throw Error('ORDER_INVALID_TRANSITION');
+    if (expectedStatus !== undefined && order.status !== expectedStatus) throw Error('ORDER_INVALID_TRANSITION');
+    const { autoConfirmAt: _clearedAutoConfirmAt, ...rest } = order;
+    return moveToReview({ ...rest, disputeReason: reason, disputeAttachments: attachments, serviceDisputedAt: now, updatedAt: now }, `Service dispute: ${reason}`);
   }
 
   function cancel(order: OrderEntity, reason: NonNullable<OrderEntity['cancellationReason']>, now = Date.now(), adminId?: string,
     startTimedOutFor = order.startTimedOutFor) {
     requireCurrent(order);
+    if (order.status === 'DISPUTED' && !adminId) throw Error('ORDER_INVALID_TRANSITION');
     const held = order.fundingStatus === 'HELD';
     return commit({
       ...order, ...(startTimedOutFor ? { startTimedOutFor } : {}), status: 'CANCELLED', cancelledAt: now, updatedAt: now, cancellationReason: reason,
@@ -166,6 +177,7 @@ export function createOrderFunding(ctx: FundingContext, onConfirmationFailure?: 
 
   function complete(order: OrderEntity, recipient: string, now = Date.now(), adminId?: string) {
     requireCurrent(order);
+    if (order.status === 'DISPUTED' && !adminId) throw Error('ORDER_INVALID_TRANSITION');
     const held = order.fundingStatus === 'HELD';
     return commit({
       ...order, status: 'COMPLETED', completedAt: now, updatedAt: now, settlementDone: true,

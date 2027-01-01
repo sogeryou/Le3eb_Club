@@ -10,8 +10,15 @@ type RegionCompanion = { region?: Region; userId: string };
  * Browsing region for a visitor who has no placed region (signed out, or a legacy
  * account still waiting for operations review). It only decides what they browse;
  * it is never stored and never used to place an account.
+ *
+ * `lang` is the interface language the visitor is reading in. When it is sent it decides alone:
+ * one of the three languages, anything else browses the international region.
  */
 export function browsingHint(req: express.Request): Region {
+  if (req.query.lang !== undefined) {
+    const lang = RegionSchema.safeParse(req.query.lang);
+    return lang.success ? lang.data : 'en';
+  }
   const query = RegionSchema.safeParse(req.query.region);
   if (query.success) return query.data;
   const language = (req.get('accept-language') ?? '').split(',')[0]?.trim();

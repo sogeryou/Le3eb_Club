@@ -1,7 +1,7 @@
 import type { Region } from '@shared/regions';
 import { regionCopy } from '../client/components/RegionChangePanel';
 
-/** Copy for the admin region card. The web app ships en/ar/tr; the console body is Chinese, so the card adds zh. */
+/** Copy for the admin region card. The web app ships en/ar/tr; the console also has Chinese, so the card adds zh. */
 export type RegionCardLanguage = 'en' | 'ar' | 'tr' | 'zh';
 export type PriceBasis = { amount: number; coins: number; currency: string };
 type RateText = { from: string; to: string; value: string; exact: boolean };
@@ -131,12 +131,6 @@ const zh: RegionCardCopy = {
 export const regionCardCopy: Record<RegionCardLanguage, RegionCardCopy> = {
   en: { ...regionCopy.en, ...extra.en }, ar: { ...regionCopy.ar, ...extra.ar }, tr: { ...regionCopy.tr, ...extra.tr }, zh,
 };
-
-/** Arabic and Turkish follow the app locale. Otherwise a Chinese browser gets Chinese, like the rest of the console. */
-export function regionCardLanguage(locale: string, browserLanguage?: string): RegionCardLanguage {
-  if (locale === 'ar' || locale === 'tr') return locale;
-  return /^zh\b/i.test(browserLanguage ?? '') ? 'zh' : 'en';
-}
 
 /** The API sends the rate as "numerator/denominator". Shown to four decimals; `exact` is false when that rounds. */
 export function describeRate(rate: string) {

@@ -104,6 +104,9 @@ export interface BusinessOrder extends OrderServiceFields {
   serviceDisputedAt?: number;
   disputeReason?: string;
   serverTime?: number;
+  /** Set while the buyer's confirmation is awaited: the order confirms itself at this time. */
+  autoConfirmAt?: number;
+  completionReminderSentAt?: number;
   cancellationReason?: 'CANCELLED' | 'REJECTED' | 'ACCEPT_TIMEOUT' | 'START_TIMEOUT' | 'COMPANION_STOPPED' | 'ADMIN_CANCELLED';
   status: OrderStatus;
   completionProof?: { id: string; mime: string; submittedAt: number };
@@ -443,6 +446,9 @@ export const businessApi = {
     const response = await fetch(apiUrl(`/api/orders/${encodeURIComponent(orderId)}/completion-proof`), { headers: { Authorization: `Bearer ${token}` } });
     if (!response.ok) await readJsonResponse<never>(response);
     return response.blob();
+  },
+  playerWork(token: string) {
+    return request<import('@shared/playerWork').PlayerWork>('/api/player/me/work-stats', 'GET', undefined, token);
   },
   /** The signed-in user's orders, oldest first, filtered by the server. */
   listOrders(token: string, filter?: OrderListFilter) {

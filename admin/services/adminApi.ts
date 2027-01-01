@@ -134,6 +134,13 @@ async function request<T>(path: string, method: Method, token: string, body?: un
   return readJsonResponse<T>(response);
 }
 
+/** What the order details dialog reads from GET /api/admin/orders/:id. Times are Unix milliseconds. */
+export type AdminOrderDetail = {
+  id: string; status: string; serviceName: string; totalPrice: number; userId: string; companionId: string; createdAt: number;
+  completedAt?: number; disputeReason?: string; completionProof?: { submittedAt: number };
+  autoConfirmAt?: number; completionReminderSentAt?: number; serverTime: number;
+};
+
 export const adminApi = {
   financeRead<T>(token: string, path: string) {
     return request<T>('/api/admin/finance/' + path, 'GET', token);
@@ -199,6 +206,10 @@ export const adminApi = {
   },
   listOrders(token: string, params?: ListQuery) {
     return request<PagedResult<any>>(`/api/admin/orders${toQuery(params)}`, 'GET', token);
+  },
+  /** One order with the server's clock, so a deadline can be read without trusting this device's time. */
+  getOrder(token: string, orderId: string) {
+    return request<AdminOrderDetail>(`/api/admin/orders/${encodeURIComponent(orderId)}`, 'GET', token);
   },
   operateOrder(token: string, orderId: string, action: 'FORCE_CANCEL' | 'RESOLVE_DISPUTE' | 'SETTLE_DISPUTE') {
     return request(`/api/admin/orders/${orderId}/action`, 'POST', token, { action });

@@ -54,6 +54,13 @@ describe('community: removed content and appeals', () => {
     }
     expect(noticeView('en', { ...base, kind: 'APPEAL_REJECTED' } as never)).toMatchObject({ title: 'Your appeal was rejected', preview: 'buy now' });
   });
+  it('shows a removed voice greeting with its reason and opens the player pages', () => {
+    const notice = { id: 'n', read: false, timestamp: 1, kind: 'PLAYER_VOICE_REMOVED', preview: 'PUBG Mobile · Background music' };
+    const titles = { en: 'Your voice greeting was removed', ar: 'تمت إزالة تحيتك الصوتية', tr: 'Sesli selamlaman kaldırıldı' };
+    for (const locale of ['en', 'ar', 'tr'] as const) {
+      expect(noticeView(locale, notice as never)).toEqual({ title: titles[locale], preview: notice.preview, open: '/player' });
+    }
+  });
 });
 
 describe('community: social notifications', () => {

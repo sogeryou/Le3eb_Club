@@ -685,13 +685,14 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
 
   app.post('/api/orders/:id/submit-completion', authMiddleware,
     express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: AVATAR_MAX_BYTES }), (req, res) => {
-    const order = actionOrder(req, res, ['IN_SERVICE'], 'companion');
+    const now = Date.now();
+    const order = actionOrder(req, res, ['IN_SERVICE'], 'companion', now);
     if (!order) return;
     const mime = Buffer.isBuffer(req.body) ? imageMime(req.body) : null;
     if (!mime || mime !== req.get('Content-Type')?.split(';')[0]) {
       return sendError(res, 400, 'ORDER_PROOF_INVALID', 'Upload a JPEG, PNG or WebP screenshot');
     }
-    const proof = { id: randomUUID(), mime, submittedAt: Date.now() };
+    const proof = { id: randomUUID(), mime, submittedAt: now };
     const file = join(proofDirectory, proof.id);
     mkdirSync(proofDirectory, { recursive: true, mode: 0o700 });
     writeFileSync(file, req.body, { flag: 'wx', mode: 0o600 });
@@ -741,26 +742,33 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
   });
 
   app.post('/api/orders/:id/cancel', authMiddleware, (req, res) => {
-    const order = actionOrder(req, res, ['CREATED', 'ACCEPTED']);
+    const now = Date.now();
+    const order = actionOrder(req, res, ['CREATED', 'ACCEPTED'], 'either', now);
     if (!order) return;
     if (order.status === 'CREATED' && order.userId !== (req as express.Request & { authUserId: string }).authUserId) {
       return sendError(res, 403, 'ORDER_FORBIDDEN', 'Forbidden');
     }
-    sendOrder(req, res, funding.cancel(order, 'CANCELLED'));
+    sendOrder(req, res, funding.cancel(order, 'CANCELLED', now));
   });
 
   app.post('/api/orders/:id/reject', authMiddleware, (req, res) => {
-    const order = actionOrder(req, res, ['CREATED'], 'companion');
-    if (order) sendOrder(req, res, funding.cancel(order, 'REJECTED'));
+    const now = Date.now();
+    const order = actionOrder(req, res, ['CREATED'], 'companion', now);
+    if (order) sendOrder(req, res, funding.cancel(order, 'REJECTED', now));
   });
 
   app.post('/api/orders/:id/abort', authMiddleware, (req, res) => {
-    const order = actionOrder(req, res, ['IN_SERVICE'], 'companion');
-    if (order) sendOrder(req, res, funding.cancel(order, 'COMPANION_STOPPED'));
+    const now = Date.now();
+    const order = actionOrder(req, res, ['IN_SERVICE'], 'companion', now);
+    if (order) sendOrder(req, res, funding.cancel(order, 'COMPANION_STOPPED', now));
   });
 
   app.post('/api/orders/:id/dispute', authMiddleware, (req, res, next) => {
-    if (actionOrder(req, res, ['AWAITING_COMPLETION'], 'buyer')) next();
+    const order = actionOrder(req, res, waitingForCompletion, 'buyer', Date.now());
+    if (order) {
+      res.locals.disputeEntryStatus = order.status;
+      next();
+    }
   }, async (req, res, next) => {
     const invalid = (status = 400) => sendError(res, status, 'ORDER_DISPUTE_ATTACHMENTS_INVALID',
       `Attach 1–3 files. Images up to 5 MB and MP4/MOV videos up to ${maxDisputeVideoMb} MB each`);
@@ -813,14 +821,15 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
         attachments.push({ metadata: { id: randomUUID(), name, mime }, filepath: file.filepath });
       }
 
-      // Uploads can run concurrently with completion. Recheck before committing the dispute.
+      // Uploads can run concurrently with completion or proof submission. Recheck against the entry status before committing.
       if (res.destroyed) return;
       const buyer = getUserById(viewer(req));
       if (!buyer || buyer.deletion || buyer.accountStatus === 'FROZEN' || buyer.accountStatus === 'RISK_HOLD') {
         return sendError(res, 403, 'ORDER_FORBIDDEN', 'Forbidden');
       }
+      const entryStatus = res.locals.disputeEntryStatus as 'IN_SERVICE' | 'AWAITING_COMPLETION';
       const now = Date.now();
-      const order = actionOrder(req, res, ['AWAITING_COMPLETION'], 'buyer', now);
+      const order = actionOrder(req, res, [entryStatus], 'buyer', now);
       if (!order) return;
       for (const attachment of attachments) {
         const path = join(proofDirectory, attachment.metadata.id);
@@ -828,7 +837,7 @@ export function registerBusinessRoutes(app: express.Application, ctx: AppContext
         saved.push(path);
         chmodSync(path, 0o600);
       }
-      disputed = funding.disputeService(order, parsed.data.reason, attachments.map(file => file.metadata), now);
+      disputed = funding.disputeService(order, parsed.data.reason, attachments.map(file => file.metadata), now, entryStatus);
     } catch (error) {
       for (const path of saved) rmSync(path, { force: true });
       return next(error);

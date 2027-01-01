@@ -15,7 +15,7 @@ import {
   type AgencyProfile,
 } from '../shared/agency';
 import { PrivateImage } from '../client/components/PrivateImage';
-import { useRegionCopy } from '../client/components/RegionChangePanel';
+import { useAdminRegionCopy } from './sharedCopy';
 import { useI18n } from '../client/i18n/I18nProvider';
 import type { AgencyMessageKey } from '../client/i18n/agencyMessages';
 import { AgencyApiError, agencyAdminApi } from '../client/services/agencyApi';
@@ -81,7 +81,7 @@ function ProfileCard({ profile, token, label }: { profile: AgencyProfile; token:
  */
 export function AgencyReviews({ token }: { token: string }) {
   const { t } = useI18n();
-  const regionNames = useRegionCopy().names;
+  const regionNames = useAdminRegionCopy().names;
   const regionName = (region?: string | null) => region ? regionNames[region as keyof typeof regionNames] ?? region : '';
   const [queue, setQueue] = useState<QueueId>('CREATE');
   const [pendingOnly, setPendingOnly] = useState(true);

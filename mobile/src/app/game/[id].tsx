@@ -1,4 +1,4 @@
 import React from 'react';
 import { useLocalSearchParams } from 'expo-router';
-import Discovery from '../../screens/discovery';
-export default function Game() { const { id } = useLocalSearchParams<{ id: string }>(); return <Discovery key={id} gameId={id} />; }
+import Game from '../../screens/game';
+export default function GamePage() { const { id } = useLocalSearchParams<{ id: string }>(); return <Game key={id} gameId={id} />; }

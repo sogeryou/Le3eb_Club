@@ -118,6 +118,19 @@ describe.sequential('card 7: isolated core journey', () => {
     expect((await call('GET', '/api/admin/operations/users/local_player_pubg', admin)).body.diamondWallet.balance).toBe(21);
   });
 
+  it('shows the settled order only to its own player', async () => {
+    const path = '/api/player/me/work-stats';
+    expect((await call('GET', path)).status).toBe(401);
+    expect((await call('GET', path, buyer)).status).toBe(403);
+    const result = await call('GET', path + '?userId=other', player);
+    expect(result.status).toBe(200);
+    expect(result.body.days).toHaveLength(30);
+    expect(result.body.days.at(-1)).toMatchObject({ completed: 1, diamonds: 21 });
+    const other = await login('fc@local.le3eb.invalid');
+    const second = await call('GET', path + '?userId=local_player_pubg', other);
+    expect(second.body.days.at(-1)).toMatchObject({ completed: 0, diamonds: 0 });
+  });
+
   it('lets the buyer confirm first and sends a reported start issue to review with the hold intact', async () => {
     const draft = { companionId: 'local_cp_pubg', quantity: 1 };
     const created = await call('POST', '/api/orders', buyer, draft);
@@ -274,7 +287,7 @@ describe.sequential('card 7: isolated core journey', () => {
 
   it('locks disputes for operations and returns a stopped service only once', async () => {
     const path = await startTestOrder();
-    expect((await call('POST', `${path}/dispute`, buyer, { reason: 'Before proof' })).status).toBe(409);
+    expect((await call('POST', `${path}/dispute`, buyer, { reason: 'Before proof' })).status).toBe(400);
     expect((await submitProof(path, player)).ok).toBe(true);
     expect((await call('POST', `${path}/dispute`, player, { reason: 'Wrong role' })).status).toBe(403);
     const sendDispute = (reason: string, media?: Uint8Array<ArrayBuffer>, type = 'video/mp4') => {

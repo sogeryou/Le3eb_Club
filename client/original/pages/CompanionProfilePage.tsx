@@ -211,7 +211,8 @@ export function CompanionProfilePage() {
   const services = selectedEPal.services ?? [];
   const activeService = services.find(service => service.id === activeServiceId) ?? services[0];
   const following = followedEPals.has(selectedEPal.id);
-  const status: PresenceStatus | undefined = isSelf && myCompanion
+  // Your own page shows your own status, the one on the Me tab, whether or not you are a companion.
+  const status: PresenceStatus | undefined = isSelf
     ? OWN_STATUS[userStatus] ?? 'Offline'
     : selectedEPal.onlineStatus;
   const cover = services[0]?.posterUrl ?? selectedEPal.playlinks?.[0]?.posterUrl ?? selectedEPal.avatarUrl;
