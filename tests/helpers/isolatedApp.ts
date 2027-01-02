@@ -16,6 +16,7 @@ export async function isolatedApp(options: {
   client?: boolean;
   /** Extra startup budget for browser evidence on a machine with concurrent workspaces. */
   startupTimeoutMs?: number;
+  beforeFirstStart?: (root: string) => void;
 } = {}) {
   if (options.restoreFrom && options.seeded !== false) {
     throw new Error('A restored fixture must start without seed data.');
@@ -158,6 +159,7 @@ export async function isolatedApp(options: {
     Object.assign(env, extraEnv);
     if (!(await launch())) throw new Error('Disposable app did not restart: ' + log);
   };
+  options.beforeFirstStart?.(root);
   let ready = await launch();
   // A port taken between probe and bind is a test-harness race, not an app failure: retry elsewhere.
   for (let attempt = 0; !ready && attempt < 3 && log.includes('EADDRINUSE'); attempt++) {

@@ -41,10 +41,6 @@ export function setRefreshCookie(res: Response, refreshToken: string) {
   res.cookie(REFRESH_COOKIE, refreshToken, { ...cookieOptions(), maxAge: loadEnv().JWT_REFRESH_TTL_SEC * 1000 });
 }
 
-export function clearRefreshCookie(res: Response) {
-  res.clearCookie(REFRESH_COOKIE, cookieOptions());
-}
-
 type RevokeRefresh = (token: string) => Promise<unknown>;
 
 /**
@@ -52,6 +48,10 @@ type RevokeRefresh = (token: string) => Promise<unknown>;
  * top level or inside `session`) moves it into the cookie and drops it from the JSON. Issuing a new
  * session also revokes the refresh token the browser held before, so signing in again or changing the
  * password never leaves the previous one usable.
+ *
+ * These are the only answers that write the cookie. Nothing ever clears it: an answer to a sign-out or
+ * to a refused refresh can arrive after a later sign-in, and clearing would remove that one's cookie.
+ * A cookie whose token was ended on the server stays behind, useless, until the next sign-in replaces it.
  */
 export function webRefreshCookie(revoke: RevokeRefresh) {
   return (req: Request, res: Response, next: NextFunction) => {

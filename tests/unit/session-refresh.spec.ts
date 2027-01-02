@@ -17,8 +17,15 @@ describe('web session refresh', () => {
     vi.resetModules();
     // A fresh module wraps the bare network again, not the previous module's wrapper.
     if (network) window.fetch = network as unknown as typeof fetch;
-    Object.defineProperty(navigator, 'locks', { configurable: true, value: locks
-      ? { request: (_name: string, run: () => Promise<unknown>) => run() } : undefined });
+    // One holder at a time, in order of asking, like the browser's own locks.
+    let queue: Promise<unknown> = Promise.resolve();
+    const request = (_name: string, ...rest: unknown[]) => {
+      const run = rest[rest.length - 1] as () => Promise<unknown>;
+      const result = queue.then(run);
+      queue = result.catch(() => undefined);
+      return result;
+    };
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: locks ? { request } : undefined });
     mod = await import('../../client/services/sessionRefresh');
   };
   beforeEach(async () => {
@@ -192,6 +199,50 @@ describe('web session refresh', () => {
     expect((await mod.refreshSession(jwt(-1, 'user_a'))).status).toBe('invalid');
     expect(events).toEqual([{ type: 'ended' }, { type: 'ended' }]);
     expect(refreshCalls()).toBe(0);
+  });
+
+  it('sends a sign-in only after a renewal that is under way has been answered', async () => {
+    mod.installSessionFetch();
+    const stale = jwt(-1);
+    localStorage.setItem(BUSINESS_TOKEN_KEY, stale);
+    const order: string[] = [];
+    let answerRefresh!: () => void;
+    network.mockImplementation(async (url: string) => {
+      const path = new URL(String(url), window.location.href).pathname;
+      order.push('sent ' + path);
+      if (path === '/api/auth/refresh') await new Promise<void>(resolve => { answerRefresh = resolve; });
+      order.push('answered ' + path);
+      return json(200, { token: jwt(900) });
+    });
+    const renewal = mod.refreshSession(stale);
+    await vi.waitFor(() => expect(order).toEqual(['sent /api/auth/refresh']));
+    const signIn = window.fetch('/api/auth/login', { method: 'POST', body: '{}' });
+    const other = window.fetch('/api/gifts/catalog');
+    await new Promise(resolve => setTimeout(resolve, 30));
+    // Ordinary requests are not held up; the sign-in waits.
+    expect(order).toEqual(['sent /api/auth/refresh', 'sent /api/gifts/catalog', 'answered /api/gifts/catalog']);
+    answerRefresh();
+    await Promise.all([renewal, signIn, other]);
+    expect(order.slice(3)).toEqual(['answered /api/auth/refresh', 'sent /api/auth/login', 'answered /api/auth/login']);
+    // And a renewal asked for while a sign-in is under way waits for it in the same way.
+    order.length = 0;
+    let answerSignIn!: () => void;
+    network.mockImplementation(async (url: string) => {
+      const path = new URL(String(url), window.location.href).pathname;
+      order.push('sent ' + path);
+      if (path === '/api/auth/login') await new Promise<void>(resolve => { answerSignIn = resolve; });
+      order.push('answered ' + path);
+      return json(200, { token: jwt(900) });
+    });
+    const second = window.fetch('/api/auth/login', { method: 'POST', body: '{}' });
+    await vi.waitFor(() => expect(order).toEqual(['sent /api/auth/login']));
+    localStorage.setItem(BUSINESS_TOKEN_KEY, stale);
+    const late = mod.refreshSession(stale);
+    await new Promise(resolve => setTimeout(resolve, 30));
+    expect(order).toEqual(['sent /api/auth/login']);
+    answerSignIn();
+    await Promise.all([second, late]);
+    expect(order).toEqual(['sent /api/auth/login', 'answered /api/auth/login', 'sent /api/auth/refresh', 'answered /api/auth/refresh']);
   });
 
   it('tells the tab when another tab signs out, switches account or refreshes', async () => {

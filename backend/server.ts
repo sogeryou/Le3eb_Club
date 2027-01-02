@@ -60,6 +60,7 @@ import type { AppContext } from './app/context.js';
 import { DATA_DIR, DATA_FILE, legacyHashPassword as hashPassword, loadState, normalizeUserPassword, saveState } from './state/jsonState.js';
 import { snapshotStorage } from './state/snapshots.js';
 import { configuredSender, createDevicePush } from './domain/devicePush.js';
+import { switchSessionFormat } from './auth/sessionCutover.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { createAccountDeletion } from './domain/accountDeletion.js';
 import { registerAccountDeletion } from './routes/accountDeletion.js';
@@ -155,6 +156,7 @@ async function startServer() {
 
   acquireJsonWriter(DATA_DIR);
   const state = loadState();
+  if (switchSessionFormat(state, 'bound-v1')) saveState(state);
 
   const rechargeOrders: RechargeOrder[] = state.rechargeOrders;
   const wallets: Record<string, Wallet> = state.wallets;
@@ -495,7 +497,8 @@ async function startServer() {
   registerLedgerRoutes(app, appContext);
   registerGiftRoutes(app, appContext);
   registerRegionRoutes(app, appContext);
-  registerAuthRoutes(app, appContext, push);
+  if (env.REDIS_URL) delete state.localRefreshBindings;
+  registerAuthRoutes(app, appContext, push, env.REDIS_URL ? {} : (state.localRefreshBindings ??= {}));
   const accountDeletion = createAccountDeletion(state, persistState);
   registerAccountDeletion(app, appContext, accountDeletion);
   const retentionRuns = createRetentionRunLog(path.join(DATA_DIR, 'retention-runs.json'));

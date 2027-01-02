@@ -47,12 +47,21 @@ jobs:
         run: |
           pnpm exec prisma migrate deploy
           pnpm exec vitest run tests/integration/pg-import.spec.ts tests/integration/pg-ready.spec.ts
+      - name: Check out the previous session implementation for the transition test
+        uses: actions/checkout@v4
+        with:
+          ref: d64b2aedaeaf32a110e872a55510a885343d66b0
+          path: session-baseline
+          persist-credentials: false
+          sparse-checkout: |
+            backend
+            shared
       # A refresh token must be spent once even when requests race over real connections.
       - name: Refresh token rotation against a real Redis
         run: |
           docker run -d --rm --name session-redis -p 127.0.0.1:56379:6379 redis:7-alpine
           for i in $(seq 1 30); do docker exec session-redis redis-cli ping 2>/dev/null | grep -q PONG && break; sleep 1; done
-          REDIS_TEST_URL=redis://127.0.0.1:56379 pnpm exec vitest run tests/integration/refresh-token-redis.spec.ts
+          SESSION_BASELINE_DIR="$GITHUB_WORKSPACE/session-baseline" REDIS_TEST_URL=redis://127.0.0.1:56379 pnpm exec vitest run tests/integration/refresh-token-redis.spec.ts
           docker stop session-redis
       - name: Stop isolated PostgreSQL
         if: always()
