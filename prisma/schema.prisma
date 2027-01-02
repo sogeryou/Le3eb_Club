@@ -480,6 +480,21 @@ enum AuditLogTargetType {
   appeal
 }
 
+enum FinanceReviewKind {
+  ORDER
+  GIFT
+  VOUCHER
+  ADJUST
+}
+
+enum FinanceReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+  VERIFY
+}
+
 enum WithdrawalRequestStatus {
   PENDING
   APPROVED
@@ -1330,6 +1345,27 @@ model DiamondPolicy {
   rules     Json
   actorId   String
   createdAt Float
+}
+
+model FinanceReview {
+  id               String              @id
+  submittedBy      String
+  createdAt        Float
+  signature        String
+  kind             FinanceReviewKind
+  status           FinanceReviewStatus
+  userId           String
+  recipientId      String?
+  sourceId         String?
+  reason           String
+  coinDelta        Decimal             @db.Decimal(30, 12)
+  diamondDelta     Decimal             @db.Decimal(30, 12)
+  returnedDiamonds Decimal?            @db.Decimal(30, 12)
+  returnedCouponId String?
+  decidedBy        String?
+  decidedAt        Float?
+  decisionReason   String?
+  holdReason       String?
 }
 
 model SavedPayoutAccount {

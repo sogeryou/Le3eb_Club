@@ -1,3 +1,4 @@
+import { reviewedAdjust } from '../helpers/financeReview.js';
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,7 +11,7 @@ import { isolatedApp } from '../helpers/isolatedApp.js';
 import { payoutEnv, wise, confirmedPayout, mockKey } from '../helpers/payoutFixture.js';
 
 it('keeps saved accounts separate from immutable requests and audits each authorized read', async () => {
-  const app = await isolatedApp({ startupTimeoutMs: 60000 });
+  const app = await isolatedApp({ secondReviewer: true, startupTimeoutMs: 60000 });
   try {
     const api = async (url: string, token: string, body?: object, key: string = randomUUID(), method = body ? 'POST' : 'GET') => {
       const response = await fetch(app.origin + '/api/' + url, { method, headers: {
@@ -28,7 +29,7 @@ it('keeps saved accounts separate from immutable requests and audits each author
     const apply = (params: object, key?: string) => api(withdraw, user, { diamondAmount: 3000, ...params }, key);
     const address = bs58check.encode(Buffer.from([65, ...Array(20).fill(2)]));
     const usdt = { method: 'USDT', network: 'TRC20', address };
-    expect((await api('admin/operations/users/local_buyer_1/wallet-adjust', admin,
+    expect((await reviewedAdjust(app.origin, admin, 'local_buyer_1',
       { diamondDelta: 12000, reason: 'Synthetic payout test' })).status).toBe(200);
     const before = app.state();
     expect((await apply(confirmedPayout)).status).toBe(503);

@@ -1,3 +1,4 @@
+import { approveFixture } from '../helpers/financeReview.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LOCAL_SEED_PASSWORD } from '../../scripts/seed-local.js';
 import { isolatedApp } from '../helpers/isolatedApp.js';
@@ -7,7 +8,7 @@ describe.sequential('admin authorization and wallet adjustment', () => {
   let superAdmin: string, contentAdmin: string, buyer: string;
   const call = async (method: string, path: string, token?: string, data?: object) => {
     const response = await fetch(app.origin + path, {
-      method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      method, headers: { 'Idempotency-Key': crypto.randomUUID(), 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       ...(data ? { body: JSON.stringify(data) } : {}),
     });
     return { status: response.status, body: await response.json() };
@@ -28,7 +29,7 @@ describe.sequential('admin authorization and wallet adjustment', () => {
   });
 
   beforeAll(async () => {
-    app = await isolatedApp();
+    app = await isolatedApp({ secondReviewer: true });
     superAdmin = await login('admin@local.le3eb.invalid');
     contentAdmin = await login('content-admin@local.le3eb.invalid');
     buyer = await login('buyer1@local.le3eb.invalid');
@@ -130,7 +131,9 @@ describe.sequential('admin authorization and wallet adjustment', () => {
     expect(result.status).toBe(400);
     expect(balances()).toEqual({ coins: 0, diamonds: 0 });
     const applied = await adjust({ coinDelta: 5, diamondDelta: 2 });
-    expect(applied.status).toBe(200);
+    expect(applied.status).toBe(202);
+    expect(balances()).toEqual({ coins: 0, diamonds: 0 });
+    await approveFixture(app.origin, applied.body.id);
     expect(balances()).toEqual({ coins: 5, diamonds: 2 });
   });
 });

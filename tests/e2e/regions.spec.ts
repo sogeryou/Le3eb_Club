@@ -1,3 +1,4 @@
+import { reviewedAdjust } from '../helpers/financeReview.js';
 import { expect, test } from '@playwright/test';
 import { readFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
@@ -31,7 +32,7 @@ const reviewedCopy = {
 
 test('real country registration, operator transfer and refund debt screens in ar/tr/en', async ({ browser }, info) => {
   test.setTimeout(240000);
-  const app = await isolatedApp({ client: true, startupTimeoutMs: 45000 });
+  const app = await isolatedApp({ secondReviewer: true, client: true, startupTimeoutMs: 45000 });
   const evidence = process.env.REGION_CAPTURE_EVIDENCE ? path.join(process.cwd(), 'docs/testing/unified-coins') : info.outputPath('regions');
   mkdirSync(evidence, { recursive: true });
   const api = await browser.newContext();
@@ -42,9 +43,7 @@ test('real country registration, operator transfer and refund debt screens in ar
     };
     const admin = await login('admin@local.le3eb.invalid'); const buyer = await login('buyer1@local.le3eb.invalid');
     for (const body of [{ coinDelta: 70, diamondDelta: 20 }, { coinDelta: 30, diamondDelta: 0 }]) {
-      const result = await api.request.post(app.origin + '/api/admin/operations/users/local_buyer_1/wallet-adjust', {
-        headers: { Authorization: 'Bearer ' + admin }, data: { ...body, reason: 'Disposable screenshot fixture only' },
-      }); expect(result.ok()).toBe(true);
+      const result = await reviewedAdjust(app.origin, admin, 'local_buyer_1', { ...body, reason: 'Disposable screenshot fixture only' }); expect(result.ok).toBe(true);
     }
     for (const locale of ['ar', 'en', 'tr'] as const) {
       const copy = welcomeCopy[locale]; const c = regionCopy[locale]; const reviewed = reviewedCopy[locale];

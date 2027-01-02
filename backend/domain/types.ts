@@ -603,6 +603,14 @@ export type PersistedState = {
     hash: string;
   }>;
   diamondPolicies?: DiamondPolicy[];
+  financeReviews?: Array<{
+    id: string; submittedBy: string; createdAt: number; signature: string;
+    kind: 'ADJUST' | 'VOUCHER' | 'ORDER' | 'GIFT';
+    status: 'PENDING' | 'VERIFY' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
+    userId: string; recipientId?: string; sourceId?: string; reason: string;
+    coinDelta: number; diamondDelta: number; returnedDiamonds?: number; returnedCouponId?: string;
+    decidedBy?: string; decidedAt?: number; decisionReason?: string; holdReason?: string;
+  }>;
   savedPayoutAccounts?: Array<{ id: string; userId: string; envelope: string }>;
   withdrawalRequests: WithdrawalRequest[];
   moderationReports: ModerationReport[];

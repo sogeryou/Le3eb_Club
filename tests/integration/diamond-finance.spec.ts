@@ -1,3 +1,4 @@
+import { reviewedAdjust } from '../helpers/financeReview.js';
 import { payoutEnv, confirmedPayout } from '../helpers/payoutFixture.js';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -22,7 +23,7 @@ describe.sequential('diamond finance', () => {
     return { status: response.status, body: await response.json().catch(() => null) };
   };
   const credit = (id: string, diamondDelta: number) =>
-    call('/api/admin/operations/users/' + id + '/wallet-adjust', admin, { diamondDelta, reason: 'Isolated fixture' });
+    reviewedAdjust(app.origin, admin, id, { diamondDelta, reason: 'Isolated fixture' });
   const submit = (key?: string) => call(withdraw, buyer, { diamondAmount: 3000, channel: 'manual' }, key);
   const cancel = (id: string, token = buyer) => call(withdraw + '/' + id + '/cancel', token, {});
   const review = (id: string, decision: string, note?: string, token = admin) =>
@@ -31,7 +32,7 @@ describe.sequential('diamond finance', () => {
     call(settings, token, { expectedVersion: version, rules, reason: 'New terms' }, randomUUID(), 'PATCH');
   const balance = () => app.state().diamondWallets.local_buyer_1;
   beforeAll(async () => {
-    app = await isolatedApp({ env: payoutEnv, seeded: true });
+    app = await isolatedApp({ secondReviewer: true, env: payoutEnv, seeded: true });
     [admin, buyer, other, content] = await Promise.all(['admin', 'buyer1', 'buyer2', 'content-admin'].map(async name =>
       (await call('/api/auth/login', '', { email: name + '@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD })).body.token));
     expect((await credit('local_buyer_1', 12000)).status).toBe(200);
@@ -181,7 +182,7 @@ describe.sequential('diamond finance', () => {
     const purchase = await call('/api/recharge/create', buyer, { packageId: 'usd_1', paymentMethod: 'GOOGLE_PAY', policyId: policy.policyId });
     const transactionId = 'diamond-chargeback';
     expect((await call('/api/recharge/verify', buyer, { orderId: purchase.body.id, transactionId, receipt: 'sandbox-ok', status: 'SUCCESS' })).body.status).toBe('SUCCESS');
-    expect((await call('/api/admin/operations/users/local_buyer_1/wallet-adjust', admin, { coinDelta: -100, reason: 'Fixture spending' })).status).toBe(200);
+    expect((await reviewedAdjust(app.origin, admin, 'local_buyer_1', { coinDelta: -100, reason: 'Fixture spending' })).status).toBe(200);
     expect((await call('/api/recharge/chargeback', admin, { transactionId })).body.recoverableDebt).toBe(100);
     const before = app.state();
     for (const result of [await submit(), await review(pending.id, 'APPROVE'), await payoutCheck(approved.id)]) {
@@ -304,13 +305,13 @@ describe.sequential('manual transfer outcomes', () => {
     return { status: response.status, body: await response.json().catch(() => null) };
   };
   const credit = (id: string, diamondDelta: number) =>
-    call('/api/admin/operations/users/' + id + '/wallet-adjust', admin, { diamondDelta, reason: 'Isolated fixture' });
+    reviewedAdjust(app.origin, admin, id, { diamondDelta, reason: 'Isolated fixture' });
   const submit = (key?: string) => call(withdraw, buyer, { diamondAmount: 3000, channel: 'manual' }, key);
   const review = (id: string, decision: string, note?: string, token = admin) =>
     call(queue + '/' + id + '/review', token, { decision, note });
   const balance = () => app.state().diamondWallets.local_buyer_1;
   beforeAll(async () => {
-    app = await isolatedApp({ env: payoutEnv, seeded: true, startupTimeoutMs: 50000 });
+    app = await isolatedApp({ secondReviewer: true, env: payoutEnv, seeded: true, startupTimeoutMs: 50000 });
     [admin, buyer, , content] = await Promise.all(['admin', 'buyer1', 'buyer2', 'content-admin'].map(async name =>
       (await call('/api/auth/login', '', { email: name + '@local.le3eb.invalid', password: LOCAL_SEED_PASSWORD })).body.token));
     expect((await credit('local_buyer_1', 12000)).status).toBe(200);

@@ -29,7 +29,7 @@ export const adminBodies = {
     reason: z.string().max(500).optional(),
   }).strict(),
   voucher: z.object({
-    coins: z.number().int().positive().max(1_000_000),
+    coins: z.number().int().positive().safe(),
     code: z.string().max(64).optional(),
   }),
   accountStatus: z.object({

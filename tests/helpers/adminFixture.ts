@@ -51,7 +51,7 @@ export const FIXTURES = {
 };
 
 export async function startAdminFixtureApp() {
-  const seeded = await isolatedApp();
+  const seeded = await isolatedApp({ secondReviewer: true });
   const state = seeded.state();
   await seeded.stop();
   state.companions.push(FIXTURES.pendingCompanion);
@@ -80,7 +80,7 @@ export async function startAdminFixtureApp() {
 
   const call = async (method: string, url: string, token?: string, data?: object) => {
     const response = await fetch(app.origin + url, {
-      method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      method, headers: { 'Idempotency-Key': crypto.randomUUID(), 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       ...(data ? { body: JSON.stringify(data) } : {}),
     });
     return { status: response.status, body: await response.json() };

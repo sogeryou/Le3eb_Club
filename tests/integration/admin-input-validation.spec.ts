@@ -19,7 +19,7 @@ describe.sequential('admin input validation', () => {
     const url = '/api/admin/operations/users/local_buyer_1/voucher';
     const coins = () => fx.app.state().wallets.local_buyer_1.balance;
     const before = coins();
-    for (const body of [{ coins: 1.5 }, { coins: '10' }, { coins: 1e12 }, { coins: 5, code: 'x'.repeat(200) }]) {
+    for (const body of [{ coins: 1.5 }, { coins: '10' }, { coins: Number.MAX_SAFE_INTEGER + 1 }, { coins: 5, code: 'x'.repeat(200) }]) {
       expect((await fx.call('POST', url, fx.tokens.super, body)).status, JSON.stringify(body)).toBe(400);
     }
     expect(coins()).toBe(before);
@@ -59,7 +59,7 @@ describe.sequential('admin input validation', () => {
   });
 
   it('still accepts well-formed input after all of the above', async () => {
-    expect((await fx.call('POST', '/api/admin/operations/users/local_buyer_1/voucher', fx.tokens.super, { coins: 10, code: 'OK' })).status).toBe(200);
+    expect((await fx.call('POST', '/api/admin/operations/users/local_buyer_1/voucher', fx.tokens.super, { coins: 10, code: 'OK' })).status).toBe(202);
     expect((await fx.call('POST', '/api/admin/operations/users/local_buyer_2/account-status', fx.tokens.super,
       { accountStatus: 'FROZEN', banModules: { ORDER: true, POST: false } })).status).toBe(200);
     expect((await fx.call('POST', '/api/admin/reviews/fx_review/moderate', fx.tokens.super, { action: 'APPROVE' })).status).toBe(200);

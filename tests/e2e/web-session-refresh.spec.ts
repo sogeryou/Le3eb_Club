@@ -1,3 +1,4 @@
+import { reviewedAdjust } from '../helpers/financeReview.js';
 import { payoutEnv, confirmedPayout } from '../helpers/payoutFixture.js';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
@@ -17,7 +18,7 @@ let app: Awaited<ReturnType<typeof isolatedApp>>;
 test.describe.configure({ mode: 'serial' });
 test.beforeAll(async () => {
   test.setTimeout(120_000);
-  app = await isolatedApp({ client: true, startupTimeoutMs: 60_000, env: { ...payoutEnv, JWT_ACCESS_TTL_SEC: String(TTL_SEC) } });
+  app = await isolatedApp({ secondReviewer: true, client: true, startupTimeoutMs: 60_000, env: { ...payoutEnv, JWT_ACCESS_TTL_SEC: String(TTL_SEC) } });
 });
 test.afterAll(async () => { await app?.stop(); });
 test.beforeEach(() => { test.setTimeout(120_000); });
@@ -320,9 +321,7 @@ test('signing out in one tab signs the other tab out; a different account makes 
 
 test('an order, a gift, an exchange and a withdrawal that meet 401 are resent once and booked once', async ({ page, context }) => {
   const admin = await apiToken('admin');
-  const adjust = await fetch(app.origin + '/api/admin/operations/users/local_buyer_1/wallet-adjust', { method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + admin, 'Idempotency-Key': 'fund-' + Date.now() },
-    body: JSON.stringify({ coinDelta: 500, diamondDelta: 12000, reason: 'Session refresh test' }) });
+  const adjust = await reviewedAdjust(app.origin, admin, 'local_buyer_1', { coinDelta: 500, diamondDelta: 12000, reason: 'Session refresh test' });
   expect(adjust.status).toBe(200);
   await signIn(page);
   const gifts = await (await fetch(app.origin + '/api/gifts/catalog')).json() as { id: string; price?: number; unitPrice?: number; coins?: number }[];

@@ -1,3 +1,4 @@
+import { registerFinanceReviews } from './financeReview.js';
 import { masked, snapshot, enabled } from '../domain/payoutAccount.js';
 import { payoutAlerts, refundExposure } from '../domain/manualPayout.js';
 import { registerAdminModerationContent } from './adminModerationContent.js';
@@ -137,6 +138,7 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
       recharges
     });
   });
+  const submit = registerFinanceReviews(app, ctx);
   app.post('/api/admin/operations/users/:id/wallet-adjust', authMiddleware, requireAdmin('RECHARGE_MANUAL'), (req, res) => {
     const u = users.find(x => x.id === req.params.id);
     if (!u) return sendError(res, 404, 'ADMIN_USER_NOT_FOUND', 'User not found');
@@ -154,30 +156,16 @@ export function registerAdminOperationsRoutes(app: express.Application, ctx: App
     const reason = (body.reason ?? '').trim();
     if (!reason) return sendError(res, 400, 'ADMIN_REASON_REQUIRED', 'reason required');
     if (coinDelta === 0 && diamondDelta === 0) return sendError(res, 400, 'ADMIN_WALLET_DELTA_REQUIRED', 'coinDelta or diamondDelta required');
-    // Check both balances before touching either, so a failed diamond change
-    // cannot leave a coin change already applied.
-    if (coinDelta < 0 && getWallet(u.id).balance + coinDelta < 0) return sendError(res, 400, 'WALLET_ADJUST_FAILED', '金币余额不足');
-    if (diamondDelta < 0 && (diamondWallets[u.id]?.balance ?? 0) + diamondDelta < 0) return sendError(res, 400, 'WALLET_ADJUST_FAILED', '钻石余额不足');
-    const actorId = (req as any).authUserId;
-    ledger.recordAdminAdjust({ userId: u.id, coinDelta, diamondDelta, reason, actorId }, {
-      beforePersist: () => appendAuditLog(actorId, 'USER_WALLET_ADJUST', 'user', u.id, { coinDelta, diamondDelta, reason }),
-    });
-    res.json({ ok: true, wallet: getWallet(u.id), diamondWallet: diamondWallets[u.id] || { userId: u.id, balance: 0, lastUpdated: Date.now() } });
+    return submit(req, res, { userId: u.id, kind: 'ADJUST', coinDelta, diamondDelta, reason });
   });
   app.post('/api/admin/operations/users/:id/voucher', authMiddleware, requireAdmin('RECHARGE_MANUAL'), (req, res) => {
     const u = users.find(x => x.id === req.params.id);
     if (!u) return sendError(res, 404, 'ADMIN_USER_NOT_FOUND', 'User not found');
     if (u.deletion) return sendError(res, 409, 'DELETION_FUNDS_FROZEN', 'Account deletion freezes funds');
-    const body = parseAdminBody(adminBodies.voucher, req, res, sendError, 'ADMIN_VOUCHER_COINS_INVALID', 'coins must be a whole number from 1 to 1,000,000');
+    const body = parseAdminBody(adminBodies.voucher, req, res, sendError, 'ADMIN_VOUCHER_COINS_INVALID', 'coins must be a positive safe integer');
     if (!body) return;
-    const coins = body.coins;
-    const code = body.code || 'MANUAL';
-    const actorId = (req as any).authUserId;
-    ledger.recordRewardGrant({ userId: u.id, amount: coins, rewardId: crypto.randomUUID(), actorId,
-      description: `[代金券] ${code}`, sourceType: 'VOUCHER' }, {
-      beforePersist: () => appendAuditLog(actorId, 'USER_VOUCHER_GRANT', 'user', u.id, { coins, code }),
-    });
-    res.json({ ok: true, wallet: getWallet(u.id) });
+    return submit(req, res, { userId: u.id, kind: 'VOUCHER', coinDelta: body.coins,
+      diamondDelta: 0, reason: body.code?.trim() || 'MANUAL' });
   });
   app.post('/api/admin/operations/users/:id/account-status', authMiddleware, requireAdmin('RISK_REVIEW'), (req, res) => {
     const u = users.find(x => x.id === req.params.id);
