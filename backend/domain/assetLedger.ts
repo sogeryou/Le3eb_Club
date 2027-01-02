@@ -1,3 +1,4 @@
+import { captureAgencyOrder } from './agencyAttribution.js';
 import { refundIncome, type IncomeReview } from './refundIncome.js';
 import { refundConversion } from './refundConversion.js';
 import { coinSplit, purchasedDebt } from './coinBuckets.js';
@@ -35,6 +36,9 @@ export type LedgerStateSlice = Pick<
   | 'auditLogs'
   | 'riskEvents'
   | 'assetLedgerEntries'
+  | 'agencies'
+  | 'agencyMemberships'
+  | 'agencyOrderAttributions'
   | 'assetLots'
   | 'assetAllocationEdges'
   | 'debtObligations'
@@ -927,6 +931,8 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
     const lotLen = lots.length;
     const edgeLen = edges.length;
     const debtLen = debts.length;
+    const attributions = state.agencyOrderAttributions;
+    const attributionCount = attributions?.length;
     const txLen = state.walletTransactions.length;
     const auditLen = state.auditLogs.length;
     const riskLen = state.riskEvents.length;
@@ -974,6 +980,8 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
       }
       return result;
     } catch (error) {
+      if (attributions) attributions.length = attributionCount!;
+      else delete state.agencyOrderAttributions;
       entries.length = entryLen;
       edges.length = edgeLen;
       lots.length = lotLen;
@@ -1703,6 +1711,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
           timestamp: now,
         });
         incomeEntry = posted.entry;
+        captureAgencyOrder(state, incomeEntry);
         diamondLot = createLot({
           userId: params.companionUserId,
           assetType: 'DIAMOND',

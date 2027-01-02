@@ -21,7 +21,7 @@ function sample(schema: z.ZodTypeAny, key = ''): unknown {
 export function syntheticSnapshot() {
   const state = sample(snapshotSchema) as Record<string, unknown>;
   state.schemaVersion = 14;
-  for (const key of ['assetLedgerEntries','assetLots','assetAllocationEdges','debtObligations','companionGames','companionServices','gamePolicies','playerIdempotencyRecords','companionLevels','companionLevelSettlements','companionLoginDays','companionSettlementRuns','companionLevelConfigs','playerApplications','playerDrafts','agencies','agencyMemberships','agencyApplications','agencyInvitations','agencyCooldowns','agencyWrites']) state[key] = [];
+  for (const key of ['assetLedgerEntries','assetLots','assetAllocationEdges','debtObligations','companionGames','companionServices','gamePolicies','playerIdempotencyRecords','companionLevels','companionLevelSettlements','companionLoginDays','companionSettlementRuns','companionLevelConfigs','playerApplications','playerDrafts','agencies','agencyOrderAttributions','agencyMemberships','agencyApplications','agencyInvitations','agencyCooldowns','agencyWrites']) state[key] = [];
   state.localSeedOnly = true;
   // A real conversation has two distinct participants; both belong to this snapshot.
   const users = state.users as Record<string, unknown>[];

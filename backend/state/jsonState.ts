@@ -1,4 +1,5 @@
 import { COMPLETION_WINDOW_MS } from '../domain/orderFunding.js';
+import { validateAgencyOrders } from '../domain/agencyAttribution.js';
 import { validateAgencyState } from '../domain/agencies.js';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -74,6 +75,7 @@ export const defaultState = (): PersistedState => ({
   companionServices: [],
   gamePolicies: [],
   agencies: [],
+  agencyOrderAttributions: [],
   agencyMemberships: [],
   agencyApplications: [],
   agencyInvitations: [],
@@ -463,6 +465,7 @@ export const loadState = (): PersistedState => {
   validateStoredCollections(parsed as Record<string, unknown>);
   const migrated = migrateState(parsed);
   validateAgencyState(migrated);
+  validateAgencyOrders(migrated);
   if (!verifyLedgerInvariants(migrated).balanced) throw Error('LEDGER_STARTUP_RECONCILIATION_FAILED');
   if (!verifyCompanionSplitInvariants(migrated, { requireBackfill: true }).ok) {
     throw Error('COMPANION_SPLIT_STARTUP_INVARIANT_FAILED');

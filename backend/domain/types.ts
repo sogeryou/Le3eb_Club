@@ -496,6 +496,10 @@ export type PersistedState = {
   companionServices?: CompanionServiceEntity[];
   gamePolicies?: GameServicePolicyEntity[];
   agencies?: import('./agencies.js').AgencyState['agencies'];
+  agencyOrderAttributions?: Array<{
+    id: string; incomeEntryId: string; recipientId: string; settledAt: number; diamonds: number;
+    agencyId?: string; membershipId?: string; ownerId?: string; ownerOrder: boolean;
+  }>;
   agencyMemberships?: import('./agencies.js').AgencyState['agencyMemberships'];
   agencyApplications?: import('./agencies.js').AgencyState['agencyApplications'];
   agencyInvitations?: import('./agencies.js').AgencyState['agencyInvitations'];

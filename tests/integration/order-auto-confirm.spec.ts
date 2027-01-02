@@ -112,6 +112,8 @@ describe.sequential('completion window on a disposable JSON volume', () => {
     const order = state.orders.find((o: { id: string }) => o.id === id);
     const movements = state.walletTransactions.filter((tx: { referenceId: string; type: string }) =>
       tx.referenceId === id && ['ORDER_PAY', 'ORDER_RELEASE'].includes(tx.type));
+    expect(state.agencyOrderAttributions.filter((r: { id: string }) => r.id === id))
+      .toHaveLength(order.status === 'COMPLETED' ? 1 : 0);
     expect(movements).toHaveLength(order.status === 'DISPUTED' ? 0 : 1);
     expect(verifyLedgerInvariants(state).balanced).toBe(true);
   });
@@ -167,6 +169,9 @@ describe.sequential('completion window on a disposable JSON volume', () => {
     expect((await api(url, player)).body).toMatchObject({ status: 'COMPLETED', fundingStatus: 'SPENT', settlementDone: true });
     expect(balances()).toEqual(afterExpiry);
     const state = app.state();
+    expect(state.agencyOrderAttributions.filter((r: { id: string }) => r.id === id)).toMatchObject([
+      { id, recipientId: 'local_player_pubg', diamonds: settlementDiamonds, ownerOrder: false },
+    ]);
     const movements = state.walletTransactions.filter((tx: { referenceId: string }) => tx.referenceId === id);
     for (const type of ['ORDER_PAY', 'INCOME']) expect(movements.filter((tx: { type: string }) => tx.type === type)).toHaveLength(1);
   }, 90_000);
@@ -197,6 +202,9 @@ describe.sequential('completion window on a disposable JSON volume', () => {
     expect(events(id, 'COMPLETION_REMINDER')).toEqual(parties);
     expect(events(id, 'COMPLETED')).toEqual(parties);
     const state = app.state();
+    expect(state.agencyOrderAttributions.filter((r: { id: string }) => r.id === id)).toMatchObject([
+      { id, recipientId: 'local_player_pubg', diamonds: settlementDiamonds, ownerOrder: false },
+    ]);
     const movements = state.walletTransactions.filter((tx: { referenceId: string }) => tx.referenceId === id);
     for (const type of ['ORDER_PAY', 'INCOME']) expect(movements.filter((tx: { type: string }) => tx.type === type)).toHaveLength(1);
     expect(verifyLedgerInvariants(state).balanced).toBe(true);
