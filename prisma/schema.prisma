@@ -54,6 +54,8 @@ enum PushDeviceProvider {
 
 enum SystemNotificationKind {
   WITHDRAWAL_FAILED
+  INCOME_RECOVERED
+  INCOME_RELEASED
   TICKET_REPLY
   TICKET_RESOLVED
   CONTENT_REMOVED
@@ -181,6 +183,7 @@ enum AssetLedgerEntryCategory {
   REWARD_CLAWBACK
   REFUND_CLAWBACK
   STORE_REFUND_NOTICE
+  REFUND_INCOME_HOLD
   WITHDRAW_HOLD
   WITHDRAW_RELEASE
   WITHDRAW_SETTLE
@@ -485,6 +488,8 @@ enum FinanceReviewKind {
   GIFT
   VOUCHER
   ADJUST
+  INCOME_RECOVER
+  INCOME_RELEASE
 }
 
 enum FinanceReviewStatus {
@@ -1353,6 +1358,8 @@ model FinanceReview {
   createdAt        Float
   signature        String
   kind             FinanceReviewKind
+  incomeLotId      String?
+  purchaseId       String?
   status           FinanceReviewStatus
   userId           String
   recipientId      String?

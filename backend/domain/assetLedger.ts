@@ -1,3 +1,4 @@
+import { refundIncome, type IncomeReview } from './refundIncome.js';
 import { refundConversion } from './refundConversion.js';
 import { coinSplit, purchasedDebt } from './coinBuckets.js';
 import { appendLifecycleAudit } from './lifecycleAudit.js';
@@ -36,6 +37,7 @@ export type LedgerStateSlice = Pick<
   | 'assetLedgerEntries'
   | 'assetLots'
   | 'assetAllocationEdges'
+  | 'financeReviews'
   | 'debtObligations'
 >;
 
@@ -895,6 +897,27 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
     return arr.length > 0 ? arr[arr.length - 1].seq + 1 : 1;
   };
 
+  function applyIncomeHold(review: IncomeReview, trigger: AssetLedgerEntry, txGroupId: string, saveRecipient: (id: string) => void) {
+    const { purchaseId, lot, amount, paid, pending, manual, frozen, uncertain } = review;
+    const hold = uncertain ? 0 : amount - paid - pending - manual - frozen;
+    const timestamp = trigger.timestamp;
+    if (hold > 0) {
+      const userId = lot.userId;
+      saveRecipient(userId);
+      if (hold > lot.remainingAmount) throw Error('REFUND_SOURCE_UNAVAILABLE');
+      lot.remainingAmount -= hold;
+      lot.heldAmount += hold;
+      const { entry } = postEntry({ txGroupId, idempotencyKey: JSON.stringify(['income-hold', trigger.id, lot.id, purchaseId]),
+        userId, category: 'REFUND_INCOME_HOLD', balanceEffect: 'POSTED', currency: 'DIAMOND',
+        deltas: { DIAMOND_AVAILABLE: -hold, DIAMOND_FROZEN: hold }, referenceType: 'REFUND', referenceId: purchaseId,
+        description: 'Income pending refund review', timestamp });
+      appendEdge({ txGroupId, ledgerEntryId: entry.id, edgeType: 'HOLD', fromLotId: lot.id,
+        targetType: 'REFUND', targetId: purchaseId, amount: hold, createdAt: timestamp });
+    }
+    appendLifecycleAudit(state, trigger.actorId ?? 'system', 'REFUND_INCOME_REVIEW', 'recharge', purchaseId,
+      { lotId: lot.id, amount, pending, paid, manual, uncertain, hold }, timestamp);
+  }
+
   function runAtomic<T>(
     touchedUsers: string[],
     fn: (txGroupId: string) => T,
@@ -922,6 +945,23 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
 
     try {
       const result = fn(txGroupId);
+      // Include recipient wallets in the same rollback boundary as the buyer.
+      const changes = entries.slice(entryLen).filter(e => ['REFUND_CLAWBACK','ORDER_INCOME','GIFT_INCOME','WITHDRAW_RELEASE'].includes(e.category));
+      if (changes.length) {
+        const affected = new Set(edges.slice(edgeLen).filter(e => e.edgeType === 'WITHDRAW_RELEASE').map(e => e.fromLotId));
+        for (const review of refundIncome(state)) {
+          const { purchaseId, lot } = review;
+          const trigger = changes.find(e => e.category === 'REFUND_CLAWBACK' ? e.referenceId === purchaseId :
+            e.id === lot.originLedgerEntryId || (e.category === 'WITHDRAW_RELEASE' && affected.has(lot.id)));
+          if (!trigger) continue;
+          applyIncomeHold(review, trigger, txGroupId, userId => {
+            if (savedDiamonds.has(userId)) return;
+            savedDiamonds.set(userId, state.diamondWallets[userId] ? { ...state.diamondWallets[userId] } : undefined);
+            savedWallets.set(userId, state.wallets[userId] ? { ...state.wallets[userId] } : undefined);
+            touchedUsers.push(userId);
+          });
+        }
+      }
       // Verify strict invariants for every touched user before persisting
       for (const uid of new Set(touchedUsers)) {
         const check = verifyLedgerInvariants(state, uid);
@@ -2508,6 +2548,26 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
   }
 
   // Both postings and the decision share one rollback boundary and one durable write.
+  function recordIncomeDecision(input: { id: string; lotId: string; purchaseId: string; userId: string;
+    amount: number; recover: boolean; actorId: string; timestamp: number }, hooks: AtomicHooks) {
+    const { id, lotId, purchaseId, userId, amount, recover, actorId, timestamp } = input;
+    return runAtomic([userId], txGroupId => {
+      const item = refundIncome(state).find(r => r.purchaseId === purchaseId && r.lot.id === lotId);
+      if (!item || item.lot.userId !== userId || item.frozen !== amount || item.lot.heldAmount < amount ||
+        (recover && (item.uncertain || item.pending || !amount))) throw Error('INCOME_UNAVAILABLE');
+      if (!amount) return;
+      item.lot.heldAmount -= amount;
+      if (!recover) item.lot.remainingAmount += amount;
+      const { entry } = postEntry({ txGroupId, idempotencyKey: 'income-decision:' + id,
+        userId, category: 'ADMIN_ADJUST', balanceEffect: 'POSTED', currency: 'DIAMOND',
+        deltas: { DIAMOND_AVAILABLE: recover ? 0 : amount, DIAMOND_FROZEN: -amount },
+        referenceType: 'ADMIN_ACTION', referenceId: id, actorId, timestamp,
+        description: recover ? 'Disputed income recovered' : 'Disputed income released' });
+      appendEdge({ txGroupId, ledgerEntryId: entry.id, edgeType: recover ? 'ADMIN_DEDUCT' : 'HOLD_RELEASE',
+        fromLotId: lotId, targetType: 'REFUND', targetId: purchaseId, amount, createdAt: timestamp });
+    }, hooks);
+  }
+
   function recordTradeRefund(input: {
     id: string; buyer: string; recipient: string; lotId: string; coins: number; diamonds: number; actorId: string;
   }, hooks: AtomicHooks) {
@@ -2984,6 +3044,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
     recordWithdrawalRelease,
     recordWithdrawalSettle,
     recordAdminAdjust,
+    recordIncomeDecision,
     recordTradeRefund,
     recordRegionClear,
     recordAccountForfeit,

@@ -124,6 +124,8 @@ export const ticketCopy: Record<Locale, TicketCopy> = {
     systemNotificationsLoading: 'Loading notifications…',
     systemNotificationsEmpty: 'No system notifications yet.',
     systemNotificationTitles: {
+      INCOME_RECOVERED: 'Disputed diamonds recovered',
+      INCOME_RELEASED: 'Income review cleared',
       WITHDRAWAL_FAILED: 'Withdrawal failed. Diamonds returned.',
       TICKET_REPLY: 'Support replied to your ticket',
       TICKET_RESOLVED: 'Your support ticket was resolved',
@@ -211,6 +213,8 @@ export const ticketCopy: Record<Locale, TicketCopy> = {
     systemNotificationsLoading: 'جارٍ تحميل الإشعارات…',
     systemNotificationsEmpty: 'لا توجد إشعارات نظام بعد.',
     systemNotificationTitles: {
+      INCOME_RECOVERED: 'تم استرداد الألماس محل النزاع',
+      INCOME_RELEASED: 'اكتملت مراجعة الدخل وتم رفع القيد',
       WITHDRAWAL_FAILED: 'تعذّر السحب وأُعيد الألماس.',
       TICKET_REPLY: 'ردّ الدعم على تذكرتك',
       TICKET_RESOLVED: 'تم حل تذكرة الدعم الخاصة بك',
@@ -298,6 +302,8 @@ export const ticketCopy: Record<Locale, TicketCopy> = {
     systemNotificationsLoading: 'Bildirimler yükleniyor…',
     systemNotificationsEmpty: 'Henüz sistem bildirimi yok.',
     systemNotificationTitles: {
+      INCOME_RECOVERED: 'İtirazlı elmaslar geri alındı',
+      INCOME_RELEASED: 'Gelir incelemesi kaldırıldı',
       WITHDRAWAL_FAILED: 'Çekim başarısız. Elmaslar iade edildi.',
       TICKET_REPLY: 'Destek ekibi talebinize yanıt verdi',
       TICKET_RESOLVED: 'Destek talebiniz çözüldü',

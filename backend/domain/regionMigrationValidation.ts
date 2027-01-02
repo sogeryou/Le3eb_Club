@@ -113,7 +113,7 @@ const schema = snapshotSchema.extend({
   })),
   systemNotifications: z.array(z.object({
     id: z.string(), recipientId: z.string(),
-    kind: z.enum(['WITHDRAWAL_FAILED', 'TICKET_REPLY', 'TICKET_RESOLVED', 'CONTENT_REMOVED', 'APPEAL_APPROVED', 'APPEAL_REJECTED', 'PLAYER_VOICE_REMOVED', 'ORDER_CHANGED',
+    kind: z.enum(['WITHDRAWAL_FAILED', 'INCOME_RECOVERED', 'INCOME_RELEASED', 'TICKET_REPLY', 'TICKET_RESOLVED', 'CONTENT_REMOVED', 'APPEAL_APPROVED', 'APPEAL_REJECTED', 'PLAYER_VOICE_REMOVED', 'ORDER_CHANGED',
       ...AGENCY_NOTIFICATION_KINDS, ...PLAYER_APPLICATION_NOTIFICATION_KINDS]),
     agency: AgencyNotificationPayloadSchema.optional(),
     playerApplication: z.object({ applicationId: z.string(), version: z.number().int().positive(),

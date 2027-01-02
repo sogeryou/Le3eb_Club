@@ -1,3 +1,4 @@
+import { refundIncome } from './refundIncome.js';
 import { snapshot } from './payoutAccount.js';
 import { createHash } from 'node:crypto';
 import type { AppContext } from '../app/context.js';
@@ -25,16 +26,18 @@ export function refundExposure(ctx: AppContext) {
     if (e.edgeType === 'MINT_DIAMOND' && e.toLotId && sources.has(e.fromLotId)) earnings.add(e.toLotId);
   }
   const linked = new Set(assetAllocationEdges.filter(e => e.edgeType === 'WITHDRAW_HOLD' && earnings.has(e.fromLotId)).map(e => e.targetId));
-  return { users, linked };
+  return { users, linked, blocked: new Set(refundIncome(ctx.ledgerState).map(r => r.lot.userId)) };
 }
 
-export function payoutAlerts(ctx: AppContext, w: WithdrawalRequest, now: number, exposure?: ReturnType<typeof refundExposure>) {
-  if (w.status !== 'IN_TRANSIT') return {};
+export function payoutAlerts(ctx: AppContext, w: WithdrawalRequest, now: number, exposure?: ReturnType<typeof refundExposure>): { overdue?: boolean; manualReview?: boolean; refundIncomeReview?: boolean } {
+  const { users, linked, blocked } = exposure ?? refundExposure(ctx);
+  const warning = blocked.has(w.userId) ? { refundIncomeReview: true, manualReview: true } : {};
+  if (w.status !== 'IN_TRANSIT') return w.status === 'PENDING' || w.status === 'APPROVED' ? warning : {};
   const overdue = w.sentAt !== undefined && now - w.sentAt > 10 * 86400000;
-  const { users, linked } = exposure ?? refundExposure(ctx);
+
   const manualReview = !w.sentAt || ctx.getBanError(ctx.getUserById(w.userId), 'WITHDRAW') !== null ||
     ctx.ledger.readUserAccounts(w.userId).recoverableDebt > 0 || linked.has(w.id) || (users.get(w.userId) ?? 0) >= w.sentAt;
-  return { overdue, manualReview };
+  return { overdue, manualReview, ...warning };
 }
 
 // Never rely on the aggregate frozen wallet to authorize a particular withdrawal.
