@@ -103,7 +103,7 @@ export function FinanceReviewControls({ token, actor, userId, input, button, onC
       const mine = r.submittedBy === actor;
       const open = r.status === 'PENDING' || r.status === 'VERIFY';
       const actions: Action[] = !open ? [] : mine ? ['WITHDRAW'] :
-        [r.userId, r.recipientId].includes(actor) ? [] : r.canApprove ? ['APPROVE','REJECT'] : ['REJECT'];
+        [r.userId, r.recipientId].includes(actor) ? [] : r.canApprove ? ['APPROVE','REJECT'] : r.canReject ? ['REJECT'] : [];
       return <article key={r.id} data-review-id={r.id} data-review-status={r.status} className="space-y-2 rounded-xl bg-white/5 p-3">
         <p className="font-bold">{t[r.kind]} · {t[r.status]}</p>
         <p className="text-xs text-gray-300"><bdi>{r.id}</bdi> · {t.by} <bdi>{r.submittedBy}</bdi></p>
@@ -112,6 +112,18 @@ export function FinanceReviewControls({ token, actor, userId, input, button, onC
         <p>{t.coins} <bdi>{r.coinDelta}</bdi> · {t.diamonds} <bdi>{r.sourceId && r.returnedDiamonds === undefined ? "—" : r.returnedDiamonds ? -r.returnedDiamonds : r.diamondDelta}</bdi></p>
         <p>{t.reason} · <bdi>{r.reason}</bdi></p>
         {r.decisionReason && <p>{t.review} · <bdi>{r.decisionReason}</bdi> · <bdi>{r.decidedBy}</bdi></p>}
+        {r.holdReason === 'SOURCE_UNVERIFIED' && r.status === 'VERIFY' && (r.evidenceRecorded ? <p>{t.recorded}</p> :
+          <form onSubmit={async e => {
+            e.preventDefault();
+            if (lock.current) return;
+            const ref = String(new FormData(e.currentTarget).get('reference')).trim();
+            lock.current = true; setBusy(true); setError('');
+            try { await adminApi.reviewEvidence(token, r.id, ref); await load(); }
+            catch { setError(t.retry); } finally { lock.current = false; setBusy(false); }
+          }}>
+            <label>{t.evidence}<input dir="ltr" name="reference" required maxLength={128} className={input} /></label>
+            <button className={button} disabled={busy}>{t.confirm}</button>
+          </form>)}
         {mine && r.status === 'PENDING' && <p>{t.second}</p>}
         {r.status === 'VERIFY' && <p className="text-amber-300">{t.hold}</p>}
         <div className="flex flex-wrap gap-2">{actions.map(action => <button type="button" key={action} disabled={busy}
