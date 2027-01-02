@@ -42,6 +42,11 @@ const models = [], enums = [], schemas = [], inventory = [];
 for (const prop of checker.getPropertiesOfType(state)) {
   const collection = prop.name;
   if (collection === 'schemaVersion') continue;
+  // Runtime snapshot metadata is validated, never imported as a business table.
+  if (collection === 'sessionFormat' || collection === 'localRefreshBindings') {
+    schemas.push(`  ${collection}: ${zod(typeOf(prop))}.optional(),`);
+    continue;
+  }
   const container = clean(typeOf(prop)), array = checker.isArrayType(container);
   const row = array ? checker.getTypeArguments(container)[0] : checker.getIndexTypeOfType(container, ts.IndexKind.String);
   const model = names[collection];

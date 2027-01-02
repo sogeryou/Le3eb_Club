@@ -14,6 +14,7 @@ export function switchSessionFormat(state: PersistedState, target: 'bound-v1' | 
   }
   for (const user of state.users) user.tokenEpoch = (user.tokenEpoch ?? 0) + 1;
   state.sessions = {};
+  delete state.localRefreshBindings;
   state.sessionFormat = target;
   return true;
 }

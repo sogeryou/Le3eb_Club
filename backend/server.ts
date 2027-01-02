@@ -279,9 +279,7 @@ async function startServer() {
     let removed = 0;
     Object.keys(sessions).forEach(token => {
       const session = sessions[token];
-      // A local refresh binding can outlive its legacy login. The middleware
-      // still enforces the original legacy expiry independently.
-      if (!session || (session.expiresAt <= Date.now() && (session.localRefresh?.expiresAt ?? 0) <= Date.now())) {
+      if (!session || session.expiresAt <= Date.now()) {
         delete sessions[token];
         removed += 1;
       }
@@ -499,7 +497,8 @@ async function startServer() {
   registerLedgerRoutes(app, appContext);
   registerGiftRoutes(app, appContext);
   registerRegionRoutes(app, appContext);
-  registerAuthRoutes(app, appContext, push);
+  if (env.REDIS_URL) delete state.localRefreshBindings;
+  registerAuthRoutes(app, appContext, push, env.REDIS_URL ? {} : (state.localRefreshBindings ??= {}));
   const accountDeletion = createAccountDeletion(state, persistState);
   registerAccountDeletion(app, appContext, accountDeletion);
   const retentionRuns = createRetentionRunLog(path.join(DATA_DIR, 'retention-runs.json'));

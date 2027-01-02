@@ -18,6 +18,7 @@ import {
   issueRefreshToken,
   restoreAccessBindings,
   localRefresh,
+  type LocalBindings,
   revokeAccessToken,
   revokeRefreshToken,
   rotateRefreshToken,
@@ -52,18 +53,19 @@ import { originAllowed, readRefreshCookie, webRefreshCookie } from '../auth/refr
 
 type AuthReq = express.Request & { authUserId?: string; authJti?: string };
 
-export function registerAuthRoutes(app: express.Application, ctx: AppContext, push: ReturnType<typeof createDevicePush>) {
+export function registerAuthRoutes(app: express.Application, ctx: AppContext, push: ReturnType<typeof createDevicePush>, bindings: LocalBindings) {
   // Browsers get the refresh token as an httpOnly cookie; see auth/refreshCookie.ts.
   const corsAllowlist = (process.env.CORS_ALLOWLIST || 'http://localhost:3000,http://localhost:5173').split(',').map(s => s.trim());
-  restoreAccessBindings(ctx.sessions, ctx.getUserById);
+  restoreAccessBindings(bindings, ctx.getUserById);
   const forgetLogin = (sid: string) => {
+    delete bindings[sid];
     for (const key of Object.keys(ctx.sessions)) {
       if (sessionId(key) === sid) {
         delete ctx.sessions[key];
-        ctx.persistState();
         break;
       }
     }
+    ctx.persistState();
   };
   app.use('/api/auth', webRefreshCookie(async previous => {
     const sid = await revokeRefreshToken(previous);
@@ -124,7 +126,9 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext, pu
       await revokeRefreshToken(refresh.refreshToken);
       throw new Error('AUTH_SESSION_SUPERSEDED');
     }
-    ctx.sessions[legacyToken] = { token: legacyToken, userId: user.id, authVersion, localRefresh: localRefresh(refresh, epoch), expiresAt: Date.now() + 24 * 60 * 60 * 1000 };
+    const saved = localRefresh(refresh, user.id, authVersion, epoch);
+    if (saved) bindings[refresh.sid] = saved;
+    ctx.sessions[legacyToken] = { token: legacyToken, userId: user.id, authVersion, expiresAt: Date.now() + 24 * 60 * 60 * 1000 };
     ctx.persistState();
     return {
       token: access.token,
@@ -549,13 +553,10 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext, pu
       await revokeRefreshToken(rotated.refreshToken);
       return ctx.sendError(res, 401, 'AUTH_REFRESH_INVALID', 'Invalid refresh token');
     }
-    const saved = localRefresh(rotated, rotated.epoch);
-    if (saved) {
-      const login = Object.values(ctx.sessions).find(row => row.userId === user.id && sessionId(row.token) === rotated.sid);
-      if (login) {
-        login.localRefresh = saved;
-        ctx.persistState();
-      }
+    const saved = localRefresh(rotated, user.id, rotated.authVersion, rotated.epoch);
+    if (saved && bindings[rotated.sid]) {
+      bindings[rotated.sid] = saved;
+      ctx.persistState();
     }
     const access = signAccessToken(user.id, user.role as 'USER' | 'PLAYER' | 'ADMIN', user.authVersion ?? 0, user.tokenEpoch ?? 0, rotated.sid);
     try { ctx.companionLevelService?.recordCompanionLoginDay(user.id, Date.now()); } catch { /* non-fatal */ }

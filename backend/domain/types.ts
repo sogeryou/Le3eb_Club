@@ -470,10 +470,10 @@ export type PersistedState = {
     greetingsOff?: boolean;
   }>;
   sessionFormat?: 'bound-v1' | 'legacy';
-  sessions: Record<string, {
-    token: string; userId: string; expiresAt: number; authVersion?: number;
-    localRefresh?: { digest: string; expiresAt: number; epoch: number };
+  localRefreshBindings?: Record<string, {
+    userId: string; authVersion: number; digest: string; expiresAt: number; epoch: number;
   }>;
+  sessions: Record<string, { token: string; userId: string; expiresAt: number; authVersion?: number }>;
   companions: Array<{
     id: string;
     userId: string;

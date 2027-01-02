@@ -77,24 +77,26 @@ const sessionKey = (sid: string) => `session:${sid}`;
 const randomPart = () => crypto.randomBytes(32).toString('base64url');
 const sidOf = (token: string) => /^[A-Za-z0-9_-]{86}$/.test(token) ? token.slice(0, 43) : null;
 
-// Redis persists its own session records. A memory-only server keeps the current
-// digest with its login, never the refresh secret, and never extends its expiry.
-export function localRefresh(pair: { refreshToken: string; expiresAt: number }, epoch: number) {
+// Only memory mode needs a durable copy of the current digest. No secret is
+// persisted and startup does not extend the original deadline.
+export type LocalBindings = NonNullable<PersistedState['localRefreshBindings']>;
+export function localRefresh(pair: { refreshToken: string; expiresAt: number }, userId: string, authVersion: number, epoch: number) {
   if (env.REDIS_URL) return undefined;
-  return { digest: sessionId(pair.refreshToken), expiresAt: pair.expiresAt, epoch };
+  return { userId, authVersion, epoch, digest: sessionId(pair.refreshToken), expiresAt: pair.expiresAt };
 }
 
-export function restoreAccessBindings(sessions: PersistedState['sessions'],
-  userById: (id: string) => { tokenEpoch?: number } | undefined) {
+export function restoreAccessBindings(bindings: LocalBindings,
+  userById: (id: string) => { tokenEpoch?: number; authVersion?: number } | undefined) {
   if (env.REDIS_URL) return;
-  for (const [key, login] of Object.entries(sessions)) {
-    const user = userById(login.userId);
-    const saved = login.localRefresh;
-    if (!user || !saved || saved.epoch !== (user.tokenEpoch ?? 0)) continue;
+  for (const [sid, saved] of Object.entries(bindings)) {
+    const user = userById(saved.userId);
     const ttl = Math.floor((saved.expiresAt - Date.now()) / 1000);
-    if (ttl <= 0) continue;
-    const value = JSON.stringify({ userId: login.userId, authVersion: login.authVersion ?? 0, epoch: saved.epoch, digest: saved.digest });
-    void getCache().setnx(sessionKey(sessionId(key)), ttl, value);
+    if (!user || !Number.isSafeInteger(ttl) || ttl <= 0 || saved.epoch !== (user.tokenEpoch ?? 0)
+      || saved.authVersion !== (user.authVersion ?? 0)) {
+      delete bindings[sid];
+      continue;
+    }
+    void getCache().setnx(sessionKey(sid), ttl, JSON.stringify(saved));
   }
 }
 
