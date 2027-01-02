@@ -37,6 +37,7 @@ export type LedgerStateSlice = Pick<
   | 'assetLedgerEntries'
   | 'assetLots'
   | 'assetAllocationEdges'
+  | 'financeReviews'
   | 'debtObligations'
 >;
 
@@ -2547,6 +2548,26 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
   }
 
   // Both postings and the decision share one rollback boundary and one durable write.
+  function recordIncomeDecision(input: { id: string; lotId: string; purchaseId: string; userId: string;
+    amount: number; recover: boolean; actorId: string; timestamp: number }, hooks: AtomicHooks) {
+    const { id, lotId, purchaseId, userId, amount, recover, actorId, timestamp } = input;
+    return runAtomic([userId], txGroupId => {
+      const item = refundIncome(state).find(r => r.purchaseId === purchaseId && r.lot.id === lotId);
+      if (!item || item.lot.userId !== userId || item.frozen !== amount || item.lot.heldAmount < amount ||
+        (recover && (item.uncertain || item.pending || !amount))) throw Error('INCOME_UNAVAILABLE');
+      if (!amount) return;
+      item.lot.heldAmount -= amount;
+      if (!recover) item.lot.remainingAmount += amount;
+      const { entry } = postEntry({ txGroupId, idempotencyKey: 'income-decision:' + id,
+        userId, category: 'ADMIN_ADJUST', balanceEffect: 'POSTED', currency: 'DIAMOND',
+        deltas: { DIAMOND_AVAILABLE: recover ? 0 : amount, DIAMOND_FROZEN: -amount },
+        referenceType: 'ADMIN_ACTION', referenceId: id, actorId, timestamp,
+        description: recover ? 'Disputed income recovered' : 'Disputed income released' });
+      appendEdge({ txGroupId, ledgerEntryId: entry.id, edgeType: recover ? 'ADMIN_DEDUCT' : 'HOLD_RELEASE',
+        fromLotId: lotId, targetType: 'REFUND', targetId: purchaseId, amount, createdAt: timestamp });
+    }, hooks);
+  }
+
   function recordTradeRefund(input: {
     id: string; buyer: string; recipient: string; lotId: string; coins: number; diamonds: number; actorId: string;
   }, hooks: AtomicHooks) {
@@ -3023,6 +3044,7 @@ export function createAssetLedgerService(state: LedgerStateSlice, persistState: 
     recordWithdrawalRelease,
     recordWithdrawalSettle,
     recordAdminAdjust,
+    recordIncomeDecision,
     recordTradeRefund,
     recordRegionClear,
     recordAccountForfeit,

@@ -57,7 +57,7 @@ export type TicketNotificationKind = 'TICKET_REPLY' | 'TICKET_RESOLVED';
 export type ContentNotificationKind = 'CONTENT_REMOVED' | 'APPEAL_APPROVED' | 'APPEAL_REJECTED';
 /** An approved voice greeting taken down by the platform; `preview` carries the game and the reason. */
 export type PlayerVoiceNotificationKind = 'PLAYER_VOICE_REMOVED';
-export type SystemNotificationKind = 'WITHDRAWAL_FAILED' | TicketNotificationKind | ContentNotificationKind | PlayerVoiceNotificationKind;
+export type SystemNotificationKind = 'WITHDRAWAL_FAILED' | 'INCOME_RECOVERED' | 'INCOME_RELEASED' | TicketNotificationKind | ContentNotificationKind | PlayerVoiceNotificationKind;
 export type SystemFeedKind = SystemNotificationKind |
   AgencyNotificationKind | PlayerApplicationNotificationKind;
 

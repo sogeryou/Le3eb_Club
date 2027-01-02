@@ -26,6 +26,8 @@ export function refundIncome(state: LedgerStateSlice): IncomeReview[] {
       index.set(key, list);
     }
   }
+  const closed = new Set(state.financeReviews?.filter(r => r.status === 'APPROVED' &&
+    (r.kind === 'INCOME_RECOVER' || r.kind === 'INCOME_RELEASE')).map(r => JSON.stringify([r.incomeLotId, r.purchaseId])));
   const result: IncomeReview[] = [];
   for (const lot of lots.values()) {
     if (lot.sourceType !== 'ORDER_INCOME' && lot.sourceType !== 'GIFT_INCOME') continue;
@@ -57,15 +59,17 @@ export function refundIncome(state: LedgerStateSlice): IncomeReview[] {
     const sum = (type: AssetAllocationEdge['edgeType']) => edges.reduce((n,e) => n + (e.edgeType === type ? e.amount : 0), 0);
     const paid = sum('WITHDRAW_SETTLE');
     if (paid === lot.initialAmount) continue;
-    const frozen = edges.filter(e => e.edgeType === 'HOLD' && e.targetType === 'REFUND');
+    const frozen = edges.filter(e => e.edgeType === 'HOLD' && e.targetType === 'REFUND' && !closed.has(JSON.stringify([lot.id, e.targetId])));
     const pending = lot.heldAmount - frozen.reduce((n, e) => n + e.amount, 0);
-    const manual = lot.initialAmount - lot.remainingAmount - lot.heldAmount - paid;
+    const recovered = edges.filter(e => e.edgeType === 'ADMIN_DEDUCT' && e.targetType === 'REFUND').reduce((n,e) => n + e.amount, 0);
+    const manual = lot.initialAmount - lot.remainingAmount - lot.heldAmount - paid - recovered;
     for (const purchaseId of linked) {
+      if (closed.has(JSON.stringify([lot.id, purchaseId]))) continue;
       const coins = spend.reduce((n,e) => n + (lots.get(e.fromLotId)?.sourceType === 'RECHARGE' &&
         lots.get(e.fromLotId)?.sourceRefId === purchaseId ? e.amount : 0), 0);
       const mixed = coins !== total;
       const uncertain = pending < 0 || manual < 0 || !trusted || !refunds.has(purchaseId) || !coins ||
-        (mixed && (paid > 0 || pending > 0 || manual > 0)) || sum('ADMIN_DEDUCT') > 0;
+        (mixed && (paid > 0 || pending > 0 || manual > 0)) || sum('ADMIN_DEDUCT') > recovered;
       const amount = uncertain ? 0 : Number(BigInt(lot.initialAmount) * BigInt(coins) / BigInt(total));
       const held = frozen.filter(e => e.targetId === purchaseId).reduce((n,e) => n + e.amount, 0);
       if (uncertain || amount > paid) result.push({ purchaseId, lot, amount, frozen: held, pending, paid, manual, uncertain });

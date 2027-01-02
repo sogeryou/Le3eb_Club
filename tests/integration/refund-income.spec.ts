@@ -8,11 +8,11 @@ import { validateSnapshot } from '../../scripts/pg-import.js';
 import { isolatedApp } from '../helpers/isolatedApp.js';
 import { confirmedPayout, payoutEnv } from '../helpers/payoutFixture.js';
 
-it('keeps disputed income under review across concurrent receipts, risk and confirmed transfer returns', async () => {
+it.each(['INCOME_RECOVER', 'INCOME_RELEASE'])('keeps disputed income under review across concurrent receipts, risk and confirmed transfer returns %s', async kind => {
   const app = await isolatedApp({ seeded: true, env: payoutEnv, secondReviewer: true });
-  const call = async (path: string, token: string, body?: object) => {
+  const call = async (path: string, token: string, body?: object, key = randomUUID()) => {
     const res = await fetch(app.origin + path, { method: body ? 'POST' : 'GET', headers: {
-      Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID(),
+      Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'Idempotency-Key': key,
     }, body: body && JSON.stringify(body) });
     return { status: res.status, body: await res.json().catch(() => null) };
   };
@@ -80,6 +80,30 @@ it('keeps disputed income under review across concurrent receipts, risk and conf
     expect((await call(store, fresh, event)).status).toBe(200);
     check();
     expect(app.state().assetLedgerEntries.filter((e: { category: string }) => e.category === 'REFUND_INCOME_HOLD')).toHaveLength(4);
+    const [item] = (await call(reviews, fresh)).body.incomeCases;
+    expect(item).toMatchObject({ frozen: 12000, canRecover: true });
+    const key = randomUUID();
+    const input = { kind, purchaseId: 'r', incomeLotId: item.incomeLotId, reason: 'Investigated' };
+    const post = (token: string) => call(reviews + '/income', token, input, key);
+    expect((await post(await login('content-admin'))).status).toBe(403);
+    const [first,replay] = await Promise.all([post(fresh),post(fresh)]);
+    expect(first.body.id).toBe(replay.body.id);
+    expect(first.body.status).toBe('PENDING');
+    check();
+    const review = (token: string) => call(reviews + '/' + first.body.id + '/decision', token, { action: 'APPROVE', reason: 'Confirmed' });
+    expect((await review(fresh)).status).toBe(403);
+    expect((await call(reviews + '/income', fresh, input)).status).toBe(409);
+    const other = await login('second');
+    for (const result of await Promise.all([review(other),review(other)])) expect(result.body.status).toBe('APPROVED');
+    await app.restart();
+    expect((await post(await login('admin'))).body.status).toBe('APPROVED');
+    expect((await review(await login('second'))).body.status).toBe('APPROVED');
+    expect((await call(reviews, await login('admin'))).body.incomeCases).toEqual([]);
+    const final = app.state();
+    expect(final.diamondWallets[recipient]).toMatchObject({ balance: kind === 'INCOME_RELEASE' ? 15000 : 3000 });
+    expect(final.diamondWallets[recipient].frozenBalance ?? 0).toBe(0);
+    expect(final.systemNotifications.filter((n: {kind:string}) => n.kind.startsWith('INCOME_'))).toHaveLength(1);
+    expect(verifyLedgerInvariants(final).balanced).toBe(true);
     expect(() => validateSnapshot(app.state())).not.toThrow();
   } finally { await app.stop(); }
 }, 90000);
