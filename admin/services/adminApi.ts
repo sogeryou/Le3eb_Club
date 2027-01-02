@@ -59,6 +59,7 @@ export type AdminWithdrawal = {
   /** Only on a request awaiting arrival: sent more than 10 days ago, and whether the user needs a manual check. */
   overdue?: boolean;
   manualReview?: boolean;
+  refundIncomeReview?: boolean;
 };
 export type DiamondPolicyRules = {
   diamondsPerUsd: number;
@@ -123,9 +124,14 @@ function toQuery(params: ListQuery = {}) {
   return str ? `?${str}` : '';
 }
 
+export type IncomeCase = {
+  incomeLotId: string; purchaseId: string; sourceId: string; userId: string; recipientId: string;
+  frozen: number; pending: number; manual: number; uncertain: boolean; canRecover: boolean;
+};
 export type FinanceReview = {
+  purchaseId?: string; incomeLotId?: string;
   id: string; userId: string; submittedBy: string; sourceId?: string; recipientId?: string;
-  kind: 'ADJUST' | 'VOUCHER' | 'GIFT' | 'ORDER';
+  kind: 'ADJUST' | 'VOUCHER' | 'GIFT' | 'ORDER' | 'INCOME_RECOVER' | 'INCOME_RELEASE';
   status: 'PENDING' | 'VERIFY' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
   coinDelta: number; diamondDelta: number; reason: string; canApprove?: boolean; canReject?: boolean; holdReason?: string; evidenceRecorded?: boolean;
   returnedDiamonds?: number; decisionReason?: string; decidedBy?: string;
@@ -313,11 +319,11 @@ export const adminApi = {
     return request<unknown>(`/api/admin/operations/users/${userId}`, 'GET', token);
   },
   financeReviews(token: string) {
-    return request<{ items: FinanceReview[] }>('/api/admin/finance/reviews', 'GET', token);
+    return request<{ items: FinanceReview[]; incomeCases: IncomeCase[] }>('/api/admin/finance/reviews', 'GET', token);
   },
   submitReview(token: string, userId: string, kind: FinanceReview['kind'], body: object, key: string) {
     const user = '/api/admin/operations/users/' + encodeURIComponent(userId);
-    const path = kind === 'ADJUST' ? user + '/wallet-adjust' : kind === 'VOUCHER' ? user + '/voucher' : '/api/admin/finance/reviews/refunds';
+    const path = kind.startsWith('INCOME_') ? '/api/admin/finance/reviews/income' : kind === 'ADJUST' ? user + '/wallet-adjust' : kind === 'VOUCHER' ? user + '/voucher' : '/api/admin/finance/reviews/refunds';
     return request<FinanceReview>(path, 'POST', token, body, key);
   },
   reviewEvidence(token: string, id: string, reference: string) {

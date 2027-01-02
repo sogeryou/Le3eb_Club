@@ -1,4 +1,5 @@
 const en = {
+  INCOME_RECOVER: 'Recover held diamonds', INCOME_RELEASE: 'Release review hold', disputed: 'Disputed income', releaseOnly: 'Release only. Check the source and any pending transfer.',
   evidence: 'Internal evidence reference', recorded: 'Evidence logged. Verify the ledger and submit a new request.',
   ADJUST: 'Adjust balance', VOUCHER: 'Grant coins', GIFT: 'Gift refund', ORDER: 'Order refund',
   PENDING: 'Pending second review', VERIFY: 'On hold for manual verification', APPROVED: 'Approved', REJECTED: 'Rejected', WITHDRAWN: 'Withdrawn',
@@ -10,6 +11,7 @@ const en = {
   by: 'Submitted by', user: 'Account', review: 'Review reason', hold: 'Verify manually. Approval is unavailable.',
 };
 const zh: typeof en = {
+  INCOME_RECOVER: '扣回冻结钻石', INCOME_RELEASE: '放行争议收入', disputed: '争议收入', releaseOnly: '仅可放行，请核实来源及在途转账。',
   evidence: '内部凭证编号', recorded: '凭证已登记。核实原账本后重新申请双审。',
   ADJUST: '调整余额', VOUCHER: '赠送金币', GIFT: '礼物退款', ORDER: '订单退款',
   PENDING: '待另一人复核', VERIFY: '暂停，待人工核实', APPROVED: '已批准', REJECTED: '已拒绝', WITHDRAWN: '已撤回',
@@ -21,6 +23,7 @@ const zh: typeof en = {
   by: '提交人', user: '账户', review: '处理原因', hold: '请人工核实，暂不可批准。',
 };
 const ar: typeof en = {
+  INCOME_RECOVER: 'استرداد الألماس المجمد', INCOME_RELEASE: 'رفع حجز المراجعة', disputed: 'دخل متنازع عليه', releaseOnly: 'رفع الحجز فقط. تحقق من المصدر والتحويلات المعلقة.',
   evidence: 'مرجع الإثبات الداخلي', recorded: 'تم تسجيل الإثبات. تحقق من السجل ثم قدّم طلبًا جديدًا.',
   ADJUST: 'تعديل الرصيد', VOUCHER: 'منح عملات', GIFT: 'استرداد هدية', ORDER: 'استرداد طلب',
   PENDING: 'بانتظار مراجعة ثانية', VERIFY: 'معلّق للتحقق اليدوي', APPROVED: 'تمت الموافقة', REJECTED: 'مرفوض', WITHDRAWN: 'مسحوب',
@@ -32,6 +35,7 @@ const ar: typeof en = {
   by: 'مقدم الطلب', user: 'الحساب', review: 'سبب القرار', hold: 'يلزم التحقق يدويًا. الموافقة غير متاحة.',
 };
 const tr: typeof en = {
+  INCOME_RECOVER: 'Bloke elmasları geri al', INCOME_RELEASE: 'İnceleme blokesini kaldır', disputed: 'İtirazlı gelir', releaseOnly: 'Yalnızca serbest bırakma. Kaynağı ve bekleyen transferi kontrol edin.',
   evidence: 'Dahili belge numarası', recorded: 'Belge kaydedildi. Defteri doğrulayıp yeniden başvurun.',
   ADJUST: 'Bakiyeyi düzenle', VOUCHER: 'Jeton ver', GIFT: 'Hediye iadesi', ORDER: 'Sipariş iadesi',
   PENDING: 'İkinci inceleme bekleniyor', VERIFY: 'Manuel doğrulama bekleniyor', APPROVED: 'Onaylandı', REJECTED: 'Reddedildi', WITHDRAWN: 'Geri çekildi',

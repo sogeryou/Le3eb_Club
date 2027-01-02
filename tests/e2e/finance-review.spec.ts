@@ -241,3 +241,36 @@ test('completed orders refund only paid coins and return the original coupon jus
     await first.close(); await second.close();
   } finally { await app.stop(); }
 });
+
+test('a second reviewer resolves the held batch from the financial request panel', async ({ browser, request }) => {
+  test.setTimeout(120000);
+  const app = await isolatedApp({ seeded: true, secondReviewer: true, client: true, startupTimeoutMs: 90000 });
+  const { open, click, decide, user } = reviewTools(app, browser, request);
+  try {
+    const { recordStoreRefund } = await import('../../backend/domain/storeRefund');
+    await app.restart({}, () => {
+      const state = app.state();
+      const ledger = createAssetLedgerService(state, () => {});
+      const buyer = 'local_buyer_2';
+      state.rechargeOrders.push({ id: 'r', userId: buyer, transactionId: 'mock', amount: 1, coins: 100,
+        packageId: 'p', paymentMethod: 'APPLE_PAY', status: 'SUCCESS', timestamp: Date.now() });
+      ledger.recordRecharge({ userId: buyer, rechargeOrderId: 'r', amount: 100, description: 'Test' });
+      ledger.recordGiftSend({ senderUserId: buyer, recipientUserId: user, giftId: 'gift', coinAmount: 100, diamondAmount: 70 });
+      recordStoreRefund(state, () => {}, 'admin', { transactionId: 'mock', channel: 'APPLE_PAY', eventId: 'evt', executed: true, fullRefund: true });
+      writeFileSync(join(app.root, 'backend/data/storage.json'), JSON.stringify(state));
+    });
+    const first = await open('admin');
+    const item = first.locator('[data-income-case]');
+    await item.getByLabel('Reason').fill('Checked original payment');
+    await click(item, 'Recover held diamonds');
+    await expect(first.locator('[data-review-receipt]')).toContainText('Pending second review');
+    expect(app.state().diamondWallets[user].frozenBalance).toBe(70);
+    const second = await open('second');
+    const row = second.locator('[data-review-id]').filter({ hasText: 'Recover held diamonds' });
+    await decide(row, 'Approve');
+    await expect(row).toHaveAttribute('data-review-status', 'APPROVED');
+    expect(app.state().diamondWallets[user].frozenBalance ?? 0).toBe(0);
+    expect(verifyLedgerInvariants(app.state()).balanced).toBe(true);
+    await first.close(); await second.close();
+  } finally { await app.stop(); }
+});
