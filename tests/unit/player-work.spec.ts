@@ -45,3 +45,12 @@ describe('private player work summary', () => {
     expect(workSummary(result, '30').points.map(p => p.ratio)).toEqual(Array(30).fill(0));
   });
 });
+
+it('nets only approved order reversals on the original income day', () => {
+  const reversal = { id: 'r', submittedBy: 'admin', createdAt: now, decidedAt: now, signature: 'test',
+    kind: 'ORDER', status: 'APPROVED', userId: 'buyer', recipientId: 'me', sourceId: 'a', reason: 'refund',
+    coinDelta: 10, diamondDelta: 0, returnedDiamonds: 7 } as const;
+  const work = buildPlayerWork({ orders: [order('a', now - day)], walletTransactions: [credit('a', now - day)],
+    financeReviews: [reversal, { ...reversal, status: 'VERIFY' }, { ...reversal, kind: 'GIFT' }] }, player, now);
+  expect(work.days.slice(-2).map(d => d.diamonds)).toEqual([31,0]);
+});
