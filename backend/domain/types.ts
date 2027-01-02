@@ -605,7 +605,8 @@ export type PersistedState = {
   diamondPolicies?: DiamondPolicy[];
   financeReviews?: Array<{
     id: string; submittedBy: string; createdAt: number; signature: string;
-    kind: 'ADJUST' | 'VOUCHER' | 'ORDER' | 'GIFT';
+    kind: 'ADJUST' | 'VOUCHER' | 'ORDER' | 'GIFT' | 'INCOME_RECOVER' | 'INCOME_RELEASE';
+    incomeLotId?: string; purchaseId?: string;
     status: 'PENDING' | 'VERIFY' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
     userId: string; recipientId?: string; sourceId?: string; reason: string;
     coinDelta: number; diamondDelta: number; returnedDiamonds?: number; returnedCouponId?: string;

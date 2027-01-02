@@ -93,10 +93,22 @@ it('reviews adjustments and refunds once, with atomic source-specific reversal a
     expect((await adjust(Number.MAX_SAFE_INTEGER)).status).toBe(400);
     const pending = (await request(5, 'gift')).body;
     const beforeHold = app.state().assetLedgerEntries.length;
+    await app.restart({}, () => {
+      const state = app.state();
+      state.agencies.push({ id: 'team', publicId: '123456', ownerId: 'local_second', region: 'ar', status: 'ACTIVE',
+        version: 1, createdAt: 1, profile: { name: 'Team', intro: '' } });
+      for (const userId of [player, 'local_second']) state.agencyMemberships.push({ id: 'm-' + userId, userId, agencyId: 'team', joinedAt: 1 });
+      writeFileSync(file, JSON.stringify(state));
+    });
+    expect((await decide(pending.id)).status).toBe(403);
+    expect((await request(1, 'gift', finance)).status).toBe(403);
+    expect(app.state().assetLedgerEntries.length).toBe(beforeHold);
     expect((await call(base + '/refunds', admin, { kind: 'ORDER', sourceId: 'paid', coins: 1, reason: ' ' })).status).toBe(400);
     expect((await call(base + '/refunds', admin, { kind: 'GIFT', sourceId: 'unknown', coins: 1, reason: 'Missing' })).status).toBe(404);
     await app.restart({}, () => {
       const state = app.state();
+      state.agencies = [];
+      state.agencyMemberships = [];
       state.users.find(u => u.id === player)!.accountStatus = 'FROZEN';
       writeFileSync(file, JSON.stringify(state));
     });
@@ -114,6 +126,20 @@ it('reviews adjustments and refunds once, with atomic source-specific reversal a
     });
     expect((await request(1, 'gift')).body.holdReason).toBe('REGION_REVIEW');
     expect((await call(base + '/refunds', admin, { kind: 'ORDER', sourceId: 'missing-source', coins: 1, reason: 'Legacy' })).body.holdReason).toBe('SOURCE_UNVERIFIED');
+    expect(app.state().assetLedgerEntries.length).toBe(beforeHold);
+    const missing = app.state().financeReviews.find(r => r.sourceId === 'missing-source');
+    const evidence = base + '/' + missing.id + '/evidence';
+    expect((await call(evidence, other, { reference: 'doc-1' })).status).toBe(403);
+    for (let i = 0; i < 2; i++) expect((await call(evidence, admin, { reference: 'doc-1' })).body.status).toBe('VERIFY');
+    expect((await decide(missing.id)).status).toBe(409);
+    expect(app.state().auditLogs.filter(a => a.action === 'FINANCE_EVIDENCE')).toHaveLength(1);
+    await app.restart({}, () => {
+      const state = app.state();
+      state.users.find(u => u.id === player)!.region = state.users.find(u => u.id === buyer)!.region;
+      state.auditLogs.unshift({ ...state.auditLogs[0], action: 'REGION_TRANSFER', targetType: 'user', targetId: buyer, timestamp: Date.now() });
+      writeFileSync(file, JSON.stringify(state));
+    });
+    expect((await request(1, 'gift')).body.holdReason).toBe('REGION_REVIEW');
     expect(app.state().assetLedgerEntries.length).toBe(beforeHold);
     expect(app.state().auditLogs.filter(a => a.action === 'FINANCE_APPROVED' && a.targetId === first.id)).toHaveLength(1);
     expect(verifyLedgerInvariants(app.state()).balanced).toBe(true);

@@ -130,3 +130,24 @@ it('keeps unrelated lots available and does not block after fully paid mixed inc
   expect(ledger.readUserAccounts('p')).toMatchObject({ diamondFrozen: 0, diamondAvailable: 4 });
   expect(verifyLedgerInvariants(state).balanced).toBe(true);
 });
+
+it('reverts a failed recovery and never debits an untraceable amount or another lot', () => {
+  const { state, ledger, refund, gift } = setup();
+  gift();
+  refund();
+  const [item] = refundIncome(state);
+  const decision = { id: 'd', lotId: item.lot.id, purchaseId: 'a', userId: 'p', amount: 7,
+    recover: true, actorId: 'second', timestamp: Date.now() };
+  const before = structuredClone(state);
+  expect(() => createAssetLedgerService(state, () => { throw Error('disk'); }).recordIncomeDecision(decision, {})).toThrow('disk');
+  expect(state).toEqual(before);
+  expect(() => ledger.recordIncomeDecision({ ...decision, amount: 8 }, {})).toThrow('INCOME_UNAVAILABLE');
+  const mint = before.assetAllocationEdges!.find(e => e.edgeType === 'MINT_DIAMOND')!;
+  mint.amount++;
+  expect(refundIncome(before)[0].uncertain).toBe(true);
+  const uncertain = createAssetLedgerService(before, () => {});
+  expect(() => uncertain.recordIncomeDecision(decision, {})).toThrow('INCOME_UNAVAILABLE');
+  uncertain.recordIncomeDecision({ ...decision, recover: false }, {});
+  expect(uncertain.readUserAccounts('p')).toMatchObject({ diamondFrozen: 0, diamondAvailable: 7 });
+  expect(uncertain.readUserAccounts('u').recoverableDebt).toBe(10);
+});

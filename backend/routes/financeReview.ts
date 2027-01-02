@@ -1,5 +1,5 @@
 import { refundIncome } from '../domain/refundIncome.js';
-import { createHash } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import type express from 'express';
 import { z } from 'zod';
 import type { AppContext } from '../app/context.js';
@@ -7,7 +7,7 @@ import { adminRegionMatches, authUserOf } from '../domain/regionScope.js';
 import type { UserEntity } from '../domain/types.js';
 
 type Review = AppContext['financeReviews'][number];
-type Input = Pick<Review, 'kind' | 'userId' | 'recipientId' | 'sourceId' | 'coinDelta' | 'diamondDelta' | 'reason'>;
+type Input = Pick<Review, 'kind' | 'incomeLotId' | 'purchaseId' | 'userId' | 'recipientId' | 'sourceId' | 'coinDelta' | 'diamondDelta' | 'reason'>;
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const reason = z.string().trim().min(1).max(500);
 const refund = z.object({ kind: z.enum(['ORDER', 'GIFT']), sourceId: z.string().trim().min(1).max(128),
@@ -38,10 +38,26 @@ function source(ctx: AppContext, kind: Review['kind'], id: string) {
     lot.initialAmount === diamonds && lot.sourceRefId === id && lot.sourceType === earned.category &&
     (!order || (order.totalPrice === paid && order.settlementDone &&
       ctx.companions.find(c => c.id === order.companionId)?.userId === recipient));
-  return { buyer, recipient, paid, diamonds, lot, trusted };
+  return { buyer, recipient, paid, diamonds, lot, trusted, started: order?.createdAt ?? pay?.timestamp };
+}
+
+function incomeCases(ctx: AppContext) {
+  return refundIncome(ctx.ledgerState).map(({ lot, purchaseId, frozen, pending, uncertain, manual }) => ({
+    purchaseId, incomeLotId: lot.id, sourceId: lot.sourceRefId, recipientId: lot.userId,
+    userId: ctx.rechargeOrders.find(r => r.id === purchaseId)?.userId,
+    frozen, pending, uncertain, manual, canRecover: !uncertain && !pending && frozen > 0,
+  }));
 }
 
 function plan(ctx: AppContext, row: Input) {
+  if (row.kind === 'INCOME_RELEASE' || row.kind === 'INCOME_RECOVER') {
+    const item = incomeCases(ctx).find(c => c.purchaseId === row.purchaseId && c.incomeLotId === row.incomeLotId);
+    const recover = row.kind === 'INCOME_RECOVER';
+    if (!item || item.userId !== row.userId || item.recipientId !== row.recipientId || item.sourceId !== row.sourceId ||
+      (recover && !item.canRecover) || row.diamondDelta !== (recover ? -item.frozen : item.frozen))
+      return { hold: 'INCOME_UNAVAILABLE' };
+    return { delta: recover ? item.frozen : 0 };
+  }
   const buyer = ctx.getUserById(row.userId);
   const account = ctx.ledger.readUserAccounts(row.userId);
   if (!active(buyer)) return { hold: 'ACCOUNT_RESTRICTED' };
@@ -51,9 +67,14 @@ function plan(ctx: AppContext, row: Input) {
   if (!row.sourceId) return {};
   const trade = source(ctx, row.kind, row.sourceId);
   if (!trade?.trusted || !trade.recipient || trade.buyer !== row.userId || trade.recipient !== row.recipientId) return { hold: 'SOURCE_UNVERIFIED' };
+  const unresolved = ctx.financeReviews.slice().reverse().find(r => r.kind === row.kind && r.sourceId === row.sourceId && r.holdReason === 'SOURCE_UNVERIFIED');
+  if (unresolved && !ctx.auditLogs.some(a => a.action === 'FINANCE_EVIDENCE' && a.targetId === unresolved.id))
+    return { hold: 'SOURCE_UNVERIFIED' };
   const recipient = ctx.getUserById(trade.recipient);
   if (!active(recipient)) return { hold: 'ACCOUNT_RESTRICTED' };
-  if (!buyer?.region || buyer.region !== recipient?.region) return { hold: 'REGION_REVIEW' };
+  const moved = ctx.auditLogs.some(log => log.action === 'REGION_TRANSFER' && log.targetType === 'user' &&
+    (log.targetId === trade.buyer || log.targetId === trade.recipient) && log.timestamp >= (trade.started ?? 0));
+  if (moved || !buyer?.region || buyer.region !== recipient?.region) return { hold: 'REGION_REVIEW' };
   const past = ctx.financeReviews.filter(r => r.status === 'APPROVED' && r.kind === row.kind && r.sourceId === row.sourceId);
   const total = past.reduce((n, r) => n + r.coinDelta, row.coinDelta);
   if (!Number.isSafeInteger(total) || total > trade.paid) return { hold: 'REFUND_LIMIT' };
@@ -88,9 +109,14 @@ export function registerFinanceReviews(app: express.Application, ctx: AppContext
     const coupon = result?.coupon;
     const previous = coupon && { ...coupon };
     const count = ctx.auditLogs.length;
+    const notices = ctx.systemNotifications.length;
     const hooks = {
       beforePersist() {
         rows[index] = next;
+        if (next.status === 'APPROVED' && next.incomeLotId && next.recipientId) {
+          ctx.systemNotifications.unshift({ id: randomUUID(), recipientId: next.recipientId,
+            kind: next.kind === 'INCOME_RECOVER' ? 'INCOME_RECOVERED' : 'INCOME_RELEASED', timestamp: next.decidedAt! });
+        }
         if (coupon) {
           coupon.status = coupon.expiresAt <= Date.now() ? 'EXPIRED' : 'ACTIVE';
           delete coupon.usedAt;
@@ -104,6 +130,7 @@ export function registerFinanceReviews(app: express.Application, ctx: AppContext
           next.kind === 'VOUCHER' ? 'USER_VOUCHER_GRANT' : 'USER_WALLET_ADJUST', 'user', next.userId, { reviewId: next.id });
       },
       rollbackExternal() {
+        ctx.systemNotifications.splice(0, ctx.systemNotifications.length - notices);
         if (old) rows[index] = old;
         else rows.splice(index, 1);
         if (coupon && previous) Object.assign(coupon, previous);
@@ -113,6 +140,10 @@ export function registerFinanceReviews(app: express.Application, ctx: AppContext
     if (next.status !== 'APPROVED') {
       try { hooks.beforePersist(); ctx.persistState(); }
       catch (e) { hooks.rollbackExternal(); throw e; }
+    } else if (next.kind === 'INCOME_RELEASE' || next.kind === 'INCOME_RECOVER') {
+      ledger.recordIncomeDecision({ id: next.id, lotId: next.incomeLotId!, purchaseId: next.purchaseId!,
+        userId: next.recipientId!, amount: Math.abs(next.diamondDelta), recover: next.kind === 'INCOME_RECOVER',
+        actorId: actor, timestamp: next.decidedAt! }, hooks);
     } else if (next.kind === 'ADJUST') {
       ledger.recordAdminAdjust({ userId: next.userId, referenceId: next.id, coinDelta: next.coinDelta,
         diamondDelta: next.diamondDelta, actorId: actor, reason: next.reason }, hooks);
@@ -128,6 +159,7 @@ export function registerFinanceReviews(app: express.Application, ctx: AppContext
   function submit(req: express.Request, res: express.Response, input: Input) {
     const actor = authUserOf(req)!;
     if (!eligible(actor)) return sendError(res, 403, 'REVIEW_FORBIDDEN', 'Permission denied');
+    if (input.sourceId && involved(input, actor.id)) return sendError(res, 403, 'REVIEW_FORBIDDEN', 'Conflict of interest');
     if (!scoped(req, input)) return sendError(res, 404, 'SOURCE_NOT_FOUND', 'Source unavailable');
     const key = req.get('Idempotency-Key');
     if (!key || !/^[!-~]{1,160}$/.test(key)) return sendError(res, 400, 'REVIEW_KEY_REQUIRED', 'Request key required');
@@ -143,6 +175,29 @@ export function registerFinanceReviews(app: express.Application, ctx: AppContext
     save(actor.id, row);
     res.status(202).json({ ...row, needsSecondAdmin: row.status === 'PENDING' });
   }
+  app.post(base + '/income', ...guard, (req, res) => {
+    const actor = authUserOf(req)!;
+    if (!eligible(actor)) return sendError(res, 403, 'REVIEW_FORBIDDEN', 'Permission denied');
+    const body = z.object({ kind: z.enum(['INCOME_RELEASE','INCOME_RECOVER']), incomeLotId: z.string().min(1),
+      purchaseId: z.string().min(1), reason }).strict().safeParse(req.body);
+    if (!body.success) return sendError(res, 400, 'INCOME_INVALID', 'Check review details');
+    const { kind, purchaseId, incomeLotId } = body.data;
+    const prior = rows.find(r => r.id === 'fr_' + hash([actor.id, req.get('Idempotency-Key')]));
+    if (prior) {
+      if (!scoped(req, prior) || prior.kind !== kind || prior.purchaseId !== purchaseId ||
+          prior.incomeLotId !== incomeLotId || prior.reason !== body.data.reason)
+        return sendError(res, 409, 'IDEMPOTENCY_CONFLICT', 'Request key already used');
+      return res.json(prior);
+    }
+    const item = incomeCases(ctx).find(c => c.purchaseId === purchaseId && c.incomeLotId === incomeLotId);
+    if (!item?.userId || !adminRegionMatches(req, ctx.getUserById(item.userId)?.region))
+      return sendError(res, 404, 'SOURCE_NOT_FOUND', 'Source unavailable');
+    if ((kind === 'INCOME_RECOVER' && !item.canRecover) || rows.some(r => r.incomeLotId === incomeLotId &&
+        r.purchaseId === purchaseId && r.status === 'PENDING'))
+      return sendError(res, 409, 'INCOME_UNAVAILABLE', 'Refresh income review');
+    return submit(req, res, { kind, purchaseId, incomeLotId, reason: body.data.reason, sourceId: item.sourceId, userId: item.userId,
+      recipientId: item.recipientId, coinDelta: 0, diamondDelta: kind === 'INCOME_RECOVER' ? -item.frozen : item.frozen });
+  });
   app.post(base + '/refunds', ...guard, (req, res) => {
     const body = refund.safeParse(req.body);
     if (!body.success) return sendError(res, 400, 'REFUND_INVALID', 'Check refund details');
@@ -152,10 +207,31 @@ export function registerFinanceReviews(app: express.Application, ctx: AppContext
     return submit(req, res, { kind, sourceId, reason, userId: trade.buyer, recipientId: trade.recipient,
       coinDelta: coins, diamondDelta: 0 });
   });
+  // A reference is evidence for reconciliation, never an override of the original ledger.
+  app.post(base + '/:id/evidence', ...guard, (req, res) => {
+    const actor = authUserOf(req)!;
+    const row = rows.find(r => r.id === req.params.id && scoped(req, r));
+    if (!row) return sendError(res, 404, 'REVIEW_NOT_FOUND', 'Review unavailable');
+    if (!eligible(actor) || involved(row, actor.id)) return sendError(res, 403, 'REVIEW_FORBIDDEN', 'Conflict of interest');
+    if (row.status !== 'VERIFY' || row.holdReason !== 'SOURCE_UNVERIFIED') return sendError(res, 409, 'REVIEW_CLOSED', 'Review unavailable');
+    const proof = z.object({ reference: z.string().trim().regex(/^[A-Za-z0-9_.:-]{1,128}$/) }).strict().safeParse(req.body);
+    if (!proof.success) return sendError(res, 400, 'EVIDENCE_INVALID', 'Provide a reconciliation reference');
+    const reference = proof.data.reference;
+    if (!ctx.auditLogs.some(a => a.action === 'FINANCE_EVIDENCE' && a.targetId === row.id && a.metadata?.reference === reference)) {
+      const count = ctx.auditLogs.length;
+      appendAuditLog(actor.id, 'FINANCE_EVIDENCE', 'finance', row.id, { reference });
+      try { ctx.persistState(); } catch (e) { ctx.auditLogs.splice(0, ctx.auditLogs.length - count); throw e; }
+    }
+    res.json({ id: row.id, status: row.status, evidenceRecorded: true });
+  });
   app.get(base, ...guard, (req, res) => {
     const actor = authUserOf(req)!;
     if (!eligible(actor)) return sendError(res, 403, 'REVIEW_FORBIDDEN', 'Permission denied');
-    res.json({ items: rows.filter(r => scoped(req, r)).map(r => ({ ...r, needsSecondAdmin: r.status === 'PENDING',
+    const cases = incomeCases(ctx).filter(c => c.userId && adminRegionMatches(req, ctx.getUserById(c.userId)?.region) &&
+      !rows.some(r => r.incomeLotId === c.incomeLotId && r.purchaseId === c.purchaseId && r.status === 'PENDING'));
+    res.json({ incomeCases: cases, items: rows.filter(r => scoped(req, r)).map(r => ({ ...r, needsSecondAdmin: r.status === 'PENDING',
+      evidenceRecorded: r.holdReason === 'SOURCE_UNVERIFIED' && ctx.auditLogs.some(a => a.action === 'FINANCE_EVIDENCE' && a.targetId === r.id),
+      canReject: actor.id !== r.submittedBy && !involved(r, actor.id),
       canApprove: r.status === 'PENDING' && actor.id !== r.submittedBy && !involved(r, actor.id) })) });
   });
   app.post(base + '/:id/decision', ...guard, (req, res) => {
@@ -173,7 +249,7 @@ export function registerFinanceReviews(app: express.Application, ctx: AppContext
       return sendError(res, 409, row.status === 'VERIFY' ? 'REVIEW_ON_HOLD' : 'REVIEW_CLOSED', 'Refresh review');
     }
     const result = action === 'APPROVE' ? plan(ctx, row) : undefined;
-    const hold = result?.hold ?? (action === 'APPROVE' && !eligible(ctx.getUserById(row.submittedBy)) ? 'SUBMITTER_RESTRICTED' : undefined);
+    const hold = result?.hold ?? (action === 'APPROVE' && (!eligible(ctx.getUserById(row.submittedBy)) || (row.sourceId && involved(row, row.submittedBy))) ? 'SUBMITTER_RESTRICTED' : undefined);
     const next: Review = { ...row, status: hold ? 'VERIFY' : status, holdReason: hold,
       decidedAt: Date.now(), decidedBy: actor.id, decisionReason: reason,
       returnedDiamonds: hold ? undefined : result?.delta, returnedCouponId: hold ? undefined : result?.coupon?.id };

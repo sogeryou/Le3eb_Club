@@ -128,7 +128,7 @@ export type FinanceReview = {
   id: string; userId: string; submittedBy: string; sourceId?: string; recipientId?: string;
   kind: 'ADJUST' | 'VOUCHER' | 'GIFT' | 'ORDER';
   status: 'PENDING' | 'VERIFY' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
-  coinDelta: number; diamondDelta: number; reason: string; canApprove?: boolean;
+  coinDelta: number; diamondDelta: number; reason: string; canApprove?: boolean; canReject?: boolean; holdReason?: string; evidenceRecorded?: boolean;
   returnedDiamonds?: number; decisionReason?: string; decidedBy?: string;
 };
 
@@ -320,6 +320,9 @@ export const adminApi = {
     const user = '/api/admin/operations/users/' + encodeURIComponent(userId);
     const path = kind === 'ADJUST' ? user + '/wallet-adjust' : kind === 'VOUCHER' ? user + '/voucher' : '/api/admin/finance/reviews/refunds';
     return request<FinanceReview>(path, 'POST', token, body, key);
+  },
+  reviewEvidence(token: string, id: string, reference: string) {
+    return request('/api/admin/finance/reviews/' + encodeURIComponent(id) + '/evidence', 'POST', token, { reference });
   },
   decideReview(token: string, id: string, action: 'APPROVE' | 'REJECT' | 'WITHDRAW', reason: string) {
     return request<FinanceReview>('/api/admin/finance/reviews/' + encodeURIComponent(id) + '/decision', 'POST', token, { action, reason });
