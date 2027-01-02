@@ -469,7 +469,11 @@ export type PersistedState = {
     /** True when the person turned off greetings from companions; they then leave the new-user list. */
     greetingsOff?: boolean;
   }>;
-  sessions: Record<string, { token: string; userId: string; expiresAt: number; authVersion?: number }>;
+  sessionFormat?: 'bound-v1' | 'legacy';
+  sessions: Record<string, {
+    token: string; userId: string; expiresAt: number; authVersion?: number;
+    localRefresh?: { digest: string; expiresAt: number; epoch: number };
+  }>;
   companions: Array<{
     id: string;
     userId: string;

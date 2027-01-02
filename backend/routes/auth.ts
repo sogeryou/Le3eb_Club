@@ -17,6 +17,7 @@ import { checkPasswordLockout, clearPasswordFailures, recordPasswordFailure } fr
 import {
   issueRefreshToken,
   restoreAccessBindings,
+  localRefresh,
   revokeAccessToken,
   revokeRefreshToken,
   rotateRefreshToken,
@@ -123,7 +124,7 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext, pu
       await revokeRefreshToken(refresh.refreshToken);
       throw new Error('AUTH_SESSION_SUPERSEDED');
     }
-    ctx.sessions[legacyToken] = { token: legacyToken, userId: user.id, authVersion, expiresAt: Date.now() + 24 * 60 * 60 * 1000 };
+    ctx.sessions[legacyToken] = { token: legacyToken, userId: user.id, authVersion, localRefresh: localRefresh(refresh, epoch), expiresAt: Date.now() + 24 * 60 * 60 * 1000 };
     ctx.persistState();
     return {
       token: access.token,
@@ -547,6 +548,14 @@ export function registerAuthRoutes(app: express.Application, ctx: AppContext, pu
     ) {
       await revokeRefreshToken(rotated.refreshToken);
       return ctx.sendError(res, 401, 'AUTH_REFRESH_INVALID', 'Invalid refresh token');
+    }
+    const saved = localRefresh(rotated, rotated.epoch);
+    if (saved) {
+      const login = Object.values(ctx.sessions).find(row => row.userId === user.id && sessionId(row.token) === rotated.sid);
+      if (login) {
+        login.localRefresh = saved;
+        ctx.persistState();
+      }
     }
     const access = signAccessToken(user.id, user.role as 'USER' | 'PLAYER' | 'ADMIN', user.authVersion ?? 0, user.tokenEpoch ?? 0, rotated.sid);
     try { ctx.companionLevelService?.recordCompanionLoginDay(user.id, Date.now()); } catch { /* non-fatal */ }

@@ -188,7 +188,11 @@ describe.sequential('web session refresh cookie', () => {
       expect(await session(login.body.token)).toBe(401);
       expect(await session(login.body.legacyToken)).toBe(401);
     }
+    const renewed = await refresh(active.cookie);
+    expect(renewed.status).toBe(200);
+    await app.restart();
     expect((await refresh(active.cookie)).status).toBe(401);
+    expect((await refresh(renewed.cookie)).status).toBe(200);
   }, 30000);
 
   it('ends every earlier cookie on a password change and issues a new one to the browser that changed it', async () => {

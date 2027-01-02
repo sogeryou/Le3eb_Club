@@ -43,3 +43,13 @@ describe.skipIf(!url)('refresh token rotation on Redis', () => {
   }, 60000);
 });
 it.skipIf(!url)('keeps independent sign-ins separate on Redis', () => checkSessionLifecycle(url), 60000);
+
+const baseline = process.env.SESSION_BASELINE_DIR;
+it.skipIf(!baseline)('invalidates every device at upgrade and rollback, not restart', async () => {
+  const { checkCutover } = await import('../helpers/sessionCutover.js');
+  await checkCutover(baseline!);
+}, 120000);
+it.skipIf(!baseline || !url)('repeats both transitions with the same real Redis', async () => {
+  const { checkCutover } = await import('../helpers/sessionCutover.js');
+  await checkCutover(baseline!, url);
+}, 120000);

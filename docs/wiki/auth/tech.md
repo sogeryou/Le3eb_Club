@@ -47,6 +47,8 @@ flowchart LR
 
 令牌存储：`localStorage[BUSINESS_TOKEN_KEY]` 存 access token，`sessionStorage[BUSINESS_UI_AUTH_KEY]` 标记 UI 已登录（常量在 `client/router/routes.ts`）。refresh token 在网页端只存在于 httpOnly Cookie `le3eb_rt`（`SameSite=Strict`，路径 `/api/auth`，生产环境 `Secure`，有效期同 `JWT_REFRESH_TTL_SEC`），页面脚本读不到，响应 JSON 里也不再返回。
 
+**切换版本**：首次切换到新版和回退到旧版分别要求全部设备重新登录。相同版本重启不会重复执行。操作前先阅读[升级与回退步骤](../../../RUNBOOK.md#会话版本切换)。Redis 保留原有过期时间。仅内存模式在本地登录记录保存当前续期摘要和有效期，重启不会延长有效期。
+
 **网页会话续期**（`client/services/sessionRefresh.ts`，入口 `client/main.tsx:installSessionFetch`、`client/app/useAppState.ts`）：
 
 - 到期前刷新：access token 到期前 1 分钟（有效期很短时为剩余时间的四分之三处）调用 `POST /api/auth/refresh`；标签页重新可见时补查一次。

@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import type { PersistedState } from '../domain/types.js';
 import jwt, { type Secret } from 'jsonwebtoken';
 import { loadEnv, resolveJwtSecret } from '../config/env.js';
 import { getCache } from '../cache/redis.js';
@@ -76,16 +77,24 @@ const sessionKey = (sid: string) => `session:${sid}`;
 const randomPart = () => crypto.randomBytes(32).toString('base64url');
 const sidOf = (token: string) => /^[A-Za-z0-9_-]{86}$/.test(token) ? token.slice(0, 43) : null;
 
-// On a memory-only restart, restore the binding for still-live access JWTs
-// from persisted logins. Never restore a refresh secret or recreate Redis data.
-export function restoreAccessBindings(sessions: Record<string, { userId: string; expiresAt: number; authVersion?: number }>,
+// Redis persists its own session records. A memory-only server keeps the current
+// digest with its login, never the refresh secret, and never extends its expiry.
+export function localRefresh(pair: { refreshToken: string; expiresAt: number }, epoch: number) {
+  if (env.REDIS_URL) return undefined;
+  return { digest: sessionId(pair.refreshToken), expiresAt: pair.expiresAt, epoch };
+}
+
+export function restoreAccessBindings(sessions: PersistedState['sessions'],
   userById: (id: string) => { tokenEpoch?: number } | undefined) {
   if (env.REDIS_URL) return;
   for (const [key, login] of Object.entries(sessions)) {
     const user = userById(login.userId);
-    if (!user || login.expiresAt <= Date.now()) continue;
-    const value = JSON.stringify({ userId: login.userId, authVersion: login.authVersion ?? 0, epoch: user.tokenEpoch ?? 0 });
-    void getCache().setnx(sessionKey(sessionId(key)), env.JWT_ACCESS_TTL_SEC, value);
+    const saved = login.localRefresh;
+    if (!user || !saved || saved.epoch !== (user.tokenEpoch ?? 0)) continue;
+    const ttl = Math.floor((saved.expiresAt - Date.now()) / 1000);
+    if (ttl <= 0) continue;
+    const value = JSON.stringify({ userId: login.userId, authVersion: login.authVersion ?? 0, epoch: saved.epoch, digest: saved.digest });
+    void getCache().setnx(sessionKey(sessionId(key)), ttl, value);
   }
 }
 
@@ -100,21 +109,19 @@ export async function rotateRefreshToken(
   expectedStateForUser?: (userId: string) => number | { authVersion?: number; epoch: number } | null,
 ) {
   const sid = sidOf(token);
-  if (!sid && !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
+  if (!sid) return null;
   const cache = getCache();
-  // Pre-upgrade tokens retain their existing one-time exchange into a bound session.
-  const raw = sid ? await cache.get(sessionKey(sid)) : await cache.take(`rt:${token}`);
+  const raw = await cache.get(sessionKey(sid));
   if (!raw) return null;
   const stored = parseStoredRefresh(raw);
-  if (!stored || (sid && stored.digest !== sessionId(token))) return null;
+  if (!stored || stored.digest !== sessionId(token)) return null;
   const { userId, authVersion, epoch } = stored;
   const state = expectedStateForUser?.(userId);
   if (state === null || (typeof state === 'number' ? state !== epoch :
     state && (state.epoch !== epoch || (state.authVersion !== undefined && state.authVersion !== authVersion)))) {
-    if (sid) await cache.delIfValue(sessionKey(sid), raw);
+    await cache.delIfValue(sessionKey(sid), raw);
     return null;
   }
-  if (!sid) return { userId, authVersion, epoch, ...await issueRefreshToken(userId, authVersion, epoch) };
   const refreshToken = sid + randomPart();
   const value = JSON.stringify({ userId, authVersion, epoch, digest: sessionId(refreshToken) });
   // Logout deletes this same key. Rotation either commits first and is deleted,

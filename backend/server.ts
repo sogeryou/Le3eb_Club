@@ -60,6 +60,7 @@ import type { AppContext } from './app/context.js';
 import { DATA_DIR, DATA_FILE, legacyHashPassword as hashPassword, loadState, normalizeUserPassword, saveState } from './state/jsonState.js';
 import { snapshotStorage } from './state/snapshots.js';
 import { configuredSender, createDevicePush } from './domain/devicePush.js';
+import { switchSessionFormat } from './auth/sessionCutover.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { createAccountDeletion } from './domain/accountDeletion.js';
 import { registerAccountDeletion } from './routes/accountDeletion.js';
@@ -155,6 +156,7 @@ async function startServer() {
 
   acquireJsonWriter(DATA_DIR);
   const state = loadState();
+  if (switchSessionFormat(state, 'bound-v1')) saveState(state);
 
   const rechargeOrders: RechargeOrder[] = state.rechargeOrders;
   const wallets: Record<string, Wallet> = state.wallets;
@@ -277,7 +279,9 @@ async function startServer() {
     let removed = 0;
     Object.keys(sessions).forEach(token => {
       const session = sessions[token];
-      if (!session || session.expiresAt <= Date.now()) {
+      // A local refresh binding can outlive its legacy login. The middleware
+      // still enforces the original legacy expiry independently.
+      if (!session || (session.expiresAt <= Date.now() && (session.localRefresh?.expiresAt ?? 0) <= Date.now())) {
         delete sessions[token];
         removed += 1;
       }
