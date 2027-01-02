@@ -1043,6 +1043,18 @@ model Agency {
   @@index([ownerId])
 }
 
+model AgencyOrderAttribution {
+  id            String  @id
+  incomeEntryId String
+  recipientId   String
+  settledAt     Float
+  diamonds      Decimal @db.Decimal(30, 12)
+  agencyId      String?
+  membershipId  String?
+  ownerId       String?
+  ownerOrder    Boolean
+}
+
 model AgencyMembership {
   id            String                       @id
   agencyId      String

@@ -1,3 +1,4 @@
+import { validateAgencyOrders } from '../backend/domain/agencyAttribution.js';
 import { validateAgencyState } from '../backend/domain/agencies.js';
 import { unifyCoins, verifyLedgerInvariants, type LedgerStateSlice } from '../backend/domain/assetLedger.js';
 import { verifyCompanionSplitInvariants } from '../backend/domain/companionProfile.js';
@@ -6,7 +7,7 @@ import { snapshotSchema, collectionModels } from './pg-snapshot-schema.js';
 
 type Collection = keyof typeof collectionModels;
 type Row = Record<string, unknown>;
-const ordered: Collection[] = ['users', 'regionRequests', 'wallets', 'diamondWallets', 'sessions', 'dailyRechargeLimits', 'companions', 'companionGames', 'companionServices', 'gamePolicies', 'playerIdempotencyRecords', 'companionLevels', 'companionLevelSettlements', 'companionLoginDays', 'companionSettlementRuns', 'companionLevelConfigs', 'agencies', 'agencyMemberships', 'agencyApplications', 'agencyInvitations', 'agencyCooldowns','agencyWrites', 'playerApplications', 'playerDrafts', 'conversations', 'orders', 'reviews', 'rechargeOrders', 'walletTransactions', 'diamondPolicies', 'financeReviews', 'savedPayoutAccounts', 'withdrawalRequests', 'riskEvents', 'auditLogs', 'moderationReports', 'moderationAppeals', 'couponTemplates', 'couponGrants', 'deviceBans', 'exposureLogs', 'tickets', 'homeBanners', 'communityPosts', 'relationships', 'socialNotifications', 'systemNotifications', 'pushDevices', 'greetings', 'assetLedgerEntries', 'assetLots', 'assetAllocationEdges', 'debtObligations'];
+const ordered: Collection[] = ['users', 'regionRequests', 'wallets', 'diamondWallets', 'sessions', 'dailyRechargeLimits', 'companions', 'companionGames', 'companionServices', 'gamePolicies', 'playerIdempotencyRecords', 'companionLevels', 'companionLevelSettlements', 'companionLoginDays', 'companionSettlementRuns', 'companionLevelConfigs', 'agencies', 'agencyOrderAttributions', 'agencyMemberships', 'agencyApplications', 'agencyInvitations', 'agencyCooldowns','agencyWrites', 'playerApplications', 'playerDrafts', 'conversations', 'orders', 'reviews', 'rechargeOrders', 'walletTransactions', 'diamondPolicies', 'financeReviews', 'savedPayoutAccounts', 'withdrawalRequests', 'riskEvents', 'auditLogs', 'moderationReports', 'moderationAppeals', 'couponTemplates', 'couponGrants', 'deviceBans', 'exposureLogs', 'tickets', 'homeBanners', 'communityPosts', 'relationships', 'socialNotifications', 'systemNotifications', 'pushDevices', 'greetings', 'assetLedgerEntries', 'assetLots', 'assetAllocationEdges', 'debtObligations'];
 
 // JSON edges have no id. Encode the complete natural key without delimiter collisions.
 function identityRow(collection: Collection, value: Row): Row {
@@ -21,6 +22,7 @@ export function validateSnapshot(raw: unknown) {
   if (!result.success) throw new Error('Invalid schema v11-v14 snapshot');
   const state = result.data;
   validateAgencyState(state);
+  validateAgencyOrders(state);
   for (const collection of ordered) {
     const config = collectionModels[collection];
     const seen = new Set<string>();
