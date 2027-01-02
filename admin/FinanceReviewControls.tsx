@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAdminLocale } from './adminLocale';
 import { financeReviewCopy } from './financeReviewCopy';
-import { adminApi, type FinanceReview } from './services/adminApi';
+import { adminApi, type FinanceReview, type IncomeCase } from './services/adminApi';
 
 type Action = 'APPROVE' | 'REJECT' | 'WITHDRAW';
 const amount = (value: string) => /^-?\d+$/.test(value) ? Number(value) : NaN;
@@ -16,6 +16,7 @@ export function FinanceReviewControls({ token, actor, userId, input, button, onC
   const [diamonds, setDiamonds] = useState('');
   const [source, setSource] = useState('');
   const [reason, setReason] = useState('');
+  const [cases, setCases] = useState<IncomeCase[]>([]);
   const [rows, setRows] = useState<FinanceReview[]>([]);
   const [receipt, setReceipt] = useState<FinanceReview>();
   const [review, setReview] = useState<{ id: string; action: Action }>();
@@ -28,8 +29,9 @@ export function FinanceReviewControls({ token, actor, userId, input, button, onC
   const load = useCallback(async () => {
     const seq = ++sequence.current;
     try {
-      const { items } = await adminApi.financeReviews(token);
+      const { items, incomeCases } = await adminApi.financeReviews(token);
       if (seq !== sequence.current) return;
+      setCases(incomeCases.filter(c => c.recipientId === userId || c.userId === userId));
       setRows(items.filter(r => r.userId === userId || r.recipientId === userId).reverse());
       setReceipt(old => old && items.find(r => r.id === old.id));
     } catch { if (seq === sequence.current) setError(t.retry); }
@@ -93,6 +95,33 @@ export function FinanceReviewControls({ token, actor, userId, input, button, onC
         className={input} value={reason} onChange={e => setReason(e.target.value)} /></label>
       <button type="button" className={button} onClick={() => void submit()}>{t.submit}</button>
     </fieldset>
+    {cases.map(c => <form key={JSON.stringify([c.purchaseId,c.incomeLotId])} data-income-case
+      className="space-y-2 rounded-xl bg-white/5 p-3" onSubmit={async e => {
+        e.preventDefault();
+        const submitter = (e.nativeEvent as SubmitEvent).submitter;
+        if (lock.current || !(submitter instanceof HTMLButtonElement)) return;
+        const kind = submitter.value === 'INCOME_RECOVER' ? 'INCOME_RECOVER' : 'INCOME_RELEASE';
+        const reason = String(new FormData(e.currentTarget).get('reason') ?? '').trim();
+        if (!reason) return;
+        const body = { kind, incomeLotId: c.incomeLotId, purchaseId: c.purchaseId, reason };
+        const signature = JSON.stringify(body);
+        if (retry.current?.signature !== signature) retry.current = { signature, key: crypto.randomUUID() };
+        lock.current = true;
+        setBusy(true); setError(''); setReceipt(undefined);
+        try {
+          setReceipt(await adminApi.submitReview(token, userId, kind, body, retry.current.key));
+          retry.current = undefined;
+          await load();
+        } catch { setError(t.retry); }
+        finally { lock.current = false; setBusy(false); }
+      }}>
+      <p>{t.disputed} · <bdi>{c.sourceId}</bdi> · <bdi>{c.purchaseId}</bdi> · {t.diamonds} <bdi>{c.frozen}</bdi></p>
+      {!c.canRecover && <p>{t.releaseOnly}</p>}
+      <label>{t.reason}<input name="reason" className={input} required maxLength={500} dir="auto" /></label>
+      {(['INCOME_RECOVER','INCOME_RELEASE'] as const).map(action =>
+        <button type="submit" value={action} key={action} className={button}
+          disabled={busy || (action === 'INCOME_RECOVER' && !c.canRecover)}>{t[action]}</button>)}
+    </form>)}
     {error && <p role="alert" className="text-amber-300">{error}</p>}
     {receipt && <div role="status" data-review-receipt>
       {t.sent} · <bdi>{receipt.id}</bdi> · {t[receipt.status]} · {t.user} <bdi>{receipt.userId}</bdi>
@@ -108,8 +137,8 @@ export function FinanceReviewControls({ token, actor, userId, input, button, onC
         <p className="font-bold">{t[r.kind]} · {t[r.status]}</p>
         <p className="text-xs text-gray-300"><bdi>{r.id}</bdi> · {t.by} <bdi>{r.submittedBy}</bdi></p>
         <p>{t.user} <bdi>{r.userId}</bdi> {r.recipientId && <>/ <bdi>{r.recipientId}</bdi></>}</p>
-        {r.sourceId && <p>{t.source} <bdi>{r.sourceId}</bdi></p>}
-        <p>{t.coins} <bdi>{r.coinDelta}</bdi> · {t.diamonds} <bdi>{r.sourceId && r.returnedDiamonds === undefined ? "—" : r.returnedDiamonds ? -r.returnedDiamonds : r.diamondDelta}</bdi></p>
+        {r.sourceId && <p>{t.source} <bdi>{r.sourceId}</bdi> <bdi>{r.purchaseId}</bdi></p>}
+        <p>{t.coins} <bdi>{r.coinDelta}</bdi> · {t.diamonds} <bdi>{!r.incomeLotId && r.sourceId && r.returnedDiamonds === undefined ? "—" : r.returnedDiamonds ? -r.returnedDiamonds : r.diamondDelta}</bdi></p>
         <p>{t.reason} · <bdi>{r.reason}</bdi></p>
         {r.decisionReason && <p>{t.review} · <bdi>{r.decisionReason}</bdi> · <bdi>{r.decidedBy}</bdi></p>}
         {r.holdReason === 'SOURCE_UNVERIFIED' && r.status === 'VERIFY' && (r.evidenceRecorded ? <p>{t.recorded}</p> :
